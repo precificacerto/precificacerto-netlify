@@ -16,6 +16,7 @@ import {
     LockOutlined,
     SettingOutlined,
 } from '@ant-design/icons'
+import { DicionarioDoAgente } from '@/page-parts/atendimentos-ia/dicionario.component'
 import { useAuth } from '@/hooks/use-auth.hook'
 import { useRequireAccountAdmin } from '@/hooks/use-require-account-admin.hook'
 import { useDevice } from '@/contexts/device.context'
@@ -1190,6 +1191,11 @@ function Settings() {
                                     <Button type="primary" icon={<SaveOutlined />} onClick={handleSaveTeam} loading={loading}>Salvar Equipe</Button>
                                 </div>
                             ),
+                        },
+                        {
+                            key: 'dicionario',
+                            label: (<span><SettingOutlined style={{ marginRight: 6 }} />Dicionário</span>),
+                            children: <DicionarioDoAgente escopo="empresa" />,
                         },
                         {
                             key: 'calc',

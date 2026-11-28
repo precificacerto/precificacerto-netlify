@@ -9327,3 +9327,65 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         expect(estado.chamadasDaLlm.length).toBeGreaterThan(0)
     })
 })
+
+describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira a referência ANTES do modelo; não achou, pergunta — nunca chuta', () => {
+    const linhaDoDic = (o: { expressao: string; referencia: string; tipo?: string; tenant_id?: string | null; ativo?: boolean }) => ({
+        id: `d-${o.expressao}-${o.tenant_id ?? 'geral'}`, tenant_id: null as string | null, tipo: 'VIDRO', ativo: true, ...o,
+        expressao_normalizada: o.expressao.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(),
+    })
+    const comDicionario = (...linhas: Array<ReturnType<typeof linhaDoDic>>) => { estado.db.orcamentista_dicionario = linhas }
+    const MSG = (vidro: string) => `Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, ${vidro}, sem arremate interno, arremate externo com folga de 50`
+    const gravado = () => itensDe(levantamentos()[0].id)[0]
+
+    it('palavra do dicionário GERAL: usa a referência sem perguntar, grava a descrição e a referência, e DIZ o que entendeu', async () => {
+        comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de janela' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MSG('vidro de janela'))
+        expect(gravado()).toMatchObject({ vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' })
+        expect(ultimoEnviado()).toContain('“vidro de janela” é VIDRO COMUM INCOLOR 04MM')
+        expect(ultimoEnviado()).not.toBe(PERGUNTA_DO_VIDRO)
+    })
+
+    it('a da EMPRESA vence a geral: a mesma palavra aponta outra referência para esta conta', async () => {
+        comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }), linhaDoDic({ expressao: 'Vidro de Janela', referencia: 'VTIN08', tenant_id: TENANT }))
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de janela' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MSG('vidro de janela'))
+        expect(gravado()).toMatchObject({ vidro_codigo: 'VTIN08' })
+    })
+
+    it('a linha de OUTRA empresa não vale, e a desativada também não', async () => {
+        comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VTIN08', tenant_id: 'outra-empresa' }), linhaDoDic({ expressao: 'vidro de janela', referencia: 'VTIN06', ativo: false }), linhaDoDic({ expressao: 'vidro 4mm', referencia: 'VCIN04' }))
+        llmResponde({ nome: 'Casa do João', itens: [{ ordem: 1, ...DP02, vidro: 'vidro de janela' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MSG('vidro de janela'))
+        expect(gravado().vidro_codigo ?? null).toBeNull()
+        expect(ultimoEnviado()).toContain(PERGUNTA_DO_VIDRO) // pergunta, não escolhe
+        expect(ultimoEnviado()).toContain('não achei “vidro de janela” no dicionário de vidro')
+    })
+
+    it('palavra FORA de um dicionário que tem vidro: o agente pergunta e não grava nada — nunca chuta a parecida', async () => {
+        comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+        llmResponde({ nome: 'Casa do João', itens: [{ ordem: 1, ...DP02, vidro: 'vidro de box' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MSG('vidro de box'))
+        expect(gravado().vidro ?? null).toBeNull()
+        expect(gravado().vidro_codigo ?? null).toBeNull()
+        expect(ultimoEnviado()).toContain(PERGUNTA_DO_VIDRO)
+        expect(ultimoEnviado()).toContain('não achei “vidro de box” no dicionário de vidro')
+    })
+
+    it('SEM a tabela aplicada (ausência) ou sem linha de vidro, o agente segue como antes: "vidro 4mm" resolve pelo catálogo, sem frase de dicionário', async () => {
+        delete estado.db.orcamentista_dicionario
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro 4mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MSG('vidro 4mm'))
+        expect(gravado()).toMatchObject({ vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' })
+        expect(ultimoEnviado()).not.toContain('no dicionário')
+        expect(ultimoEnviado()).not.toContain('“vidro 4mm” é')
+    })
+
+    it('a mensagem real do pedido 0056 ("mini boreal 4 mm") e a do 0059 ("vidro 8mm") passam pelo dicionário e viram a referência única', async () => {
+        comDicionario(linhaDoDic({ expressao: 'mini boreal 6', referencia: 'VBO06' }), linhaDoDic({ expressao: 'vidro 8mm', referencia: 'VTIN08' }))
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro 8mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MSG('vidro 8mm'))
+        expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
+        expect(ultimoEnviado()).toContain('“vidro 8mm” é VIDRO TEMPERADO INCOLOR 08MM')
+    })
+})
