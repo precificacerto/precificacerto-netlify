@@ -49,6 +49,7 @@ describe('procurarNoDicionario', () => {
         expect(dicionarioTemLinhas('TIPOLOGIA', linhas, B)).toBe(false)
         expect(dicionarioTemLinhas('VIDRO', [linha({ expressao: 'x', referencia: 'y', tenant_id: A })], B)).toBe(false)
         expect(dicionarioTemLinhas('VIDRO', [], B)).toBe(false)
+        expect(dicionarioTemLinhas('VIDRO', [linha({ expressao: 'x', referencia: 'y', ativo: false })], B)).toBe(false) // só desativada = sem dicionário
     })
 })
 
