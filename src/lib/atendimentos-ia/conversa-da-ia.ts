@@ -317,6 +317,13 @@ export const ehListaInteira = (esquadrias: ReadonlyArray<Record<string, unknown>
 export const fraseDosItensSemNada = (lidos: number) =>
     `Li ${lidos} ${lidos === 1 ? 'item' : 'itens'} na sua mensagem, mas não consegui tirar deles o que muda (tipologia, medida, quantidade, cor ou vidro). `
     + 'Nada foi alterado. Mande de novo, com o que muda em cada item.'
+/**
+ * O vidro dito que o catálogo não resolve (pedido 0056, 28/11/2026): o texto livre não é gravado, o vidro antigo fica como estava (nada é alterado em
+ * silêncio) e a conversa PERGUNTA o vidro, dizendo por que o dito não serve. Linguagem de obra: sem código de fornecedor nem referência.
+ */
+export const fraseDoVidroQueNaoResolveu = (motivos: readonly string[]) =>
+    `${motivos.length === 1 ? 'Não consegui achar esse vidro' : 'Não consegui achar esses vidros'} na tabela de vidros: ${[...new Set(motivos)].join('; ')}. `
+    + 'Nada foi alterado. Me diga o vidro de novo, com o tipo, a cor e a espessura (por exemplo, “mini boreal 4 mm” ou “temperado incolor 8 mm”).'
 /** A lista que não vira o mesmo número de itens e de unidades: nada é gravado, e a resposta diz os números (25/11/2026, pedido 0026). */
 export const fraseDaContagemQueNaoFecha = (lidas: number, montados: number, somaLida: number, somaMontada: number) =>
     `Não consegui montar a lista inteira: li ${lidas} itens (${somaLida} unidades) e só ${montados} (${somaMontada} unidades) fecharam. `
@@ -1944,11 +1951,16 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             try { catalogoDoVidro = await itensDeVidroDoPrincipal(c.tenantId) } catch { rastro.vidroPadraoLeitura = 'falhou' }
         }
         if (propostosComVidro) await lerCatalogoDoVidro()
-        const vidroDoCatalogo = (texto: string): string | undefined => {
+        /** As esquadrias (pela ordem dita) cujo vidro dito não resolveu: na ALTERAÇÃO o vidro antigo não fica no lugar do que o vendedor disse. */
+        const ordensComVidroNaoResolvido = new Set<number>()
+        const motivosDoVidroNaoResolvido: string[] = []
+        const vidroDoCatalogo = (texto: string, ordem: unknown): string | undefined => {
             if (catalogoDoVidro.length === 0) return texto
             const r = resolverVidroDito(texto, catalogoDoVidro, padroesDoVidroDaConta)
-            if (r.ok) return r.descricao
+            if ('descricao' in r) return r.descricao
             rastro.vidrosSemCodigo += 1
+            motivosDoVidroNaoResolvido.push(r.deObra)
+            if (typeof ordem === 'number') ordensComVidroNaoResolvido.add(ordem)
             return undefined
         }
         const semFornecedorInventado = (itens: unknown, comImagem = false) => (Array.isArray(itens) ? itens.map((i) => {
@@ -1966,7 +1978,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 if (comImagem) item.vidro = podado ?? undefined
                 else if (podado === null) { item.vidro = undefined; rastro.vidrosNaoDitos += 1 }
                 else if (podado !== String(item.vidro).trim()) { item.vidro = podado; rastro.vidrosPodados += 1 }
-                if (typeof item.vidro === 'string' && item.vidro.trim() !== '') item.vidro = vidroDoCatalogo(item.vidro)
+                if (typeof item.vidro === 'string' && item.vidro.trim() !== '') item.vidro = vidroDoCatalogo(item.vidro, item.ordem)
             }
             return item
         }) : itens)
@@ -2442,7 +2454,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         if (intencao !== null) rastro.intencao = intencao
         const acrescentar = alvo !== null && intencao === 'acrescentar'
 
-        if (leuItensSemNada && confirma !== true) return await responder(fraseDosItensSemNada(lidosComCampos), 'nao-avancou')
+        if (leuItensSemNada && confirma !== true) return await responder(motivosDoVidroNaoResolvido.length > 0 ? fraseDoVidroQueNaoResolveu(motivosDoVidroNaoResolvido) : fraseDosItensSemNada(lidosComCampos), 'nao-avancou')
         // ── a proposta, validada ──
         // SUBSTITUIR (25/11/2026): a lista entra num levantamento VAZIO — nada do que estava gravado é mesclado (nem tipologia nova com medida velha),
         // e as linhas que não voltam saem na gravação (`gravarLevantamento`: o DELETE conferido das que sumiram)
@@ -2505,6 +2517,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
             limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i),
         })
+        // o vidro dito que não resolveu no catálogo (pedido 0056): o item fica SEM vidro — nem o texto livre, nem o antigo — e a conversa pergunta
+        for (const ordem of ordensComVidroNaoResolvido) { const it = proposta_.itens.find((i) => i.ordem === ordem); if (it) it.vidro = null }
         // OS PADRÕES DO CÓDIGO (dono do produto, 05/11/2026), na esquadria que diz alguma coisa: a TIPOLOGIA padrão — de correr, 2 folhas, lisa —
         // quando o acumulado não indica nada fora do padrão (`tipologia-padrao.ts`); e a COR não dita = a predominante da base
         const dizAlgo = (i: ItemDoLevantamento) => (['tipologia', 'largura_mm', 'altura_mm', 'vidro'] as const).some((k) => i[k] !== null && i[k] !== undefined)

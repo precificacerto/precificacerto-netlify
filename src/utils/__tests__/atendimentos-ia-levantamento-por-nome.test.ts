@@ -72,6 +72,13 @@ const ITENS_DE_VIDRO = [{
 // os vidros que os casos do vendedor dizem ("vidro 4mm", "temperado 8mm"): com o catálogo, o vidro dito vira a REFERÊNCIA e a descrição (pedido 0056)
 { codigo: 'VCIN04', codigo_wvetro: 'VCIN04', descricao: 'VIDRO COMUM INCOLOR 04MM', unidade: 'PC', custo: 80, medida_barra_m: null as number | null, valor_barra_interno: null as number | null, valor_metro_interno: null as number | null,
     cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 0, nc_ipi_pct: null as number | null, tabela_id: TABELA_DE_VIDRO },
+// 28/11/2026, pedido 0056: os vidros livres dos casos ('vidro comum 6 mm incolor', 'mini boreal') precisam de UM item único para resolver
+{ codigo: 'VCIN06', codigo_wvetro: 'VCIN06', descricao: 'VIDRO COMUM INCOLOR 06MM', unidade: 'PC', custo: 90, medida_barra_m: null as number | null, valor_barra_interno: null as number | null, valor_metro_interno: null as number | null,
+    cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 0, nc_ipi_pct: null as number | null, tabela_id: TABELA_DE_VIDRO },
+{ codigo: 'VBO06', codigo_wvetro: 'VBO06', descricao: 'VIDRO MINI BOREAL COMUM 06MM', unidade: 'PC', custo: 95, medida_barra_m: null as number | null, valor_barra_interno: null as number | null, valor_metro_interno: null as number | null,
+    cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 0, nc_ipi_pct: null as number | null, tabela_id: TABELA_DE_VIDRO },
+{ codigo: 'VTIN06', codigo_wvetro: 'VTIN06', descricao: 'VIDRO TEMPERADO INCOLOR 06MM', unidade: 'PC', custo: 110, medida_barra_m: null as number | null, valor_barra_interno: null as number | null, valor_metro_interno: null as number | null,
+    cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 0, nc_ipi_pct: null as number | null, tabela_id: TABELA_DE_VIDRO },
 { codigo: 'VTIN08', codigo_wvetro: 'VTIN08', descricao: 'VIDRO TEMPERADO INCOLOR 08MM', unidade: 'PC', custo: 140, medida_barra_m: null as number | null, valor_barra_interno: null as number | null, valor_metro_interno: null as number | null,
     cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 0, nc_ipi_pct: null as number | null, tabela_id: TABELA_DE_VIDRO }]
 const CANDIDATAS = [
@@ -97,6 +104,8 @@ const DE_PARA = { ...DE_PARA_DE_HOJE, regras: (require('./fixtures/arquivo-do-mo
 const DP02 = { tipologia: 'DP-02', largura_mm: 1200, altura_mm: 1000, quantidade: 1, cor_perfil: 'BRANCO', vidro: 'Temperado 5mm' }
 // como o item fica GRAVADO (pedido 0056, 28/11/2026): o vidro dito vira a descrição do catálogo e a referência (VTIN05), nunca o texto livre
 const DP02_GRAVADO = { ...DP02, vidro: 'VIDRO TEMPERADO INCOLOR 05MM', vidro_codigo: 'VTIN05' }
+// a esquadria RETIDA na pergunta em aberto: o vidro já entra resolvido (a descrição do catálogo), sem o código
+const DP02_RETIDO = { ...DP02, vidro: 'VIDRO TEMPERADO INCOLOR 05MM' }
 /** O nome da tipologia como o vendedor o lê, pela Detalhe do motor do teste (24/11/2026): as frases de acréscimo não levam o código. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const nomeDoTeste = (e: Record<string, unknown>): string | null => conversa.nomePelaDetalhe((tipologia: string) => (estado.db.orcamentista_motor_tipologia_detalhe as any[]).find((x) => x.tipologia === tipologia) ?? null)(e)
@@ -1886,7 +1895,7 @@ describe('(16) a PERGUNTA EM ABERTO do roteamento pelo nome (20261026000002): gu
         expect(typeof criado_em).toBe('string')
         expect(linha).toEqual({
             tenant_id: TENANT, remetente_id: VENDEDOR, pergunta: 'NOME_PARECIDO', nome: 'Casa do João 2',
-            levantamentos: [casa.id], itens: [{ ...DP02 }],
+            levantamentos: [casa.id], itens: [{ ...DP02_RETIDO }],
         })
     })
 
@@ -1909,7 +1918,7 @@ describe('(16) a PERGUNTA EM ABERTO do roteamento pelo nome (20261026000002): gu
         expect(conversa.nomePelaDetalhe(() => null)({ tipologia: 'DP-999' })).toBeNull()
         expect(conversa.esquadriaPorExtenso({ tipologia: 'DP-999' }, () => null)).toBe('tipologia sem descrição no motor')
         expect(itensDe(casa.id)).toHaveLength(1)
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'CONFIRMAR_ACRESCIMO', nome: null, levantamentos: [casa.id], itens: [{ ...DP02 }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'CONFIRMAR_ACRESCIMO', nome: null, levantamentos: [casa.id], itens: [{ ...DP02_RETIDO }] })])
         await chamar('sim')
         expect(itensDe(casa.id)).toHaveLength(1)
         expect(itensDe(casa.id)[0]).toEqual(expect.objectContaining({ ordem: 1, ...DP02_GRAVADO }))
@@ -1933,7 +1942,7 @@ describe('(16) a PERGUNTA EM ABERTO do roteamento pelo nome (20261026000002): gu
         await chamar('não')
         expect(ultimoEnviado()).toBe(conversa.fraseDoAcrescimoRecusado('Casa do João'))
         expect(itensDe(casa.id)).toHaveLength(1)
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', levantamentos: [], itens: [{ ...DP02 }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', levantamentos: [], itens: [{ ...DP02_RETIDO }] })])
         await chamar('Obra Nova')
         const obra = levantamentos().find((l) => l.nome === 'Obra Nova')
         expect(itensDe(obra?.id)).toEqual([expect.objectContaining({ ordem: 1, ...DP02_GRAVADO })])
@@ -2115,8 +2124,8 @@ describe('(17) O ARQUIVO no lugar da mensagem-resumo (dono do produto, 06/11/202
     })
 
     it('DUAS esquadrias diferentes: um item cada no arquivo, e a cor e o arremate iguais vão às pré-definições uma vez', async () => {
-        await pedir([{ ...DP02 }, { ...DP02, largura_mm: 1500, quantidade: 3, vidro: 'Laminado 8mm' }], [],
-            'Levantamento Casa do Pedro: DP-02 1200 x 1000, 1 unidade, branco, temperado 5mm; outra DP-02 1500 x 1000, 3 unidades, branco, laminado 8mm')
+        await pedir([{ ...DP02 }, { ...DP02, largura_mm: 1500, quantidade: 3, vidro: 'Comum 4mm' }], [],
+            'Levantamento Casa do Pedro: DP-02 1200 x 1000, 1 unidade, branco, temperado 5mm; outra DP-02 1500 x 1000, 3 unidades, branco, comum 4mm') // 28/11/2026, pedido 0056: o 2º vidro tem de resolver no catálogo (VCIN04)
         const arquivo = textoDoArquivo()
         // a faixa do item: o número e a descrição resolvida — sem o código da tipologia e sem a linha de perfil (24/11/2026, pedido 0023)
         // e em quantos trilhos as folhas correm (25/11/2026, pedido 0025): o marco HF88 da DP-02 da fixture é de 2 trilhos
@@ -2124,7 +2133,7 @@ describe('(17) O ARQUIVO no lugar da mensagem-resumo (dono do produto, 06/11/202
         expect(arquivo).not.toContain(DP02.tipologia)
         expect(arquivo).not.toMatch(/europa/i)
         expect(arquivo).toContain('Item 2 Janela de correr 02 folhas móveis')
-        expect(arquivo).toContain('VIDRO: Laminado 8mm')
+        expect(arquivo).toContain('VIDRO: VIDRO COMUM INCOLOR 04MM')
         expect(arquivo).toContain('Cor do perfil: BRANCO · Arremate e guarnição: arremate interno: 65 mm; arremate externo: 20 mm; medida do arremate externo: medida do vão · Vedação: padrão')
         expect(arquivo).toContain('Levantamento 1 · 2 itens · 4 peças')
     })
@@ -3284,6 +3293,8 @@ describe('(25) o resgate do levantamento antigo e o contexto que não se perde (
     // o vidro COPIADO como o vendedor disse (04/11/2026): "vidro 4mm", não "Vidro comum 4 mm"
     const JANELA = { tipologia: 'DP-02', largura_mm: 1500, altura_mm: 1200, vidro: 'vidro 4mm' }
     const PORTA = { tipologia: 'DP-100', largura_mm: 2500, altura_mm: 2400, vidro: 'vidro 8mm' }
+    const JANELA_RETIDA = { ...JANELA, vidro: 'VIDRO COMUM INCOLOR 04MM' }
+    const PORTA_RETIDA = { ...PORTA, vidro: 'VIDRO TEMPERADO INCOLOR 08MM' }
     const JANELA_GRAVADA = { ...JANELA, vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' }
     const PORTA_GRAVADA = { ...PORTA, vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' }
     const MSG_GERONIMO = 'Janela de correr 1,50x1,20 vidro 4mm / porta janela 2,50x2,40 vidro 8mm / Cliente: Geronimo Silva'
@@ -3340,7 +3351,7 @@ describe('(25) o resgate do levantamento antigo e o contexto que não se perde (
         expect(ultimoEnviado()).toContain('3) Geronimo Souza — 24/10/2026, completo')
         expect(ultimoEnviado()).not.toContain('Geronimo Silva')
         expect(ultimoEnviado()).not.toMatch(TOM_PROIBIDO)
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'NOME_PARECIDO', nome: 'Geronimo', levantamentos: esperadas.map((o) => o.id), itens: [{ ...JANELA }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'NOME_PARECIDO', nome: 'Geronimo', levantamentos: esperadas.map((o) => o.id), itens: [{ ...JANELA_RETIDA }] })])
         expect(levantamentos()).toHaveLength(4)
     })
 
@@ -3352,7 +3363,7 @@ describe('(25) o resgate do levantamento antigo e o contexto que não se perde (
         await chamar('o primeiro')
         expect(ultimoEnviado()).toBe(conversa.fraseDeConfirmarResgate(opcao(costa)))
         expect(ultimoEnviado()).toBe('Então é o “Geronimo Costa”, de 24/10/2026, certo?')
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'CONFIRMAR_ACRESCIMO', nome: 'Geronimo', levantamentos: [costa.id, porNome('Geronimo Lima').id, porNome('Geronimo Souza').id], itens: [{ ...JANELA }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'CONFIRMAR_ACRESCIMO', nome: 'Geronimo', levantamentos: [costa.id, porNome('Geronimo Lima').id, porNome('Geronimo Souza').id], itens: [{ ...JANELA_RETIDA }] })])
         expect(linhaIa().pop()).toMatch(/ rota=RESGATE .*desfecho=confirmar-resgate nome=da_pergunta /)
         expect(itensDe(costa.id)).toHaveLength(1)
         llmResponde({ confirma: true })
@@ -3403,7 +3414,7 @@ describe('(25) o resgate do levantamento antigo e o contexto que não se perde (
         const outras = opcoesDe('Geronimo Lima', 'Geronimo Souza')
         expect(ultimoEnviado()).toBe(conversa.fraseDoResgateRecusado(costa, outras))
         expect(ultimoEnviado()).toContain('1) Geronimo Lima')
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'NOME_PARECIDO', nome: 'Geronimo', levantamentos: outras.map((o) => o.id), itens: [{ ...JANELA }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'NOME_PARECIDO', nome: 'Geronimo', levantamentos: outras.map((o) => o.id), itens: [{ ...JANELA_RETIDA }] })])
         llmResponde({ opcao: 2 })
         await chamar('o 2')
         expect(ultimoEnviado()).toBe(conversa.fraseDeConfirmarResgate(opcao(porNome('Geronimo Souza'))))
@@ -3416,7 +3427,7 @@ describe('(25) o resgate do levantamento antigo e o contexto que não se perde (
         llmResponde({ confirma: false })
         await chamar('não')
         expect(ultimoEnviado()).toBe(conversa.fraseDoResgateRecusado(opcao(porNome('Geronimo Silva')), []))
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA_RETIDA }] })])
     })
 
     it('DECISÃO 3 — "Geison Silva novo" com a lista em aberto: o nome vem em resposta livre, e o levantamento novo nasce com as esquadrias retidas', async () => {
@@ -3457,7 +3468,7 @@ describe('(25) o resgate do levantamento antigo e o contexto que não se perde (
     it('DECISÃO 2 — as retidas NUNCA se perdem: a resposta com o nome E uma esquadria nova grava as retidas MAIS a nova', async () => {
         llmResponde({ itens: [{ ...JANELA }, { ...PORTA }] })
         await chamar('Janela de correr 1,50x1,20 vidro 4mm / porta janela 2,50x2,40 vidro 8mm')
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA }, { ...PORTA }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA_RETIDA }, { ...PORTA_RETIDA }] })])
         llmResponde({ cliente: 'Geison Silva', itens: [{ tipologia: 'DP-01', largura_mm: 600, altura_mm: 600 }] })
         await chamar('Cliente: Geison Silva, e mais um maxim-ar 600x600')
         const geison = porNome('Geison Silva')
@@ -3470,12 +3481,13 @@ describe('(25) o resgate do levantamento antigo e o contexto que não se perde (
         await chamar('Janela de correr 1,50x1,20 vidro 4mm / porta janela 2,50x2,40 vidro 8mm')
         llmResponde({ itens: [{ ...JANELA }, { ...PORTA }] })
         await chamar('Janela de correr 1,50x1,20 vidro 4mm / porta janela 2,50x2,40 vidro 8mm')
-        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA }, { ...PORTA }] })])
+        expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA_RETIDA }, { ...PORTA_RETIDA }] })])
         expect(linhaIa().pop()).toMatch(/ reenviadas=2(\s|$)/)
         // a que difere num campo acumula
-        llmResponde({ itens: [{ ...JANELA, vidro: 'vidro 6mm' }] })
-        await chamar('a janela é vidro 6mm')
-        expect(perguntas()[0].itens).toEqual([{ ...JANELA }, { ...PORTA }, { ...JANELA, vidro: 'vidro 6mm' }])
+        // (28/11/2026, pedido 0056: o vidro dito resolve na entrada — 5mm é o VTIN05, único)
+        llmResponde({ itens: [{ ...JANELA, vidro: 'vidro 5mm' }] })
+        await chamar('a janela é vidro 5mm')
+        expect(perguntas()[0].itens).toEqual([{ ...JANELA_RETIDA }, { ...PORTA_RETIDA }, { ...JANELA, vidro: 'VIDRO TEMPERADO INCOLOR 05MM' }])
         expect(linhaIa().pop()).not.toContain('reenviadas=')
     })
 
@@ -3926,6 +3938,8 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
     const perguntas = () => estado.db.orcamentista_pergunta_em_aberto ?? []
     const JANELA = { tipologia: 'DP-02', largura_mm: 1500, altura_mm: 1200, vidro: 'vidro 4mm' }
     const PORTA = { tipologia: 'DP-100', largura_mm: 2500, altura_mm: 2400, vidro: 'vidro 8mm' }
+    const JANELA_RETIDA = { ...JANELA, vidro: 'VIDRO COMUM INCOLOR 04MM' }
+    const PORTA_RETIDA = { ...PORTA, vidro: 'VIDRO TEMPERADO INCOLOR 08MM' }
     const JANELA_GRAVADA = { ...JANELA, vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' }
     const PORTA_GRAVADA = { ...PORTA, vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' }
     /** Os 10 itens em espera COMO ESTAVAM em produção (orcamentista_pergunta_em_aberto da De Paula, 03/11/2026 21:20 UTC). */
@@ -3985,7 +3999,7 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         // 1. as duas esquadrias, sem nome
         llmResponde({ itens: [{ ...JANELA }, { ...PORTA }] })
         await chamar('Janela de correr 1,50×1,20 vidro 4mm / porta janela 2,50×2,40 vidro 8mm')
-        expect(perguntas()[0]).toEqual(expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA }, { ...PORTA }] }))
+        expect(perguntas()[0]).toEqual(expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ ...JANELA_RETIDA }, { ...PORTA_RETIDA }] }))
         // 2. o nome, e as mesmas duas de novo: contam uma vez cada (reenviadas=2) e, como não correspondem ao item que o Geronimo tem, entram
         // somadas — desde 25/11/2026 (pedido 0028) o agente distingue, e a conversa não lista nem pergunta "acrescentar ou alterar"
         llmResponde({ nome: 'Geronimo Silva', itens: [{ ...JANELA }, { ...PORTA }] })
@@ -3998,13 +4012,13 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         expect(enviados().some((e) => e.includes('1.500') || e.includes('para acrescentar, ou altera'))).toBe(false)
     })
 
-    it('VIDRO COPIADO, NUNCA COMPLETADO — "pode, não derrube": "Vidro comum 4 mm" sobre "vidro 4mm" fica "vidro 4 mm", gravado; o vendedor não é perguntado pelo vidro que já disse', async () => {
+    it('VIDRO COPIADO, NUNCA COMPLETADO — "pode, não derrube": "Vidro comum 4 mm" sobre "vidro 4mm" resolve para a descrição do catálogo (VCIN04), gravada; o vendedor não é perguntado pelo vidro que já disse', async () => {
         llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'Vidro comum 4 mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
         await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, vidro 4mm, sem arremate interno, arremate externo com folga de 50')
-        expect(itensDe(levantamentos()[0].id)[0].vidro).toBe('vidro 4 mm')
+        expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' }) // pedido 0056: o vidro dito vira a descrição do catálogo e a referência
         expect(ehConfirmacaoDoArquivo(ultimoEnviado())).toBe(true)
         // o rótulo "vidro" uma vez só (06/11/2026): este teste afirmava "vidro vidro 4 mm" — o defeito, fixado aqui em 04/11; agora no ARQUIVO
-        expect(textoDoArquivo()).toContain('VIDRO: vidro 4 mm')
+        expect(textoDoArquivo()).toContain('VIDRO: VIDRO COMUM INCOLOR 04MM')
         expect(textoDoArquivo()).not.toContain('vidro vidro')
         expect(textoDoArquivo()).not.toContain('comum')
         expect(linhaIa().pop()).toMatch(/ vidro_podado=1(\s|$)/)
@@ -4019,7 +4033,7 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         // o copiado entra, com a caixa e o espaço que a IA escreveu, sem poda e sem log
         llmResponde({ itens: [{ vidro: 'Vidro 4 mm' }] })
         await chamar('vidro 4mm')
-        expect(itensDe(levantamentos()[0].id)[0].vidro).toBe('Vidro 4 mm')
+        expect(itensDe(levantamentos()[0].id)[0].vidro).toBe('VIDRO COMUM INCOLOR 04MM') // pedido 0056: resolvido no catálogo
         expect(linhaIa().pop()).not.toMatch(/vidro_nao_dito=|vidro_podado=/)
     })
 
@@ -4028,7 +4042,7 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         await chamar('porta janela 2,50×2,40 vidro 8mm')
         llmResponde({ itens: [{ ...PORTA, vidro: 'incolor temperado 8 mm' }] })
         await chamar('porta janela 2,50×2,40 vidro 8mm')
-        expect(perguntas()[0].itens).toEqual([{ ...PORTA }])
+        expect(perguntas()[0].itens).toEqual([{ ...PORTA_RETIDA }])
         expect(linhaIa().pop()).toMatch(/ reenviadas=1 .*vidro_podado=1(\s|$)/)
     })
 
@@ -4052,7 +4066,7 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         // o vendedor DIZ outro vidro: o dito vence, e o código do padrão SAI (nunca fica pendurado num vidro que mudou)
         llmResponde({ nome: 'Casa do João', alteracao: true, itens: [{ ordem: 1, vidro: 'temperado 8mm' }] })
         await chamar('Casa do João: vidro temperado 8mm')
-        expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: 'temperado 8mm', vidro_codigo: null })
+        expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' }) // pedido 0056: o código novo é o do vidro dito (VTIN08), nunca o do padrão (VTIN05)
     })
 
     it('SEM PADRÃO cadastrado para o grupo, nada se chuta: a esquadria fica sem vidro (o vidro_padrao da instrução não entra) e a conversa pergunta', async () => {
@@ -4085,13 +4099,16 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         // a leitura falha no turno seguinte (os dois caminhos: a falha e a tabela ausente), e o vendedor troca o vidro
         for (const sem of ['falhou', 'ausente'] as const) {
             if (sem === 'falhou') estado.leiturasQueFalham.add('orcamentista_vidro_padrao'); else { estado.leiturasQueFalham.clear(); estado.ausentes.add('orcamentista_vidro_padrao') }
-            const vidro = sem === 'falhou' ? 'temperado 8mm' : 'temperado 10mm'
+            const vidro = sem === 'falhou' ? 'temperado 8mm' : 'comum incolor 6mm' // 28/11/2026, pedido 0056: o vidro dito tem de resolver (o 10 mm não está no catálogo)
+            const [descricao, codigo] = sem === 'falhou' ? ['VIDRO TEMPERADO INCOLOR 08MM', 'VTIN08'] : ['VIDRO COMUM INCOLOR 06MM', 'VCIN06']
             llmResponde({ nome: 'Casa do João', alteracao: true, itens: [{ ordem: 1, vidro }] })
             await chamar(`Casa do João: vidro ${vidro}`)
-            expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro, vidro_codigo: null })
+            // o código novo é o do vidro DITO (a referência do catálogo), nunca o do padrão (VTIN05) que ficou pendurado
+            expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: descricao, vidro_codigo: codigo })
         }
         // e o custo cai no TEXTO: sem código escolhido, o vidro é traduzido do que o vendedor disse (`traduzirVidro`)
-        expect(traduzirVidro('temperado 10mm', itensDe(levantamentos()[0].id)[0].vidro_codigo as string | null, ITENS_DE_VIDRO)).not.toHaveProperty('como', 'codigo')
+        // e o custo acha o item pelo CÓDIGO gravado (a referência do vidro dito), não mais pelo texto
+        expect(traduzirVidro('comum incolor 6mm', itensDe(levantamentos()[0].id)[0].vidro_codigo as string | null, ITENS_DE_VIDRO)).toHaveProperty('como', 'codigo')
     })
 
     it('SEM a leitura e SEM troca do vidro: o código que estava fica (não se apaga por falha de leitura)', async () => {
@@ -5084,9 +5101,9 @@ describe('(37) Jorge Koss: o cliente no primeiro turno, as duas esquadrias até 
         expect(linhaIa()[0]).toContain('rota=NOVO')
         expect(linhaIa()[0]).toContain('nome=do_cliente')
         expect(itens()).toHaveLength(2)
-        expect(itens()[0]).toEqual(expect.objectContaining({ ordem: 1, tipologia: null, largura_mm: 2500, altura_mm: 2200, quantidade: 1, vidro: 'vidro comum 6 mm incolor', cor_perfil: null }))
+        expect(itens()[0]).toEqual(expect.objectContaining({ ordem: 1, tipologia: null, largura_mm: 2500, altura_mm: 2200, quantidade: 1, vidro: 'VIDRO COMUM INCOLOR 06MM', cor_perfil: null }))
         // a "janela maxim ar" já sai com a maxim-ar PADRÃO (DP-01, dono do produto, 05/11/2026): só a porta fica sem tipologia
-        expect(itens()[1]).toEqual(expect.objectContaining({ ordem: 2, tipologia: 'DP-01', largura_mm: 600, altura_mm: 600, quantidade: 1, vidro: 'mini boreal', cor_perfil: null }))
+        expect(itens()[1]).toEqual(expect.objectContaining({ ordem: 2, tipologia: 'DP-01', largura_mm: 600, altura_mm: 600, quantidade: 1, vidro: 'VIDRO MINI BOREAL COMUM 06MM', cor_perfil: null }))
         expect(linhaIa()[0]).toMatch(/ tipologia_padrao=1(\s|$)/)
         // REVISTO em 18/11/2026 (dono do produto, decisão 2: "o agente sempre diz o que o impede"): este motor de teste não tem porta de correr de
         // 2 folhas — a resposta diz que FALTA NO MOTOR, nomeando o que foi dito, em vez da pergunta do modelo pela mais próxima (a de 6 folhas)
@@ -5098,7 +5115,7 @@ describe('(37) Jorge Koss: o cliente no primeiro turno, as duas esquadrias até 
         llmResponde({ itens: [{ ordem: 1, ...PORTA }, { ordem: 2, ...JANELA }] })
         await chamar(LISTA_REENVIADA)
         expect(itens()).toHaveLength(2)
-        expect(itens().map((i) => [i.largura_mm, i.altura_mm, i.vidro])).toEqual([[2500, 2200, 'vidro comum 6 mm incolor'], [600, 600, 'mini boreal']])
+        expect(itens().map((i) => [i.largura_mm, i.altura_mm, i.vidro])).toEqual([[2500, 2200, 'VIDRO COMUM INCOLOR 06MM'], [600, 600, 'VIDRO MINI BOREAL COMUM 06MM']])
         expect(linhaIa()[1]).toContain('rota=MONTAGEM')
         expect(linhaIa()[1]).toContain('desfecho=nao-avancou')
 
@@ -5106,7 +5123,7 @@ describe('(37) Jorge Koss: o cliente no primeiro turno, as duas esquadrias até 
         llmResponde({ itens: [{ ordem: 1, cor_perfil: 'BRANCO' }, { ordem: 2, cor_perfil: 'BRANCO' }] })
         await chamar('Branco')
         expect(itens().map((i) => i.cor_perfil)).toEqual(['BRANCO', 'BRANCO'])
-        expect(itens().map((i) => i.vidro)).toEqual(['vidro comum 6 mm incolor', 'mini boreal'])
+        expect(itens().map((i) => i.vidro)).toEqual(['VIDRO COMUM INCOLOR 06MM', 'VIDRO MINI BOREAL COMUM 06MM'])
 
         // T4 — as tipologias, em linguagem de obra; o modelo escolhe o código da lista
         llmResponde({ itens: [{ ordem: 1, tipologia: 'DP-100' }, { ordem: 2, tipologia: 'DP-01' }] })
@@ -5123,8 +5140,8 @@ describe('(37) Jorge Koss: o cliente no primeiro turno, as duas esquadrias até 
         expect(itens()).toHaveLength(2)
         expect(itens().every(completa)).toBe(true)
         expect(itens().map((i) => [i.tipologia, i.largura_mm, i.altura_mm, i.quantidade, i.cor_perfil, i.vidro])).toEqual([
-            ['DP-100', 2500, 2200, 1, 'BRANCO', 'vidro comum 6 mm incolor'],
-            ['DP-01', 600, 600, 1, 'BRANCO', 'mini boreal'],
+            ['DP-100', 2500, 2200, 1, 'BRANCO', 'VIDRO COMUM INCOLOR 06MM'],
+            ['DP-01', 600, 600, 1, 'BRANCO', 'VIDRO MINI BOREAL COMUM 06MM'],
         ])
         // R2 em todos os turnos: nenhuma resposta repetiu a anterior — o vendedor nunca recebeu a mesma pergunta duas vezes
         expect(new Set(enviados()).size).toBe(enviados().length)
@@ -5343,7 +5360,7 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
             expect(levantamentos().map((l) => [l.nome, l.estado])).toEqual([['Jorge Koss', 'EM_MONTAGEM'], ['Maria Cristina', 'EM_MONTAGEM']])
             expect(itens('Jorge Koss')).toHaveLength(1)
             expect(itens('Jorge Koss')[0].vidro).toBeNull()
-            expect(itens('Maria Cristina').map((i) => [i.largura_mm, i.altura_mm, i.vidro])).toEqual([[2500, 2200, 'vidro comum 6 mm incolor'], [600, 600, 'mini boreal']])
+            expect(itens('Maria Cristina').map((i) => [i.largura_mm, i.altura_mm, i.vidro])).toEqual([[2500, 2200, 'VIDRO COMUM INCOLOR 06MM'], [600, 600, 'VIDRO MINI BOREAL COMUM 06MM']])
             const linha = linhaIa().pop() as string
             expect(linha).toContain('rota=NOVO')
             expect(linha).toContain('nome=do_cliente')
@@ -6696,9 +6713,10 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         // os itens de preço SÃO os do recorte (os da DP-02 do banco base são de outra época, com outros valores: somados, dariam o mesmo código
         // em duas linhas — a recusa ITEM_EM_DUAS_LINHAS, que não é deste caso)
         db.orcamentista_tabela_item = [...CASO.itens.map(([codigo, descricao, medida_barra_m, valor_barra_interno, valor_metro_interno]) => ({ codigo, descricao, medida_barra_m, valor_barra_interno, valor_metro_interno, tabela_id: TABELA })),
+            // 28/11/2026, pedido 0056: o VTIN04 existe no catálogo para o vidro de 4 mm dito resolver (e a falta ser a da tipologia, não a do cadastro)
             // o VIDRO dos dois (12/11/2026, os três caminhos): o temperado de 8 mm e UM mini boreal — com um só, "mini boreal" casa sem ambiguidade,
             // e a falta de cada caso é só a dele
-            ...[['VTIN05', 'VIDRO TEMPERADO INCOLOR 05MM'], ['VTIN08', 'VIDRO TEMPERADO INCOLOR 08MM'], ['VBO3,4', 'VIDRO MINI BOREAL 3,4MM']].map(([codigo, descricao]) => ({ ...ITENS_DE_VIDRO[0], codigo, codigo_wvetro: codigo, descricao }))]
+            ...[['VTIN04', 'VIDRO TEMPERADO INCOLOR 04MM'], ['VTIN05', 'VIDRO TEMPERADO INCOLOR 05MM'], ['VTIN08', 'VIDRO TEMPERADO INCOLOR 08MM'], ['VBO3,4', 'VIDRO MINI BOREAL 3,4MM']].map(([codigo, descricao]) => ({ ...ITENS_DE_VIDRO[0], codigo, codigo_wvetro: codigo, descricao }))]
         db.orcamentista_motor_tipologia_tempo.push(
             { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-39', tempo_fabricacao_min: 63, tempo_origem: 'ESTIMADO' },
             { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-01', tempo_fabricacao_min: 70, tempo_origem: 'ESTIMADO' },
@@ -7138,7 +7156,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             const frase = 'muda o vidro da esquadria 1 para temperado incolor 5 mm'
             llmResponde({ nome: 'Gerson Boss', alteracao: true, itens: [{ ordem: 1, vidro: 'temperado incolor 5 mm' }] })
             await chamar(frase)
-            expect(itensDe(levantamentos()[0].id)[0].vidro).toBe('temperado incolor 5 mm')
+            expect(itensDe(levantamentos()[0].id)[0].vidro).toBe('VIDRO TEMPERADO INCOLOR 05MM')
             expect(ehConfirmacaoDoArquivo(ultimoEnviado(), 'Gerson Boss')).toBe(true)
             // o "sim" fecha: só o PDF do orçamento, completo (12/11/2026, 4.3)
             expect(await confirmarApanhado()).toBe('')
@@ -7447,11 +7465,11 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             estado.download = { bytes: FOTO }
             daFoto({ texto_da_imagem: `${LIDO}\nvidro 4mm`, itens: [{ ...CORRER, vidro: '4mm' }] })
             await chamarComMidia(semLegenda())
-            expect(ultimoEnviado()).toBe('Li na foto: é do “Alfredo Soares”, de “Barao”, com vidro “4mm”?')
-            expect(aberta().dados_da_imagem).toEqual({ endereco: 'Barao', vidros: ['4mm'], texto: `${LIDO}\nvidro 4mm` })
+            expect(ultimoEnviado()).toBe('Li na foto: é do “Alfredo Soares”, de “Barao”, com vidro “VIDRO COMUM INCOLOR 04MM”?')  // pedido 0056: a foto também é resolvida no catálogo
+            expect(aberta().dados_da_imagem).toEqual({ endereco: 'Barao', vidros: ['VIDRO COMUM INCOLOR 04MM'], texto: `${LIDO}\nvidro 4mm` })
             llmResponde({ confirma: true, itens: [] })
             await chamar('sim')
-            expect(itensDe(levantamentos()[0].id).map((i) => i.vidro)).toEqual(['4mm'])
+            expect(itensDe(levantamentos()[0].id).map((i) => i.vidro)).toEqual(['VIDRO COMUM INCOLOR 04MM'])
         })
 
         it('A LEGENDA com o nome segue DIRETO, como hoje: nenhuma confirmação — e o vidro da foto vale (25/11/2026, pedido 0027: a foto é do vendedor)', async () => {
@@ -7459,7 +7477,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             daFoto({ texto_da_imagem: `${LIDO}\nvidro 4mm`, itens: [{ ...CORRER, vidro: '4mm' }] })
             await chamarComMidia(foto({ caption: 'Alfredo Soares' }))
             expect(levantamentos()).toEqual([expect.objectContaining({ nome: 'Alfredo Soares' })])
-            expect(itensDe(levantamentos()[0].id).map((i) => i.vidro ?? null)).toEqual(['4mm'])
+            expect(itensDe(levantamentos()[0].id).map((i) => i.vidro ?? null)).toEqual(['VIDRO COMUM INCOLOR 04MM'])
             const ia = linhaIa().join('\n')
             expect(ia).not.toContain('da_imagem=')
             expect(ia).toContain('nome=veio')
@@ -7609,6 +7627,8 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             const modelo = (estado.db.orcamentista_motor_variavel as Linha[]).find((v) => v.tipologia === 'DP-02') as Linha
             ;(estado.db.orcamentista_motor_variavel as Linha[]).push({ ...modelo, id: 'v-v', variavel: 'V', descricao: 'QUANTIDADE DE MÓDULOS VERTICAIS', padrao: '1', opcoes: null, condicao: 'sempre', min_max: null, ordem: 9999 })
             ;(estado.db.orcamentista_tabela_item as Linha[]).push({ ...ITENS_DE_VIDRO[0], codigo: 'VLIN4+4', codigo_wvetro: 'VLIN4+4', descricao: 'VIDRO LAMINADO INCOLOR 4+4MM (8MM)' })
+            // 28/11/2026, pedido 0056: os vidros da tabela da foto ('mini boreal 4 mm' = VBO04; o 'incolor 6 mm temperado' é o VTIN06 do catálogo global) resolvem no catálogo — um item único cada
+            for (const [codigo, descricao] of [['VBO04', 'VIDRO MINI BOREAL COMUM 04MM']]) (estado.db.orcamentista_tabela_item as Linha[]).push({ ...ITENS_DE_VIDRO[0], codigo, codigo_wvetro: codigo, descricao })
         }
         /** As medidas do arquivo do levantamento 28: os oito primeiros na DP-02, o 9 e o 10 na DP-69, o 11 de novo na DP-02. */
         const ONZE: Array<[string, number, number]> = [
@@ -7637,7 +7657,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             // os outros itens da DP-02 ficam com um; a DP-69 sintética não tem a variável V
             expect(itens.slice(1).map((i) => (i.escolhas as Record<string, number> | null)?.V)).toEqual([1, 1, 1, 1, 1, 1, 1, undefined, undefined, 1])
             // o vidro da foto é o do vendedor: gravado como ele escreveu, casado pela referência composta (4+4 = 8 mm)
-            expect(new Set(itens.map((i) => i.vidro))).toEqual(new Set(['incolor laminado 4+4']))
+            expect(new Set(itens.map((i) => i.vidro))).toEqual(new Set(['VIDRO LAMINADO INCOLOR 4+4MM (8MM)']))
             // nada foi calculado com os itens velhos (nem com os novos: a legenda não é o "sim" do arquivo novo)
             expect((estado.db.orcamentista_orcamento ?? []) as Linha[]).toEqual([])
             const ia = linhaIa().pop() ?? ''
@@ -7686,7 +7706,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             const aberta = (estado.db.orcamentista_pergunta_em_aberto ?? [])[0]
             expect(aberta).toEqual(expect.objectContaining({ pergunta: 'SEM_NOME' }))
             const retidas = aberta.itens as Linha[]
-            expect(retidas.map((r) => [r.numero, r.tipologia, r.vidro ?? null])).toEqual(ONZE.map(([t], k) => [k + 1, t, 'incolor laminado 4+4']))
+            expect(retidas.map((r) => [r.numero, r.tipologia, r.vidro ?? null])).toEqual(ONZE.map(([t], k) => [k + 1, t, 'VIDRO LAMINADO INCOLOR 4+4MM (8MM)']))
             // os códigos escritos na foto ficam marcados como do vendedor
             expect(retidas.every((r) => r.tipologia_dita === true)).toBe(true)
         })
@@ -7711,7 +7731,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamarComMidia(foto({ caption: undefined }))
             expect(enviados().length - antes).toBe(0)
             const retidas = (estado.db.orcamentista_pergunta_em_aberto ?? [])[0].itens as Linha[]
-            expect(retidas.map((r) => [r.numero, r.tipologia, r.vidro ?? null])).toEqual(ONZE.map(([t], k) => [k + 1, t, 'incolor laminado 4+4']))
+            expect(retidas.map((r) => [r.numero, r.tipologia, r.vidro ?? null])).toEqual(ONZE.map(([t], k) => [k + 1, t, 'VIDRO LAMINADO INCOLOR 4+4MM (8MM)']))
         })
         it('(0028-d) O CASO EXATO, pelo caminho das fotos: o nome "marcelo e rita" substitui o levantamento — 11 itens, V=5 no 1, a DP-69 no 9 e no 10, sem o 12; uma linha diz o que foi feito, e nada é listado', async () => {
             await dozeGravados()
@@ -7727,7 +7747,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(medidas()).toEqual(ONZE.map(([t, l, a], k) => [k + 1, t, l, a]))
             const itens = itensDe(levantamentos()[0].id)
             expect((itens[0].escolhas as Record<string, number>).V).toBe(5)
-            expect(itens.map((i) => i.vidro ?? null)).toEqual(ONZE.map(() => 'incolor laminado 4+4'))
+            expect(itens.map((i) => i.vidro ?? null)).toEqual(ONZE.map(() => 'VIDRO LAMINADO INCOLOR 4+4MM (8MM)'))
             const ia = linhaIa().pop() ?? ''
             expect(ia).toContain(' intencao=substituir')
             expect(ia).not.toContain('desfecho=alterar-ou-acrescentar')
@@ -7770,6 +7790,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             const QTDES = [1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2]
             const VIDRO_DO_ITEM = ['incolor laminado 4+4', 'incolor 6 mm temperado', 'incolor 6 mm temperado', 'mini boreal 4 mm', 'mini boreal 4 mm', 'incolor laminado 4+4',
                 'incolor 6 mm temperado', 'incolor laminado 4+4', 'incolor laminado 4+4', 'incolor laminado 4+4', 'Não especificado']
+            const DESCRICAO_DO_VIDRO: Record<string, string> = { 'incolor laminado 4+4': 'VIDRO LAMINADO INCOLOR 4+4MM (8MM)', 'incolor 6 mm temperado': 'VIDRO TEMPERADO INCOLOR 06MM', 'mini boreal 4 mm': 'VIDRO MINI BOREAL COMUM 04MM' }
             const TABELA_DE_VIDROS = VIDRO_DO_ITEM.map((v, k) => `${String(k + 1).padStart(2, '0')} ${v}`).join('\n')
             const LISTA_COM_QTDE = ONZE.map(([t, l, a], k) => `${t} ${l} x ${a} qtde ${QTDES[k]}${k === 0 ? ' com 05 módulos verticais' : ''}`).join('\n')
             const LEGENDA = 'CLIENTE: MARCELO E RITA\nCIDADE: CANOAS – RS'
@@ -7812,7 +7833,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
                 expect(itens.reduce((t, i) => t + Number(i.quantidade), 0)).toBe(14)
                 expect(medidas()).toEqual(ONZE.map(([t, l, a], k) => [k + 1, t, l, a]))
                 expect((itens[0].escolhas as Record<string, number>).V).toBe(5)
-                expect(itens.slice(0, 10).map((i) => i.vidro)).toEqual(VIDRO_DO_ITEM.slice(0, 10))
+                expect(itens.slice(0, 10).map((i) => i.vidro)).toEqual(VIDRO_DO_ITEM.slice(0, 10).map((v) => DESCRICAO_DO_VIDRO[v])) // pedido 0056: a descrição do catálogo
                 // "Não especificado" é vidro não dito: o item 11 leva o padrão da base
                 expect(itens[10]).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 05MM', vidro_codigo: 'VTIN05' })
                 const casar = erros.filter((l) => l.startsWith('[ETAPA 2 ')).pop() ?? ''
@@ -7949,9 +7970,13 @@ describe('(31) O CASO DAIANE PILGER (18/11/2026): a maxim-ar de UM módulo tem u
         maxim('07', '300', '600', T6),
     ].join('\n') + '\n\nCliente: Daiane Pilger\nSapiranga'
     /** As duas maxim-ar de um módulo da Europa 60, com os limites de produção (motor 259035a9): a DP-128 sem limite no arquivo, a DP-132 de 364 a 1164. */
-    const comAsDuasDaEuropa60 = () => estado.db.orcamentista_motor_tipologia_detalhe.push(
+    const comAsDuasDaEuropa60 = () => {
+        // 28/11/2026, pedido 0056: o 'Mini-boreal comum, espessura de 4 mm' resolve no catálogo (VBO04 só aqui: no catálogo global ele tornaria 'vidro 4mm' ambíguo)
+        ;(estado.db.orcamentista_tabela_item as Linha[]).push({ ...ITENS_DE_VIDRO[0], codigo: 'VBO04', codigo_wvetro: 'VBO04', descricao: 'VIDRO MINI BOREAL COMUM 04MM' })
+        estado.db.orcamentista_motor_tipologia_detalhe.push(
         { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-128', descricao: 'MAXIM-AR COM "N" MÓDULOS HORIZONTAIS E 01 MÓDULO VERTICAL | PERFIL MODULAÇÃO | EUROPA 60', tipo: 'Maxim-ar', linha: 'PVC WOLFF EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null },
         { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-132', descricao: 'MAXIM-AR COM "N" MÓDULOS HORIZONTAIS E 01 MÓDULO VERTICAL | MODULAÇÃO TRAVESSA | EUROPA 60', tipo: 'Maxim-ar', linha: 'PVC WOLFF EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 })
+    }
     const item = (ordem: number, largura_mm: number, altura_mm: number, vidro: string, sobre: Record<string, unknown> = {}) =>
         ({ ordem, largura_mm, altura_mm, quantidade: 1, cor_perfil: 'BRANCO', vidro, abertura: 'janela', ...sobre })
     /** O que o modelo devolveu em produção: a DP-128 na ordem 1 (por eliminação) e NADA nas maxim-ar 2, 4, 5 e 7 — com a pergunta delas. */
@@ -8793,15 +8818,38 @@ describe('(45) TAREFA 0016 — o nome do cliente já resolvido no fio não se pe
         expect(ia).toContain('nome=do_contexto')
         expect(ia).not.toContain('rota=SEM_NOME')
         expect(perguntaONome(ultimoEnviado())).toBe(false)
-        expect(itensDe(doJoao().id)[0].vidro).toBe('Temperado 8mm')
+        expect(itensDe(doJoao().id)[0].vidro).toBe('VIDRO TEMPERADO INCOLOR 08MM')
         // 2. "esse 1", de novo sem o nome: continua no João
-        llmResponde({ alteracao: true, itens: [{ ordem: 1, vidro: 'Temperado 10mm' }] })
-        await chamar('esse 1, temperado 10mm')
+        // 28/11/2026, pedido 0056: o vidro da alteração tem de resolver no catálogo (o 10 mm não existe nele): 'comum incolor 6mm' = VCIN06
+        llmResponde({ alteracao: true, itens: [{ ordem: 1, vidro: 'Comum incolor 6mm' }] })
+        await chamar('esse 1, comum incolor 6mm')
         ia = linhaIa().pop() as string
         expect(ia).toContain(`levantamento=${doJoao().id}`)
         expect(ia).not.toContain('rota=SEM_NOME')
         expect(perguntaONome(ultimoEnviado())).toBe(false)
-        expect(itensDe(doJoao().id)[0].vidro).toBe('Temperado 10mm')
+        expect(itensDe(doJoao().id)[0].vidro).toBe('VIDRO COMUM INCOLOR 06MM')
+    })
+
+    it('0056 (28/11/2026): a alteração com vidro que NÃO resolve no catálogo ("temperado 10mm") não grava texto livre e não troca em silêncio: nada é alterado, e a conversa PERGUNTA o vidro, dizendo por que o dito não serve', async () => {
+        await fecharDp02(JOAO)
+        llmResponde({ alteracao: true, itens: [{ ordem: 1, vidro: 'Temperado 10mm' }] })
+        await chamar('Recalcular esse orçamento, item 1 é temperado 10mm')
+        const item = itensDe(doJoao().id)[0]
+        expect(item).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 05MM', vidro_codigo: 'VTIN05' })
+        expect(linhaIa().pop()).toContain('vidro_sem_codigo=1')
+        expect(ultimoEnviado()).toContain('Não consegui achar esse vidro na tabela de vidros')
+        expect(ultimoEnviado()).toContain('Nada foi alterado')
+        expect(ultimoEnviado()).toContain('“Temperado 10mm” não existe na tabela')
+        expect(ultimoEnviado()).not.toMatch(/VTIN|LJ-/) // nem sigla nem código de fornecedor vai ao vendedor
+    })
+
+    it('0056: a alteração que muda a LARGURA e diz um vidro que não resolve grava a largura, deixa o item SEM vidro e SEM código (nem texto livre, nem o antigo) e a conversa pergunta o vidro', async () => {
+        await fecharDp02(JOAO)
+        llmResponde({ alteracao: true, itens: [{ ordem: 1, largura_mm: 1300, vidro: 'Temperado 10mm' }] })
+        await chamar('Recalcular esse orçamento, item 1 com 1300 de largura e temperado 10mm')
+        expect(itensDe(doJoao().id)[0]).toMatchObject({ largura_mm: 1300, vidro: null, vidro_codigo: null })
+        expect(linhaIa().pop()).toContain('vidro_sem_codigo=1')
+        expect(ultimoEnviado()).toMatch(/vidro/i)
     })
 
     it('sem levantamento no fio (conversa nova), a alteração sem o nome continua perguntando o cliente — uma vez', async () => {
@@ -8843,7 +8891,7 @@ describe('(45) TAREFA 0016 — o nome do cliente já resolvido no fio não se pe
         llmResponde({ nome: 'Maria Souza', alteracao: true, itens: [{ ordem: 1, vidro: 'Temperado 10mm' }] })
         await chamar('Maria Souza: item 1 é temperado 10mm')
         expect(linhaIa().pop()).not.toContain(`levantamento=${doJoao().id}`)
-        expect(itensDe(doJoao().id)[0].vidro).toBe('Temperado 8mm')
+        expect(itensDe(doJoao().id)[0].vidro).toBe('VIDRO TEMPERADO INCOLOR 08MM')
     })
 })
 
@@ -8932,11 +8980,11 @@ describe('(47) alterar ou acrescentar: a intenção dita manda; sem ela, a conve
         llmResponde({ alteracao: 'alterar', itens: [{ ordem: 1, vidro: 'Temperado 8mm' }] })
         await chamar('item 1 é temperado 8mm')
         expect(linhaIa().pop()).toContain('rota=SEM_NOME')
-        expect(perguntas()[0]).toEqual(expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ vidro: 'Temperado 8mm', intencao: 'alterar', ordem: 1 }] }))
+        expect(perguntas()[0]).toEqual(expect.objectContaining({ pergunta: 'SEM_NOME', itens: [{ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', intencao: 'alterar', ordem: 1 }] }))
         llmResponde({ nome: JOAO })
         await chamar(JOAO)
         expect(itensDe(doJoao().id)).toHaveLength(1)
-        expect(itensDe(doJoao().id)[0].vidro).toBe('Temperado 8mm')
+        expect(itensDe(doJoao().id)[0].vidro).toBe('VIDRO TEMPERADO INCOLOR 08MM')
         expect(enviados().some((e) => e.includes('Vou acrescentar'))).toBe(false)
         expect(linhaIa().pop()).toContain(' intencao=alterar')
     })
@@ -9089,7 +9137,7 @@ describe('(47) alterar ou acrescentar: a intenção dita manda; sem ela, a conve
         expect(itensDe(doJoao().id).map((i) => i.quantidade)).toEqual([3])
         llmResponde({ nome: JOAO, itens: [{ vidro: 'Temperado 8mm' }] })
         await chamar(`${JOAO}: temperado 8mm`)
-        expect(itensDe(doJoao().id).map((i) => i.vidro)).toEqual(['Temperado 8mm'])
+        expect(itensDe(doJoao().id).map((i) => i.vidro)).toEqual(['VIDRO TEMPERADO INCOLOR 08MM'])
         expect(enviados().some((e) => e.includes('para acrescentar, ou altera'))).toBe(false)
     })
 })

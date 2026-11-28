@@ -24,6 +24,7 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { atributosDaDescricao } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { derivarTabelasDaConta, principaisDaConta } from '@/lib/atendimentos-ia/tabelas-da-conta'
 import type { Abertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { COLUNA_DA_CATEGORIA_DO_FORNECEDOR } from '@/utils/atendimentos-ia-importacao-celula'
 import type { ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
 import { grupoDoFormato, TABELA_DA_NATUREZA, type LinhaDaNatureza } from '@/lib/atendimentos-ia/natureza-da-variavel'
 
@@ -176,7 +177,7 @@ export async function itensDeVidroDoPrincipal(tenantId: string): Promise<ItemDeV
     const PAGINA = 1000
     const todos: ItemDeVidro[] = []
     for (let de = 0, ultima = PAGINA; ultima === PAGINA; de += PAGINA) {
-        const { data, error } = await db().from('orcamentista_tabela_item').select('codigo, descricao, cor, segmento, codigo_wvetro').in('tabela_id', tabelas)
+        const { data, error } = await db().from('orcamentista_tabela_item').select(`codigo, descricao, cor, ${COLUNA_DA_CATEGORIA_DO_FORNECEDOR}, codigo_wvetro`).in('tabela_id', tabelas)
             .order('id', { ascending: true }).range(de, de + PAGINA - 1)
         if (error) { if (semAColunaDaReferencia(error)) return []; throw new Error(`orcamentista_tabela_item: ${error.code ?? error.message}`) }
         const linhas = (data ?? []) as ItemDeVidro[]

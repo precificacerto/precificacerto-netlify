@@ -10,17 +10,23 @@ import { referenciaDo, traduzirVidro, type ItemDeVidro } from '@/lib/atendimento
  */
 export type VidroResolvido =
     | { ok: true; referencia: string; descricao: string }
-    | { ok: false; motivo: string; frase: string }
+    /** `frase` é a técnica (log, custo); `deObra` é a que o vendedor lê: sem código de fornecedor nem referência. */
+    | { ok: false; motivo: string; frase: string; deObra: string }
 
 export function resolverVidroDito(texto: string, itens: readonly ItemDeVidro[], codigosPadrao: readonly string[] = []): VidroResolvido {
     const t = traduzirVidro(texto, null, itens, codigosPadrao)
-    if (!('item' in t)) return { ok: false, motivo: t.motivo, frase: t.frase }
+    const dito = texto.trim()
+    if (!('item' in t)) {
+        const deObra = t.motivo === 'VIDRO_AMBIGUO' ? `“${dito}” serve para mais de um vidro da tabela`
+            : t.motivo === 'VIDRO_SEM_CADASTRO' ? `“${dito}” não existe na tabela`
+            : `“${dito}” não diz o tipo, a cor ou a espessura de um vidro da tabela`
+        return { ok: false, motivo: t.motivo, frase: t.frase, deObra }
+    }
     const referencia = referenciaDo(t.item)
     const descricao = (t.item.descricao ?? '').trim()
     if (referencia === null || referencia.trim() === '') {
-        return { ok: false, motivo: 'VIDRO_SEM_REFERENCIA', frase: `o vidro “${texto.trim()}” acha o item ${t.item.codigo}, que não tem a referência (codigo_wvetro) na tabela de vidro` }
+        return { ok: false, deObra: `“${texto.trim()}” não está pronto na tabela de vidros`, motivo: 'VIDRO_SEM_REFERENCIA', frase: `o vidro “${texto.trim()}” acha o item ${t.item.codigo}, que não tem a referência (codigo_wvetro) na tabela de vidro` }
     }
-    if (descricao === '') return { ok: false, motivo: 'VIDRO_SEM_DESCRICAO', frase: `o vidro ${referencia} não tem descrição na tabela de vidro` }
     return { ok: true, referencia, descricao }
 }
 
