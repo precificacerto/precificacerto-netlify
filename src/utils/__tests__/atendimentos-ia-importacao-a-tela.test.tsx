@@ -259,6 +259,30 @@ describe('(3) DEPOIS da importação', () => {
     })
 })
 
+describe('0057 — UMA ação por tela: depois da troca gravada, o "Importar" não tem função', () => {
+    it('com itens gravados e uma última importação, o botão fica DESABILITADO e diz "Importada em DD/MM HH:MM" — e não dispara importação', async () => {
+        responder(`GET ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: ULTIMA })
+        responder(`GET ${ROTAS_DO_CATALOGO.conteudoDaTabela(T)}`, { status: 200, body: { formulas: 137, tipologias: TIPOLOGIAS, itens: 755 } })
+        const host = await montar(<Pagina />)
+        expect(botao(host, 'Importar')).toBeUndefined()
+        const importada = host.querySelector('[data-importada]') as HTMLButtonElement
+        expect(importada).not.toBeNull()
+        expect(importada.disabled).toBe(true)
+        expect(importada.textContent).toBe(`Importada em ${quandoFoiImportado(ULTIMA.importado_em)}`)
+        const antes = pedidos.length
+        await act(async () => { importada.click() })
+        await assentar()
+        expect(pedidos.slice(antes).filter((p) => p.startsWith('POST'))).toEqual([])
+    })
+    it('a tabela SEM item gravado (ou nunca importada) continua com o botão "Importar"', async () => {
+        responder(`GET ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: ULTIMA })
+        responder(`GET ${ROTAS_DO_CATALOGO.conteudoDaTabela(T)}`, { status: 200, body: { formulas: 0, tipologias: [], itens: 0 } })
+        const host = await montar(<Pagina />)
+        expect(botao(host, 'Importar')).toBeDefined()
+        expect(host.querySelector('[data-importada]')).toBeNull()
+    })
+})
+
 describe('(4) a tradução dos avisos', () => {
     it.each(AVISOS.map((a) => [a.tipo, a] as const))('%s tem título e texto, sem o identificador do código', (tipo, a) => {
         const { titulo, texto } = textoDoAviso(a)
@@ -374,6 +398,39 @@ describe('PERFIS POR COR na tela da tabela (pedido 0055): as abas por cor e o qu
         await act(async () => { aba.click() })
         await assentar()
         expect(quadro.querySelector('[data-faltas-da-aba="PRETO LISO"]')!.textContent).toContain('KT42')
+    })
+    it('0057: as bicolores (lado maior / menor) ficam num grupo À PARTE, sem a coluna "faltam", e numa aba só — e não entram no quadro das cores comuns', async () => {
+        const base = { descricao: 'BR60', medida_barra_m: 6, custo: 10 }
+        const comBicolor = {
+            quadro: [
+                { cor: 'BRANCO', referencias: 1, semReferencia: 0, itens: 1, bicolor: false },
+                { cor: 'EXTERNO GRAFITE LADO MAIOR', referencias: 1, semReferencia: 0, itens: 1, bicolor: true },
+                { cor: 'EXTERNO GRAFITE LADO MENOR', referencias: 1, semReferencia: 0, itens: 1, bicolor: true },
+            ],
+            faltas: [] as Array<{ cor: string; faltam: string[]; sobram: string[] }>,
+            abas: [
+                { cor: 'BRANCO', itens: [{ ...base, codigo: '9471', cor: 'BRANCO', referencia_perfil: 'BR60' }] },
+                { cor: 'BICOLOR', bicolor: true, itens: [{ ...base, codigo: '94733', cor: 'EXTERNO GRAFITE LADO MAIOR', referencia_perfil: 'BR60' }, { ...base, codigo: '94733.1', cor: 'EXTERNO GRAFITE LADO MENOR', referencia_perfil: 'BR60' }] },
+            ],
+        }
+        responder(`GET ${ROTAS_DO_CATALOGO.conteudoDaTabela(T)}`, { status: 200, body: { formulas: 0, tipologias: [], itens: 3, perfis_por_cor: comBicolor } })
+        const host = await montar(<Pagina />)
+        const quadro = host.querySelector('[data-perfis-por-cor]') as HTMLElement
+        const grupo = quadro.querySelector('[data-grupo-bicolor]') as HTMLElement
+        expect(grupo).not.toBeNull()
+        expect(grupo.textContent).toContain('não são comparadas contra o BRANCO')
+        expect(grupo.querySelector('[data-quadro-cor="EXTERNO GRAFITE LADO MAIOR"]')).not.toBeNull()
+        expect(grupo.querySelector('[data-faltam]')).toBeNull()
+        // o quadro das cores comuns só tem a comum
+        const doQuadroComum = Array.from(quadro.querySelectorAll('[data-quadro-cor]')).filter((l) => !grupo.contains(l)).map((l) => l.getAttribute('data-quadro-cor'))
+        expect(doQuadroComum).toEqual(['BRANCO'])
+        expect(Array.from(quadro.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['BRANCO', 'BICOLOR'])
+        const aba = Array.from(quadro.querySelectorAll('.ant-tabs-tab')).find((t) => t.textContent === 'BICOLOR') as HTMLElement
+        await act(async () => { aba.click() })
+        await assentar()
+        expect(quadro.textContent).toContain('EXTERNO GRAFITE LADO MENOR')
+        // a aba das bicolores traz a COR completa de cada item (as comuns não repetem a cor na aba)
+        expect(Array.from(quadro.querySelectorAll('.ant-tabs-tabpane-active th')).map((t) => t.textContent)).toContain('Cor')
     })
     it('a tabela sem item com cor não monta o cartão (ausente não é "zero cores")', async () => {
         const host = await montar(<Pagina />)

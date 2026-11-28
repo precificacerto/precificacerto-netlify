@@ -932,7 +932,7 @@ describe('PERFIS POR COR EM ABAS pela rota (pedido 0055): a aba é a cor, a refe
             { codigo: 'IL4236', descricao: 'c', cor: 'PRETO LISO', referencia_perfil: 'IL42', custo: 58.7, medida_barra_m: 6 },
         ])
         const r = await chamar('GET', T, ROTA_DO_CONTEUDO)
-        expect(r.json.perfis_por_cor.quadro).toEqual([{ cor: 'BRANCO', referencias: 2, semReferencia: 0, itens: 2 }, { cor: 'PRETO LISO', referencias: 1, semReferencia: 0, itens: 1 }])
+        expect(r.json.perfis_por_cor.quadro).toEqual([{ cor: 'BRANCO', referencias: 2, semReferencia: 0, itens: 2, bicolor: false }, { cor: 'PRETO LISO', referencias: 1, semReferencia: 0, itens: 1, bicolor: false }])
         expect(r.json.perfis_por_cor.faltas).toEqual([{ cor: 'PRETO LISO', faltam: ['KT42'], sobram: [] }])
         expect(r.json.perfis_por_cor.abas.map((a: any) => [a.cor, a.itens.map((i: any) => i.codigo)])).toEqual([['BRANCO', ['IL421', 'KT421']], ['PRETO LISO', ['IL4236']]])
         repo.itensDePerfisDaTabela.mockImplementation(async () => [])

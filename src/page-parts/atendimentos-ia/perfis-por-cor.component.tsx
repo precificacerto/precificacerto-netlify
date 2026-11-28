@@ -6,7 +6,7 @@
 import React from 'react'
 import { Card, Empty, Space, Table, Tabs, Typography } from 'antd'
 import type { ItemDaAba, PerfisPorCor } from '@/utils/atendimentos-ia-abas-por-cor'
-import { COR_BASE_DAS_ABAS } from '@/utils/atendimentos-ia-abas-por-cor'
+import { ABA_DAS_BICOLORES, COR_BASE_DAS_ABAS } from '@/utils/atendimentos-ia-abas-por-cor'
 
 const nenhum = <Typography.Text type="secondary">—</Typography.Text>
 const dinheiro = (v: number | null) => (v === null ? nenhum : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
@@ -14,6 +14,7 @@ const lista = (xs: readonly string[], max = 30) => `${xs.slice(0, max).join(', '
 
 export function PerfisPorCorCard({ perfis }: { perfis: PerfisPorCor }) {
     const faltaDe = (cor: string) => perfis.faltas.find((f) => f.cor === cor)
+    const bicolores = perfis.quadro.filter((q) => q.bicolor)
     return (
         <Card size="small" title="Perfis por cor" data-perfis-por-cor>
             <Space direction="vertical" style={{ width: '100%' }}>
@@ -21,7 +22,7 @@ export function PerfisPorCorCard({ perfis }: { perfis: PerfisPorCor }) {
                     size="small"
                     rowKey="cor"
                     pagination={false}
-                    dataSource={perfis.quadro}
+                    dataSource={perfis.quadro.filter((q) => !q.bicolor)}
                     onRow={(q) => ({ 'data-quadro-cor': q.cor } as React.HTMLAttributes<HTMLElement>)}
                     columns={[
                         { title: 'Cor', dataIndex: 'cor' },
@@ -34,6 +35,24 @@ export function PerfisPorCorCard({ perfis }: { perfis: PerfisPorCor }) {
                         } },
                     ]}
                 />
+                {bicolores.length > 0 && (
+                    <div data-grupo-bicolor>
+                        <Typography.Text strong>Bicolores (lado maior / lado menor)</Typography.Text>{' '}
+                        <Typography.Text type="secondary">— grupo à parte: não são comparadas contra o {COR_BASE_DAS_ABAS}.</Typography.Text>
+                        <Table
+                            size="small"
+                            rowKey="cor"
+                            pagination={false}
+                            dataSource={bicolores}
+                            onRow={(q) => ({ 'data-quadro-cor': q.cor } as React.HTMLAttributes<HTMLElement>)}
+                            columns={[
+                                { title: 'Cor', dataIndex: 'cor' },
+                                { title: 'Referências', align: 'right', render: (_, q) => <span data-referencias>{q.referencias}</span> },
+                                { title: 'Itens sem referência', align: 'right', render: (_, q) => <span data-sem-referencia>{q.semReferencia}</span> },
+                            ]}
+                        />
+                    </div>
+                )}
                 <Tabs
                     size="small"
                     type="card"
@@ -61,6 +80,7 @@ export function PerfisPorCorCard({ perfis }: { perfis: PerfisPorCor }) {
                                         dataSource={a.itens}
                                         locale={{ emptyText: <Empty description="Nenhum item nesta aba." /> }}
                                         columns={[
+                                            ...(a.cor === ABA_DAS_BICOLORES ? [{ title: 'Cor', render: (_: unknown, i: ItemDaAba) => i.cor ?? nenhum }] : []),
                                             { title: 'Referência', render: (_, i) => i.referencia_perfil ?? <Typography.Text type="danger">sem referência</Typography.Text> },
                                             { title: 'Código do fornecedor', dataIndex: 'codigo' },
                                             { title: 'Descrição', render: (_, i) => i.descricao ?? nenhum },

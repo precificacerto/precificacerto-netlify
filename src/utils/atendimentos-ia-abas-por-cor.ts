@@ -65,8 +65,16 @@ export const fraseDoArquivoSemAbasDeCor = 'o arquivo de perfis por cor não tem 
 
 type ComCor = { cor: string | null; referencia_perfil: string | null }
 
+/**
+ * A cor BICOLOR (decisão do PO, pedido 0057): "LADO MAIOR" / "LADO MENOR" no nome da cor ("PRETO LISO LADO MAIOR / BRANCO LADO MENOR"). Ela vai
+ * para um grupo À PARTE e NÃO é comparada contra o BRANCO: a peça bicolor (BR60, SE76N) só existe nas cores externas, e "faltam 35" ali é ruído.
+ */
+export const ehCorBicolor = (cor: string | null | undefined): boolean => typeof cor === 'string' && /\bLADO\s+(MAIOR|MENOR)\b/i.test(cor)
+/** O nome da aba única que reúne as cores bicolores na tela. */
+export const ABA_DAS_BICOLORES = 'BICOLOR'
+
 /** O quadro "cor × quantidade de referências": as referências DISTINTAS de cada cor, e as linhas sem referência à parte. Ordem: a base primeiro, depois a cor. */
-export function quadroCorPorReferencias(itens: readonly ComCor[]): Array<{ cor: string; referencias: number; semReferencia: number }> {
+export function quadroCorPorReferencias(itens: readonly ComCor[]): Array<{ cor: string; referencias: number; semReferencia: number; bicolor: boolean }> {
     const porCor = new Map<string, { refs: Set<string>; sem: number }>()
     for (const i of itens) {
         if (i.cor === null) continue
@@ -76,8 +84,9 @@ export function quadroCorPorReferencias(itens: readonly ComCor[]): Array<{ cor: 
         porCor.set(i.cor, g)
     }
     return [...porCor.entries()]
-        .map(([cor, g]) => ({ cor, referencias: g.refs.size, semReferencia: g.sem }))
-        .sort((a, b) => (a.cor === COR_BASE_DAS_ABAS ? -1 : b.cor === COR_BASE_DAS_ABAS ? 1 : a.cor < b.cor ? -1 : a.cor > b.cor ? 1 : 0))
+        .map(([cor, g]) => ({ cor, referencias: g.refs.size, semReferencia: g.sem, bicolor: ehCorBicolor(cor) }))
+        // a base primeiro, as cores comuns depois, e o grupo das bicolores por último
+        .sort((a, b) => Number(a.bicolor) - Number(b.bicolor) || (a.cor === COR_BASE_DAS_ABAS ? -1 : b.cor === COR_BASE_DAS_ABAS ? 1 : a.cor < b.cor ? -1 : a.cor > b.cor ? 1 : 0))
 }
 
 /** Cada cor contra o BRANCO: as referências que o BRANCO tem e ela não (`faltam`), e as que ela tem e o BRANCO não (`sobram`). Sem aba BRANCO, nada a comparar. */
@@ -85,7 +94,7 @@ export function faltasPorCor(itens: readonly ComCor[]): Array<{ cor: string; fal
     const refsDa = (cor: string) => new Set(itens.filter((i) => i.cor === cor && i.referencia_perfil !== null).map((i) => i.referencia_perfil as string))
     if (!itens.some((i) => i.cor === COR_BASE_DAS_ABAS)) return []
     const base = refsDa(COR_BASE_DAS_ABAS)
-    const cores = [...new Set(itens.map((i) => i.cor).filter((c): c is string => c !== null && c !== COR_BASE_DAS_ABAS))].sort()
+    const cores = [...new Set(itens.map((i) => i.cor).filter((c): c is string => c !== null && c !== COR_BASE_DAS_ABAS && !ehCorBicolor(c)))].sort()
     return cores.map((cor) => {
         const dela = refsDa(cor)
         return { cor, faltam: [...base].filter((r) => !dela.has(r)).sort(), sobram: [...dela].filter((r) => !base.has(r)).sort() }
@@ -99,11 +108,11 @@ export const FRASE_DAS_ABAS_SEM_CATEGORIA_DE_PERFIL =
 export type ItemDaAba = { codigo: string; descricao: string | null; cor: string | null; referencia_perfil: string | null; custo: number | null; medida_barra_m: number | null }
 export type PerfisPorCor = {
     /** O quadro cor × quantidade de referências. */
-    quadro: Array<{ cor: string; referencias: number; semReferencia: number; itens: number }>
+    quadro: Array<{ cor: string; referencias: number; semReferencia: number; itens: number; bicolor: boolean }>
     /** Cada cor contra o BRANCO. */
     faltas: Array<{ cor: string; faltam: string[]; sobram: string[] }>
     /** As abas: uma por cor, na ordem do quadro, com os itens por referência. */
-    abas: Array<{ cor: string; itens: ItemDaAba[] }>
+    abas: Array<{ cor: string; itens: ItemDaAba[]; bicolor?: boolean }>
 }
 
 /** O que a tela mostra de uma tabela de perfis: as abas por cor, o quadro e as faltas. Itens sem cor ficam fora das abas (e `null` se nenhum item tem cor). */
@@ -111,10 +120,11 @@ export function perfisPorCor(itens: readonly ItemDaAba[]): PerfisPorCor | null {
     const comCor = itens.filter((i) => i.cor !== null)
     if (comCor.length === 0) return null
     const quadro = quadroCorPorReferencias(comCor).map((q) => ({ ...q, itens: comCor.filter((i) => i.cor === q.cor).length }))
-    const abas = quadro.map((q) => ({
-        cor: q.cor,
-        itens: comCor.filter((i) => i.cor === q.cor).sort((a, b) => (a.referencia_perfil ?? '\uffff').localeCompare(b.referencia_perfil ?? '\uffff') || a.codigo.localeCompare(b.codigo)),
-    }))
+    const porReferencia = (a: ItemDaAba, b: ItemDaAba) => (a.referencia_perfil ?? '\uffff').localeCompare(b.referencia_perfil ?? '\uffff') || a.codigo.localeCompare(b.codigo)
+    const abas: PerfisPorCor['abas'] = quadro.filter((q) => !q.bicolor).map((q) => ({ cor: q.cor, itens: comCor.filter((i) => i.cor === q.cor).sort(porReferencia) }))
+    // as bicolores numa aba só, por último: cada item traz a cor completa
+    const bicolores = comCor.filter((i) => ehCorBicolor(i.cor)).sort(porReferencia)
+    if (bicolores.length > 0) abas.push({ cor: ABA_DAS_BICOLORES, itens: bicolores, bicolor: true })
     return { quadro, faltas: faltasPorCor(comCor), abas }
 }
 

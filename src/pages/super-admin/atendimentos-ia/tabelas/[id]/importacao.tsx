@@ -179,6 +179,8 @@ export default function ImportacaoDaTabela() {
 
     // "não importada" = 0 itens GRAVADOS, lidos do banco; sem a leitura do conteúdo não há contagem, e nada é dito
     const naoImportada = conteudo !== null && conteudo.itens === 0 && !importando
+    /** Já importada: há itens gravados e uma última importação, sem prévia aberta nem arquivo novo pendente (esse ainda precisa do botão). */
+    const jaImportada = !!ultima && conteudo !== null && conteudo.itens > 0 && previa === null && pendente === null && !importando
     const motivoDaNaoImportada = erroDaImportacao ? MOTIVO_DA_NAO_IMPORTADA.recusada : ultima ? MOTIVO_DA_NAO_IMPORTADA.sem_itens : MOTIVO_DA_NAO_IMPORTADA.nunca
 
     const voltar = () => router.push(tabela ? `${ROUTES.SUPER_ADMIN_IA_FORNECEDORES}/${tabela.fornecedor_id}` : ROUTES.SUPER_ADMIN_IA_FORNECEDORES)
@@ -193,7 +195,10 @@ export default function ImportacaoDaTabela() {
         <Layout title={PAGE_TITLES.SUPER_ADMIN_IA_IMPORTACAO} subtitle={tabela?.fornecedor_nome ?? undefined}>
             <Space style={{ marginBottom: 12, width: '100%', justifyContent: 'space-between' }} wrap>
                 <Button icon={<ArrowLeftOutlined />} onClick={voltar}>Voltar para o fornecedor</Button>
-                {tabela && <Button type="primary" onClick={() => importar()} loading={importando} disabled={previa !== null}>Importar</Button>}
+                {tabela && (jaImportada
+                    // UMA AÇÃO POR TELA (pedido 0057): depois da troca gravada o "Importar" não tem função — fica desabilitado e diz quando foi
+                    ? <Button disabled data-importada>{`Importada em ${quandoFoiImportado(ultima!.importado_em)}`}</Button>
+                    : <Button type="primary" onClick={() => importar()} loading={importando} disabled={previa !== null}>Importar</Button>)}
             </Space>
 
             {erroAoLer ? (
