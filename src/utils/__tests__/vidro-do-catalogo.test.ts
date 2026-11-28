@@ -40,6 +40,34 @@ describe('resolverVidroDito (0056)', () => {
     })
 })
 
+// 0059 (28/11/2026): o vidro dito SEM o tipo é FLOAT (comum); temperado só quando dito. As duas formas da tabela: com variante e cor, e pela descrição.
+const comAtributos = (ref: string, variante: string, cor: string, descricao: string): ItemDeVidro => ({ codigo: `LJ-${ref}`, codigo_wvetro: ref, descricao, segmento: variante, cor } as ItemDeVidro)
+const CATALOGO_COM_ATRIBUTOS: ItemDeVidro[] = [
+    comAtributos('VFIN06', 'Float', 'INCOLOR', 'VIDRO FLOAT INCOLOR 06MM'), comAtributos('VTIN06', 'Temperado', 'INCOLOR', 'VIDRO TEMPERADO INCOLOR 06MM'),
+    comAtributos('VFIN04', 'Float', 'INCOLOR', 'VIDRO FLOAT INCOLOR 04MM'), comAtributos('VFVE06', 'Float', 'VERDE', 'VIDRO FLOAT VERDE 06MM'), comAtributos('VTVE06', 'Temperado', 'VERDE', 'VIDRO TEMPERADO VERDE 06MM'),
+]
+describe('0059 — vidro sem o tipo é FLOAT', () => {
+    it.each(['incolor 6', 'incolor 6 mm', '6 mm incolor', 'todos incolor 6 mm', 'comum incolor 6mm'])('"%s" → VFIN06 (float incolor 06), nunca o temperado', (texto) => {
+        expect(resolverVidroDito(texto, CATALOGO_COM_ATRIBUTOS)).toEqual({ ok: true, referencia: 'VFIN06', descricao: 'VIDRO FLOAT INCOLOR 06MM' })
+    })
+    it('o temperado só quando o vendedor o diz', () => {
+        expect(resolverVidroDito('temperado incolor 6 mm', CATALOGO_COM_ATRIBUTOS)).toMatchObject({ ok: true, referencia: 'VTIN06' })
+        expect(resolverVidroDito('incolor temperado 6', CATALOGO_COM_ATRIBUTOS)).toMatchObject({ ok: true, referencia: 'VTIN06' })
+    })
+    it('outra cor e espessura sem tipo: o float daquela cor e espessura ("verde 6 mm" → VFVE06)', () => {
+        expect(resolverVidroDito('verde 6 mm', CATALOGO_COM_ATRIBUTOS)).toMatchObject({ ok: true, referencia: 'VFVE06' })
+    })
+    it('sem o tipo e sem float entre os achados, o empate continua sendo falta nomeada (nada se escolhe por ser o primeiro)', () => {
+        const so = [comAtributos('VTIN08', 'Temperado', 'INCOLOR', 'VIDRO TEMPERADO INCOLOR 08MM'), comAtributos('VLIN08', 'Laminado', 'INCOLOR', 'VIDRO LAMINADO INCOLOR 08MM')]
+        expect(resolverVidroDito('incolor 8 mm', so)).toMatchObject({ ok: false, motivo: 'VIDRO_AMBIGUO' })
+    })
+    it('pela DESCRIÇÃO (a tabela de antes, sem variante e cor): "incolor 6 mm" acha o comum, não o temperado', () => {
+        const leg = [item('VFIN06', 'VIDRO COMUM INCOLOR 06MM'), item('VTIN06', 'VIDRO TEMPERADO INCOLOR 06MM')]
+        expect(resolverVidroDito('incolor 6 mm', leg)).toMatchObject({ ok: true, referencia: 'VFIN06' })
+        expect(resolverVidroDito('temperado incolor 6 mm', leg)).toMatchObject({ ok: true, referencia: 'VTIN06' })
+    })
+})
+
 describe('referenciaDaDescricao (0056)', () => {
     it('a descrição gravada volta à referência; o texto antigo (livre) não ganha código', () => {
         expect(referenciaDaDescricao(CATALOGO, 'VIDRO MINI BOREAL COMUM 04MM')).toBe('VBO04')

@@ -412,6 +412,8 @@ type Rastro = {
     /** Esquadrias que receberam o vidro padrão da base de conhecimento — o CÓDIGO, por grupo de tipologia (13/11/2026; era o da instrução até então). */
     vidrosPadrao: number
     vidrosSemCodigo: number
+    itensRemovidos: number
+    vidrosDeTodos: number
     /** A conferência da lista (25/11/2026): "lidas:N/itens:K unidades:A/B"; '-' quando a mensagem não é a lista inteira do levantamento. */
     contagem: string
     /** As tipologias que o MODELO escolheu para um item com pedido de autorização em aberto, e que não entraram (25/11/2026, pedido 0026). */
@@ -480,7 +482,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.instrucoesSemEfeito === '' ? '' : ` instrucao_sem_efeito=${r.instrucoesSemEfeito}`)
         + (r.fundidos > 0 ? ` agrupados=${r.fundidos}` : '') + (r.caminhos.length > 0 ? ` caminhos=${r.caminhos.join(',')}` : '') + (r.reenviadas > 0 ? ` reenviadas=${r.reenviadas}` : '')
         + (r.historico === '-' ? '' : ` historico=${r.historico}`) + (r.gravacao === '-' ? '' : ` gravacao=${r.gravacao}`) + (r.redacao === '-' ? '' : ` redacao=${r.redacao}`)
-        + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`)
+        + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.itensRemovidos > 0 ? ` itens_removidos=${r.itensRemovidos}` : '') + (r.vidrosDeTodos > 0 ? ` vidro_de_todos=${r.vidrosDeTodos}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`)
         // a lista pelo acumulado e os itens vazios (05/11/2026): só números
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
@@ -703,6 +705,8 @@ export const FERRAMENTA = {
                     lucro_projetado_percentual: { type: 'number' },
                 },
             },
+            remover: { type: 'array', items: inteiro, description: 'Os NÚMEROS dos itens que o vendedor pediu para EXCLUIR/REMOVER/TIRAR do levantamento ("excluir item 5", "tira o 3 e o 4"). Cada instrução vale por conta própria. Omita se ele não pediu.' },
+            vidro_de_todos: { ...texto, description: 'O vidro que o vendedor deu PARA TODOS os itens que ainda estão sem vidro ("todos incolor 6 mm", "todos com vidro 8mm"), copiado como ele escreveu, sem acrescentar têmpera, cor ou palavra que ele não disse. Omita se ele não disse "todos".' },
             confirma: { type: 'boolean', description: 'Só quando a pergunta em aberto pede confirmação: true se o vendedor confirmou, false se negou. Senão, omita.' },
             itens: {
                 type: 'array',
@@ -826,6 +830,7 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         '- vendedor: só quando a mensagem diz de qual VENDEDOR é o levantamento; copie o nome como foi escrito. Senão, omita.',
         '- Pergunta em aberto (quando houver, no fim): a mensagem pode ser a RESPOSTA a ela. Se o vendedor responde com um levantamento que a pergunta cita ("é o mesmo", "é esse"), ponha em `nome` o nome dele escrito como na pergunta. Se a mensagem é só o nome de um levantamento, é o nome do levantamento.',
         '- confirma: só quando a pergunta em aberto pede confirmação ou AUTORIZAÇÃO (a medida fora do limite) — true se ele confirmou ou autorizou ("sim", "pode", "confirmo", "autorizo", "pode fabricar"), false se negou. Senão, omita.',
+        '- UMA MENSAGEM COM VÁRIAS INSTRUÇÕES ("todos incolor 6 mm / excluir item 5"): cada uma é registrada POR CONTA PRÓPRIA — a exclusão em remover (os números), o vidro dado para todos em vidro_de_todos, e o resto em itens. Nenhuma depende das outras.',
         '- itens: as esquadrias desta mensagem, com os campos que ela diz. Um campo vale também quando o vendedor o deu para todas numa mensagem anterior ("todas brancas") ou se referiu a ele ("a mesma cor"). Numa alteração, só os campos que mudam. Não invente, não deduza.',
         '- cor_perfil: a cor do perfil que o vendedor DISSE. Se ela é uma das cores da empresa (lista abaixo), escreva-a como está na lista; se é outra, escreva-a como ele disse — o código confere e pergunta. Se ele não disse cor, NÃO preencha.',
         '- vidro: COPIE o vidro como o vendedor o escreveu nesta mensagem ("vidro 4mm" → vidro 4mm; "temperado 8mm" → temperado 8mm). NUNCA acrescente têmpera, cor ou qualquer palavra que ele não disse — nem da instrução da categoria VIDRO: "8mm" não vira "comum 8 mm" nem "temperado 8 mm". Se ele NÃO disse o vidro desta esquadria e a instrução de VIDRO define um padrão para ela, ponha o padrão em vidro_padrao, copiado da instrução; senão, omita os dois.',
@@ -1503,7 +1508,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -1524,10 +1529,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             console.error(`${PREFIXO_DO_LOG_DA_IA} a saida nao foi gravada: ${e instanceof Error ? e.message : 'erro desconhecido'}`)
         }
     }
+    let relatoDoTurno: string | null = null
     const responder = async (textoDaResposta: string, desfecho: DesfechoDaIa, detalhe = '', comAbertura = true): Promise<DesfechoDaIa> => {
         // UMA SÓ RESPOSTA, VERDADEIRA (pedido 0046): a `fala` do modelo abre a resposta do código ("Ajustes lançados…"), e o modelo não sabe o que o código
         // gravou. Onde a resposta diz que NADA foi gravado ou que falta dado, a fala não a antecede — ela contradiria o resto
-        const texto = comAbertura && abertura && !DESFECHOS_SEM_FALA.has(desfecho) ? `${abertura}\n\n${textoDaResposta}` : textoDaResposta
+        const comFala = comAbertura && abertura && !DESFECHOS_SEM_FALA.has(desfecho) ? `${abertura}\n\n${textoDaResposta}` : textoDaResposta
+        // o relato do que foi feito e do que não foi, por instrução (pedido 0059): escrito pelo código, vai na frente de qualquer resposta do turno
+        const texto = relatoDoTurno ? `${relatoDoTurno}\n\n${comFala}` : comFala
         const envio = await enviarTexto(c.wuzapiToken, c.telefone, texto)
         await gravar(texto, envio.ok ? envio.id : null)
         if (!envio.ok) return fim('envio-falhou', `status_envio=${statusDoEnvio(envio)}${detalhe ? ` ${detalhe}` : ''}`)
@@ -1953,16 +1961,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             catalogoLido = true
             try { catalogoDoVidro = await itensDeVidroDoPrincipal(c.tenantId) } catch { rastro.vidroPadraoLeitura = 'falhou' }
         }
-        if (propostosComVidro) await lerCatalogoDoVidro()
+        const vidroDeTodosDito = typeof (dadosDaMensagem.proposta as { vidro_de_todos?: unknown }).vidro_de_todos === 'string' && String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim() !== ''
+        if (propostosComVidro || vidroDeTodosDito) await lerCatalogoDoVidro()
         /** As esquadrias (pela ordem dita) cujo vidro dito não resolveu: na ALTERAÇÃO o vidro antigo não fica no lugar do que o vendedor disse. */
         const ordensComVidroNaoResolvido = new Set<number>()
         const motivosDoVidroNaoResolvido: string[] = []
+        /** o relato por item (0059): só o vidro que DIZ algo e não resolveu; o texto que não diz vidro nenhum ("Não especificado") é ausente, não falha */
+        const relatoDoVidroDoItem = new Map<number, string>()
         const vidroDoCatalogo = (texto: string, ordem: unknown): string | undefined => {
             if (catalogoDoVidro.length === 0) return texto
             const r = resolverVidroDito(texto, catalogoDoVidro, padroesDoVidroDaConta)
             if ('descricao' in r) return r.descricao
             rastro.vidrosSemCodigo += 1
-            motivosDoVidroNaoResolvido.push(r.deObra)
+            if (r.motivo !== 'VIDRO_NAO_TRADUZIDO') {
+                motivosDoVidroNaoResolvido.push(r.deObra)
+                if (typeof ordem === 'number') relatoDoVidroDoItem.set(ordem, r.deObra)
+            }
             if (typeof ordem === 'number') ordensComVidroNaoResolvido.add(ordem)
             return undefined
         }
@@ -2522,6 +2536,40 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         })
         // o vidro dito que não resolveu no catálogo (pedido 0056): o item fica SEM vidro — nem o texto livre, nem o antigo — e a conversa pergunta
         for (const ordem of ordensComVidroNaoResolvido) { const it = proposta_.itens.find((i) => i.ordem === ordem); if (it) it.vidro = null }
+        // AS INSTRUÇÕES DA MENSAGEM, CADA UMA POR CONTA PRÓPRIA (dono do produto, 28/11/2026, pedido 0059): "todos incolor 6 mm / excluir item 5" — a exclusão
+        // vale mesmo se o vidro falhar, e a resposta diz o que foi feito e o que não foi, por item. 1º a exclusão, depois o vidro DE TODOS nos que ficaram sem vidro
+        const feitos: string[] = []
+        const naoFeitos: string[] = []
+        const paraRemover = [...new Set((Array.isArray((dadosDaMensagem.proposta as { remover?: unknown }).remover) ? (dadosDaMensagem.proposta as { remover: unknown[] }).remover : []).filter((n): n is number => Number.isInteger(n)))]
+        const removidos: number[] = []
+        for (const ordem of paraRemover) {
+            const i = proposta_.itens.findIndex((x) => x.ordem === ordem)
+            if (i < 0) { naoFeitos.push(`o item ${ordem} não existe`); continue }
+            proposta_.itens.splice(i, 1); removidos.push(ordem)
+        }
+        if (removidos.length) { feitos.push(`${removidos.length === 1 ? `o item ${removidos[0]} foi excluído` : `os itens ${removidos.join(', ')} foram excluídos`}`); rastro.itensRemovidos = removidos.length }
+        if (vidroDeTodosDito) {
+            const bruto = String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim()
+            const podado = vidroPodado(bruto, c.texto)
+            const faltam = proposta_.itens.filter((i) => (i.vidro === null || i.vidro === undefined) && !ordensComVidroNaoResolvido.has(i.ordem))
+            if (podado === null) naoFeitos.push(`o vidro “${bruto}” não está na sua mensagem`)
+            else if (faltam.length === 0) naoFeitos.push('nenhum item está sem vidro')
+            else {
+                const antes = motivosDoVidroNaoResolvido.length
+                const descricao = vidroDoCatalogo(podado, undefined)
+                if (descricao === undefined) naoFeitos.push(`o vidro dos itens ${faltam.map((i) => i.ordem).join(', ')} não foi alterado: ${motivosDoVidroNaoResolvido.slice(antes).join('; ') || 'não achei esse vidro'}`)
+                else {
+                    for (const i of faltam) i.vidro = descricao
+                    feitos.push(`${faltam.length === 1 ? 'o item' : 'os itens'} ${faltam.map((i) => i.ordem).join(', ')} ${faltam.length === 1 ? 'ficou' : 'ficaram'} com o vidro ${descricao}`)
+                    rastro.vidrosDeTodos = faltam.length
+                }
+            }
+        }
+        for (const [ordem, motivo] of relatoDoVidroDoItem) {
+            if (removidos.includes(ordem)) continue
+            naoFeitos.push(`o vidro do item ${ordem} não foi alterado: ${motivo}`)
+        }
+        if (feitos.length || naoFeitos.length) relatoDoTurno = `${feitos.length ? `Feito: ${feitos.join('; ')}.` : ''}${feitos.length && naoFeitos.length ? ' ' : ''}${naoFeitos.length ? `Não consegui: ${naoFeitos.join('; ')}.` : ''}`
         // OS PADRÕES DO CÓDIGO (dono do produto, 05/11/2026), na esquadria que diz alguma coisa: a TIPOLOGIA padrão — de correr, 2 folhas, lisa —
         // quando o acumulado não indica nada fora do padrão (`tipologia-padrao.ts`); e a COR não dita = a predominante da base
         const dizAlgo = (i: ItemDoLevantamento) => (['tipologia', 'largura_mm', 'altura_mm', 'vidro'] as const).some((k) => i[k] !== null && i[k] !== undefined)
