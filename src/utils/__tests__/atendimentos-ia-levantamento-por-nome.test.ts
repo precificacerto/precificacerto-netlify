@@ -1429,7 +1429,7 @@ describe('(8) a ferramenta NÃO vai strict; o esquema continua restrito por addi
     // a medida passou de 24 a 41 opcionais em 06/11/2026: os dados do levantamento (o cliente, as condições, o vendedor e a opção entre homônimos,
     // e os ambientes e a obs do item) — sem `strict`, o limite de 24 da gramática não se aplica
     // e a 42 em 18/11/2026: o `texto_da_imagem` (o texto copiado da foto ou do PDF, para conferir o nome, a cidade e o vidro)
-    it('o esquema ENVIADO: UMA ferramenta, SEM `strict` (nem true nem false: o campo não vai), e a medida de hoje — 0 uniões, 44 opcionais', async () => {
+    it('o esquema ENVIADO: UMA ferramenta, SEM `strict` (nem true nem false: o campo não vai), e a medida de hoje — 0 uniões, 46 opcionais', async () => {
         await chamar('oi')
         const tools = estado.chamadasDaLlm[0].corpo.tools as Array<Record<string, unknown>>
         expect(tools).toHaveLength(1)
@@ -1438,7 +1438,8 @@ describe('(8) a ferramenta NÃO vai strict; o esquema continua restrito por addi
         const { unioes, opcionais } = contar(tools[0].input_schema)
         expect(unioes).toBe(0)
         // 44 desde 25/11/2026 (pedido 0026): os módulos escritos na linha de cada esquadria (`modulos_horizontais`, `modulos_verticais`)
-        expect(opcionais).toBe(44)
+        // 46 desde 28/11/2026 (pedido 0059): `remover` (os itens a excluir) e `vidro_de_todos`
+        expect(opcionais).toBe(46)
     })
 })
 
@@ -8053,7 +8054,10 @@ describe('(31) O CASO DAIANE PILGER (18/11/2026): a maxim-ar de UM módulo tem u
         expect(doLevantamento().map((i) => i.tipologia)).toEqual([null, null])
         expect(enviados()).toHaveLength(1)
         const linhas = enviados()[0].split('\n')
-        expect(linhas.slice(0, 2)).toEqual([`Item 1: ${TP.fraseDosTiposDitos(['Maxim-ar', 'Correr'])}`, `Item 2: ${TP.fraseDoTipoForaDoMotor(tipos)}`])
+        // 0059: o vidro do item 2 não está na tabela do teste, e o relato do que não foi feito abre a resposta; as frases dos itens vêm em seguida
+        expect(linhas[0]).toContain('Não consegui: o vidro do item 2 não foi alterado')
+        const doItem1 = linhas.findIndex((l) => l.startsWith('Item 1:'))
+        expect(linhas.slice(doItem1, doItem1 + 2)).toEqual([`Item 1: ${TP.fraseDosTiposDitos(['Maxim-ar', 'Correr'])}`, `Item 2: ${TP.fraseDoTipoForaDoMotor(tipos)}`])
         for (const p of [...PERGUNTAS_DE_TIPOLOGIA, PERGUNTA]) expect([p, enviados()[0].includes(p)]).toEqual([p, false])
     })
 })
@@ -9143,6 +9147,72 @@ describe('(47) alterar ou acrescentar: a intenção dita manda; sem ela, a conve
 })
 
 // ══════════════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
+describe('0059 (28/11/2026) — vidro sem o tipo é FLOAT; "todos ..." vale para quem falta; cada instrução por conta própria', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { COLUNA_DA_CATEGORIA_DO_FORNECEDOR: COLUNA_DA_VARIANTE } = require('@/utils/atendimentos-ia-importacao-celula') as typeof import('@/utils/atendimentos-ia-importacao-celula')
+    const doCatalogoReal = () => {
+        // o catálogo como o do PO: a tabela com variante e cor — VFIN06 (Float incolor) e VTIN06 (Temperado incolor)
+        const itens = estado.db.orcamentista_tabela_item as Linha[]
+        estado.db.orcamentista_tabela_item = itens.filter((i) => i.codigo !== 'VCIN06' && i.codigo !== 'VTIN06')
+        for (const [ref, variante, descricao] of [['VFIN06', 'Float', 'VIDRO FLOAT INCOLOR 06MM'], ['VTIN06', 'Temperado', 'VIDRO TEMPERADO INCOLOR 06MM']]) {
+            ;(estado.db.orcamentista_tabela_item as Linha[]).push({ ...ITENS_DE_VIDRO[0], codigo: ref, codigo_wvetro: ref, descricao, cor: 'INCOLOR', [COLUNA_DA_VARIANTE]: variante })
+        }
+    }
+    /** o levantamento do Felipe: 5 itens; o 1 e o 2 com vidro, o 3, o 4 e o 5 SEM vidro */
+    const levantamentoComCincoItens = async () => {
+        await fecharDp02('Beatriz Fonseca')
+        const base = itensDe(levantamentos()[0].id)[0]
+        for (let ordem = 2; ordem <= 5; ordem++) {
+            estado.db.orcamentista_levantamento_item.push({ ...base, id: `item-b${ordem}`, ordem, largura_mm: 1230 + ordem * 71, vidro: ordem === 2 ? 'VIDRO TEMPERADO INCOLOR 05MM' : null, vidro_codigo: ordem === 2 ? 'VTIN05' : null })
+        }
+    }
+    const mensagemReal = 'todos incolor 6 mm / excluir item 5'
+    it('a MENSAGEM REAL: os itens 3 e 4 ficam com VFIN06 e o item 5 é excluído — o orçamento e o PDF o tiram, e a resposta diz o que foi feito', async () => {
+        doCatalogoReal()
+        await levantamentoComCincoItens()
+        llmResponde({ nome: 'Beatriz Fonseca', alteracao: 'alterar', itens: [], remover: [5], vidro_de_todos: 'incolor 6 mm' })
+        await chamar(mensagemReal)
+        const itens = itensDe(levantamentos()[0].id)
+        expect(itens.map((i) => i.ordem)).toEqual([1, 2, 3, 4])
+        expect(itens.find((i) => i.ordem === 3)).toMatchObject({ vidro: 'VIDRO FLOAT INCOLOR 06MM', vidro_codigo: 'VFIN06' })
+        expect(itens.find((i) => i.ordem === 4)).toMatchObject({ vidro: 'VIDRO FLOAT INCOLOR 06MM', vidro_codigo: 'VFIN06' })
+        expect(itens.find((i) => i.ordem === 2)).toMatchObject({ vidro_codigo: 'VTIN05' }) // quem já tinha vidro não é tocado
+        expect(ultimoEnviado()).toContain('Feito: o item 5 foi excluído; os itens 3, 4 ficaram com o vidro VIDRO FLOAT INCOLOR 06MM.')
+        expect(ultimoEnviado()).not.toContain('serve para mais de um vidro')
+        expect(linhaIa().pop()).toContain('itens_removidos=1')
+    })
+    it('o vidro FALHA mas a exclusão vale: "todos incolor 9 mm / excluir item 5" — o item 5 sai, o vidro não muda, e a resposta diz as duas coisas', async () => {
+        doCatalogoReal()
+        await levantamentoComCincoItens()
+        llmResponde({ nome: 'Beatriz Fonseca', alteracao: 'alterar', itens: [], remover: [5], vidro_de_todos: 'incolor 9 mm' })
+        await chamar('todos incolor 9 mm / excluir item 5')
+        const itens = itensDe(levantamentos()[0].id)
+        expect(itens.map((i) => i.ordem)).toEqual([1, 2, 3, 4])
+        expect(itens.find((i) => i.ordem === 3)!.vidro).toBeNull()
+        expect(ultimoEnviado()).toContain('Feito: o item 5 foi excluído.')
+        expect(ultimoEnviado()).toContain('Não consegui: o vidro dos itens 3, 4 não foi alterado')
+    })
+    it('o vidro "de todos" que o vendedor NÃO escreveu nesta mensagem não é aplicado (copiado, nunca completado), e a exclusão vale', async () => {
+        doCatalogoReal()
+        await levantamentoComCincoItens()
+        llmResponde({ nome: 'Beatriz Fonseca', alteracao: 'alterar', itens: [], remover: [5], vidro_de_todos: 'incolor 6 mm' })
+        await chamar('excluir item 5')
+        const itens = itensDe(levantamentos()[0].id)
+        expect(itens.map((i) => i.ordem)).toEqual([1, 2, 3, 4])
+        expect(itens.find((i) => i.ordem === 3)!.vidro).toBeNull()
+        expect(ultimoEnviado()).toContain('Feito: o item 5 foi excluído. Não consegui: o vidro “incolor 6 mm” não está na sua mensagem.')
+    })
+    it('o item a excluir que NÃO existe é dito, e o resto vale', async () => {
+        doCatalogoReal()
+        await levantamentoComCincoItens()
+        llmResponde({ nome: 'Beatriz Fonseca', alteracao: 'alterar', itens: [], remover: [9], vidro_de_todos: 'incolor 6 mm' })
+        await chamar('todos incolor 6 mm / excluir item 9')
+        expect(ultimoEnviado()).toContain('Não consegui: o item 9 não existe')
+        expect(itensDe(levantamentos()[0].id).find((i) => i.ordem === 5)).toMatchObject({ vidro_codigo: 'VFIN06' })
+    })
+})
+
 describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantamento N" / "orçamento N" é o registro que já existe, e vence a pergunta pendente', () => {
     const lev = (nome: string) => levantamentos().find((l) => l.nome === nome) as Linha
     const orc = (nome: string) => (estado.db.orcamentista_orcamento as Linha[]).find((o) => o.levantamento_id === lev(nome).id) as Linha

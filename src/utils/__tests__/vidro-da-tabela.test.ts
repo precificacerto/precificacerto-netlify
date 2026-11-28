@@ -25,10 +25,10 @@ describe('a tradução do vidro, nos doze textos gravados', () => {
         ['temperado incolor 6 mm', 'VTIN06'], ['temperado incolor 8mm', 'VTIN08'], ['5mm', 'VIN05'],
     ])('casa: “%s” → %s', (texto, esperado) => expect(codigo(texto)).toBe(esperado))
 
-    it('AMBÍGUO: “mini boreal” bate com os cinco — os três de mini boreal e os dois compostos com ele —, e nenhum é escolhido', () => {
+    it('AMBÍGUO: “mini boreal” bate com os QUATRO — o 3,4, o 7,5 (o temperado de 7,5 sai: sem o tipo dito é o Float, 0059) e os dois compostos —, e nenhum é escolhido', () => {
         const r = traduzirVidro('mini boreal', null, TABELA)
         expect('candidatos' in r && r.motivo).toBe('VIDRO_AMBIGUO')
-        expect('candidatos' in r ? r.candidatos.map((c) => c.codigo).sort() : []).toEqual(['DPVBO3,4/6,5/VTIN05', 'LAMVBO3,4+VIN04', 'VBO3,4', 'VBO7,5', 'VTBO7,5'])
+        expect('candidatos' in r ? r.candidatos.map((c) => c.codigo).sort() : []).toEqual(['DPVBO3,4/6,5/VTIN05', 'LAMVBO3,4+VIN04', 'VBO3,4', 'VBO7,5'])
         expect('frase' in r ? r.frase : '').toContain('nenhum é escolhido')
     })
 
@@ -92,10 +92,10 @@ describe('o vidro nomeado sem espessura e o padrão da empresa', () => {
         expect('motivo' in achar('mini boreal', ['VBO3,4']) && (achar('mini boreal', ['VBO3,4']) as { motivo: string }).motivo).toBe('VIDRO_AMBIGUO')
     })
 
-    it('DOIS candidatos cadastrados como padrão não desempatam: continua AMBÍGUO, com os cinco candidatos', () => {
+    it('DOIS candidatos cadastrados como padrão não desempatam: continua AMBÍGUO, com os quatro candidatos (0059: o temperado de 7,5 sai, sem o tipo dito)', () => {
         const r = achar('mini boreal', ['REF-VBO3,4', 'REF-VBO7,5'])
         expect('candidatos' in r && r.motivo).toBe('VIDRO_AMBIGUO')
-        expect('candidatos' in r ? r.candidatos.length : 0).toBe(5)
+        expect('candidatos' in r ? r.candidatos.length : 0).toBe(4)
     })
 
     it('o padrão que não está entre os candidatos não desempata, e a lista vazia deixa tudo como era', () => {
