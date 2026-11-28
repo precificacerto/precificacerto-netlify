@@ -36,6 +36,30 @@ for (const i of itens) {
     if (base && FORMA_DA_REFERENCIA.test(base) && /^[A-Z]/.test(i.codigo)) nasAbas.push({ ...i, aba: i.cor, ref: base, origem: `derivada: código ${i.codigo} sem o sufixo da cor (${k})` })
     else nasAbas.push({ ...i, aba: i.cor, ref: i.codigo, origem: 'código próprio (sem sufixo de cor derivável)' })
 }
+// DECISÃO DO PO (0055, 28/11, correção antes de importar): o código numérico "prefixo + código da cor" (92641 = 9264 + 1, 926436 = 9264 + 36)
+// que aparece em 2 ou mais abas, cada uma com o SUFIXO DA SUA COR, é a MESMA peça: a referência é o PREFIXO, igual em todas as abas. Só fica com o
+// código inteiro quem não tem sufixo de cor em nenhuma aba (ou só em uma).
+{
+    const porPrefixo = new Map()
+    for (const i of nasAbas) {
+        if (!i.origem.startsWith('código próprio') || i.aba === 'BICOLOR') continue
+        const k = CODIGO_DA_COR[i.cor]
+        if (!i.codigo.endsWith(k) || i.codigo.length === k.length) continue
+        const prefixo = i.codigo.slice(0, -k.length)
+        porPrefixo.set(prefixo, [...(porPrefixo.get(prefixo) ?? []), i])
+    }
+    for (const [prefixo, dos] of porPrefixo) {
+        if (new Set(dos.map((i) => i.aba)).size < 2) continue
+        for (const i of dos) { i.ref = prefixo; i.origem = `prefixo comum: código ${i.codigo} sem o sufixo da cor (${CODIGO_DA_COR[i.cor]}), o mesmo em ${new Set(dos.map((x) => x.aba)).size} abas` }
+    }
+    // a referência não pode repetir dentro da mesma aba (o importador recusa referência + cor duplicada)
+    const vistos = new Map()
+    for (const i of nasAbas) {
+        const chave = `${i.aba}|${i.ref}|${i.aba === "BICOLOR" ? i.cor : ""}`
+        if (vistos.has(chave)) throw new Error(`referência repetida na aba ${i.aba}: ${i.ref} (${vistos.get(chave)} e ${i.codigo})`)
+        vistos.set(chave, i.codigo)
+    }
+}
 const pendencias = []
 
 const ordem = (a, b) => (a === 'BRANCO' ? -1 : a === 'BICOLOR' ? 1 : b === 'BRANCO' ? 1 : b === 'BICOLOR' ? -1 : a < b ? -1 : a > b ? 1 : 0)
@@ -72,6 +96,6 @@ for (const cor of cores) {
 }
 linhas.push('', '## O que falta em cada aba (referências do BRANCO que a cor não tem)', '')
 for (const f of faltas) linhas.push(`- **${f.cor}** (${f.faltam.length}): ${f.faltam.join(', ') || 'nada'}${f.sobram.length ? ` — só nela: ${f.sobram.join(', ')}` : ''}`)
-linhas.push('', `## BICOLOR: ${nasAbas.filter((i) => i.aba === 'BICOLOR').length} itens, cor completa na coluna COR`, '', `## Código próprio (sem sufixo de cor): ${nasAbas.filter((i) => i.origem.startsWith('código próprio')).length} itens`)
+linhas.push('', `## BICOLOR: ${nasAbas.filter((i) => i.aba === 'BICOLOR').length} itens, cor completa na coluna COR`, '', `## Prefixo comum (mesma peça em 2 ou mais abas, referência = prefixo): ${nasAbas.filter((i) => i.origem.startsWith('prefixo comum')).length} itens`, '', `## Código próprio (sem sufixo de cor em 2 abas): ${nasAbas.filter((i) => i.origem.startsWith('código próprio')).length} itens`)
 fs.writeFileSync(path.join(saida, 'conferencia.md'), linhas.join('\n') + '\n')
 console.log(`abas=${cores.length} nas_abas=${nasAbas.length} pendencias=${pendencias.length} -> ${arquivo}`)
