@@ -59,6 +59,7 @@ import {
     fraseDasCelulasInvalidasDasAbas, fraseDasLinhasSemCodigo, fraseDasLinhasSemReferencia, fraseDoArquivoSemAbasDeCor, FRASE_DAS_ABAS_SEM_LISTA_DE_CORES,
     COLUNAS_DA_ABA_NA_ORDEM, nomeDaColunaDaAba, type ColunaDaAbaPorCor,
     ABA_BICOLOR, corDaBicorValida, fraseDaBicorSemCor, fraseDaAbaBicorSemAColunaCor, fraseDasCoresDaBicorInvalidas,
+    COLUNAS_OPCIONAIS_DA_ABA, fraseDoMetroDerivado, fraseDasColunasOpcionaisAusentes, type ColunaOpcionalDaAba,
 } from '@/utils/atendimentos-ia-abas-por-cor'
 export { COLUNA_DA_CATEGORIA_DO_FORNECEDOR }
 
@@ -207,6 +208,8 @@ export type Aviso =
     | { tipo: 'itens_sem_referencia'; itens: number; codigos: string[]; mensagem: string }
     | { tipo: 'coluna_de_12_ausente'; aba: string; colunas: string[]; mensagem: string }
     | { tipo: 'itens_sem_valor_de_12'; aba: string; coluna: string; itens: number; codigos: string[]; mensagem: string }
+    | { tipo: 'valor_do_metro_derivado'; aba: string; itens: number; codigos: string[]; mensagem: string }
+    | { tipo: 'colunas_opcionais_ausentes'; aba: string; colunas: string[]; mensagem: string }
     // a coluna Cor do motor (dono do produto, 08/11/2026): o texto com espaço múltiplo, e a mesma cor em duas grafias — AVISO, nunca
     // recusa nem normalização: o texto é gravado como o fornecedor mandou (`avisosDaCorDoMotor`)
     | { tipo: 'cor_com_espaco_multiplo'; aba: string; grafia: GrafiaDaCor; mensagem: string }
@@ -853,6 +856,10 @@ function lerAbasPorCor(wb: ExcelJS.Workbook, cores: readonly string[] | undefine
     const semCodigo: Array<{ aba: string; linha: number }> = []
     const invalidas: Array<{ aba: string; linha: number; coluna: string; valor: string }> = []
     const semCusto: string[] = []
+    const invalidasOpc: CelulaInvalidaDoBloco[] = []
+    const foraDaRegra: ItemForaDaRegraDoBloco[] = []
+    const metroDerivados: string[] = []
+    const colunasOpcSemNenhuma = new Set<string>(COLUNAS_OPCIONAIS_DA_ABA)
     const bicorSemCor: Array<{ linha: number; codigo: string }> = []
     const bicorInvalidas: Array<{ linha: number; cor: string }> = []
     const primeira = new Map<string, number>()
@@ -868,6 +875,19 @@ function lerAbasPorCor(wb: ExcelJS.Workbook, cores: readonly string[] | undefine
             if (col[k] !== undefined) repetidas.push(nomeDaColunaDaAba(k))
             else col[k] = c
         }
+        // AS COLUNAS OPCIONAIS (pedido 0058, 28/11/2026): as MESMAS do layout único, pelo nome exato — o que o arquivo traz é gravado como o layout
+        // único grava; o que não traz fica NULO (nomeado em aviso), nunca zero
+        const opc: Partial<Record<ColunaOpcionalDaAba, number>> = {}
+        const opcRepetidas: string[] = []
+        for (let c = 1; c <= row1.cellCount; c++) {
+            const v = valorDaCelula(row1.getCell(c).value).valor
+            if (typeof v !== 'string' || !(COLUNAS_OPCIONAIS_DA_ABA as readonly string[]).includes(v.trim())) continue
+            const nome = v.trim() as ColunaOpcionalDaAba
+            if (opc[nome] !== undefined) opcRepetidas.push(nome)
+            else opc[nome] = c
+        }
+        if (opcRepetidas.length) { recusas.push(fraseDaAbaComColunaRepetida(ws.name, opcRepetidas)); continue }
+        for (const n of Object.keys(opc)) colunasOpcSemNenhuma.delete(n)
         const ehBicolor = cor === ABA_BICOLOR
         const faltam = COLUNAS_DA_ABA_NA_ORDEM.filter((k) => col[k] === undefined).map(nomeDaColunaDaAba)
         if (faltam.length) { recusas.push(fraseDaAbaSemColunas(ws.name, faltam)); continue }
@@ -895,18 +915,34 @@ function lerAbasPorCor(wb: ExcelJS.Workbook, cores: readonly string[] | undefine
                 corDoItem = c
             }
             const custo = numero(r, 'preco')
+            const barra = numero(r, 'barra')
+            const opcTexto = (n: ColunaOpcionalDaAba) => (opc[n] === undefined ? null : l.texto(r, opc[n] as number))
+            const opcNumero = (n: ColunaOpcionalDaAba): number | null => {
+                if (opc[n] === undefined) return null
+                const lida = celulaDoBloco(ws, r, opc[n] as number)
+                if ('invalida' in lida) { invalidasOpc.push({ linha: r, coluna: n, valor: lida.invalida, motivo: lida.motivo }); return null }
+                return lida.valor
+            }
+            const bloco = Object.fromEntries(COLUNAS_DO_BLOCO_TRIBUTARIO.map((c): [string, number | null] => [c, opcNumero(c)])) as BlocoTributario
+            // o valor do METRO: o da coluna `valor_metro`, quando o arquivo a traz; senão a BARRA ÷ a medida da barra (o preço da aba é o da barra inteira) —
+            // derivado e NOMEADO em aviso, nunca em silêncio; sem medida ou sem preço, fica nulo
+            const metroDoArquivo = opcNumero('valor_metro')
+            const metroDerivado = metroDoArquivo === null && custo !== null && barra !== null && barra > 0 ? Math.round((custo / barra) * 1e6) / 1e6 : null
+            if (metroDerivado !== null) metroDerivados.push(codigo)
             const item: ItemLido = {
                 codigo, descricao: l.texto(r, coluna('descricao')), cor: corDoItem,
                 // a referência da COLUNA; o `referenciasDaCategoria` a leva a `referencia_perfil` na tabela de PERFIL
                 codigo_wvetro: referencia, referencia_perfil: null,
-                medida_barra_m: numero(r, 'barra'),
-                unidade: null, ncm: null, peso: null, ipi: null, pacote: null,
-                [COLUNA_DA_CATEGORIA_DO_FORNECEDOR]: null,
-                custo, secao: null, aliquota_interna_pct: null,
+                medida_barra_m: barra,
+                unidade: opcTexto('unidade'), ncm: opcTexto('ncm'), peso: opcNumero('peso_kg_por_m'), ipi: null, pacote: null,
+                [COLUNA_DA_CATEGORIA_DO_FORNECEDOR]: opcTexto(COLUNA_DA_CATEGORIA_DO_FORNECEDOR),
+                custo, secao: opcTexto('secao'), aliquota_interna_pct: null,
                 // o preço da aba é o da BARRA (o valor da barra inteira): `valor_barra_interno = custo`, como no layout único
-                vendido_por: 'barra', valor_metro_interno: null, valor_barra_interno: custo, valor_metro_12: null, valor_barra_12: null,
-                ...blocoVazio(),
+                vendido_por: 'barra', valor_metro_interno: metroDoArquivo ?? metroDerivado, valor_barra_interno: custo,
+                valor_metro_12: opcNumero('valor_metro_12'), valor_barra_12: opcNumero('valor_barra_12'),
+                ...bloco,
             }
+            conferirBlocoDoItem(l, ws.name, r, item, foraDaRegra)
             if (custo === null) semCusto.push(codigo)
             const antes = primeira.get(item.codigo)
             if (antes !== undefined) { recusas.push(`o código ${item.codigo} aparece em mais de uma linha (aba "${ws.name}", linha ${r}, e a de antes): o código do fornecedor é único na tabela. Nada foi gravado.`); continue }
@@ -922,6 +958,13 @@ function lerAbasPorCor(wb: ExcelJS.Workbook, cores: readonly string[] | undefine
     if (semReferencia.length) recusas.push(fraseDasLinhasSemReferencia(semReferencia))
     if (invalidas.length) recusas.push(fraseDasCelulasInvalidasDasAbas(invalidas))
     if (semCusto.length) avisos.push({ tipo: 'itens_sem_custo', aba: 'abas por cor', itens: semCusto.length, codigos: semCusto, mensagem: fraseDosItensSemCusto(semCusto) })
+    if (invalidasOpc.length) recusas.push(fraseDasCelulasInvalidasDoBloco('abas por cor', invalidasOpc))
+    if (foraDaRegra.length) recusas.push(fraseDosItensForaDaRegraDoBloco('abas por cor', foraDaRegra))
+    if (metroDerivados.length) avisos.push({ tipo: 'valor_do_metro_derivado', aba: 'abas por cor', itens: metroDerivados.length, codigos: metroDerivados, mensagem: fraseDoMetroDerivado(metroDerivados) })
+    if (itens.length > 0 && colunasOpcSemNenhuma.size > 0) {
+        const ausentes = [...colunasOpcSemNenhuma]
+        avisos.push({ tipo: 'colunas_opcionais_ausentes', aba: 'abas por cor', colunas: ausentes, mensagem: fraseDasColunasOpcionaisAusentes(ausentes) })
+    }
     return { itens, avisos, normalizados, recusas }
 }
 

@@ -50,7 +50,7 @@ describe('0055 — a aba é a cor, a coluna é a referência', () => {
         expect(il42).toMatchObject({ cor: 'PRETO LISO', codigo_wvetro: 'IL42', descricao: 'INTERLOCK LINHA 42MM - PRETO LISO', custo: 58.704, medida_barra_m: 6 })
         expect(r.itens.find((i) => i.codigo === 'IL421')).toMatchObject({ cor: 'BRANCO', codigo_wvetro: 'IL42' })
         // o preço da aba é o da barra inteira: valor_barra_interno = custo, vendido por barra (como no layout único)
-        expect(il42).toMatchObject({ vendido_por: 'barra', valor_barra_interno: 58.704, valor_metro_interno: null })
+        expect(il42).toMatchObject({ vendido_por: 'barra', valor_barra_interno: 58.704, valor_metro_interno: 9.784 })
     })
 
     it('o cabeçalho aceita CÓDIGO no lugar de CÓDIGO DO FORNECEDOR, e as colunas fora das cinco (a origem da referência) são ignoradas', async () => {

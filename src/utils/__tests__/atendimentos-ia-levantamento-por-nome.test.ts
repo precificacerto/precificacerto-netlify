@@ -9170,6 +9170,22 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         expect(linhaIa().pop()).toMatch(/ rota=REFERENCIA .* desfecho=referencia-por-numero /)
     })
 
+    it('0058 (28/11/2026): "orçamento N" cujo cálculo recusa fala o NOME do orçamento (o número exibido), nunca o número interno', async () => {
+        await fecharDp02('Casa do João')
+        const numero = String(Number(orc('Casa do João').numero))
+        // o número exibido é "<número do levantamento>-<SIGLA>": o levantamento é o 31 e a família PVC tem a sigla PVC
+        lev('Casa do João').numero = 31
+        orc('Casa do João').familia = 'PVC'
+        for (const fam of (estado.db.orcamentista_familia_catalogo ?? []) as Linha[]) if (fam.chave === 'PVC') fam.sigla = 'PVC'
+        estado.db.tenant_settings[0].monthly_workload = 0
+        await chamar(`recalcular orçamento ${numero}`)
+        const m = /o cálculo do orçamento (\S+) recusou/.exec(ultimoEnviado())
+        expect(m).not.toBeNull()
+        // o exibido é "<levantamento>-<família>" ("31-PVC"): a conversa o lê do banco; o número interno não aparece no lugar dele
+        expect(m![1]).toBe('31-PVC')
+        expect(ultimoEnviado()).not.toContain(`orçamento ${numero} `)
+    })
+
     it('"atualizar levantamento N" é o mesmo: nunca "Qual é o primeiro item do levantamento N?"', async () => {
         await fecharDp02('Casa do João')
         await comPerguntaPendente()

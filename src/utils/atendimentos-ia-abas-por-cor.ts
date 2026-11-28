@@ -12,6 +12,8 @@
 /** A cor que serve de base para a conferência "cada cor com as mesmas referências do BRANCO" (pedido 0055, item 4). */
 export const COR_BASE_DAS_ABAS = 'BRANCO'
 
+import { COLUNA_DA_CATEGORIA_DO_FORNECEDOR } from '@/utils/atendimentos-ia-importacao-celula'
+
 export const COLUNAS_DA_ABA_POR_COR = ['REFERÊNCIA', 'CÓDIGO DO FORNECEDOR', 'DESCRIÇÃO', 'PREÇO', 'BARRA'] as const
 export type ColunaDaAbaPorCor = 'referencia' | 'codigo' | 'descricao' | 'preco' | 'barra' | 'cor'
 /** A aba do perfil de DUAS cores (lado maior e lado menor): a cor completa de cada linha vem da coluna COR (dono do produto, 0055b). */
@@ -29,6 +31,22 @@ const NOMES: Record<ColunaDaAbaPorCor, readonly string[]> = {
     barra: ['BARRA'],
     cor: ['COR'],
 }
+/**
+ * AS COLUNAS OPCIONAIS DA ABA (pedido 0058): as mesmas do layout único, pelo nome exato. Ausente é NULO e nomeado em aviso, nunca zero.
+ * (a coluna da categoria do fornecedor é `COLUNA_DA_CATEGORIA_DO_FORNECEDOR`.)
+ */
+export const COLUNAS_OPCIONAIS_DA_ABA = [
+    'secao', COLUNA_DA_CATEGORIA_DO_FORNECEDOR, 'unidade', 'ncm', 'peso_kg_por_m', 'valor_metro', 'valor_metro_12', 'valor_barra_12',
+    'cred_icms_pct', 'cred_pis_cofins_pct', 'cred_ibs_pct', 'cred_cbs_pct', 'cred_ipi_pct',
+    'nc_ipi_pct', 'nc_icms_st_pct', 'nc_difal_pct', 'nc_is_pct', 'credito_pct', 'credito_valor', 'custo_liquido',
+] as const
+export type ColunaOpcionalDaAba = (typeof COLUNAS_OPCIONAIS_DA_ABA)[number]
+export const fraseDoMetroDerivado = (codigos: readonly string[]) =>
+    `${codigos.length} ${codigos.length === 1 ? 'item veio' : 'itens vieram'} sem a coluna valor_metro: o valor do metro foi calculado como a BARRA ÷ a medida da barra (${lista(codigos, 8)}). `
+    + 'Se o fornecedor trouxer o valor do metro, ponha a coluna valor_metro na aba.'
+export const fraseDasColunasOpcionaisAusentes = (colunas: readonly string[]) =>
+    `${colunas.length === 1 ? 'a coluna' : 'as colunas'} ${colunas.join(', ')} não ${colunas.length === 1 ? 'veio' : 'vieram'} em nenhuma aba: ${colunas.length === 1 ? 'ficou' : 'ficaram'} em branco em todos os itens (não é zero). `
+    + 'O valor de 12%, os créditos e os percentuais fiscais só são gravados quando a aba os traz.'
 export const COLUNAS_DA_ABA_NA_ORDEM: readonly ColunaDaAbaPorCor[] = ['referencia', 'codigo', 'descricao', 'preco', 'barra']
 export const nomeDaColunaDaAba = (c: ColunaDaAbaPorCor): string => (c === 'cor' ? COLUNA_DA_COR_DA_BICOLOR : COLUNAS_DA_ABA_POR_COR[COLUNAS_DA_ABA_NA_ORDEM.indexOf(c as Exclude<ColunaDaAbaPorCor, 'cor'>)])
 

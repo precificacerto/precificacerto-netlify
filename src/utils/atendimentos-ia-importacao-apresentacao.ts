@@ -79,6 +79,11 @@ export function textoDoAviso(a: Aviso): { titulo: string; texto: string } {
             return { titulo: 'Sem o valor de 12%', texto: a.mensagem }
         case 'itens_sem_valor_de_12':
             return { titulo: 'Itens sem o valor de 12%', texto: a.mensagem }
+        // as abas por cor (pedido 0058): o metro derivado da barra e as colunas opcionais que a aba não trouxe
+        case 'valor_do_metro_derivado':
+            return { titulo: 'Valor do metro calculado da barra', texto: a.mensagem }
+        case 'colunas_opcionais_ausentes':
+            return { titulo: 'Colunas que a aba não trouxe', texto: a.mensagem }
         // a coluna Cor do motor (08/11/2026): aviso, nunca recusa — o texto foi gravado como veio
         case 'cor_com_espaco_multiplo':
             return { titulo: 'Cor com espaço duplo', texto: a.mensagem }
