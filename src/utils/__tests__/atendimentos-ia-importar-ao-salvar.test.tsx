@@ -25,7 +25,7 @@ import { createRoot } from 'react-dom/client'
 
 import { ROUTES } from '@/constants/routes'
 import { FRASE_DO_LIMITE_DA_ROTA } from '@/page-parts/atendimentos-ia/api'
-import { PARAMETRO_IMPORTAR_AO_ABRIR, ROTAS_DO_CATALOGO, telaDaImportacao, type FornecedorComTabelas, type TabelaDoFornecedor } from '@/utils/atendimentos-ia-catalogo'
+import { PARAMETRO_IMPORTAR_AO_ABRIR, PARAMETROS_DO_ARQUIVO_PENDENTE, ROTAS_DO_CATALOGO, telaDaImportacao, type FornecedorComTabelas, type TabelaDoFornecedor } from '@/utils/atendimentos-ia-catalogo'
 import type { Aviso } from '@/utils/atendimentos-ia-importacao'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -231,9 +231,14 @@ describe('(4)(5)(6) a tela de Importação', () => {
         expect(host.querySelector('[data-ultima-importacao]')).not.toBeNull()
         expect(host.querySelector('[data-erro-da-importacao]')).toBeNull()
         expect(host.querySelector('[data-nao-importada]')).toBeNull()
-        // o botão continua lá, para reimportar quando o usuário quiser — e só ele dispara de novo
-        await clicar(botao(host, 'Importar'))
-        expect(vezes(POST_IMPORTAR)).toBe(2)
+        // UMA ação por tela (pedido 0057): importada, o "Importar" não tem função — fica desabilitado, com a data, e nada dispara de novo
+        expect(botao(host, 'Importar')).toBeUndefined()
+        const importada = host.querySelector('[data-importada]') as HTMLButtonElement
+        expect(importada.disabled).toBe(true)
+        expect(importada.textContent).toMatch(/^Importada em /)
+        await act(async () => { importada.click() })
+        await assentar()
+        expect(vezes(POST_IMPORTAR)).toBe(1)
     })
 
     it('(4) em StrictMode (o projeto liga `reactStrictMode`): os efeitos rodam duas vezes na montagem, e a importação dispara UMA só', async () => {
@@ -249,6 +254,17 @@ describe('(4)(5)(6) a tela de Importação', () => {
         await montar(<PaginaDaImportacao />)
         expect(vezes(POST_IMPORTAR)).toBe(0)
         expect(replaces).toEqual([])
+    })
+
+    it('0057: com arquivo NOVO pendente (a edição trocou o arquivo) e a importação recusada, o botão "Importar" continua — só some quando não há mais o que importar', async () => {
+        consulta = { id: T, [PARAMETRO_IMPORTAR_AO_ABRIR]: '1', [PARAMETROS_DO_ARQUIVO_PENDENTE.path]: 'f1/arquivo/x-novo.xlsx', [PARAMETROS_DO_ARQUIVO_PENDENTE.nome]: 'novo.xlsx' }
+        responder(POST_IMPORTAR, { status: 422, body: { error: 'Arquivo "novo.xlsx": recusado.' } })
+        responder(`GET ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: { ...ULTIMA, itens: 18 } })
+        responder(`GET ${ROTAS_DO_CATALOGO.conteudoDaTabela(T)}`, { status: 200, body: { formulas: 0, tipologias: [], itens: 18 } })
+        const host = await montar(<PaginaDaImportacao />)
+        expect(vezes(POST_IMPORTAR)).toBe(1)
+        expect(botao(host, 'Importar')).toBeDefined()
+        expect(host.querySelector('[data-importada]')).toBeNull()
     })
 
     it('(5) a importação automática RECUSADA: o motivo aparece, o cadastro não é tocado, e a tela diz "não importada" — nunca sucesso', async () => {

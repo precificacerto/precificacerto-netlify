@@ -12,7 +12,7 @@ import ExcelJS from 'exceljs'
 
 import { lerArquivosDaImportacao, referenciasDaCategoria, type ResultadoDaLeitura } from '@/utils/atendimentos-ia-importacao'
 import { resolverPelaReferencia, type ItemResolvivel } from '@/lib/atendimentos-ia/resolucao-de-referencia'
-import { corDaBicorValida, faltasPorCor, itemDaAbaDoBanco, perfisPorCor, quadroCorPorReferencias, type ItemDaAba } from '@/utils/atendimentos-ia-abas-por-cor'
+import { corDaBicorValida, ehCorBicolor, faltasPorCor, itemDaAbaDoBanco, perfisPorCor, quadroCorPorReferencias, type ItemDaAba } from '@/utils/atendimentos-ia-abas-por-cor'
 
 type Linha = [referencia: ExcelJS.CellValue, codigo: ExcelJS.CellValue, descricao: ExcelJS.CellValue, preco: ExcelJS.CellValue, barra: ExcelJS.CellValue]
 const CABECALHO = ['REFERÊNCIA', 'CÓDIGO DO FORNECEDOR', 'DESCRIÇÃO', 'PREÇO', 'BARRA']
@@ -173,9 +173,47 @@ describe('0055 — o quadro cor × referências e a lista do que falta', () => {
     ]
     it('conta as referências distintas de cada cor, e as linhas sem referência à parte', () => {
         expect(quadroCorPorReferencias(itens)).toEqual([
-            { cor: 'BRANCO', referencias: 3, semReferencia: 0 },
-            { cor: 'PRETO LISO', referencias: 2, semReferencia: 1 },
+            { cor: 'BRANCO', referencias: 3, semReferencia: 0, bicolor: false },
+            { cor: 'PRETO LISO', referencias: 2, semReferencia: 1, bicolor: false },
         ])
+    })
+    // 0057 (28/11/2026): as bicolores (lado maior / lado menor) são um grupo à PARTE e não são comparadas contra o BRANCO ("faltam 35" era ruído)
+    const comBicolor = [
+        ...itens,
+        { cor: 'EXTERNO PRETO LISO LADO MAIOR', referencia_perfil: 'BR60' }, { cor: 'EXTERNO PRETO LISO LADO MENOR', referencia_perfil: 'BR60' },
+        { cor: 'PRETO LISO LADO MAIOR / BRANCO LADO MENOR', referencia_perfil: 'SE76N' },
+    ]
+    it('0057: as cores bicolores vão para o fim do quadro, marcadas, e a cor comum não', () => {
+        const q = quadroCorPorReferencias(comBicolor)
+        expect(q.map((x) => [x.cor, x.bicolor])).toEqual([
+            ['BRANCO', false], ['PRETO LISO', false],
+            ['EXTERNO PRETO LISO LADO MAIOR', true], ['EXTERNO PRETO LISO LADO MENOR', true], ['PRETO LISO LADO MAIOR / BRANCO LADO MENOR', true],
+        ])
+    })
+    it('0057: a bicolor NÃO é comparada contra o BRANCO (nem faltam, nem sobram); as cores comuns seguem comparadas', () => {
+        const f = faltasPorCor(comBicolor)
+        expect(f.map((x) => x.cor)).toEqual(['PRETO LISO'])
+        expect(f[0]).toEqual({ cor: 'PRETO LISO', faltam: ['HF88S', 'KT42'], sobram: ['ZZ99'] })
+    })
+    it('0057: ehCorBicolor reconhece LADO MAIOR / MENOR em qualquer caixa e não confunde cor comum', () => {
+        expect(ehCorBicolor('EXTERNO GRAFITE LADO MENOR')).toBe(true)
+        expect(ehCorBicolor('preto liso lado maior / branco lado menor')).toBe(true)
+        expect(ehCorBicolor('EXTERNO GRAFITE')).toBe(false)
+        expect(ehCorBicolor('LADOS')).toBe(false)
+        expect(ehCorBicolor(null)).toBe(false)
+    })
+    it('0057: perfisPorCor junta as bicolores numa aba só (a última), com a cor completa em cada item, e sem faltas para elas', () => {
+        const base = { descricao: null as string | null, custo: 1, medida_barra_m: 6 }
+        const p = perfisPorCor([
+            { ...base, codigo: 'a', cor: 'BRANCO', referencia_perfil: 'BR60' },
+            { ...base, codigo: 'b', cor: 'EXTERNO GRAFITE LADO MAIOR', referencia_perfil: 'BR60' },
+            { ...base, codigo: 'c', cor: 'EXTERNO GRAFITE LADO MENOR', referencia_perfil: 'BR60' },
+        ])!
+        expect(p.abas.map((a) => a.cor)).toEqual(['BRANCO', 'BICOLOR'])
+        expect(p.abas[1].itens.map((i) => i.cor)).toEqual(['EXTERNO GRAFITE LADO MAIOR', 'EXTERNO GRAFITE LADO MENOR'])
+        expect(p.abas[1].bicolor).toBe(true)
+        expect(p.faltas).toEqual([])
+        expect(p.quadro.filter((q) => q.bicolor)).toHaveLength(2)
     })
     it('cada cor contra o BRANCO: o que falta nela e o que ela tem a mais', () => {
         expect(faltasPorCor(itens)).toEqual([{ cor: 'PRETO LISO', faltam: ['HF88S', 'KT42'], sobram: ['ZZ99'] }])
@@ -199,7 +237,7 @@ describe('0055 — o item como o banco o devolve, e o que a tela monta', () => {
             { codigo: 'IL4236', descricao: null, cor: 'PRETO LISO', referencia_perfil: 'IL42', custo: 1, medida_barra_m: 6 },
         ])!
         expect(p.abas.map((a) => [a.cor, a.itens.map((i) => i.codigo)])).toEqual([['PRETO LISO', ['IL4236']]])
-        expect(p.quadro).toEqual([{ cor: 'PRETO LISO', referencias: 1, semReferencia: 0, itens: 1 }])
+        expect(p.quadro).toEqual([{ cor: 'PRETO LISO', referencias: 1, semReferencia: 0, itens: 1, bicolor: false }])
     })
     it('os itens da aba saem por referência (a sem referência por último) e depois pelo código', () => {
         const mk = (codigo: string, ref: string | null): ItemDaAba => ({ codigo, descricao: null, cor: 'BRANCO', referencia_perfil: ref, custo: 1, medida_barra_m: 6 })
