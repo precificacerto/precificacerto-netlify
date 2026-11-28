@@ -175,6 +175,7 @@ import { baixarMidia } from '@/lib/atendimentos-ia/midia-do-wuzapi'
 import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo } from './orcamento-calculado'
+import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
 import { fraseDoNumeroInexistente, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
@@ -1808,15 +1809,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (achado.achou === 'orcamento') {
                 // "orçamento N": o mesmo que o botão "Calcular" da tela — recalcula ESSE orçamento com as regras e preços de agora e gera o arquivo
                 const n = String(achado.orc.numero)
+                // o vendedor lê o NOME do orçamento (o número exibido), nunca o número interno (pedido 0058, item 4)
+                const exibido = await numeroExibidoDoOrcamento(c.tenantId, achado.orc.id).catch(() => n)
                 try {
                     const calc = await calcularOrcamento(c.tenantId, achado.orc.id)
                     const etapa = await etapaDoPreco(c.tenantId, achado.orc.id, deps)
                     sim = { rastro: `orcamento=${n} calculo=ok ${etapa.rastro}`, paraOVendedor: etapa.paraOVendedor, ...(etapa.enviadoPara ? { enviadoPara: etapa.enviadoPara, idDoEnvio: etapa.idDoEnvio ?? null } : {}),
-                        ...(fraseDosQuestionamentos(n, calc.faltas) ? { questionamentos: fraseDosQuestionamentos(n, calc.faltas) as string } : {}) }
+                        ...(fraseDosQuestionamentos(exibido, calc.faltas) ? { questionamentos: fraseDosQuestionamentos(exibido, calc.faltas) as string } : {}) }
                 } catch (e) {
                     sim = e instanceof ErroDoCalculo
-                        ? { rastro: `orcamento=${n} calculo=recusou recusas=${e.recusas.length}`, paraOVendedor: fraseDoArquivoQueNaoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}`) }
-                        : { rastro: `orcamento=${n} calculo=falhou`, paraOVendedor: fraseDoArquivoQueNaoChegou(null, fraseDoErroDoSistema('o cálculo', n)) }
+                        ? { rastro: `orcamento=${n} calculo=recusou recusas=${e.recusas.length}`, paraOVendedor: fraseDoArquivoQueNaoChegou(null, `o cálculo do orçamento ${exibido} recusou. Falta: ${e.recusas.join('; ')}`) }
+                        : { rastro: `orcamento=${n} calculo=falhou`, paraOVendedor: fraseDoArquivoQueNaoChegou(null, fraseDoErroDoSistema('o cálculo', exibido)) }
                 }
             } else if (lev.estado !== COMPLETO) {
                 // o levantamento ainda em montagem: carregado como o contexto da conversa; a pergunta é só a escolha que falta, item a item
@@ -1831,7 +1834,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             rastro.etapas.calcular = `referencia=${referencia.tipo}:${referencia.numero} ${sim.rastro}`
             const orcamentos = ordemDoOrcamento(await lerOrcamentosDosLevantamentos(c.tenantId, [{ id: lev.id, nome: lev.nome }]))
             const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero) : orcamentos
-            const quais = feitos.length ? feitos.map((o) => nomeDoOrcamento(o)).join(' e ') : achado.achou === 'orcamento' ? `orçamento ${achado.orc.numero}` : null
+            const quais = feitos.length ? feitos.map((o) => nomeDoOrcamento(o)).join(' e ') : achado.achou === 'orcamento' ? `orçamento “${achado.orc.nome}”` : null
             const entregue = sim.enviadoPara !== undefined && telefonesCasam(sim.enviadoPara, c.telefone)
             const cabeca = `${resumo}${quais ? ` ${quais.charAt(0).toUpperCase()}${quais.slice(1)} ${entregue ? 'calculado com as regras e os preços de hoje; o arquivo está acima.' : 'não saiu.'}` : ''}`
             const resto = entregue ? [sim.aviso, sim.questionamentos] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]

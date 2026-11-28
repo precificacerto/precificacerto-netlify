@@ -48,6 +48,8 @@ export function fraseDoResumoDoLevantamento(l: { numero: number; nome: string },
     return `Levantamento ${l.numero} (${l.nome}): ${itens.total} ${itens.total === 1 ? 'item' : 'itens'}${cor}.`
 }
 
-/** "orçamento 14" (e o número exibido, quando difere) — para o vendedor saber o que foi feito. */
-export const nomeDoOrcamento = (o: { numero: number; numeroExibido?: string }) =>
-    `orçamento ${o.numero}${o.numeroExibido && o.numeroExibido !== String(o.numero) ? ` (${o.numeroExibido})` : ''}`
+/**
+ * "orçamento 31-PVC": o NOME do orçamento para o vendedor — o número exibido (levantamento + família), quando há; sem ele, o número. O número interno
+ * (14) NÃO aparece quando há o exibido (dono do produto, 28/11/2026, pedido 0058, item 4): é do sistema, não do vendedor.
+ */
+export const nomeDoOrcamento = (o: { numero: number; numeroExibido?: string }) => `orçamento ${o.numeroExibido && o.numeroExibido !== '' ? o.numeroExibido : o.numero}`

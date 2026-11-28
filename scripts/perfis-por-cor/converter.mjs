@@ -16,14 +16,32 @@ const CODIGO_DA_COR = {
 }
 const FORMA_DA_REFERENCIA = /^[A-Z]{1,3}\d{1,4}[A-Z]?$/
 
-const [, , entrada, saida] = process.argv
-if (!entrada || !saida) { console.error('uso: converter.mjs <dump.txt> <saida-dir>'); process.exit(2) }
+const [, , entrada, saida, origemDasColunas] = process.argv
+if (!entrada || !saida) { console.error('uso: converter.mjs <dump.txt> <saida-dir> [<arquivo-layout-unico.xlsx com as colunas do fornecedor>]'); process.exit(2) }
 fs.mkdirSync(saida, { recursive: true })
 const itens = fs.readFileSync(entrada, 'utf8').split('\n').filter(Boolean).map((l) => {
     const [codigo, cor, ref, descricao, custo, barra] = l.split('|')
     return { codigo, cor, ref: ref || null, descricao, custo, barra }
 })
 
+// AS COLUNAS DO FORNECEDOR (pedido 0058): com o arquivo de layout único de origem (aba ITENS), cada linha leva, pelo CÓDIGO, as colunas opcionais da aba
+// (valor do metro, valor de 12%, créditos, ncm, unidade, peso...) — a troca de arquivo regrava a tabela inteira, e o que a aba não traz some. O item que
+// não está no arquivo de origem fica sem elas (NULO), nunca zero.
+const OPCIONAIS = ['secao', 'segmento', 'unidade', 'ncm', 'peso_kg_por_m', 'valor_metro', 'valor_metro_12', 'valor_barra_12', 'cred_icms_pct', 'cred_pis_cofins_pct', 'cred_ibs_pct', 'cred_cbs_pct', 'cred_ipi_pct', 'nc_ipi_pct', 'nc_icms_st_pct', 'nc_difal_pct', 'nc_is_pct']
+const doFornecedor = new Map()
+if (origemDasColunas) {
+    const wbo = new ExcelJS.Workbook(); await wbo.xlsx.readFile(origemDasColunas)
+    const wso = wbo.getWorksheet('ITENS')
+    const cab = wso.getRow(1).values.slice(1)
+    for (let r = 2; r <= wso.rowCount; r++) {
+        const v = wso.getRow(r).values.slice(1)
+        if (v[0] === null || v[0] === undefined) continue
+        const o = {}; cab.forEach((c, i) => { o[c] = v[i] === undefined ? null : v[i] })
+        doFornecedor.set(String(o.codigo), o)
+    }
+}
+// o item manual (preço do WVetro, orçamento 1207) não está no arquivo do fornecedor: os créditos são os que o orçamento 31-PVC (nº 14) guardou antes da troca
+const MANUAIS = { '130936': { valor_metro: 13.8, cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 6.5 } }
 const nasAbas = []
 for (const i of itens) {
     const lado = /\s+LADO\s+(MAIOR|MENOR)$/.test(i.cor)
@@ -68,10 +86,10 @@ const wb = new ExcelJS.Workbook()
 for (const nome of abas) {
     const ws = wb.addWorksheet(nome)
     const bi = nome === 'BICOLOR'
-    ws.addRow(['REFERÊNCIA', 'CÓDIGO DO FORNECEDOR', 'DESCRIÇÃO', 'PREÇO', 'BARRA', ...(bi ? ['COR'] : []), 'ORIGEM DA REFERÊNCIA'])
+    ws.addRow(['REFERÊNCIA', 'CÓDIGO DO FORNECEDOR', 'DESCRIÇÃO', 'PREÇO', 'BARRA', ...(bi ? ['COR'] : []), 'ORIGEM DA REFERÊNCIA', ...(doFornecedor.size ? OPCIONAIS : [])])
     ws.getRow(1).font = { bold: true }
     for (const i of nasAbas.filter((x) => x.aba === nome).sort((a, b) => a.ref.localeCompare(b.ref) || a.codigo.localeCompare(b.codigo))) {
-        ws.addRow([i.ref, i.codigo, i.descricao, Number(i.custo), Number(i.barra), ...(bi ? [i.cor] : []), i.origem])
+        ws.addRow([i.ref, i.codigo, i.descricao, Number(i.custo), Number(i.barra), ...(bi ? [i.cor] : []), i.origem, ...(doFornecedor.size ? OPCIONAIS.map((c) => (MANUAIS[i.codigo] ?? doFornecedor.get(i.codigo))?.[c] ?? null) : [])])
     }
     ws.columns = [{ width: 14 }, { width: 22 }, { width: 70 }, { width: 14 }, { width: 8 }, { width: bi ? 40 : 50 }, { width: 50 }]
 }

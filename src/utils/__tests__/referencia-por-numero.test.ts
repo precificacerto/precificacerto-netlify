@@ -44,7 +44,9 @@ describe('0050 — as frases', () => {
         expect(fraseDoResumoDoLevantamento({ numero: 2, nome: 'B' }, { total: 3, cores: ['Branco', 'Preto'] })).toContain('cores Branco, Preto')
     })
     it('o orçamento, com o número exibido quando difere', () => {
-        expect(nomeDoOrcamento({ numero: 14, numeroExibido: '31-PVC' })).toBe('orçamento 14 (31-PVC)')
+        // 0058 (28/11/2026): o vendedor lê o NOME (31-PVC); o número interno (14) não aparece quando há o exibido
+        expect(nomeDoOrcamento({ numero: 14, numeroExibido: '31-PVC' })).toBe('orçamento 31-PVC')
+        expect(nomeDoOrcamento({ numero: 14, numeroExibido: '31-PVC' })).not.toContain('14')
         expect(nomeDoOrcamento({ numero: 14, numeroExibido: '14' })).toBe('orçamento 14')
     })
 })
