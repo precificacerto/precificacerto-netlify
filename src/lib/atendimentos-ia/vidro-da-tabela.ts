@@ -179,6 +179,24 @@ export function fraseDaReferenciaForaDaTabela(referencia: string, itens: readonl
     return `o vidro ${referencia} não existe na tabela de vidro do fornecedor principal (a referência é a coluna codigo_wvetro)`
 }
 
+/** O item é FLOAT (o vidro comum): a variante Float da tabela com atributos, ou, pela descrição, o tipo COMUM que não é composto. */
+const ehFloat = (i: ItemDeVidro): boolean => (temAtributos(i) ? semEspacoSobrando(normal(varianteDo(i))) === 'FLOAT' : (() => { const v = vidroDoItem(i.descricao); return !v.composto && v.tipos.includes('COMUM') })())
+
+/**
+ * O Float só desempata o TIPO: entre candidatos que são a MESMA cor e a MESMA espessura e só diferem no tipo (Float × Temperado), fica o Float. A espessura
+ * ou a cor que o vendedor não disse NÃO se resolve por isso: "mini boreal" sem espessura continua ambíguo entre as espessuras (nada se escolhe por ser o primeiro).
+ */
+function desempatarOTipoPeloFloat<I extends ItemDeVidro>(candidatos: readonly I[]): I[] {
+    const chave = (i: I): string => {
+        if (temAtributos(i)) return `A|${semEspacoSobrando(normal(i.cor))}|${espessuraDoItem(i.descricao).total ?? ''}`
+        const v = vidroDoItem(i.descricao)
+        return v.composto ? `C|${i.codigo}` : `L|${v.familias.join('+')}|${v.espessura ?? ''}`
+    }
+    const grupos = new Map<string, I[]>()
+    for (const i of candidatos) grupos.set(chave(i), [...(grupos.get(chave(i)) ?? []), i])
+    return candidatos.filter((i) => { const g = grupos.get(chave(i)) as I[]; return g.length === 1 || !g.some(ehFloat) || ehFloat(i) })
+}
+
 /** O item do vidro: pela referência escolhida, quando há; senão, pelo texto — e, no empate, pelo padrão da empresa. */
 export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | undefined, codigoEscolhido: string | null | undefined, itens: readonly I[], codigosPadrao: readonly string[] = []): TraducaoDoVidro<I> {
     if (codigoEscolhido) {
@@ -196,7 +214,11 @@ export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | unde
     }
     // os itens com variante e cor (a tabela do layout único) pelos atributos; os de antes, pela descrição — os dois juntos, e o empate é nomeado
     const legado = dito.tipo === null && dito.espessura === null && dito.familia === null ? [] : candidatosDoVidro(dito, itens)
-    const candidatos = [...(algoPorAtributo ? candidatosPorAtributo(porAtributo, itens) : []), ...legado]
+    const todosOsCandidatos = [...(algoPorAtributo ? candidatosPorAtributo(porAtributo, itens) : []), ...legado]
+    // O VIDRO SEM O TIPO É FLOAT (COMUM) — dono do produto, 28/11/2026, pedido 0059: "incolor 6 mm" é o vidro FLOAT incolor de 6 mm (VFIN06), não o
+    // temperado (VTIN06); temperado só quando o vendedor diz "temperado". Vale quando o texto não diz tipo nenhum e há candidato Float entre os achados
+    // (com o tipo dito, os candidatos já são só dele: o desempate não muda nada)
+    const candidatos = todosOsCandidatos.length > 1 ? desempatarOTipoPeloFloat(todosOsCandidatos) : todosOsCandidatos
     if (candidatos.length === 1) return { item: candidatos[0], como: 'texto' }
     if (candidatos.length > 1) {
         const doPadrao = desempatarPeloPadrao(candidatos, codigosPadrao)
