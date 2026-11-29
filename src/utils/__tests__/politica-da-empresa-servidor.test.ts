@@ -61,3 +61,13 @@ it('0064: a linha com formato (RD/RT) vai em porFormato, e a da família inteira
     expect(p.porVariavel?.RD).toEqual({ natureza: 'CALCULO', opcao: null })
     expect(p.porFormato).toEqual({ 'janela correr': { RD: { natureza: 'POLITICA', opcao: '14545' } } })
 })
+
+it('0064: as descrições reais das DP-12/DP-17 são "janela correr" e as das DP-69/DP-73 "porta correr" (o formato que a política da roldana usa)', async () => {
+    const { formatoDoGrupo } = await import('@/lib/atendimentos-ia/natureza-da-variavel')
+    const { grupoDaTipologia } = await import('@/lib/atendimentos-ia/vidro-padrao')
+    const f = (descricao: string) => formatoDoGrupo(grupoDaTipologia({ descricao, tipo: 'Correr', linha: 'PVC WOLFF EUROPA 42' }))
+    expect(f('JANELA DE CORRER 03 FOLHAS MÓVEIS COM PERSIANA | 02 VIDROS - 01 TELA | EUROPA 42')).toBe('janela correr')
+    expect(f('JANELA DE CORRER 03 FOLHAS MÓVEIS | 02 VIDROS - 01 TELA | EUROPA 42')).toBe('janela correr')
+    expect(f('PORTA DE CORRER 04 FOLHAS MÓVEIS | TRILHO PVC EMBUTIDO | EUROPA 42')).toBe('porta correr')
+    expect(f('PORTA DE CORRER 03 FOLHAS MÓVEIS COM PERSIANA | 02 VIDROS - 01 TELA | EUROPA 42')).toBe('porta correr')
+})
