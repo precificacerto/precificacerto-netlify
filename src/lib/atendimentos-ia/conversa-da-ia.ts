@@ -215,7 +215,7 @@ import { lerFluxo } from '@/lib/atendimentos-ia/resposta-em-fluxo'
 import { CODIGO_DE_FORNECEDOR, PALAVRA_ESQUADRIA, redigir, type MotivoDaRedacao, type Redacao } from '@/lib/atendimentos-ia/redacao-da-resposta'
 import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
 import { referenciaDaDescricao, resolverVidroDito } from '@/lib/atendimentos-ia/vidro-do-catalogo'
-import type { ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
+import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
@@ -245,6 +245,8 @@ import {
 } from '@/lib/atendimentos-ia/pergunta-em-aberto'
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
+import { lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
+import { dicionarioTemLinhas, fraseDaPalavraForaDoDicionario, fraseDoQueEntendi, procurarNoDicionario, type LinhaDoDicionario } from '@/utils/atendimentos-ia-dicionario'
 import { itensDeVidroDoPrincipal, lerVidrosPadraoDaConta, vidroCodigoDaEsquadria, vidroNoConsiderado, vidroPadraoDaEsquadria, type VidrosPadraoDaConta } from '@/lib/atendimentos-ia/vidro-padrao'
 import { DESCRICAO_DA_FALA, blocoDoContexto, falaValida, lerContextoDoAtendimento, temDinheiro, type ContextoLido, type FalaLida } from '@/lib/atendimentos-ia/contexto-do-atendimento'
 
@@ -1963,6 +1965,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         const vidroDeTodosDito = typeof (dadosDaMensagem.proposta as { vidro_de_todos?: unknown }).vidro_de_todos === 'string' && String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim() !== ''
         if (propostosComVidro || vidroDeTodosDito) await lerCatalogoDoVidro()
+        // O DICIONARIO DO AGENTE (pedido 0060, 28/11/2026): a palavra do vendedor (vidro, tipologia, cor) e procurada AQUI antes de tudo — a da empresa, depois a geral.
+        // Achou = usa sem perguntar e diz o que entendeu; com dicionario e sem achar = pergunta, nunca chuta; SEM o dicionario (a tabela ainda nao
+        // existe, ou nao tem linha daquele tipo) o agente segue como antes dele. Lido uma vez por turno, so quando ha o que procurar
+        let linhasDoDicionario: LinhaDoDicionario[] = []
+        const propostosComPalavra = (Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []).length > 0 || vidroDeTodosDito
+        if (propostosComPalavra) {
+            const leituraDoDicionario = await lerDicionarioDaConta(c.tenantId)
+            if (leituraDoDicionario.ok) linhasDoDicionario = leituraDoDicionario.linhas
+            else if ('motivo' in leituraDoDicionario && leituraDoDicionario.motivo === 'falhou') rastro.vidroPadraoLeitura = 'falhou'
+        }
+        const entendidos: string[] = []
         /** As esquadrias (pela ordem dita) cujo vidro dito não resolveu: na ALTERAÇÃO o vidro antigo não fica no lugar do que o vendedor disse. */
         const ordensComVidroNaoResolvido = new Set<number>()
         const motivosDoVidroNaoResolvido: string[] = []
@@ -1970,6 +1983,19 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const relatoDoVidroDoItem = new Map<number, string>()
         const vidroDoCatalogo = (texto: string, ordem: unknown): string | undefined => {
             if (catalogoDoVidro.length === 0) return texto
+            // 1º o DICIONARIO: a palavra dita vira a referencia do catalogo, sem interpretar
+            const noDicionario = procurarNoDicionario('VIDRO', texto, linhasDoDicionario, c.tenantId)
+            if (noDicionario !== null) {
+                const doCatalogo = catalogoDoVidro.find((i) => referenciaDo(i) === noDicionario.referencia && (i.descricao ?? '').trim() !== '')
+                if (doCatalogo) { entendidos.push(fraseDoQueEntendi(texto, String(doCatalogo.descricao).trim())); return String(doCatalogo.descricao).trim() }
+            } else if (dicionarioTemLinhas('VIDRO', linhasDoDicionario, c.tenantId)) {
+                // com dicionario de vidro e a palavra fora dele: pergunta, nunca chuta
+                rastro.vidrosSemCodigo += 1
+                const frase = fraseDaPalavraForaDoDicionario('VIDRO', texto)
+                motivosDoVidroNaoResolvido.push(frase)
+                if (typeof ordem === 'number') { relatoDoVidroDoItem.set(ordem, frase); ordensComVidroNaoResolvido.add(ordem) }
+                return undefined
+            }
             const r = resolverVidroDito(texto, catalogoDoVidro, padroesDoVidroDaConta)
             if ('descricao' in r) return r.descricao
             rastro.vidrosSemCodigo += 1
@@ -1984,6 +2010,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (!i || typeof i !== 'object') return i
             const item = { ...(i as Record<string, unknown>) }
             for (const k of ['fornecedor', 'familia']) if (k in item && !ditoNaMensagem(item[k], c.texto)) item[k] = undefined
+            // o dicionario antes da lista: a cor e a tipologia que o vendedor escreveu viram a referencia do catalogo (a da empresa, depois a geral)
+            for (const [campo, tipoDoDicionario] of [['cor_perfil', 'COR'], ['tipologia', 'TIPOLOGIA']] as const) {
+                const dito = item[campo]
+                if (typeof dito !== 'string' || dito.trim() === '') continue
+                const achado = procurarNoDicionario(tipoDoDicionario, dito, linhasDoDicionario, c.tenantId)
+                if (achado !== null && achado.referencia !== dito) { entendidos.push(fraseDoQueEntendi(dito, achado.referencia)); item[campo] = achado.referencia }
+            }
             // a tipologia ESCRITA (na mensagem ou na foto) fica marcada: retida, ela continua sendo do vendedor no turno seguinte (pedido 0028)
             if (typeof item.tipologia === 'string' && origemDaTipologiaProposta(item.tipologia, textoComImagem) === 'dito') item.tipologia_dita = true
             if (item.vidro !== undefined && item.vidro !== null) {
@@ -2569,6 +2602,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (removidos.includes(ordem)) continue
             naoFeitos.push(`o vidro do item ${ordem} não foi alterado: ${motivo}`)
         }
+        if (entendidos.length) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
         if (feitos.length || naoFeitos.length) relatoDoTurno = `${feitos.length ? `Feito: ${feitos.join('; ')}.` : ''}${feitos.length && naoFeitos.length ? ' ' : ''}${naoFeitos.length ? `Não consegui: ${naoFeitos.join('; ')}.` : ''}`
         // OS PADRÕES DO CÓDIGO (dono do produto, 05/11/2026), na esquadria que diz alguma coisa: a TIPOLOGIA padrão — de correr, 2 folhas, lisa —
         // quando o acumulado não indica nada fora do padrão (`tipologia-padrao.ts`); e a COR não dita = a predominante da base

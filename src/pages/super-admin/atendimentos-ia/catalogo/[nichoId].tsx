@@ -28,6 +28,7 @@
  * Portão: `atendimentos-ia-recusa-onde-a-acao-aconteceu.test.tsx`.
  */
 import React, { useCallback, useEffect, useState } from 'react'
+import { DicionarioDoAgente } from '@/page-parts/atendimentos-ia/dicionario.component'
 import { useRouter } from 'next/router'
 import { Alert, Button, Empty, Table, Tabs, Tag, Typography, message } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
@@ -195,6 +196,7 @@ export default function NichoDoCatalogo() {
         ),
         etapas: <div data-aba-etapas><EtapasDoCatalogo /></div>,
         desenhos: <div data-aba-desenhos><DesenhosDoCatalogo /></div>,
+        dicionario: <div data-aba-dicionario><DicionarioDoAgente escopo="geral" /></div>,
     }
 
     return (
