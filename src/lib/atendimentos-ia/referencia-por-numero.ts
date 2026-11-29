@@ -39,17 +39,34 @@ export type RegistroDaLista = { tipo: 'levantamento' | 'orcamento'; numero: numb
 export function fraseDoNumeroInexistente(ref: ReferenciaPorNumero, ultimos: readonly RegistroDaLista[]): string {
     const base = `Não existe o ${ref.tipo === 'levantamento' ? 'levantamento' : 'orçamento'} ${ref.numero} aqui.`
     if (ultimos.length === 0) return `${base} Você ainda não tem ${ref.tipo === 'levantamento' ? 'levantamentos' : 'orçamentos'} registrados.`
-    return [`${base} Os últimos ${ref.tipo === 'levantamento' ? 'levantamentos' : 'orçamentos'} são:`, ...ultimos.slice(0, 5).map((u) => `${u.tipo === 'orcamento' ? 'orçamento' : 'levantamento'} ${u.numero} (${u.nome})`)].join('\n')
+    // o orçamento nunca é listado pelo número interno (0061): o vendedor o pede pelo levantamento de onde ele veio
+    return [`${base} ${ref.tipo === 'levantamento' ? 'Os últimos levantamentos são:' : 'Peça pelo número do levantamento; os últimos são:'}`, ...ultimos.slice(0, 5).map((u) => `${u.tipo === 'orcamento' ? 'orçamento' : 'levantamento'} ${u.numero} (${u.nome})`)].join('\n')
 }
 
-/** "levantamento 31 (Marcelo e rita preto liso): 11 itens, cor Preto Liso" — o resumo que abre a resposta (0050, itens 2 e 5). */
-export function fraseDoResumoDoLevantamento(l: { numero: number; nome: string }, itens: { total: number; cores: readonly string[] }): string {
-    const cor = itens.cores.length === 1 ? `, cor ${itens.cores[0]}` : itens.cores.length > 1 ? `, cores ${itens.cores.join(', ')}` : ''
-    return `Levantamento ${l.numero} (${l.nome}): ${itens.total} ${itens.total === 1 ? 'item' : 'itens'}${cor}.`
+/** O cabeçalho do resumo: "Levantamento 13 (Marinez Flores):" — sem quantidade de itens nem cor (a obra pode ter cores diferentes ou bicolor; pedido 0061). */
+export const fraseDoResumoDoLevantamento = (l: { numero: number; nome: string }) => `Levantamento ${l.numero} (${l.nome}):`
+
+/** As faltas de preço que o resumo nomeia: quantos códigos e quais. */
+export type FaltasNoResumo = { total: number; codigos: readonly string[] }
+
+/**
+ * O resumo da resposta do "levantamento N" / "orçamento N" (dono do produto, 28/11/2026, pedido 0061, item 2): "Levantamento 13 (Marinez Flores):
+ * orçamento 13-PVC calculado com as regras e os preços de hoje — completo." ou "— PARCIAL, faltam N: <lista>." Só isso, e o arquivo.
+ */
+export function fraseDoResumoCalculado(l: { numero: number; nome: string }, quais: string, saiu: boolean, faltas: FaltasNoResumo | null): string {
+    const cab = fraseDoResumoDoLevantamento(l)
+    if (!saiu) return `${cab} ${quais} não saiu.`
+    const estado = faltas && faltas.total > 0 ? `PARCIAL, faltam ${faltas.total}: ${faltas.codigos.join(', ')}` : 'completo'
+    return `${cab} ${quais} calculado com as regras e os preços de hoje — ${estado}.`
 }
 
 /**
  * "orçamento 31-PVC": o NOME do orçamento para o vendedor — o número exibido (levantamento + família), quando há; sem ele, o número. O número interno
  * (14) NÃO aparece quando há o exibido (dono do produto, 28/11/2026, pedido 0058, item 4): é do sistema, não do vendedor.
  */
-export const nomeDoOrcamento = (o: { numero: number; numeroExibido?: string }) => `orçamento ${o.numeroExibido && o.numeroExibido !== '' ? o.numeroExibido : o.numero}`
+export const nomeDoOrcamento = (o: { numero: number; numeroExibido?: string; levantamentoNumero?: number | null }) => {
+    const exibido = o.numeroExibido && o.numeroExibido !== '' ? o.numeroExibido : null
+    // o exibido que é o próprio número interno (sem a sigla da família) NÃO se mostra: o vendedor lê o levantamento de onde ele veio (0061)
+    if ((exibido === null || exibido === String(o.numero)) && typeof o.levantamentoNumero === 'number') return `orçamento do levantamento ${o.levantamentoNumero}`
+    return `orçamento ${exibido ?? o.numero}`
+}

@@ -173,10 +173,10 @@ import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import { conferirMidiaBaixada, fraseDaMidiaRecusadaPelaIa, fraseDaRecusa, instrucaoDaRajada, leituraDaMidia, marcaNoLog, type AnexoParaOModelo } from '@/lib/atendimentos-ia/midia-da-mensagem'
 import { baixarMidia } from '@/lib/atendimentos-ia/midia-do-wuzapi'
 import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
-import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, type ResultadoDoSim } from './travessia-do-levantamento'
+import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero } from './referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
@@ -1812,7 +1812,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (achado.achou === 'nenhum') return await responder(fraseDoNumeroInexistente(referencia, achado.ultimos), 'referencia-inexistente', `referencia=${referencia.tipo}:${referencia.numero}`, false)
             const lev = achado.lev
             rastro.levantamento = lev.id
-            const resumo = fraseDoResumoDoLevantamento(lev, lev.itens)
+            const resumo = fraseDoResumoDoLevantamento(lev)
             const deps = dependenciasDoServidor((telefone, nomeDoArquivo, pdf) =>
                 enviarAoPrimeiroQueAceitar(destinosDoWhatsApp(telefone, c.telefone), (destino) => enviarDocumento(c.wuzapiToken, destino, nomeDoArquivo, pdf)))
             let sim: ResultadoDoSim
@@ -1825,7 +1825,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     const calc = await calcularOrcamento(c.tenantId, achado.orc.id)
                     const etapa = await etapaDoPreco(c.tenantId, achado.orc.id, deps)
                     sim = { rastro: `orcamento=${n} calculo=ok ${etapa.rastro}`, paraOVendedor: etapa.paraOVendedor, ...(etapa.enviadoPara ? { enviadoPara: etapa.enviadoPara, idDoEnvio: etapa.idDoEnvio ?? null } : {}),
-                        ...(fraseDosQuestionamentos(exibido, calc.faltas) ? { questionamentos: fraseDosQuestionamentos(exibido, calc.faltas) as string } : {}) }
+                        ...(fraseDosQuestionamentos(exibido, calc.faltas) ? { questionamentos: fraseDosQuestionamentos(exibido, calc.faltas) as string } : {}),
+                        ...(resumoDasFaltas(calc.faltas) ? { faltasDePreco: resumoDasFaltas(calc.faltas) } : {}) }
                 } catch (e) {
                     sim = e instanceof ErroDoCalculo
                         ? { rastro: `orcamento=${n} calculo=recusou recusas=${e.recusas.length}`, paraOVendedor: fraseDoArquivoQueNaoChegou(null, `o cálculo do orçamento ${exibido} recusou. Falta: ${e.recusas.join('; ')}`) }
@@ -1835,7 +1836,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // o levantamento ainda em montagem: carregado como o contexto da conversa; a pergunta é só a escolha que falta, item a item
                 const itens = await lerItens(c.tenantId, lev.id)
                 const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo)
-                if (faltam.length > 0) return await falar(`${resumo} Ele ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
+                if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
                 sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
             } else {
                 // "levantamento N": carrega, mostra o resumo e calcula com as regras e preços de agora — o mesmo caminho do "sim", sem reenviar o arquivo velho
@@ -1846,8 +1847,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero) : orcamentos
             const quais = feitos.length ? feitos.map((o) => nomeDoOrcamento(o)).join(' e ') : achado.achou === 'orcamento' ? `orçamento “${achado.orc.nome}”` : null
             const entregue = sim.enviadoPara !== undefined && telefonesCasam(sim.enviadoPara, c.telefone)
-            const cabeca = `${resumo}${quais ? ` ${quais.charAt(0).toUpperCase()}${quais.slice(1)} ${entregue ? 'calculado com as regras e os preços de hoje; o arquivo está acima.' : 'não saiu.'}` : ''}`
-            const resto = entregue ? [sim.aviso, sim.questionamentos] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
+            // o resumo do 0061: só o orçamento pelo NOME, o estado (completo ou PARCIAL com o que falta) e o arquivo; nada de quantidade de itens nem cor.
+            // O que falta já vai NOMEADO no resumo: o texto dos questionamentos não se repete
+            const cabeca = quais ? fraseDoResumoCalculado(lev, quais, entregue, sim.faltasDePreco ?? null) : resumo
+            const resto = entregue ? [sim.aviso] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
             return await responder([cabeca, ...resto].filter(Boolean).join('\n\n'), 'referencia-por-numero', `referencia=${referencia.tipo}:${referencia.numero} so_arquivo=${entregue ? 'sim' : 'nao'}`, false)
         }
         const resposta = await chamarLlm(chave, c.texto, {
