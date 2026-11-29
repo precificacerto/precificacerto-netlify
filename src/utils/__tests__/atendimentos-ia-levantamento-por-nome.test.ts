@@ -2577,7 +2577,6 @@ describe('(21) o PROMPT BASE abre o sistema de toda empresa, e o contexto da emp
             'AS DUAS ETAPAS', 'LEVANTAMENTO', 'PERFIS E MATERIAIS',
             'NUNCA escreva valor nem percentual',
             'NUNCA pergunte "qual a tipologia"', 'identificar a tipologia é trabalho SEU',
-            '"Cliente: Geronimo Silva" é o levantamento "Geronimo Silva"',
             // a classe do apanhado fechada (11/11/2026): o natural vale atributo por atributo
             'SILÊNCIO NÃO É DÚVIDA: É A FORMA NATURAL', 'correr (janela ou porta) é de 2 folhas em 2 trilhos, e todo o resto é de 1', 'uma folha (abrir, giro, oscilo-batente, pivotante) ou um módulo (maxim-ar, fixa)',
             'sem persiana, sem bandeira, sem peitoril e sem motor', 'Dizer persiana responde a persiana, e só ela',
@@ -2606,8 +2605,8 @@ describe('(21) o PROMPT BASE abre o sistema de toda empresa, e o contexto da emp
             'O vendedor não tem que aprender a falar com o sistema. É você que entende como ele fala.',
         ]) expect(PROMPT_BASE).toContain(frase)
         expect(PROMPT_BASE.indexOf('VOCÊ É A SECRETÁRIA ORÇAMENTISTA')).toBeLessThan(PROMPT_BASE.indexOf('AS DUAS ETAPAS'))
-        // as regras de NUNCA ficaram: a personalidade se somou a elas
-        expect(PROMPT_BASE.match(/^- NUNCA /gm)).toHaveLength(6)
+        // as regras de NUNCA ficaram, menos as duas que o código garante (porta × janela e os limites; 0062): a personalidade se somou a elas
+        expect(PROMPT_BASE.match(/^- NUNCA /gm)).toHaveLength(4)
     })
 
     it('SEM contexto: o sistema COMEÇA pelo base, e não há bloco da empresa', async () => {
@@ -3275,10 +3274,13 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
         expect(linhaIa().pop()).toMatch(/desfecho=erro .*o delete atingiu 0 linha\(s\), e devia atingir 1/)
     })
 
-    it('o PROMPT BASE diz as três regras: porta × janela, os limites e a quantidade 1', () => {
+    it('o PROMPT BASE (0062): a quantidade 1 fica; porta × janela e os limites saíram do prompt (o código os garante) e a seção de IDENTIFICAÇÃO entra', () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { PROMPT_BASE } = require('@/utils/atendimentos-ia-prompt-base') as typeof import('@/utils/atendimentos-ia-prompt-base')
-        for (const regra of ['NUNCA troque porta por janela', 'NUNCA escolha tipologia em que a medida dita não cabe', 'Quantidade não dita é 1: assuma e não pergunte quantas.']) expect(PROMPT_BASE).toContain(regra)
+        expect(PROMPT_BASE).toContain('Quantidade não dita é 1: assuma e não pergunte quantas.')
+        for (const regra of ['NUNCA troque porta por janela', 'NUNCA escolha tipologia em que a medida dita não cabe']) expect(PROMPT_BASE).not.toContain(regra)
+        expect(PROMPT_BASE).toContain('IDENTIFICAÇÃO — REGRAS INVIOLÁVEIS')
+        for (let n = 1; n <= 10; n++) expect(PROMPT_BASE).toContain(`\n${n}. `)
     })
 })
 
@@ -9493,5 +9495,53 @@ describe('(50b) varredura (0061): nenhum texto do agente cita o orçamento pelo 
             })
         }
         expect(achados).toEqual([])
+    })
+})
+
+describe('(51) a identificação é do código, antes do modelo (pedido 0062, regras invioláveis do PO, 28/11/2026)', () => {
+    const lev = (nome: string) => levantamentos().find((l) => l.nome === nome) as Linha
+    const comSigla = () => { for (const fam of (estado.db.orcamentista_familia_catalogo ?? []) as Linha[]) if (fam.chave === 'PVC') fam.sigla = 'PVC' }
+    const semModelo = () => expect(estado.chamadasDaLlm).toHaveLength(0)
+    const prepara = async () => {
+        await fecharDp02('Casa do João')
+        comSigla()
+        lev('Casa do João').numero = 13
+        lev('Casa do João').nome = 'Marinez Flores'
+        lev('Marinez Flores').nome_normalizado = 'marinez flores'
+        const o = (estado.db.orcamentista_orcamento as Linha[])[0]; o.familia = 'PVC'
+        estado.chamadasDaLlm = []
+    }
+    const ECO = 'Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.'
+
+    it('A MENSAGEM REAL (Felipe Klein, 28/11 21:38): o eco do agente colado de volta — NÃO pergunta o nome do cliente: recalcula o levantamento 13 e responde "Levantamento 13 (Marinez Flores): …"', async () => {
+        await prepara()
+        await chamar(ECO)
+        semModelo()
+        expect(ultimoEnviado()).not.toMatch(/nome do cliente|de quem é/i)
+        expect(ultimoEnviado()).toBe(ECO)
+        expect(linhaIa().pop()).toMatch(/ rota=REFERENCIA /)
+    })
+
+    it.each(['lev 13', 'quero atualizar levantamento 13', 'orçamento 13-PVC', 'recalcular 13-PVC', `atualiza esse: ${ECO}`])('“%s”: é o levantamento 13, decidido antes do modelo', async (texto) => {
+        await prepara()
+        await chamar(texto)
+        semModelo()
+        expect(ultimoEnviado().startsWith('Levantamento 13 (Marinez Flores):')).toBe(true)
+    })
+
+    it('o número citado com esquadria em volta: o levantamento é o 13 e o modelo, mesmo sem devolver o nome, não pergunta "qual o cliente" — a alteração entra nele', async () => {
+        await prepara()
+        llmResponde({ itens: [{ ordem: 1, largura_mm: 1500 }] })
+        await chamar('no levantamento 13 troca a largura do item 1 para 1500')
+        expect(ultimoEnviado()).not.toMatch(/nome do cliente|de quem é/i)
+        expect(levantamentos()).toHaveLength(1)
+        expect(itensDe(lev('Marinez Flores').id)[0].largura_mm).toBe(1500)
+    })
+
+    it('um número que não existe: diz que não existe e lista os levantamentos — nunca abre um novo', async () => {
+        await prepara()
+        await chamar(`${ECO.replace('13', '99')}`)
+        expect(ultimoEnviado()).toContain('Não existe o levantamento 99')
+        expect(levantamentos()).toHaveLength(1)
     })
 })

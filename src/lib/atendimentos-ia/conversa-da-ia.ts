@@ -176,8 +176,8 @@ import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero } from './referencia-por-numero'
-import { acharReferencia } from './referencia-por-numero-servidor'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, numeroCitado, referenciaPorNumero, type ReferenciaPorNumero } from './referencia-por-numero'
+import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
 import { comOTextoDaImagem, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
@@ -379,7 +379,7 @@ const nuloNoLog = (v: number | string | null | undefined) => (v === null || v ==
 type Rastro = {
     /** As linhas por etapa (06/11/2026); `null` = a etapa não foi alcançada neste turno. */
     etapas: EtapasDoTurno
-    levantamento: string; rota: Rota; propostos: number; descartados: number; enviou: boolean; admin: Permissao | null
+    levantamento: string; identificacao?: string; rota: Rota; propostos: number; descartados: number; enviou: boolean; admin: Permissao | null
     nome: MarcaDoNome; aberta: CodigoDaPergunta | 'ausente' | 'expirada' | '-'; ia: MedidaDaIa
     contexto: ContextoLido['estado'] | '-'; fala: FalaLida['motivo'] | '-'
     /** Quantas instruções de categoria foram ao sistema, ou `sem_migracao`; '-' quando não houve chamada à IA. */
@@ -1803,7 +1803,19 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         })
         // A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantamento N" / "orçamento N", com ou sem verbo, é o registro N que JÁ EXISTE na empresa, e
         // vence qualquer pergunta pendente (que é abandonada). Decidido ANTES do modelo: a mensagem sem conteúdo de esquadria não é lista nova nem resposta
-        const referencia = referenciaPorNumero(c.texto)
+        // A IDENTIFICAÇÃO DETERMINÍSTICA (pedido 0062, regras invioláveis do PO, 28/11/2026): ANTES do modelo, no código. Ordem: (a) o número de levantamento/orçamento
+        // citado em QUALQUER posição (com o texto do próprio agente colado, com ou sem verbo); (b) o nome de cliente de um levantamento que já existe; (c) o levantamento
+        // ativo da conversa; (d) só então novo. O modelo nunca decide qual levantamento é. Dois com o mesmo nome: pergunta listando.
+        let referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto)
+        let citado: { numero: number; nome: string } | null = null
+        const ditoPorNumero = referencia ? null : numeroCitado(c.texto)
+        if (ditoPorNumero?.tipo === 'levantamento') {
+            // o número citado com texto em volta (a esquadria nova, a resposta colada): é o levantamento dele, e o modelo não decide qual é
+            const adminDaIdentificacao = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true
+            const existentes = await levantamentosParaIdentificar(c.tenantId, c.remetenteId, adminDaIdentificacao)
+            citado = existentes.find((l) => l.numero === ditoPorNumero.numero) ?? null
+            if (citado) rastro.identificacao = `levantamento=${citado.numero}`
+        }
         if (referencia) {
             rastro.rota = 'REFERENCIA'
             const admin = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true
@@ -1888,6 +1900,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             return await responder(frase, resposta.tipo, resposta.detalhe)
         }
         const proposta = resposta.proposta
+        // 0062: o levantamento que a mensagem identifica (por número ou por nome) é o dono do nome — o modelo não decide qual é. O nome dele entra no texto
+        // lido para o nome, porque o número citado não traz as palavras do nome
+        if (citado) (proposta as { nome?: unknown }).nome = citado.nome
+        const textoDoNome = citado ? `${c.texto}\n${citado.nome}` : c.texto
         // O TEXTO LIDO DA IMAGEM (dono do produto, 18/11/2026): conta como texto do vendedor para conferir o nome, a cidade e o vidro — mas o que
         // vier SÓ dele espera um "sim" curto antes de gravar (`lido-da-imagem.ts`). Só existe com a foto ou o PDF; nunca vai ao log
         const textoDaImagem = textoDaImagemDaProposta(proposta, anexo !== null)
@@ -1904,7 +1920,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // AS MENSAGENS RECENTES DA CONVERSA (16/11/2026): onde o nome pode ter sido dito antes — "é o mesmo de antes" retoma o que está nelas
         const naConversa = historico.map((m) => m.content)
         // a foto de OUTRO cliente também tira da montagem: o nome dela segue para a confirmação, nunca entra no levantamento em montagem
-        const nomeNaMensagem = nomeDitoOuRetomado(proposta.nome, c.texto, naConversa) ?? nomeDoCliente(proposta, c.texto) ?? nomeDaImagem
+        const nomeNaMensagem = nomeDitoOuRetomado(proposta.nome, textoDoNome, naConversa) ?? nomeDoCliente(proposta, c.texto) ?? nomeDaImagem
         const outroCliente = emMontagem !== undefined && nomeNaMensagem !== null && normalizarNome(nomeSemPrefixo(nomeNaMensagem)) !== normalizarNome(emMontagem.nome)
         const pedeNovo = emMontagem !== undefined && proposta.novo === true
         const saiDaMontagem = outroCliente || pedeNovo
@@ -2165,7 +2181,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             alvo = { id: emMontagem.id, nome: emMontagem.nome, estado: emMontagem.estado, donoId: c.remetenteId, vendedor: null, itens: itensDaMontagem }
             nome = emMontagem.nome
         } else {
-            const noTexto = nomeDaMensagem(proposta.nome, c.texto)
+            const noTexto = nomeDaMensagem(proposta.nome, textoDoNome)
             const naPergunta = noTexto === null && aberta ? nomeDaPergunta(proposta.nome, aberta) : null
             // RETOMADO DA CONVERSA (16/11/2026): o nome que está nas mensagens recentes, quando esta não o traz e não há pergunta que o dê
             const retomado = noTexto === null && naPergunta === null ? nomeDitoOuRetomado(proposta.nome, c.texto, naConversa) : null

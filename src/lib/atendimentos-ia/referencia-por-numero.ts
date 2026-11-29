@@ -19,18 +19,45 @@ const ENCHIMENTO = new Set([
     'atualizar', 'atualiza', 'atualize', 'finalizar', 'finaliza', 'finalize', 'fechar', 'fecha', 'feche', 'calcular', 'calcula', 'calcule', 'gerar', 'gera', 'gere',
     'recalcular', 'recalcula', 'recalcule', 'abrir', 'abre', 'abra', 'mandar', 'manda', 'mande', 'enviar', 'envia', 'envie', 'ver', 'veja', 'quero', 'queria', 'preciso',
     'pode', 'poderia', 'por', 'favor', 'pfv', 'pf', 'o', 'a', 'os', 'as', 'do', 'da', 'de', 'dos', 'das', 'no', 'na', 'um', 'uma', 'me', 'e', 'para', 'pra', 'ai', 'oi',
-    'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'numero', 'n', 'no', 'nr', 'num', 'levantamento', 'levantamentos', 'orcamento', 'orcamentos', 'pdf', 'arquivo', 'novo',
+    'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'numero', 'n', 'no', 'nr', 'num', 'esse', 'essa', 'isso', 'levantamento', 'levantamentos', 'lev', 'orcamento', 'orcamentos', 'pdf', 'arquivo', 'novo',
 ])
+
+/** O cabeçalho que o PRÓPRIO agente escreveu ("Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado … — completo."), colado de volta pelo vendedor. */
+const ECO_DO_AGENTE = /\b(?:levantamento|lev)\s*n?[o.º°]?\s*(\d{1,7})\s*\([^)\n]*\)\s*:[^\n]*/g
+/** "orçamento 13-PVC" ou "13-PVC" (sigla em CAIXA ALTA): o orçamento da família do levantamento 13 — a referência é o levantamento. */
+function numeroDaSigla(texto: string): number | null {
+    const m = /(?:\borçamento\s*|\borcamento\s*)?\b(\d{1,7})-([A-Za-z]{3})\b/i.exec(texto)
+    if (!m) return null
+    const comPrefixo = /orçamento|orcamento/i.test(m[0])
+    return comPrefixo || /^[A-Z]{3}$/.test(m[2]) ? Number(m[1]) : null
+}
+
+/**
+ * A IDENTIFICAÇÃO DETERMINÍSTICA POR NÚMERO (pedido 0062, 28/11/2026 — regras invioláveis do PO): "levantamento N" / "lev N", "orçamento N-PVC" / "N-PVC" ou o
+ * cabeçalho que o próprio agente escreveu, em QUALQUER posição da mensagem, com ou sem verbo, com texto em volta — é o registro do tenant. Nulo quando a
+ * mensagem não cita número nenhum. O modelo nunca decide qual levantamento é.
+ */
+export function numeroCitado(texto: string): ReferenciaPorNumero | null {
+    const t = semAcento(texto)
+    const lev = /\b(levantamento|lev)s?\.?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
+    if (lev) return { tipo: 'levantamento', numero: Number(lev[2]) }
+    const sigla = numeroDaSigla(texto)
+    if (sigla !== null) return { tipo: 'levantamento', numero: sigla }
+    const orc = /\b(orcamento)s?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
+    return orc ? { tipo: 'orcamento', numero: Number(orc[2]) } : null
+}
 
 /** O NÚMERO do primeiro "levantamento N" ou "orçamento N"; nulo quando a mensagem não é só a referência. */
 export function referenciaPorNumero(texto: string): ReferenciaPorNumero | null {
-    const t = semAcento(texto)
-    const m = /\b(levantamento|orcamento)s?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
-    if (!m) return null
-    const resto = (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/[^a-z0-9\s]/g, ' ')
-    const palavras = resto.split(/\s+/).filter(Boolean)
-    if (palavras.some((p) => !ENCHIMENTO.has(p))) return null
-    return { tipo: m[1] as 'levantamento' | 'orcamento', numero: Number(m[2]) }
+    const citado = numeroCitado(texto)
+    if (!citado) return null
+    // o que sobra, tirados o cabeçalho do agente, a sigla e a referência: só verbo e enchimento
+    const resto = semAcento(texto).replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
+        .replace(/\b(?:orcamento\s*)?\d{1,7}-[a-z]{3}\b/g, ' ')
+        .replace(/\b(levantamento|lev|orcamento)s?\.?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*\d{1,7}\b/, ' ')
+        .replace(/[^a-z0-9\s]/g, ' ')
+    if (resto.split(/\s+/).filter(Boolean).some((p) => !ENCHIMENTO.has(p))) return null
+    return citado
 }
 
 export type RegistroDaLista = { tipo: 'levantamento' | 'orcamento'; numero: number; nome: string }

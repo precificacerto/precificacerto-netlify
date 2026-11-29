@@ -59,3 +59,12 @@ export async function acharReferencia(tenantId: string, remetenteId: string, adm
     const porId = new Map(((nomes.data ?? []) as Array<{ id: string; numero: number; nome: string }>).map((l) => [l.id, l]))
     return { achou: 'nenhum', ultimos: levsDosUltimos.map((id) => porId.get(id)).filter((l): l is { id: string; numero: number; nome: string } => !!l).map((l) => ({ tipo: 'levantamento' as const, numero: Number(l.numero), nome: l.nome })) }
 }
+
+/** Os levantamentos que a pessoa alcança (os dela; todos, para o admin), com número e nome — a base da identificação determinística (0062). */
+export async function levantamentosParaIdentificar(tenantId: string, remetenteId: string, admin: boolean): Promise<Array<{ numero: number; nome: string }>> {
+    let q = supabaseAdmin.from('orcamentista_levantamento').select('numero, nome').eq('tenant_id', tenantId)
+    if (!admin) q = q.eq('remetente_id', remetenteId)
+    const r = await q.order('criado_em', { ascending: false }).limit(500)
+    if (r.error) throw new Error(`identificação: ${r.error.message}`)
+    return ((r.data ?? []) as Array<{ numero: number | null; nome: string }>).filter((l) => typeof l.numero === 'number').map((l) => ({ numero: Number(l.numero), nome: l.nome }))
+}
