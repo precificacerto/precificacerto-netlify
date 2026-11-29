@@ -10,7 +10,8 @@
  * Só é referência a mensagem que NÃO traz conteúdo de esquadria: sobrando só verbos e enchimento. Com medida, tipologia, cor ou qualquer outra palavra
  * ("levantamento 13: janela 1200 x 1000"), a mensagem é alteração — e segue o caminho de sempre.
  */
-export type ReferenciaPorNumero = { tipo: 'levantamento' | 'orcamento'; numero: number }
+/** `calcular` (0063): o vendedor PEDIU o orçamento ('orçamento 13-PVC', 'gerar orçamento do levantamento 13'): calcula direto. Sem ele, 'levantamento N' mostra o levantamento e pergunta se gera o orçamento. */
+export type ReferenciaPorNumero = { tipo: 'levantamento' | 'orcamento'; numero: number; calcular?: true }
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -39,10 +40,13 @@ function numeroDaSigla(texto: string): number | null {
  */
 export function numeroCitado(texto: string): ReferenciaPorNumero | null {
     const t = semAcento(texto)
+    // o pedido do ORÇAMENTO (0063): a palavra "orçamento" FORA do cabeçalho que o agente escreveu, ou o nome do orçamento ("13-PVC")
+    const semEco = t.replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
+    const pedeOrcamento = /\borcamento/.test(semEco) || numeroDaSigla(texto.replace(new RegExp(ECO_DO_AGENTE.source, 'gi'), ' ')) !== null
     const lev = /\b(levantamento|lev)s?\.?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
-    if (lev) return { tipo: 'levantamento', numero: Number(lev[2]) }
+    if (lev) return { tipo: 'levantamento', numero: Number(lev[2]), ...(pedeOrcamento ? { calcular: true as const } : {}) }
     const sigla = numeroDaSigla(texto)
-    if (sigla !== null) return { tipo: 'levantamento', numero: sigla }
+    if (sigla !== null) return { tipo: 'levantamento', numero: sigla, calcular: true }
     const orc = /\b(orcamento)s?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
     return orc ? { tipo: 'orcamento', numero: Number(orc[2]) } : null
 }
@@ -69,6 +73,12 @@ export function fraseDoNumeroInexistente(ref: ReferenciaPorNumero, ultimos: read
     // o orçamento nunca é listado pelo número interno (0061): o vendedor o pede pelo levantamento de onde ele veio
     return [`${base} ${ref.tipo === 'levantamento' ? 'Os últimos levantamentos são:' : 'Peça pelo número do levantamento; os últimos são:'}`, ...ultimos.slice(0, 5).map((u) => `${u.tipo === 'orcamento' ? 'orçamento' : 'levantamento'} ${u.numero} (${u.nome})`)].join('\n')
 }
+
+/** A marca da pergunta em aberto que o "levantamento N" deixa esperando o "sim" (0063): só o "sim" a ELA calcula o orçamento. */
+export const MARCA_DO_LEVANTAMENTO_MOSTRADO = 'levantamento-mostrado'
+/** "sim", "confirmo", "pode gerar" — a confirmação curta, sozinha na mensagem. */
+export const ehConfirmacaoCurta = (texto: string): boolean =>
+    /^\s*(sim|s|confirmo|confirmado|pode gerar|pode|gera|gerar|isso|isso mesmo|ok|certo|claro|positivo)[\s.!]*$/.test(semAcento(texto))
 
 /** O cabeçalho do resumo: "Levantamento 13 (Marinez Flores):" — sem quantidade de itens nem cor (a obra pode ter cores diferentes ou bicolor; pedido 0061). */
 export const fraseDoResumoDoLevantamento = (l: { numero: number; nome: string }) => `Levantamento ${l.numero} (${l.nome}):`

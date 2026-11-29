@@ -176,7 +176,7 @@ import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, numeroCitado, referenciaPorNumero, type ReferenciaPorNumero } from './referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, referenciaPorNumero, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
@@ -1806,8 +1806,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A IDENTIFICAÇÃO DETERMINÍSTICA (pedido 0062, regras invioláveis do PO, 28/11/2026): ANTES do modelo, no código. Ordem: (a) o número de levantamento/orçamento
         // citado em QUALQUER posição (com o texto do próprio agente colado, com ou sem verbo); (b) o nome de cliente de um levantamento que já existe; (c) o levantamento
         // ativo da conversa; (d) só então novo. O modelo nunca decide qual levantamento é. Dois com o mesmo nome: pergunta listando.
-        const referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto)
+        let referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto)
         let citado: { numero: number; nome: string } | null = null
+        // O "SIM" AO LEVANTAMENTO MOSTRADO (0063, regras 2 e 4): a pergunta "Confirma para gerar o orçamento?" fica esperando; o "sim" a ELA calcula o orçamento
+        // com as regras e os preços de hoje (o mesmo do pedido explícito do orçamento). Qualquer outro comando a cancela (a referência apaga a pergunta)
+        if (!referencia && valida !== null && valida.pergunta === 'CONFIRMAR_APANHADO' && valida.nome === MARCA_DO_LEVANTAMENTO_MOSTRADO && ehConfirmacaoCurta(c.texto)) {
+            const adminDoSim = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true
+            const doSim = (await levantamentosParaIdentificar(c.tenantId, c.remetenteId, adminDoSim, valida.levantamentos[0]))[0]
+            if (doSim) referencia = { tipo: 'levantamento', numero: doSim.numero, calcular: true }
+        }
         const ditoPorNumero = referencia ? null : numeroCitado(c.texto)
         if (ditoPorNumero?.tipo === 'levantamento') {
             // o número citado com texto em volta (a esquadria nova, a resposta colada): é o levantamento dele, e o modelo não decide qual é
@@ -1827,6 +1834,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const resumo = fraseDoResumoDoLevantamento(lev)
             const deps = dependenciasDoServidor((telefone, nomeDoArquivo, pdf) =>
                 enviarAoPrimeiroQueAceitar(destinosDoWhatsApp(telefone, c.telefone), (destino) => enviarDocumento(c.wuzapiToken, destino, nomeDoArquivo, pdf)))
+            // O LEVANTAMENTO E O ORÇAMENTO SÃO ETAPAS SEPARADAS (0063, correção da regra 2 da 0050): "levantamento N" mostra o LEVANTAMENTO de hoje e pergunta
+            // se gera o orçamento — NÃO calcula. O "sim" depois dele calcula (a pergunta CONFIRMAR_APANHADO fica esperando); o pedido explícito do orçamento
+            // ("orçamento 13-PVC", "gerar orçamento do levantamento 13") calcula direto
+            if (achado.achou === 'levantamento' && referencia.calcular !== true && lev.estado === COMPLETO) {
+                const itensDoLev = await lerItens(c.tenantId, lev.id)
+                const vidrosDoLev = await lerVidrosPadraoDaConta(c.tenantId)
+                const { dados, folha } = await gerarArquivoDoLevantamento({ tenantId: c.tenantId, levantamentoId: lev.id, itens: itensDoLev, definicao, detalhe, definicaoDoDesenho,
+                    vidroPadrao: vidrosDoLev.ok ? (i) => vidroNoConsiderado(vidrosDoLev, i, tabela.candidatos) : undefined })
+                if ('recusas' in folha) return await responder(`${resumo} ${fraseDoArquivoRecusado(folha.recusas)}`, 'arquivo-recusado', `referencia=levantamento:${lev.numero}`, false)
+                if (!dados) return await responder(`${resumo} ${fraseDoArquivoRecusado(['O levantamento não foi achado.'])}`, 'arquivo-recusado', `referencia=levantamento:${lev.numero}`, false)
+                const guardadaDoLev = await gravarPerguntaEmAberto(c.tenantId, c.remetenteId, { pergunta: 'CONFIRMAR_APANHADO', nome: MARCA_DO_LEVANTAMENTO_MOSTRADO, levantamentos: [lev.id], itens: [] })
+                const envio = await enviarDocumento(c.wuzapiToken, c.telefone, folha.nomeDoArquivo, folha.pdf)
+                const doArquivoDoLev = `arquivo_paginas=${folha.paginas} arquivo_enviado=${envio.ok ? 'sim' : `nao status_arquivo=${statusDoEnvio(envio)}`} pergunta=${guardadaDoLev ? 'sim' : 'sem_migracao'}`
+                if (!envio.ok) return await responder(`${resumo} ${FALHA_NO_ENVIO_DO_ARQUIVO}`, 'arquivo-nao-enviado', doArquivoDoLev, false)
+                return await responder(`${resumo} o levantamento está no arquivo, com os dados de hoje. Confirma para gerar o orçamento?`, 'arquivo', `referencia=levantamento:${lev.numero} ${doArquivoDoLev}`, false)
+            }
             let sim: ResultadoDoSim
             if (achado.achou === 'orcamento') {
                 // "orçamento N": o mesmo que o botão "Calcular" da tela — recalcula ESSE orçamento com as regras e preços de agora e gera o arquivo

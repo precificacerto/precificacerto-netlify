@@ -3281,6 +3281,7 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
         for (const regra of ['NUNCA troque porta por janela', 'NUNCA escolha tipologia em que a medida dita não cabe']) expect(PROMPT_BASE).not.toContain(regra)
         expect(PROMPT_BASE).toContain('IDENTIFICAÇÃO — REGRAS INVIOLÁVEIS')
         for (let n = 1; n <= 10; n++) expect(PROMPT_BASE).toContain(`\n${n}. `)
+        expect(PROMPT_BASE).toContain('Levantamento e orçamento são etapas separadas')
     })
 })
 
@@ -9227,19 +9228,64 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         estado.chamadasDaLlm = []
     }
 
-    it('"levantamento N" com uma pergunta pendente: carrega o N, mostra o resumo, calcula e manda o arquivo — sem o modelo, e a pergunta pendente é abandonada', async () => {
+    it('"levantamento N" com uma pergunta pendente: mostra o LEVANTAMENTO (o arquivo dele) e pergunta se gera o orçamento — NÃO calcula, sem o modelo, e a pergunta pendente de antes é abandonada (0063)', async () => {
         await fecharDp02('Casa do João')
         await comPerguntaPendente()
         const documentos = estado.documentosDoOrcamento.length
         const n = Number(lev('Casa do João').numero)
+        const calculoAntes = orc('Casa do João').valor_total_liquido
+        orc('Casa do João').valor_total_liquido = -1 // marca: só um cálculo de agora a troca
         await chamar(`levantamento ${n}`)
         semModelo()
-        expect(estado.documentosDoOrcamento.length).toBeGreaterThan(documentos)
-        const resposta = ultimoEnviado()
-        expect(resposta).toContain(`Levantamento ${n} (Casa do João): orçamento do levantamento ${n} calculado com as regras e os preços de hoje — completo.`)
-        expect(resposta).not.toMatch(/\d+ iten?s?|, cor /)
+        expect(estado.documentosDoOrcamento.length).toBe(documentos) // nenhum arquivo de ORÇAMENTO
+        expect(Number(orc('Casa do João').valor_total_liquido)).toBe(-1) // nada foi calculado
+        expect(ultimoEnviado()).toBe(`Levantamento ${n} (Casa do João): o levantamento está no arquivo, com os dados de hoje. Confirma para gerar o orçamento?`)
+        expect(estado.db.orcamentista_pergunta_em_aberto).toHaveLength(1)
+        expect((estado.db.orcamentista_pergunta_em_aberto as Linha[])[0]).toMatchObject({ pergunta: 'CONFIRMAR_APANHADO' })
+        expect(linhaIa().pop()).toMatch(/ rota=REFERENCIA /)
+        void calculoAntes
+    })
+
+    it('0063 — regra 4: outro comando CANCELA a espera do "sim": depois de "levantamento N", um número que não existe apaga a pergunta, e o "sim" não calcula o orçamento', async () => {
+        await fecharDp02('Casa do João')
+        const n = Number(lev('Casa do João').numero)
+        orc('Casa do João').valor_total_liquido = -1
+        estado.chamadasDaLlm = []
+        await chamar(`levantamento ${n}`)
+        expect(estado.db.orcamentista_pergunta_em_aberto).toHaveLength(1)
+        await chamar('levantamento 9999')
         expect(estado.db.orcamentista_pergunta_em_aberto).toHaveLength(0)
-        expect(linhaIa().pop()).toMatch(/ rota=REFERENCIA .* desfecho=referencia-por-numero /)
+        llmResponde({ confirma: true })
+        await chamar('Sim')
+        expect(Number(orc('Casa do João').valor_total_liquido)).toBe(-1)
+    })
+
+    it('0063 — AS DUAS MENSAGENS REAIS (Felipe Klein, 28/11 22:18): "Atualizar levantamento N" dá o levantamento e a pergunta; o "Sim" depois calcula o orçamento e manda o arquivo; "orçamento N-PVC" calcula direto', async () => {
+        await fecharDp02('Casa do João')
+        for (const fam of (estado.db.orcamentista_familia_catalogo ?? []) as Linha[]) if (fam.chave === 'PVC') fam.sigla = 'PVC'
+        orc('Casa do João').familia = 'PVC'
+        const n = Number(lev('Casa do João').numero)
+        orc('Casa do João').valor_total_liquido = -1
+        estado.chamadasDaLlm = []
+        // 1. "Atualizar levantamento N": só o levantamento
+        await chamar(`Atualizar levantamento ${n}`)
+        expect(ultimoEnviado()).toMatch(/Confirma para gerar o orçamento\?$/)
+        expect(Number(orc('Casa do João').valor_total_liquido)).toBe(-1)
+        // 2. "Sim": agora o orçamento — o cálculo roda e o arquivo do orçamento sai
+        const documentos = estado.documentosDoOrcamento.length
+        estado.chamadasDaLlm = []
+        await chamar('Sim')
+        semModelo()
+        expect(ultimoEnviado()).not.toMatch(/não tenho nenhuma pergunta esperando/i)
+        expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
+        expect(estado.documentosDoOrcamento.length).toBeGreaterThan(documentos)
+        // 3. o pedido explícito do orçamento calcula direto, sem a pergunta
+        orc('Casa do João').valor_total_liquido = -1
+        estado.chamadasDaLlm = []
+        await chamar(`orçamento ${n}-PVC`)
+        semModelo()
+        expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
+        expect(ultimoEnviado()).toContain(`orçamento ${n}-PVC calculado com as regras e os preços de hoje`)
     })
 
     it('0058 (28/11/2026): "orçamento N" cujo cálculo recusa fala o NOME do orçamento (o número exibido), nunca o número interno', async () => {
@@ -9415,7 +9461,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         lev('Casa do João').numero = 13
         lev('Casa do João').nome = 'Marinez Flores'
         await comPerguntaPendente()
-        await chamar('quero atualizar levantamento 13')
+        await chamar('quero gerar o orçamento do levantamento 13')
         semModelo()
         const resposta = ultimoEnviado()
         expect(resposta).toBe('Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.')
@@ -9430,7 +9476,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         orc('Casa do João').familia = 'PVC'
         orc('Casa do João').numero = 14
         await comPerguntaPendente()
-        await chamar('levantamento 31')
+        await chamar('calcular orçamento 31-PVC')
         semModelo()
         expect(ultimoEnviado()).toBe('Levantamento 31 (Casa do João): orçamento 31-PVC calculado com as regras e os preços de hoje — completo.')
         semNumeroInterno(ultimoEnviado(), 14)
@@ -9446,7 +9492,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         estado.db.orcamentista_tabela_item = (estado.db.orcamentista_tabela_item as Linha[]).filter((i) => i.codigo !== '1023')
         expect((estado.db.orcamentista_tabela_item as Linha[]).length).toBeLessThan(antes)
         await comPerguntaPendente()
-        await chamar('levantamento 31')
+        await chamar('orçamento 31-PVC')
         semModelo()
         expect(ultimoEnviado()).toBe('Levantamento 31 (Casa do João): orçamento 31-PVC calculado com as regras e os preços de hoje — PARCIAL, faltam 1: 1023/WOLFF.')
         expect(ultimoEnviado()).not.toContain('Para completar')
@@ -9518,7 +9564,8 @@ describe('(51) a identificação é do código, antes do modelo (pedido 0062, re
         await chamar(ECO)
         semModelo()
         expect(ultimoEnviado()).not.toMatch(/nome do cliente|de quem é/i)
-        expect(ultimoEnviado()).toBe(ECO)
+        // 0063: o eco é "levantamento 13" — o LEVANTAMENTO e a pergunta, não o cálculo
+        expect(ultimoEnviado()).toBe('Levantamento 13 (Marinez Flores): o levantamento está no arquivo, com os dados de hoje. Confirma para gerar o orçamento?')
         expect(linhaIa().pop()).toMatch(/ rota=REFERENCIA /)
     })
 
