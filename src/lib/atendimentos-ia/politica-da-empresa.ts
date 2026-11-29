@@ -42,7 +42,11 @@ import type { NaturezaResolvida } from '@/lib/atendimentos-ia/natureza-da-variav
  *     natureza não está aplicada (a tabela não existe).
  * Ausente = a política não define.
  */
-export type PoliticaDaEmpresa = Readonly<Partial<Record<CampoDaPolitica, string | boolean>>> & { readonly porVariavel?: Readonly<Record<string, NaturezaResolvida>> }
+export type PoliticaDaEmpresa = Readonly<Partial<Record<CampoDaPolitica, string | boolean>>> & {
+    readonly porVariavel?: Readonly<Record<string, NaturezaResolvida>>
+    /** A natureza que SÓ vale para um formato de tipologia ("janela correr"), por formato e variável (pedido 0064): vence a da família inteira. */
+    readonly porFormato?: Readonly<Record<string, Readonly<Record<string, NaturezaResolvida>>>>
+}
 
 /**
  * O MAPA, fechado: a variável do motor e os campos da política que a decidem. `usa` é o booleano que liga ou desliga a peça; `valor` é o texto
@@ -103,8 +107,11 @@ const listaDasOpcoes = (opcoes: ReadonlyArray<{ valor: number; rotulo: string }>
 /**
  * A opção que a política escolhe para a variável desta tipologia. Null quando a variável não é da política, ou a política não a define (cai na (c)).
  */
-export function traduzirPolitica(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, politica: PoliticaDaEmpresa): TraducaoDaPolitica {
-    if (politica.porVariavel !== undefined) return traduzirPelaNatureza(tipologia, v, politica.porVariavel[v.variavel])
+export function traduzirPolitica(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, politica: PoliticaDaEmpresa, formato: string | null = null): TraducaoDaPolitica {
+    if (politica.porVariavel !== undefined) {
+        const doFormato = formato === null ? undefined : politica.porFormato?.[formato]?.[v.variavel]
+        return traduzirPelaNatureza(tipologia, v, doFormato ?? politica.porVariavel[v.variavel])
+    }
     const mapa = (MAPA_DA_POLITICA as Record<string, Entrada>)[v.variavel]
     if (!mapa) return null
     const opcoes = opcoesDaVariavel(v.opcoes) ?? []

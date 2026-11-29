@@ -53,3 +53,11 @@ it('outro erro na natureza estoura — nunca vira política vazia nem o caminho 
     respostas.orcamentista_natureza_da_variavel = { data: null, error: { code: '42501', message: 'x' } }
     await expect(lerPoliticaDaEmpresa('t1', 'PVC')).rejects.toThrow('orcamentista_natureza_da_variavel: 42501')
 })
+
+it('0064: a linha com formato (RD/RT) vai em porFormato, e a da família inteira continua em porVariavel', async () => {
+    const F = (v: string, formato: string, op: string) => ({ ...L('PVC', v, 'POLITICA', op), formato })
+    respostas.orcamentista_natureza_da_variavel = { data: [L('PVC', 'RD', 'CALCULO', null), F('RD', 'janela correr', '14545'), L('PVC', 'ARI', 'POLITICA', 'BZ1770')], error: null }
+    const p = await lerPoliticaDaEmpresa('t1', 'PVC')
+    expect(p.porVariavel?.RD).toEqual({ natureza: 'CALCULO', opcao: null })
+    expect(p.porFormato).toEqual({ 'janela correr': { RD: { natureza: 'POLITICA', opcao: '14545' } } })
+})

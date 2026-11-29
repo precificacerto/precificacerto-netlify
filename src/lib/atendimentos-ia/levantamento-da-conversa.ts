@@ -125,6 +125,8 @@ import { FRASE_SEM_LISTA_DE_TIPOLOGIAS, SECAO_DAS_FAMILIAS, SECAO_DOS_FORNECEDOR
 export { FRASE_SEM_LISTA_DE_TIPOLOGIAS }
 import { normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { lerVidro, vidroSemBaguete } from '@/lib/atendimentos-ia/vidro'
+import { formatoDoGrupo } from '@/lib/atendimentos-ia/natureza-da-variavel'
+import { grupoDaTipologia } from '@/lib/atendimentos-ia/vidro-padrao'
 import { tabelaNoEscopo, type CorDoFornecedor } from '@/lib/atendimentos-ia/resolucao-de-referencia'
 import { lerCoresDosFornecedores } from '@/lib/atendimentos-ia/cores-do-fornecedor'
 
@@ -463,6 +465,15 @@ async function formulasDaLinha(motorId: string, tipologia: string): Promise<{ li
 
 /** A troca da opção da política pela de ajuste em obra, dita na resposta (nunca calada): a esquadria e o motivo, com as palavras do motor. */
 export const fraseDoAjusteEmObra = (numero: number, total: number, motivo: string) => `${total > 1 ? `Item ${numero}: ` : ''}${motivo.charAt(0).toUpperCase()}${motivo.slice(1)}.`
+
+/** O formato de cada tipologia, como a natureza o guarda ("janela correr"): o grupo que o leitor da descrição diz. Falha na leitura: nenhum formato (vale a família). */
+export async function formatosDasTipologias(motorId: string, codigos: readonly string[]): Promise<Record<string, string | null>> {
+    if (codigos.length === 0) return {}
+    const { data, error } = await supabaseAdmin.from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao, tipo, linha').eq('motor_id', motorId).in('tipologia', [...codigos])
+    if (error) { console.error(`[FORMATO] a leitura do formato falhou: codigo=${error.code ?? '-'}`); return {} }
+    return Object.fromEntries(((data ?? []) as Array<{ tipologia: string; descricao: string | null; tipo: string | null; linha: string | null }>)
+        .map((d) => [d.tipologia, formatoDoGrupo(grupoDaTipologia(d))]))
+}
 
 export type TipologiasDoBanco = { lidas: Record<string, Tipologia>; faltas: string[]; rotulos: string[] }
 
@@ -1183,10 +1194,11 @@ async function calcularFamilia(
     })
     // A FRONTEIRA (dono do produto, 20/11/2026): cada variável com opções chega ao motor DECIDIDA — o vendedor, a política da empresa, o padrão do
     // motor que não acrescenta peça, ou a principal —, e o motor não usa padrão nelas (`semDecidirVariacao`). O que não se decide volta ao agente
-    const politica = await lerPoliticaDaEmpresa(tenantId, familia.familia)
+    // o FORMATO de cada tipologia (pedido 0064: a política pode valer só para "janela correr"), lido do Detalhe do motor, na MESMA onda da política
+    const [politica, formatos] = await Promise.all([lerPoliticaDaEmpresa(tenantId, familia.familia), formatosDasTipologias(motorId, Object.keys(lidas))])
     const decididas = itensDoGrupo.map((_, k) => {
         const t = lidas[dg.esquadrias[k].tipologia]
-        return t ? escolhasDoCalculo(t, ditas[k], politica, null, corDe(itensDoGrupo[k]), dg.esquadrias[k].largura_mm) : { escolhas: ditas[k], origem: {}, voltas: [], ajustes: [], equivalencias: [], pelaTipologia: [] }
+        return t ? escolhasDoCalculo(t, ditas[k], politica, null, corDe(itensDoGrupo[k]), dg.esquadrias[k].largura_mm, formatos[dg.esquadrias[k].tipologia] ?? null) : { escolhas: ditas[k], origem: {}, voltas: [], ajustes: [], equivalencias: [], pelaTipologia: [] }
     })
     // O AJUSTE EM OBRA NO RASTRO (dono do produto, 21/11/2026): a opção que entrou no lugar da política muda material e preço — nunca calada
     const ajustesEmObra = dg.esquadrias.flatMap((e, k) => decididas[k].ajustes.map((a) => ({ e, a, valor: decididas[k].escolhas[a.variavel] })))

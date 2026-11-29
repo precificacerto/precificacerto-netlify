@@ -33,7 +33,11 @@ export async function lerPoliticaDaEmpresa(tenantId: string, familia: string | n
         const linhas = ((r.data ?? []) as LinhaDaNatureza[]).filter((l) => l.variavel !== 'VIDRO')
         const familias = [...new Set(linhas.map((l) => l.familia))]
         const daFamilia = familia ?? (familias.length === 1 ? familias[0] : null)
-        return { porVariavel: daFamilia === null ? {} : naturezasPara(linhas, { familia: daFamilia, linha: null, formato: null }) }
+        if (daFamilia === null) return { porVariavel: {} }
+        // o que a empresa disse só para um FORMATO (pedido 0064): cada formato com as suas, a específica vencendo a da família inteira
+        const formatos = [...new Set(linhas.filter((l) => l.familia === daFamilia && l.formato !== null).map((l) => l.formato as string))]
+        const porFormato = Object.fromEntries(formatos.map((f) => [f, naturezasPara(linhas.filter((l) => l.formato === f), { familia: daFamilia, linha: null, formato: f })]))
+        return { porVariavel: naturezasPara(linhas, { familia: daFamilia, linha: null, formato: null }), ...(formatos.length > 0 ? { porFormato } : {}) }
     }
     return lerPoliticaDaBase(empresa, config)
 }

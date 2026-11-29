@@ -149,7 +149,7 @@ export function tipologiaSoComVariaveis(def: Pick<Tipologia, 'variaveis'>, codig
 }
 
 export function escolhasDoCalculo(tipologia: Tipologia, ditas: Readonly<Record<string, number>>, politica: PoliticaDaEmpresa, descricao: string | null = null,
-    cor: string | null = null, larguraMm: number | null = null): EscolhasDoCalculo {
+    cor: string | null = null, larguraMm: number | null = null, formato: string | null = null): EscolhasDoCalculo {
     const escolhas: Record<string, number> = { ...ditas }
     const origem: Record<string, OrigemDaEscolha> = Object.fromEntries(Object.keys(ditas).map((k) => [k, 'vendedor' as const]))
     const voltas: VoltaAoAgente[] = []
@@ -181,7 +181,7 @@ export function escolhasDoCalculo(tipologia: Tipologia, ditas: Readonly<Record<s
     // 2. a política da empresa
     for (const v of comOpcoes) {
         if (palhetaPelaCorVence(v)) continue
-        const t = traduzirPolitica(tipologia.codigo, v, politica)
+        const t = traduzirPolitica(tipologia.codigo, v, politica, formato)
         if (t === null) continue
         if ('recusa' in t) { voltas.push({ variavel: v.variavel, descricao: v.descricao ?? v.variavel, frase: t.recusa }); continue }
         if ('valor' in t) {
@@ -284,7 +284,7 @@ export function escolhasDoCalculo(tipologia: Tipologia, ditas: Readonly<Record<s
         const sessenta = (opcoesDaVariavel(tb.opcoes) ?? []).filter((o) => /60/.test(o.rotulo))
         if (comMotor && sessenta.length === 1) { escolhas[tb.variavel] = sessenta[0].valor; origem[tb.variavel] = 'pelo_acionamento' }
         else {
-            const t = traduzirPolitica(tipologia.codigo, tb, politica)
+            const t = traduzirPolitica(tipologia.codigo, tb, politica, formato)
             const padrao = numeroDoPadrao(tb.padrao)
             if (t && 'valor' in t) { escolhas[tb.variavel] = t.valor; origem[tb.variavel] = 'politica' }
             else if (padrao !== null) { escolhas[tb.variavel] = padrao; origem[tb.variavel] = 'padrao_do_motor' }

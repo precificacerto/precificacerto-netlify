@@ -531,3 +531,17 @@ describe('PEDIDO 0041 — o divisor central da persiana só com a largura nomina
         expect(F().opcaoQueALarguraImpoe({ variavel: 'PP', opcoes: '1 = SIM; 2 = NÃO' }, 1000)).toBeNull()
     })
 })
+
+describe('0064: a política por formato', () => {
+    const t = { codigo: 'DP-X', detalhe: {}, formulas: [], perfis: [], validacoes: [], variaveis: [
+        { variavel: 'RD', descricao: 'roldana', opcoes: '1 = 14518 - 25KG/ PAR; 4 = 14545 - 60KG/ PAR', padrao: '1', condicao: null },
+    ] } as never
+    const politica = { porVariavel: { RD: { natureza: 'CALCULO' as const, opcao: null as string | null } }, porFormato: { 'janela correr': { RD: { natureza: 'POLITICA' as const, opcao: '14545' } } } }
+    it('no formato da política vale a opção dela', () => {
+        expect(F().escolhasDoCalculo(t, {}, politica, null, null, null, 'janela correr').escolhas.RD).toBe(4)
+    })
+    it('em outro formato (ou sem formato) vale a da família: CALCULO = padrão do motor', () => {
+        expect(F().escolhasDoCalculo(t, {}, politica, null, null, null, 'porta correr').escolhas.RD).toBe(1)
+        expect(F().escolhasDoCalculo(t, {}, politica).escolhas.RD).toBe(1)
+    })
+})
