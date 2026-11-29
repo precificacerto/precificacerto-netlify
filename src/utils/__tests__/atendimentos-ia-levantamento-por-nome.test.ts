@@ -9285,7 +9285,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         await chamar(`orçamento ${n}-PVC`)
         semModelo()
         expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
-        expect(ultimoEnviado()).toContain(`orçamento ${n}-PVC calculado com as regras e os preços de hoje`)
+        expect(ultimoEnviado()).toMatch(new RegExp(`^Orçamento ${n}-PVC \\(.*\\) — `))
     })
 
     it('0058 (28/11/2026): "orçamento N" cujo cálculo recusa fala o NOME do orçamento (o número exibido), nunca o número interno', async () => {
@@ -9322,8 +9322,8 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         await chamar(`orçamento ${m}`)
         semModelo()
         expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
-        expect(ultimoEnviado()).toContain(`Levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
-        expect(ultimoEnviado()).toContain('orçamento do levantamento')
+        expect(ultimoEnviado()).toContain(`Orçamento do levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
+        expect(ultimoEnviado()).toContain('Orçamento do levantamento')
     })
 
     it('número que não existe: diz que não existe e lista os últimos, com número e nome', async () => {
@@ -9464,7 +9464,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await chamar('quero gerar o orçamento do levantamento 13')
         semModelo()
         const resposta = ultimoEnviado()
-        expect(resposta).toBe('Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.')
+        expect(resposta).toBe('Orçamento 13-PVC (Marinez Flores) — completo.')
         semNumeroInterno(resposta, 2)
         expect(resposta).not.toMatch(/\d+ iten|, cor |cores /)
     })
@@ -9478,7 +9478,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await comPerguntaPendente()
         await chamar('calcular orçamento 31-PVC')
         semModelo()
-        expect(ultimoEnviado()).toBe('Levantamento 31 (Casa do João): orçamento 31-PVC calculado com as regras e os preços de hoje — completo.')
+        expect(ultimoEnviado()).toBe('Orçamento 31-PVC (Casa do João) — completo.')
         semNumeroInterno(ultimoEnviado(), 14)
     })
 
@@ -9494,7 +9494,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await comPerguntaPendente()
         await chamar('orçamento 31-PVC')
         semModelo()
-        expect(ultimoEnviado()).toBe('Levantamento 31 (Casa do João): orçamento 31-PVC calculado com as regras e os preços de hoje — PARCIAL, faltam 1: 1023/WOLFF.')
+        expect(ultimoEnviado()).toBe('Orçamento 31-PVC (Casa do João) — PARCIAL, faltam 1: 1023/WOLFF.')
         expect(ultimoEnviado()).not.toContain('Para completar')
     })
 
@@ -9520,7 +9520,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         estado.chamadasDaLlm = []
         await chamar('orçamento 14')
         semModelo()
-        expect(ultimoEnviado()).toContain('orçamento 31-PVC calculado')
+        expect(ultimoEnviado()).toContain('Orçamento 31-PVC (Casa do João) — completo')
         semNumeroInterno(ultimoEnviado(), 14)
     })
 })
@@ -9573,7 +9573,8 @@ describe('(51) a identificação é do código, antes do modelo (pedido 0062, re
         await prepara()
         await chamar(texto)
         semModelo()
-        expect(ultimoEnviado().startsWith('Levantamento 13 (Marinez Flores):')).toBe(true)
+        // o cabeçalho é pelo ASSUNTO (0065): o pedido do orçamento abre por "Orçamento 13-PVC (...)"; o do levantamento, por "Levantamento 13 (...):"
+        expect(ultimoEnviado().startsWith(/^(orçamento|recalcular) 13-PVC$/.test(texto) ? 'Orçamento 13-PVC (Marinez Flores) — ' : 'Levantamento 13 (Marinez Flores):')).toBe(true)
     })
 
     it('o número citado com esquadria em volta: o levantamento é o 13 e o modelo, mesmo sem devolver o nome, não pergunta "qual o cliente" — a alteração entra nele', async () => {
