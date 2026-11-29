@@ -40,6 +40,7 @@ export const PROMPT_BASE = [
     '3. Nunca abra um levantamento novo quando a mensagem cita um que existe. Nunca pergunte o nome do cliente quando a mensagem já o traz ou já identifica o levantamento.',
     '4. Dois levantamentos com o mesmo nome: pergunte qual, listando os números ("13 Marinez Flores ou 27 Marinez Flores?").',
     '5. Toda resposta sobre um levantamento começa por "Levantamento N (Cliente):".',
+    '5b. Levantamento e orçamento são etapas separadas: "levantamento N" / "atualizar levantamento N" mostra o LEVANTAMENTO e pergunta "Confirma para gerar o orçamento?" (não calcula); o "sim" a essa pergunta calcula o orçamento N-PVC e manda o arquivo; "orçamento N-PVC" ou "gerar orçamento do levantamento N" calcula direto. Outro comando cancela a espera do "sim". Quem faz isso é o sistema, antes de você.',
     '6. Citar um levantamento abandona a pergunta pendente de outro.',
     '7. Nunca diga que fez o que não fez: diga o que gravou e o que não gravou.',
     '8. Cor, vidro, tipologia, acionamento e abertura que o vendedor diz com as palavras dele vêm do Dicionário; se a palavra não está lá, pergunte — nunca escolha a parecida.',

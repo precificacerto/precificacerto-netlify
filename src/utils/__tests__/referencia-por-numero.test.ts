@@ -6,7 +6,7 @@ describe('0050 — reconhecer a referência por número', () => {
         ['atualizar levantamento 13', { tipo: 'levantamento', numero: 13 }],
         ['Finalizar o levantamento nº 13 por favor', { tipo: 'levantamento', numero: 13 }],
         ['fechar levantamento 31', { tipo: 'levantamento', numero: 31 }],
-        ['gerar orçamento do levantamento 31', { tipo: 'levantamento', numero: 31 }],
+        ['gerar orçamento do levantamento 31', { tipo: 'levantamento', numero: 31, calcular: true }],
         ['recalcular orçamento 14', { tipo: 'orcamento', numero: 14 }],
         ['Orçamento 14', { tipo: 'orcamento', numero: 14 }],
         ['abrir orçamento número 14', { tipo: 'orcamento', numero: 14 }],
@@ -60,13 +60,20 @@ describe('0050 — as frases', () => {
 describe('a identificação determinística por número (0062): qualquer posição, o eco do agente, a sigla, "lev"', () => {
     const ECO = 'Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.'
     it.each([
-        // as mensagens reais dos pedidos 0050, 0061 e 0062
-        ['levantamento 13', 13], ['atualizar levantamento 13', 13], ['quero atualizar levantamento 13', 13],
+        // as mensagens reais dos pedidos 0050, 0061 e 0062: "levantamento N" é o LEVANTAMENTO (0063: não calcula o orçamento)
+        ['levantamento 13', 13], ['atualizar levantamento 13', 13], ['Atualizar levantamento 31', 31], ['quero atualizar levantamento 13', 13],
         [ECO, 13], // o eco do próprio agente, colado (0062): antes o agente perguntava "Qual o nome do cliente?"
         [`${ECO}\n\nquero atualizar`, 13], [`atualiza esse: ${ECO}`, 13],
-        ['lev 13', 13], ['Lev. 13', 13], ['orçamento 13-PVC', 13], ['recalcular orçamento 31-PVC', 31], ['13-PVC', 13], ['me manda o 31-PVC por favor', 31],
-    ])('“%s” é o levantamento %i, sem o modelo', (texto, n) => {
+        ['lev 13', 13], ['Lev. 13', 13],
+    ])('“%s” é o levantamento %i, sem o modelo — e NÃO pede o orçamento', (texto, n) => {
         expect(referenciaPorNumero(texto)).toEqual({ tipo: 'levantamento', numero: n })
+    })
+    it.each([
+        // o pedido EXPLÍCITO do orçamento calcula direto (0063, regra 3)
+        ['orçamento 13-PVC', 13], ['recalcular orçamento 31-PVC', 31], ['13-PVC', 13], ['me manda o 31-PVC por favor', 31],
+        ['gerar orçamento do levantamento 13', 13], ['calcular orçamento do levantamento 31', 31], ['quero o orçamento do levantamento 13', 13],
+    ])('“%s” é o orçamento do levantamento %i: calcula direto', (texto, n) => {
+        expect(referenciaPorNumero(texto)).toEqual({ tipo: 'levantamento', numero: n, calcular: true })
     })
     it('o número em qualquer posição, com conteúdo em volta, é CITADO (o levantamento é dele) mas não é referência pura', () => {
         const t = 'no levantamento 13 troca a janela do item 2 para 1500 x 1200'
