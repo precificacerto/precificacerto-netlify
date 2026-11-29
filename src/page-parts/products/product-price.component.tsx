@@ -3,7 +3,6 @@ import { Button, Card, Divider, Tag, Tooltip } from 'antd'
 import { CalculatorOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import { PercentInput } from '@/components/percent-input.component'
 import { getMonetaryValue } from '@/utils/get-monetary-value'
-import { resolveIvaDualEffectiveRate } from '@/utils/item-tax-rates'
 import { externalOpsCoefficientToFreeze } from '@/utils/product-price-construction'
 import { formarPrecoDoProduto } from '@/utils/preco-do-produto'
 // `apenasTributosQueExistem` SAIU deste import em 11/10/2026: os dois blocos por fora passaram
@@ -699,21 +698,15 @@ export const ProductPrice: FC<Props> = ({
             decisão do dono do produto. Mudar a lei passa a mudar a TABELA, não este arquivo. */}
         {(() => {
           const ibsCbsRows = apenasTributosPorFora(currentUser?.taxableRegime, _segmento, [
-            { tributo: 'IBS' as const, label: 'IBS — Imposto sobre Bens e Serv. (%)', value: ibsPct, onChange: onIbsPctChange, taxValue: taxIbsValue, reductionPct: ivaReductionIbsPct },
-            { tributo: 'CBS' as const, label: 'CBS — Contrib. sobre Bens e Serv. (%)', value: cbsPct, onChange: onCbsPctChange, taxValue: taxCbsValue, reductionPct: ivaReductionCbsPct },
+            { tributo: 'IBS' as const, label: 'IBS — Imposto sobre Bens e Serviços (%)', value: ibsPct, onChange: onIbsPctChange, taxValue: taxIbsValue, reductionPct: ivaReductionIbsPct },
+            { tributo: 'CBS' as const, label: 'CBS — Contribuição sobre Bens e Serviços (%)', value: cbsPct, onChange: onCbsPctChange, taxValue: taxCbsValue, reductionPct: ivaReductionCbsPct },
           ] as { tributo: 'IBS' | 'CBS'; label: string; value: number | null; onChange?: (v: number) => void; taxValue: number; reductionPct: number | null }[])
-            // a alíquota NULA não existe para a empresa: a linha não aparece (zero afirmaria "apurou e deu nada" — 11/11/2026)
-            .filter((r): r is typeof r & { value: number } => r.value !== null)
+            // 0067 (dono do produto, 29/11/2026): IBS e CBS SEMPRE visíveis onde a matriz os diz existir. A alíquota NULA aparece com o campo VAZIO
+            // (nunca 0: zero afirmaria "apurou e deu nada" — ausente-vs-falso), editável à mão
           // O bloco inteiro some quando sobra zero — a mesma guarda do IS/IPI. Um título
           // "Impostos (IBS / CBS)" sem linha embaixo afirmaria que existe operação por fora
           // naquele regime e que ela está zerada (`ausente-vs-falso.md`).
           if (ibsCbsRows.length === 0) return null
-          // PC-UI-IBSCBS-ALIQEFETIVA-005 (PO Cristiano, 2026-06-30): exibe a alíquota EFETIVA
-          // (pós-fator de redução do IVA Dual) na própria linha do imposto, ao lado do R$ já
-          // calculado com o fator — eliminando a ambiguidade de ver só a alíquota cheia.
-          // Reusa a MESMA lógica do cálculo (resolveIvaDualEffectiveRate), sem nova regra.
-          const fmtPct = (n: number) =>
-            n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + '%'
           // A redução é POR LINHA: o IBS pode ter uma e a CBS outra. Uma variável única
           // aqui reintroduziria a junta na TELA — os dois números certos no cálculo e um
           // rótulo só, dizendo o do primeiro.
@@ -725,8 +718,24 @@ export const ProductPrice: FC<Props> = ({
                   hoje o texto renderizado é BYTE A BYTE o mesmo, porque IBS e CBS andam
                   sempre juntos em todo regime que os tem. */}
               <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' as const, letterSpacing: 0.6, marginBottom: 10 }}>
-                {`Impostos (${ibsCbsRows.map((r) => r.tributo).join(' / ')})`}
+                IVA DUAL (IBS + CBS)
               </div>
+              {/* 0067: UM fator de redução da alíquota, que vale para os dois tributos (grava o mesmo valor em reducao_ibs e reducao_cbs) */}
+              {manuais && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' as const }} data-fator-do-iva-dual="">
+                  <span style={{ fontSize: 12, color: '#94a3b8' }}>Fator de redução da alíquota (%)</span>
+                  <PercentInput
+                    size="small" min={0} max={100} showPercent={false}
+                    value={ivaReductionIbsPct != null ? Number(ivaReductionIbsPct) : 0}
+                    onChange={(v) => {
+                      if (v === null) { manuais.onVoltar('reducao_ibs'); manuais.onVoltar('reducao_cbs') }
+                      else { manuais.onEditar('reducao_ibs', v); manuais.onEditar('reducao_cbs', v) }
+                    }}
+                    style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13 }}
+                  />
+                  {marcaManual('reducao_ibs')}
+                </div>
+              )}
               {/* Relatório mobile #6: cada imposto em 2 LINHAS.
                   L1 = campo de % (esq.) + fator (centro) + alíquota efetiva (borda direita);
                   L2 = valor em R$ resultante. Campo de % com largura IGUAL a IBS/CBS/IS/IPI
@@ -734,10 +743,6 @@ export const ProductPrice: FC<Props> = ({
               {ibsCbsRows.map(({ tributo, label, value, onChange, taxValue, reductionPct }) => {
                 const chaveDoTributo: ChaveDoTributoManual = tributo === 'IBS' ? 'ibs' : 'cbs'
                 const chaveDaReducao: ChaveDoTributoManual = tributo === 'IBS' ? 'reducao_ibs' : 'reducao_cbs'
-                const hasReduction = reductionPct != null && Number(reductionPct) > 0
-                const effective = hasReduction && value > 0
-                  ? (resolveIvaDualEffectiveRate(value, reductionPct) || 0)
-                  : null
                 return (
                   <div key={label} style={{ padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
                     <div style={{ fontSize: 13, color: '#cbd5e1', marginBottom: 4 }}>{label}{marcaManual(chaveDoTributo)}</div>
@@ -751,36 +756,16 @@ export const ProductPrice: FC<Props> = ({
                         onChange={(v) => { if (manuais && v === null) manuais.onVoltar(chaveDoTributo); else onChange?.(v ?? 0) }}
                         style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13, flex: '0 0 auto' }}
                       />
-                      {effective != null && (
-                        <>
-                          <span style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center' as const, flex: '1 1 auto' }}>
-                            redução {Number(reductionPct)}%
-                          </span>
-                          <span style={{ fontSize: 11, color: '#4ade80', fontWeight: 600, textAlign: 'right' as const, whiteSpace: 'nowrap', flex: '0 0 auto' }}>
-                            efetiva {fmtPct(effective)}
-                          </span>
-                        </>
-                      )}
                     </div>
-                    {/* 0044: o fator de redução SEMPRE visível ao lado, editável, com a efetiva = alíquota × (1 − redução) */}
-                    {manuais && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' as const }}>
-                        <span style={{ fontSize: 11, color: '#94a3b8' }}>Fator de redução</span>
-                        <PercentInput
-                          size="small" min={0} max={100} showPercent={false}
-                          value={reductionPct != null ? Number(reductionPct) : 0}
-                          onChange={(v) => { if (v === null) manuais.onVoltar(chaveDaReducao); else manuais.onEditar(chaveDaReducao, v) }}
-                          style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13 }}
-                        />
-                        {marcaManual(chaveDaReducao)}
-                        <span style={{ fontSize: 11, color: '#4ade80', fontWeight: 600 }}>
-                          {`efetiva ${pctBR(value * (1 - (reductionPct != null ? Number(reductionPct) : 0) / 100))} = ${pctBR(value)} × (1 − ${pctBR(reductionPct != null ? Number(reductionPct) : 0)})`}
-                        </span>
+                    {/* 0067: a alíquota com a redução ao lado: "0,00% = 0,00% × (1 − 0,00%)" (sem alíquota, nada a calcular) */}
+                    {value !== null && (
+                      <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }} data-iva-dual-formula="">
+                        {`${pctBR(value * (1 - (reductionPct != null ? Number(reductionPct) : 0) / 100))} = ${pctBR(value)} × (1 − ${pctBR(reductionPct != null ? Number(reductionPct) : 0)})`}
                       </div>
                     )}
                     {/* L2: valor R$ resultante (borda direita) */}
                     <div style={{ textAlign: 'right' as const, fontSize: 12, fontWeight: 600, color: taxValue > 0 ? '#4ade80' : '#64748b', marginTop: 4 }}>
-                      {fmt(taxValue)}
+                      {value === null ? '—' : fmt(taxValue)}
                     </div>
                   </div>
                 )

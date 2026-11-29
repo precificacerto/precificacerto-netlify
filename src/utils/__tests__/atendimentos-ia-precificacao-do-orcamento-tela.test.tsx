@@ -529,18 +529,24 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
         const doProduto = await montar({ isEditingMode: true, product: PRODUTO_1008, itemsFromApi: ITENS_DA_API })
         expect(linha(doProduto, 'ICMS (%)')?.querySelector('input')).not.toBeNull()
     })
-    it('IBS ZERO aparece e entra como zero; CBS NULO não aparece nem entra — e nenhum dos dois impede o preço', async () => {
+    it('IBS ZERO aparece e entra como zero; CBS NULO aparece com o campo VAZIO (nunca zero) — e nenhum dos dois impede o preço (0067)', async () => {
         banco.respostas.tenant_settings = { ibs_reference_pct: 0, cbs_reference_pct: null, state_code: 'RS' }
         const salvar = jest.fn(async (): Promise<string[] | null> => null)
         const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: salvar })
-        expect(host.textContent).toContain('IBS — Imposto sobre Bens e Serv. (%)')
-        expect(host.textContent).not.toContain('CBS — Contrib. sobre Bens e Serv. (%)')
+        expect(host.textContent).toContain('IBS — Imposto sobre Bens e Serviços (%)')
+        // 0067: o título e os dois tributos SEMPRE visíveis; a CBS sem alíquota tem o campo vazio, não zero
+        expect(host.textContent).toContain('IVA DUAL (IBS + CBS)')
+        expect(host.textContent).toContain('CBS — Contribuição sobre Bens e Serviços (%)')
+        const cbs = Array.from(host.querySelectorAll('div')).find((d) => d.children.length === 0 && (d.textContent ?? '').trim() === 'CBS — Contribuição sobre Bens e Serviços (%)')
+        expect((cbs?.parentElement?.querySelector('input') as HTMLInputElement).value).toBe('')
         // o campo do IBS existe, com o valor da empresa como sugerido, e se edita à mão (0044)
-        const ibs = Array.from(host.querySelectorAll('div')).find((d) => d.children.length === 0 && (d.textContent ?? '').trim() === 'IBS — Imposto sobre Bens e Serv. (%)')
+        const ibs = Array.from(host.querySelectorAll('div')).find((d) => d.children.length === 0 && (d.textContent ?? '').trim() === 'IBS — Imposto sobre Bens e Serviços (%)')
         const campo = ibs?.parentElement?.querySelector('input') as HTMLInputElement
         expect(campo.disabled).toBe(false)
-        // e o fator de redução fica sempre visível ao lado, com a efetiva
-        expect(host.textContent).toContain('Fator de redução')
+        // UM fator de redução da alíquota, logo abaixo do título, e a alíquota com a redução ao lado
+        expect(host.querySelectorAll('[data-fator-do-iva-dual]')).toHaveLength(1)
+        expect(host.textContent).toContain('Fator de redução da alíquota (%)')
+        expect(host.querySelector('[data-iva-dual-formula]')?.textContent).toBe('0,00% = 0,00% × (1 − 0,00%)')
         await clicar(botao(host, 'Salvar precificação do orçamento'))
         expect(salvar).toHaveBeenCalledTimes(1)
     })
@@ -549,7 +555,7 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
         const salvar = jest.fn(async (_c: Record<string, unknown>): Promise<string[] | null> => null)
         const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: salvar })
         const campoDoIbs = () => {
-            const rot = Array.from(host.querySelectorAll('div')).find((d) => d.children.length === 0 && (d.textContent ?? '').trim() === 'IBS — Imposto sobre Bens e Serv. (%)')
+            const rot = Array.from(host.querySelectorAll('div')).find((d) => d.children.length === 0 && (d.textContent ?? '').trim() === 'IBS — Imposto sobre Bens e Serviços (%)')
             return rot?.parentElement?.querySelector('input') as HTMLInputElement
         }
         expect(host.textContent).not.toContain('manual')
@@ -568,10 +574,24 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
         await clicar(voltar)
         expect(host.textContent).not.toContain('manual')
     })
-    it('com a referência da empresa preenchida, a CBS também aparece (o nulo é o que some, não o zero)', async () => {
+    it('0067: o fator de redução único grava o MESMO valor em reducao_ibs e reducao_cbs, com a marca "manual"', async () => {
+        banco.respostas.tenant_settings = { ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, state_code: 'RS' }
+        const salvar = jest.fn(async (_c: Record<string, unknown>): Promise<string[] | null> => null)
+        const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: salvar })
+        await act(async () => {
+            const c = host.querySelector('[data-fator-do-iva-dual] input') as HTMLInputElement
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+            c.focus(); set.call(c, '10'); c.dispatchEvent(new Event('input', { bubbles: true })); c.blur()
+        })
+        await esperar()
+        expect(Array.from(host.querySelectorAll('[data-iva-dual-formula]')).map((e) => e.textContent)).toEqual(['0,09% = 0,10% × (1 − 10,00%)', '0,81% = 0,90% × (1 − 10,00%)'])
+        await clicar(botao(host, 'Salvar precificação do orçamento'))
+        expect((salvar.mock.calls[0][0] as Record<string, unknown>).tributos_manuais).toEqual({ reducao_ibs: { pct: 10 }, reducao_cbs: { pct: 10 } })
+    })
+    it('com a referência da empresa preenchida, a CBS também aparece', async () => {
         banco.respostas.tenant_settings = { ibs_reference_pct: 0, cbs_reference_pct: 0, state_code: 'RS' }
         const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: jest.fn() })
-        expect(host.textContent).toContain('CBS — Contrib. sobre Bens e Serv. (%)')
+        expect(host.textContent).toContain('CBS — Contribuição sobre Bens e Serviços (%)')
     })
     it('o TOPO do orçamento: os nove campos do cliente com os rótulos do PDF, e o campo sem dado EM BRANCO (nunca zero, nunca escondido)', () => {
         const host = document.createElement('div')
