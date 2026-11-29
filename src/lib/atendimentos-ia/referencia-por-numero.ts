@@ -25,6 +25,8 @@ const ENCHIMENTO = new Set([
 
 /** O cabeçalho que o PRÓPRIO agente escreveu ("Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado … — completo."), colado de volta pelo vendedor. */
 const ECO_DO_AGENTE = /\b(?:levantamento|lev)\s*n?[o.º°]?\s*(\d{1,7})\s*\([^)\n]*\)\s*:[^\n]*/g
+/** O cabeçalho NOVO do agente sobre o orçamento (0065): "Orçamento 13-PVC (Marinez Flores) — completo." ou "— PARCIAL, faltam N: …", colado de volta. */
+const ECO_DO_ORCAMENTO = /\bor[cç]amento\s*(\d{1,7})-[A-Za-z]{3}\s*\([^)\n]*\)\s*[—–-][^\n]*/gi
 /** "orçamento 13-PVC" ou "13-PVC" (sigla em CAIXA ALTA): o orçamento da família do levantamento 13 — a referência é o levantamento. */
 function numeroDaSigla(texto: string): number | null {
     const m = /(?:\borçamento\s*|\borcamento\s*)?\b(\d{1,7})-([A-Za-z]{3})\b/i.exec(texto)
@@ -38,7 +40,10 @@ function numeroDaSigla(texto: string): number | null {
  * cabeçalho que o próprio agente escreveu, em QUALQUER posição da mensagem, com ou sem verbo, com texto em volta — é o registro do tenant. Nulo quando a
  * mensagem não cita número nenhum. O modelo nunca decide qual levantamento é.
  */
-export function numeroCitado(texto: string): ReferenciaPorNumero | null {
+export function numeroCitado(textoCru: string): ReferenciaPorNumero | null {
+    // o cabeçalho que o agente escreveu sobre o orçamento, colado de volta, é o levantamento daquele número — não um pedido de cálculo (0065)
+    const ecoOrc = new RegExp(ECO_DO_ORCAMENTO.source, 'i').exec(textoCru)
+    const texto = textoCru.replace(new RegExp(ECO_DO_ORCAMENTO.source, 'gi'), ' ')
     const t = semAcento(texto)
     // o pedido do ORÇAMENTO (0063): a palavra "orçamento" FORA do cabeçalho que o agente escreveu, ou o nome do orçamento ("13-PVC")
     const semEco = t.replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
@@ -48,7 +53,8 @@ export function numeroCitado(texto: string): ReferenciaPorNumero | null {
     const sigla = numeroDaSigla(texto)
     if (sigla !== null) return { tipo: 'levantamento', numero: sigla, calcular: true }
     const orc = /\b(orcamento)s?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
-    return orc ? { tipo: 'orcamento', numero: Number(orc[2]) } : null
+    if (orc) return { tipo: 'orcamento', numero: Number(orc[2]) }
+    return ecoOrc ? { tipo: 'levantamento', numero: Number(ecoOrc[1]) } : null
 }
 
 /** O NÚMERO do primeiro "levantamento N" ou "orçamento N"; nulo quando a mensagem não é só a referência. */
@@ -56,7 +62,7 @@ export function referenciaPorNumero(texto: string): ReferenciaPorNumero | null {
     const citado = numeroCitado(texto)
     if (!citado) return null
     // o que sobra, tirados o cabeçalho do agente, a sigla e a referência: só verbo e enchimento
-    const resto = semAcento(texto).replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
+    const resto = semAcento(texto.replace(new RegExp(ECO_DO_ORCAMENTO.source, 'gi'), ' ')).replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
         .replace(/\b(?:orcamento\s*)?\d{1,7}-[a-z]{3}\b/g, ' ')
         .replace(/\b(levantamento|lev|orcamento)s?\.?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*\d{1,7}\b/, ' ')
         .replace(/[^a-z0-9\s]/g, ' ')
@@ -81,20 +87,26 @@ export const ehConfirmacaoCurta = (texto: string): boolean =>
     /^\s*(sim|s|confirmo|confirmado|pode gerar|pode|gera|gerar|isso|isso mesmo|ok|certo|claro|positivo)[\s.!]*$/.test(semAcento(texto))
 
 /** O cabeçalho do resumo: "Levantamento 13 (Marinez Flores):" — sem quantidade de itens nem cor (a obra pode ter cores diferentes ou bicolor; pedido 0061). */
-export const fraseDoResumoDoLevantamento = (l: { numero: number; nome: string }) => `Levantamento ${l.numero} (${l.nome}):`
+export const fraseDoResumoDoLevantamento = (l: { numero: number; nome: string }) => `Levantamento ${l.numero} (${nomeComIniciais(l.nome)}):`
+
+const MIUDAS = new Set(['e', 'de', 'da', 'do', 'dos', 'das'])
+/** O nome do cliente com as iniciais maiúsculas, menos e, de, da, do, dos, das (pedido 0065): "marcelo e rita preto liso" → "Marcelo e Rita Preto Liso". Só a inicial muda; o resto da palavra fica como veio. */
+export function nomeComIniciais(nome: string): string {
+    return nome.replace(/\S+/g, (p, i: number) => (i > 0 && MIUDAS.has(p.toLowerCase()) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1)))
+}
 
 /** As faltas de preço que o resumo nomeia: quantos códigos e quais. */
 export type FaltasNoResumo = { total: number; codigos: readonly string[] }
 
 /**
- * O resumo da resposta do "levantamento N" / "orçamento N" (dono do produto, 28/11/2026, pedido 0061, item 2): "Levantamento 13 (Marinez Flores):
- * orçamento 13-PVC calculado com as regras e os preços de hoje — completo." ou "— PARCIAL, faltam N: <lista>." Só isso, e o arquivo.
+ * O resumo da resposta do "levantamento N" / "orçamento N" (dono do produto, 28/11/2026, pedido 0061, item 2): "Orçamento 13-PVC (Marinez Flores) — completo." ou "— PARCIAL, faltam N: <lista>." Só isso, e o arquivo.
  */
 export function fraseDoResumoCalculado(l: { numero: number; nome: string }, quais: string, saiu: boolean, faltas: FaltasNoResumo | null): string {
-    const cab = fraseDoResumoDoLevantamento(l)
-    if (!saiu) return `${cab} ${quais} não saiu.`
+    // a resposta sobre ORÇAMENTO abre pelo orçamento (pedido 0065), sem repetir "Levantamento N" nem "calculado com as regras e os preços de hoje"
+    const cab = `${quais.charAt(0).toUpperCase()}${quais.slice(1)} (${nomeComIniciais(l.nome)})`
+    if (!saiu) return `${cab} não saiu.`
     const estado = faltas && faltas.total > 0 ? `PARCIAL, faltam ${faltas.total}: ${faltas.codigos.join(', ')}` : 'completo'
-    return `${cab} ${quais} calculado com as regras e os preços de hoje — ${estado}.`
+    return `${cab} — ${estado}.`
 }
 
 /**

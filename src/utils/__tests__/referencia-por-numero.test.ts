@@ -40,9 +40,9 @@ describe('0050 — as frases', () => {
     })
     it('o resumo (0061): só o cabeçalho e o orçamento pelo NOME — sem quantidade de itens nem cor; completo ou PARCIAL com o que falta', () => {
         expect(fraseDoResumoDoLevantamento({ numero: 13, nome: 'Marinez Flores' })).toBe('Levantamento 13 (Marinez Flores):')
-        expect(fraseDoResumoCalculado({ numero: 13, nome: 'Marinez Flores' }, 'orçamento 13-PVC', true, null)).toBe('Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.')
-        expect(fraseDoResumoCalculado({ numero: 31, nome: 'Marcelo' }, 'orçamento 31-PVC', true, { total: 2, codigos: ['1023', '8432'] })).toBe('Levantamento 31 (Marcelo): orçamento 31-PVC calculado com as regras e os preços de hoje — PARCIAL, faltam 2: 1023, 8432.')
-        expect(fraseDoResumoCalculado({ numero: 31, nome: 'Marcelo' }, 'orçamento 31-PVC', false, null)).toBe('Levantamento 31 (Marcelo): orçamento 31-PVC não saiu.')
+        expect(fraseDoResumoCalculado({ numero: 13, nome: 'Marinez Flores' }, 'orçamento 13-PVC', true, null)).toBe('Orçamento 13-PVC (Marinez Flores) — completo.')
+        expect(fraseDoResumoCalculado({ numero: 31, nome: 'Marcelo' }, 'orçamento 31-PVC', true, { total: 2, codigos: ['1023', '8432'] })).toBe('Orçamento 31-PVC (Marcelo) — PARCIAL, faltam 2: 1023, 8432.')
+        expect(fraseDoResumoCalculado({ numero: 31, nome: 'Marcelo' }, 'orçamento 31-PVC', false, null)).toBe('Orçamento 31-PVC (Marcelo) não saiu.')
         expect(fraseDoResumoCalculado({ numero: 13, nome: 'M' }, 'orçamento 13-PVC', true, null)).not.toMatch(/itens?|cor/i)
     })
     it('o orçamento, com o número exibido quando difere', () => {
@@ -88,5 +88,19 @@ describe('a identificação determinística por número (0062): qualquer posiç�
         expect(numeroCitado('vidro 8mm')).toBeNull()
         expect(numeroCitado('orçamento 14')).toEqual({ tipo: 'orcamento', numero: 14 })
         expect(referenciaPorNumero('orçamento 14')).toEqual({ tipo: 'orcamento', numero: 14 })
+    })
+})
+
+describe('0065: cabeçalho pelo assunto', () => {
+    it('o orçamento: "Orçamento 31-PVC (Marcelo e Rita Preto Liso) — completo.", com as iniciais maiúsculas (menos e, de, da, do, dos, das)', () => {
+        expect(fraseDoResumoCalculado({ numero: 31, nome: 'marcelo e rita preto liso' }, 'orçamento 31-PVC', true, null)).toBe('Orçamento 31-PVC (Marcelo e Rita Preto Liso) — completo.')
+        expect(fraseDoResumoCalculado({ numero: 31, nome: 'casa DA maria' }, 'orçamento 31-PVC', true, { total: 1, codigos: ['1023'] })).toBe('Orçamento 31-PVC (Casa da Maria) — PARCIAL, faltam 1: 1023.')
+    })
+    it('o levantamento: "Levantamento 31 (Marcelo e Rita Preto Liso):"', () => {
+        expect(fraseDoResumoDoLevantamento({ numero: 31, nome: 'marcelo e rita preto liso' })).toBe('Levantamento 31 (Marcelo e Rita Preto Liso):')
+    })
+    it('o cabeçalho novo colado de volta é o levantamento daquele número, sem pedir o cálculo', () => {
+        expect(numeroCitado('Orçamento 31-PVC (Marcelo e Rita Preto Liso) — completo.')).toEqual({ tipo: 'levantamento', numero: 31 })
+        expect(referenciaPorNumero('Orçamento 31-PVC (Marcelo e Rita Preto Liso) — PARCIAL, faltam 2: 1023, 8432.')).toEqual({ tipo: 'levantamento', numero: 31 })
     })
 })
