@@ -396,6 +396,25 @@ export const ProductPrice: FC<Props> = ({
             label
           )}
           {key === 'icms' && marcaManual('icms')}
+          {/* 0066: UMA linha de PIS/Cofins. O texto explica de onde vem o % da linha (nominal × (1 − ICMS)), com os números do caso; a edição manual
+              (0044, marca "manual") fica aqui, no campo do nominal. Sem a palavra "efetivo": a coluna "% efetivo" é outra coisa (os tributos por fora). */}
+          {key === 'pisCofins' && manuais && manuais.pisCofinsNominal !== null && !isCalcTypeService && (
+            <>
+              {marcaManual('pis_cofins')}
+              <div style={{ fontSize: 11, color: '#94a3b8' }} data-pis-cofins-explicacao="">
+                {`${pctBR(pisCofinsInformado ?? 0)} = nominal ${pctBR(manuais.pisCofinsNominal)} × (1 − ICMS ${pctBR(icmsPctInformado ?? 0)}); o ICMS fica fora da base`}
+              </div>
+              <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#94a3b8' }}>
+                <span>nominal (%)</span>
+                <PercentInput
+                  size="small" min={0} max={100} showPercent={false}
+                  value={manuais.pisCofinsNominal}
+                  onChange={(v) => { if (v === null) manuais.onVoltar('pis_cofins'); else manuais.onEditar('pis_cofins', v) }}
+                  style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13 }}
+                />
+              </div>
+            </>
+          )}
         </td>
         {/* % EFETIVO — R5. Calculada, nunca editável: é a original convertida pelo `c`, e
             no PIS/COFINS é a exceção 2 lida do que o motor resolveu. Sem ela, a soma das
@@ -549,25 +568,6 @@ export const ProductPrice: FC<Props> = ({
                 : isLucroPresumed
                   ? 'PIS + COFINS cumulativo (3,65%) — calculado com base no ICMS (exclusão por dentro, STF RE 574.706). Editável.'
                   : 'PIS + COFINS não cumulativo — preenchido automaticamente a partir do NCM cadastrado (editável).',
-            )}
-            {/* 0044: o PIS/Cofins NOMINAL é o campo editável; o efetivo (linha acima) = nominal × (1 − ICMS), a base sem o ICMS. */}
-            {manuais && (isLucroReal || isLucroPresumed) && !isCalcTypeService && manuais.pisCofinsNominal !== null && (
-              <tr key="pis-cofins-nominal">
-                <td style={{ width: isMobile ? 92 : 140, padding: '6px 0' }}>
-                  <PercentInput
-                    size="small" min={0} max={100} showPercent={false}
-                    value={manuais.pisCofinsNominal}
-                    onChange={(v) => { if (v === null) manuais.onVoltar('pis_cofins'); else manuais.onEditar('pis_cofins', v) }}
-                    style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13 }}
-                  />
-                </td>
-                <td colSpan={3} style={{ padding: isMobile ? '6px 6px' : '6px 12px', fontSize: isMobile ? 12 : 13 }}>
-                  PIS/Cofins nominal (%){marcaManual('pis_cofins')}
-                  <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                    {`efetivo ${pctBR(pisCofinsInformado ?? 0)} = nominal ${pctBR(manuais.pisCofinsNominal)} × (1 − ICMS ${pctBR(icmsPctInformado ?? 0)}); o ICMS fica fora da base`}
-                  </div>
-                </td>
-              </tr>
             )}
           </tbody>
         </table>
