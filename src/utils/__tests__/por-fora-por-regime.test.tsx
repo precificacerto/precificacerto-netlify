@@ -132,7 +132,7 @@ function props(regime: string, over: Record<string, unknown> = {}) {
 function titulosDeBloco(c: HTMLElement): string[] {
   return Array.from(c.querySelectorAll('div'))
     .map((d) => (d.textContent || '').trim())
-    .filter((t) => /^Impostos \([A-Z/ ]+\)$/.test(t))
+    .filter((t) => /^(Impostos|IVA DUAL) \([A-Z/ +]+\)$/.test(t))
 }
 
 /** Os rótulos de linha dos blocos por fora — é o que o usuário lê acima de cada input. */
@@ -286,7 +286,7 @@ describe('NÍVEL B — os blocos na tela, regime por regime', () => {
     const r = renderRegime('LUCRO_PRESUMIDO_RET')
     try {
       expect(tributosNaTela(r.container)).toEqual(['IBS', 'CBS'])
-      expect(titulosDeBloco(r.container)).toEqual(['Impostos (IBS / CBS)'])
+      expect(titulosDeBloco(r.container)).toEqual(['IVA DUAL (IBS + CBS)'])
       const txt = r.container.textContent || ''
       expect(txt).not.toContain('Imposto Seletivo')
       expect(txt).not.toContain('IPI (%)')
@@ -297,7 +297,7 @@ describe('NÍVEL B — os blocos na tela, regime por regime', () => {
     const r = renderRegime('SIMPLES_HIBRIDO')
     try {
       expect(tributosNaTela(r.container)).toEqual(['IBS', 'CBS', 'IS'])
-      expect(titulosDeBloco(r.container)).toEqual(['Impostos (IBS / CBS)', 'Impostos (IS)'])
+      expect(titulosDeBloco(r.container)).toEqual(['IVA DUAL (IBS + CBS)', 'Impostos (IS)'])
       expect(r.container.textContent || '').not.toContain('IPI (%)')
     } finally { r.unmount() }
   })
@@ -306,7 +306,7 @@ describe('NÍVEL B — os blocos na tela, regime por regime', () => {
     const r = renderRegime('LUCRO_PRESUMIDO')
     try {
       expect(tributosNaTela(r.container)).toEqual(['IBS', 'CBS', 'IS', 'IPI'])
-      expect(titulosDeBloco(r.container)).toEqual(['Impostos (IBS / CBS)', 'Impostos (IS / IPI)'])
+      expect(titulosDeBloco(r.container)).toEqual(['IVA DUAL (IBS + CBS)', 'Impostos (IS / IPI)'])
     } finally { r.unmount() }
   })
 
@@ -316,7 +316,7 @@ describe('NÍVEL B — os blocos na tela, regime por regime', () => {
     const r = renderRegime('LUCRO_REAL')
     try {
       expect(tributosNaTela(r.container)).toEqual(['IBS', 'CBS', 'IS', 'IPI'])
-      expect(titulosDeBloco(r.container)).toEqual(['Impostos (IBS / CBS)', 'Impostos (IS / IPI)'])
+      expect(titulosDeBloco(r.container)).toEqual(['IVA DUAL (IBS + CBS)', 'Impostos (IS / IPI)'])
     } finally { r.unmount() }
   })
 
@@ -334,10 +334,12 @@ describe('NÍVEL B — os blocos na tela, regime por regime', () => {
       expect(tributosNaTela(comBloco.container)).toEqual(['IBS', 'CBS'])
       // e os dois valores dos tributos saem ZERO
       const txt = comBloco.container.textContent || ''
-      expect(txt).toContain('Impostos (IBS / CBS)')
+      expect(txt).toContain('IVA DUAL (IBS + CBS)')
       // o preço final não ganhou linha de imposto por fora: nenhum "+ IBS" / "+ CBS"
-      expect(txt).not.toContain('+ IBS')
-      expect(txt).not.toContain('+ CBS')
+      // (o título "IVA DUAL (IBS + CBS)" é o da seção, não uma linha de preço: sai antes de conferir)
+      const semTitulo = txt.replace('IVA DUAL (IBS + CBS)', '')
+      expect(semTitulo).not.toContain('+ IBS')
+      expect(semTitulo).not.toContain('+ CBS')
       expect(precoSem.length).toBeGreaterThan(0)
     } finally { comBloco.unmount() }
   })
@@ -387,7 +389,8 @@ describe('NÍVEL C — a condição de render não nomeia regime', () => {
     // Os dois títulos continuam separados, e o de IS/IPI não tem a linha de redução.
     expect(programa).toContain('const ibsCbsRows = apenasTributosPorFora(')
     expect(programa).toContain('const isIpiRows = apenasTributosPorFora(')
-    // a linha da redução existe SÓ no bloco de IBS/CBS
-    expect(programa.split('resolveIvaDualEffectiveRate(value, reductionPct)').length - 1).toBe(1)
+    // o fator de redução (UM, 0067) existe SÓ no bloco de IBS/CBS, sob o título "IVA DUAL (IBS + CBS)"
+    expect(programa.split('Fator de redução da alíquota (%)').length - 1).toBe(1)
+    expect(programa).toContain('IVA DUAL (IBS + CBS)')
   })
 })
