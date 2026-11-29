@@ -1,4 +1,4 @@
-import { fraseDoNumeroInexistente, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero } from '@/lib/atendimentos-ia/referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero } from '@/lib/atendimentos-ia/referencia-por-numero'
 
 describe('0050 — reconhecer a referência por número', () => {
     it.each([
@@ -38,15 +38,21 @@ describe('0050 — as frases', () => {
         expect(f).not.toContain('levantamento 26')
         expect(fraseDoNumeroInexistente({ tipo: 'orcamento', numero: 99 }, [])).toContain('ainda não tem orçamentos')
     })
-    it('o resumo: levantamento N (nome), itens e cor — uma ou várias', () => {
-        expect(fraseDoResumoDoLevantamento({ numero: 31, nome: 'Marcelo e rita preto liso' }, { total: 11, cores: ['Preto Liso'] })).toBe('Levantamento 31 (Marcelo e rita preto liso): 11 itens, cor Preto Liso.')
-        expect(fraseDoResumoDoLevantamento({ numero: 1, nome: 'A' }, { total: 1, cores: [] })).toBe('Levantamento 1 (A): 1 item.')
-        expect(fraseDoResumoDoLevantamento({ numero: 2, nome: 'B' }, { total: 3, cores: ['Branco', 'Preto'] })).toContain('cores Branco, Preto')
+    it('o resumo (0061): só o cabeçalho e o orçamento pelo NOME — sem quantidade de itens nem cor; completo ou PARCIAL com o que falta', () => {
+        expect(fraseDoResumoDoLevantamento({ numero: 13, nome: 'Marinez Flores' })).toBe('Levantamento 13 (Marinez Flores):')
+        expect(fraseDoResumoCalculado({ numero: 13, nome: 'Marinez Flores' }, 'orçamento 13-PVC', true, null)).toBe('Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.')
+        expect(fraseDoResumoCalculado({ numero: 31, nome: 'Marcelo' }, 'orçamento 31-PVC', true, { total: 2, codigos: ['1023', '8432'] })).toBe('Levantamento 31 (Marcelo): orçamento 31-PVC calculado com as regras e os preços de hoje — PARCIAL, faltam 2: 1023, 8432.')
+        expect(fraseDoResumoCalculado({ numero: 31, nome: 'Marcelo' }, 'orçamento 31-PVC', false, null)).toBe('Levantamento 31 (Marcelo): orçamento 31-PVC não saiu.')
+        expect(fraseDoResumoCalculado({ numero: 13, nome: 'M' }, 'orçamento 13-PVC', true, null)).not.toMatch(/itens?|cor/i)
     })
     it('o orçamento, com o número exibido quando difere', () => {
         // 0058 (28/11/2026): o vendedor lê o NOME (31-PVC); o número interno (14) não aparece quando há o exibido
         expect(nomeDoOrcamento({ numero: 14, numeroExibido: '31-PVC' })).toBe('orçamento 31-PVC')
         expect(nomeDoOrcamento({ numero: 14, numeroExibido: '31-PVC' })).not.toContain('14')
         expect(nomeDoOrcamento({ numero: 14, numeroExibido: '14' })).toBe('orçamento 14')
+        // 0061: sem a sigla o exibido é o número interno — com o levantamento conhecido, o vendedor lê o levantamento, nunca o interno
+        expect(nomeDoOrcamento({ numero: 2, numeroExibido: '2', levantamentoNumero: 13 })).toBe('orçamento do levantamento 13')
+        expect(nomeDoOrcamento({ numero: 2, levantamentoNumero: 13 })).toBe('orçamento do levantamento 13')
+        expect(nomeDoOrcamento({ numero: 2, numeroExibido: '13-PVC', levantamentoNumero: 13 })).toBe('orçamento 13-PVC')
     })
 })

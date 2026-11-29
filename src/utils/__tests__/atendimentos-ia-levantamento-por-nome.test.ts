@@ -9234,8 +9234,8 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         semModelo()
         expect(estado.documentosDoOrcamento.length).toBeGreaterThan(documentos)
         const resposta = ultimoEnviado()
-        expect(resposta).toContain(`Levantamento ${n} (Casa do João): 1 item, cor`)
-        expect(resposta).toContain(`Orçamento ${Number(orc('Casa do João').numero)}`)
+        expect(resposta).toContain(`Levantamento ${n} (Casa do João): orçamento do levantamento ${n} calculado com as regras e os preços de hoje — completo.`)
+        expect(resposta).not.toMatch(/\d+ iten?s?|, cor /)
         expect(estado.db.orcamentista_pergunta_em_aberto).toHaveLength(0)
         expect(linhaIa().pop()).toMatch(/ rota=REFERENCIA .* desfecho=referencia-por-numero /)
     })
@@ -9275,7 +9275,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         semModelo()
         expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
         expect(ultimoEnviado()).toContain(`Levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
-        expect(ultimoEnviado()).toContain(`Orçamento ${m}`)
+        expect(ultimoEnviado()).toContain('orçamento do levantamento')
     })
 
     it('número que não existe: diz que não existe e lista os últimos, com número e nome', async () => {
@@ -9287,7 +9287,9 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         expect(ultimoEnviado()).toContain(`levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
         await chamar('orçamento 9999')
         expect(ultimoEnviado()).toContain('Não existe o orçamento 9999')
-        expect(ultimoEnviado()).toContain(`orçamento ${Number(orc('Casa do João').numero)} (Casa do João)`)
+        // 0061: o orçamento nunca é listado pelo número interno — a lista é dos levantamentos
+        expect(ultimoEnviado()).toContain(`levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
+        expect(ultimoEnviado()).not.toContain(`orçamento ${Number(orc('Casa do João').numero)} (`)
     })
 
     it('o levantamento ainda EM MONTAGEM: o resumo e só o que falta, sem calcular — e a conversa fica nele', async () => {
@@ -9387,5 +9389,109 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
         await chamar(MSG('vidro 8mm'))
         expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
         expect(ultimoEnviado()).toContain('“vidro 8mm” é VIDRO TEMPERADO INCOLOR 08MM')
+    })
+})
+
+describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (pedido 0061, 28/11/2026)', () => {
+    const lev = (nome: string) => levantamentos().find((l) => l.nome === nome) as Linha
+    const orc = (nome: string) => (estado.db.orcamentista_orcamento as Linha[]).find((o) => o.levantamento_id === lev(nome).id) as Linha
+    const semModelo = () => expect(estado.chamadasDaLlm).toHaveLength(0)
+    const comPerguntaPendente = async () => {
+        llmResponde({ itens: [{ ...DP02 }] })
+        await chamar('janela de correr 1200 x 1000, 1 unidade')
+        estado.chamadasDaLlm = []
+    }
+    const comSigla = () => { for (const fam of (estado.db.orcamentista_familia_catalogo ?? []) as Linha[]) if (fam.chave === 'PVC') fam.sigla = 'PVC' }
+    /** Nenhuma resposta cita o número interno: "orçamento <interno>" sem ser o exibido (13-PVC) ou "do levantamento N". */
+    const semNumeroInterno = (texto: string, interno: number) => expect(texto).not.toMatch(new RegExp(`rçamento ${interno}(?![\\d-])`, 'i'))
+
+    it('a mensagem REAL (Felipe Klein): "quero atualizar levantamento 13" — o orçamento sem família (o de antes) sai como 13-PVC, e só o resumo e o arquivo', async () => {
+        await fecharDp02('Casa do João')
+        comSigla()
+        const o = orc('Casa do João'); o.familia = null; o.numero = 2 // o número interno 2, sem família: antes saía "Orçamento 2"
+        for (const i of itensDe(lev('Casa do João').id)) i.familia = 'PVC'
+        lev('Casa do João').numero = 13
+        lev('Casa do João').nome = 'Marinez Flores'
+        await comPerguntaPendente()
+        await chamar('quero atualizar levantamento 13')
+        semModelo()
+        const resposta = ultimoEnviado()
+        expect(resposta).toBe('Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.')
+        semNumeroInterno(resposta, 2)
+        expect(resposta).not.toMatch(/\d+ iten|, cor |cores /)
+    })
+
+    it('o levantamento 31 (orçamento 31-PVC): o nome exibido, completo, sem quantidade nem cor', async () => {
+        await fecharDp02('Casa do João')
+        comSigla()
+        lev('Casa do João').numero = 31
+        orc('Casa do João').familia = 'PVC'
+        orc('Casa do João').numero = 14
+        await comPerguntaPendente()
+        await chamar('levantamento 31')
+        semModelo()
+        expect(ultimoEnviado()).toBe('Levantamento 31 (Casa do João): orçamento 31-PVC calculado com as regras e os preços de hoje — completo.')
+        semNumeroInterno(ultimoEnviado(), 14)
+    })
+
+    it('PARCIAL: o resumo diz quantos valores faltam e quais — "— PARCIAL, faltam N: <lista>" — e o texto dos questionamentos não se repete', async () => {
+        await fecharDp02('Casa do João')
+        comSigla()
+        lev('Casa do João').numero = 31
+        orc('Casa do João').familia = 'PVC'
+        // tira o preço de um código do motor: o recálculo de agora não o acha
+        const antes = (estado.db.orcamentista_tabela_item as Linha[]).length
+        estado.db.orcamentista_tabela_item = (estado.db.orcamentista_tabela_item as Linha[]).filter((i) => i.codigo !== '1023')
+        expect((estado.db.orcamentista_tabela_item as Linha[]).length).toBeLessThan(antes)
+        await comPerguntaPendente()
+        await chamar('levantamento 31')
+        semModelo()
+        expect(ultimoEnviado()).toBe('Levantamento 31 (Casa do João): orçamento 31-PVC calculado com as regras e os preços de hoje — PARCIAL, faltam 1: 1023/WOLFF.')
+        expect(ultimoEnviado()).not.toContain('Para completar')
+    })
+
+    it('"orçamento N" sem família (o de antes): o nome sai pela família dos itens — o cálculo que recusa diz 13-PVC, nunca o número interno', async () => {
+        await fecharDp02('Casa do João')
+        comSigla()
+        const o = orc('Casa do João'); o.familia = null; o.numero = 2
+        for (const i of itensDe(lev('Casa do João').id)) i.familia = 'PVC'
+        lev('Casa do João').numero = 13
+        estado.db.tenant_settings[0].monthly_workload = 0
+        estado.chamadasDaLlm = []
+        await chamar('recalcular orçamento 2')
+        expect(ultimoEnviado()).toMatch(/o cálculo do orçamento 13-PVC recusou/)
+        semNumeroInterno(ultimoEnviado(), 2)
+    })
+
+    it('"orçamento N" pelo número interno: a resposta fala o NOME do orçamento, nunca o número que o vendedor digitou', async () => {
+        await fecharDp02('Casa do João')
+        comSigla()
+        lev('Casa do João').numero = 31
+        orc('Casa do João').familia = 'PVC'
+        orc('Casa do João').numero = 14
+        estado.chamadasDaLlm = []
+        await chamar('orçamento 14')
+        semModelo()
+        expect(ultimoEnviado()).toContain('orçamento 31-PVC calculado')
+        semNumeroInterno(ultimoEnviado(), 14)
+    })
+})
+
+describe('(50b) varredura (0061): nenhum texto do agente cita o orçamento pelo número interno', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as typeof import('fs'); const path = require('path') as typeof import('path') // eslint-disable-line @typescript-eslint/no-require-imports
+    const DIR = path.join(process.cwd(), 'src/lib/atendimentos-ia')
+    /** Os textos que vão ao vendedor: um modelo de texto "orçamento ${X}" em que X é o número INTERNO (`.numero`, `orcamentoNumero`), e não o exibido. */
+    it('nenhum modelo "orçamento ${...numero}" nos arquivos de texto do agente (o exibido tem outro nome: exibido, n, numeroExibido)', () => {
+        const arquivos = fs.readdirSync(DIR).filter((f) => f.endsWith('.ts') && !/servidor|repositorio|migrac/.test(f))
+        const achados: string[] = []
+        for (const f of arquivos) {
+            fs.readFileSync(path.join(DIR, f), 'utf8').split('\n').forEach((linha, i) => {
+                if (/^\s*(\/\/|\*|\/\*)/.test(linha) || /throw new Error|super\(|\.message|rastro:|exibido/.test(linha) && !/paraOVendedor/.test(linha)) return
+                const m = linha.match(/rçamento \$\{([^}]*)\}/gi) ?? []
+                for (const trecho of m) if (/\.numero\b|orcamentoNumero|Number\(/.test(trecho) && !/this\.c\.numero|exibido\(/.test(trecho)) achados.push(`${f}:${i + 1}: ${trecho}`)
+            })
+        }
+        expect(achados).toEqual([])
     })
 })

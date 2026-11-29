@@ -655,7 +655,7 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-2')!.familia = 'ALUMINIO'
         estado.ops = []
         const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
-        expect(r.paraOVendedor).toContain(fraseDoOrcamentoDeAntes(1, ['PVC', 'ALUMINIO']))
+        expect(r.paraOVendedor).toContain(fraseDoOrcamentoDeAntes(['PVC', 'ALUMINIO']))
         expect(escritas()).toEqual([])
     })
     it('o orçamento DE ANTES num levantamento de UMA família é o dela, como sempre: atualiza, sem criar outro', async () => {
@@ -779,6 +779,7 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
             aviso: 'O orçamento 1 continua PARCIAL: nada mudou no levantamento, e 1 valor continua sem preço. O arquivo dele foi refeito agora e vai de novo, sem recálculo.\n'
                 + 'Para completar, preciso de:\n• SF92/WOLFF não está na tabela de preço (item 1).',
             enviadoPara: '5551999990000', idDoEnvio: 'id-reenvio',
+            faltasDePreco: { total: 1, codigos: ['SF92/WOLFF'] }, // 0061: o resumo nomeia quantos e quais
         })
         expect(r.aviso).not.toBe(fraseDoOrcamentoJaAtualizado(1))
         nenhumDelete()
@@ -843,7 +844,7 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         orcamento1().familia = null
         estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-2')!.familia = 'ALUMINIO'
         const antes = escritas().length
-        await expect(atualizarOrcamento(T, LEV, String(orcamento1().id))).rejects.toThrow(fraseDoOrcamentoDeAntes(Number(orcamento1().numero), ['PVC', 'ALUMINIO']))
+        await expect(atualizarOrcamento(T, LEV, String(orcamento1().id))).rejects.toThrow(fraseDoOrcamentoDeAntes(['PVC', 'ALUMINIO']))
         expect(escritas()).toHaveLength(antes)
     })
 

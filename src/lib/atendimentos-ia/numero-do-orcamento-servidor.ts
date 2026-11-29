@@ -13,19 +13,33 @@ export type OrcamentoParaONumero = { id: string; numero: number; levantamento_id
 
 export async function numerosExibidos(tenantId: string, orcs: readonly OrcamentoParaONumero[]): Promise<Map<string, string>> {
     const levs = [...new Set(orcs.map((o) => o.levantamento_id).filter((x): x is string => typeof x === 'string'))]
-    const familias = [...new Set(orcs.map((o) => texto(o.familia)).filter((x): x is string => x !== null))]
-    const [l, f] = await Promise.all([
+    const [l, it] = await Promise.all([
         levs.length ? db().from('orcamentista_levantamento').select('id, numero').eq('tenant_id', tenantId).in('id', levs) : Promise.resolve({ data: [], error: null }),
-        familias.length ? db().from('orcamentista_familia_catalogo').select('chave, sigla').in('chave', familias) : Promise.resolve({ data: [], error: null }),
+        levs.length ? db().from('orcamentista_levantamento_item').select('levantamento_id, familia').eq('tenant_id', tenantId).in('levantamento_id', levs) : Promise.resolve({ data: [], error: null }),
     ])
     if (l.error) throw new Error(`orcamentista_levantamento: ${l.error.message}`)
+    if (it.error) throw new Error(`orcamentista_levantamento_item: ${it.error.message}`)
+    // a família do orçamento; sem ela (o de antes do orçamento por família), a ÚNICA família dos itens do levantamento — o vendedor nunca lê o número interno (0061)
+    const familiasDoLev = new Map<string, Set<string>>()
+    for (const i of (it.data ?? []) as Array<{ levantamento_id: string; familia: string | null }>) {
+        const f = texto(i.familia)
+        if (f !== null) familiasDoLev.set(i.levantamento_id, (familiasDoLev.get(i.levantamento_id) ?? new Set<string>()).add(f))
+    }
+    const familiaDe = (o: OrcamentoParaONumero): string | null => {
+        const propria = texto(o.familia)
+        if (propria !== null) return propria
+        const dos = o.levantamento_id ? familiasDoLev.get(o.levantamento_id) : undefined
+        return dos && dos.size === 1 ? [...dos][0] : null
+    }
+    const familias = [...new Set(orcs.map(familiaDe).filter((x): x is string => x !== null))]
+    const f = familias.length ? await db().from('orcamentista_familia_catalogo').select('chave, sigla').in('chave', familias) : { data: [], error: null }
     if (f.error) throw new Error(`orcamentista_familia_catalogo: ${f.error.message}`)
     const numeroDoLev = new Map(((l.data ?? []) as Array<{ id: string; numero: number }>).map((x) => [x.id, Number(x.numero)]))
     const siglaDa = new Map(((f.data ?? []) as Array<{ chave: string; sigla?: string | null }>).map((x) => [x.chave, texto(x.sigla)]))
     return new Map(orcs.map((o) => [o.id, numeroExibido({
         numero: Number(o.numero),
         levantamentoNumero: o.levantamento_id ? numeroDoLev.get(o.levantamento_id) ?? null : null,
-        sigla: texto(o.familia) ? siglaDa.get(texto(o.familia) as string) ?? null : null,
+        sigla: familiaDe(o) ? siglaDa.get(familiaDe(o) as string) ?? null : null,
     })]))
 }
 

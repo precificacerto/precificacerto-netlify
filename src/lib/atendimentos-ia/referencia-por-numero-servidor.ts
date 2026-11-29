@@ -48,8 +48,14 @@ export async function acharReferencia(tenantId: string, remetenteId: string, adm
     if (levs.error) throw new Error(`referência por número: ${levs.error.message}`)
     const ids = ((levs.data ?? []) as Array<{ id: string }>).map((l) => l.id)
     if (ids.length === 0) return { achou: 'nenhum', ultimos: [] }
-    const ult = await supabaseAdmin.from('orcamentista_orcamento').select('numero, nome').eq('tenant_id', tenantId).in('levantamento_id', ids).is('deleted_at', null)
+    // o vendedor nunca lê o número interno do orçamento (0061): a lista é dos LEVANTAMENTOS de onde os últimos orçamentos vieram
+    const ult = await supabaseAdmin.from('orcamentista_orcamento').select('levantamento_id').eq('tenant_id', tenantId).in('levantamento_id', ids).is('deleted_at', null)
         .order('criado_em', { ascending: false }).limit(5)
     if (ult.error) throw new Error(`referência por número: ${ult.error.message}`)
-    return { achou: 'nenhum', ultimos: ((ult.data ?? []) as Array<{ numero: number; nome: string }>).map((x) => ({ tipo: 'orcamento' as const, numero: Number(x.numero), nome: x.nome })) }
+    const levsDosUltimos = [...new Set(((ult.data ?? []) as Array<{ levantamento_id: string }>).map((x) => x.levantamento_id))]
+    if (levsDosUltimos.length === 0) return { achou: 'nenhum', ultimos: [] }
+    const nomes = await supabaseAdmin.from('orcamentista_levantamento').select('id, numero, nome').eq('tenant_id', tenantId).in('id', levsDosUltimos)
+    if (nomes.error) throw new Error(`referência por número: ${nomes.error.message}`)
+    const porId = new Map(((nomes.data ?? []) as Array<{ id: string; numero: number; nome: string }>).map((l) => [l.id, l]))
+    return { achou: 'nenhum', ultimos: levsDosUltimos.map((id) => porId.get(id)).filter((l): l is { id: string; numero: number; nome: string } => !!l).map((l) => ({ tipo: 'levantamento' as const, numero: Number(l.numero), nome: l.nome })) }
 }

@@ -251,7 +251,7 @@ export async function regerarOArquivo(tenantId: string, id: string, agora: Date 
     const interna = gravado.valor_operacao_interna
     const venda = gravado.valor_venda
     if (!Number.isFinite(interna as number) || !Number.isFinite(venda as number)) {
-        return { recusas: [`o orçamento ${gravado.numero} não tem a operação interna e a venda gravadas: o arquivo não pode ser regerado sem recalcular`] }
+        return { recusas: [`o orçamento “${gravado.nome}” não tem a operação interna e a venda gravadas: o arquivo não pode ser regerado sem recalcular`] }
     }
     const rateio = rateioDoOrcamento(gravado, interna as number)
     if ('recusa' in rateio) return { recusas: [rateio.recusa] }

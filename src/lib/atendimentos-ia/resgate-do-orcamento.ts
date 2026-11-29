@@ -30,6 +30,8 @@ export type OpcaoDoOrcamento = {
     numero: number
     /** O NÚMERO EXIBIDO (23/11/2026): `<número do levantamento>-<SIGLA>`; sem a sigla, o número próprio. */
     numeroExibido: string
+    /** O número do levantamento de onde o orçamento veio (0061): o nome seguro quando não há sigla de família. */
+    levantamentoNumero?: number | null
     nome: string
     criado_em: string
     cidade: string | null
@@ -161,14 +163,20 @@ export async function lerOrcamentosDosLevantamentos(tenantId: string, levantamen
     const numeroDoLev = new Map(levs.map((l) => [l.id, typeof l.numero === 'number' ? l.numero : null]))
     const familiasDoLevantamento = (levantamentoId: string) => [...new Set(((itens.data ?? []) as Array<{ levantamento_id: string; familia: string | null }>)
         .filter((i) => i.levantamento_id === levantamentoId && i.familia).map((i) => rotulos.get(i.familia as string) ?? (i.familia as string)))].sort()
+    // o orçamento sem família (o de antes) usa a ÚNICA família dos itens do levantamento: o vendedor nunca lê o número interno (0061)
+    const siglaDoOrcamento = (familia: string | null, levantamentoId: string): string | null => {
+        if (familia) return siglas.get(familia) ?? null
+        const dos = [...new Set(((itens.data ?? []) as Array<{ levantamento_id: string; familia: string | null }>).filter((i) => i.levantamento_id === levantamentoId && i.familia).map((i) => i.familia as string))]
+        return dos.length === 1 ? siglas.get(dos[0]) ?? null : null
+    }
     return orcs
         .filter((o) => typeof o.valor_venda === 'number' || (typeof o.valor_venda === 'string' && o.valor_venda !== ''))
         .map((o) => {
             const levantamentoId = String(o.levantamento_id)
             const familia = familiaDe(o)
             return {
-                orcamentoId: String(o.id), levantamentoId, numero: Number(o.numero),
-                numeroExibido: numeroExibido({ numero: Number(o.numero), levantamentoNumero: numeroDoLev.get(levantamentoId) ?? null, sigla: familia ? siglas.get(familia) ?? null : null }),
+                orcamentoId: String(o.id), levantamentoId, numero: Number(o.numero), levantamentoNumero: numeroDoLev.get(levantamentoId) ?? null,
+                numeroExibido: numeroExibido({ numero: Number(o.numero), levantamentoNumero: numeroDoLev.get(levantamentoId) ?? null, sigla: siglaDoOrcamento(familia, levantamentoId) }),
                 nome: String(o.nome), criado_em: String(o.criado_em), cidade: cidade.get(levantamentoId) ?? null, valor: Number(o.valor_venda),
                 familias: familia ? [rotulos.get(familia) ?? familia] : familiasDoLevantamento(levantamentoId),
             }

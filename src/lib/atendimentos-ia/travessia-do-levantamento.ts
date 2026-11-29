@@ -300,7 +300,7 @@ export async function atualizarOrcamento(tenantId: string, levantamentoId: strin
     const sep = separarPorFamilia(lido.plano.itens, familias)
     if ('recusas' in sep) throw new ErroDaTravessia(sep.recusas)
     const daFamilia = textoOuNulo((orc as { familia?: unknown }).familia)
-    if (daFamilia === null && sep.grupos.length > 1) throw new ErroDaTravessia([fraseDoOrcamentoDeAntes(Number(orc.numero), sep.grupos.map((g) => g.familia))])
+    if (daFamilia === null && sep.grupos.length > 1) throw new ErroDaTravessia([fraseDoOrcamentoDeAntes(sep.grupos.map((g) => g.familia))])
     const plano = { ...lido.plano, itens: daFamilia === null ? lido.plano.itens : (sep.grupos.find((g) => g.familia === daFamilia)?.itens ?? []) }
     const r = await db().from(TABELA_DO_ITEM).select(COLUNAS_DO_ITEM_ATIVO).eq('tenant_id', tenantId).eq('orcamento_id', orcamentoId).is('removido_em', null)
     if (r.error) falhou(TABELA_DO_ITEM, r.error)
@@ -352,7 +352,12 @@ export type ReenvioNoSim = (orcamento: { id: string; numero: number; nome: strin
  * `enviadoPara`: o número que recebeu o arquivo (a etapa do preço o diz). `questionamentos`: as faltas nomeadas do cálculo (12/11/2026, 4.3) —
  * a ÚNICA coisa que a conversa manda por texto quando o arquivo chegou; o resto (barras, aproveitamento, mão de obra) está no PDF.
  */
-export type ResultadoDoSim = { rastro: string; paraOVendedor: string | null; enviadoPara?: string; idDoEnvio?: string | null; questionamentos?: string; aviso?: string }
+export type ResultadoDoSim = { rastro: string; paraOVendedor: string | null; enviadoPara?: string; idDoEnvio?: string | null; questionamentos?: string; aviso?: string; faltasDePreco?: { total: number; codigos: string[] } }
+/** Os códigos que faltam, sem repetir (o resumo do 0061 nomeia quantos e quais). */
+export const resumoDasFaltas = (faltas: ReadonlyArray<{ codigo_do_motor: string }>): { total: number; codigos: string[] } | undefined => {
+    const codigos = [...new Set(faltas.map((f) => f.codigo_do_motor))]
+    return codigos.length ? { total: codigos.length, codigos } : undefined
+}
 /**
  * O QUE O VENDEDOR RECEBE quando a cadeia PARA antes do arquivo (dono do produto, 13/11/2026): o arquivo não chegou, e por quê — a falta
  * nomeada, e nada mais. Nunca o resultado por texto (`arquivo-que-nao-chegou.ts`).
@@ -430,7 +435,7 @@ export async function atravessarNoSim(tenantId: string, levantamentoId: string, 
     }
     const resultados: Array<{ familia: string; r: ResultadoDoSim }> = []
     for (const g of lido.grupos) {
-        const familiaDoOrcamento = g.existente ? g.existente.familia : g.familia
+        const familiaDoOrcamento = (g.existente ? g.existente.familia : null) ?? g.familia
         const exibido = (numero: number) => numeroExibido({ numero, levantamentoNumero: lido.lev.numero, sigla: familiaDoOrcamento ? siglas.get(familiaDoOrcamento) ?? null : null })
         resultados.push({ familia: g.familia, r: await simDaFamilia(tenantId, levantamentoId, lido.lev, g, lido.grupos.map((x) => x.familia), etapaDoPreco, exibido, reenviar, escolha) })
     }
@@ -447,12 +452,15 @@ export function juntarResultados(resultados: ReadonlyArray<{ familia: string; r:
     const enviado = resultados.find((x) => x.r.enviadoPara)
     const questionamentos = textos((r) => r.questionamentos)
     const aviso = textos((r) => r.aviso)
+    const todasAsFaltas = resultados.flatMap((x) => x.r.faltasDePreco?.codigos ?? [])
+    const faltasDePreco = todasAsFaltas.length ? { total: new Set(todasAsFaltas).size, codigos: [...new Set(todasAsFaltas)] } : null
     return {
         rastro: resultados.map((x) => `familia=${x.familia} ${x.r.rastro}`).join(' | '),
         paraOVendedor: textos((r) => r.paraOVendedor),
         ...(enviado ? { enviadoPara: enviado.r.enviadoPara, idDoEnvio: enviado.r.idDoEnvio ?? null } : {}),
         ...(questionamentos ? { questionamentos } : {}),
         ...(aviso ? { aviso } : {}),
+        ...(faltasDePreco ? { faltasDePreco } : {}),
     }
 }
 
@@ -493,6 +501,7 @@ async function simDaFamilia(
                         return {
                             rastro: `orcamento=${a.orcamento.numero} atualizacao=sem_mudanca${p ? ` parcial=continua faltas_de_preco=${p.continuam.length}/${p.nomeadas}` : ''} ${env.rastro}`,
                             paraOVendedor: env.paraOVendedor,
+                            ...(p && resumoDasFaltas(p.continuam) ? { faltasDePreco: resumoDasFaltas(p.continuam) } : {}),
                             aviso: p ? fraseDoParcialQueContinua(exibido(a.orcamento.numero), p.continuam, p.recusas) : fraseDoOrcamentoJaAtualizado(exibido(a.orcamento.numero)),
                             ...(env.enviadoPara ? { enviadoPara: env.enviadoPara, idDoEnvio: env.idDoEnvio ?? null } : {}),
                         }
@@ -518,10 +527,12 @@ async function simDaFamilia(
     const n = exibido(r.orcamento.numero)
     let doCalculo: string
     let questionamentos: string | null = null
+    let faltasDePreco: ResultadoDoSim['faltasDePreco']
     try {
         const c = await calcularOrcamento(tenantId, r.orcamento.id, undefined, undefined, escolha)
         doCalculo = `${travessia} calculo=ok liquido=${c.valor_total_liquido.toFixed(2)}${c.parcial ? ` parcial=sim faltas_de_preco=${c.faltas.length}` : ''}`
         questionamentos = fraseDosQuestionamentos(n, c.faltas)
+        faltasDePreco = resumoDasFaltas(c.faltas)
         // a resposta diz o modo, em uma linha, quando não é o padrão (0034-B)
         if (escolha) questionamentos = [fraseDoPedidoTotal(n), questionamentos].filter(Boolean).join('\n\n')
     } catch (e) {
@@ -533,6 +544,7 @@ async function simDaFamilia(
         return comAviso({
             rastro: `${doCalculo} ${etapa.rastro}`, paraOVendedor: etapa.paraOVendedor,
             ...(etapa.enviadoPara ? { enviadoPara: etapa.enviadoPara, idDoEnvio: etapa.idDoEnvio ?? null } : {}), ...(questionamentos ? { questionamentos } : {}),
+            ...(faltasDePreco ? { faltasDePreco } : {}),
         })
     } catch (e) {
         return comAviso({ rastro: `${doCalculo} precificacao=falhou parou=precificacao motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('a precificação', n)) })
