@@ -516,9 +516,14 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
         expect(linha(doOrcamento, 'ICMS (%)')).toBeDefined()
         expect(linha(doOrcamento, 'ICMS (%)')!.querySelector('input')).not.toBeNull()
         // o PIS/Cofins EFETIVO (nominal × (1 − ICMS)) é calculado: sem campo; o editável é o NOMINAL
-        expect(linha(doOrcamento, 'PIS/Cofins (%)')).toBeDefined()
-        expect(linha(doOrcamento, 'PIS/Cofins (%)')!.querySelector('input')).toBeNull()
-        expect(doOrcamento.textContent).toContain('PIS/Cofins nominal (%)')
+        // 0066: UMA linha de PIS/Cofins, com o texto de onde vem o %; o campo do NOMINAL (a edição manual) fica nela
+        const pis = Array.from(doOrcamento.querySelectorAll('tr')).filter((tr) => (tr.querySelector('td:nth-child(2)')?.textContent ?? '').startsWith('PIS/Cofins'))
+        expect(pis).toHaveLength(1)
+        expect(doOrcamento.textContent).not.toContain('PIS/Cofins nominal (%)')
+        const explicacao = pis[0].querySelector('[data-pis-cofins-explicacao]')!.textContent!
+        expect(explicacao).toMatch(/^\d+,\d+% = nominal 9,25% × \(1 − ICMS \d+,\d+%\); o ICMS fica fora da base$/)
+        expect(explicacao).not.toMatch(/efetivo/i)
+        expect(pis[0].querySelectorAll('input')).toHaveLength(1)
         // sem edição nenhuma, nada está marcado como manual
         expect(doOrcamento.textContent).not.toContain('manual')
         const doProduto = await montar({ isEditingMode: true, product: PRODUTO_1008, itemsFromApi: ITENS_DA_API })
@@ -656,6 +661,8 @@ describe('(E) AS DECISÕES DE 11/11/2026 — a interna gravada, a faixa dos iten
         expect(botao(host, 'Salvar precificação do orçamento')).toBeDefined()
         expect(host.querySelector('[data-itens-precificados]')).not.toBeNull()
         expect(host.querySelector('[data-abrir-arquivo]')?.textContent).toBe('Abrir proposta (PDF)')
+        // 0066: o link vai para a borda DIREITA, abaixo do total dos itens
+        expect((host.querySelector("[data-rodape-do-orcamento]") as HTMLElement).style.textAlign).toBe("right")
         // o contraste: sem a prop (a página /precificacao), a tabela dos itens continua
         const atalho = await montar({ orcamento: orcamento(), onSalvarOrcamento: jest.fn(), itensDoArquivo: ITENS_DO_ARQUIVO })
         expect(Array.from(atalho.querySelectorAll('thead th')).map((t) => (t.textContent ?? '').trim())).toEqual(expect.arrayContaining(['Bruto', 'Líquido']))

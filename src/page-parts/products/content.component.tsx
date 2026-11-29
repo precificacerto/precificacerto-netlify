@@ -2775,7 +2775,7 @@ export const Content: FC<ContentProps> = ({
         <>
           <ItensPrecificados itens={itensDoArquivo} recusaDosItens={recusaDosItensDoArquivo} interna={internaNaTela}
             pesos={orcamento.itens.map((i) => ({ ordem: i.ordem, quantidade: i.quantidade, peso: i.custo_liquido_total }))} />
-          {rodapeDoOrcamento && <div style={{ marginTop: 12 }}>{rodapeDoOrcamento}</div>}
+          {rodapeDoOrcamento && <div style={{ marginTop: 12, textAlign: 'right' }} data-rodape-do-orcamento="">{rodapeDoOrcamento}</div>}
         </>
       )}
     </>
