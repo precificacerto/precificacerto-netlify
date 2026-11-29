@@ -1,4 +1,4 @@
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero } from '@/lib/atendimentos-ia/referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero, numeroCitado } from '@/lib/atendimentos-ia/referencia-por-numero'
 
 describe('0050 — reconhecer a referência por número', () => {
     it.each([
@@ -54,5 +54,32 @@ describe('0050 — as frases', () => {
         expect(nomeDoOrcamento({ numero: 2, numeroExibido: '2', levantamentoNumero: 13 })).toBe('orçamento do levantamento 13')
         expect(nomeDoOrcamento({ numero: 2, levantamentoNumero: 13 })).toBe('orçamento do levantamento 13')
         expect(nomeDoOrcamento({ numero: 2, numeroExibido: '13-PVC', levantamentoNumero: 13 })).toBe('orçamento 13-PVC')
+    })
+})
+
+describe('a identificação determinística por número (0062): qualquer posição, o eco do agente, a sigla, "lev"', () => {
+    const ECO = 'Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado com as regras e os preços de hoje — completo.'
+    it.each([
+        // as mensagens reais dos pedidos 0050, 0061 e 0062
+        ['levantamento 13', 13], ['atualizar levantamento 13', 13], ['quero atualizar levantamento 13', 13],
+        [ECO, 13], // o eco do próprio agente, colado (0062): antes o agente perguntava "Qual o nome do cliente?"
+        [`${ECO}\n\nquero atualizar`, 13], [`atualiza esse: ${ECO}`, 13],
+        ['lev 13', 13], ['Lev. 13', 13], ['orçamento 13-PVC', 13], ['recalcular orçamento 31-PVC', 31], ['13-PVC', 13], ['me manda o 31-PVC por favor', 31],
+    ])('“%s” é o levantamento %i, sem o modelo', (texto, n) => {
+        expect(referenciaPorNumero(texto)).toEqual({ tipo: 'levantamento', numero: n })
+    })
+    it('o número em qualquer posição, com conteúdo em volta, é CITADO (o levantamento é dele) mas não é referência pura', () => {
+        const t = 'no levantamento 13 troca a janela do item 2 para 1500 x 1200'
+        expect(numeroCitado(t)).toEqual({ tipo: 'levantamento', numero: 13 })
+        expect(referenciaPorNumero(t)).toBeNull()
+        expect(numeroCitado(`${ECO} e acrescenta uma porta 2500 x 2200`)).toEqual({ tipo: 'levantamento', numero: 13 })
+        expect(referenciaPorNumero(`${ECO} e acrescenta uma porta 2500 x 2200`)).toEqual({ tipo: 'levantamento', numero: 13 })
+    })
+    it('o que NÃO é referência: data, medida, sigla em minúscula sem "orçamento", e o orçamento pelo número interno continua sendo orçamento', () => {
+        expect(numeroCitado('entrega 28-nov, janela 1200 x 1000')).toBeNull()
+        expect(numeroCitado('mini boreal 4 mm')).toBeNull()
+        expect(numeroCitado('vidro 8mm')).toBeNull()
+        expect(numeroCitado('orçamento 14')).toEqual({ tipo: 'orcamento', numero: 14 })
+        expect(referenciaPorNumero('orçamento 14')).toEqual({ tipo: 'orcamento', numero: 14 })
     })
 })
