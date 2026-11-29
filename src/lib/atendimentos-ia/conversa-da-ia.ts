@@ -1806,7 +1806,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A IDENTIFICAÇÃO DETERMINÍSTICA (pedido 0062, regras invioláveis do PO, 28/11/2026): ANTES do modelo, no código. Ordem: (a) o número de levantamento/orçamento
         // citado em QUALQUER posição (com o texto do próprio agente colado, com ou sem verbo); (b) o nome de cliente de um levantamento que já existe; (c) o levantamento
         // ativo da conversa; (d) só então novo. O modelo nunca decide qual levantamento é. Dois com o mesmo nome: pergunta listando.
-        let referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto)
+        const referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto)
         let citado: { numero: number; nome: string } | null = null
         const ditoPorNumero = referencia ? null : numeroCitado(c.texto)
         if (ditoPorNumero?.tipo === 'levantamento') {
