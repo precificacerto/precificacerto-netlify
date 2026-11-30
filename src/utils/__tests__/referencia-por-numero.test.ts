@@ -139,3 +139,25 @@ describe('0078 — número sozinho com verbo de ação é o levantamento N (o ca
         expect(trava('Orçamento 34-PVC (Alexandre Ortigara) — completo.')).toEqual({ texto: 'Orçamento 34-PVC (Alexandre Ortigara) — completo.', descartou: false })
     })
 })
+
+describe('0079 — identificação tolerante: erro de digitação e abreviação, sem lista de frases', () => {
+    const { referenciaPorNumero: ref, corrigirAsPalavras, travaDeCoerencia: trava } = jest.requireActual('@/lib/atendimentos-ia/referencia-por-numero')
+    it.each(['atualizar levamento 34', 'atualiza o lev 34', 'levantameto 34', 'levant 34', 'atualizar levnatamento 34', 'Levantamento 34'])('"%s" é o levantamento 34', (t: string) => {
+        expect(ref(t, { numeroNu: false })).toEqual(expect.objectContaining({ tipo: 'levantamento', numero: 34 }))
+    })
+    it('"34 atualizar" calcula; "orcamento 34", "orç 34" e "orcameto 34" são o orçamento 34', () => {
+        expect(ref('34 atualizar', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 34, calcular: true })
+        for (const t of ['orcamento 34', 'orç 34', 'orcameto 34', 'orçamento 34']) expect(ref(t, { numeroNu: false })).toEqual({ tipo: 'orcamento', numero: 34 })
+    })
+    it('palavras comuns não viram levantamento/orçamento', () => {
+        expect(corrigirAsPalavras('levar 3 janelas e orcar')).toBe('levar 3 janelas e orcar')
+        expect(ref('levar 34 janelas', { numeroNu: true })).toBeNull()
+    })
+    it('a TRAVA é semântica: "Se for de um levantamento que você já fez, me diga de quem é." sai (o caso real das 15:08)', () => {
+        const r = trava('Levantamento 34 (Alexandre Ortigara). Se for de um levantamento que você já fez, me diga de quem é.')
+        expect(r.descartou).toBe(true)
+        expect(r.texto).toBe('Levantamento 34 (Alexandre Ortigara).')
+        for (const q of ['De quem é esse?', 'Qual o nome do cliente?', 'Me diga o cliente.', 'Qual levantamento você quer?', 'Pode me dizer o nome dele?'])
+            expect(trava(`Orçamento 34-PVC (Alexandre Ortigara) — completo.\n\n${q}`).texto).toBe('Orçamento 34-PVC (Alexandre Ortigara) — completo.')
+    })
+})

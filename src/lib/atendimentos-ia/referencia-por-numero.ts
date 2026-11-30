@@ -23,6 +23,31 @@ const ENCHIMENTO = new Set([
     'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'numero', 'n', 'no', 'nr', 'num', 'esse', 'essa', 'isso', 'levantamento', 'levantamentos', 'lev', 'orcamento', 'orcamentos', 'pdf', 'arquivo', 'novo',
 ])
 
+/** Distância de edição (Levenshtein) entre duas palavras curtas. */
+function distancia(a: string, b: string): number {
+    const m = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)])
+    for (let j = 1; j <= b.length; j++) m[0][j] = j
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    return m[a.length][b.length]
+}
+const ehSubsequencia = (curta: string, longa: string) => { let k = 0; for (const ch of longa) if (ch === curta[k]) k++; return k === curta.length }
+/**
+ * IDENTIFICAÇÃO TOLERANTE (0079, 30/11/2026): "levamento", "levantameto", "levant", "lev", "orcamento", "orç", "orcam" são as palavras LEVANTAMENTO e ORÇAMENTO escritas
+ * com erro de digitação ou abreviadas — não uma lista de frases: a palavra começa por "lev"/"orc" (3 letras) e é subsequência da palavra certa (letra faltando,
+ * abreviação) ou está a até 2 edições dela (letra trocada, a mais). Devolve o texto com essas palavras já escritas certo.
+ */
+export function corrigirAsPalavras(texto: string): string {
+    return texto.replace(/[\p{L}]+/gu, (palavra) => {
+        const t = semAcento(palavra)
+        for (const [prefixo, certa, canonica] of [['lev', 'levantamento', 'levantamento'], ['orc', 'orcamento', 'orçamento']] as const) {
+            if (!t.startsWith(prefixo) || t.length > certa.length + 2) continue
+            if (t === certa || t === `${certa}s`) return palavra
+            if (ehSubsequencia(t, certa) || distancia(t, certa) <= 2 || distancia(t, `${certa}s`) <= 1) return canonica
+        }
+        return palavra
+    })
+}
+
 /** O cabeçalho que o PRÓPRIO agente escreveu ("Levantamento 13 (Marinez Flores): orçamento 13-PVC calculado … — completo."), colado de volta pelo vendedor. */
 const ECO_DO_AGENTE = /\b(?:levantamento|lev)\s*n?[o.º°]?\s*(\d{1,7})\s*\([^)\n]*\)\s*:[^\n]*/g
 /** O cabeçalho NOVO do agente sobre o orçamento (0065): "Orçamento 13-PVC (Marinez Flores) — completo." ou "— PARCIAL, faltam N: …", colado de volta. */
@@ -40,7 +65,8 @@ function numeroDaSigla(texto: string): number | null {
  * cabeçalho que o próprio agente escreveu, em QUALQUER posição da mensagem, com ou sem verbo, com texto em volta — é o registro do tenant. Nulo quando a
  * mensagem não cita número nenhum. O modelo nunca decide qual levantamento é.
  */
-export function numeroCitado(textoCru: string): ReferenciaPorNumero | null {
+export function numeroCitado(textoOriginal: string): ReferenciaPorNumero | null {
+    const textoCru = corrigirAsPalavras(textoOriginal)
     // o cabeçalho que o agente escreveu sobre o orçamento, colado de volta, é o levantamento daquele número — não um pedido de cálculo (0065)
     const ecoOrc = new RegExp(ECO_DO_ORCAMENTO.source, 'i').exec(textoCru)
     const texto = textoCru.replace(new RegExp(ECO_DO_ORCAMENTO.source, 'gi'), ' ')
@@ -84,7 +110,7 @@ export function numeroComVerbo(texto: string, aceitaNu: boolean): ReferenciaPorN
  * pergunta do nome do cliente ou de "qual levantamento". A trava descarta essa pergunta (o parágrafo ou a frase) e deixa o resto.
  */
 const ABRE_IDENTIFICADA = /^\s*(?:Levantamento\s+\d+\s*\(|Or[cç]amento\s+\d+(?:-[A-Za-z]{3})?\s*\()/
-const PERGUNTA_DE_IDENTIDADE = /(?:de qual (?:cliente|levantamento|or[cç]amento)|qual (?:é )?o (?:nome do )?cliente|qual (?:é )?o levantamento|qual levantamento|me diga o nome|me passa o nome|nome do cliente|para eu anotar|pra eu anotar)/i
+const PERGUNTA_DE_IDENTIDADE = /(?:de qual (?:cliente|levantamento|or[cç]amento)|qual (?:é )?o (?:nome do )?cliente|qual (?:é )?o levantamento|qual levantamento|qual or[cç]amento|(?:me )?(?:diga|dizer|diz|passa|informe|fala|falar)\b[^.?!\n]{0,40}\b(?:nome|cliente|quem|levantamento)|nome do cliente|nome do levantamento|de quem (?:é|e|seria)|quem é (?:o|a|esse|essa)|a quem pertence|se for de um levantamento|para eu anotar|pra eu anotar|que cliente|qual(?:is)? (?:o )?nome|cliente novo|cliente é esse|é de qual)/i
 export function travaDeCoerencia(texto: string): { texto: string; descartou: boolean } {
     const abre = ABRE_IDENTIFICADA.exec(texto)
     if (!abre) return { texto, descartou: false }
@@ -104,7 +130,8 @@ export function travaDeCoerencia(texto: string): { texto: string; descartou: boo
 }
 
 /** O NÚMERO do primeiro "levantamento N" ou "orçamento N"; nulo quando a mensagem não é só a referência. */
-export function referenciaPorNumero(texto: string, opcoes: { numeroNu?: boolean } = {}): ReferenciaPorNumero | null {
+export function referenciaPorNumero(textoOriginal: string, opcoes: { numeroNu?: boolean } = {}): ReferenciaPorNumero | null {
+    const texto = corrigirAsPalavras(textoOriginal)
     const citado = numeroCitado(texto)
     // 0078: o número sozinho (com verbo de ação) já é a mensagem inteira: não sobra palavra a conferir
     if (!citado) return numeroComVerbo(texto, opcoes.numeroNu === true)

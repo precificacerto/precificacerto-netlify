@@ -41,7 +41,12 @@ if (origemDasColunas) {
     }
 }
 // o item manual (preço do WVetro, orçamento 1207) não está no arquivo do fornecedor: os créditos são os que o orçamento 31-PVC (nº 14) guardou antes da troca
-const MANUAIS = { '130936': { valor_metro: 13.8, cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 6.5 } }
+// 0079 (30/11/2026): 130921 (MF52 AMADEIRADO GOLDEN OAK, custo 77,7465 = WVetro 82,80 c/ IPI ÷ 1,065, informado pelo PO e incluído por SQL na tabela f66a1c50) é do mesmo tipo: preço
+// do PO, não da Wolff, com os créditos copiados do 130936 — registrado aqui para a próxima reimportação não apagar as duas linhas
+const MANUAIS = {
+    '130936': { valor_metro: 13.8, cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 6.5 },
+    '130921': { valor_metro: 13.8, cred_icms_pct: 12, cred_pis_cofins_pct: 9.25, cred_ipi_pct: 6.5 },
+}
 const nasAbas = []
 for (const i of itens) {
     const lado = /\s+LADO\s+(MAIOR|MENOR)$/.test(i.cor)
