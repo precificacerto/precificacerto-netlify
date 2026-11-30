@@ -124,6 +124,9 @@ const CORPO_BOM = {
     comissao_percentual: 5, reserva_tecnica_percentual: 3, lucro_projetado_percentual: 10,
 }
 const escritas = () => estado.ops.filter((o) => o.op !== 'select')
+// 0071: o snapshot por item é escrita na tabela dos itens; as de antes contam só as do orçamento
+const escritasDoOrcamento = () => escritas().filter((o) => o.tabela === 'orcamentista_orcamento')
+const escritasDosItens = () => escritas().filter((o) => o.tabela === 'orcamentista_orcamento_item')
 const doOrcamento = () => estado.ops.filter((o) => o.tabela.startsWith('orcamentista_orcamento'))
 
 describe('(1) o estado do cálculo gravado', () => {
@@ -291,7 +294,7 @@ describe('(4) a rota da precificação', () => {
         montar()
         const r = await chamar('PATCH', ID, CORPO_BOM)
         expect(r.status).toBe(200)
-        const e = escritas()
+        const e = escritasDoOrcamento()
         expect(e).toHaveLength(1)
         expect(e[0].tabela).toBe('orcamentista_orcamento')
         expect(e[0].filtros).toEqual([['tenant_id', 'T'], ['id', ID]])
@@ -301,6 +304,9 @@ describe('(4) a rota da precificação', () => {
         expect(e[0].carga).toMatchObject({ editado_manualmente_por: 'usuario' })
         expect((e[0].carga as Linha).editado_manualmente_em).toBe((e[0].carga as Linha).atualizado_em)
         expect(r.corpo.fiscal_sobrescrito).toEqual([])
+        // 0071: o snapshot por item vai à tabela dos itens, com o tenant e o orçamento, e Σ por dentro = a interna
+        expect(escritasDosItens().reduce((t, o) => t + Math.round(Number((o.carga as Linha).valor_por_dentro) * 100), 0)).toBe(Math.round(3105.8 * 100))
+        expect(escritasDosItens().every((o) => o.filtros.some((f) => f[0] === 'tenant_id' && f[1] === 'T'))).toBe(true)
     })
     it('0044: GET traz os tributos manuais gravados; com a coluna ainda não aplicada, a leitura segue (nulo) e NÃO falha', async () => {
         montar({ tributos_manuais: { icms: { pct: 12 }, cbs: { pct: 500 } } })
@@ -316,14 +322,14 @@ describe('(4) a rota da precificação', () => {
     it('0044: PATCH sem falar nos tributos manuais NÃO os toca (uma escrita só, sem a chave)', async () => {
         montar()
         await chamar('PATCH', ID, CORPO_BOM)
-        expect(escritas()).toHaveLength(1)
-        expect(Object.keys(escritas()[0].carga as Linha)).not.toContain('tributos_manuais')
+        expect(escritasDoOrcamento()).toHaveLength(1)
+        expect(Object.keys(escritasDoOrcamento()[0].carga as Linha)).not.toContain('tributos_manuais')
     })
     it('0044: PATCH com tributos manuais grava À PARTE do preço, com o tenant, e marca só o editado', async () => {
         montar()
         const r = await chamar('PATCH', ID, { ...CORPO_BOM, tributos_manuais: { icms: { pct: 12 }, reducao_ibs: { pct: '17,5' } } })
         expect(r.status).toBe(200)
-        const e = escritas()
+        const e = escritasDoOrcamento()
         expect(e).toHaveLength(2)
         expect(Object.keys(e[0].carga as Linha)).not.toContain('tributos_manuais')
         expect(e[1].carga).toEqual({ tributos_manuais: { icms: { pct: 12 }, reducao_ibs: { pct: 17.5 } } })
