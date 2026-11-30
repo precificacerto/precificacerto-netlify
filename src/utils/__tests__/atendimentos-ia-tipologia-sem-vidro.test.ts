@@ -9,7 +9,7 @@ import { vidroPadraoDaEsquadria, vidroCodigoDaEsquadria, vidroNoConsiderado } fr
 const DP153 = { tipologia: 'DP-153', familia: 'PVC', descricao: 'PORTA DE GIRO 01 FOLHA | LAMBRI | EUROPA 60', tipo: 'PORTA', linha: 'EUROPA 60', n_vidros: 0 }
 const DP155 = { tipologia: 'DP-155', familia: 'PVC', descricao: 'PORTA DE GIRO 01 FOLHA | LAMBRI INFERIOR + VIDRO SUPERIOR | EUROPA 60', tipo: 'PORTA', linha: 'EUROPA 60', n_vidros: 1 }
 const SEM_N = { tipologia: 'DP-99', familia: 'PVC', descricao: 'PORTA X', tipo: 'PORTA', linha: null as string | null }
-const CANDIDATAS = [DP153, DP155, SEM_N]
+const CANDIDATAS: Array<{ tipologia: string; familia: string; descricao: string | null; tipo: string | null; linha: string | null; n_vidros?: number | null }> = [DP153, DP155, SEM_N]
 
 describe('0074 — n_vidros da Detalhe', () => {
     it('só o número vale; o que não é número é AUSENTE (nunca zero)', () => {
