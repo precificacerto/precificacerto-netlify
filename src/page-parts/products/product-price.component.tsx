@@ -1,6 +1,7 @@
 import { ChangeEvent, FC, ReactNode, useEffect } from 'react'
 import { Button, Card, Divider, Tag, Tooltip } from 'antd'
 import { CalculatorOutlined, InfoCircleOutlined } from '@ant-design/icons'
+import IvaDualReductionFactorField from '@/components/iva-dual-reduction-factor-field'
 import { PercentInput } from '@/components/percent-input.component'
 import { getMonetaryValue } from '@/utils/get-monetary-value'
 import { externalOpsCoefficientToFreeze } from '@/utils/product-price-construction'
@@ -345,6 +346,10 @@ export const ProductPrice: FC<Props> = ({
         onAdditionalIrpjChange(v ?? 0)
       } else if (editable === 'icms' && onIcmsPctChange) {
         onIcmsPctChange(v)
+      } else if (editable === 'pisCofins' && manuais && manuais.pisCofinsNominal !== null) {
+        // 0068: o campo é o % USADO no cálculo (nominal × (1 − ICMS)); a edição vira o nominal manual equivalente (0044)
+        if (v === null) manuais.onVoltar('pis_cofins')
+        else { const fatorIcms = 1 - (icmsPctInformado ?? 0) / 100; manuais.onEditar('pis_cofins', fatorIcms > 0 ? v / fatorIcms : v) }
       } else if (editable === 'pisCofins' && onPisCofinsLRPctChange) {
         onPisCofinsLRPctChange(v)
       } else if (editable) {
@@ -395,24 +400,14 @@ export const ProductPrice: FC<Props> = ({
             label
           )}
           {key === 'icms' && marcaManual('icms')}
-          {/* 0066: UMA linha de PIS/Cofins. O texto explica de onde vem o % da linha (nominal × (1 − ICMS)), com os números do caso; a edição manual
-              (0044, marca "manual") fica aqui, no campo do nominal. Sem a palavra "efetivo": a coluna "% efetivo" é outra coisa (os tributos por fora). */}
+          {/* 0068: UMA linha só, como as outras categorias: o campo (% usado no cálculo, editável, marca "manual"), o rótulo "PIS/Cofins", a alíquota cheia
+              (fixa, só leitura) e a descrição ao lado — tudo numa linha. Sem a palavra "efetivo". */}
           {key === 'pisCofins' && manuais && manuais.pisCofinsNominal !== null && !isCalcTypeService && (
-            <>
+            <span style={{ marginLeft: 8, fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' }}>
               {marcaManual('pis_cofins')}
-              <div style={{ fontSize: 11, color: '#94a3b8' }} data-pis-cofins-explicacao="">
-                {`${pctBR(pisCofinsInformado ?? 0)} = nominal ${pctBR(manuais.pisCofinsNominal)} × (1 − ICMS ${pctBR(icmsPctInformado ?? 0)}); o ICMS fica fora da base`}
-              </div>
-              <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#94a3b8' }}>
-                <span>nominal (%)</span>
-                <PercentInput
-                  size="small" min={0} max={100} showPercent={false}
-                  value={manuais.pisCofinsNominal}
-                  onChange={(v) => { if (v === null) manuais.onVoltar('pis_cofins'); else manuais.onEditar('pis_cofins', v) }}
-                  style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13 }}
-                />
-              </div>
-            </>
+              <span data-pis-cofins-aliquota-cheia="" style={{ marginRight: 6 }}>{pctBR(manuais.pisCofinsNominal)}</span>
+              <span data-pis-cofins-explicacao="">{`= nominal ${pctBR(manuais.pisCofinsNominal)} × (1 − ICMS ${pctBR(icmsPctInformado ?? 0)}); o ICMS fica fora da base`}</span>
+            </span>
           )}
         </td>
         {/* % EFETIVO — R5. Calculada, nunca editável: é a original convertida pelo `c`, e
@@ -559,9 +554,10 @@ export const ProductPrice: FC<Props> = ({
             {(isLucroReal || isLucroPresumed) && pricingRow(
               isCalcTypeService
                 ? 'PIS/Cofins (%)'
+                : manuais && manuais.pisCofinsNominal !== null ? 'PIS/Cofins'
                 : isLucroPresumed ? 'PIS/Cofins Cum. (%)' : impostosDaEmpresa ? 'PIS/Cofins (%)' : 'PIS/Cofins (% NCM)',
               'pisCofins',
-              impostosDaEmpresa ? undefined : 'pisCofins',
+              impostosDaEmpresa && !(manuais && manuais.pisCofinsNominal !== null && !isCalcTypeService) ? undefined : 'pisCofins',
               impostosDaEmpresa ? TOOLTIP_DO_IMPOSTO_DA_EMPRESA : isCalcTypeService
                 ? 'PIS + COFINS — informe manualmente para serviços.'
                 : isLucroPresumed
@@ -724,14 +720,15 @@ export const ProductPrice: FC<Props> = ({
               {manuais && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' as const }} data-fator-do-iva-dual="">
                   <span style={{ fontSize: 12, color: '#94a3b8' }}>Fator de redução da alíquota (%)</span>
-                  <PercentInput
-                    size="small" min={0} max={100} showPercent={false}
-                    value={ivaReductionIbsPct != null ? Number(ivaReductionIbsPct) : 0}
+                  {/* 0068: DROP-DOWN do produto (mesma fonte das faixas: IVA_DUAL_REDUCTION_OPTIONS) */}
+                  <IvaDualReductionFactorField
+                    variant="dark"
+                    inputWidth={isMobile ? 150 : 220}
+                    value={ivaReductionIbsPct != null ? Number(ivaReductionIbsPct) : null}
                     onChange={(v) => {
                       if (v === null) { manuais.onVoltar('reducao_ibs'); manuais.onVoltar('reducao_cbs') }
                       else { manuais.onEditar('reducao_ibs', v); manuais.onEditar('reducao_cbs', v) }
                     }}
-                    style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13 }}
                   />
                   {marcaManual('reducao_ibs')}
                 </div>
@@ -746,8 +743,8 @@ export const ProductPrice: FC<Props> = ({
                 return (
                   <div key={label} style={{ padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
                     <div style={{ fontSize: 13, color: '#cbd5e1', marginBottom: 4 }}>{label}{marcaManual(chaveDoTributo)}</div>
-                    {/* L1: % (esq.) · fator (centro) · efetiva (dir.) */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    {/* 0068, formato do produto: alíquota do imposto (credenciais, editável, marca "manual") · % efetivo · valor em R$ por último */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' as const }}>
                       <PercentInput
                         size="small" min={0} max={100}
                         showPercent={false}
@@ -756,16 +753,12 @@ export const ProductPrice: FC<Props> = ({
                         onChange={(v) => { if (manuais && v === null) manuais.onVoltar(chaveDoTributo); else onChange?.(v ?? 0) }}
                         style={{ width: isMobile ? 88 : 110, fontSize: isMobile ? 12 : 13, flex: '0 0 auto' }}
                       />
-                    </div>
-                    {/* 0067: a alíquota com a redução ao lado: "0,00% = 0,00% × (1 − 0,00%)" (sem alíquota, nada a calcular) */}
-                    {value !== null && (
-                      <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }} data-iva-dual-formula="">
-                        {`${pctBR(value * (1 - (reductionPct != null ? Number(reductionPct) : 0) / 100))} = ${pctBR(value)} × (1 − ${pctBR(reductionPct != null ? Number(reductionPct) : 0)})`}
-                      </div>
-                    )}
-                    {/* L2: valor R$ resultante (borda direita) */}
-                    <div style={{ textAlign: 'right' as const, fontSize: 12, fontWeight: 600, color: taxValue > 0 ? '#4ade80' : '#64748b', marginTop: 4 }}>
-                      {value === null ? '—' : fmt(taxValue)}
+                      <span style={{ flex: 1, fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' as const }} data-iva-dual-formula="">
+                        {value !== null && `% efetivo ${pctBR(value * (1 - (reductionPct != null ? Number(reductionPct) : 0) / 100))} = ${pctBR(value)} × (1 − ${pctBR(reductionPct != null ? Number(reductionPct) : 0)})`}
+                      </span>
+                      <span style={{ textAlign: 'right' as const, fontSize: 12, fontWeight: 600, color: taxValue > 0 ? '#4ade80' : '#64748b', whiteSpace: 'nowrap' as const }}>
+                        {value === null ? '—' : fmt(taxValue)}
+                      </span>
                     </div>
                   </div>
                 )
