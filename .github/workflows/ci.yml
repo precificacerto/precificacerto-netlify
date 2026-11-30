@@ -10,57 +10,92 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Gates obrigatórios: falha aqui bloqueia o merge.
-  gates:
-    name: Gates obrigatórios
+  # 0070 — CI em PARALELO, com a mesma cobertura de antes: nenhum passo saiu, nenhum teste foi pulado.
+  # Os cinco jobs abaixo rodam ao mesmo tempo; o job "Gates obrigatórios" (o nome que a proteção da branch exige) só fica verde
+  # quando TODOS passam — falha ou cancelamento em qualquer um o deixa vermelho.
+
+  # Testes (jest) divididos em 4 partes (`--shard`) que rodam juntas; juntas cobrem todas as suítes, uma vez cada.
+  testes:
+    name: Testes (jest) ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: npm
-
       - name: Install dependencies
         run: npm ci
-
+      - name: Cache do jest
+        uses: actions/cache@v4
+        with:
+          path: .jest-cache
+          key: jest-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            jest-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-
       - name: Testes (jest)
-        run: npm run test:ci
+        run: npx jest --ci --shard=${{ matrix.shard }}/4 --maxWorkers=2 --cacheDirectory=.jest-cache
 
+  # Os checks do espelho da edge e o portão de tipo (barato, ~1 min).
+  checks:
+    name: Espelho da edge e tipos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
       - name: Espelho da edge — igualdade do grafo
         run: npm run check-pricing-engine
-
-      # PORTÃO DE SANIDADE, ao lado do de IGUALDADE e por exigência dele.
-      #
-      # `portao-que-nao-alcanca.md`, aparição 2: o check da cópia prova IGUALDADE entre os
-      # arquivos, NUNCA que algum deles resolve seus imports. Dois arquivos igualmente
-      # quebrados são iguais, e foi assim que um import morto chegou ao espelho com o carimbo
-      # de conforme.
-      #
-      # Ele é BLOQUEANTE de propósito: nenhum outro portão do repositório alcança esta pasta.
-      # O jest não a importa, o `next build` não a compila, e o `tsc` completo — o único que a
-      # enxerga — roda no job de diagnóstico, com `continue-on-error`. (Desde 19/10/2026 ele roda
-      # também no passo de tipos abaixo, mas lá só falha com erro NOVO; este passo continua sendo
-      # o que barra import morto no espelho, herdado ou não.)
+      # PORTÃO DE SANIDADE, ao lado do de IGUALDADE e por exigência dele (`portao-que-nao-alcanca.md`, aparição 2): o check da cópia prova
+      # IGUALDADE, nunca que algum arquivo resolve seus imports. Bloqueante: nenhum outro portão alcança esta pasta.
       - name: Espelho da edge — cada import resolve na pasta
         run: npm run check-edge-imports
-
-      # PORTÃO DE TIPO — bloqueante, contra a LINHA DE BASE (`scripts/tsc-linha-de-base.json`).
-      #
-      # `portao-que-nao-alcanca.md`, aparição 7: nenhum gate checava tipo (o jest apaga tipos, o
-      # `next build` tem `ignoreBuildErrors: true`), e o `typecheck` do `diagnostics` fica vermelho
-      # em TODO PR pelos erros herdados — vermelho sempre não distingue regressão. Este passo
-      # compara por ARQUIVO + CÓDIGO (`baseline-measurement.md`, regra (c)) e só falha com erro
-      # NOVO. Os herdados ficam congelados na linha de base, não corrigidos. O `typecheck` do
-      # `diagnostics` continua como está.
+      # PORTÃO DE TIPO — bloqueante, contra a LINHA DE BASE (`scripts/tsc-linha-de-base.json`): só falha com erro NOVO (`baseline-measurement.md`).
       - name: Tipos — nenhum erro novo contra a linha de base
         run: npm run check-tsc
 
+  build:
+    name: Build (next build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Cache do build do Next
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ hashFiles('package-lock.json') }}-${{ hashFiles('**/*.ts', '**/*.tsx') }}
+          restore-keys: |
+            next-${{ hashFiles('package-lock.json') }}-
       - name: Build (next build)
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+
+  # O portão que a proteção da branch exige. Exige TODOS os jobs acima verdes.
+  gates:
+    name: Gates obrigatórios
+    if: always()
+    needs: [testes, checks, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Todos os portões passaram
+        run: |
+          echo "testes=${{ needs.testes.result }} checks=${{ needs.checks.result }} build=${{ needs.build.result }}"
+          test "${{ needs.testes.result }}" = "success" && test "${{ needs.checks.result }}" = "success" && test "${{ needs.build.result }}" = "success"
 
   # Diagnóstico: informativo apenas. `typecheck` e `lint` têm centenas de erros
   # pré-existentes em main; rodamos para acompanhar a evolução sem bloquear o merge.
