@@ -277,7 +277,7 @@ const teto = (a: Q): Q => racional(a.n >= Z ? (a.n + a.d - UM) / a.d : a.n / a.d
 const arredonda = (a: Q): Q => a.n >= Z ? racional((DOIS * a.n + a.d) / (DOIS * a.d)) : racional(-((DOIS * -a.n + a.d) / (DOIS * a.d)))
 const ehInteiro = (a: Q) => a.d === UM
 /** As variáveis cujo `&X` vale 0 nas fórmulas (o colchete delas nunca encolhe peça nem vidro): ver o comentário em `amp`. */
-export const COLCHETES_QUE_NAO_DESCONTAM: ReadonlySet<string> = new Set(['FV', 'MD'])
+export const COLCHETES_QUE_NAO_DESCONTAM: ReadonlySet<string> = new Set(['MD'])
 
 /** Os `&X` do arremate: valem 0 quando a entrada traz `arremateNaMedidaDoVao`. */
 export const ARREMATE_NA_MEDIDA_DO_VAO: ReadonlySet<string> = new Set(['ARI', 'MAE', 'MAI'])

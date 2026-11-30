@@ -253,7 +253,10 @@ export function lerEscolhasGravadas(valor: unknown, tipologia: VariaveisDaTipolo
     const lidas: Record<string, number> = {}
     for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
         if (typeof v !== 'number' || !Number.isInteger(v)) continue
-        if (capturada(k) || (doItem(k) && v > 0) || (deValor.has(k) && v > 0) || (deModulos.has(k) && v > 0) || (k in PECAS_QUE_NAO_ENTRAM_POR_PADRAO && tipologia?.variaveis.some((x) => x.variavel === k))) lidas[k] = v
+        // 0082 (30/11/2026): a escolha do item numa variável COM OPÇÕES da tipologia vale pela CHAVE da opção, qualquer que seja a chave (PP: 37, 57, 45 — não 1..n).
+        // Antes a PP=57 do levantamento 34 era descartada aqui e a palheta voltava ao padrão (37 mm)
+        const chaveDeOpcao = tipologia !== null && v > 0 && (opcoesDaVariavel(tipologia.variaveis.find((x) => x.variavel === k)?.opcoes ?? null) ?? []).some((o) => o.valor === v)
+        if (chaveDeOpcao || capturada(k) || (doItem(k) && v > 0) || (deValor.has(k) && v > 0) || (deModulos.has(k) && v > 0) || (k in PECAS_QUE_NAO_ENTRAM_POR_PADRAO && tipologia?.variaveis.some((x) => x.variavel === k))) lidas[k] = v
     }
     return lidas
 }

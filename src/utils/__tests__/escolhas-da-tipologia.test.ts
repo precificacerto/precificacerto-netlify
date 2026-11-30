@@ -360,3 +360,16 @@ describe('(V) as variáveis SEM PADRÃO (dono do produto, 06/11/2026): lidas da 
         expect(E().variaveisSemPadraoNoPrompt([{ tipologia: 'DP-02', linhas: [] }])).toEqual([])
     })
 })
+
+describe('0082 — a escolha do item vale pela CHAVE da opção (PP: 37, 57, 45), não por 1..n', () => {
+    const pp = { variavel: 'PP', descricao: 'MODELO DA PALHETA', padrao: '37', condicao: 'sempre', opcoes: '37 = PVC 37MM; 57 = PVC 57MM; 45 = ALUMINIO 45MM', condicao_opcoes: null as string | null }
+    const t = { variaveis: [pp] } as unknown as Parameters<Modulo['escolhaPedida']>[0]
+    it('PP = 57 (chave de opção) é lida; 99 (sem opção com essa chave), 0 e texto não', () => {
+        expect(E().lerEscolhasGravadas({ PP: 57 }, t)).toEqual({ PP: 57 })
+        expect(E().lerEscolhasGravadas({ PP: 45 }, t)).toEqual({ PP: 45 })
+        expect(E().lerEscolhasGravadas({ PP: 99 }, t)).toEqual({})
+        expect(E().lerEscolhasGravadas({ PP: 0 }, t)).toEqual({})
+        // sem a tipologia, nada é lido por chave (a regra das capturadas continua a de sempre)
+        expect(E().lerEscolhasGravadas({ PP: 57 })).toEqual({})
+    })
+})
