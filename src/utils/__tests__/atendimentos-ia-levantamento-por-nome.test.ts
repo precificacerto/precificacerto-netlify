@@ -4481,7 +4481,8 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
     /** As cinco primeiras ondas de toda mensagem: a conta e a conversa; o catálogo da família; os itens e os motores das etapas; a contagem e o fornecedor; a lista de tipologias. */
     // + uma leitura de orcamentista_mensagem na PRIMEIRA onda (18/11/2026): o contexto do turno (o levantamento da última saída) — nenhuma onda a mais
     const ONDAS_DA_FAMILIA = [
-        ['orcamentista_contexto_do_atendimento', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
+        // 0076: a lista canônica de cor (o fornecedor) vai na primeira onda, junto das outras leituras da conta
+        ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
             // os textos da empresa por família e fornecedor (20261121000003), na primeira onda: nada escrito, uma leitura só
             'orcamentista_texto_do_caminho'],
         ['orcamentista_familia_catalogo', 'orcamentista_familia_catalogo', 'orcamentista_familia_etapa', 'orcamentista_fornecedor', 'orcamentista_tabela'],
@@ -5504,9 +5505,9 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
             comPredominante('BRANCO')
             llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: undefined }] })
             await chamar('Levantamento Casa do João: DP-02 1200 x 1000, temperado 5mm')
-            expect(itens('Casa do João')[0].cor_perfil).toBe('Branco')
+            expect(itens('Casa do João')[0].cor_perfil).toBe('BRANCO')
             expect(ehConfirmacaoDoArquivo(ultimoEnviado())).toBe(true)
-            expect(textoDoArquivo()).toContain('Cor do perfil: Branco')
+            expect(textoDoArquivo()).toContain('Cor do perfil: BRANCO')
             for (const e of enviados()) expect(e).not.toContain('Qual a cor do perfil?')
             expect(linhaIa().pop()).toMatch(/ cor_padrao=1(\s|$)/)
         })
@@ -5545,14 +5546,14 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
                 llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'Roxo' }] })
                 await chamar('Levantamento Casa do João: DP-02 1200 x 1000, roxo, temperado 5mm')
                 expect(itens('Casa do João')[0].cor_perfil).toBeNull()
-                expect(ultimoEnviado()).toBe('A empresa não trabalha com Roxo no perfil; as cores são Branco, Preto. Qual delas?')
-                expect(ultimoEnviado()).toBe(PD().fraseDaCorForaDaLista('Roxo', ['Branco', 'Preto']))
+                expect(ultimoEnviado()).toBe('A empresa não trabalha com Roxo no perfil; as cores são BRANCO, Preto. Qual delas?')
+                expect(ultimoEnviado()).toBe(PD().fraseDaCorForaDaLista('Roxo', ['BRANCO', 'Preto']))
                 expect(estado.documentos).toHaveLength(0)
                 expect(linhaIa().pop()).not.toContain('cor_padrao=')
                 // a RESPOSTA fora da lista à pergunta da cor: a mesma pergunta nomeada, não o "não registrei"
                 llmResponde({ itens: [{ cor_perfil: 'Verde' }] })
                 await chamar('verde')
-                expect(ultimoEnviado()).toBe(PD().fraseDaCorForaDaLista('Verde', ['Branco', 'Preto']))
+                expect(ultimoEnviado()).toBe(PD().fraseDaCorForaDaLista('Verde', ['BRANCO', 'Preto']))
                 expect(itens('Casa do João')[0].cor_perfil).toBeNull()
                 // a resposta com uma cor da lista fecha a esquadria
                 llmResponde({ itens: [{ cor_perfil: 'Preto' }] })
@@ -5565,10 +5566,10 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
                 llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'Roxo' }, { ...DP02, largura_mm: 1500, vidro: undefined, cor_perfil: undefined }] })
                 await chamar('Levantamento Casa do João: DP-02 1200 x 1000 roxo temperado 5mm; DP-02 1500 x 1000')
                 const r = ultimoEnviado()
-                expect(r.split('\n')[0]).toBe(`Item 1: ${PD().fraseDaCorForaDaLista('Roxo', ['Branco', 'Preto'])}`)
+                expect(r.split('\n')[0]).toBe(`Item 1: ${PD().fraseDaCorForaDaLista('Roxo', ['BRANCO', 'Preto'])}`)
                 expect(r).toContain('vidro')
                 // a segunda não disse cor: ganha a predominante; a primeira, que disse, não
-                expect(itens('Casa do João').map((i) => i.cor_perfil)).toEqual([null, 'Branco'])
+                expect(itens('Casa do João').map((i) => i.cor_perfil)).toEqual([null, 'BRANCO'])
                 expect(estado.documentos).toHaveLength(0)
             })
 
@@ -5576,8 +5577,8 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
                 comPredominante('BRANCO')
                 llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'Roxo' }] })
                 await chamar('Levantamento Casa do João: DP-02 1200 x 1000, temperado 5mm')
-                expect(itens('Casa do João')[0].cor_perfil).toBe('Branco')
-                for (const e of enviados()) expect(e).not.toContain(PD().fraseDaCorForaDaLista('Roxo', ['Branco', 'Preto']))
+                expect(itens('Casa do João')[0].cor_perfil).toBe('BRANCO')
+                for (const e of enviados()) expect(e).not.toContain(PD().fraseDaCorForaDaLista('Roxo', ['BRANCO', 'Preto']))
                 expect(linhaIa().pop()).toMatch(/ cor_padrao=1(\s|$)/)
             })
 
@@ -5585,12 +5586,12 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
                 comPredominante('BRANCO')
                 llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'Branco' }], escolhas: ESCOLHAS_QUE_FECHAM })
                 await chamar('Levantamento Casa do João: DP-02 1200 x 1000, branco, temperado 5mm, sem arremate interno, arremate externo com folga de 50')
-                expect(itens('Casa do João')[0].cor_perfil).toBe('Branco')
+                expect(itens('Casa do João')[0].cor_perfil).toBe('BRANCO')
                 llmResponde({ nome: 'Casa do João', alteracao: true, itens: [{ ordem: 1, cor_perfil: 'Roxo' }] })
                 const escritasAntes = escritasNoEstado().length
                 await chamar('Casa do João: muda a cor para roxo')
-                expect(itens('Casa do João')[0].cor_perfil).toBe('Branco')
-                expect(ultimoEnviado()).toBe(PD().fraseDaCorForaDaLista('Roxo', ['Branco', 'Preto']))
+                expect(itens('Casa do João')[0].cor_perfil).toBe('BRANCO')
+                expect(ultimoEnviado()).toBe(PD().fraseDaCorForaDaLista('Roxo', ['BRANCO', 'Preto']))
                 expect(escritasNoEstado().length).toBe(escritasAntes)
             })
 
@@ -5608,14 +5609,14 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
                 comPredominante('Amadeirado')
                 llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: undefined }, { ...DP02, largura_mm: 1500, vidro: undefined }] })
                 await chamar('Levantamento Casa do João: DP-02 1200 x 1000 temperado 5mm; DP-02 1500 x 1000 branco')
-                expect(itens('Casa do João').map((i) => i.cor_perfil)).toEqual([null, 'Branco'])
+                expect(itens('Casa do João').map((i) => i.cor_perfil)).toEqual([null, 'BRANCO'])
                 const escritasAntes = escritasNoEstado().filter((e) => e.tabela !== 'orcamentista_pergunta_em_aberto').length
                 llmResponde({ itens: [{ ordem: 1, cor_perfil: 'Roxo' }] })
                 await chamar('a primeira é roxo')
                 const linhas = ultimoEnviado().split('\n')
-                expect(linhas[0]).toBe(`Item 1: ${PD().fraseDaCorForaDaLista('Roxo', ['Branco', 'Preto'])}`)
+                expect(linhas[0]).toBe(`Item 1: ${PD().fraseDaCorForaDaLista('Roxo', ['BRANCO', 'Preto'])}`)
                 expect(linhas.slice(1).join('\n')).toContain('vidro')
-                expect(itens('Casa do João').map((i) => i.cor_perfil)).toEqual([null, 'Branco'])
+                expect(itens('Casa do João').map((i) => i.cor_perfil)).toEqual([null, 'BRANCO'])
                 expect(escritasNoEstado().filter((e) => e.tabela !== 'orcamentista_pergunta_em_aberto').length).toBe(escritasAntes)
             })
 
@@ -5631,7 +5632,7 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
                 comPredominante('BRANCO')
                 llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: undefined }] })
                 await chamar('Levantamento Casa do João: DP-02 1200 x 1000, temperado 5mm')
-                expect(itens('Casa do João')[0].cor_perfil).toBe('Branco')
+                expect(itens('Casa do João')[0].cor_perfil).toBe('BRANCO')
                 for (const e of enviados()) expect(e).not.toContain('A empresa não trabalha com')
                 expect(linhaIa().pop()).toMatch(/ cor_padrao=1(\s|$)/)
             })
@@ -5640,7 +5641,7 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
                 expect(PD().corDaLista('branco', ['BRANCO'])).toBe('BRANCO')
                 expect(PD().corDaLista('PRETO', CORES_DA_DE_PAULA)).toBe('Preto')
                 expect(PD().corDaLista('Preto', CORES_DA_DE_PAULA)).toBe('Preto')
-                expect(PD().corDaLista('Roxo', ['Branco', 'Preto'])).toBeNull()
+                expect(PD().corDaLista('Roxo', ['BRANCO', 'Preto'])).toBeNull()
                 expect(PD().corDaLista('', ['Branco'])).toBeNull()
                 expect(PD().corDaLista(7, ['Branco'])).toBeNull()
                 expect(PD().corDaLista('branco', ['Branco', 'BRANCO'])).toBeNull()
@@ -5737,12 +5738,12 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
             await chamar('Cliente: Ana. porta 2,50 x 2,20')
             const casar = erros.filter((l) => l.startsWith(conversa.PREFIXO_DO_LOG_DA_ETAPA) && l.includes(' casar]')).pop() ?? ''
             expect(/ assumidos=(\S+)/.exec(casar)?.[1]).toBe('e1:abertura=porta/dito;tipo=correr/padrao_da_tipologia;folhas=2/padrao_da_tipologia;'
-                + 'persiana=sem/padrao_da_tipologia;bandeira=sem/padrao_da_tipologia;peitoril=sem/padrao_da_tipologia;cor=Branco/base_de_conhecimento;'
+                + 'persiana=sem/padrao_da_tipologia;bandeira=sem/padrao_da_tipologia;peitoril=sem/padrao_da_tipologia;cor=BRANCO/base_de_conhecimento;'
                 + 'vidro=VTIN05/base_de_conhecimento;quantidade=1/padrao_do_apanhado')
             // o que o rastro diz é o que foi gravado
             // (`comPredominante` deixa a conta sem a categoria VIDRO, logo sem principal: o texto diz que o padrão não está na tabela — NUNCA a sigla,
             // 25/11/2026 —, o código segue gravado, o custo o acusa como falta nomeada, e a linha [IA] conta a falta)
-            expect(itens('Ana')[0]).toMatchObject({ tipologia: 'DP-39', cor_perfil: 'Branco', vidro: 'vidro padrão da empresa para porta de correr — não está na tabela de vidros vigente', vidro_codigo: 'VTIN05', quantidade: 1 })
+            expect(itens('Ana')[0]).toMatchObject({ tipologia: 'DP-39', cor_perfil: 'BRANCO', vidro: 'vidro padrão da empresa para porta de correr — não está na tabela de vidros vigente', vidro_codigo: 'VTIN05', quantidade: 1 })
             expect(linhaIa().pop()).toContain(' vidro_padrao=1 vidro_fora_da_tabela=1')
             // e o dito é dito: com tipo, folhas e cor na mensagem, só os extras ficam no padrão
             llmResponde({ cliente: 'Bia', itens: [{ ...PORTA, abertura: 'porta', cor_perfil: 'Preto' }] })
@@ -6001,7 +6002,7 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
         llmResponde({ cliente: 'Maria Cristina', itens: [{ ...PORTA }, { ...JANELA }] })
         await chamar(MARIA)
         expect(levantamentos().map((l) => [l.nome, l.estado])).toEqual([['Jorge Koss', 'EM_MONTAGEM'], ['Maria Cristina', 'COMPLETO']])
-        expect(itens('Maria Cristina').map((i) => [i.tipologia, i.cor_perfil, i.largura_mm, i.altura_mm, i.vidro])).toEqual([['DP-39', 'Branco', 2500, 2200, 'vidro comum 6 mm incolor'], ['DP-01', 'Branco', 600, 600, 'mini boreal']])
+        expect(itens('Maria Cristina').map((i) => [i.tipologia, i.cor_perfil, i.largura_mm, i.altura_mm, i.vidro])).toEqual([['DP-39', 'BRANCO', 2500, 2200, 'vidro comum 6 mm incolor'], ['DP-01', 'BRANCO', 600, 600, 'mini boreal']])
         expect(ehConfirmacaoDoArquivo(ultimoEnviado(), 'Maria Cristina')).toBe(true)
         const linha = linhaIa().pop() as string
         expect(linha).toMatch(/ montagem=outro_cliente(\s|$)/)
@@ -6864,7 +6865,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         const formal = await arquivoEDepoisOSim()
         const linhas = questionamento(formal)
         // a frase começa pelo código: ele vai uma vez, e a esquadria no fim
-        expect(linhas).toEqual([expect.stringMatching(/^• \[FORNECEDOR\] 1023\/WOLFF \(CLICK GUIA DE ALUMÍNIO PARA TRILHO DE PVC\) em Branco não está na tabela de preço.* \(item 1\)\.$/)])
+        expect(linhas).toEqual([expect.stringMatching(/^• \[FORNECEDOR\] 1023\/WOLFF \(CLICK GUIA DE ALUMÍNIO PARA TRILHO DE PVC\) em BRANCO não está na tabela de preço.* \(item 1\)\.$/)])
         // sem caminho de alteração: a falta é do cadastro, e nenhuma troca na esquadria a resolve
         expect(formal).not.toContain('Para trocar')
         // o levantamento fechou e atravessou: nada fica em aberto, e o orçamento guarda a falta
@@ -6884,7 +6885,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
     it('o preço E o tempo faltando: o tempo é RECUSA e segura o "sim" — e UMA FALTA NÃO ESCONDE A OUTRA (08/11/2026): o 1023 sem preço sai junto, nomeado', async () => {
         estado.db.orcamentista_motor_tipologia_tempo = estado.db.orcamentista_motor_tipologia_tempo.filter((t) => t.tipologia !== 'DP-01')
         expect(corpo(await arquivoEDepoisOSim())).toBe(recusaDoSim([FALTA_DO_TEMPO_DA_DP01,
-            '[FORNECEDOR] Item 1: 1023/WOLFF (CLICK GUIA DE ALUMÍNIO PARA TRILHO DE PVC) em Branco não está na tabela de preço: nem pelo código, nem pelo nome técnico na descrição.']))
+            '[FORNECEDOR] Item 1: 1023/WOLFF (CLICK GUIA DE ALUMÍNIO PARA TRILHO DE PVC) em BRANCO não está na tabela de preço: nem pelo código, nem pelo nome técnico na descrição.']))
         expect(estado.documentos).toHaveLength(1)
         expect(estado.documentosDoOrcamento).toEqual([])
     })
@@ -6898,7 +6899,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
     it('O MOTOR DE HOJE (o BZ0012 em CLICK, antes de o arquivo corrigido entrar): a ponte não tem Branco, e a descrição do 10491 ("BASE DE GUARNIÇAO") não traz o nome técnico — FALTA nomeada do BZ0012 (12/11/2026)', async () => {
         estado.db.orcamentista_tabela_item.push(ITEM_1023(36.54, 6.09))
         for (const r of estado.db.orcamentista_motor_regra as Linha[]) if (r.codigo_wvetro === 'BZ0012/WOLFF') r.cor = 'CLICK'
-        expect(questionamento(await arquivoEDepoisOSim())).toEqual([expect.stringMatching(/^• \[FORNECEDOR\] BZ0012\/WOLFF \(BASE DE GUARNIÇAO\) em Branco não está na tabela de preço.* \(itens 1, 2\)\.$/)])
+        expect(questionamento(await arquivoEDepoisOSim())).toEqual([expect.stringMatching(/^• \[FORNECEDOR\] BZ0012\/WOLFF \(BASE DE GUARNIÇAO\) em BRANCO não está na tabela de preço.* \(itens 1, 2\)\.$/)])
         expect(estado.documentos).toHaveLength(1)
     })
 
@@ -6946,7 +6947,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
 
     it('o MESMO CÓDIGO EM DUAS LINHAS da tabela de preço é falta AMBÍGUA (12/11/2026): nenhuma linha é escolhida, e a pergunta nomeia as duas', async () => {
         estado.db.orcamentista_tabela_item.push(ITEM_1023(36.54, 6.09), ITEM_1023(60.9, 10.15))
-        expect(questionamento(await arquivoEDepoisOSim())).toEqual([expect.stringMatching(/^• \[FORNECEDOR\] 1023\/WOLFF \(.*\) em Branco tem 2 candidatos na tabela de preço, e nenhum é escolhido.* \(item 1\)\.$/)])
+        expect(questionamento(await arquivoEDepoisOSim())).toEqual([expect.stringMatching(/^• \[FORNECEDOR\] 1023\/WOLFF \(.*\) em BRANCO tem 2 candidatos na tabela de preço, e nenhum é escolhido.* \(item 1\)\.$/)])
         expect(estado.documentos).toHaveLength(1)
     })
 
@@ -6954,7 +6955,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         estado.db.orcamentista_tabela_item.push(ITEM_1023(36.54, 6.09), { codigo: '10502', descricao: 'GUARNIÇÃO', medida_barra_m: 6, valor_barra_interno: 60, valor_metro_interno: 10, tabela_id: TABELA })
         estado.db.orcamentista_motor_regra.push({ id: 'r-gb-dois', codigo: '10502', codigo_wvetro: 'BZ0006/WOLFF', cor: 'BRANCO', tabela_id: null, motor_id: MOTOR, tipologias: ['DP-39', 'DP-01'] })
         expect(questionamento(await arquivoEDepoisOSim())).toEqual([
-            '• [FORNECEDOR] BZ0006/WOLFF (itens 1, 2): o perfil BZ0006/WOLFF em Branco tem 2 códigos na tabela do fornecedor: 10501 (R$ 52,71 a barra) e 10502 (R$ 60,00 a barra). Um valor por código: falta dizer qual deles é a peça.',
+            '• [FORNECEDOR] BZ0006/WOLFF (itens 1, 2): o perfil BZ0006/WOLFF em BRANCO tem 2 códigos na tabela do fornecedor: 10501 (R$ 52,71 a barra) e 10502 (R$ 60,00 a barra). Um valor por código: falta dizer qual deles é a peça.',
         ])
         expect(estado.documentos).toHaveLength(1)
     })
@@ -6962,7 +6963,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
     it.each([
         ['a COR escrita de DOIS JEITOS no motor (BRANCO e Branco no BZ0010)', () => {
             estado.db.orcamentista_motor_regra.push({ id: 'r-gb-grafia', codigo: '10512', codigo_wvetro: 'BZ0010/WOLFF', cor: 'Branco', tabela_id: null, motor_id: MOTOR, tipologias: ['DP-39', 'DP-01'] })
-        }, '[MOTOR] dizer qual grafia da cor Branco vale para o perfil BZ0010/WOLFF: BRANCO ou Branco (itens 1 e 2)'],
+        }, '[MOTOR] dizer qual grafia da cor BRANCO vale para o perfil BZ0010/WOLFF: BRANCO ou Branco (itens 1 e 2)'],
         ['o item SEM O COMPRIMENTO da barra (o 9641 sem medida)', () => {
             estado.db.orcamentista_tabela_item.find((i) => i.codigo === '9641')!.medida_barra_m = null
         }, null],
@@ -6988,7 +6989,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         estado.db.orcamentista_motor_tipologia_tempo = estado.db.orcamentista_motor_tipologia_tempo.filter((t) => t.tipologia !== 'DP-01')
         const r = corpo(await arquivoEDepoisOSim())
         expect(r.startsWith(recusaDoSim([FALTA_DO_TEMPO_DA_DP01, 'X']).split('\n').slice(0, 2).join('\n'))).toBe(true)
-        expect(r).toMatch(/\n• \[FORNECEDOR\] Item 1: 1023\/WOLFF \(.*\) em Branco tem 2 candidatos na tabela de preço, e nenhum é escolhido/)
+        expect(r).toMatch(/\n• \[FORNECEDOR\] Item 1: 1023\/WOLFF \(.*\) em BRANCO tem 2 candidatos na tabela de preço, e nenhum é escolhido/)
     })
 
     it('A REGRA ÚNICA depois do "sim": a peça maior que a barra, que não é cadastro de preço, também recusa — uma linha por código, com a maior peça', async () => {
@@ -9453,6 +9454,39 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
         await chamar(MSG('vidro 8mm'))
         expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
         expect(ultimoEnviado()).toContain('“vidro 8mm” é VIDRO TEMPERADO INCOLOR 08MM')
+    })
+
+    // ── 0076: a COR é SEMPRE o nome canônico da lista do fornecedor ────────────────────────────────────────────────────────────────────────────
+    describe('0076 — cor_perfil gravada com o nome canônico (fornecedor), nunca o texto do vendedor', () => {
+        const comCoresCanonicas = () => {
+            estado.db.orcamentista_fornecedor_cor = ['AMADEIRADO GOLDEN OAK', 'AMADEIRADO NOGUEIRA', 'BRANCO', 'EXTERNO GOLDEN OAK', 'PRETO LISO', 'PRETO TEXTURADO']
+                .map((nome, k) => ({ fornecedor_id: 'f-wolff', grupo: 'PERFIS DE PVC', codigo: String(k + 1), nome }))
+            // a lista da empresa (base de conhecimento) fala do jeito dela: "Golden OAK"; o canônico é o do fornecedor
+            ;(estado.db.orcamentista_mp_categoria as Linha[]).forEach((m) => { if (m.config && typeof m.config === 'object') (m.config as Linha).cores = ['Branco', 'Golden OAK', 'Preto liso', 'Preto texturado'] })
+        }
+        it('o caso do levantamento 34: "Golden OAK" → AMADEIRADO GOLDEN OAK (a cor TOTAL, nunca a EXTERNO) — e a palavra vira linha aprendida', async () => {
+            comCoresCanonicas()
+            comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'Golden OAK' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, Golden OAK, vidro 4mm, sem arremate interno, arremate externo com folga de 50')
+            expect(gravado().cor_perfil).toBe('AMADEIRADO GOLDEN OAK')
+            expect(((estado.db.orcamentista_dicionario ?? []) as Linha[]).filter((l) => l.tipo === 'COR' && l.criado_por === null).map((l) => [l.expressao, l.referencia])).toEqual([['Golden OAK', 'AMADEIRADO GOLDEN OAK']])
+        })
+        it('"preto" sozinho é ambíguo (liso ou texturado): a cor NÃO é gravada e a conversa pergunta, com as duas candidatas', async () => {
+            comCoresCanonicas()
+            comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'preto' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, preto, vidro 4mm')
+            expect(gravado().cor_perfil ?? null).toBeNull()
+            expect(ultimoEnviado()).toMatch(/PRETO LISO ou PRETO TEXTURADO/)
+        })
+        it.each([['golden oak externo', 'EXTERNO GOLDEN OAK'], ['nogueira', 'AMADEIRADO NOGUEIRA'], ['Preto Liso', 'PRETO LISO']])('"%s" → %s', async (dito, canonica) => {
+            comCoresCanonicas()
+            ;(estado.db.orcamentista_mp_categoria as Linha[]).forEach((m) => { if (m.config && typeof m.config === 'object') (m.config as Linha).cores = ['Branco', 'Golden OAK', 'Preto liso', 'Nogueira', 'Golden OAK externo'] })
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: dito }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar(`Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, ${dito}, vidro 4mm, sem arremate interno, arremate externo com folga de 50`)
+            expect(gravado().cor_perfil).toBe(canonica)
+        })
     })
 
     // ── 0073: o dicionário é o 1º passo, não o único ───────────────────────────────────────────────────────────────────────────────────
