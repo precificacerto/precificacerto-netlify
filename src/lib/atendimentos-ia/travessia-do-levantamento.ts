@@ -488,7 +488,10 @@ async function simDaFamilia(
             atualizacao = await atualizarOrcamento(tenantId, levantamentoId, g.existente.id)
             const a = atualizacao
             // o pedido do PEDIDO TOTAL (0034-B) é mudança: recalcula em vez de reenviar
-            if (a.semMudanca && reenviar && !escolha) {
+            // 0077 (dono do produto, 30/11/2026): ATUALIZAR É REFAZER A CADEIA INTEIRA, SEMPRE, com os dados de hoje — o atalho de 13/11 ("sem mudança: nada
+            // recalculado, o arquivo que existe vai de novo") SAIU: o levantamento igual não prova que as tabelas de preço, os percentuais e os coeficientes de hoje
+            // são os de quando o orçamento foi calculado. A função de reenvio continua existindo para o arquivo pedido (`reenviarOArquivo`), não para a atualização
+            if (false as boolean && a.semMudanca && reenviar && !escolha) {
                 // SEM MUDANÇA: o COMPLETO é fotografia — nada recalculado, nada gerado, o arquivo que existe vai de novo. O PARCIAL cujas faltas
                 // nomeadas TODAS têm preço agora é a ÚNICA exceção: recalcula, com o mesmo número (dono do produto, 13/11/2026). Sem arquivo, a
                 // atualização roda inteira
@@ -525,6 +528,8 @@ async function simDaFamilia(
     // a EDIÇÃO MANUAL substituída é dita, em todo desfecho daqui para frente (13/11/2026: "Nunca em silêncio")
     const comAviso = <T extends ResultadoDoSim>(x: T): T => (atualizacao?.edicaoManualSubstituida ? { ...x, aviso: fraseDaEdicaoManualSubstituida(exibido(atualizacao.orcamento.numero)) } : x)
     const n = exibido(r.orcamento.numero)
+    // 0077: o custo e o preço de venda de ANTES (a versão anterior fica guardada: os arquivos e os cálculos não se apagam), para a resposta dizer o que mudou
+    const antes = atualizacao ? await fotoDoOrcamento(tenantId, r.orcamento.id) : null
     let doCalculo: string
     let questionamentos: string | null = null
     let faltasDePreco: ResultadoDoSim['faltasDePreco']
@@ -541,6 +546,12 @@ async function simDaFamilia(
     }
     try {
         const etapa = await etapaDoPreco(r.orcamento.id)
+        // 0077: o que mudou, em uma frase: custo anterior → novo e preço de venda anterior → novo (só na atualização de orçamento que já tinha números)
+        const depois = antes ? await fotoDoOrcamento(tenantId, r.orcamento.id) : null
+        const mudou = antes && depois ? fraseDoQueMudou(n, antes, depois) : null
+        if (mudou) {
+            questionamentos = [mudou, ...(questionamentos ? [questionamentos] : [])].join('\n\n')
+        }
         return comAviso({
             rastro: `${doCalculo} ${etapa.rastro}`, paraOVendedor: etapa.paraOVendedor,
             ...(etapa.enviadoPara ? { enviadoPara: etapa.enviadoPara, idDoEnvio: etapa.idDoEnvio ?? null } : {}), ...(questionamentos ? { questionamentos } : {}),
@@ -549,6 +560,21 @@ async function simDaFamilia(
     } catch (e) {
         return comAviso({ rastro: `${doCalculo} precificacao=falhou parou=precificacao motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('a precificação', n)) })
     }
+}
+/** 0077: custo e preço de venda gravados no orçamento (nulos = ainda não havia). */
+export type FotoDoOrcamento = { custo: number | null; venda: number | null }
+export async function fotoDoOrcamento(tenantId: string, orcamentoId: string): Promise<FotoDoOrcamento | null> {
+    const { data, error } = await db().from(TABELA_DO_ORCAMENTO).select('valor_total_liquido, valor_venda').eq('tenant_id', tenantId).eq('id', orcamentoId).maybeSingle()
+    if (error || !data) return null
+    const n = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+    return { custo: n((data as Record<string, unknown>).valor_total_liquido), venda: n((data as Record<string, unknown>).valor_venda) }
+}
+const reaisDoQueMudou = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** 0077: "Atualizei o orçamento N com os dados de hoje: custo R$ A → R$ B; preço de venda R$ C → R$ D." Sem número anterior (nunca calculado), nada a comparar. */
+export function fraseDoQueMudou(n: string, antes: FotoDoOrcamento, depois: FotoDoOrcamento): string | null {
+    const par = (rotulo: string, a: number | null, b: number | null) => (a === null || b === null ? null : a === b ? `${rotulo} ${reaisDoQueMudou(b)} (igual)` : `${rotulo} ${reaisDoQueMudou(a)} → ${reaisDoQueMudou(b)}`)
+    const partes = [par('custo', antes.custo, depois.custo), par('preço de venda', antes.venda, depois.venda)].filter((x): x is string => x !== null)
+    return partes.length === 0 ? null : `Atualizei o orçamento ${n} com os dados de hoje: ${partes.join('; ')}.`
 }
 /** Pedido 0034-B: a linha que diz ao vendedor o modo usado, quando é o pedido total. */
 export const fraseDoPedidoTotal = (n: string) => `O orçamento ${n} foi calculado pelo PEDIDO TOTAL: as barras inteiras do pedido, rateadas entre os itens na proporção do consumo de cada um.`

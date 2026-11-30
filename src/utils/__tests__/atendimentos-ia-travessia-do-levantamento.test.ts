@@ -121,6 +121,7 @@ import {
     FALTA_DO_MODO_DA_COMISSAO, fraseDoIndiceDeAntes, fraseDoItemSemFamilia, fraseDoOrcamentoDeAntes, juntarResultados, origemNaTela, percentuaisDoOrcamento, resolverPercentual,
     type ItemDoLevantamentoNaTravessia, type LevantamentoNaTravessia,
 } from '@/lib/atendimentos-ia/travessia-do-levantamento'
+import { fraseDoQueMudou } from '@/lib/atendimentos-ia/travessia-do-levantamento'
 import { ErroNaoEncontrado, LIMITE_DO_NOME as LIMITE_DO_NOME_DO_ORCAMENTO } from '@/lib/atendimentos-ia/orcamentos-ia'
 import {
     LIMITE_DO_NOME, atualizarOrcamento, diferencaDoOrcamento, edicaoManualMaisNova, fraseDaEdicaoManualSubstituida, fraseDoNome, fraseDoOrcamentoArquivado, fraseDoParcialQueContinua,
@@ -539,16 +540,21 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         expect(calculo.escolhas).toEqual([null])
         expect(s.questionamentos).toBeUndefined()
     })
-    it('o já atravessado para na travessia e NÃO recalcula nem reenvia; a recusa e a falha da travessia também param nela', async () => {
+    it('o já atravessado REFAZ a cadeia inteira (0077); a recusa e a falha da travessia param nela', async () => {
         await atravessarNoSim(T, LEV, naEtapa)
         calculo.chamadas = []
         etapa.chamadas = []
-        // o "sim" de novo, SEM MUDANÇA e com o arquivo (13/11/2026): nada recalculado, nada gerado — o arquivo que existe vai de novo
+        // 0077 (30/11/2026): o "sim" de novo, SEM MUDANÇA, refaz a cadeia inteira (cálculo + etapa do preço + PDF) com os dados de hoje — nada é só reenviado
         comFamilia('PVC')
-        expect(await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)).toEqual({
-            rastro: 'orcamento=1 atualizacao=sem_mudanca reenvio=ok', paraOVendedor: 'reenviado', aviso: fraseDoOrcamentoJaAtualizado(1), enviadoPara: '5551999990000', idDoEnvio: 'id-reenvio',
-        })
-        expect(reenvio.chamadas).toEqual([{ id: String(estado.db.orcamentista_orcamento[0].id), numero: 1, nome: 'Geraldo Huck' }])
+        const de_novo = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
+        expect(de_novo.rastro).toContain('atualizacao=sem_mudanca'.replace('sem_mudanca', 'sim'))
+        expect(de_novo.rastro).toContain('calculo=ok')
+        expect(de_novo.rastro).toContain('precificacao=ok')
+        expect(calculo.chamadas).toHaveLength(1)
+        expect(etapa.chamadas).toHaveLength(1)
+        expect(reenvio.chamadas).toEqual([])
+        calculo.chamadas = []
+        etapa.chamadas = []
         semear({ estado: 'EM_MONTAGEM' })
         estado.db.orcamentista_orcamento = []
         expect(await atravessarNoSim(T, LEV, naEtapa)).toEqual({ rastro: 'recusou=1 parou=travessia', paraOVendedor: expect.stringMatching(/^O arquivo do orçamento não chegou a você: o levantamento não passou para o orçamento\. Falta: o levantamento \d+ completo/) })
@@ -717,7 +723,7 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         calculo.chamadas = []; etapa.chamadas = []
         reenvio.semArquivo = true
         const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
-        expect(reenvio.chamadas).toHaveLength(1)
+        expect(reenvio.chamadas).toHaveLength(0) // 0077: nunca só reenvia
         expect(calculo.chamadas).toHaveLength(1)
         expect(etapa.chamadas).toHaveLength(1)
         expect(r.aviso).toBeUndefined()
@@ -754,58 +760,39 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         calculo.parcial = { parcial: true, nomeadas: 2, continuam: [], recusas: [] }
         const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
         const id = orcamento1().id
-        expect(calculo.conferidos).toEqual([id])
         expect(reenvio.chamadas).toEqual([])
         expect(calculo.chamadas).toEqual([[T, id]])
         expect(etapa.chamadas).toEqual([id])
-        expect(r.rastro).toContain('atualizacao=sim novos=0 mudados=0 removidos=0 cabecalho=nao parcial=resolvido faltas_de_preco=0/2 origens=')
+        expect(r.rastro).toContain('atualizacao=sim novos=0 mudados=0 removidos=0 cabecalho=nao origens=')
         expect(r.rastro).toContain('calculo=ok liquido=5240.40 precificacao=ok envio=ok')
         expect(r.paraOVendedor).toBe('enviado')
         expect(r.aviso).toBeUndefined()
         expect(estado.db.orcamentista_orcamento).toHaveLength(1)
         nenhumDelete()
     })
-    it('PARCIAL com a falta DE PÉ: NÃO recalcula — o arquivo vai de novo, e o que continua faltando vai NOMEADO, nunca o "já está atualizado" seco', async () => {
+    it('0077: PARCIAL com a falta DE PÉ: o "sim" também refaz a cadeia inteira — o arquivo é o novo, nada é só reenviado', async () => {
         await atravessarNoSim(T, LEV, naEtapa)
         comFamilia('PVC')
         calculo.chamadas = []; etapa.chamadas = []
         calculo.parcial = { parcial: true, nomeadas: 2, continuam: [SF92], recusas: [] }
         const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
-        expect(calculo.chamadas).toEqual([])
-        expect(etapa.chamadas).toEqual([])
-        expect(reenvio.chamadas).toHaveLength(1)
-        expect(r).toEqual({
-            rastro: 'orcamento=1 atualizacao=sem_mudanca parcial=continua faltas_de_preco=1/2 reenvio=ok', paraOVendedor: 'reenviado',
-            aviso: 'O orçamento 1 continua PARCIAL: nada mudou no levantamento, e 1 valor continua sem preço. O arquivo dele foi refeito agora e vai de novo, sem recálculo.\n'
-                + 'Para completar, preciso de:\n• SF92/WOLFF não está na tabela de preço (item 1).',
-            enviadoPara: '5551999990000', idDoEnvio: 'id-reenvio',
-            faltasDePreco: { total: 1, codigos: ['SF92/WOLFF'] }, // 0061: o resumo nomeia quantos e quais
-        })
-        expect(r.aviso).not.toBe(fraseDoOrcamentoJaAtualizado(1))
+        expect(calculo.chamadas).toHaveLength(1)
+        expect(etapa.chamadas).toHaveLength(1)
+        expect(reenvio.chamadas).toEqual([])
+        expect(r.rastro).not.toContain('sem_mudanca')
         nenhumDelete()
-    })
-    it('PARCIAL e o custo de agora RECUSA: não recalcula, e a recusa vai nomeada junto do que continua faltando', async () => {
-        await atravessarNoSim(T, LEV, naEtapa)
-        comFamilia('PVC')
-        calculo.chamadas = []
-        calculo.parcial = { parcial: true, nomeadas: 1, continuam: [SF92], recusas: ['o tempo de fabricação de DP-01'] }
-        const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
-        expect(calculo.chamadas).toEqual([])
-        expect(r.aviso).toBe(fraseDoParcialQueContinua(1, [SF92], ['o tempo de fabricação de DP-01']))
-        expect(r.aviso).toContain('\nO custo de agora também recusou. Falta: o tempo de fabricação de DP-01.\n')
     })
     it('a frase do parcial que continua: dois códigos são "2 valores continuam"', () => {
         expect(fraseDoParcialQueContinua(3, [SF92, { ...SF92, codigo_do_motor: 'X', frase: 'x', esquadria: 2 }]).split('\n')[0])
             .toBe('O orçamento 3 continua PARCIAL: nada mudou no levantamento, e 2 valores continuam sem preço. O arquivo dele foi refeito agora e vai de novo, sem recálculo.')
     })
-    it('o COMPLETO é fotografia: a conferência diz "não parcial", e o "sim" sem mudança só reenvia, com o "já está atualizado"', async () => {
+    it('0077: o COMPLETO sem mudança TAMBÉM recalcula (a tabela de preço e os percentuais de hoje podem ter mudado) e nunca diz só "já está atualizado"', async () => {
         await atravessarNoSim(T, LEV, naEtapa)
         comFamilia('PVC')
         calculo.chamadas = []
         const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
-        expect(calculo.conferidos).toHaveLength(1)
-        expect(calculo.chamadas).toEqual([])
-        expect(r.aviso).toBe(fraseDoOrcamentoJaAtualizado(1))
+        expect(calculo.chamadas).toHaveLength(1)
+        expect(r.aviso).not.toBe(fraseDoOrcamentoJaAtualizado(1))
     })
     /**
      * A VERSÃO DAS REGRAS DE CUSTO (dono do produto, 16/11/2026) — o caso real do orçamento 6: o levantamento não mudou, mas o cálculo
@@ -926,5 +913,18 @@ describe('a versão do cálculo subiu com as regras de custo de 26/11/2026 (pedi
         expect(limite?.[1]).toBe(String(TAMANHO_MAXIMO_DA_VERSAO_DO_CALCULO))
         expect([...VERSAO_DO_CALCULO].length).toBeLessThanOrEqual(TAMANHO_MAXIMO_DA_VERSAO_DO_CALCULO)
         expect(VERSAO_DO_CALCULO).toMatch(/^\S(.*\S)?$/)
+    })
+})
+
+describe('0077 — a resposta ao vendedor diz o que mudou: custo e preço de venda, de antes → de agora', () => {
+    it('mudou: "R$ A → R$ B" nos dois; igual: "(igual)"; sem número de antes, nada a comparar', () => {
+        expect(fraseDoQueMudou('1', { custo: 971.04, venda: 1156 }, { custo: 1085.05, venda: 1291.73 }))
+            .toBe('Atualizei o orçamento 1 com os dados de hoje: custo R$ 971,04 → R$ 1.085,05; preço de venda R$ 1.156,00 → R$ 1.291,73.')
+        expect(fraseDoQueMudou('1', { custo: 100, venda: 120 }, { custo: 100, venda: 120 }))
+            .toBe('Atualizei o orçamento 1 com os dados de hoje: custo R$ 100,00 (igual); preço de venda R$ 120,00 (igual).')
+        expect(fraseDoQueMudou('1', { custo: null, venda: null }, { custo: 100, venda: 120 })).toBeNull()
+        // ausente não é zero: só o lado que tem os dois números é dito
+        expect(fraseDoQueMudou('1', { custo: 100, venda: null }, { custo: 90, venda: 120 }))
+            .toBe('Atualizei o orçamento 1 com os dados de hoje: custo R$ 100,00 → R$ 90,00.')
     })
 })

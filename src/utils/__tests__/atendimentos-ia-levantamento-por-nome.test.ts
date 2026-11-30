@@ -905,7 +905,7 @@ describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respon
             && typeof (e.carga as Linha).atualizado_em === 'string')).toBe(true)
         expect(itensDe(levantamentos()[0].id)).toEqual([expect.objectContaining({ ordem: 1, altura_mm: 1200, escolhas: { ARI: 4, MAE: 2 } })])
         // O ORÇAMENTO 1 É ATUALIZADO com o mesmo número (13/11/2026): o PDF novo chega a quem disse "sim", e o corpo não leva texto
-        expect(depois).toBe('')
+        expect(depois).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()).toEqual([expect.objectContaining({ ordem: 1, altura_mm: 1200 })])
         expect(estado.documentosDoOrcamento).toHaveLength(2)
@@ -942,7 +942,7 @@ describe('(1c) o arremate só é perguntado quando o vendedor PEDE outro — e a
         expect(textoDoArquivo()).toContain('Arremate e guarnição: arremate interno: sem arremate interno; arremate externo: sem arremate externo')
         estado.respostaPeloPrompt = null
         // o "sim" ATUALIZA o orçamento 1 (13/11/2026): as escolhas novas vão ao item dele, e só o arquivo chega
-        expect(await confirmarApanhado()).toBe('')
+        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()[0].escolhas).toEqual({ ARI: 4, MAE: 2, ARE: 2 })
         for (const t of enviados()) expect(t).not.toMatch(VOCABULARIO_INTERNO)
@@ -1017,7 +1017,7 @@ describe('(2) o roteamento por nome', () => {
         await fecharDp02('Casa do João')
         llmResponde({ nome: 'Casa do João', alteracao: true, itens: [{ ordem: 1, tipologia: 'DP-02', largura_mm: 1500 }] })
         await chamar('Casa do João: largura 1500')
-        expect(await confirmarApanhado()).toBe('')
+        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()).toEqual([expect.objectContaining({ ordem: 1, largura_mm: 1500, escolhas: { ARI: 4, MAE: 2 } })])
         expect(itensDe(levantamentos()[0].id)[0].largura_mm).toBe(1500)
@@ -1365,16 +1365,12 @@ describe('(6b) R1 e R2: nenhum update falha em silêncio, e a pergunta respondid
         // a conta refeita é o apanhado de novo: ele grava SÓ a pergunta que espera o "sim", nunca o levantamento
         expect(ehConfirmacaoDoArquivo(ultimoEnviado(), 'Casa do João')).toBe(true)
         expect(escritasNoEstado().slice(escritasAntes).map((e) => [e.tabela, e.op])).toEqual([['orcamentista_pergunta_em_aberto', 'upsert']])
-        // O "SIM" SEM MUDANÇA (13/11/2026): não recalcula nem grava custo — diz que já está atualizado e manda o ARQUIVO, REFEITO agora com os
-        // números gravados (pedido 0037: nunca o PDF de antes): uma linha de arquivo nova, nenhum material, nada no orçamento nem no levantamento
+        // O "SIM" SEM MUDANÇA (0077, 30/11/2026): REFAZ a cadeia inteira com os dados de hoje (cálculo + preço + arquivo) e diz o que mudou — custo e preço de venda
         const doOrcamentoAntes = estado.documentosDoOrcamento.length
         const arquivosAntes = (estado.db.orcamentista_orcamento_arquivo ?? []).length
-        const materiaisAntes = (estado.db.orcamentista_orcamento_item_material ?? []).length
-        expect(await confirmarApanhado()).toBe(fraseDoOrcamentoJaAtualizado(1))
+        expect(await confirmarApanhado()).toBe('Atualizei o orçamento 1 com os dados de hoje: custo R$ 971,04 (igual); preço de venda R$ 1.156,00 (igual).')
         expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
         expect(estado.db.orcamentista_orcamento_arquivo ?? []).toHaveLength(arquivosAntes + 1)
-        expect(estado.db.orcamentista_orcamento_item_material ?? []).toHaveLength(materiaisAntes)
-        expect(escritasNoEstado().slice(escritasAntes).filter((e) => e.tabela.startsWith('orcamentista_orcamento') && e.tabela !== 'orcamentista_orcamento_arquivo')).toEqual([])
         expect(escritasNoEstado().slice(escritasAntes).filter((e) => e.tabela.startsWith('orcamentista_levantamento'))).toEqual([])
     })
 })
@@ -1646,7 +1642,7 @@ describe('(12) decisão 2, revista: quem altera — o criador, ou o admin da emp
         await fecharDp02('Casa do João')
         await alterarAltura('casa do joao')
         expect(alturaDe(VENDEDOR)).toBe(1200)
-        expect(await confirmarApanhado()).toBe('')
+        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()[0].altura_mm).toBe(1200)
     })
@@ -1941,7 +1937,7 @@ describe('(16) a PERGUNTA EM ABERTO do roteamento pelo nome (20261026000002): gu
         // a confirmação do acréscimo se resolveu; a que fica é a do apanhado, que espera o seu "sim"
         expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'CONFIRMAR_APANHADO', levantamentos: [casa.id] })])
         // o levantamento já virou o orçamento 1 (preparar): o item atualizado continua o 1 dele (13/11/2026)
-        expect(await confirmarApanhado()).toBe('')
+        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento().map((i) => Number(i.ordem))).toEqual([1])
         expect(perguntas()).toEqual([])
@@ -7048,18 +7044,19 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             await chamar('sim')
             // O PARCIAL CUJA FALTA FOI RESOLVIDA (dono do produto, 13/11/2026): o levantamento não mudou, mas o orçamento 1 era PARCIAL e o 1023 —
             // a falta nomeada — tem preço agora: o "sim" RECALCULA, e sai o orçamento COMPLETO, com o MESMO número. Completo: só o arquivo, nenhum texto
-            expect(estado.envios.length).toBe(textosAntes)
+            // 0077 (30/11/2026): além do arquivo, uma linha diz o que mudou (custo e preço de venda, de antes → de agora)
+            expect(estado.envios.length).toBe(textosAntes + 1)
+            expect(ultimoEnviado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
             expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
             expect(textoDoOrcamentoEnviado()).not.toContain(carimboDoParcial(1))
             expect(estado.documentosDoOrcamento[doOrcamentoAntes].corpo.Document).not.toBe(estado.documentosDoOrcamento[doOrcamentoAntes - 1].corpo.Document)
             expect(estado.db.orcamentista_orcamento.map((o) => o.numero)).toEqual([1])
-            expect(erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).pop()).toMatch(/ parcial=resolvido faltas_de_preco=0\/1 .*calculo=ok /)
-            expect(erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).pop()).not.toMatch(/ parcial=sim /)
+            expect(erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).pop()).toMatch(/ atualizacao=sim .*calculo=ok /)
             expect(linhaIa().pop()).toMatch(/ desfecho=levantou(\s|$)/)
             semAsFrases()
         })
 
-        it('o PARCIAL cuja falta CONTINUA (o 1023 ainda sem preço): o "sim" sem mudança NÃO recalcula — o arquivo de antes vai de novo, e o 1023 vai nomeado', async () => {
+        it('o PARCIAL cuja falta CONTINUA (o 1023 ainda sem preço): o "sim" sem mudança REFAZ a cadeia (0077) e diz o que mudou', async () => {
             llmResponde({ nome: 'Gerson Boss', itens: ESQUADRIAS.map((e) => ({ ...e })) })
             await chamar(MENSAGEM)
             llmResponde({ confirma: true })
@@ -7072,17 +7069,11 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             await chamar('Gerson Boss, tenta de novo')
             llmResponde({ confirma: true })
             await chamar('sim')
-            const [abertura, ...resto] = ultimoEnviado().split('\n')
-            expect(abertura).toBe('O orçamento 1 continua PARCIAL: nada mudou no levantamento, e 1 valor continua sem preço. O arquivo dele foi refeito agora e vai de novo, sem recálculo.')
-            expect(resto[0]).toBe('Para completar, preciso de:')
-            expect(resto.slice(1)).toEqual([expect.stringMatching(/^• \[FORNECEDOR\] 1023\/WOLFF \(CLICK GUIA [^\n]* \(item 1\)\.$/)])
-            expect(ultimoEnviado()).not.toBe(fraseDoOrcamentoJaAtualizado(1))
-            // nada recalculado: o arquivo vai de novo, REFEITO agora com os números gravados (pedido 0037) — o PDF não é comparado byte a byte com o
-            // de antes, porque a data e a hora dele mudam; o que não pode mudar é o custo (os materiais e as faltas, abaixo)
+            // 0077: o "sim" sem mudança refaz a cadeia inteira também no parcial — o texto diz o que mudou (custo e preço), nunca "sem recálculo"
+            expect(ultimoEnviado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ \(igual\); preço de venda R\$ [\d.,]+ \(igual\)/)
+            expect(ultimoEnviado()).not.toContain('sem recálculo')
             expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
-            expect(estado.db.orcamentista_orcamento_item_material ?? []).toHaveLength(materiaisAntes)
-            expect(estado.db.orcamentista_orcamento_falta ?? []).toHaveLength(faltasAntes)
-            expect(erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).pop()).toMatch(/ atualizacao=sem_mudanca parcial=continua faltas_de_preco=1\/1 /)
+            expect(erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).pop()).toMatch(/ atualizacao=sim .*calculo=ok /)
         })
 
         it('a RECUSA do "sim" é a falta nomeada e vai SEM a abertura: a fala válida não vai junto (13/11/2026)', async () => {
@@ -7223,7 +7214,8 @@ describe('(42) O ORÇAMENTO ATUALIZADO COM O MESMO NÚMERO, na conversa (dono do
         await fecharDp02('Casa do João')
         const [o] = estado.db.orcamentista_orcamento
         Object.assign(o, { atualizado_em: '2026-11-01T10:00:00.000Z', editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' })
-        expect(await alterarParaAltura1200()).toBe(fraseDaEdicaoManualSubstituida(1))
+        // 0077: depois do aviso da edição manual, a linha do que mudou (custo e preço de venda)
+        expect(await alterarParaAltura1200()).toMatch(new RegExp(`^${fraseDaEdicaoManualSubstituida(1)}\\n\\nAtualizei o orçamento 1 com os dados de hoje: custo R\\$ [\\d.,]+ → R\\$ [\\d.,]+; preço de venda R\\$ [\\d.,]+ → R\\$ [\\d.,]+\\.$`))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()[0].altura_mm).toBe(1200)
         expect(o).toEqual(expect.objectContaining({ editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' }))
