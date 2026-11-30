@@ -214,6 +214,7 @@ import { CONTINUACOES_DA_LISTA_CORTADA, MAX_TOKENS_DA_PRIMEIRA_CHAMADA, PRAZO_AT
 import { lerFluxo } from '@/lib/atendimentos-ia/resposta-em-fluxo'
 import { CODIGO_DE_FORNECEDOR, PALAVRA_ESQUADRIA, redigir, type MotivoDaRedacao, type Redacao } from '@/lib/atendimentos-ia/redacao-da-resposta'
 import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
+import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { referenciaDaDescricao, resolverVidroDito } from '@/lib/atendimentos-ia/vidro-do-catalogo'
 import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
@@ -1166,7 +1167,7 @@ function definicaoEDetalhe(tabela: FamiliasDaEmpresaLidas, variaveisPorFamilia: 
     const detalhe: DetalheDaTipologia = (tipologia, familia) => {
         const d = tabela.candidatos.find((x) => x.tipologia === tipologia && (familia === null || x.familia === familia)) ?? tabela.candidatos.find((x) => x.tipologia === tipologia)
         // os marcos de correr da tipologia, da aba Perfis do motor da família (25/11/2026): é deles que sai em quantos trilhos as folhas correm
-        return d ? { descricao: d.descricao, linha: d.linha, tipo: d.tipo, fornecedor: d.fornecedor, marcos: marcosPorFamilia[d.familia]?.[tipologia] ?? null } : null
+        return d ? { descricao: d.descricao, linha: d.linha, tipo: d.tipo, fornecedor: d.fornecedor, marcos: marcosPorFamilia[d.familia]?.[tipologia] ?? null, semVidro: d.n_vidros === 0 } : null
     }
     return { definicao, detalhe }
 }
@@ -1720,7 +1721,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const { definicao, detalhe } = definicaoEDetalhe(tabela, Object.fromEntries(variaveisLidas.map(([f, v]) => [f, paraOAgenteDaFamilia(v)])), doCodigo, Object.fromEntries(marcosLidos))
         const definicaoDoDesenho = definicaoEDetalhe(tabela, Object.fromEntries(variaveisLidas), doCodigo, Object.fromEntries(marcosLidos)).definicao
         // TODAS as pendências da montagem (03/11/2026): a pergunta em aberto é uma só, e cobre todas
-        const pendenciasAbertas = emMontagem ? pendenciasDoLevantamento(itensDaMontagem, definicao, doCodigo) : []
+        const pendenciasAbertas = emMontagem ? pendenciasDoLevantamento(itensDaMontagem, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos)) : []
         const pendenciaAberta = pendenciasAbertas[0] ?? null
         // a montagem sem pendência de esquadria que ficou esperando as CONDIÇÕES COMERCIAIS (06/11/2026): a pergunta delas é a pergunta em aberto
         let perguntaDasCondicoesAberta: string | null = null
@@ -1871,7 +1872,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             } else if (lev.estado !== COMPLETO) {
                 // o levantamento ainda em montagem: carregado como o contexto da conversa; a pergunta é só a escolha que falta, item a item
                 const itens = await lerItens(c.tenantId, lev.id)
-                const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo)
+                const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
                 if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
                 sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
             } else {
@@ -2759,6 +2760,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A leitura é pelo service_role, uma vez por turno, só quando há esquadria com tipologia
         if (proposta_.itens.some((i) => i.tipologia !== null)) vidrosDaConta = await lerVidrosPadraoDaConta(c.tenantId)
         if (vidrosDaConta && 'motivo' in vidrosDaConta) rastro.vidroPadraoLeitura = vidrosDaConta.motivo
+        // 0074: a tipologia SEM vidro no motor (n_vidros = 0) não tem vidro — nem o do padrão, nem o que o modelo ou o vendedor disseram: vidro e vidro_codigo
+        // nulos (ausente, nunca default); o "não vai vidro, é lambri" é só o motivo, e a conversa não o pergunta
+        for (const item of proposta_.itens) {
+            if (tipologiaSemVidro(item, tabela.candidatos)) item.vidro = null
+        }
         for (const item of proposta_.itens) {
             if (item.tipologia === null || item.vidro !== null || !vidrosDaConta) continue
             const aplicado = vidroPadraoDaEsquadria(vidrosDaConta, item, tabela.candidatos)
@@ -2930,7 +2936,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (somaMontada !== somaLida) return await responder(fraseDaContagemQueNaoFecha(lidas, montados, somaLida, somaMontada), 'contagem-nao-fecha')
         }
         // ── grava, e SÓ DEPOIS responde: o trajeto inteiro, a partir do que ficou doLevantamento ──
-        const pendencias = pendenciasDoLevantamento(aplicada.itens, definicao, doCodigo)
+        const pendencias = pendenciasDoLevantamento(aplicada.itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
         const pendencia = pendencias[0] ?? null
         // ETAPA 3 (06/11/2026): a montagem — a rota, as esquadrias, o que ainda falta (a mesma lista que a pergunta cobre) e o que se gravou
         const faltaNaMontagem = pendencias.map((p) => (p.tipo === 'CAMPO' ? `e${p.ordem}:${campoNoLog(p.campo)}` : p.tipo === 'FAMILIA' ? `e${p.ordem}:familia`

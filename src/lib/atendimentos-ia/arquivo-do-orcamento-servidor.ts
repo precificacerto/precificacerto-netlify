@@ -19,6 +19,7 @@
  *   - PARA O VENDEDOR: o bloco SAIU em 16/11/2026, por decisão do dono do produto — o arquivo não traz mais as barras por código, o
  *     aproveitamento, os minutos nem o "o que este preço cobre".
  */
+import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { descricaoParaOVendedor, valoresDosModulos } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import { createHash, randomUUID } from 'crypto'
 import { supabaseAdmin } from '@/supabase/admin'
@@ -140,7 +141,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
             descricao: descricaoParaOVendedor(d?.descricao, valoresDosModulos(d?.descricao, escolhas, (v) => def?.variaveis.find((x) => x.variavel === v)?.padrao),
                 'a_definir', trilhosParaADescricao(d?.marcos, escolhas)),
             tipo: d?.tipo ?? null, fornecedor: d?.fornecedor ?? null, linha: d?.linha ?? null,
-            ambientes, corPerfil: texto(l.cor_perfil), corAcessorio: tipologia ? texto(corDoAcessorio(base, contexto.definicao)) : null, vidro: texto(l.vidro),
+            ambientes, corPerfil: texto(l.cor_perfil), corAcessorio: tipologia ? texto(corDoAcessorio(base, contexto.definicao)) : null, vidro: texto(l.vidro) ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
             variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), definicoes,
             desenho: largura && altura && largura > 0 && altura > 0 ? desenhoDaTipologia({ descricao: d?.descricao ?? '', largura_mm: largura, altura_mm: altura, variaveis }) : null,
             // a figura e a falta entram em `comOsDesenhos`: a escolha é do catálogo, e é UMA SÓ para os três lugares

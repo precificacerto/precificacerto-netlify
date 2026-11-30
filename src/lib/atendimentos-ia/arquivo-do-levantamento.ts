@@ -20,6 +20,7 @@
  *
  * Portão: `src/utils/__tests__/arquivo-do-levantamento.test.ts` e o bloco (42) de `atendimentos-ia-levantamento-por-nome.test.ts`.
  */
+import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { oQueAEsquadriaE, panosDaNatureza } from './tipologia-padrao'
 import { supabaseAdmin } from '@/supabase/admin'
 import { arremateDaColetaEmPartes, rotuloSemCodigo } from '@/lib/atendimentos-ia/apanhado'
@@ -134,6 +135,8 @@ export type DetalheDaTipologia = (tipologia: string, familia: string | null) => 
     descricao: string | null; linha: string | null; tipo?: string | null; fornecedor?: string | null
     /** Os marcos de correr da tipologia (25/11/2026, `trilhos-do-marco.ts`): é deles que sai em quantos trilhos as folhas correm. Ausente = não lidos. */
     marcos?: MarcosDaTipologia | null
+    /** 0074: a tipologia NÃO tem vidro no motor (n_vidros = 0): a célula do vidro diz "sem vidro" em vez de ficar em branco. Ausente = não sei (nada é dito). */
+    semVidro?: boolean
 } | null
 
 /** As variáveis ditas do item: as escolhas inteiras > 0 que a aba Variáveis da tipologia conhece, com a descrição e se é sem padrão. */
@@ -253,7 +256,8 @@ export function montarDadosDaFolha(a: {
             // igual em todos (ou nenhum tem arremate): nada aqui; o rodapé o diz uma vez
             perfilEAcessorio: perfilEAcessorio(cor, corDoAcessorio(i, a.definicao), arremateDoItem[k].length ? arremateDoItem[k].join('; ') : null),
             // o vidro COMO O VENDEDOR DISSE (04/11/2026: copiado, nunca completado), sem rótulo: o rótulo é o da célula ("VIDRO:")
-            vidro: i.vidro,
+            // 0074: a tipologia sem vidro no motor diz "sem vidro (lambri)" — nunca uma célula em branco que parece esquecimento
+            vidro: i.vidro ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
             ambientes: i.ambientes && i.ambientes.length ? i.ambientes : null,
             obs: i.obs ?? null,
             // a figura do catálogo entra depois, em `gerarArquivoDoLevantamento` (lê banco e Storage): esta montagem é pura,
