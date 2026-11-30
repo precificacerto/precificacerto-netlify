@@ -7,9 +7,9 @@ describe('0050 — reconhecer a referência por número', () => {
         ['Finalizar o levantamento nº 13 por favor', { tipo: 'levantamento', numero: 13 }],
         ['fechar levantamento 31', { tipo: 'levantamento', numero: 31 }],
         ['gerar orçamento do levantamento 31', { tipo: 'levantamento', numero: 31, calcular: true }],
-        ['recalcular orçamento 14', { tipo: 'orcamento', numero: 14 }],
-        ['Orçamento 14', { tipo: 'orcamento', numero: 14 }],
-        ['abrir orçamento número 14', { tipo: 'orcamento', numero: 14 }],
+        ['recalcular orçamento 14', { tipo: 'levantamento', numero: 14, calcular: true }],
+        ['Orçamento 14', { tipo: 'levantamento', numero: 14, calcular: true }],
+        ['abrir orçamento número 14', { tipo: 'levantamento', numero: 14, calcular: true }],
     ])('%s → referência', (texto, esperado) => {
         expect(referenciaPorNumero(texto)).toEqual(esperado)
     })
@@ -86,8 +86,8 @@ describe('a identificação determinística por número (0062): qualquer posiç�
         expect(numeroCitado('entrega 28-nov, janela 1200 x 1000')).toBeNull()
         expect(numeroCitado('mini boreal 4 mm')).toBeNull()
         expect(numeroCitado('vidro 8mm')).toBeNull()
-        expect(numeroCitado('orçamento 14')).toEqual({ tipo: 'orcamento', numero: 14 })
-        expect(referenciaPorNumero('orçamento 14')).toEqual({ tipo: 'orcamento', numero: 14 })
+        expect(numeroCitado('orçamento 14')).toEqual({ tipo: 'levantamento', numero: 14, calcular: true })
+        expect(referenciaPorNumero('orçamento 14')).toEqual({ tipo: 'levantamento', numero: 14, calcular: true })
     })
 })
 
@@ -121,7 +121,7 @@ describe('0078 — número sozinho com verbo de ação é o levantamento N (o ca
         expect(ref('34')).toBeNull()
     })
     it('"orçamento 34" e "34-PVC" seguem as regras de antes', () => {
-        expect(ref('orçamento 34')).toEqual({ tipo: 'orcamento', numero: 34 })
+        expect(ref('orçamento 34')).toEqual({ tipo: 'levantamento', numero: 34, calcular: true })
         expect(ref('34-PVC')).toEqual({ tipo: 'levantamento', numero: 34, calcular: true })
     })
     it('conteúdo de esquadria com número NÃO é referência: "atualizar 2 janelas", "quero 34", "janela 34"', () => {
@@ -147,7 +147,7 @@ describe('0079 — identificação tolerante: erro de digitação e abreviação
     })
     it('"34 atualizar" calcula; "orcamento 34", "orç 34" e "orcameto 34" são o orçamento 34', () => {
         expect(ref('34 atualizar', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 34, calcular: true })
-        for (const t of ['orcamento 34', 'orç 34', 'orcameto 34', 'orçamento 34']) expect(ref(t, { numeroNu: false })).toEqual({ tipo: 'orcamento', numero: 34 })
+        for (const t of ['orcamento 34', 'orç 34', 'orcameto 34', 'orçamento 34']) expect(ref(t, { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 34, calcular: true })
     })
     it('palavras comuns não viram levantamento/orçamento', () => {
         expect(corrigirAsPalavras('levar 3 janelas e orcar')).toBe('levar 3 janelas e orcar')
@@ -159,5 +159,11 @@ describe('0079 — identificação tolerante: erro de digitação e abreviação
         expect(r.texto).toBe('Levantamento 34 (Alexandre Ortigara).')
         for (const q of ['De quem é esse?', 'Qual o nome do cliente?', 'Me diga o cliente.', 'Qual levantamento você quer?', 'Pode me dizer o nome dele?'])
             expect(trava(`Orçamento 34-PVC (Alexandre Ortigara) — completo.\n\n${q}`).texto).toBe('Orçamento 34-PVC (Alexandre Ortigara) — completo.')
+    })
+})
+
+describe('0080 — o número que o vendedor diz é SEMPRE o do levantamento (o número interno nunca entra em busca)', () => {
+    it.each([['atualizar orçamento 34', 34], ['orçamento 31', 31], ['31-PVC', 31], ['orçamento 31-PVC', 31], ['atualizar orçamento 14', 14]])('"%s" é o orçamento do levantamento %i, e calcula', (t, n) => {
+        expect(referenciaPorNumero(t)).toEqual({ tipo: 'levantamento', numero: n, calcular: true })
     })
 })

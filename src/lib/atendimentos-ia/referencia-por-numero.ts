@@ -78,8 +78,10 @@ export function numeroCitado(textoOriginal: string): ReferenciaPorNumero | null 
     if (lev) return { tipo: 'levantamento', numero: Number(lev[2]), ...(pedeOrcamento ? { calcular: true as const } : {}) }
     const sigla = numeroDaSigla(texto)
     if (sigla !== null) return { tipo: 'levantamento', numero: sigla, calcular: true }
-    const orc = /\b(orcamento)s?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
-    if (orc) return { tipo: 'orcamento', numero: Number(orc[2]) }
+    // o número tem de estar na MESMA linha da palavra e ser o fim do pedido ("orçamento 34", "orçamento 34 por favor"): "quero orçamento\n1 Porta…" e "orçamento 3 janelas" são conteúdo, não referência
+    const orc = /\b(orcamento)s?[ \t]*(?:n(?:umero|r|um|o)?\.?[ \t]*)?[#º°]?[ \t]*(\d{1,7})\b(?=[ \t]*(?:$|[.,;:!?)\n]|(?:por favor|pfv|pf|ai)\b))/.exec(t)
+    // 0080 (30/11/2026): o número que o vendedor diz é SEMPRE o do LEVANTAMENTO — "orçamento 34" é o orçamento do levantamento 34 (o número interno nunca entra em busca)
+    if (orc) return { tipo: 'levantamento', numero: Number(orc[2]), calcular: true }
     return ecoOrc ? { tipo: 'levantamento', numero: Number(ecoOrc[1]) } : null
 }
 

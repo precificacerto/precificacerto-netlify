@@ -9306,7 +9306,8 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         orc('Casa do João').familia = 'PVC'
         for (const fam of (estado.db.orcamentista_familia_catalogo ?? []) as Linha[]) if (fam.chave === 'PVC') fam.sigla = 'PVC'
         estado.db.tenant_settings[0].monthly_workload = 0
-        await chamar(`recalcular orçamento ${numero}`)
+        void numero
+        await chamar('recalcular orçamento 31') // 0080: o número dito é o do LEVANTAMENTO
         const m = /o cálculo do orçamento (\S+) recusou/.exec(ultimoEnviado())
         expect(m).not.toBeNull()
         // o exibido é "<levantamento>-<família>" ("31-PVC"): a conversa o lê do banco; o número interno não aparece no lugar dele
@@ -9344,7 +9345,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         expect(ultimoEnviado()).toContain('Não existe o levantamento 9999')
         expect(ultimoEnviado()).toContain(`levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
         await chamar('orçamento 9999')
-        expect(ultimoEnviado()).toContain('Não existe o orçamento 9999')
+        expect(ultimoEnviado()).toContain('Não existe o levantamento 9999') // 0080: "orçamento N" é o do levantamento N
         // 0061: o orçamento nunca é listado pelo número interno — a lista é dos levantamentos
         expect(ultimoEnviado()).toContain(`levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
         expect(ultimoEnviado()).not.toContain(`orçamento ${Number(orc('Casa do João').numero)} (`)
@@ -9601,22 +9602,27 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         lev('Casa do João').numero = 13
         estado.db.tenant_settings[0].monthly_workload = 0
         estado.chamadasDaLlm = []
-        await chamar('recalcular orçamento 2')
+        await chamar('recalcular orçamento 13') // 0080: o número dito é o do levantamento (13); o interno (2) não entra
         expect(ultimoEnviado()).toMatch(/o cálculo do orçamento 13-PVC recusou/)
         semNumeroInterno(ultimoEnviado(), 2)
     })
 
-    it('"orçamento N" pelo número interno: a resposta fala o NOME do orçamento, nunca o número que o vendedor digitou', async () => {
+    it('0080: "orçamento N" é o do LEVANTAMENTO N — o número interno (14) não acha nada, e "orçamento 31" acha o 31-PVC', async () => {
         await fecharDp02('Casa do João')
         comSigla()
         lev('Casa do João').numero = 31
         orc('Casa do João').familia = 'PVC'
         orc('Casa do João').numero = 14
         estado.chamadasDaLlm = []
-        await chamar('orçamento 14')
+        await chamar('orçamento 31')
         semModelo()
         expect(ultimoEnviado()).toContain('Orçamento 31-PVC (Casa do João) — completo')
         semNumeroInterno(ultimoEnviado(), 14)
+        await chamar('orçamento 14')
+        expect(ultimoEnviado()).toContain('Não existe o levantamento 14')
+        expect(ultimoEnviado()).not.toContain('Orçamento 31-PVC')
+        await chamar('atualizar orçamento 31')
+        expect(ultimoEnviado()).toContain('Orçamento 31-PVC (Casa do João) — completo')
     })
 })
 
