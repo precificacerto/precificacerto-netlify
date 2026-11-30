@@ -1287,14 +1287,32 @@ describe('(9) o levantamento com N esquadrias', () => {
         expect(texto).toContain('Total por consumo real (perfis + mão de obra): não sai — falta a mão de obra.')
     })
 
-    it('CORES DIFERENTES no mesmo levantamento: recusa nomeada, com a cor de cada esquadria', async () => {
+    it('0075 — CORES DIFERENTES no mesmo levantamento: CALCULA, cada item com a cor dele (nenhuma recusa de "uma cor só")', async () => {
         const t = await M().lerFamiliasDaEmpresa(TENANT)
         const r = await M().mensagemDoLevantamento(TENANT, t, {
             nome: 'Casa do João',
             itens: [{ ...ESQUADRIA, escolhas: { ARI: 4, ARE: 1, MAE: 2 } }, { ...ESQUADRIA, ordem: 2, cor_perfil: 'PRETO TEXTURADO', escolhas: { ARI: 4, ARE: 2 } }],
         })
-        expect(r.desfecho).toBe('recusou')
-        expect(r.texto).toBe('Não consegui fechar o levantamento “Casa do João”. Falta: uma cor só para o perfil: os itens têm cores diferentes (item 1: BRANCO; item 2: PRETO TEXTURADO), e ainda não calculo um levantamento com cores misturadas.')
+        expect(r.texto).not.toContain('uma cor só para o perfil')
+        expect(r.texto).not.toContain('cores misturadas')
+        expect(r.texto).not.toContain('(cores diferentes)')
+        // o cabeçalho não diz "cor X" para a obra: cada cor tem o seu bloco, com o item e a cor dele
+        expect(r.texto).toContain('Perfil BRANCO')
+        expect(r.texto).toContain('Perfil PRETO TEXTURADO')
+        expect(r.texto).toMatch(/Item 1:/)
+        expect(r.texto).toMatch(/Item 2:/)
+    })
+
+    it('0075 — a obra com duas cores: o cálculo tem UM grupo por (família, cor), e as barras de uma cor não entram na otimização da outra', async () => {
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        const c = await M().calcularOLevantamento(TENANT, t, {
+            nome: 'Casa do João',
+            itens: [{ ...ESQUADRIA, escolhas: { ARI: 4, ARE: 1, MAE: 2 } }, { ...ESQUADRIA, ordem: 2, cor_perfil: 'PRETO TEXTURADO', escolhas: { ARI: 4, ARE: 2 } }],
+        })
+        expect('recusa' in c).toBe(false)
+        if ('recusa' in c) return
+        expect(c.grupos.map((g) => g.indices)).toEqual([[0], [1]])
+        expect(c.calculos.map((x) => ('d' in x ? x.d.cor : null))).toEqual(['BRANCO', 'PRETO TEXTURADO'])
     })
 
     it('DUAS esquadrias DP-02 iguais: as barras são do levantamento inteiro, e a mão de obra é a das duas', async () => {

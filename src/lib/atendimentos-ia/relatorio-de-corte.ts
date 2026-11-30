@@ -39,7 +39,9 @@ export type LinhaDeCorte = { comprimento_mm: number; corte: string | null; posic
 export type PlanoDoCodigo =
     | { barra_mm: number; serra_mm: number; barras: BarraCortada[]; n_barras: number; aproveitamento_pct: number }
     | { semPlano: string }
-export type CodigoDoCorte = { codigo: string; perfil: string; descricao: string | null; linhas: LinhaDeCorte[]; plano: PlanoDoCodigo }
+export type CodigoDoCorte = { codigo: string; perfil: string; descricao: string | null; linhas: LinhaDeCorte[]; plano: PlanoDoCodigo
+    /** 0075: a cor do grupo (perfil + COR): o mesmo código em duas cores são dois blocos, e as barras de uma cor nunca dividem barra com as da outra. Nula = sem cor. */
+    cor?: string | null }
 
 export const fraseDoCodigoSemBarra = (codigo: string) =>
     `o código ${codigo} não teve barra no cálculo (sem preço ou sem a medida da barra na tabela): as peças estão aqui, o plano de barras não`
@@ -65,7 +67,7 @@ export function corteDoCodigo(pecas: readonly PecaDoCorte[]): CodigoDoCorte {
         else somadas.set(chave, { comprimento_mm: p.comprimento_mm, corte: p.corte, posicao: p.posicao, quantidade: p.quantidade })
     }
     const linhas = [...somadas.values()].sort((a, b) => b.comprimento_mm - a.comprimento_mm || (a.corte ?? '').localeCompare(b.corte ?? '') || (a.posicao ?? '').localeCompare(b.posicao ?? ''))
-    const base = { codigo: p0.codigo, perfil: p0.perfil, descricao: p0.descricao, linhas }
+    const base = { codigo: p0.codigo, perfil: p0.perfil, descricao: p0.descricao, linhas, cor: p0.cor ?? null }
     const barras = [...new Set(pecas.map((p) => p.comprimento_barra_mm))]
     if (barras.some((b) => b === null)) return { ...base, plano: { semPlano: fraseDoCodigoSemBarra(p0.codigo) } }
     if (barras.length > 1) return { ...base, plano: { semPlano: fraseDaBarraDivergente(p0.codigo, (barras as number[]).sort((a, b) => a - b)) } }
@@ -97,8 +99,10 @@ export function montarRelatorioDeCorte(
     ordem: readonly string[],
     rotulos: ReadonlyMap<string, string>,
 ): RelatorioDeCorte {
+    // 0075: o grupo é o PERFIL (o código) + a COR do item — Golden Oak e Branco nunca dividem barra, nem quando o código é o mesmo nas duas cores
+    const chaveDoGrupo = (p: PecaDoCorte) => `${p.codigo}\u0000${normalizarCor(p.cor)}`
     const porCodigo = new Map<string, PecaDoCorte[]>()
-    for (const p of pecas) porCodigo.set(p.codigo, [...(porCodigo.get(p.codigo) ?? []), p])
+    for (const p of pecas) porCodigo.set(chaveDoGrupo(p), [...(porCodigo.get(chaveDoGrupo(p)) ?? []), p])
     const codigos = [...porCodigo.keys()].sort().map((c) => corteDoCodigo(porCodigo.get(c)!))
     const g = agruparPorCategoria(codigos, (c) => c.codigo, categoriasDoCodigo, ordem, rotulos)
     return {
