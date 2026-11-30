@@ -176,7 +176,7 @@ import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, referenciaPorNumero, type ReferenciaPorNumero } from './referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
@@ -382,7 +382,7 @@ const nuloNoLog = (v: number | string | null | undefined) => (v === null || v ==
 type Rastro = {
     /** As linhas por etapa (06/11/2026); `null` = a etapa não foi alcançada neste turno. */
     etapas: EtapasDoTurno
-    levantamento: string; identificacao?: string; rota: Rota; propostos: number; descartados: number; enviou: boolean; admin: Permissao | null
+    levantamento: string; identificacao?: string; trava?: string; rota: Rota; propostos: number; descartados: number; enviou: boolean; admin: Permissao | null
     nome: MarcaDoNome; aberta: CodigoDaPergunta | 'ausente' | 'expirada' | '-'; ia: MedidaDaIa
     contexto: ContextoLido['estado'] | '-'; fala: FalaLida['motivo'] | '-'
     /** Quantas instruções de categoria foram ao sistema, ou `sem_migracao`; '-' quando não houve chamada à IA. */
@@ -1540,7 +1540,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // gravou. Onde a resposta diz que NADA foi gravado ou que falta dado, a fala não a antecede — ela contradiria o resto
         const comFala = comAbertura && abertura && !DESFECHOS_SEM_FALA.has(desfecho) ? `${abertura}\n\n${textoDaResposta}` : textoDaResposta
         // o relato do que foi feito e do que não foi, por instrução (pedido 0059): escrito pelo código, vai na frente de qualquer resposta do turno
-        const texto = relatoDoTurno ? `${relatoDoTurno}\n\n${comFala}` : comFala
+        const textoBruto = relatoDoTurno ? `${relatoDoTurno}\n\n${comFala}` : comFala
+        // A TRAVA DE COERÊNCIA (0078): resposta que já abre por "Levantamento N (Cliente)" / "Orçamento N-PVC (Cliente)" nunca pergunta o cliente nem "qual levantamento"
+        const trava = travaDeCoerencia(textoBruto)
+        if (trava.descartou) rastro.trava = 'pergunta_de_identidade_descartada'
+        const texto = trava.texto
         const envio = await enviarTexto(c.wuzapiToken, c.telefone, texto)
         await gravar(texto, envio.ok ? envio.id : null)
         if (!envio.ok) return fim('envio-falhou', `status_envio=${statusDoEnvio(envio)}${detalhe ? ` ${detalhe}` : ''}`)
@@ -1813,7 +1817,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A IDENTIFICAÇÃO DETERMINÍSTICA (pedido 0062, regras invioláveis do PO, 28/11/2026): ANTES do modelo, no código. Ordem: (a) o número de levantamento/orçamento
         // citado em QUALQUER posição (com o texto do próprio agente colado, com ou sem verbo); (b) o nome de cliente de um levantamento que já existe; (c) o levantamento
         // ativo da conversa; (d) só então novo. O modelo nunca decide qual levantamento é. Dois com o mesmo nome: pergunta listando.
-        let referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto)
+        let referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto, { numeroNu: valida === null })
         let citado: { numero: number; nome: string } | null = null
         // O "SIM" AO LEVANTAMENTO MOSTRADO (0063, regras 2 e 4): a pergunta "Confirma para gerar o orçamento?" fica esperando; o "sim" a ELA calcula o orçamento
         // com as regras e os preços de hoje (o mesmo do pedido explícito do orçamento). Qualquer outro comando a cancela (a referência apaga a pergunta)

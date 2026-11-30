@@ -57,10 +57,57 @@ export function numeroCitado(textoCru: string): ReferenciaPorNumero | null {
     return ecoOrc ? { tipo: 'levantamento', numero: Number(ecoOrc[1]) } : null
 }
 
+/** Os verbos de AÇÃO que, com um número sozinho, fazem dele o levantamento N (0078). `calcula`: o vendedor PEDIU a conta (a cadeia inteira, 0077). */
+const ACAO_QUE_CALCULA = new Set(['atualizar', 'atualiza', 'atualize', 'finalizar', 'finaliza', 'finalize', 'fechar', 'fecha', 'feche', 'calcular', 'calcula', 'calcule',
+    'gerar', 'gera', 'gere', 'recalcular', 'recalcula', 'recalcule'])
+const ACAO_QUE_MOSTRA = new Set(['abrir', 'abre', 'abra', 'ver', 'veja', 'mandar', 'manda', 'mande', 'enviar', 'envia', 'envie'])
+/**
+ * NÚMERO SOZINHO (0078, 30/11/2026): "atualizar 34", "atualizar o 34", "34 atualizar", "recalcula 34", "gerar 34", "abrir 34" são o levantamento 34 da empresa
+ * (e o orçamento 34-PVC dele). Só vale a mensagem cujas palavras são UM número, verbos e enchimento — com qualquer outra palavra ("2 janelas") é conteúdo de
+ * esquadria. O número NU ("34", sem verbo) só vale quando `aceitaNu` (nenhuma pergunta em aberto: com ela, "34" é a resposta dela, não um levantamento).
+ */
+export function numeroComVerbo(texto: string, aceitaNu: boolean): ReferenciaPorNumero | null {
+    const palavras = semAcento(texto).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+    const numeros = palavras.filter((p) => /^\d{1,7}$/.test(p))
+    if (numeros.length !== 1) return null
+    const demais = palavras.filter((p) => !/^\d{1,7}$/.test(p))
+    if (demais.some((p) => !ENCHIMENTO.has(p))) return null
+    const calcula = demais.some((p) => ACAO_QUE_CALCULA.has(p))
+    const mostra = demais.some((p) => ACAO_QUE_MOSTRA.has(p))
+    if (!calcula && !mostra && !(aceitaNu && demais.every((p) => p === 'levantamento' || p === 'lev' || p === 'n' || p === 'numero' || p === 'no' || p === 'o' || p === 'a'))) return null
+    if (!calcula && !mostra && demais.length > 0 && !aceitaNu) return null
+    return { tipo: 'levantamento', numero: Number(numeros[0]), ...(calcula ? { calcular: true as const } : {}) }
+}
+
+/**
+ * A TRAVA DE COERÊNCIA (0078): a resposta que abre por "Levantamento N (Cliente)" ou "Orçamento N-PVC (Cliente)" JÁ identificou o registro — é PROIBIDO conter
+ * pergunta do nome do cliente ou de "qual levantamento". A trava descarta essa pergunta (o parágrafo ou a frase) e deixa o resto.
+ */
+const ABRE_IDENTIFICADA = /^\s*(?:Levantamento\s+\d+\s*\(|Or[cç]amento\s+\d+(?:-[A-Za-z]{3})?\s*\()/
+const PERGUNTA_DE_IDENTIDADE = /(?:de qual (?:cliente|levantamento|or[cç]amento)|qual (?:é )?o (?:nome do )?cliente|qual (?:é )?o levantamento|qual levantamento|me diga o nome|me passa o nome|nome do cliente|para eu anotar|pra eu anotar)/i
+export function travaDeCoerencia(texto: string): { texto: string; descartou: boolean } {
+    const abre = ABRE_IDENTIFICADA.exec(texto)
+    if (!abre) return { texto, descartou: false }
+    let descartou = false
+    const paragrafos = texto.split(/\n{2,}/).map((par) => {
+        const frases = par.match(/[^.!?\n]+(?:[.!?]+|$)\s*/g) ?? [par]
+        const ficam = frases.flatMap((f) => {
+            if (!PERGUNTA_DE_IDENTIDADE.test(f)) return [f]
+            descartou = true
+            // a frase que abre pelo cabeçalho identificado: fica o cabeçalho ("Levantamento 34 (Cliente)"), sai a pergunta
+            const cab = /^\s*(?:Levantamento\s+\d+\s*\([^)]*\)|Or[cç]amento\s+\d+(?:-[A-Za-z]{3})?\s*\([^)]*\))/.exec(f)
+            return cab ? [`${cab[0].trim()}. `] : []
+        })
+        return ficam.join('').trim()
+    }).filter((par) => par !== '')
+    return { texto: paragrafos.join('\n\n'), descartou }
+}
+
 /** O NÚMERO do primeiro "levantamento N" ou "orçamento N"; nulo quando a mensagem não é só a referência. */
-export function referenciaPorNumero(texto: string): ReferenciaPorNumero | null {
+export function referenciaPorNumero(texto: string, opcoes: { numeroNu?: boolean } = {}): ReferenciaPorNumero | null {
     const citado = numeroCitado(texto)
-    if (!citado) return null
+    // 0078: o número sozinho (com verbo de ação) já é a mensagem inteira: não sobra palavra a conferir
+    if (!citado) return numeroComVerbo(texto, opcoes.numeroNu === true)
     // o que sobra, tirados o cabeçalho do agente, a sigla e a referência: só verbo e enchimento
     const resto = semAcento(texto.replace(new RegExp(ECO_DO_ORCAMENTO.source, 'gi'), ' ')).replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
         .replace(/\b(?:orcamento\s*)?\d{1,7}-[a-z]{3}\b/g, ' ')
