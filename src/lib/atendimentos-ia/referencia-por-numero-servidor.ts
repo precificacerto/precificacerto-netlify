@@ -34,15 +34,10 @@ export async function acharReferencia(tenantId: string, remetenteId: string, adm
         if (ult.error) throw new Error(`referência por número: ${ult.error.message}`)
         return { achou: 'nenhum', ultimos: ((ult.data ?? []) as unknown as LinhaLev[]).map((l) => ({ tipo: 'levantamento' as const, numero: Number(l.numero), nome: l.nome })) }
     }
-    // o orçamento N: só o do agente (com levantamento), da empresa, não apagado; o que é de outro vendedor responde como inexistente
-    const o = await supabaseAdmin.from('orcamentista_orcamento').select('id, numero, nome, levantamento_id, criado_em').eq('tenant_id', tenantId).eq('numero', ref.numero).is('deleted_at', null).maybeSingle()
-    if (o.error) throw new Error(`referência por número: ${o.error.message}`)
-    const orc = o.data as { id: string; numero: number; nome: string; levantamento_id: string | null } | null
-    if (orc?.levantamento_id) {
-        const l = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId).eq('id', orc.levantamento_id)).maybeSingle()
-        if (l.error) throw new Error(`referência por número: ${l.error.message}`)
-        if (l.data) return { achou: 'orcamento', orc, lev: await levantamentoComItens(tenantId, l.data as unknown as LinhaLev) }
-    }
+    // 0080: o número que o vendedor diz é SEMPRE o do levantamento; o orçamento "N" é o do levantamento N (o número interno de `orcamentista_orcamento.numero` nunca entra em busca)
+    const lv = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId).eq('numero', ref.numero)).maybeSingle()
+    if (lv.error) throw new Error(`referência por número: ${lv.error.message}`)
+    if (lv.data) return { achou: 'levantamento', lev: await levantamentoComItens(tenantId, lv.data as unknown as LinhaLev) }
     // os 5 últimos orçamentos que a pessoa alcança: os dos levantamentos dela (ou de todos, para o admin)
     const levs = await dono(supabaseAdmin.from('orcamentista_levantamento').select('id').eq('tenant_id', tenantId))
     if (levs.error) throw new Error(`referência por número: ${levs.error.message}`)
