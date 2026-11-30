@@ -45,7 +45,7 @@ it('na página do orçamento: sem o topo do cliente e sem a tabela de itens; o r
     expect(capturado.props?.semTabelaDeItens).toBe(true)
     const link = host.querySelector('[data-abrir-arquivo]') as HTMLAnchorElement
     expect(link.textContent).toBe('Abrir proposta (PDF)')
-    expect(link.getAttribute('href')).toBe('/api/atendimentos-ia/orcamentos/orc-14/arquivo')
+    expect(link.getAttribute('href')).toMatch(/^\/api\/atendimentos-ia\/orcamentos\/orc-14\/arquivo\?v=\d+$/) // 0069: carimbo contra cache
 })
 it('no atalho /precificacao: com o topo e com a tabela de itens', async () => {
     const host = await montar(<PrecificacaoDoOrcamento id="orc-14" />)
