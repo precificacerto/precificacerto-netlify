@@ -104,3 +104,38 @@ describe('0065: cabeçalho pelo assunto', () => {
         expect(referenciaPorNumero('Orçamento 31-PVC (Marcelo e Rita Preto Liso) — PARCIAL, faltam 2: 1023, 8432.')).toEqual({ tipo: 'levantamento', numero: 31 })
     })
 })
+
+describe('0078 — número sozinho com verbo de ação é o levantamento N (o caso do Felipe Klein, 30/11/2026)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { referenciaPorNumero: ref, travaDeCoerencia: trava } = require('@/lib/atendimentos-ia/referencia-por-numero')
+    it.each(['Atualizar 34', 'atualizar o 34', 'atualiza 34', '34 atualizar', 'recalcula 34', 'recalcular o 34 por favor', 'gerar 34', 'Atualizar 34!'])(
+        '"%s" é o levantamento 34 e CALCULA a cadeia inteira (0077)', (t: string) => {
+            expect(ref(t, { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 34, calcular: true })
+        })
+    it('"abrir 34" mostra o levantamento (não calcula)', () => {
+        expect(ref('abrir 34', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 34 })
+    })
+    it('"34" sozinho só vale sem pergunta em aberto — com ela é a resposta da pergunta', () => {
+        expect(ref('34', { numeroNu: true })).toEqual({ tipo: 'levantamento', numero: 34 })
+        expect(ref('34', { numeroNu: false })).toBeNull()
+        expect(ref('34')).toBeNull()
+    })
+    it('"orçamento 34" e "34-PVC" seguem as regras de antes', () => {
+        expect(ref('orçamento 34')).toEqual({ tipo: 'orcamento', numero: 34 })
+        expect(ref('34-PVC')).toEqual({ tipo: 'levantamento', numero: 34, calcular: true })
+    })
+    it('conteúdo de esquadria com número NÃO é referência: "atualizar 2 janelas", "quero 34", "janela 34"', () => {
+        for (const t of ['atualizar 2 janelas', 'quero 34', 'janela 34', 'atualizar 34 e 35', 'atualizar a altura para 1200']) expect(ref(t, { numeroNu: true })).toBeNull()
+    })
+    it('a TRAVA: a resposta real do Felipe ("Levantamento 34 (Alexandre Ortigara): de qual cliente é esse? Me diga o nome para eu anotar…") perde a pergunta', () => {
+        const real = 'Levantamento 34 (Alexandre Ortigara): de qual cliente é esse? Me diga o nome para eu anotar e sigo com o orçamento.'
+        const r = trava(real)
+        expect(r.descartou).toBe(true)
+        expect(r.texto).not.toMatch(/qual cliente|Me diga o nome|anotar/i)
+        expect(r.texto).toContain('Levantamento 34 (Alexandre Ortigara)')
+        expect(trava('Orçamento 34-PVC (Alexandre Ortigara) — completo.\n\nQual levantamento você quer?').texto).toBe('Orçamento 34-PVC (Alexandre Ortigara) — completo.')
+        // sem cabeçalho identificado, a pergunta legítima fica
+        expect(trava('De qual cliente é esse?')).toEqual({ texto: 'De qual cliente é esse?', descartou: false })
+        expect(trava('Orçamento 34-PVC (Alexandre Ortigara) — completo.')).toEqual({ texto: 'Orçamento 34-PVC (Alexandre Ortigara) — completo.', descartou: false })
+    })
+})

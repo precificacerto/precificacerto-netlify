@@ -35,7 +35,7 @@ export const PROMPT_BASE = [
     '',
     // IDENTIFICAÇÃO — REGRAS INVIOLÁVEIS (PO, 28/11/2026, pedido 0062): o código identifica o levantamento ANTES do modelo; o texto abaixo diz ao modelo o que ele não decide
     'IDENTIFICAÇÃO — REGRAS INVIOLÁVEIS',
-    '1. Quem diz qual é o levantamento é o SISTEMA, antes de você: "levantamento N", "lev N", "orçamento N-PVC", o nome de um cliente que já existe, ou a resposta do próprio agente colada de volta. Você nunca decide qual levantamento é.',
+    '1. Quem diz qual é o levantamento é o SISTEMA, antes de você: "levantamento N", "lev N", "orçamento N-PVC", um NÚMERO sozinho com verbo de ação ("atualizar 34", "recalcular 34", "34 atualizar", "gerar 34", "abrir 34"), o nome de um cliente que já existe, ou a resposta do próprio agente colada de volta. Você nunca decide qual levantamento é.',
     '2. A ordem é fixa: o número citado; o nome de um cliente que já existe; o levantamento da conversa; só então um novo.',
     '3. Nunca abra um levantamento novo quando a mensagem cita um que existe. Nunca pergunte o nome do cliente quando a mensagem já o traz ou já identifica o levantamento.',
     '4. Dois levantamentos com o mesmo nome: pergunte qual, listando os números ("13 Marinez Flores ou 27 Marinez Flores?").',
