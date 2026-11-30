@@ -3,7 +3,7 @@
  * aba Dicionario). Lista, busca, inclui, edita e DESATIVA (nunca apaga). A referencia vem sempre de uma lista do catalogo — nunca digitada. O escopo e das rotas.
  */
 import React, { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Input, Modal, Select, Space, Switch, Table, Typography, message } from 'antd'
+import { Alert, Button, Input, Modal, Select, Space, Switch, Table, Tag, Typography, message } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { chamarRota } from '@/page-parts/atendimentos-ia/api'
 import { TIPOS_DO_DICIONARIO, ROTULO_DO_TIPO, LIMITE_DA_EXPRESSAO, type LinhaDoDicionario, type TipoDoDicionario } from '@/utils/atendimentos-ia-dicionario'
@@ -77,7 +77,7 @@ export function DicionarioDoAgente({ escopo }: { escopo: 'geral' | 'empresa' }) 
                 locale={{ emptyText: SEM_LINHA_NO_DICIONARIO }}
                 columns={[
                     { title: 'Tipo', dataIndex: 'tipo', render: (t: TipoDoDicionario) => ROTULO_DO_TIPO[t] },
-                    { title: 'O vendedor diz', dataIndex: 'expressao' },
+                    { title: 'O vendedor diz', dataIndex: 'expressao', render: (e: string, l: LinhaDoDicionario) => <>{e}{l.tenant_id !== null && l.criado_por === null && <Tag color="gold" style={{ marginLeft: 8 }} data-aprendida="">aprendida</Tag>}</> },
                     { title: 'Referência', dataIndex: 'referencia' },
                     { title: 'Ativa', render: (_, l) => <Switch checked={l.ativo} onChange={(v) => void alternar(l, v)} aria-label="Ativa" /> },
                     { title: '', align: 'right', render: (_, l) => <Button size="small" onClick={() => { setErroDoModal(null); setEdicao({ id: l.id, tipo: l.tipo, expressao: l.expressao, referencia: l.referencia }) }}>Editar</Button> },

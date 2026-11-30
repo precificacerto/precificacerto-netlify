@@ -22,6 +22,8 @@ export type LinhaDoDicionario = {
     expressao_normalizada: string
     referencia: string
     ativo: boolean
+    /** 0073: nulo na linha da EMPRESA = aprendida pelo agente (o PO a revisa na tela). */
+    criado_por?: string | null
     criado_em?: string
     atualizado_em?: string
 }

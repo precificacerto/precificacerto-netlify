@@ -12,7 +12,7 @@ import {
 } from '@/utils/atendimentos-ia-dicionario'
 
 export const TABELA_DO_DICIONARIO = 'orcamentista_dicionario'
-const COLUNAS = 'id, tenant_id, tipo, expressao, expressao_normalizada, referencia, ativo, criado_em, atualizado_em'
+const COLUNAS = 'id, tenant_id, tipo, expressao, expressao_normalizada, referencia, ativo, criado_por, criado_em, atualizado_em'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = () => supabaseAdmin as any
 const semTabela = (e: { code?: string } | null | undefined) => e?.code === '42P01' || e?.code === 'PGRST205'
@@ -161,4 +161,20 @@ export async function alterarNoDicionario(escopo: { tenantId: string | null }, p
     if (r.error) return traduzir(r.error)
     if ((r.data ?? []).length !== 1) throw new ErroDoDicionario(500, 'A alteração não atingiu exatamente uma linha; nada foi gravado.')
     return (r.data as LinhaDoDicionario[])[0]
+}
+
+/**
+ * 0073 — O QUE O AGENTE APRENDEU: a resolução que deu certo pelo leitor de atributos ou pelo modelo vira linha NOVA no dicionário da EMPRESA, para não
+ * depender do modelo de novo. Marcada "aprendida" pelo autor ausente (`criado_por` nulo: só o agente grava assim; o PO revisa na tela e, ao editar, a
+ * linha passa a ter autor). Não substitui a que existe (a expressão ativa repetida é ignorada) e NUNCA derruba a conversa: toda falha é só falso.
+ */
+export async function aprenderNoDicionario(tenantId: string, tipo: TipoDoDicionario, expressao: string, referencia: string): Promise<boolean> {
+    try {
+        const exp = expressao.trim().replace(/\s+/g, ' ')
+        if (exp === '' || exp.length > 120 || referencia.trim() === '') return false
+        const r = await db().from(TABELA_DO_DICIONARIO).insert({ tenant_id: tenantId, tipo, expressao: exp, referencia: referencia.trim(), ativo: true, criado_por: null })
+        return !r.error
+    } catch {
+        return false
+    }
 }

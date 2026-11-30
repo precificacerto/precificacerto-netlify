@@ -27,7 +27,8 @@ describe('resolverVidroDito (0056)', () => {
         const a = resolverVidroDito('mini boreal', CATALOGO)
         expect(a).toMatchObject({ ok: false, motivo: 'VIDRO_AMBIGUO', deObra: '“mini boreal” serve para mais de um vidro da tabela' })
         expect(JSON.stringify((a as { deObra: string }).deObra)).not.toMatch(/LJ-|VBO/) // a frase do vendedor não leva código
-        expect(resolverVidroDito('vidro 6mm', CATALOGO)).toMatchObject({ ok: false, motivo: 'VIDRO_AMBIGUO' })
+        // 0073 (PO, 30/11/2026): cor omitida = INCOLOR e tipo omitido = FLOAT — "vidro 6mm" deixou de ser ambíguo: é o float incolor de 6 mm
+        expect(resolverVidroDito('vidro 6mm', CATALOGO)).toMatchObject({ ok: true })
     })
     it('SEM CADASTRO: "temperado 10mm" não existe no catálogo — não resolve', () => {
         expect(resolverVidroDito('temperado 10mm', CATALOGO)).toMatchObject({ ok: false, motivo: 'VIDRO_SEM_CADASTRO' })

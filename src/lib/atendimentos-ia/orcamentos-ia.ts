@@ -135,7 +135,7 @@ const db = () => supabaseAdmin as any
 
 /** TODOS os orçamentos da empresa, os do agente e os manuais, do mais novo ao mais antigo, com quantos itens cada um tem. */
 export async function listarOrcamentos(tenantId: string): Promise<LinhaDaLista[]> {
-    const { data, error } = await db().from(TABELA_DO_ORCAMENTO).select(COLUNAS_DO_ORCAMENTO).eq('tenant_id', tenantId).order('numero', { ascending: false })
+    const { data, error } = await db().from(TABELA_DO_ORCAMENTO).select(COLUNAS_DO_ORCAMENTO).eq('tenant_id', tenantId).order('atualizado_em', { ascending: false }).order('numero', { ascending: false }) // 0073: o mais recente (atualizado) no topo
     if (error) falhou(TABELA_DO_ORCAMENTO, error)
     const lidos = (data ?? []) as Array<Omit<OrcamentoIA, 'numero_exibido'>>
     if (lidos.length === 0) return []

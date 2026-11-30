@@ -197,6 +197,22 @@ function desempatarOTipoPeloFloat<I extends ItemDeVidro>(candidatos: readonly I[
     return candidatos.filter((i) => { const g = grupos.get(chave(i)) as I[]; return g.length === 1 || !g.some(ehFloat) || ehFloat(i) })
 }
 
+/**
+ * 0073 — A COR OMITIDA É INCOLOR (padrão do PO): entre candidatos de cores diferentes, quando o texto não diz cor, ficam os INCOLOR (se houver).
+ * Só desempata a cor omitida; a cor dita nunca passa por aqui, e sem nenhum incolor entre os candidatos nada muda.
+ */
+function desempatarACorPeloIncolor<I extends ItemDeVidro>(candidatos: readonly I[], corDita: boolean): I[] {
+    if (corDita) return [...candidatos]
+    const incolores = candidatos.filter((i) => (temAtributos(i) ? semEspacoSobrando(normal(i.cor)) === 'INCOLOR' : vidroDoItem(i.descricao).familias.includes('INCOLOR')))
+    return incolores.length > 0 && incolores.length < candidatos.length ? incolores : [...candidatos]
+}
+/** 0073 — a mesma REFERÊNCIA em mais de uma linha da tabela (o mesmo vidro com duas descrições) é UM vidro só: fica o primeiro. */
+function colapsarPelaReferencia<I extends ItemDeVidro>(candidatos: readonly I[]): I[] {
+    const refs = candidatos.map((i) => referenciaDo(i))
+    if (candidatos.length > 1 && refs.every((r) => r !== null && r.trim() !== '') && new Set(refs).size === 1) return [candidatos[0]]
+    return [...candidatos]
+}
+
 /** O item do vidro: pela referência escolhida, quando há; senão, pelo texto — e, no empate, pelo padrão da empresa. */
 export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | undefined, codigoEscolhido: string | null | undefined, itens: readonly I[], codigosPadrao: readonly string[] = []): TraducaoDoVidro<I> {
     if (codigoEscolhido) {
@@ -218,7 +234,9 @@ export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | unde
     // O VIDRO SEM O TIPO É FLOAT (COMUM) — dono do produto, 28/11/2026, pedido 0059: "incolor 6 mm" é o vidro FLOAT incolor de 6 mm (VFIN06), não o
     // temperado (VTIN06); temperado só quando o vendedor diz "temperado". Vale quando o texto não diz tipo nenhum e há candidato Float entre os achados
     // (com o tipo dito, os candidatos já são só dele: o desempate não muda nada)
-    const candidatos = todosOsCandidatos.length > 1 ? desempatarOTipoPeloFloat(todosOsCandidatos) : todosOsCandidatos
+    const comCor = todosOsCandidatos.length > 1 ? desempatarACorPeloIncolor(todosOsCandidatos, dito.familia !== null || porAtributo.cor !== null) : todosOsCandidatos
+    const comTipo = comCor.length > 1 ? desempatarOTipoPeloFloat(comCor) : comCor
+    const candidatos = colapsarPelaReferencia(comTipo)
     if (candidatos.length === 1) return { item: candidatos[0], como: 'texto' }
     if (candidatos.length > 1) {
         const doPadrao = desempatarPeloPadrao(candidatos, codigosPadrao)

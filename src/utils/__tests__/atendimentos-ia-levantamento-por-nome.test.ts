@@ -205,6 +205,8 @@ const estado = {
     deleteNaoAtinge: null as string | null,
     /** O SEGUNDO pedido ao modelo (03/11/2026): a REDAÇÃO do rascunho, sem ferramenta — cada um, com o rascunho que foi. */
     redacoes: [] as Array<{ rascunho: string; corpo: Record<string, unknown> }>,
+    pedidosDeReferencia: 0,
+    referenciaDoModelo: null as string | null,
     /**
      * O que o modelo falso devolve ao pedido de redação: por padrão o PRÓPRIO rascunho (a resposta fica a de sempre); uma função
      * devolve outro texto (ou null, para a resposta sem bloco de texto); 'lanca' derruba o fetch; um número é o status de erro.
@@ -334,6 +336,8 @@ function montar() {
     estado.leituras = []
     estado.ilikes = []
     estado.redacoes = []
+    estado.pedidosDeReferencia = 0
+    estado.referenciaDoModelo = null
     estado.redacao = null
     estado.falhaAoGravarSaida = false
     estado.porOndas = false
@@ -644,7 +648,12 @@ async function chamar(texto: string, opcoes: { id?: string; senderAlt?: string }
     return saida
 }
 
-const enviados = () => estado.envios.map((e) => String(e.corpo.Body))
+// 0073: o vidro que o LEITOR de atributos resolve ("Temperado 5mm", "vidro comum 6 mm incolor"…) agora é DITO na resposta ("Feito: entendi “X” é VIDRO …");
+// os blocos antigos afirmam o resto da resposta, e esse dito não entra na conta deles. Os blocos (49) e (50) ligam `verOEntendiDoVidro` e afirmam a frase
+let verOEntendiDoVidro = false
+afterEach(() => { verOEntendiDoVidro = false })
+const semOEntendiDoVidro = (t: string) => (verOEntendiDoVidro ? t : t.replace(/Feito: entendi “[^”]*” é VIDRO [^\n]*\.\n\n/g, '').replace(/; entendi “[^”]*” é VIDRO [^;.]*(?:\([^)]*\))?[^;.]*/g, ''))
+const enviados = () => estado.envios.map((e) => semOEntendiDoVidro(String(e.corpo.Body)))
 /** As escritas fora da CONVERSA GRAVADA (03/11/2026): toda mensagem grava a entrada e a saída; "nada gravado" é sobre o resto. */
 const escritasNoEstado = () => estado.escritas.filter((e) => !DA_CONVERSA_GRAVADA.has(e.tabela))
 const ultimoEnviado = () => enviados()[enviados().length - 1]
@@ -748,6 +757,12 @@ beforeEach(() => {
             if (estado.llmPendura === true || estado.chamadasDaLlm.length + 1 <= estado.llmPendura) { estado.chamadasDaLlm.push({ headers, corpo }); return pendurar() }
         }
         if (url.endsWith('/chat/send/text') && estado.envioPendura) return pendurar()
+        // 0073: o pedido da 3ª CAMADA (a referência pelo modelo): o sistema é a instrução da referência; responde o JSON do estado (ou null)
+        if (url === ANTHROPIC && !corpo.tools && corpo.system === require('@/lib/atendimentos-ia/referencia-pelo-modelo').INSTRUCAO_DA_REFERENCIA) {
+            estado.pedidosDeReferencia += 1
+            const ref = estado.referenciaDoModelo
+            return { ok: true, status: 200, json: async () => ({ id: 'msg_ref', type: 'message', role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ referencia: ref }) }], usage: { input_tokens: 1, output_tokens: 1 } }) }
+        }
         if (url === ANTHROPIC && !corpo.tools) {
             // o SEGUNDO pedido (03/11/2026): a redação do rascunho, sem ferramenta. Por padrão devolve o próprio rascunho
             const mensagens = corpo.messages as Array<{ role: string; content: string }>
@@ -1040,7 +1055,7 @@ describe('(3) o estado mora no levantamento; a CONVERSA é gravada como históri
         // a pergunta em aberto (o apanhado que espera o "sim") é estado, não mensagem: decisão de 26/10/2026. E o "sim" ao levantamento que
         // levantou ATRAVESSA para o orçamento do agente (dono do produto, 10/11/2026) e ENCADEIA o cálculo, a precificação e o arquivo (11/11/2026):
         // o orçamento, os itens dele, o material e as PEÇAS do cálculo (o relatório de corte, 16/11/2026) e a linha do arquivo, nada mais
-        expect([...tocadas].sort()).toEqual(['orcamentista_levantamento', 'orcamentista_levantamento_item', 'orcamentista_orcamento', 'orcamentista_orcamento_arquivo',
+        expect([...tocadas].sort()).toEqual(['orcamentista_dicionario', 'orcamentista_levantamento', 'orcamentista_levantamento_item', 'orcamentista_orcamento', 'orcamentista_orcamento_arquivo',
             'orcamentista_orcamento_item', 'orcamentista_orcamento_item_material', 'orcamentista_orcamento_item_peca', 'orcamentista_pergunta_em_aberto'])
         // o rastro diz até onde o encadeamento foi: travessia, cálculo, preço, arquivo e envio
         const calcular = erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).join('\n')
@@ -1117,7 +1132,7 @@ describe('(3) o estado mora no levantamento; a CONVERSA é gravada como históri
         expect(estado.db.orcamentista_conversa).toEqual([expect.objectContaining({ tenant_id: TENANT, remetente_id: VENDEDOR, telefone: TELEFONE_DO_WEBHOOK })])
         const conversaId = estado.db.orcamentista_conversa[0].id
         const m = mensagens()
-        expect(m.map((x) => [x.direcao, x.texto])).toEqual([
+        expect(m.map((x) => [x.direcao, semOEntendiDoVidro(String(x.texto))])).toEqual([
             ['entrada', 'Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco'],
             ['saida', PERGUNTA_DO_VIDRO],
             ['entrada', 'temperado 5mm'],
@@ -3694,7 +3709,7 @@ describe('(26) o reenvio do WUZAPI: 200 sem conduzir; o reenvio só quando o env
         llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }], escolhas: ESCOLHAS_QUE_FECHAM, fala: 'Bora anotar.' })
         await chamar('Levantamento Casa do João: DP-02 1200 x 1000 branco temperado 5mm, sem arremate interno, externo com folga de 50')
         expect(ultimoEnviado().startsWith('Bora anotar.\n\nLevantamento ') && ehConfirmacaoDoArquivo(ultimoEnviado())).toBe(true)
-        expect(mensagens()[1].texto).toBe(ultimoEnviado())
+        expect(semOEntendiDoVidro(String(mensagens()[1].texto))).toBe(ultimoEnviado())
     })
 })
 
@@ -8058,7 +8073,8 @@ describe('(31) O CASO DAIANE PILGER (18/11/2026): a maxim-ar de UM módulo tem u
         expect(enviados()).toHaveLength(1)
         const linhas = enviados()[0].split('\n')
         // 0059: o vidro do item 2 não está na tabela do teste, e o relato do que não foi feito abre a resposta; as frases dos itens vêm em seguida
-        expect(linhas[0]).toContain('Não consegui: o vidro do item 2 não foi alterado')
+        // 0073: o vidro do item 2 (“Mini-boreal comum, espessura de 4 mm”) agora o LEITOR resolve: nenhum relato de vidro não alterado
+        expect(linhas[0]).not.toContain('o vidro do item 2 não foi alterado')
         const doItem1 = linhas.findIndex((l) => l.startsWith('Item 1:'))
         expect(linhas.slice(doItem1, doItem1 + 2)).toEqual([`Item 1: ${TP.fraseDosTiposDitos(['Maxim-ar', 'Correr'])}`, `Item 2: ${TP.fraseDoTipoForaDoMotor(tipos)}`])
         for (const p of [...PERGUNTAS_DE_TIPOLOGIA, PERGUNTA]) expect([p, enviados()[0].includes(p)]).toEqual([p, false])
@@ -9152,6 +9168,7 @@ describe('(47) alterar ou acrescentar: a intenção dita manda; sem ela, a conve
 // ══════════════════════════════════════════════════════════════════════════════════
 // ═══════════════════════════════════════════════════════════════════════════
 describe('0059 (28/11/2026) — vidro sem o tipo é FLOAT; "todos ..." vale para quem falta; cada instrução por conta própria', () => {
+    beforeEach(() => { verOEntendiDoVidro = true })
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { COLUNA_DA_CATEGORIA_DO_FORNECEDOR: COLUNA_DA_VARIANTE } = require('@/utils/atendimentos-ia-importacao-celula') as typeof import('@/utils/atendimentos-ia-importacao-celula')
     const doCatalogoReal = () => {
@@ -9181,7 +9198,7 @@ describe('0059 (28/11/2026) — vidro sem o tipo é FLOAT; "todos ..." vale para
         expect(itens.find((i) => i.ordem === 3)).toMatchObject({ vidro: 'VIDRO FLOAT INCOLOR 06MM', vidro_codigo: 'VFIN06' })
         expect(itens.find((i) => i.ordem === 4)).toMatchObject({ vidro: 'VIDRO FLOAT INCOLOR 06MM', vidro_codigo: 'VFIN06' })
         expect(itens.find((i) => i.ordem === 2)).toMatchObject({ vidro_codigo: 'VTIN05' }) // quem já tinha vidro não é tocado
-        expect(ultimoEnviado()).toContain('Feito: o item 5 foi excluído; os itens 3, 4 ficaram com o vidro VIDRO FLOAT INCOLOR 06MM.')
+        expect(ultimoEnviado()).toContain('Feito: o item 5 foi excluído; os itens 3, 4 ficaram com o vidro VIDRO FLOAT INCOLOR 06MM')
         expect(ultimoEnviado()).not.toContain('serve para mais de um vidro')
         expect(linhaIa().pop()).toContain('itens_removidos=1')
     })
@@ -9379,6 +9396,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
 })
 
 describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira a referência ANTES do modelo; não achou, pergunta — nunca chuta', () => {
+    beforeEach(() => { verOEntendiDoVidro = true })
     const linhaDoDic = (o: { expressao: string; referencia: string; tipo?: string; tenant_id?: string | null; ativo?: boolean }) => ({
         id: `d-${o.expressao}-${o.tenant_id ?? 'geral'}`, tenant_id: null as string | null, tipo: 'VIDRO', ativo: true, ...o,
         expressao_normalizada: o.expressao.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(),
@@ -9408,8 +9426,7 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
         llmResponde({ nome: 'Casa do João', itens: [{ ordem: 1, ...DP02, vidro: 'vidro de janela' }], escolhas: ESCOLHAS_QUE_FECHAM })
         await chamar(MSG('vidro de janela'))
         expect(gravado().vidro_codigo ?? null).toBeNull()
-        expect(ultimoEnviado()).toContain(PERGUNTA_DO_VIDRO) // pergunta, não escolhe
-        expect(ultimoEnviado()).toContain('não achei “vidro de janela” no dicionário de vidro')
+        expect(ultimoEnviado()).toContain(PERGUNTA_DO_VIDRO) // pergunta, não escolhe (0073: depois das TRÊS camadas — a palavra não diz tipo, cor nem espessura)
     })
 
     it('palavra FORA de um dicionário que tem vidro: o agente pergunta e não grava nada — nunca chuta a parecida', async () => {
@@ -9418,8 +9435,7 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
         await chamar(MSG('vidro de box'))
         expect(gravado().vidro ?? null).toBeNull()
         expect(gravado().vidro_codigo ?? null).toBeNull()
-        expect(ultimoEnviado()).toContain(PERGUNTA_DO_VIDRO)
-        expect(ultimoEnviado()).toContain('não achei “vidro de box” no dicionário de vidro')
+        expect(ultimoEnviado()).toContain(PERGUNTA_DO_VIDRO) // 0073: as três camadas falharam: só então pergunta
     })
 
     it('SEM a tabela aplicada (ausência) ou sem linha de vidro, o agente segue como antes: "vidro 4mm" resolve pelo catálogo, sem frase de dicionário', async () => {
@@ -9428,7 +9444,7 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
         await chamar(MSG('vidro 4mm'))
         expect(gravado()).toMatchObject({ vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' })
         expect(ultimoEnviado()).not.toContain('no dicionário')
-        expect(ultimoEnviado()).not.toContain('“vidro 4mm” é')
+        expect(ultimoEnviado()).toContain('“vidro 4mm” é VIDRO COMUM INCOLOR 04MM') // 0073: o leitor resolve e DIZ o que entendeu
     })
 
     it('a mensagem real do pedido 0056 ("mini boreal 4 mm") e a do 0059 ("vidro 8mm") passam pelo dicionário e viram a referência única', async () => {
@@ -9438,6 +9454,59 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
         expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
         expect(ultimoEnviado()).toContain('“vidro 8mm” é VIDRO TEMPERADO INCOLOR 08MM')
     })
+
+    // ── 0073: o dicionário é o 1º passo, não o único ───────────────────────────────────────────────────────────────────────────────────
+    describe('0073 — discernimento: dicionário → leitor de atributos → modelo; o que dá certo vira linha "aprendida"', () => {
+        const aprendidas = () => ((estado.db.orcamentista_dicionario ?? []) as Linha[]).filter((l) => l.tenant_id === TENANT && l.criado_por === null)
+        it.each(['temperado 6 mm', '6mm temperado', 'temperado incolor 6', 'incolor temperado 6mm'])('a mensagem real "%s": o dicionário não tem, o leitor monta tipo + cor + espessura e acha VTIN06 — sem perguntar', async (dito) => {
+            comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: dito }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar(MSG(dito))
+            expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 06MM', vidro_codigo: 'VTIN06' })
+            expect(ultimoEnviado()).toContain(`“${dito}” é VIDRO TEMPERADO INCOLOR 06MM`)
+            expect(ultimoEnviado()).not.toContain('não achei')
+            expect(ultimoEnviado()).not.toBe(PERGUNTA_DO_VIDRO)
+        })
+        it('cor omitida é INCOLOR e tipo omitido é FLOAT/COMUM ("6 mm" → o comum incolor de 6 mm, VCIN06 neste catálogo), a ordem das palavras é livre', async () => {
+            comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: '6 mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar(MSG('6 mm'))
+            expect(gravado()).toMatchObject({ vidro_codigo: 'VCIN06' })
+        })
+        it('o que o leitor resolveu vira linha NOVA no dicionário da EMPRESA, "aprendida" (sem autor); a mesma palavra depois não precisa do leitor', async () => {
+            comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'temperado 6 mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar(MSG('temperado 6 mm'))
+            expect(aprendidas().map((l) => [l.tipo, l.expressao, l.referencia, l.ativo])).toEqual([['VIDRO', 'temperado 6 mm', 'VTIN06', true]])
+        })
+        it('a linha do dicionário que já existe NÃO é duplicada nem substituída: a palavra achada no dicionário não é "aprendida"', async () => {
+            comDicionario(linhaDoDic({ expressao: 'temperado 6 mm', referencia: 'VTIN06' }))
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'temperado 6 mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar(MSG('temperado 6 mm'))
+            expect(aprendidas()).toEqual([])
+            expect(gravado()).toMatchObject({ vidro_codigo: 'VTIN06' })
+        })
+        it('3ª camada: o leitor falha ("vidro de quarto"), o MODELO propõe uma referência da lista e o CÓDIGO a confere — a que não existe é descartada e a conversa pergunta', async () => {
+            comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+            // a resposta do modelo à 3ª camada: uma referência que NÃO existe no catálogo → nada é usado, e a conversa pergunta
+            estado.referenciaDoModelo = 'XXXX99'
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de quarto' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar(MSG('vidro de quarto'))
+            expect(gravado().vidro_codigo ?? null).toBeNull()
+            expect(ultimoEnviado()).toContain(PERGUNTA_DO_VIDRO)
+            expect(aprendidas()).toEqual([])
+        })
+        it('3ª camada: a referência que o modelo propõe e EXISTE no catálogo vale, o agente diz o que entendeu e a palavra vira linha aprendida', async () => {
+            comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+            estado.referenciaDoModelo = 'VTIN08'
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de quarto' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar(MSG('vidro de quarto'))
+            expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
+            expect(ultimoEnviado()).toContain('“vidro de quarto” é VIDRO TEMPERADO INCOLOR 08MM')
+            expect(aprendidas().map((l) => [l.expressao, l.referencia])).toEqual([['vidro de quarto', 'VTIN08']])
+        })
+    })
+
 })
 
 describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (pedido 0061, 28/11/2026)', () => {
