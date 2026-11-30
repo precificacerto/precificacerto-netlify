@@ -593,6 +593,30 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
             expect(rs(doOrcamento, r)).toBe(rs(produto, r))
         }
     })
+    it('0069: sem os dois textos do IVA dual; a proposta (PDF) leva carimbo na URL e, com edição não salva, o clique avisa em vez de abrir o arquivo velho', async () => {
+        banco.respostas.tenant_settings = { ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, state_code: 'RS' }
+        const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: jest.fn(), rodapeDoOrcamento: <a href="/api/x/arquivo?v=1" data-abrir-arquivo="">Abrir proposta (PDF)</a> } as never)
+        expect(host.textContent).not.toContain('Zero é diferente de vazio')
+        expect(host.textContent).not.toContain('As reduções não se acumulam')
+        const link = host.querySelector('[data-abrir-arquivo]') as HTMLAnchorElement
+        expect(link).not.toBeNull()
+        // edição não salva: muda o IBS e clica no link
+        await act(async () => {
+            const rot = Array.from(host.querySelectorAll('div')).find((d) => d.children.length === 0 && (d.textContent ?? '').trim() === 'IBS — Imposto sobre Bens e Serviços (%)')
+            const c = rot?.parentElement?.querySelector('input') as HTMLInputElement
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+            c.focus(); set.call(c, '1,5'); c.dispatchEvent(new Event('input', { bubbles: true })); c.blur()
+        })
+        await esperar()
+        const ev = new MouseEvent('click', { bubbles: true, cancelable: true })
+        link.dispatchEvent(ev)
+        expect(ev.defaultPrevented).toBe(true)
+        // sem edição (montagem nova), o link abre normalmente
+        const limpo = await montar({ orcamento: orcamento(), onSalvarOrcamento: jest.fn(), rodapeDoOrcamento: <a href="/api/x/arquivo?v=1" data-abrir-arquivo="">Abrir proposta (PDF)</a> } as never)
+        const ev2 = new MouseEvent('click', { bubbles: true, cancelable: true })
+        ;(limpo.querySelector('[data-abrir-arquivo]') as HTMLElement).dispatchEvent(ev2)
+        expect(ev2.defaultPrevented).toBe(false)
+    })
     it('0067: o fator de redução único grava o MESMO valor em reducao_ibs e reducao_cbs, com a marca "manual"', async () => {
         banco.respostas.tenant_settings = { ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, state_code: 'RS' }
         const salvar = jest.fn(async (_c: Record<string, unknown>): Promise<string[] | null> => null)

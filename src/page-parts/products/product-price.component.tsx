@@ -723,7 +723,7 @@ export const ProductPrice: FC<Props> = ({
                   {/* 0068: DROP-DOWN do produto (mesma fonte das faixas: IVA_DUAL_REDUCTION_OPTIONS) */}
                   <IvaDualReductionFactorField
                     variant="dark"
-                    inputWidth={isMobile ? 150 : 220}
+                    compacto
                     value={ivaReductionIbsPct != null ? Number(ivaReductionIbsPct) : null}
                     onChange={(v) => {
                       if (v === null) { manuais.onVoltar('reducao_ibs'); manuais.onVoltar('reducao_cbs') }

@@ -28,6 +28,8 @@ export interface IvaDualReductionFactorFieldProps {
   onChange: (value: number | null) => void
   variant?: 'light' | 'dark'
   inputWidth?: number | string
+  /** 0069 (orçamento I.A.): sem os textos de rodapé, rótulo inteiro na opção e no campo, detalhe no tooltip. */
+  compacto?: boolean
 }
 
 export default function IvaDualReductionFactorField({
@@ -35,6 +37,7 @@ export default function IvaDualReductionFactorField({
   onChange,
   variant = 'light',
   inputWidth = 220,
+  compacto = false,
 }: IvaDualReductionFactorFieldProps) {
   const muted = variant === 'dark' ? '#94a3b8' : '#64748b'
 
@@ -50,18 +53,25 @@ export default function IvaDualReductionFactorField({
         placeholder="Selecione a faixa de redução"
         value={value}
         onChange={(val) => onChange(val == null ? null : Number(val))}
-        style={{ width: inputWidth }}
+        style={{ width: compacto ? 'auto' : inputWidth, minWidth: compacto ? 380 : undefined, maxWidth: '100%', fontSize: compacto ? 14 : undefined }}
+        popupMatchSelectWidth={!compacto}
         allowClear
         optionLabelProp="label"
       >
         {IVA_DUAL_REDUCTION_OPTIONS.map((o) => (
-          <Select.Option key={o.pct} value={o.pct} label={`${o.pct}%`}>
-            <div>
-              <div style={{ fontWeight: 600 }}>{o.label}</div>
-              <div style={{ fontSize: 11, color: muted }}>
-                {o.artigo ?? 'artigo não confirmado'}
+          <Select.Option key={o.pct} value={o.pct} label={compacto ? o.label : `${o.pct}%`}>
+            {compacto ? (
+              <Tooltip title={o.artigo ?? 'artigo não confirmado'} placement="right">
+                <div style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{o.label}</div>
+              </Tooltip>
+            ) : (
+              <div>
+                <div style={{ fontWeight: 600 }}>{o.label}</div>
+                <div style={{ fontSize: 11, color: muted }}>
+                  {o.artigo ?? 'artigo não confirmado'}
+                </div>
               </div>
-            </div>
+            )}
           </Select.Option>
         ))}
         {valorForaDaLista && (
@@ -74,7 +84,7 @@ export default function IvaDualReductionFactorField({
         )}
       </Select>
 
-      {value == null && (
+      {!compacto && value == null && (
         <div style={{ fontSize: 11, color: muted, marginTop: 4 }}>
           Não classificado. Zero é diferente de vazio: <strong>0%</strong> é integral, regime
           regular.
@@ -96,10 +106,10 @@ export default function IvaDualReductionFactorField({
         </div>
       )}
 
-      <div style={{ fontSize: 11, color: muted, marginTop: 6 }}>
+      {!compacto && <div style={{ fontSize: 11, color: muted, marginTop: 6 }}>
         As reduções <strong>não se acumulam</strong>: havendo mais de um benefício, aplica-se o
         de maior hierarquia ou maior redução (art. 7º-A da LC 227/2026).
-      </div>
+      </div>}
     </div>
   )
 }

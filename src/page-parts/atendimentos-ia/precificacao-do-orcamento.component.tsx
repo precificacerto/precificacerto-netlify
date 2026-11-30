@@ -18,7 +18,7 @@ import { rastroDoFiscalSobrescrito, type CampoDivergente } from '@/lib/atendimen
 type Estado =
     | { tipo: 'carregando' }
     | { tipo: 'erro'; mensagem: string }
-    | { tipo: 'pronto'; orcamento: OrcamentoNaPrecificacao; calcBase: CalcBaseType; versao: number; itensDoArquivo: ItemDoArquivo[] | null; recusaDosItens: string | null; cliente: ClienteDoArquivo | null; fiscalDivergente: CampoDivergente[] }
+    | { tipo: 'pronto'; orcamento: OrcamentoNaPrecificacao; calcBase: CalcBaseType; versao: number; carimbo: number; itensDoArquivo: ItemDoArquivo[] | null; recusaDosItens: string | null; cliente: ClienteDoArquivo | null; fiscalDivergente: CampoDivergente[] }
 
 /** As recusas que a rota devolve, cada uma numa linha; o resto vira a frase geral. */
 async function recusasDaResposta(r: Response, geral: string): Promise<string[]> {
@@ -56,7 +56,7 @@ export function PrecificacaoDoOrcamento({ id, sinal = 0, aoMudarOArquivo, comLin
             if (!despesas.ok) return setEstado({ tipo: 'erro', mensagem: (await recusasDaResposta(despesas, 'Não foi possível ler a configuração de despesas da empresa.')).join(' ') })
             const { config } = (await despesas.json()) as { config: Parameters<typeof buildCalcBase>[0] }
             setEstado((e) => ({
-                tipo: 'pronto', orcamento, calcBase: buildCalcBase(config, taxPreview), versao: e.tipo === 'pronto' ? e.versao + 1 : 1,
+                tipo: 'pronto', orcamento, calcBase: buildCalcBase(config, taxPreview), versao: e.tipo === 'pronto' ? e.versao + 1 : 1, carimbo: Date.now(),
                 itensDoArquivo: itens_do_arquivo ?? null, recusaDosItens: recusa_dos_itens ?? null, cliente: cliente ?? null, fiscalDivergente: fiscal_divergente ?? [],
             }))
         } catch {
@@ -122,7 +122,7 @@ export function PrecificacaoDoOrcamento({ id, sinal = 0, aoMudarOArquivo, comLin
                         onRecalcularOrcamento={recalcular}
                         // o link do último PDF vai ao FIM da tela, abaixo dos itens precificados (dono do produto, 11/11/2026)
                         semTabelaDeItens={naPaginaDoOrcamento}
-                        rodapeDoOrcamento={id && comLinkDoArquivo ? <a href={`/api/atendimentos-ia/orcamentos/${id}/arquivo`} target="_blank" rel="noopener noreferrer" data-abrir-arquivo="">Abrir proposta (PDF)</a> : null}
+                        rodapeDoOrcamento={id && comLinkDoArquivo ? <a href={`/api/atendimentos-ia/orcamentos/${id}/arquivo?v=${estado.carimbo}`} target="_blank" rel="noopener noreferrer" data-abrir-arquivo="">Abrir proposta (PDF)</a> : null}
                     />
                 )}
             </div>

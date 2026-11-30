@@ -1087,6 +1087,18 @@ export const Content: FC<ContentProps> = ({
   const faltasDoOrcamento = orcamento
     ? faltasDaPrecificacao({ orcamento, fiscal: fiscalDaTela(), aliquotaDoNcm: null, referenciaDoTenant: referenciaExigida(), custoDoMotor: Number(productPriceInfo?.productCost) || 0 })
     : []
+  // 0069: o PDF é o retrato do que está GRAVADO. Com edição na tela ainda não salva, o link não abre o arquivo velho: avisa para salvar.
+  const avisarSeHaEdicaoNaoSalva = (e: React.MouseEvent) => {
+    if (!orcamento || !(e.target as HTMLElement).closest('[data-abrir-arquivo]')) return
+    const centavos = (n: number | null | undefined) => Math.round((Number(n) || 0) * 100)
+    const mudou =
+      JSON.stringify(tributosManuais) !== JSON.stringify(orcamento.tributos_manuais ?? null) ||
+      (orcamento.valor_venda != null && centavos(finalPriceWithTaxesRef.current) !== centavos(orcamento.valor_venda)) ||
+      (Number(productPriceInfo?.salesCommissionPercent) || 0) !== (Number(orcamento.comissao_percentual) || 0) ||
+      (Number(productPriceInfo?.rtReservePercent) || 0) !== (Number(orcamento.reserva_tecnica_percentual) || 0) ||
+      (Number(productPriceInfo?.productProfitPercent) || 0) !== (Number(orcamento.lucro_projetado_percentual) || 0)
+    if (mudou) { e.preventDefault(); e.stopPropagation(); messageApi.warning('Há alterações na tela que ainda não foram salvas: salve para atualizar a proposta (PDF).') }
+  }
   const salvarOrcamento = async () => {
     if (!orcamento || !onSalvarOrcamento || salvandoOrcamento) return
     if (isWorkloadBlocking) {
@@ -2775,7 +2787,7 @@ export const Content: FC<ContentProps> = ({
         <>
           <ItensPrecificados itens={itensDoArquivo} recusaDosItens={recusaDosItensDoArquivo} interna={internaNaTela}
             pesos={orcamento.itens.map((i) => ({ ordem: i.ordem, quantidade: i.quantidade, peso: i.custo_liquido_total }))} />
-          {rodapeDoOrcamento && <div style={{ marginTop: 12, textAlign: 'right' }} data-rodape-do-orcamento="">{rodapeDoOrcamento}</div>}
+          {rodapeDoOrcamento && <div style={{ marginTop: 12, textAlign: 'right' }} data-rodape-do-orcamento="" onClickCapture={avisarSeHaEdicaoNaoSalva}>{rodapeDoOrcamento}</div>}
         </>
       )}
     </>
