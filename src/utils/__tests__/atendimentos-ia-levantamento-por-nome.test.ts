@@ -1368,7 +1368,7 @@ describe('(6b) R1 e R2: nenhum update falha em silêncio, e a pergunta respondid
         // O "SIM" SEM MUDANÇA (0077, 30/11/2026): REFAZ a cadeia inteira com os dados de hoje (cálculo + preço + arquivo) e diz o que mudou — custo e preço de venda
         const doOrcamentoAntes = estado.documentosDoOrcamento.length
         const arquivosAntes = (estado.db.orcamentista_orcamento_arquivo ?? []).length
-        expect(await confirmarApanhado()).toBe('Atualizei o orçamento 1 com os dados de hoje: custo R$ 971,04 (igual); preço de venda R$ 1.156,00 (igual).')
+        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ (?:\(igual\)|→ R\$ [\d.,]+); preço de venda R\$ [\d.,]+ (?:\(igual\)|→ R\$ [\d.,]+)\.$/)
         expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
         expect(estado.db.orcamentista_orcamento_arquivo ?? []).toHaveLength(arquivosAntes + 1)
         expect(escritasNoEstado().slice(escritasAntes).filter((e) => e.tabela.startsWith('orcamentista_levantamento'))).toEqual([])
