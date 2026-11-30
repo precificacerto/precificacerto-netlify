@@ -591,6 +591,7 @@ export const Content: FC<ContentProps> = ({
   // a "Total Operação Interna" e o "Valor do produto precificado" do último preço formado: o orçamento I.A. grava a interna (20261110000001)
   const operacaoInternaRef = useRef<number>(0)
   const valorPrecificadoRef = useRef<number>(0)
+  const porForaRef = useRef<PrecoEmitido['porFora'] | null>(null)
   // a interna também como estado: a faixa dos itens precificados (antes do salvar) se redesenha a cada preço formado
   const [internaNaTela, setInternaNaTela] = useState(0)
   const [precoFinalNaTela, setPrecoFinalNaTela] = useState(0)
@@ -601,6 +602,7 @@ export const Content: FC<ContentProps> = ({
       externalOpsCoefficientRef.current = d.externalOpsCoefficient
       operacaoInternaRef.current = d.operacaoInterna
       valorPrecificadoRef.current = d.valorPrecificado
+      porForaRef.current = d.porFora ?? null
       setInternaNaTela(d.operacaoInterna)
       setPrecoFinalNaTela(d.finalPrice)
     },
@@ -1120,6 +1122,7 @@ export const Content: FC<ContentProps> = ({
       const resposta = await onSalvarOrcamento({
         ...fiscalDaTela(),
         valor_venda: valorDeVenda,
+        ...(porForaRef.current ? { por_fora: porForaRef.current } : {}),
         valor_operacao_interna: interna && 'interna' in interna ? interna.interna : 0,
         comissao_percentual: Number(productPriceInfo.salesCommissionPercent) || 0,
         reserva_tecnica_percentual: Number(productPriceInfo.rtReservePercent) || 0,

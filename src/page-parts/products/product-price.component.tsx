@@ -45,7 +45,9 @@ const pctBR = (n: number) => `${n.toLocaleString('pt-BR', { minimumFractionDigit
  * `operacaoInterna` é a "Total Operação Interna" (`baseForSalePrice`); `valorPrecificado` é o "Valor do produto precificado" (`linhas.opInterna`).
  * O orçamento I.A. grava a interna e RECUSA salvar quando os dois divergem em mais de um centavo (dono do produto, 10/11/2026).
  */
-export type PrecoEmitido = { finalPrice: number; basePrice: number; externalOpsCoefficient: number | null; operacaoInterna: number; valorPrecificado: number }
+export type PrecoEmitido = { finalPrice: number; basePrice: number; externalOpsCoefficient: number | null; operacaoInterna: number; valorPrecificado: number
+  /** 0071: o IBS, a CBS, o IS e o IPI em R$ por unidade, como a tela os mostra (o orçamento I.A. grava o snapshot por item). */
+  porFora?: { ibs: number; cbs: number; is: number; ipi: number } }
 
 function fmt(v: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 }).format(v)
@@ -283,13 +285,14 @@ export const ProductPrice: FC<Props> = ({
       basePrice: finalSalePricePerUnit,
       operacaoInterna: baseForSalePrice / yieldDivisor,
       valorPrecificado: valorPrecificado / yieldDivisor,
+      porFora: { ibs: taxIbsValue / yieldDivisor, cbs: taxCbsValue / yieldDivisor, is: taxIsValue / yieldDivisor, ipi: taxIpiValue / yieldDivisor },
       // O `c` NÃO é por unidade: é um coeficiente, não um valor.
       externalOpsCoefficient: externalOpsCoefficientToFreeze(_matriz),
     })
     // Não formado (`formado`, de `formarPrecoDoProduto`), ou com ICMS/PIS-COFINS não informados (`semPreco`, 10/11/2026): só avisa quem pediu
     // (o modo "orçamento"); Produtos não passa a prop.
     if (!formado || semPreco) onPrecoNaoFormado?.()
-  }, [finalPriceWithTaxesPerUnit, finalSalePricePerUnit, onFinalPriceWithTaxesChange, onPrecoNaoFormado, _matriz, formado, valorPrecificado, baseForSalePrice, yieldDivisor, semPreco])
+  }, [finalPriceWithTaxesPerUnit, finalSalePricePerUnit, onFinalPriceWithTaxesChange, onPrecoNaoFormado, _matriz, formado, valorPrecificado, baseForSalePrice, yieldDivisor, semPreco, taxIbsValue, taxCbsValue, taxIsValue, taxIpiValue])
 
   const fireChange = (name: string, value: number) => {
     handleChangePrecificationInputs({

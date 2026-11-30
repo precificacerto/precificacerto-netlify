@@ -14,7 +14,8 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { FRASE_SEM_COLUNA_DOS_TRIBUTOS_MANUAIS, lerTributosManuais, validarTributosManuais, type TributosManuais } from './tributos-manuais'
-import { ratearOperacaoInterna, ratearPrecoFinal } from './rateio-do-orcamento'
+import { ratearOperacaoInterna, ratearPrecoFinal, type ItemComPorFora } from './rateio-do-orcamento'
+import { snapshotDosItens, type TributosPorFora } from './snapshot-por-item'
 import { gerarEGravarArquivo, lerDadosDoArquivo, type ArquivoGravado } from './arquivo-do-orcamento-servidor'
 import { ErroDeValidacao, ErroNaoEncontrado, ErroSemMigracao, TABELA_DO_ITEM, TABELA_DO_ORCAMENTO, tabelaAusente } from './orcamentos-ia'
 import {
@@ -136,6 +137,12 @@ export function validarGravacao(corpo: Record<string, unknown>): GravacaoDaPreci
         reserva_tecnica_percentual: percentual(corpo.reserva_tecnica_percentual, 'Reserva técnica', erros),
         lucro_projetado_percentual: percentual(corpo.lucro_projetado_percentual, 'Lucro', erros),
     }
+    // 0071: o por fora da tela, por tributo (só alimenta o detalhe do snapshot; inválido = ausente, nunca recusa o preço)
+    const pf = corpo.por_fora && typeof corpo.por_fora === 'object' ? (corpo.por_fora as Record<string, unknown>) : null
+    if (pf) {
+        const [ibs, cbs, is, ipi] = ['ibs', 'cbs', 'is', 'ipi'].map((k) => numeroOuNulo(pf[k]))
+        if ([ibs, cbs, is, ipi].every((n) => n !== null && n >= 0)) g.por_fora = { ibs: ibs as number, cbs: cbs as number, is: is as number, ipi: ipi as number }
+    }
     // os tributos editados a mão (0044): só se a tela falou neles; `null` limpa. Recusa nomeia o tributo.
     const manuais = validarTributosManuais(corpo.tributos_manuais)
     if (manuais.tocado) {
@@ -167,12 +174,12 @@ export function rateioDoOrcamento(orc: OrcamentoNaPrecificacao, interna: number)
 }
 
 /** 0071: os dois rateios do arquivo — por dentro (Σ = a interna) e COM a operação por fora (Σ = o preço final com impostos), ao centavo. */
-export function rateiosDoArquivo(orc: OrcamentoNaPrecificacao, interna: number, venda: number): { rateio: ItemRateadoDoArquivo[]; rateioInterno: ItemRateadoDoArquivo[] } | { recusa: string } {
+export function rateiosDoArquivo(orc: OrcamentoNaPrecificacao, interna: number, venda: number): { rateio: ItemRateadoDoArquivo[]; rateioInterno: ItemRateadoDoArquivo[]; comPorFora: ItemComPorFora[] } | { recusa: string } {
     const dentro = rateioDoOrcamento(orc, interna)
     if ('recusa' in dentro) return dentro
     const final = ratearPrecoFinal(venda, dentro.itens)
     if ('recusa' in final) return final
-    return { rateio: final.itens.map(({ ordem, quantidade, unitario, total }) => ({ ordem, quantidade, unitario, total })), rateioInterno: dentro.itens }
+    return { rateio: final.itens.map(({ ordem, quantidade, unitario, total }) => ({ ordem, quantidade, unitario, total })), rateioInterno: dentro.itens, comPorFora: final.itens }
 }
 type ItemRateadoDoArquivo = { ordem: number; quantidade: number; unitario: number; total: number }
 
@@ -190,7 +197,7 @@ export async function gravarPrecificacao(tenantId: string, id: string, corpo: Re
     if ('recusa' in orc.formato) throw new ErroDoEstado(`Falta: ${orc.formato.recusa}.`)
     const sobrescrito = fiscalDivergente(orc)
     // `tributos_manuais` é gravado À PARTE do preço (a coluna pode não existir ainda): o preço nunca depende dela
-    const { tributos_manuais: manuaisDaTela, ...gDoPreco } = g
+    const { tributos_manuais: manuaisDaTela, por_fora: _porFora, ...gDoPreco } = g
     const { data, error } = await db().from(TABELA_DO_ORCAMENTO)
         // o AGENTE (autor nulo, a cadeia do "sim") não é edição manual: a marca fica como está
         .update({ ...gDoPreco, atualizado_em: agora.toISOString(), ...(autor ? { editado_manualmente_em: agora.toISOString(), editado_manualmente_por: autor } : {}) })
@@ -204,6 +211,7 @@ export async function gravarPrecificacao(tenantId: string, id: string, corpo: Re
     // o rastro do que foi sobrescrito: stderr, que é o que o log da Vercel deste projeto mostra (`orcamentista-da-empresa.ts`)
     if (sobrescrito.length) console.error(`${PREFIXO_DO_RASTRO_DA_PRECIFICACAO} orcamento=${id} fiscal_sobrescrito=${rastroDoFiscalSobrescrito(sobrescrito)}`)
     const gravado = await lerOrcamentoParaPrecificar(tenantId, id)
+    await gravarSnapshotPorItem(tenantId, id, gravado, g)
     return { orcamento: gravado, fiscalSobrescrito: sobrescrito, ...(await arquivoAoSalvar(tenantId, id, autor, g, gravado, agora)) }
 }
 
@@ -222,6 +230,23 @@ async function gravarTributosManuais(tenantId: string, id: string, valor: Tribut
         throw new Error(`${TABELA_DO_ORCAMENTO}: ${error.message}`)
     }
     if (!data || data.length !== 1) throw new Error(`${TABELA_DO_ORCAMENTO}: o orçamento ${id} não foi atingido ao gravar os tributos manuais`)
+}
+
+/**
+ * 0071 item 4: grava por item o valor por dentro, o por fora e os componentes (migração 20261130000001). Sem as colunas (42703/PGRST204) não grava e segue:
+ * o preço já está salvo e nada depende delas. O rateio que não fecha não grava snapshot (o arquivo também recusa, e a tela diz por quê).
+ */
+async function gravarSnapshotPorItem(tenantId: string, id: string, gravado: OrcamentoNaPrecificacao, g: GravacaoDaPrecificacao): Promise<void> {
+    const r = rateiosDoArquivo(gravado, g.valor_operacao_interna, g.valor_venda)
+    if ('recusa' in r) return
+    const percentuais = {
+        comissao: g.comissao_percentual, reserva_tecnica: g.reserva_tecnica_percentual, lucro: g.lucro_projetado_percentual,
+    }
+    for (const snap of snapshotDosItens(r.comPorFora, (g.por_fora as TributosPorFora | undefined) ?? null, percentuais)) {
+        const { error } = await db().from(TABELA_DO_ITEM).update({ valor_por_dentro: snap.valor_por_dentro, valor_por_fora: snap.valor_por_fora, componentes: snap.componentes })
+            .eq('tenant_id', tenantId).eq('orcamento_id', id).eq('ordem', snap.ordem).is('removido_em', null)
+        if (error) { if (colunaAusente(error)) return; falhou(TABELA_DO_ITEM, error) }
+    }
 }
 
 /**

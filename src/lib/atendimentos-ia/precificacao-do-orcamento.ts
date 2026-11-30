@@ -302,6 +302,8 @@ export type GravacaoDaPrecificacao = FiscalDaTela & {
     valor_venda: number
     /** A "Total Operação Interna" que a tela mostrou, em CENTAVOS exatos (20261110000001): é ela que o arquivo reparte pelos itens. */
     valor_operacao_interna: number
+    /** 0071: IBS, CBS, IS e IPI em R$ como a tela os formou; só alimenta o detalhe do snapshot por item (ausente = o detalhe fica ausente). */
+    por_fora?: { ibs: number; cbs: number; is: number; ipi: number }
     comissao_percentual: number
     reserva_tecnica_percentual: number
     lucro_projetado_percentual: number
