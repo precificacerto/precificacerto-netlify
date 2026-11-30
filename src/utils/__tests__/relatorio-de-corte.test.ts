@@ -67,3 +67,24 @@ describe('pedido 0034: o plano do relatório de corte é o das barras do pedido 
         expect('n_barras' in corteDoCodigo([p(1000, 1), p(900, 1, { cor: 'branco' })]).plano).toBe(true)
     })
 })
+
+describe('0075 — o relatório de corte agrupa por PERFIL + COR (Golden Oak e Branco nunca dividem barra)', () => {
+    const peca = (cor: string, comprimento_mm: number, quantidade: number): PecaDoCorte => ({
+        codigo: 'LJ-8431', perfil: 'SF92/WOLFF', descricao: 'PERFIL', comprimento_mm, quantidade, corte: '90/90', posicao: 'Largura', comprimento_barra_mm: 6000, serra_mm: 5, cor,
+    } as PecaDoCorte)
+    it('o MESMO código em duas cores são dois blocos, cada um com o seu plano e a sua cor — nunca "cor divergente"', () => {
+        const r = montarRelatorioDeCorte([peca('GOLDEN OAK', 1500, 2), peca('BRANCO', 1500, 3), peca('BRANCO', 900, 1)], new Map(), [], new Map())
+        const blocos = [...r.categorias.flatMap((c) => c.codigos), ...r.semCategoria]
+        expect(blocos).toHaveLength(2)
+        expect(blocos.map((b) => b.cor).sort()).toEqual(['BRANCO', 'GOLDEN OAK'])
+        for (const b of blocos) expect('semPlano' in b.plano).toBe(false)
+        const golden = blocos.find((b) => b.cor === 'GOLDEN OAK')!
+        const branco = blocos.find((b) => b.cor === 'BRANCO')!
+        expect(golden.linhas.reduce((t, l) => t + l.quantidade, 0)).toBe(2)
+        expect(branco.linhas.reduce((t, l) => t + l.quantidade, 0)).toBe(4)
+    })
+    it('uma cor só: um bloco, como antes', () => {
+        const r = montarRelatorioDeCorte([peca('BRANCO', 1500, 2), peca('BRANCO', 900, 1)], new Map(), [], new Map())
+        expect([...r.categorias.flatMap((c) => c.codigos), ...r.semCategoria]).toHaveLength(1)
+    })
+})

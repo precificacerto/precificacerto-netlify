@@ -1297,8 +1297,8 @@ describe('(9) o levantamento com N esquadrias', () => {
         expect(r.texto).not.toContain('cores misturadas')
         expect(r.texto).not.toContain('(cores diferentes)')
         // o cabeçalho não diz "cor X" para a obra: cada cor tem o seu bloco, com o item e a cor dele
-        expect(r.texto).toContain('perfil BRANCO')
-        expect(r.texto).toContain('perfil PRETO TEXTURADO')
+        expect(r.texto).toContain('Perfil BRANCO')
+        expect(r.texto).toContain('Perfil PRETO TEXTURADO')
         expect(r.texto).toMatch(/Item 1:/)
         expect(r.texto).toMatch(/Item 2:/)
     })

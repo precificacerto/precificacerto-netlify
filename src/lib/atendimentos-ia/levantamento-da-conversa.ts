@@ -1042,10 +1042,14 @@ export async function calcularOLevantamento(
     if (faltas.length) return recusa(faltas, faltou)
 
     // os grupos: uma família por grupo, na ordem da primeira esquadria de cada um
+    // 0075 (PO, 30/11/2026: "deve calcular sim"): a obra com cores diferentes por item NÃO é recusa — cada item é calculado com a COR DELE. O grupo é a
+    // (família, cor): tudo que depende da cor (o código do perfil por cor, a cor do acessório, a persiana pela cor, a peça sem a cor, o refilo, o reforço
+    // sem cor) segue a cor do grupo, e as barras de uma cor nunca dividem barra com as da outra (a otimização é por grupo perfil + cor)
     const grupos: Array<{ familia: FamiliaLigada; indices: number[] }> = []
     familiaDe.forEach((f, i) => {
         const chave = (f as FamiliaDoCodigo).familia
-        const grupo = grupos.find((g) => g.familia.familia === chave)
+        const cor = corDe(lev.itens[i])
+        const grupo = grupos.find((g) => g.familia.familia === chave && corDe(lev.itens[g.indices[0]]) === cor)
         if (grupo) grupo.indices.push(i)
         else grupos.push({ familia: fonte.familias.find((x) => x.familia === chave)!, indices: [i] })
     })
@@ -1083,7 +1087,7 @@ export function mensagemDoCalculo(c: Exclude<CalculoDoLevantamento, { recusa: un
     const nomeDaFamilia = (f: FamiliaLigada) => `Família ${f.rotulo} — ${f.fornecedor}`
     // a família de uma falta CURTA vai junto das esquadrias, entre parênteses — na frente, ela tiraria o "Falta:" (08/11/2026); a frase inteira a leva na frente
     const daFamilia = (k: number, x: string) => {
-        if (!varias) return x
+        if (!varias || new Set(grupos.map((g) => g.familia.familia)).size === 1) return x
         const familia = nomeDaFamilia(grupos[k].familia)
         if (!ehCurta(x)) return `${familia}: ${x}`
         return x.endsWith(')') && /\(esquadrias? [^()]*\)$/.test(x) ? `${x.slice(0, -1)}, ${inicialMinuscula(familia)})` : `${x} (${inicialMinuscula(familia)})`
@@ -1109,11 +1113,16 @@ export function mensagemDoCalculo(c: Exclude<CalculoDoLevantamento, { recusa: un
     const textoDe = (c: (typeof fechados)[number], bloco: { titulo: string; cobertura: false; numerar: true } | null) =>
         ('semCalculo' in c ? fraseDoLevantamentoSemCalculo(c.d, bloco) : fraseDoLevantamento(c.d, c.r, c.maos, bloco))
     if (!varias) return rotulado({ texto: textoDe(fechados[0], null), desfecho: 'levantou', etapa })
-    const blocos = fechados.map((c, k) => textoDe(c, { titulo: `${nomeDaFamilia(grupos[k].familia)}, perfil ${c.d.cor}`, cobertura: false, numerar: true }))
+    const nFamilias = new Set(grupos.map((g) => g.familia.familia)).size
+    const blocos = fechados.map((c, k) => textoDe(c, { titulo: nFamilias > 1 ? `${nomeDaFamilia(grupos[k].familia)}, perfil ${c.d.cor}` : `Perfil ${c.d.cor}`, cobertura: false, numerar: true }))
     // "o que o preço cobre" só quando alguma família calculou: sem preço nenhum na mensagem, não há o que cobrir
     const algumaCalculou = fechados.some((c) => !('semCalculo' in c))
+    // 0075: os grupos são (família, cor): uma família em várias cores NÃO é "N famílias" — o cabeçalho não diz "cor X" para a obra, e cada bloco traz a cor dele
+    const abertura = nFamilias > 1
+        ? `${nFamilias} famílias${grupos.length > nFamilias ? ' e mais de uma cor' : ''}, cada uma calculada com o motor e as tabelas de preço dela — as barras de uma não entram na otimização da outra.`
+        : `${grupos.length} cores de perfil, cada uma calculada e cortada à parte — as barras de uma cor não dividem barra com as de outra.`
     const texto = [
-        `Levantamento “${lev.nome}”: ${grupos.length} famílias, cada uma calculada com o motor e as tabelas de preço dela — as barras de uma não entram na otimização da outra.`,
+        `Levantamento “${lev.nome}”: ${abertura}`,
         '', blocos.join('\n\n'), ...(algumaCalculou ? ['', coberturaDe(calculados)] : []),
     ].join('\n')
     return rotulado({ texto, desfecho: 'levantou', etapa })
@@ -1166,11 +1175,7 @@ async function calcularFamilia(
         faltas.push(fraseDoFormatoNaoEscolhido(familia.rotulo))
         codigos.push('SEM_FORMATO')
     }
-    if (cores.length > 1) {
-        const porEsquadria = dg.esquadrias.map((e, k) => `item ${e.numero}: ${corDe(itensDoGrupo[k])}`).join('; ')
-        faltas.push(`uma cor só para o perfil: os itens têm cores diferentes (${porEsquadria}), e ainda não calculo um levantamento com cores misturadas`)
-        codigos.push('CORES_DIFERENTES')
-    }
+    // 0075: o grupo já é de UMA cor (família + cor); a trava "uma cor só para o perfil" saiu
 
     // as abas de cada tipologia, uma vez por tipologia; as escolhas descritas, uma vez por esquadria
     const doBanco = await lerTipologiasDoBanco(motorId, [...new Set(dg.esquadrias.map((e) => e.tipologia))])

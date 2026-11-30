@@ -153,7 +153,7 @@ const COLUNAS_DE_CORTE = [{ titulo: 'Medida', w: 40, alinha: 'right' as const },
 
 function blocoDoCodigo(f: Folha, k: CodigoDoCorte) {
     f.cabe(20)
-    f.paragrafo(`${k.codigo}${k.descricao ? ` — ${k.descricao}` : ''} (${k.perfil})`)
+    f.paragrafo(`${k.codigo}${k.descricao ? ` — ${k.descricao}` : ''} (${k.perfil})${k.cor ? ` · ${k.cor}` : ''}`)
     f.tabela(COLUNAS_DE_CORTE, k.linhas.map((l) => [mm(l.comprimento_mm), l.corte ?? '—', l.posicao ?? '—', String(l.quantidade)]))
     if ('semPlano' in k.plano) { f.paragrafo(`Sem plano de barras: ${k.plano.semPlano.replace(/\.$/, '')}.`, AMARELO); return }
     const p = k.plano
