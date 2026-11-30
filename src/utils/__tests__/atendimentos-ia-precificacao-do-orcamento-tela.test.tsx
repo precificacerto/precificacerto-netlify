@@ -276,6 +276,8 @@ describe('(C) OS DOIS MODOS SÃO O MESMO CÁLCULO, e cada um fica no seu ramo', 
         // cada linha existe no orçamento (valorDe lança se faltar) e vale o mesmo que no produto, ao centavo
         // a linha da tabela de precificação: o rótulo na segunda célula e a linha INTEIRA (% original, % efetivo, valor) como texto
         const linha = (h: HTMLElement, rotulo: string) => {
+            // 0068: no orçamento a linha do PIS/Cofins é UMA só e se chama "PIS/Cofins" (sem "(%)"); no produto continua "PIS/Cofins (%)"
+            if (rotulo === 'PIS/Cofins (%)' && h === doOrcamento) rotulo = 'PIS/Cofins'
             const tr = Array.from(h.querySelectorAll('tr')).find((r) => Array.from(r.children).some((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim().startsWith(rotulo)))
             if (!tr) throw new Error(`linha ausente: ${rotulo}`)
             return Array.from(tr.querySelectorAll('td')).map((c) => (c.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()).slice(-2)
@@ -521,7 +523,10 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
         expect(pis).toHaveLength(1)
         expect(doOrcamento.textContent).not.toContain('PIS/Cofins nominal (%)')
         const explicacao = pis[0].querySelector('[data-pis-cofins-explicacao]')!.textContent!
-        expect(explicacao).toMatch(/^\d+,\d+% = nominal 9,25% × \(1 − ICMS \d+,\d+%\); o ICMS fica fora da base$/)
+        expect(explicacao).toMatch(/^= nominal 9,25% × \(1 − ICMS \d+,\d+%\); o ICMS fica fora da base$/)
+        // 0068: a alíquota cheia (9,25%) é só leitura; o campo editável é o % usado no cálculo (7,6775), e cabe tudo numa linha só
+        expect(pis[0].querySelector('[data-pis-cofins-aliquota-cheia]')!.textContent).toBe('9,25%')
+        expect((pis[0].querySelector('input') as HTMLInputElement).value).toMatch(/^7,67/)
         expect(explicacao).not.toMatch(/efetivo/i)
         expect(pis[0].querySelectorAll('input')).toHaveLength(1)
         // sem edição nenhuma, nada está marcado como manual
@@ -546,7 +551,7 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
         // UM fator de redução da alíquota, logo abaixo do título, e a alíquota com a redução ao lado
         expect(host.querySelectorAll('[data-fator-do-iva-dual]')).toHaveLength(1)
         expect(host.textContent).toContain('Fator de redução da alíquota (%)')
-        expect(host.querySelector('[data-iva-dual-formula]')?.textContent).toBe('0,00% = 0,00% × (1 − 0,00%)')
+        expect(host.querySelector('[data-iva-dual-formula]')?.textContent).toBe('% efetivo 0,00% = 0,00% × (1 − 0,00%)')
         await clicar(botao(host, 'Salvar precificação do orçamento'))
         expect(salvar).toHaveBeenCalledTimes(1)
     })
@@ -574,19 +579,38 @@ describe('(F) A EMPRESA É A FONTE ÚNICA DOS IMPOSTOS, e o fiscal é invisível
         await clicar(voltar)
         expect(host.textContent).not.toContain('manual')
     })
+    it('0068: IBS e CBS do orçamento têm a MESMA base e os MESMOS R$ do produto com o mesmo custo e os mesmos percentuais (centavo a centavo)', async () => {
+        banco.respostas.tenant_settings = { ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, state_code: 'RS' }
+        const produto = await montar({ isEditingMode: true, product: { ...PRODUTO_1008, pis_cofins_pct: 7.6775, ibs_pct: 0.1, cbs_pct: 0.9 } as typeof PRODUTO_1008, itemsFromApi: ITENS_DA_API })
+        const doOrcamento = await montar({ orcamento: orcamento(), onSalvarOrcamento: jest.fn() })
+        const rs = (h: HTMLElement, rotulo: string) => {
+            const rot = Array.from(h.querySelectorAll('div')).find((d) => d.children.length === 0 && (d.textContent ?? '').trim() === rotulo)
+            return (rot?.parentElement?.textContent ?? '').match(/R\$\s*[\d.]+,\d{2}/g)?.slice(-1)[0]
+        }
+        for (const r of ['IBS — Imposto sobre Bens e Serviços (%)', 'CBS — Contribuição sobre Bens e Serviços (%)']) {
+            expect(rs(doOrcamento, r)).toBeDefined()
+            expect(rs(doOrcamento, r)).not.toBe('R$ 0,00')
+            expect(rs(doOrcamento, r)).toBe(rs(produto, r))
+        }
+    })
     it('0067: o fator de redução único grava o MESMO valor em reducao_ibs e reducao_cbs, com a marca "manual"', async () => {
         banco.respostas.tenant_settings = { ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, state_code: 'RS' }
         const salvar = jest.fn(async (_c: Record<string, unknown>): Promise<string[] | null> => null)
         const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: salvar })
         await act(async () => {
-            const c = host.querySelector('[data-fator-do-iva-dual] input') as HTMLInputElement
-            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-            c.focus(); set.call(c, '10'); c.dispatchEvent(new Event('input', { bubbles: true })); c.blur()
+            // 0068: DROP-DOWN com as faixas do produto
+            const sel = host.querySelector('[data-fator-do-iva-dual] .ant-select-selector') as HTMLElement
+            sel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
         })
         await esperar()
-        expect(Array.from(host.querySelectorAll('[data-iva-dual-formula]')).map((e) => e.textContent)).toEqual(['0,09% = 0,10% × (1 − 10,00%)', '0,81% = 0,90% × (1 − 10,00%)'])
+        await act(async () => {
+            const op = Array.from(document.querySelectorAll('.ant-select-item-option')).find((o) => (o.textContent ?? '').startsWith('30%')) as HTMLElement
+            op.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        })
+        await esperar()
+        expect(Array.from(host.querySelectorAll('[data-iva-dual-formula]')).map((e) => e.textContent)).toEqual(['% efetivo 0,07% = 0,10% × (1 − 30,00%)', '% efetivo 0,63% = 0,90% × (1 − 30,00%)'])
         await clicar(botao(host, 'Salvar precificação do orçamento'))
-        expect((salvar.mock.calls[0][0] as Record<string, unknown>).tributos_manuais).toEqual({ reducao_ibs: { pct: 10 }, reducao_cbs: { pct: 10 } })
+        expect((salvar.mock.calls[0][0] as Record<string, unknown>).tributos_manuais).toEqual({ reducao_ibs: { pct: 30 }, reducao_cbs: { pct: 30 } })
     })
     it('com a referência da empresa preenchida, a CBS também aparece', async () => {
         banco.respostas.tenant_settings = { ibs_reference_pct: 0, cbs_reference_pct: 0, state_code: 'RS' }
