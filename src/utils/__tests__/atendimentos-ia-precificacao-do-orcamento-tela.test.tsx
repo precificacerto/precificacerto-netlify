@@ -735,17 +735,16 @@ describe('(E) AS DECISÕES DE 11/11/2026 — a interna gravada, a faixa dos iten
         const atalho = await montar({ orcamento: orcamento(), onSalvarOrcamento: jest.fn(), itensDoArquivo: ITENS_DO_ARQUIVO })
         expect(Array.from(atalho.querySelectorAll('thead th')).map((t) => (t.textContent ?? '').trim())).toEqual(expect.arrayContaining(['Bruto', 'Líquido']))
     })
-    it('0071: cada item mostra por dentro + por fora = total, e a soma dos itens é o Preço Final com Impostos da tela', async () => {
+    it('0072: cada item mostra UM valor (sem por dentro/por fora) e a soma dos itens é o Preço Final com Impostos da tela', async () => {
         banco.respostas.tenant_settings = { ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, state_code: 'RS' }
         const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: jest.fn(), itensDoArquivo: ITENS_DO_ARQUIVO })
         const faixa = host.querySelector('[data-itens-precificados]') as HTMLElement
-        expect(faixa.querySelectorAll('[data-por-dentro-e-por-fora]').length).toBeGreaterThan(0)
-        expect(faixa.textContent).toContain('Total — Preço Final com Impostos')
+        expect(faixa.querySelectorAll('[data-por-dentro-e-por-fora]').length).toBe(0)
+        expect(faixa.textContent).not.toMatch(/por dentro|por fora/i)
         const dinheiro = (t: string) => Number(t.replace(/[^\d,]/g, '').replace(',', '.'))
         const totais = Array.from(faixa.querySelectorAll('[data-valor-do-item] strong')).map((e) => dinheiro(e.textContent ?? ''))
         const totalDaFaixa = dinheiro((faixa.querySelector('[data-total-dos-itens] span:last-child') as HTMLElement).textContent ?? '')
         expect(Math.round(totais.reduce((a, b) => a + b, 0) * 100)).toBe(Math.round(totalDaFaixa * 100))
-        // e é o "Preço Final com Impostos" do resumo da tela
         const resumo = Array.from(host.querySelectorAll('div')).find((d) => (d.textContent ?? '').trim().startsWith('Preço Final com Impostos') && d.children.length === 2)
         if (resumo) expect(dinheiro((resumo.children[1] as HTMLElement).textContent ?? '')).toBe(totalDaFaixa)
     })

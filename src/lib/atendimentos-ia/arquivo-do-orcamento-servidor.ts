@@ -334,6 +334,24 @@ export async function gerarEGravarArquivo(tenantId: string, orcamentoId: string,
  * ainda não há. `versao` é a do DESENHO com que ele foi gerado: nula = de antes de a versão existir, logo de OUTRA
  * versão. Quem reenvia compara com `VERSAO_DO_ARQUIVO` e rege quando difere (16/11/2026).
  */
+/**
+ * 0072: o último arquivo está DESATUALIZADO quando é mais velho que o último salvamento do orçamento (`atualizado_em`) ou que o último cálculo de um
+ * item (`calculado_em`). Sem arquivo nenhum não é "desatualizado": o GET responde que ele ainda não existe.
+ */
+export async function arquivoDesatualizado(tenantId: string, orcamentoId: string): Promise<boolean> {
+    const [a, o, i] = await Promise.all([
+        db().from(TABELA_DO_ARQUIVO).select('gerado_em').eq('tenant_id', tenantId).eq('orcamento_id', orcamentoId).order('gerado_em', { ascending: false }).limit(1),
+        db().from('orcamentista_orcamento').select('atualizado_em').eq('tenant_id', tenantId).eq('id', orcamentoId).maybeSingle(),
+        db().from('orcamentista_orcamento_item').select('calculado_em').eq('tenant_id', tenantId).eq('orcamento_id', orcamentoId).is('removido_em', null).order('calculado_em', { ascending: false }).limit(1),
+    ])
+    if (a.error) throw new Error(`${TABELA_DO_ARQUIVO}: ${a.error.message ?? 'erro'}`)
+    const geradoEm = ((a.data ?? []) as Linha[])[0]?.gerado_em
+    if (!geradoEm) return false
+    const t = (v: unknown) => (v ? new Date(String(v)).getTime() : 0)
+    const ultimo = Math.max(t((o.data as Linha | null)?.atualizado_em), t(((i.data ?? []) as Linha[])[0]?.calculado_em))
+    return t(geradoEm) < ultimo
+}
+
 export async function lerUltimoArquivo(tenantId: string, orcamentoId: string): Promise<{ pdf: Buffer; caminho: string; versao: string | null } | null> {
     const comVersao = await db().from(TABELA_DO_ARQUIVO).select('bucket, caminho, gerado_em, arquivo_versao').eq('tenant_id', tenantId).eq('orcamento_id', orcamentoId)
         .order('gerado_em', { ascending: false }).limit(1)
