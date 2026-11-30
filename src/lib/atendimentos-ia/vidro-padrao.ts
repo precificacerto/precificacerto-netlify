@@ -26,6 +26,7 @@ import { derivarTabelasDaConta, principaisDaConta } from '@/lib/atendimentos-ia/
 import type { Abertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { COLUNA_DA_CATEGORIA_DO_FORNECEDOR } from '@/utils/atendimentos-ia-importacao-celula'
 import type { ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
+import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { grupoDoFormato, TABELA_DA_NATUREZA, type LinhaDaNatureza } from '@/lib/atendimentos-ia/natureza-da-variavel'
 
 export const TABELA_DO_VIDRO_PADRAO = 'orcamentista_vidro_padrao'
@@ -230,7 +231,7 @@ export function vidroDoPadrao(conta: VidrosPadraoDaConta, c: { tipologia: string
 }
 
 /** A candidata da esquadria, como a lista do motor a traz: o código, a família, a descrição, o tipo e a linha. */
-type CandidataDoPadrao = { tipologia: string; familia: string; descricao: string | null; tipo: string | null; linha: string | null }
+type CandidataDoPadrao = { tipologia: string; familia: string; descricao: string | null; tipo: string | null; linha: string | null; n_vidros?: number | null }
 
 /**
  * O padrão da ESQUADRIA: a tipologia dela entre as candidatas (na família dela, quando já resolvida). Se o código está em mais de uma família e
@@ -238,6 +239,8 @@ type CandidataDoPadrao = { tipologia: string; familia: string; descricao: string
  */
 export function vidroPadraoDaEsquadria(conta: VidrosPadraoDaConta, item: { tipologia: string | null; familia: string | null }, candidatas: readonly CandidataDoPadrao[]): VidroAplicado | null {
     if (item.tipologia === null) return null
+    // 0074: a tipologia SEM vidro (n_vidros = 0 na Detalhe do motor) não recebe o padrão da empresa — o item fica sem vidro e sem código
+    if (tipologiaSemVidro(item, candidatas)) return null
     const delas = candidatas.filter((c) => c.tipologia === item.tipologia && (item.familia === null || c.familia === item.familia))
     if (delas.length === 0) return null
     const aplicados = delas.map((c) => vidroDoPadrao(conta, c))

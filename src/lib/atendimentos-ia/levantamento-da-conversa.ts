@@ -105,6 +105,7 @@
 import { blocoDaFalta, fraseComBloco, separarBloco, type BlocoDaFalta } from '@/lib/atendimentos-ia/bloco-da-falta'
 import { marcosDeCorrer, variaveisDasCondicoes, type MarcoDeCorrer, type MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { descricaoNoPrompt, limitesNoPrompt, numeroOuNulo } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { nVidrosDaDetalhe } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { supabaseAdmin } from '@/supabase/admin'
 import { COLUNA_DA_CATEGORIA_DO_FORNECEDOR } from '@/utils/atendimentos-ia-importacao-celula'
 import { COLUNAS_LIDAS, COLUNAS_OPCIONAIS, lerTipologia, variaveisDaAba, type AbasDoMotor, type AvisoDoAvaliador, type Tipologia } from '@/lib/atendimentos-ia/avaliador-de-formulas'
@@ -136,6 +137,8 @@ export type CandidatoDeTipologia = {
     linha: string | null
     /** Os limites da Detalhe do motor (03/11/2026): NULL = o arquivo não traz, e nunca descarta. */
     larg_min_mm: number | null; larg_max_mm: number | null; alt_min_mm: number | null; alt_max_mm: number | null
+    /** 0074: quantos vidros a tipologia tem no motor (Detalhe). 0 = SEM vidro (lambri); NULL = o arquivo não traz, e NÃO é sem vidro. */
+    n_vidros?: number | null
 }
 /** Uma família da conta, com os motores das etapas e as tabelas de PREÇO que valem para ela. */
 export type FamiliaLigada = FonteDaFamilia & { tabelasDePreco: string[] }
@@ -184,11 +187,11 @@ export async function lerFamiliasDaEmpresa(tenantId: string): Promise<FamiliasDa
     const candidatos: CandidatoDeTipologia[] = []
     // a lista de cada família é lida junto com as outras (04/11/2026); a primeira falta, na ordem das famílias, continua sendo a resposta
     const listas = await Promise.all(familias.map((f) => supabaseAdmin
-        .from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao, tipo, linha, larg_min_mm, larg_max_mm, alt_min_mm, alt_max_mm').eq('motor_id', f.levantamento.id)))
+        .from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao, tipo, linha, larg_min_mm, larg_max_mm, alt_min_mm, alt_max_mm, n_vidros').eq('motor_id', f.levantamento.id)))
     for (const [i, f] of familias.entries()) {
         const { data, error: erroDaLista } = listas[i]
         if (erroDaLista) return { ok: false, motivo: 'SEM_LISTA_DE_TIPOLOGIAS', frase: FRASE_SEM_LISTA_DE_TIPOLOGIAS, detalhe: `codigo=${erroDaLista.code ?? '-'}` }
-        type LinhaDaDetalhe = { tipologia: unknown; descricao: string | null; tipo: string | null; linha?: unknown; larg_min_mm?: unknown; larg_max_mm?: unknown; alt_min_mm?: unknown; alt_max_mm?: unknown }
+        type LinhaDaDetalhe = { tipologia: unknown; descricao: string | null; tipo: string | null; linha?: unknown; larg_min_mm?: unknown; larg_max_mm?: unknown; alt_min_mm?: unknown; alt_max_mm?: unknown; n_vidros?: unknown }
         const doMotor = ((data ?? []) as LinhaDaDetalhe[])
             .filter((c): c is LinhaDaDetalhe & { tipologia: string } => typeof c.tipologia === 'string' && c.tipologia !== '')
         // um motor sem lista não segue em silêncio: as outras famílias sozinhas esconderiam as tipologias dele
@@ -197,7 +200,7 @@ export async function lerFamiliasDaEmpresa(tenantId: string): Promise<FamiliasDa
         candidatos.push(...doMotor.map((c) => ({
             tipologia: c.tipologia, descricao: c.descricao, tipo: c.tipo, familia: f.familia, rotulo: f.rotulo, fornecedor: f.fornecedor,
             linha: typeof c.linha === 'string' && c.linha.trim() !== '' ? c.linha : null,
-            larg_min_mm: numeroOuNulo(c.larg_min_mm), larg_max_mm: numeroOuNulo(c.larg_max_mm), alt_min_mm: numeroOuNulo(c.alt_min_mm), alt_max_mm: numeroOuNulo(c.alt_max_mm),
+            larg_min_mm: numeroOuNulo(c.larg_min_mm), larg_max_mm: numeroOuNulo(c.larg_max_mm), alt_min_mm: numeroOuNulo(c.alt_min_mm), alt_max_mm: numeroOuNulo(c.alt_max_mm), n_vidros: nVidrosDaDetalhe(c.n_vidros),
         })))
     }
     return { ok: true, familias, candidatos: candidatos.sort(porCodigoEFamilia) }
@@ -221,7 +224,8 @@ export const familiasDoCodigo = (t: FamiliasDaEmpresaLidas): FamiliasDoCodigo =>
 export const linhaDoCandidato = (c: CandidatoDeTipologia, comFamilia: boolean) => {
     const limites = limitesNoPrompt(c)
     return `${c.tipologia} | ${descricaoNoPrompt(c.descricao, c.linha) ?? '(sem descrição no arquivo)'} | ${c.tipo ?? '(sem tipo no arquivo)'}`
-        + (limites ? ` | ${limites}` : '') + (comFamilia ? ` | família: ${c.rotulo} | fornecedor: ${c.fornecedor}` : '')
+        // 0074: SÓ a tipologia sem vidro (n_vidros = 0 no motor) é marcada na lista ao modelo — a que não traz a marca tem vidro (ou o arquivo não diz); o que o arquivo não traz não diz nada
+        + (limites ? ` | ${limites}` : '') + (c.n_vidros === 0 ? ' | sem vidro' : '') + (comFamilia ? ` | família: ${c.rotulo} | fornecedor: ${c.fornecedor}` : '')
 }
 
 /** A tabela ainda não existe no banco (migração não aplicada): é falta nomeada, não erro. */

@@ -482,10 +482,11 @@ export type Pendencia =
  * esquadria, na ordem: sem a tipologia, os campos vazios (a família e as escolhas dependem dela); com ela, DE QUAL FAMÍLIA (quando o
  * código está no motor de mais de uma), os outros campos vazios, e as escolhas que o vendedor PEDIU (o `null`; senão vale o Padrão).
  */
-export function pendenciasDoLevantamento(itens: readonly ItemDoLevantamento[], definicao: DefinicaoDaTipologia, familiasDoCodigo: FamiliasDoCodigo): Pendencia[] {
+export function pendenciasDoLevantamento(itens: readonly ItemDoLevantamento[], definicao: DefinicaoDaTipologia, familiasDoCodigo: FamiliasDoCodigo, semVidro: (item: ItemDoLevantamento) => boolean = () => false): Pendencia[] {
     const todas: Pendencia[] = []
     for (const item of [...itens].sort((a, b) => a.ordem - b.ordem)) {
-        const faltam = CAMPOS_DA_ESQUADRIA.filter((c) => vazio(item[c]))
+        // 0074: a tipologia SEM vidro no motor (n_vidros = 0) não tem o vidro a perguntar: o campo nunca é pendência
+        const faltam = CAMPOS_DA_ESQUADRIA.filter((c) => vazio(item[c]) && !(c === 'vidro' && semVidro(item)))
         if (!faltam.includes('tipologia')) {
             const familia = familiaDaEsquadria(item, familiasDoCodigo)
             if (familia && 'opcoes' in familia) todas.push({ tipo: 'FAMILIA', ordem: item.ordem, tipologia: String(item.tipologia), opcoes: familia.opcoes })
@@ -505,8 +506,8 @@ export function pendenciasDoLevantamento(itens: readonly ItemDoLevantamento[], d
 }
 
 /** A primeira coisa que falta — a primeira de `pendenciasDoLevantamento`. */
-export function proximaPendencia(itens: readonly ItemDoLevantamento[], definicao: DefinicaoDaTipologia, familiasDoCodigo: FamiliasDoCodigo): Pendencia | null {
-    return pendenciasDoLevantamento(itens, definicao, familiasDoCodigo)[0] ?? null
+export function proximaPendencia(itens: readonly ItemDoLevantamento[], definicao: DefinicaoDaTipologia, familiasDoCodigo: FamiliasDoCodigo, semVidro?: (item: ItemDoLevantamento) => boolean): Pendencia | null {
+    return pendenciasDoLevantamento(itens, definicao, familiasDoCodigo, semVidro)[0] ?? null
 }
 
 /** Como cada campo é pedido quando vai junto com outros ("me diga a largura (em mm), a cor do perfil e o vidro"). */
