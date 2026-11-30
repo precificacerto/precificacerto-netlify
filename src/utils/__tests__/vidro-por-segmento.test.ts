@@ -46,8 +46,9 @@ describe('a trinca acha UM vidro', () => {
 })
 
 describe('o que não fecha é nomeado, nunca escolhido', () => {
-    it('a cor não dita, com várias: AMBÍGUO, com os candidatos', () => {
-        expect(codigo('temperado 6mm')).toBe('VIDRO_AMBIGUO:LJ-VTIN06,LJ-VTVD06,LJ-VTFM06,LJ-VTHNI06,LJ-VTHNC06,LJ-VTHNCC06,LJ-VTHRCH06,LJ-VTHRCZ06,LJ-VTHRES06')
+    it('a cor não dita, com várias: INCOLOR (0073; antes era AMBÍGUO)', () => {
+        // 0073 (PO, 30/11/2026): a cor omitida é INCOLOR — "temperado 6mm" é o temperado incolor, e as outras cores só quando o vendedor as diz
+        expect(codigo('temperado 6mm')).toBe('LJ-VTIN06')
     })
     it('"incolor" não é "neutro incolor": o mais longo do vocabulário vence, e a palavra sozinha é a cor exata', () => {
         expect(vidroDitoPorAtributo('temperado neutro incolor 4', ITENS)).toEqual({ variante: 'TEMPERADO', cor: 'NEUTRO INCOLOR', espessura: '4' })

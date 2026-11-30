@@ -245,8 +245,9 @@ import {
 } from '@/lib/atendimentos-ia/pergunta-em-aberto'
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
-import { lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
-import { dicionarioTemLinhas, fraseDaPalavraForaDoDicionario, fraseDoQueEntendi, procurarNoDicionario, type LinhaDoDicionario } from '@/utils/atendimentos-ia-dicionario'
+import { aprenderNoDicionario, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
+import { proporReferencia, type OpcaoDoCatalogo } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
+import { fraseDoQueEntendi, normalizarExpressao, procurarNoDicionario, type LinhaDoDicionario } from '@/utils/atendimentos-ia-dicionario'
 import { itensDeVidroDoPrincipal, lerVidrosPadraoDaConta, vidroCodigoDaEsquadria, vidroNoConsiderado, vidroPadraoDaEsquadria, type VidrosPadraoDaConta } from '@/lib/atendimentos-ia/vidro-padrao'
 import { DESCRICAO_DA_FALA, blocoDoContexto, falaValida, lerContextoDoAtendimento, temDinheiro, type ContextoLido, type FalaLida } from '@/lib/atendimentos-ia/contexto-do-atendimento'
 
@@ -2023,6 +2024,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const motivosDoVidroNaoResolvido: string[] = []
         /** o relato por item (0059): só o vidro que DIZ algo e não resolveu; o texto que não diz vidro nenhum ("Não especificado") é ausente, não falha */
         const relatoDoVidroDoItem = new Map<number, string>()
+        /** 0073: o que o AGENTE aprendeu neste turno (leitor ou modelo) e vira linha do dicionário da empresa, marcada "aprendida" */
+        const aprendidos = new Map<string, string>()
+        /** 0073: a 3ª camada — as referências que o MODELO propôs (e o código conferiu) para o vidro que o dicionário e o leitor não resolveram */
+        const viaModelo = new Map<string, string>()
         const vidroDoCatalogo = (texto: string, ordem: unknown): string | undefined => {
             if (catalogoDoVidro.length === 0) return texto
             // 1º o DICIONARIO: a palavra dita vira a referencia do catalogo, sem interpretar
@@ -2030,16 +2035,19 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (noDicionario !== null) {
                 const doCatalogo = catalogoDoVidro.find((i) => referenciaDo(i) === noDicionario.referencia && (i.descricao ?? '').trim() !== '')
                 if (doCatalogo) { entendidos.push(fraseDoQueEntendi(texto, String(doCatalogo.descricao).trim())); return String(doCatalogo.descricao).trim() }
-            } else if (dicionarioTemLinhas('VIDRO', linhasDoDicionario, c.tenantId)) {
-                // com dicionario de vidro e a palavra fora dele: pergunta, nunca chuta
-                rastro.vidrosSemCodigo += 1
-                const frase = fraseDaPalavraForaDoDicionario('VIDRO', texto)
-                motivosDoVidroNaoResolvido.push(frase)
-                if (typeof ordem === 'number') { relatoDoVidroDoItem.set(ordem, frase); ordensComVidroNaoResolvido.add(ordem) }
-                return undefined
+            }
+            // 2º o LEITOR DETERMINÍSTICO de atributos (0073): tipo + cor + espessura, cor omitida = incolor, tipo omitido = float, ordem livre; o que
+            // dá certo vira linha do dicionário. 3º o MODELO propõe e o código conferiu (`viaModelo`). Só pergunta quando as três falharem
+            const pelaCamada = (referencia: string, descricao: string): string => {
+                entendidos.push(fraseDoQueEntendi(texto, descricao))
+                if (noDicionario === null) aprendidos.set(normalizarExpressao(texto), `${texto.trim()}\u0000${referencia}`)
+                return descricao
             }
             const r = resolverVidroDito(texto, catalogoDoVidro, padroesDoVidroDaConta)
-            if ('descricao' in r) return r.descricao
+            if ('descricao' in r) return pelaCamada(r.referencia, r.descricao)
+            const doModelo = viaModelo.get(normalizarExpressao(texto))
+            const itemDoModelo = doModelo ? catalogoDoVidro.find((i) => referenciaDo(i) === doModelo && (i.descricao ?? '').trim() !== '') : undefined
+            if (itemDoModelo) return pelaCamada(doModelo as string, String(itemDoModelo.descricao).trim())
             rastro.vidrosSemCodigo += 1
             if (r.motivo !== 'VIDRO_NAO_TRADUZIDO') {
                 motivosDoVidroNaoResolvido.push(r.deObra)
@@ -2047,6 +2055,23 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             }
             if (typeof ordem === 'number') ordensComVidroNaoResolvido.add(ordem)
             return undefined
+        }
+        // 0073 — a 3ª camada, ANTES de montar os itens: o vidro que nem o dicionário nem o leitor resolveram vai ao modelo com a lista do catálogo (uma chamada
+        // por palavra, no máximo 4 por turno); o código confere que a referência proposta existe e é única. O que ele propõe só vale por esta conferência
+        if (catalogoDoVidro.length > 0) {
+            const opcoes: OpcaoDoCatalogo[] = []
+            for (const i of catalogoDoVidro) { const ref = referenciaDo(i); if (ref && (i.descricao ?? '').trim() !== '' && !opcoes.some((o) => o.referencia === ref)) opcoes.push({ referencia: ref, descricao: String(i.descricao).trim() }) }
+            const palavras = new Set<string>()
+            for (const it of Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []) {
+                const v = (it as { vidro?: unknown }).vidro
+                if (typeof v === 'string' && v.trim() !== '') { const p = vidroPodado(v, c.texto); if (p) palavras.add(p) }
+            }
+            if (vidroDeTodosDito) { const p = vidroPodado(String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim(), c.texto); if (p) palavras.add(p) }
+            const semResolver = [...palavras].filter((p) => procurarNoDicionario('VIDRO', p, linhasDoDicionario, c.tenantId) === null && !('descricao' in resolverVidroDito(p, catalogoDoVidro, padroesDoVidroDaConta))).slice(0, 4)
+            await Promise.all(semResolver.map(async (p) => {
+                const ref = await proporReferencia(process.env.ANTHROPIC_API_KEY, p, opcoes, historico)
+                if (ref) viaModelo.set(normalizarExpressao(p), ref)
+            }))
         }
         const semFornecedorInventado = (itens: unknown, comImagem = false) => (Array.isArray(itens) ? itens.map((i) => {
             if (!i || typeof i !== 'object') return i
@@ -2644,6 +2669,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (removidos.includes(ordem)) continue
             naoFeitos.push(`o vidro do item ${ordem} não foi alterado: ${motivo}`)
         }
+        // 0073: o que o agente aprendeu neste turno vira linha NOVA no dicionário da empresa ("aprendida"); falha nunca derruba a conversa
+        for (const v of aprendidos.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'VIDRO', expressao, referencia) }
         if (entendidos.length) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
         if (feitos.length || naoFeitos.length) relatoDoTurno = `${feitos.length ? `Feito: ${feitos.join('; ')}.` : ''}${feitos.length && naoFeitos.length ? ' ' : ''}${naoFeitos.length ? `Não consegui: ${naoFeitos.join('; ')}.` : ''}`
         // OS PADRÕES DO CÓDIGO (dono do produto, 05/11/2026), na esquadria que diz alguma coisa: a TIPOLOGIA padrão — de correr, 2 folhas, lisa —
