@@ -87,3 +87,25 @@ export function ratearOperacaoInterna(interna: number, itens: readonly ItemDoRat
     const rateados = base.map((b) => ({ ordem: b.ordem, quantidade: Number(b.q), unitario: Number(b.unitario), total: Number(b.unitario * b.q) }))
     return { ok: true, itens: rateados, centavos: Number(T) }
 }
+
+/**
+ * 0071 — O PREÇO FINAL COM IMPOSTOS (por dentro + por fora: IBS, CBS, IS, IPI) repartido pelos itens, ao centavo. O por fora de cada item segue os MESMOS
+ * percentuais e a mesma base do total (por dentro − ICMS − PIS/Cofins): como todos são percentuais lineares da operação interna, a parte de cada item é o
+ * seu por dentro vezes UM fator (final ÷ interna) — logo o peso do rateio é o TOTAL por dentro do item (em centavos, já rateado). Sem por fora
+ * (final = interna), devolve o próprio rateio por dentro: o orçamento sem imposto por fora não muda um centavo. A partilha dos centavos é a mesma
+ * (maior resto, desempate pela menor ordem, total = unitário × quantidade); quando ela não fecha, recusa nomeada.
+ */
+export type ItemComPorFora = ItemRateado & { porDentro: number; porFora: number }
+export type RateioFinal = { ok: true; itens: ItemComPorFora[]; centavos: number } | { ok: false; recusa: string }
+export function ratearPrecoFinal(precoFinal: number, porDentro: readonly ItemRateado[]): RateioFinal {
+    const interna = porDentro.reduce((s, i) => s + i.total, 0)
+    const F = centavosExatos(precoFinal)
+    if (F === null) return { ok: false, recusa: `o rateio pelos itens: o preço final com impostos (${precoFinal}) não está em centavos exatos` }
+    const final = Number(F)
+    if (final < interna) return { ok: false, recusa: `o rateio pelos itens: o preço final com impostos (${reais(final)}) é menor que a operação interna (${reais(interna)})` }
+    if (final === interna) return { ok: true, centavos: final, itens: porDentro.map((i) => ({ ...i, porDentro: i.total, porFora: 0 })) }
+    const r = ratearOperacaoInterna(final / 100, porDentro.map((i) => ({ ordem: i.ordem, quantidade: i.quantidade, peso: i.total })))
+    if ('recusa' in r) return { ok: false, recusa: r.recusa }
+    const doInterno = new Map(porDentro.map((i) => [i.ordem, i.total]))
+    return { ok: true, centavos: r.centavos, itens: r.itens.map((i) => ({ ...i, porDentro: doInterno.get(i.ordem) ?? 0, porFora: i.total - (doInterno.get(i.ordem) ?? 0) })) }
+}

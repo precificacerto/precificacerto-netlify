@@ -122,7 +122,10 @@ export type DadosDoArquivoDoOrcamento = {
     /** A operação interna gravada e o valor de venda gravado, em reais. */
     operacaoInterna: number
     valorVenda: number
+    /** 0071: o valor de cada item COM a operação por fora (Σ = o valor de venda, o Preço Final com Impostos). */
     rateio: readonly ItemRateado[]
+    /** 0071: o valor de cada item só por dentro (Σ = a operação interna). Ausente = não há por fora: vale o `rateio`. */
+    rateioInterno?: readonly ItemRateado[]
     geradoEm: Date
     /** As faltas de preço do cálculo vigente; vazia = o orçamento está completo. */
     faltas: FaltaDoArquivo[]
@@ -178,8 +181,11 @@ export function conferirArquivoDoOrcamento(d: DadosDoArquivoDoOrcamento): string
     }
     if (d.rateio.length !== d.itens.length) recusas.push(`o rateio tem ${d.rateio.length} item(ns) e o orçamento ${d.itens.length}`)
     const soma = d.rateio.reduce((s, r) => s + r.total, 0)
-    if (soma !== centavos(d.operacaoInterna)) recusas.push(`a soma dos itens (${reais(soma)}) não fecha com a operação interna (${reais(centavos(d.operacaoInterna))})`)
-    if (centavos(d.valorVenda) !== centavos(d.operacaoInterna)) recusas.push(fraseDaVendaDiferente(d.valorVenda, d.operacaoInterna))
+    // 0071: o arquivo mostra o valor de cada item JÁ COM a operação por fora, e o TOTAL é o Preço Final com Impostos (= o valor de venda)
+    if (soma !== centavos(d.valorVenda)) recusas.push(`a soma dos itens (${reais(soma)}) não fecha com o preço final com impostos (${reais(centavos(d.valorVenda))})`)
+    const somaInterna = (d.rateioInterno ?? d.rateio).reduce((s, r) => s + r.total, 0)
+    if (somaInterna !== centavos(d.operacaoInterna)) recusas.push(`a soma dos itens por dentro (${reais(somaInterna)}) não fecha com a operação interna (${reais(centavos(d.operacaoInterna))})`)
+    if (centavos(d.valorVenda) < centavos(d.operacaoInterna)) recusas.push(fraseDaVendaDiferente(d.valorVenda, d.operacaoInterna))
     return recusas
 }
 
