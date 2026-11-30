@@ -39,6 +39,8 @@ const COR = 'Preto Liso'
 /** O que o gabarito pede e não é política (comentário do arquivo). */
 const DO_GABARITO: Record<string, Record<string, number>> = { 'DP-69': { ID: 1 }, 'DP-73': { PTM: 2 }, 'DP-155': { TA: 2, AT: 1180 } }
 const FV_DO_CALCO_8597 = 3
+/** O colchete da opção 3 de FV ("CALÇO 5MM - FOLGA DE 5MM CADA LADO" [10,00]): 0082, aplicado ao vidro. */
+const FOLGA_DO_FV_3_MM = 10
 
 /**
  * A política da De Paula e o que o gabarito pede dela: o BZ0010 do WVetro é 90/90 com a medida do VÃO — a opção "VÃO+50MM (CORTE 90/90)" com o
@@ -137,10 +139,13 @@ describe('gabarito do WVetro 1207 — os cortes e os vidros do motor contra os d
     test.each(GAB.itens.map((i) => [i.n, i.t, i] as const))('item %i (%s): o vidro tem a medida do WVetro, sem desconto de folga', (_n, _t, item) => {
         const { r } = avaliarItem(item)
         const motor = r.vidros.map((v) => [Math.trunc(v.largura_mm), Math.trunc(v.altura_mm), v.quantidade * item.q])
-        expect(motor).toEqual(VIDRO_RESTO_CONHECIDO[item.n] ?? GAB.vidros[String(item.n)])
+        // 0082 (PO, 30/11/2026): vale o WVetro 1232 — o colchete do FV (opção 3 = [10,00], o calço 8597) é APLICADO ao vidro: 10 mm a menos em L e em H do que o 1207 trazia.
+        // Registro: a expectativa do vidro do 1207 foi atualizada por essa decisão; as peças, o calço e os cortes seguem iguais ao gabarito
+        const esperado = (VIDRO_RESTO_CONHECIDO[item.n] ?? GAB.vidros[String(item.n)]).map(([l, h, q]) => [l - FOLGA_DO_FV_3_MM, h - FOLGA_DO_FV_3_MM, q])
+        expect(motor).toEqual(esperado)
     })
 
-    test('o calço 8597 vem da FV = 3, e o vidro não encolhe com ela: a mesma medida com FV = 1', () => {
+    test('0082: o calço 8597 vem da FV = 3, e o vidro ENCOLHE com o colchete dela: a mesma medida com FV = 1 sai maior', () => {
         const item = GAB.itens.find((i) => i.n === 6)!
         const t = lerTipologia(abas, item.t)
         if ('recusas' in t) throw new Error('recusa')
@@ -149,8 +154,8 @@ describe('gabarito do WVetro 1207 — os cortes e os vidros do motor contra os d
             if ('recusas' in r) throw new Error('recusa')
             return r.vidros.map((v) => [v.largura_mm, v.altura_mm])
         }
-        expect(com(3)).toEqual(com(1))
-        expect(com(6)).toEqual(com(1))
+        expect(com(3)).not.toEqual(com(1))
+        expect(com(3)[0][0]).toBeLessThan(com(1)[0][0]) // a folga de 10 mm da opção 3 desconta mais que a da opção 1
     })
 
     test('a persiana de 1200 mm vai com a lâmina inteira (MD pela largura): sem BZ4556, 4661 × 1 e 2681 × 24 de 1135 mm', () => {
