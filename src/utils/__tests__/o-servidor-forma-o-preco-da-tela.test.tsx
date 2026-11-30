@@ -124,7 +124,8 @@ async function naTela(c: Cenario): Promise<{ gravacao: GravacaoDaPrecificacao } 
     await act(async () => { b.click() })
     await esperar()
     expect(banco.escritas.filter((e) => e.tabela === 'products')).toEqual([])
-    if (salvar.mock.calls.length) return { gravacao: salvar.mock.calls[0][0] }
+    // 0071: a tela também manda `por_fora` (R$ por tributo), que só alimenta o detalhe do snapshot por item; o preço comparado é o resto
+    if (salvar.mock.calls.length) { const { por_fora: _pf, ...gravacao } = salvar.mock.calls[0][0]; return { gravacao } }
     const recusas = Array.from(host.querySelectorAll('[data-recusas-do-orcamento] li')).map((li) => li.textContent ?? '')
     return { recusas }
 }
