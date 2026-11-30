@@ -178,3 +178,17 @@ export async function aprenderNoDicionario(tenantId: string, tipo: TipoDoDiciona
         return false
     }
 }
+
+/**
+ * 0076 — A LISTA CANÔNICA DE COR: os nomes do fornecedor (`orcamentista_fornecedor_cor`, grupo PERFIS DE PVC), contra a qual a cor do item é resolvida e
+ * gravada. Nunca lança: sem a lista (falha ou tabela ausente) devolve vazio, e a conversa segue como antes (a cor que a lista da empresa aceita).
+ */
+export async function lerCoresCanonicas(): Promise<string[]> {
+    try {
+        const r = await db().from('orcamentista_fornecedor_cor').select('nome').eq('grupo', 'PERFIS DE PVC').order('nome')
+        if (r.error) return []
+        return [...new Set(((r.data ?? []) as Array<{ nome: string | null }>).map((c) => String(c.nome ?? '').trim()).filter((n) => n !== ''))]
+    } catch {
+        return []
+    }
+}

@@ -246,7 +246,8 @@ import {
 } from '@/lib/atendimentos-ia/pergunta-em-aberto'
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
-import { aprenderNoDicionario, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
+import { aprenderNoDicionario, lerCoresCanonicas, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
+import { palavrasDaCor, resolverCorCanonica } from '@/lib/atendimentos-ia/cor-canonica'
 import { proporReferencia, type OpcaoDoCatalogo } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
 import { fraseDoQueEntendi, normalizarExpressao, procurarNoDicionario, type LinhaDoDicionario } from '@/utils/atendimentos-ia-dicionario'
 import { itensDeVidroDoPrincipal, lerVidrosPadraoDaConta, vidroCodigoDaEsquadria, vidroNoConsiderado, vidroPadraoDaEsquadria, type VidrosPadraoDaConta } from '@/lib/atendimentos-ia/vidro-padrao'
@@ -1653,7 +1654,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // a falta de configuração (família, etapa, motor, tabela de preço) volta com a frase que a nomeia (PR D)
         // AS LEITURAS INDEPENDENTES VÃO JUNTAS (dono do produto, 04/11/2026): medido em produção, as 24 leituras em série antes do modelo
         // custavam 5 a 8 s por turno. Primeira onda: o que só depende da conta e da conversa. A ordem das RESPOSTAS continua a de antes.
-        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos] = await Promise.all([
+        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas] = await Promise.all([
             lerFamiliasDaEmpresa(c.tenantId),
             // as cores do Perfil e a cor PREDOMINANTE da base (05/11/2026): a cor não dita é ela
             lerPerfilDaEmpresa(c.tenantId),
@@ -1668,14 +1669,18 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             contextoDaConversa(c.tenantId, c.conversaId),
             // os textos da empresa por família e por fornecedor (20261121000003); o filtro do caminho ativo vem depois, com a montagem lida
             lerTextosDoCaminho(c.tenantId),
+            // 0076: a lista canônica de cor (o fornecedor), na mesma onda: a cor do item e a predominante são SEMPRE o nome dela
+            lerCoresCanonicas(),
         ] as const)
         if ('frase' in tabela) return await responder(tabela.frase, 'sem-tipologias', `motivo=${tabela.motivo}${tabela.detalhe ? ` ${tabela.detalhe}` : ''}`)
         const doCodigo = familiasDoCodigo(tabela)
         const variasFamilias = tabela.familias.length > 1
         // a instrução escrita numa etapa que não fala com o modelo não tem efeito: o log diz qual (04/11/2026)
         rastro.instrucoesSemEfeito = tabela.familias.flatMap((f) => f.instrucoesSemEfeito.map((i) => `${i.numero}:${i.acao}:${i.caracteres}`)).join(',')
-        const cores = perfil.cores
-        const corPredominante = perfil.corPredominante
+        // 0076: a lista de cores da empresa e a predominante falam o nome CANÔNICO ("Golden OAK" da base é AMADEIRADO GOLDEN OAK); o que o leitor não resolve fica como está
+        const emCanonica = (c: string) => { const r = resolverCorCanonica(c, coresCanonicas); return 'cor' in r ? r.cor : c }
+        const cores = coresCanonicas.length > 0 ? [...new Set(perfil.cores.map(emCanonica))] : perfil.cores
+        const corPredominante = perfil.corPredominante === null || coresCanonicas.length === 0 ? perfil.corPredominante : emCanonica(perfil.corPredominante)
         // A MONTAGEM EXPIRA EM 24 H (dono do produto, 05/11/2026), como a pergunta em aberto: a que ficou mais de 24 h sem toque não captura
         // a mensagem de hoje — fica no banco como está, alcançável pelo nome. A linha [IA] diz `montagem=expirada`
         // Pode haver VÁRIAS em montagem do mesmo remetente (20261105000001): a mensagem sem nome cai na mais recentemente tocada
@@ -2019,6 +2024,28 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (leituraDoDicionario.ok) linhasDoDicionario = leituraDoDicionario.linhas
             else if ('motivo' in leituraDoDicionario && leituraDoDicionario.motivo === 'falhou') rastro.vidroPadraoLeitura = 'falhou'
         }
+        // 0076: a COR é SEMPRE o nome canônico da lista do fornecedor; a lista é lida uma vez por turno, só quando há esquadria proposta
+        const ehCanonica = (c: string) => coresCanonicas.some((x) => x === c)
+        /** a cor que o MODELO propôs (3ª camada, conferida pelo código) para a palavra que o dicionário e o leitor não resolveram */
+        const corViaModelo = new Map<string, string>()
+        /** 0076: as cores ditas que servem para mais de uma canônica ("preto": liso ou texturado) — a conversa pergunta, nunca escolhe */
+        const coresAmbiguas = new Map<string, { dito: string; candidatas: string[] }>()
+        const corAprendida = new Map<string, string>()
+        if (coresCanonicas.length > 0) {
+            const palavrasDeCor = new Set<string>()
+            for (const it of Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []) {
+                const dito = (it as { cor_perfil?: unknown }).cor_perfil
+                if (typeof dito !== 'string' || dito.trim() === '' || ehCanonica(dito)) continue
+                if (procurarNoDicionario('COR', dito, linhasDoDicionario, c.tenantId) !== null) continue
+                const r = resolverCorCanonica(dito, coresCanonicas)
+                if ('motivo' in r && r.motivo === 'NENHUMA' && palavrasDaCor(dito).length > 0) palavrasDeCor.add(dito.trim())
+            }
+            const opcoesDeCor: OpcaoDoCatalogo[] = coresCanonicas.map((n) => ({ referencia: n, descricao: n }))
+            await Promise.all([...palavrasDeCor].slice(0, 4).map(async (p) => {
+                const ref = await proporReferencia(process.env.ANTHROPIC_API_KEY, p, opcoesDeCor, historico)
+                if (ref) corViaModelo.set(normalizarExpressao(p), ref)
+            }))
+        }
         const entendidos: string[] = []
         /** As esquadrias (pela ordem dita) cujo vidro dito não resolveu: na ALTERAÇÃO o vidro antigo não fica no lugar do que o vendedor disse. */
         const ordensComVidroNaoResolvido = new Set<number>()
@@ -2084,6 +2111,20 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 if (typeof dito !== 'string' || dito.trim() === '') continue
                 const achado = procurarNoDicionario(tipoDoDicionario, dito, linhasDoDicionario, c.tenantId)
                 if (achado !== null && achado.referencia !== dito) { entendidos.push(fraseDoQueEntendi(dito, achado.referencia)); item[campo] = achado.referencia }
+                // 0076: a cor que o dicionário não resolveu passa pelo LEITOR (as palavras ditas num nome canônico só) e pelo MODELO conferido; texto livre de cor nunca é gravado
+                if (campo === 'cor_perfil' && achado === null && coresCanonicas.length > 0 && !ehCanonica(dito)) {
+                    const lida = resolverCorCanonica(dito, coresCanonicas)
+                    const viaModelo = 'motivo' in lida && lida.motivo === 'NENHUMA' ? (corViaModelo.get(normalizarExpressao(dito)) ?? null) : null
+                    const canonica = 'cor' in lida ? lida.cor : viaModelo
+                    if (canonica !== null && canonica !== undefined) {
+                        entendidos.push(fraseDoQueEntendi(dito, canonica)); item.cor_perfil = canonica
+                        corAprendida.set(normalizarExpressao(dito), `${dito.trim()}\u0000${canonica}`)
+                    } else if ('motivo' in lida && lida.motivo === 'AMBIGUA') {
+                        // "preto" serve para PRETO LISO e PRETO TEXTURADO: a cor não é gravada, a conversa pergunta com as candidatas
+                        coresAmbiguas.set(normalizarExpressao(dito), { dito: dito.trim(), candidatas: lida.candidatas })
+                        item.cor_perfil = undefined
+                    }
+                }
             }
             // a tipologia ESCRITA (na mensagem ou na foto) fica marcada: retida, ela continua sendo do vendedor no turno seguinte (pedido 0028)
             if (typeof item.tipologia === 'string' && origemDaTipologiaProposta(item.tipologia, textoComImagem) === 'dito') item.tipologia_dita = true
@@ -2670,6 +2711,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (removidos.includes(ordem)) continue
             naoFeitos.push(`o vidro do item ${ordem} não foi alterado: ${motivo}`)
         }
+        for (const v of corAprendida.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'COR', expressao, referencia) }
+        for (const a of coresAmbiguas.values()) naoFeitos.push(`a cor “${a.dito}” não foi gravada: serve para ${a.candidatas.join(' ou ')} — qual delas é?`)
         // 0073: o que o agente aprendeu neste turno vira linha NOVA no dicionário da empresa ("aprendida"); falha nunca derruba a conversa
         for (const v of aprendidos.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'VIDRO', expressao, referencia) }
         if (entendidos.length) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
