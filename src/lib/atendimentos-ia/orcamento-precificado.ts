@@ -14,7 +14,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { FRASE_SEM_COLUNA_DOS_TRIBUTOS_MANUAIS, lerTributosManuais, validarTributosManuais, type TributosManuais } from './tributos-manuais'
-import { ratearOperacaoInterna } from './rateio-do-orcamento'
+import { ratearOperacaoInterna, ratearPrecoFinal } from './rateio-do-orcamento'
 import { gerarEGravarArquivo, lerDadosDoArquivo, type ArquivoGravado } from './arquivo-do-orcamento-servidor'
 import { ErroDeValidacao, ErroNaoEncontrado, ErroSemMigracao, TABELA_DO_ITEM, TABELA_DO_ORCAMENTO, tabelaAusente } from './orcamentos-ia'
 import {
@@ -166,6 +166,16 @@ export function rateioDoOrcamento(orc: OrcamentoNaPrecificacao, interna: number)
     return ratearOperacaoInterna(interna, orc.itens.map((i) => ({ ordem: i.ordem, quantidade: i.quantidade, peso: i.custo_liquido_total ?? NaN })))
 }
 
+/** 0071: os dois rateios do arquivo — por dentro (Σ = a interna) e COM a operação por fora (Σ = o preço final com impostos), ao centavo. */
+export function rateiosDoArquivo(orc: OrcamentoNaPrecificacao, interna: number, venda: number): { rateio: ItemRateadoDoArquivo[]; rateioInterno: ItemRateadoDoArquivo[] } | { recusa: string } {
+    const dentro = rateioDoOrcamento(orc, interna)
+    if ('recusa' in dentro) return dentro
+    const final = ratearPrecoFinal(venda, dentro.itens)
+    if ('recusa' in final) return final
+    return { rateio: final.itens.map(({ ordem, quantidade, unitario, total }) => ({ ordem, quantidade, unitario, total })), rateioInterno: dentro.itens }
+}
+type ItemRateadoDoArquivo = { ordem: number; quantidade: number; unitario: number; total: number }
+
 /**
  * GRAVA a precificação no orçamento `id`: só com o cálculo completo. Com autor (a tela), a gravação é EDIÇÃO MANUAL — marca
  * `editado_manualmente_em`/`_por` (dono do produto, 11/11/2026; a CHECK `marca_inteira` os quer juntos). O fiscal que divergia do preset é
@@ -222,10 +232,10 @@ async function gravarTributosManuais(tenantId: string, id: string, valor: Tribut
  */
 async function arquivoAoSalvar(tenantId: string, id: string, autor: string | null, g: GravacaoDaPrecificacao, gravado: OrcamentoNaPrecificacao, agora: Date):
     Promise<{ arquivo: ArquivoGravado | null; recusasDoArquivo: string[] }> {
-    const rateio = rateioDoOrcamento(gravado, g.valor_operacao_interna)
+    const rateio = rateiosDoArquivo(gravado, g.valor_operacao_interna, g.valor_venda)
     if ('recusa' in rateio) return { arquivo: null, recusasDoArquivo: [rateio.recusa] }
     try {
-        const lido = await lerDadosDoArquivo(tenantId, id, { operacaoInterna: g.valor_operacao_interna, valorVenda: g.valor_venda, rateio: rateio.itens, geradoEm: agora })
+        const lido = await lerDadosDoArquivo(tenantId, id, { operacaoInterna: g.valor_operacao_interna, valorVenda: g.valor_venda, rateio: rateio.rateio, rateioInterno: rateio.rateioInterno, geradoEm: agora })
         if ('recusa' in lido) return { arquivo: null, recusasDoArquivo: [lido.recusa] }
         const r = await gerarEGravarArquivo(tenantId, id, autor, lido.dados, lido.calculoId)
         return 'recusas' in r ? { arquivo: null, recusasDoArquivo: r.recusas } : { arquivo: r.arquivo, recusasDoArquivo: [] }
@@ -253,9 +263,9 @@ export async function regerarOArquivo(tenantId: string, id: string, agora: Date 
     if (!Number.isFinite(interna as number) || !Number.isFinite(venda as number)) {
         return { recusas: [`o orçamento “${gravado.nome}” não tem a operação interna e a venda gravadas: o arquivo não pode ser regerado sem recalcular`] }
     }
-    const rateio = rateioDoOrcamento(gravado, interna as number)
+    const rateio = rateiosDoArquivo(gravado, interna as number, venda as number)
     if ('recusa' in rateio) return { recusas: [rateio.recusa] }
-    const lido = await lerDadosDoArquivo(tenantId, id, { operacaoInterna: interna as number, valorVenda: venda as number, rateio: rateio.itens, geradoEm: agora })
+    const lido = await lerDadosDoArquivo(tenantId, id, { operacaoInterna: interna as number, valorVenda: venda as number, rateio: rateio.rateio, rateioInterno: rateio.rateioInterno, geradoEm: agora })
     if ('recusa' in lido) return { recusas: [lido.recusa] }
     const r = await gerarEGravarArquivo(tenantId, id, null, lido.dados, lido.calculoId)
     return 'recusas' in r ? { recusas: r.recusas } : { arquivo: r.arquivo }

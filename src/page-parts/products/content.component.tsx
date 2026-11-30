@@ -593,6 +593,7 @@ export const Content: FC<ContentProps> = ({
   const valorPrecificadoRef = useRef<number>(0)
   // a interna também como estado: a faixa dos itens precificados (antes do salvar) se redesenha a cada preço formado
   const [internaNaTela, setInternaNaTela] = useState(0)
+  const [precoFinalNaTela, setPrecoFinalNaTela] = useState(0)
   const handleFinalPriceWithTaxes = useCallback(
     (d: PrecoEmitido) => {
       finalPriceWithTaxesRef.current = d.finalPrice
@@ -601,12 +602,13 @@ export const Content: FC<ContentProps> = ({
       operacaoInternaRef.current = d.operacaoInterna
       valorPrecificadoRef.current = d.valorPrecificado
       setInternaNaTela(d.operacaoInterna)
+      setPrecoFinalNaTela(d.finalPrice)
     },
     [],
   )
 
   // No orçamento, o preço que deixou de se formar ZERA o último emitido: gravar o preço de antes da mudança seria número errado em dinheiro.
-  const zerarPrecoNaoFormado = useCallback(() => { finalPriceWithTaxesRef.current = 0; operacaoInternaRef.current = 0; valorPrecificadoRef.current = 0; setInternaNaTela(0) }, [])
+  const zerarPrecoNaoFormado = useCallback(() => { finalPriceWithTaxesRef.current = 0; operacaoInternaRef.current = 0; valorPrecificadoRef.current = 0; setInternaNaTela(0); setPrecoFinalNaTela(0) }, [])
 
   const searchNcmByName = useCallback(async (name: string) => {
     if (name.length < 2) { setNcmSuggestions([]); return }
@@ -2785,7 +2787,7 @@ export const Content: FC<ContentProps> = ({
         // A ORDEM DO FIM DA TELA (dono do produto, 11/11/2026, revisada depois de ver a tela — vale sobre a de antes, que punha os itens antes
         // do botão): o botão, ABAIXO dele os itens com as variáveis precificados um a um e o total, ABAIXO deles o link do último PDF
         <>
-          <ItensPrecificados itens={itensDoArquivo} recusaDosItens={recusaDosItensDoArquivo} interna={internaNaTela}
+          <ItensPrecificados itens={itensDoArquivo} recusaDosItens={recusaDosItensDoArquivo} interna={internaNaTela} precoFinal={precoFinalNaTela}
             pesos={orcamento.itens.map((i) => ({ ordem: i.ordem, quantidade: i.quantidade, peso: i.custo_liquido_total }))} />
           {rodapeDoOrcamento && <div style={{ marginTop: 12, textAlign: 'right' }} data-rodape-do-orcamento="" onClickCapture={avisarSeHaEdicaoNaoSalva}>{rodapeDoOrcamento}</div>}
         </>

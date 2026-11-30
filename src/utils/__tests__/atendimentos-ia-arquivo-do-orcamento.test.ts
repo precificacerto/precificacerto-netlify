@@ -9,7 +9,7 @@ import {
     COLUNAS_DO_ITEM, GUARDA_DO_ENVIO_AO_CLIENTE_LIGADA, linhasDoRodape, carimboDoParcial, conferirArquivoDoOrcamento, dataDeEntrega, fraseDaVendaDiferente,
     gerarArquivoDoOrcamento, linhaDoItem, nomeDoArquivo, recusaDoEnvioAoCliente, type DadosDoArquivoDoOrcamento, type ItemDoArquivo,
 } from '@/lib/atendimentos-ia/arquivo-do-orcamento'
-import { ratearOperacaoInterna, reais } from '@/lib/atendimentos-ia/rateio-do-orcamento'
+import { ratearOperacaoInterna, ratearPrecoFinal, reais } from '@/lib/atendimentos-ia/rateio-do-orcamento'
 
 /** O que a fonte padrão do PDF (WinAnsi) grava fora do latin1: o travessão, o marcador e as aspas curvas. */
 const WIN_ANSI: Record<string, string> = { '\x97': '—', '\x95': '•', '\x93': '“', '\x94': '”' }
@@ -240,9 +240,48 @@ describe('o bloco OBSERVAÇÕES, no pé', () => {
     })
 })
 
+describe('0071 — o valor de cada item COM a operação por fora; o total é o Preço Final com Impostos', () => {
+    // o caso do 31-PVC: interna 98.543,35 + IBS 440,80 + CBS 4.848,80 = 103.832,95 (os prints do dono do produto)
+    const interna = 98543.35, final = 103832.95
+    const itens = [{ ordem: 1, quantidade: 2, peso: 40000.01 }, { ordem: 2, quantidade: 3, peso: 30000.02 }, { ordem: 3, quantidade: 1, peso: 28543.32 }]
+    const dentro = ratearOperacaoInterna(interna, itens)
+    it('Σ dos itens = Preço Final com Impostos, centavo a centavo; por dentro + por fora = total do item; Σ por fora = IBS + CBS', () => {
+        if ('recusa' in dentro) throw new Error(dentro.recusa)
+        const f = ratearPrecoFinal(final, dentro.itens)
+        if ('recusa' in f) throw new Error(f.recusa)
+        expect(f.itens.reduce((t, i) => t + i.total, 0)).toBe(10383295)
+        expect(f.itens.reduce((t, i) => t + i.porDentro, 0)).toBe(9854335)
+        expect(f.itens.reduce((t, i) => t + i.porFora, 0)).toBe(10383295 - 9854335)
+        for (const i of f.itens) { expect(i.porDentro + i.porFora).toBe(i.total); expect(i.total).toBe(i.unitario * i.quantidade) }
+    })
+    it('o arquivo com os itens por fora passa na conferência e o TOTAL é o preço final', () => {
+        if ('recusa' in dentro) throw new Error(dentro.recusa)
+        const f = ratearPrecoFinal(final, dentro.itens)
+        if ('recusa' in f) throw new Error(f.recusa)
+        const d = dados({ operacaoInterna: interna, valorVenda: final, rateio: f.itens, rateioInterno: dentro.itens, itens: f.itens.map((i) => ({ ...ITENS[0], ordem: i.ordem, quantidade: i.quantidade })) })
+        expect(conferirArquivoDoOrcamento(d)).toEqual([])
+    })
+    it('sem por fora (final = interna) os valores são os de antes, byte a byte', () => {
+        if ('recusa' in dentro) throw new Error(dentro.recusa)
+        const f = ratearPrecoFinal(interna, dentro.itens)
+        if ('recusa' in f) throw new Error(f.recusa)
+        expect(f.itens.map(({ ordem, quantidade, unitario, total }) => ({ ordem, quantidade, unitario, total }))).toEqual(dentro.itens)
+        expect(f.itens.every((i) => i.porFora === 0)).toBe(true)
+    })
+    it('o final menor que a interna é recusa nomeada', () => {
+        if ('recusa' in dentro) throw new Error(dentro.recusa)
+        const f = ratearPrecoFinal(interna - 1, dentro.itens)
+        expect('recusa' in f).toBe(true)
+    })
+})
+
 describe('as recusas, nomeadas — nunca um arquivo aproximado', () => {
-    it('a venda diferente da interna (tributos por fora ou despesa acessória): recusa, porque imprimir a diferença seria imprimir imposto', () => {
-        expect(conferirArquivoDoOrcamento(dados({ valorVenda: 7700 }))).toEqual([fraseDaVendaDiferente(7700, INTERNA)])
+    it('0071: a venda diferente da interna sem os itens com a operação por fora: recusa nomeada (a soma dos itens não fecha com o preço final)', () => {
+        const recusas = conferirArquivoDoOrcamento(dados({ valorVenda: INTERNA + 10 })).join(' ')
+        expect(recusas).toContain('não fecha com o preço final com impostos')
+    })
+    it('0071: a venda MENOR que a interna é recusada', () => {
+        expect(conferirArquivoDoOrcamento(dados({ valorVenda: INTERNA - 1 })).join(' ')).toContain(fraseDaVendaDiferente(INTERNA - 1, INTERNA))
     })
     it('o rateio que não fecha com a interna, o item fora do rateio, a quantidade divergente, sem cliente ou sem empresa', () => {
         const r = rateio()
@@ -251,7 +290,7 @@ describe('as recusas, nomeadas — nunca um arquivo aproximado', () => {
         expect(conferirArquivoDoOrcamento(dados({ itens: ITENS.map((i) => (i.ordem === 3 ? { ...i, quantidade: 3 } : i)) })).join(' ')).toContain('o rateio usou 2 unidade(s) e o item tem 3')
         expect(conferirArquivoDoOrcamento(dados({ cliente: { ...dados().cliente, nome: ' ' } }))).toContain('o nome do cliente')
         expect(conferirArquivoDoOrcamento(dados({ empresa: { ...dados().empresa, razaoSocial: '' } }))).toContain('a razão social da empresa')
-        expect(gerarArquivoDoOrcamento(dados({ valorVenda: 7700 })).ok).toBe(false)
+        expect(gerarArquivoDoOrcamento(dados({ valorVenda: INTERNA - 1 })).ok).toBe(false)
     })
 })
 
