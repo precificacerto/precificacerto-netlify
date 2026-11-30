@@ -322,10 +322,7 @@ export function resolverPelaReferencia<I extends ItemResolvivel>(ref: Pick<Refer
     // BRANCO leva a peça em PRETO quando a referência existe em PRETO (9125, 2575, 1379, 1874, 2681…: as peças só branco/preto). Uma só em PRETO,
     // ou nada: duas em PRETO continuam ambíguas, e a que não tem PRETO continua falta nomeada
     if (pedida !== COR_BRANCA) {
-        // 0079 (30/11/2026, o 34-PVC): a preta da peça pode se chamar PRETO ou PRETO LISO (MF52 só existe em BRANCO e PRETO LISO). PRETO exato vence; sem ele, PRETO LISO.
-        // PRETO TEXTURADO ou outra preta NÃO entram (são outro produto): continuam falta nomeada
-        const exatas = daReferencia.filter((i) => corParaComparar(i.cor) === COR_PRETA)
-        const emPreto = exatas.length > 0 ? exatas : daReferencia.filter((i) => corParaComparar(i.cor) === `${COR_PRETA} LISO`)
+        const emPreto = daReferencia.filter((i) => corParaComparar(i.cor) === COR_PRETA)
         if (emPreto.length === 1) return { achada: true, como: 'referencia', item: emPreto[0], substituicao: 'peca_sem_a_cor' }
         if (emPreto.length > 1) return ambigua(emPreto, ' na cor PRETO')
     }

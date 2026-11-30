@@ -149,20 +149,6 @@ describe('A PEÇA QUE NÃO EXISTE NA COR DO PERFIL e o REFORÇO INTERNO SEM COR 
     const T1318 = [comCategoria(item('13181', 'PERSIANA PVC 37MM', '1318', 'BRANCO'), 'PERSIANAS')]
     const pede = (codigo: string, cor: string | null) => ({ codigoDoMotor: codigo, descricaoDoMotor: 'PECA', corPedida: cor })
 
-    it('0079 (o 34-PVC): MF52 existe em BRANCO e PRETO LISO; a esquadria em AMADEIRADO GOLDEN OAK leva o PRETO LISO, pela regra da peça sem a cor; a branca leva o BRANCO', () => {
-        const MF52 = [item('MF521', 'FOLHA DE TELA MF52', 'MF52', 'BRANCO'), item('MF529', 'FOLHA DE TELA MF52', 'MF52', 'PRETO LISO')]
-        const r = resolverPelaReferencia(pede('MF52/WOLFF', 'AMADEIRADO GOLDEN OAK'), MF52)
-        expect(r && 'item' in r ? [r.item.codigo, r.como, r.substituicao] : r).toEqual(['MF529', 'referencia', 'peca_sem_a_cor'])
-        const b = resolverPelaReferencia(pede('MF52/WOLFF', 'BRANCO'), MF52)
-        expect(b && 'item' in b ? [b.item.codigo, b.substituicao] : b).toEqual(['MF521', undefined])
-        // PRETO TEXTURADO não é PRETO LISO: com ele ao lado, o LISO continua sendo o único; só o texturado, é falta nomeada
-        const duas = [...MF52, item('MF5210', 'FOLHA DE TELA MF52', 'MF52', 'PRETO TEXTURADO')]
-        const comTex = resolverPelaReferencia(pede('MF52/WOLFF', 'AMADEIRADO GOLDEN OAK'), duas)
-        expect(comTex && 'item' in comTex ? comTex.item.codigo : comTex).toBe('MF529')
-        expect(resolverPelaReferencia(pede('MF52/WOLFF', 'AMADEIRADO GOLDEN OAK'), [MF52[0], duas[2]])).toEqual(expect.objectContaining({ achada: false, motivo: 'REFERENCIA_SEM_A_COR' }))
-        // sem nenhuma preta: continua a falta nomeada
-        expect(resolverPelaReferencia(pede('MF52/WOLFF', 'AMADEIRADO GOLDEN OAK'), [MF52[0]])).toEqual(expect.objectContaining({ achada: false, motivo: 'REFERENCIA_SEM_A_COR' }))
-    })
     it('a esquadria em PRETO LISO leva a peça em PRETO quando a referência não existe em PRETO LISO (9125, 2575) — e diz por quê', () => {
         for (const [codigo, tabela, esperado] of [['9125/WOLFF', T9125, '91259'], ['2575/WOLFF', T2575, '25759']] as const) {
             const r = resolverPelaReferencia(pede(codigo, 'Preto Liso'), tabela)
