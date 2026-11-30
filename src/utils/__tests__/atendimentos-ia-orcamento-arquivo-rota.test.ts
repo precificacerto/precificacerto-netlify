@@ -9,15 +9,15 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 
 const T = 'tenant-da-conta'
 const ID = '9fb963ac-f9a3-469b-8af7-4668f6a0cb2f'
-const estado = { nivel: [] as string[], lidos: [] as Array<[string, string]>, precificados: [] as Array<[string, string]>, regerados: [] as Array<[string, string]>,
+const estado = { autores: [] as Array<string | null>, velho: false, nivel: [] as string[], lidos: [] as Array<[string, string]>, precificados: [] as Array<[string, string]>, regerados: [] as Array<[string, string]>,
     arquivo: { pdf: Buffer.from('%PDF') } as { pdf: Buffer } | null, preco: { gravado: { arquivo: { nomeDoArquivo: 'o.pdf' }, recusasDoArquivo: [] as string[] } } as unknown, regera: {} as unknown }
 jest.mock('@/lib/atendimentos-ia/orcamentista-da-empresa', () => ({
     MODULO_DO_ORCAMENTISTA: 'orcamentista',
-    chamadorDoOrcamentista: async (_r: unknown, _s: unknown, nivel: string) => { estado.nivel.push(nivel); return { tenant_id: T } },
+    chamadorDoOrcamentista: async (_r: unknown, _s: unknown, nivel: string) => { estado.nivel.push(nivel); return { tenant_id: T, user_id: 'u1' } },
 }))
-jest.mock('@/lib/atendimentos-ia/arquivo-do-orcamento-servidor', () => ({ lerUltimoArquivo: async (t: string, id: string) => { estado.lidos.push([t, id]); return estado.arquivo } }))
+jest.mock('@/lib/atendimentos-ia/arquivo-do-orcamento-servidor', () => ({ arquivoDesatualizado: async () => estado.velho, lerUltimoArquivo: async (t: string, id: string) => { estado.lidos.push([t, id]); return estado.arquivo } }))
 jest.mock('@/lib/atendimentos-ia/preco-do-orcamento-servidor', () => ({ precificarComoAgente: async (t: string, id: string) => { estado.precificados.push([t, id]); return estado.preco } }))
-jest.mock('@/lib/atendimentos-ia/orcamento-precificado', () => ({ regerarOArquivo: async (t: string, id: string) => { estado.regerados.push([t, id]); return estado.regera } }))
+jest.mock('@/lib/atendimentos-ia/orcamento-precificado', () => ({ regerarOArquivo: async (t: string, id: string, _agora?: Date, autor?: string | null) => { estado.regerados.push([t, id]); estado.autores.push(autor ?? null); return estado.regera } }))
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const rota = require('@/pages/api/atendimentos-ia/orcamentos/[id]/arquivo').default
 
@@ -27,7 +27,7 @@ async function chamar(method: string, query: Record<string, string>, body?: unkn
     await rota({ method, query, body } as unknown as NextApiRequest, res as unknown as NextApiResponse)
     return saida
 }
-beforeEach(() => { Object.assign(estado, { nivel: [], lidos: [], precificados: [], regerados: [], arquivo: { pdf: Buffer.from('%PDF') }, regera: {}, preco: { gravado: { arquivo: { nomeDoArquivo: 'o.pdf' }, recusasDoArquivo: [] } } }) })
+beforeEach(() => { Object.assign(estado, { velho: false, autores: [], nivel: [], lidos: [], precificados: [], regerados: [], arquivo: { pdf: Buffer.from('%PDF') }, regera: {}, preco: { gravado: { arquivo: { nomeDoArquivo: 'o.pdf' }, recusasDoArquivo: [] } } }) })
 
 describe('GET', () => {
     it('o último arquivo, no tenant do chamador, com permissão de ver; mostra por padrão e baixa com ?download=1', async () => {
@@ -45,6 +45,25 @@ describe('GET', () => {
         estado.lidos = []
         expect((await chamar('GET', { id: 'x' })).status).toBe(404)
         expect(estado.lidos).toEqual([])
+    })
+})
+
+describe('GET — 0072: o PDF é o retrato do que está salvo', () => {
+    it('o arquivo mais velho que o último salvamento é REGERADO antes de abrir (autor = quem abre, origem "manual" da tela)', async () => {
+        estado.velho = true
+        const r = await chamar('GET', { id: ID })
+        expect(r.status).toBe(200)
+        expect(estado.regerados).toEqual([[T, ID]])
+        expect(estado.autores).toEqual(['u1'])
+    })
+    it('o arquivo em dia não é regerado; e a regeração que falha MOSTRA o erro em vez de abrir o velho', async () => {
+        expect((await chamar('GET', { id: ID })).status).toBe(200)
+        expect(estado.regerados).toEqual([])
+        estado.velho = true
+        estado.regera = { recusas: ['a soma dos itens não fecha'] }
+        const r = await chamar('GET', { id: ID })
+        expect(r.status).toBe(422)
+        expect(r.corpo).toMatchObject({ recusas: ['a soma dos itens não fecha'] })
     })
 })
 

@@ -9,7 +9,7 @@
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { chamadorDoOrcamentista, MODULO_DO_ORCAMENTISTA } from '@/lib/atendimentos-ia/orcamentista-da-empresa'
-import { lerUltimoArquivo } from '@/lib/atendimentos-ia/arquivo-do-orcamento-servidor'
+import { arquivoDesatualizado, lerUltimoArquivo } from '@/lib/atendimentos-ia/arquivo-do-orcamento-servidor'
 import { regerarOArquivo } from '@/lib/atendimentos-ia/orcamento-precificado'
 import { precificarComoAgente } from '@/lib/atendimentos-ia/preco-do-orcamento-servidor'
 
@@ -31,9 +31,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                 if (!p.gravado.arquivo) return res.status(422).json({ error: 'O preço foi salvo, mas o arquivo não saiu.', recusas: p.gravado.recusasDoArquivo })
                 return res.status(200).json({ ok: true })
             }
-            const r = await regerarOArquivo(caller.tenant_id, id)
+            const r = await regerarOArquivo(caller.tenant_id, id, new Date(), caller.user_id)
             if ('recusas' in r) return res.status(422).json({ error: 'O arquivo não foi regerado.', recusas: r.recusas })
             return res.status(200).json({ ok: true })
+        }
+        // 0072: o PDF é o retrato do que está salvo; mais velho que o último salvamento, regera ANTES de abrir (e o erro aparece, nunca o arquivo velho)
+        if (await arquivoDesatualizado(caller.tenant_id, id)) {
+            const r = await regerarOArquivo(caller.tenant_id, id, new Date(), caller.user_id)
+            if ('recusas' in r) return res.status(422).json({ error: 'A proposta (PDF) está desatualizada e não pôde ser regerada: salve a precificação de novo.', recusas: r.recusas })
         }
         const a = await lerUltimoArquivo(caller.tenant_id, id)
         if (!a) return res.status(404).json({ error: FRASE_SEM_ARQUIVO })

@@ -87,7 +87,9 @@ export function PrecificacaoDoOrcamento({ id, sinal = 0, aoMudarOArquivo, comLin
         if (!r.ok) { messageApi.error((await recusasDaResposta(r, 'Não foi possível calcular o orçamento.')).join(' · ')); return }
         messageApi.success('Orçamento recalculado.')
         // o arquivo PDF é regerado a cada cálculo (0051), como o "Calcular" da página do orçamento
-        await fetch(`/api/atendimentos-ia/orcamentos/${id}/arquivo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modo: 'precificar' }) }).catch((): null => null)
+        // 0072: a geração do PDF que falha APARECE (antes o erro era engolido e o link abria o arquivo velho)
+        const arq = await fetch(`/api/atendimentos-ia/orcamentos/${id}/arquivo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modo: 'precificar' }) }).catch((): null => null)
+        if (!arq || !arq.ok) messageApi.error(`A proposta (PDF) não foi regerada: ${arq ? (await recusasDaResposta(arq, 'o arquivo não saiu.')).join(' · ') : 'sem resposta do servidor.'}`)
         await carregar()
         aoMudarOArquivo?.()
     }, [id, carregar, messageApi, aoMudarOArquivo])

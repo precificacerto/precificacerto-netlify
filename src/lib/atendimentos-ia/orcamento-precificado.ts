@@ -280,7 +280,7 @@ async function arquivoAoSalvar(tenantId: string, id: string, autor: string | nul
  *
  * A recusa e a falha voltam NOMEADAS, e quem chama decide: nunca se engole um arquivo que não saiu.
  */
-export async function regerarOArquivo(tenantId: string, id: string, agora: Date = new Date()):
+export async function regerarOArquivo(tenantId: string, id: string, agora: Date = new Date(), autor: string | null = null):
     Promise<{ arquivo: ArquivoGravado } | { recusas: string[] }> {
     const gravado = await lerOrcamentoParaPrecificar(tenantId, id)
     const interna = gravado.valor_operacao_interna
@@ -292,7 +292,7 @@ export async function regerarOArquivo(tenantId: string, id: string, agora: Date 
     if ('recusa' in rateio) return { recusas: [rateio.recusa] }
     const lido = await lerDadosDoArquivo(tenantId, id, { operacaoInterna: interna as number, valorVenda: venda as number, rateio: rateio.rateio, rateioInterno: rateio.rateioInterno, geradoEm: agora })
     if ('recusa' in lido) return { recusas: [lido.recusa] }
-    const r = await gerarEGravarArquivo(tenantId, id, null, lido.dados, lido.calculoId)
+    const r = await gerarEGravarArquivo(tenantId, id, autor, lido.dados, lido.calculoId)
     return 'recusas' in r ? { recusas: r.recusas } : { arquivo: r.arquivo }
 }
 

@@ -2,6 +2,8 @@
  * A ÚLTIMA FAIXA ANTES DO "SALVAR PRECIFICAÇÃO" do orçamento I.A. (dono do produto, 11/11/2026): "Todos os itens, com as suas variáveis, já
  * precificados individualmente. Depois deles, o total."
  *
+ * 0072: UM valor por item (o unitário já com a operação interna e a por fora; a separação fica só gravada no snapshot, não aparece aqui).
+ *
  * Os itens são os MESMOS que o arquivo "Orçamento" imprime (`itensDoArquivo`), e o valor de cada um é o MESMO rateio exato da operação interna
  * (`ratearOperacaoInterna`): o que a pessoa vê aqui antes de salvar é o que o cliente recebe. O rateio que não fecha aparece aqui, nomeado,
  * antes do clique. Sem preço formado, a faixa diz isso em vez de mostrar zero.
@@ -56,7 +58,6 @@ export function ItensPrecificados({ itens, recusaDosItens, pesos, interna, preco
                         </div>
                         <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }} data-valor-do-item="">
                             {r ? <>
-                                {r.porFora > 0 && <div style={{ fontSize: 12 }} data-por-dentro-e-por-fora="">por dentro {reais(r.porDentro)} + por fora {reais(r.porFora)}</div>}
                                 <div style={{ fontSize: 12 }}>{reais(r.unitario)} × {r.quantidade}</div><Typography.Text strong>{reais(r.total)}</Typography.Text></> : '—'}
                         </div>
                     </div>
@@ -64,7 +65,7 @@ export function ItensPrecificados({ itens, recusaDosItens, pesos, interna, preco
             })}
             {rateio && !('recusa' in rateio) && (
                 <div data-total-dos-itens="" style={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px solid #0f172a', paddingTop: 8 }}>
-                    <Typography.Text strong>{final && !('recusa' in final) ? 'Total — Preço Final com Impostos' : 'Total'}</Typography.Text>
+                    <Typography.Text strong>Total</Typography.Text>
                     <Typography.Text strong>{reais(final && !('recusa' in final) ? final.centavos : rateio.centavos)}</Typography.Text>
                 </div>
             )}
