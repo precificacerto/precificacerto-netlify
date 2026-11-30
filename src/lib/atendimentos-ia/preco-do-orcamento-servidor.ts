@@ -8,9 +8,8 @@
  * - `brazilian_states`: o ICMS interno da UF da empresa;
  * - `tenant_expense_config` + `fetchTaxPreview` → `buildCalcBase`, como a página da precificação do orçamento.
  *
- * DIFERENÇA DECLARADA em relação à tela: a página roda `mergeExpenseConfig` antes de ler (recalcula as despesas a partir do fluxo de caixa e
- * GRAVA em `tenant_expense_config`). O agente NÃO grava configuração de conta: lê a que está gravada — a do último merge feito por alguém que
- * abriu uma tela. Se o fluxo de caixa mudou depois disso, o preço do agente sai com as despesas de antes. Está com o dono do produto.
+ * 0077: o agente roda `mergeExpenseConfig` antes de ler, como a página (recalcula as despesas do fluxo de caixa e grava em `tenant_expense_config`):
+ * atualizar o orçamento é refazer a cadeia com os dados de HOJE. (Antes, a DIFERENÇA DECLARADA: o agente lia o último merge de quem abriu uma tela.)
  *
  * Quando o preço não se forma, nada é gravado: a resposta traz as faltas nomeadas (as mesmas frases da tela).
  */
@@ -18,6 +17,7 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { buildCalcBase } from '@/utils/build-calc-base'
 import { fetchTaxPreview } from '@/utils/calc-tax-preview'
 import { usuarioDoCalculo } from '@/utils/usuario-do-calculo'
+import { mergeExpenseConfig } from '@/utils/recalc-expense-config'
 import { gravarPrecificacao, lerOrcamentoParaPrecificar, type ResultadoDaGravacao } from './orcamento-precificado'
 import { formarPrecoDoOrcamento, type EmpresaDoPreco } from './preco-do-orcamento'
 
@@ -32,6 +32,12 @@ const numeroOuNulo = (v: unknown): number | null => {
 
 /** A empresa como a tela a lê no modo orçamento. A falha de leitura é erro (nunca um preço com a empresa pela metade). */
 export async function lerEmpresaDoPreco(tenantId: string): Promise<EmpresaDoPreco> {
+    // 0077 — ATUALIZAR É REFAZER A CADEIA COM OS DADOS DE HOJE (dono do produto, 30/11/2026): as despesas e os coeficientes do mês são refeitos do fluxo de
+    // caixa como a tela faz ao abrir (`mergeExpenseConfig`), e não lidos como o último merge de alguém que abriu uma tela deixou. Revoga a "DIFERENÇA
+    // DECLARADA" do cabeçalho. Falha do merge não derruba o preço: a configuração gravada é a que vale (e o log diz que o merge falhou)
+    try { await mergeExpenseConfig(tenantId, supabaseAdmin as unknown as Parameters<typeof mergeExpenseConfig>[1]) } catch (e) {
+        console.error(`[ATUALIZAR] merge das despesas falhou: ${e instanceof Error ? e.message : String(e)}`)
+    }
     const [settings, despesas] = await Promise.all([
         db().from('tenant_settings').select('*').eq('tenant_id', tenantId).single(),
         db().from('tenant_expense_config').select('*').eq('tenant_id', tenantId).single(),

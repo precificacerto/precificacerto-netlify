@@ -1,4 +1,7 @@
 import { supabase } from '@/supabase/client'
+
+/** 0077: o cliente com que o HUB lê o fluxo de caixa — o do navegador (o padrão, RLS do usuário) ou o do servidor (a atualização do orçamento pelo agente). */
+export type ClienteDoHub = typeof supabase
 import {
   creditoRecuperavelDaCompra,
   montarBlocoDeCustoDosProdutos,
@@ -189,12 +192,12 @@ const HUB_GROUPS = HUB_GROUPS_FONTE
  * Fórmula do percentual:
  *   averagePct = (soma_grupo / soma_INCOME) × 100
  */
-export async function calculateHubData(tenantId: string): Promise<HubData> {
+export async function calculateHubData(tenantId: string, cliente: ClienteDoHub = supabase): Promise<HubData> {
   // O REGIME decide QUAIS tributos da compra são recuperáveis — e sem ele o Híbrido deduziria
   // ICMS, PIS/COFINS e IPI, que ali estão dentro do DAS e COMPÕEM o custo. Ver
   // `custo-produtos-no-dre.ts`. Ausente = trata como regime discriminado, o comportamento
   // de antes.
-  const { data: cfgRegime } = await supabase
+  const { data: cfgRegime } = await cliente
     .from('tenant_settings')
     .select('tax_regime')
     .eq('tenant_id', tenantId)
@@ -207,7 +210,7 @@ export async function calculateHubData(tenantId: string): Promise<HubData> {
   const endCutoffStr = `${lastDayDate.getFullYear()}-${String(lastDayDate.getMonth() + 1).padStart(2, '0')}-${String(lastDayDate.getDate()).padStart(2, '0')}`
 
   // Busca todos os lançamentos até o último dia do mês anterior (exclui mês corrente)
-  const { data: entries, error } = await supabase
+  const { data: entries, error } = await cliente
     .from('cash_entries')
     .select('type, amount, due_date, expense_group, expense_category, is_active, paid_date, payment_method, valor_nf, valor_icms, valor_pis, valor_cofins, valor_ipi, valor_cbs, valor_ibs')
     .eq('tenant_id', tenantId)
@@ -430,12 +433,12 @@ export async function calculateHubData(tenantId: string): Promise<HubData> {
  * Use esta função para recalcular percentuais automáticos de estrutura,
  * mantendo a base sempre no mês mais recente e completo.
  */
-export async function calculateHubDataPrevMonth(tenantId: string): Promise<HubData> {
+export async function calculateHubDataPrevMonth(tenantId: string, cliente: ClienteDoHub = supabase): Promise<HubData> {
   // O REGIME decide QUAIS tributos da compra são recuperáveis — e sem ele o Híbrido deduziria
   // ICMS, PIS/COFINS e IPI, que ali estão dentro do DAS e COMPÕEM o custo. Ver
   // `custo-produtos-no-dre.ts`. Ausente = trata como regime discriminado, o comportamento
   // de antes.
-  const { data: cfgRegime } = await supabase
+  const { data: cfgRegime } = await cliente
     .from('tenant_settings')
     .select('tax_regime')
     .eq('tenant_id', tenantId)
@@ -450,7 +453,7 @@ export async function calculateHubDataPrevMonth(tenantId: string): Promise<HubDa
   const prevMonthStr = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}-01`
 
   // Busca lançamentos apenas do mês anterior (>= início mês anterior e < início mês atual)
-  const { data: entries, error } = await supabase
+  const { data: entries, error } = await cliente
     .from('cash_entries')
     .select('type, amount, due_date, expense_group, expense_category, is_active, valor_nf, valor_icms, valor_pis, valor_cofins, valor_ipi, valor_cbs, valor_ibs')
     .eq('tenant_id', tenantId)

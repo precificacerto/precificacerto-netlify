@@ -16,6 +16,7 @@
 import { calcularNoMotorDoProduto, tipoDeCalculoEfetivo } from '@/utils/motor-do-produto'
 import { formarPrecoDoProduto } from '@/utils/preco-do-produto'
 import { faltasDosTributosDoPreco } from '@/utils/tributo-por-dentro-informado'
+import { tributosUsados } from './tributos-manuais'
 import { PRODUCT_PRICE_INFO_BASE } from '@/utils/product-price-info-base'
 import { pisCofinsDaReferenciaDoTenant } from '@/utils/ncm-pis-cofins'
 import { resolveReducoesDoItem } from '@/utils/classificacao-fiscal'
@@ -82,19 +83,28 @@ export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empre
 
     // os impostos da empresa, como a tela os lê (`fetchIvaRefRates` só roda em LR, LP e Simples Híbrido)
     const icmsDaUf = isLRorLPorSH ? empresa.icmsDaUf : null
-    const pisCofins = isLRorLP && icmsDaUf !== null ? pisCofinsDaReferenciaDoTenant({ isLucroReal, isLucroPresumido, icmsPct: icmsDaUf }) : null
-    const reducoes = resolveReducoesDoItem({ iva_reduction_ibs_pct: null, iva_reduction_cbs_pct: null, iva_dual_reduction_factor: null })
+    const pisCofinsDaUf = isLRorLP && icmsDaUf !== null ? pisCofinsDaReferenciaDoTenant({ isLucroReal, isLucroPresumido, icmsPct: icmsDaUf }) : null
+    const reducoesDaEmpresa = resolveReducoesDoItem({ iva_reduction_ibs_pct: null, iva_reduction_cbs_pct: null, iva_dual_reduction_factor: null })
+    // 0077 — O QUE O VENDEDOR EDITOU À MÃO (marca "manual": tributos) É MANTIDO: o preço usa o tributo manual no lugar do sugerido pelas credenciais, como a
+    // tela (`tributosUsados`); o resto vem do vigente de hoje. Sem edição manual o resultado é o de antes, byte a byte (as sugestões voltam como estão)
+    const em = tributosUsados({
+        icms: icmsDaUf, pisCofinsNominal: isLucroReal ? 9.25 : isLucroPresumido ? 3.65 : null, pisCofinsEfetivo: pisCofinsDaUf,
+        ibs: isLRorLPorSH ? empresa.ibsDaEmpresa : null, cbs: isLRorLPorSH ? empresa.cbsDaEmpresa : null, is: 0, ipi: 0,
+        reducaoIbs: reducoesDaEmpresa.ibs ?? null, reducaoCbs: reducoesDaEmpresa.cbs ?? null,
+    }, orcamento.tributos_manuais ?? null)
+    const icmsEmUso = em.icms
+    const pisCofins = em.pisCofinsEfetivo
     const p = formarPrecoDoProduto({
         currentUser: usuario, calcBase, productPriceInfo: info, customTaxPercent: null, additionalIrpjPercent: 0,
-        icmsPct: icmsDaUf ?? 0, pisCofinsLRPct: pisCofins ?? 0, freightValue: 0, insuranceValue: 0, accessoryExpensesValue: 0,
-        ibsPct: isLRorLPorSH ? empresa.ibsDaEmpresa : null, cbsPct: isLRorLPorSH ? empresa.cbsDaEmpresa : null, isPct: 0, ipiPct: 0,
+        icmsPct: icmsEmUso ?? 0, pisCofinsLRPct: pisCofins ?? 0, freightValue: 0, insuranceValue: 0, accessoryExpensesValue: 0,
+        ibsPct: isLRorLPorSH ? em.ibs : null, cbsPct: isLRorLPorSH ? em.cbs : null, isPct: em.is ?? 0, ipiPct: em.ipi ?? 0,
         ibsBaseCode: null, cbsBaseCode: null, isBaseCode: null, ipiBaseCode: null,
-        ivaReductionIbsPct: reducoes.ibs, ivaReductionCbsPct: reducoes.cbs, isResaleProduct: false,
+        ivaReductionIbsPct: em.reducaoIbs, ivaReductionCbsPct: em.reducaoCbs, isResaleProduct: false,
     })
 
     const faltas = faltasDaPrecificacao({
         orcamento, fiscal: { ...PRESET_DA_COMERCIALIZACAO }, aliquotaDoNcm: null,
-        referenciaDoTenant: isLRorLP ? icmsDaUf !== null : null,
+        referenciaDoTenant: isLRorLP ? icmsEmUso !== null : null,
         // sem o motor formado não há custo a reconciliar: a falta é o preço não formado (abaixo), nunca "recalcule", que mandaria refazer um
         // cálculo que está certo (a tela, ali, mantém o custo da rodada anterior do motor e também não acusa a reconciliação)
         custoDoMotor: conta ? Number(info.productCost) || 0 : somaDasLinhas(orcamento.itens),
@@ -102,7 +112,7 @@ export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empre
     // NULO NÃO É ZERO (10/11/2026), aqui como na tela: no Lucro Real e no Presumido, o ICMS ou o PIS/COFINS NÃO INFORMADOS (a UF da empresa sem
     // ICMS interno) não formam preço — a conta acima usa número, e a FALTA é decidida pelo valor informado, pela MESMA função da tela
     // (`tributo-por-dentro-informado.ts`, com o preço formado acima). Sem isso o servidor formaria o preço com o ICMS em zero, e a tela não.
-    const semTributo = faltasDosTributosDoPreco({ taxableRegime: regime, preco: p, icmsPct: icmsDaUf, pisCofinsPct: pisCofins }).length > 0
+    const semTributo = faltasDosTributosDoPreco({ taxableRegime: regime, preco: p, icmsPct: icmsEmUso, pisCofinsPct: pisCofins }).length > 0
     // o preço que a tela emite: só o positivo, e o não formado o zera (`zerarPrecoNaoFormado`)
     const venda = p.formado && !semTributo && p.finalPriceWithTaxes > 0 ? p.finalPriceWithTaxes : 0
     if (!(venda > 0)) faltas.push(FALTA_DO_PRECO_FORMADO)

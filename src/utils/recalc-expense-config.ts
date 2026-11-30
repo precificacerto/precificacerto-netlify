@@ -1,5 +1,5 @@
 import { supabase } from '@/supabase/client'
-import { calculateHubData, calculateHubDataPrevMonth, extractStructurePercents } from '@/utils/hub-engine'
+import { calculateHubData, calculateHubDataPrevMonth, extractStructurePercents, type ClienteDoHub } from '@/utils/hub-engine'
 import type { HubData } from '@/utils/hub-engine'
 
 export interface ExpenseConfigResult {
@@ -101,11 +101,12 @@ export function mediaMensalDaDespesaFixa(hubData: HubData): number {
 
 export async function recalcExpenseConfigFromCashflow(
   tenantId: string,
+  cliente: ClienteDoHub = supabase,
 ): Promise<ExpenseConfigResult | null> {
   const [hubDataPrev, hubDataAll, tsResult] = await Promise.all([
-    calculateHubDataPrevMonth(tenantId),
-    calculateHubData(tenantId),
-    supabase.from('tenant_settings').select('tax_regime, calc_type').eq('tenant_id', tenantId).maybeSingle(),
+    calculateHubDataPrevMonth(tenantId, cliente),
+    calculateHubData(tenantId, cliente),
+    cliente.from('tenant_settings').select('tax_regime, calc_type').eq('tenant_id', tenantId).maybeSingle(),
   ])
 
   // Usa o histórico completo como fonte primária dos percentuais.
@@ -142,7 +143,7 @@ export async function recalcExpenseConfigFromCashflow(
 
   // MO Produtiva: buscamos o custo absoluto médio mensal (R$/mês) da tabela,
   // pois é usado pelo motor como custo monetário (não percentual)
-  const { data: expConfig } = await supabase
+  const { data: expConfig } = await cliente
     .from('tenant_expense_config')
     .select('production_labor_cost')
     .eq('tenant_id', tenantId)
@@ -212,11 +213,11 @@ export interface ExpenseConfigMerged extends ExpenseConfigResult {
  * Recalcula e salva os percentuais do Hub em tenant_expense_config.
  * Preserva campos manuais (commission, profit, production_labor_cost).
  */
-export async function mergeExpenseConfig(tenantId: string): Promise<ExpenseConfigMerged | null> {
-  const result = await recalcExpenseConfigFromCashflow(tenantId)
+export async function mergeExpenseConfig(tenantId: string, cliente: ClienteDoHub = supabase): Promise<ExpenseConfigMerged | null> {
+  const result = await recalcExpenseConfigFromCashflow(tenantId, cliente)
   if (!result) return null
 
-  const { data: existing } = await supabase
+  const { data: existing } = await cliente
     .from('tenant_expense_config')
     .select('*')
     .eq('tenant_id', tenantId)
@@ -256,10 +257,10 @@ export async function mergeExpenseConfig(tenantId: string): Promise<ExpenseConfi
     : (existing as { fixed_expense_percent?: number | null }).fixed_expense_percent ?? null
 
   if (existing?.id) {
-    const { error: errMudo46 } = await supabase.from('tenant_expense_config').update(configData).eq('id', existing.id)
+    const { error: errMudo46 } = await cliente.from('tenant_expense_config').update(configData).eq('id', existing.id)
     if (errMudo46) throw errMudo46
   } else {
-    const { error: errMudo45 } = await supabase.from('tenant_expense_config').insert({ tenant_id: tenantId, ...configData })
+    const { error: errMudo45 } = await cliente.from('tenant_expense_config').insert({ tenant_id: tenantId, ...configData })
     if (errMudo45) throw errMudo45
   }
 
