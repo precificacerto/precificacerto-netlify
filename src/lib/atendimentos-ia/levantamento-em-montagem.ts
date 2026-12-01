@@ -32,6 +32,7 @@
  *
  * Portão: `src/utils/__tests__/levantamento-em-montagem.test.ts`.
  */
+import { PALHETAS_DE_PVC, VARIAVEL_DA_PALHETA, ehCorNaoBranca } from './fronteira-das-escolhas'
 import { NADA_DITO, PERGUNTA_DO_CAMPO, perguntasDaTipologia, valorValido, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { formaCanonicaDoVidro } from '@/lib/atendimentos-ia/vidro'
 import type { AmbienteDoItem } from '@/lib/atendimentos-ia/dados-do-levantamento'
@@ -171,6 +172,8 @@ export type ResultadoDaProposta = {
      * variável gravada depois de a tipologia do item estar resolvida (a conversa sabe a variável pelo motor). Só inteiro maior que zero.
      */
     modulosDitos: Record<number, { horizontais?: number; verticais?: number }>
+    /** 0085: a palheta de PVC pedida em esquadria não branca (não gravada) — as ordens */
+    palhetasPvcRecusadas: number[]
     /** As esquadrias (pela ordem) cuja quantidade é o 1 do padrão, não a dita (06/11/2026): o agrupamento não a deixa substituir a gravada. */
     quantidadesPadrao: number[]
     /**
@@ -209,6 +212,8 @@ export function aplicarProposta(atuais: readonly ItemDoLevantamento[], proposta:
     let descartados = 0
     let semEsquadria = false
     const recusas: RecusaDaTipologia[] = []
+    /** 0085: as esquadrias (ordem) em que o vendedor pediu palheta de PVC numa cor que não é branca */
+    const palhetasPvcRecusadas: number[] = []
     const modulosDitos: Record<number, { horizontais?: number; verticais?: number }> = {}
     const coresForaDaLista: Array<{ ordem: number; cor: string }> = []
     const aberturas: Record<number, Abertura | null> = {}
@@ -344,6 +349,8 @@ export function aplicarProposta(atuais: readonly ItemDoLevantamento[], proposta:
         propostos += r.propostos
         descartados += r.descartados
         // a escolha feita sai da marca de "pediu as opções" e as outras marcas ficam
+        // 0085: a palheta de PVC (37/57) numa esquadria que não é branca NÃO se grava calada: a persiana dela é de alumínio 45 mm na cor, e o agente diz
+        if (r.gravar && PALHETAS_DE_PVC.includes(Number(r.gravar[VARIAVEL_DA_PALHETA])) && ehCorNaoBranca(alvo.cor_perfil)) { palhetasPvcRecusadas.push(alvo.ordem); continue }
         if (r.gravar) alvo.escolhas = { ...(alvo.escolhas ?? {}), ...r.gravar }
     }
     for (const variavel of Array.isArray(p.opcoes_de) ? p.opcoes_de : []) {
@@ -358,7 +365,7 @@ export function aplicarProposta(atuais: readonly ItemDoLevantamento[], proposta:
     for (const i of itens) {
         if (i.quantidade === null && CAMPOS_DA_ESQUADRIA.some((c) => c !== 'quantidade' && !vazio(i[c]))) { i.quantidade = 1; quantidadesPadrao.push(i.ordem) }
     }
-    return { itens, propostos, descartados, semEsquadria, recusas, aberturas, quantidadesPadrao, coresForaDaLista, modulosDitos }
+    return { itens, propostos, descartados, semEsquadria, recusas, aberturas, quantidadesPadrao, coresForaDaLista, modulosDitos, palhetasPvcRecusadas }
 }
 
 // ── O AGRUPAMENTO (dono do produto, 03/11/2026) ─────────────────────────────────────────────

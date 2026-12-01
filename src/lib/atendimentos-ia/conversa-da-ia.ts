@@ -248,7 +248,8 @@ import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-v
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { aprenderNoDicionario, lerCoresCanonicas, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
 import { palavrasDaCor, resolverCorCanonica } from '@/lib/atendimentos-ia/cor-canonica'
-import { fraseDaCopiaFeita, fraseDaCopiaInexistente, fraseDaCorEntendida, fraseDaCorSemResolver, pedidoDeCopia, resolverCorDaCopia } from '@/lib/atendimentos-ia/copia-do-levantamento'
+import { FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
+import { fraseDaPalhetaNaCopia, fraseDaCopiaFeita, fraseDaCopiaInexistente, fraseDaCorEntendida, fraseDaCorSemResolver, pedidoDeCopia, resolverCorDaCopia } from '@/lib/atendimentos-ia/copia-do-levantamento'
 import { copiarLevantamento } from '@/lib/atendimentos-ia/copia-do-levantamento-servidor'
 import { proporReferencia, type OpcaoDoCatalogo } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
 import { fraseDoQueEntendi, normalizarExpressao, procurarNoDicionario, type LinhaDoDicionario } from '@/utils/atendimentos-ia-dicionario'
@@ -1840,7 +1841,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             }
             const feita = await copiarLevantamento({ tenantId: c.tenantId, remetenteId: c.remetenteId, admin: adminDaCopia, numero: pedidoCopia.numero, cor: corDaCopia, soItens: pedidoCopia.soItens })
             if (!('novo' in feita)) return await responder(fraseDaCopiaInexistente(pedidoCopia.numero), 'referencia-inexistente', `copia=levantamento:${pedidoCopia.numero} motivo=${feita.motivo}`)
-            avisoDaCopia += `${fraseDaCopiaFeita(feita.origem.numero, feita.novo.numero, corDaCopia)} `
+            avisoDaCopia += `${fraseDaCopiaFeita(feita.origem.numero, feita.novo.numero, corDaCopia)} ${fraseDaPalhetaNaCopia(feita.palheta)}${feita.palheta ? ' ' : ''}`.replace(/\s+$/, ' ').replace(/ {2,}/g, ' ')
             rastro.identificacao = `copia=${feita.origem.numero}->${feita.novo.numero}`
             referenciaDaCopia = { tipo: 'levantamento', numero: feita.novo.numero }
         }
@@ -2743,6 +2744,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             naoFeitos.push(`o vidro do item ${ordem} não foi alterado: ${motivo}`)
         }
         for (const v of corAprendida.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'COR', expressao, referencia) }
+        // 0085: palheta de PVC pedida em esquadria que não é branca: não se grava calada
+        for (const o of proposta_.palhetasPvcRecusadas ?? []) naoFeitos.push(`${proposta_.itens.length > 1 ? `item ${o}: ` : ''}${FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO}`)
         for (const a of coresAmbiguas.values()) naoFeitos.push(`a cor “${a.dito}” não foi gravada: serve para ${a.candidatas.join(' ou ')} — qual delas é?`)
         // 0073: o que o agente aprendeu neste turno vira linha NOVA no dicionário da empresa ("aprendida"); falha nunca derruba a conversa
         for (const v of aprendidos.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'VIDRO', expressao, referencia) }

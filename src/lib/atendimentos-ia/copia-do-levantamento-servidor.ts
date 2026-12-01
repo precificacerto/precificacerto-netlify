@@ -5,6 +5,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { normalizarNome } from './nome-do-levantamento'
+import { palhetaNaTrocaDeCor } from './fronteira-das-escolhas'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = () => supabaseAdmin as any
@@ -13,7 +14,7 @@ const FORA_DO_LEVANTAMENTO = new Set(['id', 'numero', 'nome', 'nome_normalizado'
 const FORA_DO_ITEM = new Set(['id', 'levantamento_id', 'tenant_id', 'criado_em', 'atualizado_em'])
 const sem = (linha: Record<string, unknown>, fora: Set<string>) => Object.fromEntries(Object.entries(linha).filter(([k]) => !fora.has(k)))
 
-export type CopiaFeita = { ok: true; origem: { numero: number; nome: string }; novo: { id: string; numero: number; nome: string }; itens: number }
+export type CopiaFeita = { ok: true; origem: { numero: number; nome: string }; novo: { id: string; numero: number; nome: string }; itens: number; palheta: 'aluminio' | 'padrao' | null }
 export type CopiaRecusada = { ok: false; motivo: 'INEXISTENTE' | 'SEM_ITENS' }
 
 export async function copiarLevantamento(args: {
@@ -44,11 +45,19 @@ export async function copiarLevantamento(args: {
         .select('id, numero').single()
     if (novo.error || !novo.data) throw new Error(`cópia do levantamento: ${novo.error?.message ?? 'sem linha'}`)
     const novoId = String((novo.data as { id: string }).id)
-    const linhas = itens.map((i) => ({
-        ...sem(i, FORA_DO_ITEM), tenant_id: tenantId, levantamento_id: novoId,
-        ...(cor !== null && (soItens === null || soItens.includes(Number(i.ordem))) ? { cor_perfil: cor } : {}),
-    }))
+    // 0085: a cor nova vence a palheta herdada — cor não branca: PP 37/57 → 45; BRANCO: PP 45 sai (volta ao padrão PVC)
+    let palheta: 'aluminio' | 'padrao' | null = null
+    const linhas = itens.map((i) => {
+        const trocaCor = cor !== null && (soItens === null || soItens.includes(Number(i.ordem)))
+        const base: Record<string, unknown> = { ...sem(i, FORA_DO_ITEM), tenant_id: tenantId, levantamento_id: novoId }
+        if (!trocaCor) return base
+        base.cor_perfil = cor
+        const esc = i.escolhas && typeof i.escolhas === 'object' && !Array.isArray(i.escolhas) ? (i.escolhas as Record<string, number | null>) : null
+        const r = palhetaNaTrocaDeCor(esc, cor)
+        if (r.mudou) { base.escolhas = r.escolhas; palheta = palheta ?? r.mudou }
+        return base
+    })
     const ins = await db().from('orcamentista_levantamento_item').insert(linhas)
     if (ins.error) throw new Error(`cópia do levantamento: ${ins.error.message}`)
-    return { ok: true, origem: { numero, nome: String(origem.nome) }, novo: { id: novoId, numero: Number((novo.data as { numero: number }).numero), nome }, itens: linhas.length }
+    return { ok: true, origem: { numero, nome: String(origem.nome) }, novo: { id: novoId, numero: Number((novo.data as { numero: number }).numero), nome }, itens: linhas.length, palheta }
 }
