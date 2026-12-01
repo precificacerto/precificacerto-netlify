@@ -80,7 +80,7 @@ export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], e
     const naoUsa = new Set<string>()
     for (const v of semPadrao.variaveis) {
         if (escolhas[v.variavel] !== undefined) continue
-        const t = traduzirPolitica(codigo, v, politica)
+        const t = traduzirPolitica(codigo, v, politica, cor)
         if (t && 'valor' in t) daPolitica[v.variavel] = t.valor
         else if (t && 'semAPeca' in t) naoUsa.add(v.variavel)
     }
