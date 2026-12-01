@@ -9,13 +9,13 @@
 import fs from 'fs'
 import path from 'path'
 import { traduzirPolitica, OPCAO_COR_DO_PERFIL } from '@/lib/atendimentos-ia/politica-da-empresa'
-import { DIR_DAS_MIGRACOES, lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
+import { DIR_DAS_MIGRACOES, lerPayloadDaMigracao, type Linha } from './fixtures/motor-veza/payload-da-migracao'
 
 const payload = lerPayloadDaMigracao()
 const MIGRACAO = fs.readFileSync(path.join(DIR_DAS_MIGRACOES, '20261201000073_natureza_aluminio_0096.sql'), 'utf8')
 const pol = (variavel: string, opcao: string | null) => ({ porVariavel: { [variavel]: { natureza: 'POLITICA' as const, opcao } } })
 const daTipologia = (variavel: string) => payload.variaveis_da_tipologia.filter((x) => x.variavel === variavel)
-const traduzir = (v: Record<string, unknown> & { variavel: string; opcoes?: string | null; padrao?: string | null }, politica: ReturnType<typeof pol>, cor: string | null = null) =>
+const traduzir = (v: Linha, politica: ReturnType<typeof pol>, cor: string | null = null) =>
     traduzirPolitica(String(v.tipologia), { variavel: v.variavel, opcoes: v.opcoes ?? null, padrao: v.padrao ?? null }, politica, cor)
 
 const VAR = (opcoes: string, padrao: string | null) => ({ variavel: 'X', opcoes, padrao })
