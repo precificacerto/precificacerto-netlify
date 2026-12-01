@@ -1,4 +1,4 @@
--- 20261201000002 — liga o motor "VEZA Alumínio v1" às etapas 1 e 2 da família ALUMINIO do tenant De Paula (pedido 0094, 01/12/2026).
+-- 20261201000060 — ÚLTIMA PARTE: confere a carga INTEIRA e SÓ ENTÃO liga o motor "VEZA Alumínio v1" às etapas 1 e 2 da família ALUMINIO do tenant De Paula (pedido 0094, 01/12/2026).
 --
 -- O QUE FAZ: em `orcamentista_familia_etapa`, nas linhas do tenant De Paula com família ALUMINIO e número 1 ou 2, grava `motor_id` = o motor da
 -- 20261201000001 e `motor_familia_exigida` = 'ALUMINIO' (a CHECK da tabela exige exigida = família; a FK (motor_id, motor_familia_exigida) aponta a
@@ -7,6 +7,10 @@
 -- não apaga nada; não grava natureza de variável.
 -- GUARDA: o motor existe; UM tenant De Paula; as etapas 1 e 2 da família ALUMINIO existem nele e estão SEM motor (ou já neste motor).
 -- VERIFICA: as etapas ligadas são as mesmas da guarda, todas com este motor e 'ALUMINIO'; nenhuma outra etapa do banco mudou de motor.
+
+-- @@CONTAGENS __CONTAGENS__
+-- ORDEM (pedido do PO, 01/12/2026): a ligação das etapas vai SÓ aqui, depois da semente e de todos os lotes de carga; a guarda abaixo confere o TOTAL de cada tabela
+-- do motor e aborta sem ligar nada se um lote do meio faltou. Assim a família ALUMINIO nunca usa motor pela metade. Também acerta o registro da importação.
 
 BEGIN;
 
@@ -22,6 +26,7 @@ BEGIN
   IF v_motor IS NULL THEN
     RAISE EXCEPTION 'guarda: o motor "VEZA Alumínio v1" nao existe (a 20261201000001 nao foi aplicada). Nada foi gravado.';
   END IF;
+__TOTAIS__
   SELECT count(*) INTO v_n FROM public.tenants t WHERE t.name ILIKE '%de paula%';
   IF v_n <> 1 THEN
     RAISE EXCEPTION 'guarda: esperava UM tenant De Paula, achei %. Nada foi gravado.', v_n;
@@ -37,6 +42,11 @@ BEGIN
   END IF;
 END
 $guarda$;
+
+UPDATE public.orcamentista_importacao i
+   SET regras = __N_REGRAS__, tipologias = __N_TIPOLOGIAS__, normalizados = __N_NORMALIZADOS__
+ WHERE i.motor_id = (SELECT m.id FROM public.orcamentista_motor m JOIN public.orcamentista_fornecedor f ON f.id = m.fornecedor_id
+                      WHERE f.nome ILIKE 'veza%' AND m.nome = 'VEZA Alumínio v1' AND m.arquivado_em IS NULL);
 
 UPDATE public.orcamentista_familia_etapa e
    SET motor_id = (SELECT m.id FROM public.orcamentista_motor m JOIN public.orcamentista_fornecedor f ON f.id = m.fornecedor_id
@@ -55,6 +65,7 @@ BEGIN
   SELECT m.id INTO v_motor FROM public.orcamentista_motor m JOIN public.orcamentista_fornecedor f ON f.id = m.fornecedor_id
    WHERE f.nome ILIKE 'veza%' AND m.nome = 'VEZA Alumínio v1' AND m.arquivado_em IS NULL;
   SELECT t.id INTO v_tenant FROM public.tenants t WHERE t.name ILIKE '%de paula%';
+__TOTAIS__
   SELECT count(*) INTO v_n FROM public.orcamentista_familia_etapa e
    WHERE e.tenant_id = v_tenant AND e.familia = 'ALUMINIO' AND e.numero IN (1, 2) AND (e.motor_id IS DISTINCT FROM v_motor OR e.motor_familia_exigida IS DISTINCT FROM 'ALUMINIO');
   IF v_n <> 0 THEN RAISE EXCEPTION 'verifica: % etapa(s) 1/2 ALUMINIO do De Paula nao ficaram com o motor VEZA', v_n; END IF;
