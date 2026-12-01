@@ -39,7 +39,7 @@ describe('0083 — a cor desconhecida nunca vira cor: dicionário, canônica, ap
     it('palavra sem parecida clara: pergunta com as mais próximas, nunca escolhe nem pergunta por item', () => {
         const r = resolverCorDaCopia('xablau', CORES)
         expect(r.ok).toBe(false)
-        const f = fraseDaCorSemResolver('xablau', r.ok ? [] : r.candidatas)
+        const f = fraseDaCorSemResolver('xablau', 'cor' in r ? [] : r.candidatas)
         expect(f).not.toMatch(/qual item/i)
         expect(f).toContain('xablau')
     })

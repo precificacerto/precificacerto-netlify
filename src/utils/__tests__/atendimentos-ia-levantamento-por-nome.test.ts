@@ -9649,7 +9649,7 @@ describe('0083 — copiar o levantamento N (com troca de cor): novo levantamento
         expect(itensCopia.length).toBe(itensDe(original.id).length)
         expect(itensCopia.every((i) => i.cor_perfil === 'PRETO LISO')).toBe(true)
         // o resto do item é o mesmo
-        const semCor = (i: Linha) => ({ ...i, id: undefined, levantamento_id: undefined, cor_perfil: undefined, criado_em: undefined, atualizado_em: undefined })
+        const semCor = (i: Linha): Linha => { const c: Linha = { ...i }; for (const k of ['id', 'levantamento_id', 'cor_perfil', 'criado_em', 'atualizado_em']) delete c[k]; return c }
         expect(itensCopia.map(semCor)).toEqual(itensDe(original.id).map(semCor))
         expect(JSON.stringify(itensDe(original.id))).toBe(itensAntes)
         // a resposta mostra o levantamento NOVO e pergunta se gera o orçamento; nenhuma pergunta de item nem de cor
