@@ -1,0 +1,46 @@
+-- 20261201000033 — carga 1: otimizacao (84 linhas)
+-- Motor Alumínio VEZA v1 (pedido 0094, dono do produto, 01/12/2026). Insere em orcamentista_motor_otimizacao um lote do payload (cumulativo depois deste lote: 84).
+-- Gerada por src/utils/__tests__/motor-veza-gerador.test.ts a partir dos 12 arquivos Motor_VEZA_Aluminio_<LINHA>_rev2026-12-01.xlsx (Drive, pasta
+-- CICLO-PRECIFICA-CERTO). O portão motor-veza-migracao.test.ts lê o payload DESTES arquivos, a mesma fonte que o banco recebe.
+-- Só INSERT em linha nova do motor VEZA; o motor PVC 259035a9 e os demais não são lidos nem alterados. Nenhum DELETE, DROP ou TRUNCATE.
+-- LISTA: otimizacao
+BEGIN;
+
+DO $guarda$
+DECLARE
+  v_motor uuid;
+BEGIN
+  SELECT m.id INTO v_motor FROM public.orcamentista_motor m JOIN public.orcamentista_fornecedor f ON f.id = m.fornecedor_id
+   WHERE f.nome ILIKE 'veza%' AND m.nome = 'VEZA Alumínio v1' AND m.arquivado_em IS NULL;
+  IF v_motor IS NULL THEN RAISE EXCEPTION 'guarda: o motor "VEZA Alumínio v1" nao existe (a 20261201000001 nao foi aplicada). Nada foi gravado.'; END IF;
+  IF (SELECT count(*) FROM public.orcamentista_motor_otimizacao WHERE motor_id = v_motor) <> 0 THEN
+    RAISE EXCEPTION 'guarda: orcamentista_motor_otimizacao do motor nao tem as 0 linhas que este lote espera (lote repetido ou fora de ordem). Nada foi gravado.';
+  END IF;
+END
+$guarda$;
+
+DO $carga$
+DECLARE
+  v_motor uuid;
+BEGIN
+  SELECT m.id INTO v_motor FROM public.orcamentista_motor m JOIN public.orcamentista_fornecedor f ON f.id = m.fornecedor_id
+   WHERE f.nome ILIKE 'veza%' AND m.nome = 'VEZA Alumínio v1' AND m.arquivado_em IS NULL;
+  INSERT INTO public.orcamentista_motor_otimizacao (motor_id, ordem, parametro, valor)
+  SELECT v_motor, x.ordem, x.parametro, x.valor
+  FROM jsonb_to_recordset($veza$[{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"},{"ordem":2,"parametro":"algoritmo","valor":"FFD (maior primeiro, melhor encaixe)"},{"ordem":3,"parametro":"barra_mm","valor":"6000"},{"ordem":4,"parametro":"barra_solidos_mm","valor":"3000 (CL-006 / CL-011 sólido natural)"},{"ordem":5,"parametro":"serra_mm","valor":"5"},{"ordem":6,"parametro":"refilo_mm","valor":"45 só em PINTURA MADEIRA (barras de madeira); demais 0"},{"ordem":7,"parametro":"incremento_solda","valor":"0 (alumínio não solda; corte = medida final)"},{"ordem":8,"parametro":"excecoes","valor":"barra conforme cadastro do perfil (kg/m e comprimento)"}]$veza$::jsonb) AS x(ordem integer, parametro text, valor text);
+END
+$carga$;
+
+DO $verifica$
+DECLARE
+  v_motor uuid;
+BEGIN
+  SELECT m.id INTO v_motor FROM public.orcamentista_motor m JOIN public.orcamentista_fornecedor f ON f.id = m.fornecedor_id
+   WHERE f.nome ILIKE 'veza%' AND m.nome = 'VEZA Alumínio v1' AND m.arquivado_em IS NULL;
+  IF (SELECT count(*) FROM public.orcamentista_motor_otimizacao WHERE motor_id = v_motor) <> 84 THEN
+    RAISE EXCEPTION 'verifica: orcamentista_motor_otimizacao tem % linhas (esperado 84)', (SELECT count(*) FROM public.orcamentista_motor_otimizacao WHERE motor_id = v_motor);
+  END IF;
+END
+$verifica$;
+
+COMMIT;

@@ -6,18 +6,33 @@ import fs from 'fs'
 import path from 'path'
 import type { Tipologia } from '@/lib/atendimentos-ia/avaliador-de-formulas'
 
-export const ARQUIVO_DA_MIGRACAO = path.join(__dirname, '../../../../../supabase/migrations/20261201000001_motor_veza_aluminio.sql')
+export const DIR_DAS_MIGRACOES = path.join(__dirname, '../../../../../supabase/migrations')
+const arquivos = () => fs.readdirSync(DIR_DAS_MIGRACOES).filter((f) => /^2026120100\d{4}_motor_veza_/.test(f)).sort()
+/** O arquivo que cria o motor, os de carga (20261201000010-49) e o de conferência (20261201000050), em ordem. */
+export const ARQUIVOS_DA_CARGA = () => arquivos()
+export const ARQUIVO_DA_CRIACAO = '20261201000001_motor_veza_aluminio.sql'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Linha = Record<string, any>
 export type Payload = Record<string, Linha[]> & { contagens: Record<string, number> }
 
-export function lerPayloadDaMigracao(): Payload {
-    const sql = fs.readFileSync(ARQUIVO_DA_MIGRACAO, 'utf8')
+const jsonDe = (sql: string): unknown => {
     const a = sql.indexOf('$veza$') + '$veza$'.length
     const b = sql.indexOf('$veza$::jsonb')
     if (a < 6 || b < a) throw new Error('payload $veza$ não encontrado na migração')
     return JSON.parse(sql.slice(a, b))
+}
+
+/** Remonta o payload INTEIRO do motor: o que a função recebe na criação mais todos os lotes, na ordem em que o pipeline os aplica. */
+export function lerPayloadDaMigracao(): Payload {
+    const payload = jsonDe(fs.readFileSync(path.join(DIR_DAS_MIGRACOES, ARQUIVO_DA_CRIACAO), 'utf8')) as Payload
+    for (const f of arquivos()) {
+        const sql = fs.readFileSync(path.join(DIR_DAS_MIGRACOES, f), 'utf8')
+        const lista = /^-- LISTA: (\w+)$/m.exec(sql)?.[1]
+        if (!lista) continue
+        payload[lista] = [...(payload[lista] ?? []), ...(jsonDe(sql) as Linha[])]
+    }
+    return payload
 }
 
 export function tipologiaDoPayload(p: Payload, codigo: string): Tipologia {
