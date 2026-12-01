@@ -287,6 +287,8 @@ export const temReferencia = (i: ItemResolvivel): boolean => i.referencia_perfil
 /** A referência que o motor pede: o código dele SEM o sufixo do fornecedor (`HF88S/WOLFF` → `HF88S`), cru. */
 export const referenciaDoMotor = (codigoDoMotor: string): string => semOSufixo(codigoDoMotor, sufixoDoFornecedor(codigoDoMotor))
 const COR_BRANCA = 'BRANCO'
+/** 0085: as referências da palheta de PVC na Wolff (37 mm = 1318, 57 mm = 1317, e as .1 do bloco da persiana dividida) */
+const REFERENCIAS_DA_PALHETA_DE_PVC: ReadonlySet<string> = new Set(['1317', '1317.1', '1318', '1318.1'])
 const COR_PRETA = 'PRETO'
 /** A cor para comparar (como toda cor deste módulo); a vazia é "sem cor". */
 const corParaComparar = (cor: string | null | undefined): string | null => { const c = descricaoNormalizada(cor); return c === '' ? null : c }
@@ -327,6 +329,10 @@ export function resolverPelaReferencia<I extends ItemResolvivel>(ref: Pick<Refer
         if (emPreto.length > 1) return ambigua(emPreto, ' na cor PRETO')
     }
     const cores = [...new Set(daReferencia.map((i) => (corParaComparar(i.cor) === null ? '(sem cor)' : String(i.cor))))]
+    // 0085: a palheta de PVC (1317/1318, e as .1) só existe em BRANCO — numa esquadria colorida a falta diz o que fazer, em vez de só "sem a cor"
+    if (REFERENCIAS_DA_PALHETA_DE_PVC.has(referencia) && pedida !== COR_BRANCA) {
+        return faltou('REFERENCIA_SEM_A_COR', `${quem}: palheta PVC só existe em branco — use PP=45 alumínio na cor (a referência ${referencia} não existe na aba ${ref.corPedida}; existe em: ${cores.join(', ')})`, 'palheta PVC só existe em branco — use PP=45 alumínio na cor')
+    }
     return faltou('REFERENCIA_SEM_A_COR', `${quem}: referência ${referencia} não existe na aba ${ref.corPedida} — ela existe nas abas: ${cores.join(', ')}`, `é da referência ${referencia}, em outra cor`)
 }
 

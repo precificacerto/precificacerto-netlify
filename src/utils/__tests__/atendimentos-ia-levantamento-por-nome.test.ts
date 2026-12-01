@@ -9657,6 +9657,24 @@ describe('0083 — copiar o levantamento N (com troca de cor): novo levantamento
         expect(ultimoEnviado()).toContain('PRETO LISO')
         expect(ultimoEnviado()).not.toMatch(/qual item|cor do professor\?/i)
     })
+    it('0085: "copia o N na cor preto" leva PP 57 → 45 (alumínio) e diz; "copia o <cópia> na cor branco" tira o PP 45 (volta ao padrão PVC)', async () => {
+        await fecharDp02('Casa do João')
+        comCores()
+        const original = lev('Casa do João')
+        const n = Number(original.numero)
+        for (const i of itensDe(original.id)) i.escolhas = { ...((i.escolhas as Record<string, number>) ?? {}), PP: 57 }
+        estado.chamadasDaLlm = []
+        await chamar(`copia o ${n} na cor preto`)
+        const preta = levantamentos().find((l) => l.nome === 'Casa do João - PRETO LISO') as Linha
+        expect(itensDe(preta.id).every((i) => (i.escolhas as Record<string, number>).PP === 45)).toBe(true)
+        expect(itensDe(original.id).every((i) => (i.escolhas as Record<string, number>).PP === 57)).toBe(true) // o original não muda
+        expect(ultimoEnviado()).toContain('Persiana: alumínio 45 mm (PVC só existe em branco).')
+        await chamar(`copia o ${Number(preta.numero)} na cor branco`)
+        const branca = levantamentos().find((l) => l.nome === 'Casa do João - PRETO LISO - BRANCO') as Linha
+        expect(branca).toBeDefined()
+        expect(itensDe(branca.id).every((i) => (i.escolhas as Record<string, number>).PP === undefined)).toBe(true)
+        expect(ultimoEnviado()).toContain('Persiana: volta ao padrão PVC')
+    })
     it('"copia o {N}" sem cor: cópia idêntica, com o nome "<cliente> - cópia" (o nome é único por empresa)', async () => {
         await fecharDp02('Casa do João')
         comCores()

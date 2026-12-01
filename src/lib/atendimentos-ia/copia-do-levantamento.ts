@@ -78,4 +78,6 @@ export const fraseDaCorSemResolver = (dito: string, candidatas: readonly string[
     candidatas.length > 0 ? `Não tenho certeza de qual cor é “${dito}”: ${candidatas.join(', ')}? Me diga qual e eu copio.` : `Não reconheci a cor “${dito}”. Me diga a cor do perfil e eu copio.`
 export const fraseDaCopiaFeita = (de: number, novo: number, cor: string | null) =>
     `Copiei o levantamento ${de} no levantamento ${novo}${cor ? `, todos os itens em ${cor}` : ', idêntico'}. O ${de} ficou como estava.`
+export const fraseDaPalhetaNaCopia = (palheta: 'aluminio' | 'padrao' | null) =>
+    palheta === 'aluminio' ? 'Persiana: alumínio 45 mm (PVC só existe em branco).' : palheta === 'padrao' ? 'Persiana: volta ao padrão PVC (o item é branco).' : ''
 export const fraseDaCopiaInexistente = (n: number) => `Não existe o levantamento ${n} aqui para copiar.`

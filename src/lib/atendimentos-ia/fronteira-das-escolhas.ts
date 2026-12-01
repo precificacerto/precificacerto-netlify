@@ -81,6 +81,29 @@ export const fraseDaVoltaSemPrincipal = (tipologia: string, descricao: string, o
  * esquadria BRANCA a política da empresa vale (pedido 0039); nas outras cores, a cor vence a política. A opção que a tipologia não tem não entra.
  */
 export const VARIAVEL_DA_PALHETA = 'PP'
+/**
+ * 0085 (01/12/2026) — A COR DA ESQUADRIA VENCE A PALHETA HERDADA. A palheta de PVC (PP = 37 ou 57) só existe em BRANCO na tabela da Wolff; na esquadria que não é BRANCO
+ * a persiana é de alumínio 45 mm na cor do perfil (PP = 45). A cópia que troca a cor, e o vendedor que pede PVC numa esquadria colorida, esbarram nisto.
+ */
+export const PALHETAS_DE_PVC: readonly number[] = [37, 57]
+export const PALHETA_DE_ALUMINIO = 45
+const corNaoBranca = (cor: string | null | undefined): boolean => typeof cor === 'string' && cor.trim() !== '' && semAcento(cor).toUpperCase().trim() !== 'BRANCO'
+/** A cor dita é uma cor que não é BRANCO (a sem cor não decide). */
+export const ehCorNaoBranca = corNaoBranca
+export const FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO = 'a palheta de PVC só existe em branco: nesta cor a persiana é de alumínio 45 mm na cor do perfil (ou passe o item para branco)'
+export const FRASE_DA_PALHETA_NA_COPIA = 'persiana: alumínio 45 mm (PVC só existe em branco)'
+/**
+ * Ao TROCAR A COR de uma esquadria: para cor não branca, PP 37/57 vira 45; para BRANCO, PP 45 sai (volta ao padrão PVC da política). Sem PP, nada muda.
+ * `mudou` diz o que aconteceu, para o resumo da cópia.
+ */
+export function palhetaNaTrocaDeCor<E extends Record<string, number | null>>(escolhas: E | null, cor: string | null): { escolhas: E | null; mudou: 'aluminio' | 'padrao' | null } {
+    if (!escolhas || cor === null || cor.trim() === '') return { escolhas, mudou: null }
+    const pp = escolhas[VARIAVEL_DA_PALHETA]
+    if (typeof pp !== 'number') return { escolhas, mudou: null }
+    if (corNaoBranca(cor) && PALHETAS_DE_PVC.includes(pp)) return { escolhas: { ...escolhas, [VARIAVEL_DA_PALHETA]: PALHETA_DE_ALUMINIO }, mudou: 'aluminio' }
+    if (!corNaoBranca(cor) && pp === PALHETA_DE_ALUMINIO) { const { [VARIAVEL_DA_PALHETA]: _fora, ...resto } = escolhas; void _fora; return { escolhas: resto as unknown as E, mudou: 'padrao' } }
+    return { escolhas, mudou: null }
+}
 export const palhetaPelaCor = (cor: string): number => (semAcento(cor).toUpperCase().trim() === 'BRANCO' ? 37 : 45)
 /**
  * O modelo da palheta que a COR DA ESQUADRIA impõe por cima da política (pedido 0039): 45 numa esquadria que não é BRANCO, quando a tipologia tem
