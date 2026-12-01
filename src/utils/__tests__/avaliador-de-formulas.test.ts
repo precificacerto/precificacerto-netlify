@@ -510,15 +510,15 @@ describe('(11) ROUND, and e or — as funções que os dados do motor usam (tare
         expect(recusa('ROUND(1=1)')).toEqual(expect.objectContaining({ motivo: 'TIPO_ERRADO' }))
     })
 
-    it('função realmente desconhecida continua falta nomeada, COM o nome dela — e a lista diz as três que existem', () => {
-        const r = recusa('TRUNC(QTPAL*0.8)', { QTPAL: 24 })
-        expect(r).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA', formula: 'TRUNC(QTPAL*0.8)' }))
-        expect(r.mensagem).toContain('"TRUNC"')
-        expect(r.mensagem).toContain('IIF, ARREDMAIOR e ROUND')
+    it('função realmente desconhecida continua falta nomeada, COM o nome dela — e a lista diz as quatro que existem', () => {
+        const r = recusa('FLOOR(QTPAL*0.8)', { QTPAL: 24 })
+        expect(r).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA', formula: 'FLOOR(QTPAL*0.8)' }))
+        expect(r.mensagem).toContain('"FLOOR"')
+        expect(r.mensagem).toContain('IIF, ARREDMAIOR, ROUND e TRUNC')
     })
 
     it('a função desconhecida no ramo do IIF que NÃO roda também é recusada (conferida na leitura) — ROUND no ramo morto passa', () => {
-        expect(recusa('IIF(1=1,2,TRUNC(3))')).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA' }))
+        expect(recusa('IIF(1=1,2,FLOOR(3))')).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA' }))
         expect(valor('IIF(1=1,2,ROUND(3.6))')).toBe(2)
         expect(valor('IIF(1=2,2,ROUND(3.6))')).toBe(4)
     })
@@ -593,5 +593,18 @@ describe('(<>) o diferente', () => {
         expect(valor('2<=2')).toBe(true)
         expect(valor('2<=1')).toBe(false)
         expect(valor('1<>2')).toBe(true)
+    })
+})
+
+// ═══ Motor VEZA Alumínio (01/12/2026): TRUNC e nome com letra acentuada ═══
+describe('(12) TRUNC e nome acentuado — o dialeto do motor VEZA', () => {
+    it('TRUNC corta para o zero, nos dois sinais', () => {
+        expect(valor('TRUNC(7/2)')).toBe(3)
+        expect(valor('TRUNC(0-7/2)')).toBe(-3)
+        expect(valor('TRUNC(((H-22)-30)/159)', { H: 2090 })).toBe(12)
+    })
+    it('nome com Ç é lido como nome; sem valor em aba nenhuma, vira recusa nomeada e nunca zero', () => {
+        expect(recusa('TRUNC((L+62)/(43+ESPAÇOENTRERIPADO))', { L: 1000 })).toEqual(expect.objectContaining({ motivo: 'VARIAVEL_SEM_VALOR' }))
+        expect(valor('TRUNC((L+62)/(43+ESPAÇOENTRERIPADO))', { L: 1000, ESPAÇOENTRERIPADO: 50 })).toBe(11)
     })
 })
