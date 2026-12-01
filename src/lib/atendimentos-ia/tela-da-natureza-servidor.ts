@@ -27,9 +27,10 @@ export type FamiliaDaTela = {
 export type TelaDaNatureza = { ok: true; familias: FamiliaDaTela[] } | { ok: false; frase: string; linhas: LinhaGravada[] }
 
 async function linhasDaConta(tenantId: string): Promise<LinhaDaNatureza[] & { atualizado_em?: string }[]> {
-    const r = await db().from(TABELA_DA_NATUREZA).select('familia, linha, formato, variavel, natureza, opcao_padrao, atualizado_em').eq('tenant_id', tenantId)
+    const r = await db().from(TABELA_DA_NATUREZA).select('familia, linha, formato, tipologia, variavel, natureza, opcao_padrao, atualizado_em').eq('tenant_id', tenantId)
     if (r.error) throw new Error(`${TABELA_DA_NATUREZA}: ${r.error.code ?? r.error.message}`)
-    return (r.data ?? []) as LinhaDaNatureza[] & { atualizado_em?: string }[]
+    // a tela mostra a natureza da FAMÍLIA (e linha/formato); a de uma TIPOLOGIA (20261201000080) é um ajuste fino por baixo, que não duplica a variável na tela
+    return ((r.data ?? []) as (LinhaDaNatureza & { atualizado_em?: string })[]).filter((l) => (l.tipologia ?? null) === null) as LinhaDaNatureza[] & { atualizado_em?: string }[]
 }
 
 const ordem = (a: LinhaDaNatureza, b: LinhaDaNatureza) => a.variavel.localeCompare(b.variavel) || String(a.formato ?? '').localeCompare(String(b.formato ?? ''))

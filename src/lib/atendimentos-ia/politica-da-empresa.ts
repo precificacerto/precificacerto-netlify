@@ -42,7 +42,11 @@ import type { NaturezaResolvida } from '@/lib/atendimentos-ia/natureza-da-variav
  *     natureza não está aplicada (a tabela não existe).
  * Ausente = a política não define.
  */
-export type PoliticaDaEmpresa = Readonly<Partial<Record<CampoDaPolitica, string | boolean>>> & { readonly porVariavel?: Readonly<Record<string, NaturezaResolvida>> }
+export type PoliticaDaEmpresa = Readonly<Partial<Record<CampoDaPolitica, string | boolean>>> & {
+    readonly porVariavel?: Readonly<Record<string, NaturezaResolvida>>
+    /** A natureza POR TIPOLOGIA (20261201000080): para a tipologia que tem linha própria, a linha dela vence a da família (`porVariavel`). Só as tipologias que têm. */
+    readonly porTipologia?: Readonly<Record<string, Readonly<Record<string, NaturezaResolvida>>>>
+}
 
 /**
  * O MAPA, fechado: a variável do motor e os campos da política que a decidem. `usa` é o booleano que liga ou desliga a peça; `valor` é o texto
@@ -104,7 +108,7 @@ const listaDasOpcoes = (opcoes: ReadonlyArray<{ valor: number; rotulo: string }>
  * A opção que a política escolhe para a variável desta tipologia. Null quando a variável não é da política, ou a política não a define (cai na (c)).
  */
 export function traduzirPolitica(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, politica: PoliticaDaEmpresa, corDoPerfil: string | null = null): TraducaoDaPolitica {
-    if (politica.porVariavel !== undefined) return traduzirPelaNatureza(tipologia, v, politica.porVariavel[v.variavel], corDoPerfil)
+    if (politica.porVariavel !== undefined) return traduzirPelaNatureza(tipologia, v, politica.porTipologia?.[tipologia]?.[v.variavel] ?? politica.porVariavel[v.variavel], corDoPerfil)
     const mapa = (MAPA_DA_POLITICA as Record<string, Entrada>)[v.variavel]
     if (!mapa) return null
     const opcoes = opcoesDaVariavel(v.opcoes) ?? []
@@ -147,8 +151,8 @@ export function arremateNaMedidaDoVaoDaPolitica(politica: PoliticaDaEmpresa): bo
 }
 
 /** A natureza da variável na política, quando a política vem da estrutura da natureza; senão null (o caminho de antes não tem natureza). */
-export function naturezaNaPolitica(politica: PoliticaDaEmpresa, variavel: string): NaturezaResolvida | null {
-    return politica.porVariavel?.[variavel] ?? null
+export function naturezaNaPolitica(politica: PoliticaDaEmpresa, variavel: string, tipologia: string | null = null): NaturezaResolvida | null {
+    return (tipologia === null ? undefined : politica.porTipologia?.[tipologia]?.[variavel]) ?? politica.porVariavel?.[variavel] ?? null
 }
 
 /**

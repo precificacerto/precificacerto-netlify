@@ -24,7 +24,7 @@ const semTabela = (codigo: string | undefined) => codigo === '42P01' || codigo =
 export async function lerPoliticaDaEmpresa(tenantId: string, familia: string | null = null): Promise<PoliticaDaEmpresa> {
     // as três na MESMA onda (as idas ao banco do cálculo não crescem): a natureza e, para o caso de ela não existir, a base e o nicho
     const [r, empresa, config] = await Promise.all([
-        db().from(TABELA_DA_NATUREZA).select('familia, linha, formato, variavel, natureza, opcao_padrao').eq('tenant_id', tenantId),
+        db().from(TABELA_DA_NATUREZA).select('familia, linha, formato, tipologia, variavel, natureza, opcao_padrao').eq('tenant_id', tenantId),
         db().from('orcamentista_esquadrias_base').select('*').eq('tenant_id', tenantId).maybeSingle(),
         db().from('orcamentista_config').select('nicho_id').eq('tenant_id', tenantId).maybeSingle(),
     ])
@@ -33,7 +33,13 @@ export async function lerPoliticaDaEmpresa(tenantId: string, familia: string | n
         const linhas = ((r.data ?? []) as LinhaDaNatureza[]).filter((l) => l.variavel !== 'VIDRO')
         const familias = [...new Set(linhas.map((l) => l.familia))]
         const daFamilia = familia ?? (familias.length === 1 ? familias[0] : null)
-        return { porVariavel: daFamilia === null ? {} : naturezasPara(linhas, { familia: daFamilia, linha: null, formato: null }) }
+        if (daFamilia === null) return { porVariavel: {} }
+        const porVariavel = naturezasPara(linhas, { familia: daFamilia, linha: null, formato: null })
+        // a natureza POR TIPOLOGIA (20261201000080): para cada tipologia que tem linha própria, a resolução COMPLETA dela (a linha dela vence a da família)
+        const tipologias = [...new Set(linhas.filter((l) => l.familia === daFamilia && (l.tipologia ?? null) !== null).map((l) => l.tipologia as string))]
+        if (tipologias.length === 0) return { porVariavel }
+        const porTipologia = Object.fromEntries(tipologias.map((t) => [t, naturezasPara(linhas, { familia: daFamilia, linha: null, formato: null, tipologia: t })]))
+        return { porVariavel, porTipologia }
     }
     return lerPoliticaDaBase(empresa, config)
 }
