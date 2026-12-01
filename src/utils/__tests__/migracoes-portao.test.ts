@@ -95,3 +95,53 @@ describe('0091 — migrações pendentes', () => {
     expect(P.LINHA_DE_BASE).toBe('20261130000001')
   })
 })
+
+describe('0093 — Management API do Supabase no lugar da senha do banco', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const A = require('../../../scripts/migracoes/api.js') as {
+    PROJETO: string
+    criarCliente: (o: { token?: string; fetchImpl?: unknown }) => { consulta: (sql: string) => Promise<unknown>; url: string }
+  }
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const resposta = (status: number, corpo: string) => ({ ok: status >= 200 && status < 300, status, text: async () => corpo })
+
+  it('sem o token não nasce cliente (falha dizendo o nome do segredo)', () => {
+    expect(() => A.criarCliente({ token: '' })).toThrow(/SUPABASE_ACCESS_TOKEN/)
+  })
+  it('POST em /v1/projects/<projeto>/database/query com Bearer e {"query": sql}', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(resposta(201, '[{"version":"1","name":"a"}]'))
+    const db = A.criarCliente({ token: 'tok-secreto', fetchImpl })
+    const linhas = await db.consulta('select 1')
+    expect(linhas).toEqual([{ version: '1', name: 'a' }])
+    const [url, init] = fetchImpl.mock.calls[0]
+    expect(url).toBe('https://api.supabase.com/v1/projects/jvthwpkwzpangnwhuyvj/database/query')
+    expect(A.PROJETO).toBe('jvthwpkwzpangnwhuyvj')
+    expect(init.method).toBe('POST')
+    expect(init.headers.Authorization).toBe('Bearer tok-secreto')
+    expect(JSON.parse(init.body)).toEqual({ query: 'select 1' })
+  })
+  it('erro da API falha em voz alta com o status e a mensagem, sem vazar o token', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(resposta(400, '{"message":"verificacao: esperava 3 colunas, tok-secreto"}'))
+    const db = A.criarCliente({ token: 'tok-secreto', fetchImpl })
+    const erro = await db.consulta('x').then(
+      () => null,
+      (e: Error) => e,
+    )
+    expect(erro).toBeInstanceOf(Error)
+    expect(erro!.message).toContain('400')
+    expect(erro!.message).toContain('verificacao: esperava 3 colunas')
+    expect(erro!.message).not.toContain('tok-secreto')
+  })
+  it('resposta que não é JSON também falha', async () => {
+    const db = A.criarCliente({ token: 't', fetchImpl: jest.fn().mockResolvedValue(resposta(200, '<html>')) })
+    await expect(db.consulta('x')).rejects.toThrow(/não é JSON/)
+  })
+  it('o pipeline não usa mais a senha do banco nem o psql', () => {
+    const raiz = path.join(__dirname, '../../..')
+    const aplicar = fs.readFileSync(path.join(raiz, 'scripts/migracoes/aplicar.js'), 'utf8')
+    const wf = fs.readFileSync(path.join(raiz, '.github/workflows/migrar.yml'), 'utf8')
+    expect(aplicar).not.toMatch(/SUPABASE_DB_URL|spawnSync|psql/)
+    expect(wf).not.toMatch(/SUPABASE_DB_URL|psql/)
+    expect(wf).toContain('secrets.SUPABASE_ACCESS_TOKEN')
+  })
+})
