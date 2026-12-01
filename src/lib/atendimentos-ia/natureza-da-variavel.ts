@@ -11,7 +11,7 @@
  * Sem linha para a variável, vale o que valia antes da estrutura (`fronteira-das-escolhas.ts`): o vendedor, o padrão do motor que não acrescenta
  * peça, a principal, senão volta ao agente.
  *
- * A ESPECIFICIDADE: a linha que diz a linha de produto e o formato vence a que só diz um deles, que vence a da família inteira. Na primeira fase
+ * A ESPECIFICIDADE: a linha que diz a TIPOLOGIA vence a que diz a linha de produto e o formato, que vence a que só diz um deles, que vence a da família inteira. Na primeira fase
  * (CHECK da migração), linha e formato só existem no VIDRO — as variáveis do motor valem para a família inteira.
  *
  * Puro: quem lê o banco é `politica-da-empresa-servidor.ts` e `vidro-padrao.ts`.
@@ -22,18 +22,23 @@ export type Natureza = (typeof NATUREZAS)[number]
 export const TABELA_DA_NATUREZA = 'orcamentista_natureza_da_variavel'
 
 /** Uma linha de `orcamentista_natureza_da_variavel`, só com o que o código lê. */
-export type LinhaDaNatureza = { familia: string; linha: string | null; formato: string | null; variavel: string; natureza: Natureza; opcao_padrao: string | null }
+/**
+ * `tipologia` (20261201000080, pedido 0096): a natureza DE UMA TIPOLOGIA — para as siglas que o motor da VEZA reparte entre tipologias (AP é peitoril numa e
+ * acabamento da porta em outra). Ausente ou nula = a linha vale para a família (ou para a linha/formato que ela diz).
+ */
+export type LinhaDaNatureza = { familia: string; linha: string | null; formato: string | null; tipologia?: string | null; variavel: string; natureza: Natureza; opcao_padrao: string | null }
 /** Onde a variável é pedida: a família da esquadria e, quando se sabe, a linha de produto e o formato (o grupo da tipologia). */
-export type OndeDaVariavel = { familia: string | null; linha: string | null; formato: string | null }
+export type OndeDaVariavel = { familia: string | null; linha: string | null; formato: string | null; tipologia?: string | null }
 /** A natureza que vale para uma variável num lugar. */
 export type NaturezaResolvida = { natureza: Natureza; opcao: string | null }
 
 /** A linha que vale para a variável neste lugar: a mais específica que casa; nenhuma, null. */
 export function naturezaPara(linhas: readonly LinhaDaNatureza[], variavel: string, onde: OndeDaVariavel): NaturezaResolvida | null {
     const casam = linhas.filter((l) => l.variavel === variavel && l.familia === onde.familia
-        && (l.linha === null || l.linha === onde.linha) && (l.formato === null || l.formato === onde.formato))
+        && (l.linha === null || l.linha === onde.linha) && (l.formato === null || l.formato === onde.formato)
+        && ((l.tipologia ?? null) === null || l.tipologia === onde.tipologia))
     if (casam.length === 0) return null
-    const peso = (l: LinhaDaNatureza) => (l.linha !== null ? 2 : 0) + (l.formato !== null ? 1 : 0)
+    const peso = (l: LinhaDaNatureza) => ((l.tipologia ?? null) !== null ? 4 : 0) + (l.linha !== null ? 2 : 0) + (l.formato !== null ? 1 : 0)
     const [melhor] = [...casam].sort((a, b) => peso(b) - peso(a))
     return { natureza: melhor.natureza, opcao: melhor.opcao_padrao }
 }

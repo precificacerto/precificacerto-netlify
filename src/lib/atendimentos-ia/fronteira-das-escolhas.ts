@@ -256,7 +256,7 @@ export function escolhasDoCalculo(tipologia: Tipologia, ditas: Readonly<Record<s
         const padrao = numeroDoPadrao(v.padrao)
         if (padrao === null) continue // sem padrão: o avaliador recusa pelo nome, como sempre
         // A NATUREZA CALCULO (20261121000001): o motor resolve com o padrão dele — mesmo que acrescente peça —, e o agente nem vê (nunca volta)
-        if (naturezaNaPolitica(politica, v.variavel)?.natureza === 'CALCULO') {
+        if (naturezaNaPolitica(politica, v.variavel, tipologia.codigo)?.natureza === 'CALCULO') {
             escolhas[v.variavel] = padrao
             origem[v.variavel] = 'calculo'
             continue
