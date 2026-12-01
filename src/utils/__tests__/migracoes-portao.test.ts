@@ -123,10 +123,12 @@ describe('0093 — Management API do Supabase no lugar da senha do banco', () =>
   it('erro da API falha em voz alta com o status e a mensagem, sem vazar o token', async () => {
     const fetchImpl = jest.fn().mockResolvedValue(resposta(400, '{"message":"verificacao: esperava 3 colunas, tok-secreto"}'))
     const db = A.criarCliente({ token: 'tok-secreto', fetchImpl })
-    const erro = await db.consulta('x').then(
-      () => null,
-      (e: Error) => e,
-    )
+    let erro: Error | null = null
+    try {
+      await db.consulta('x')
+    } catch (e) {
+      erro = e as Error
+    }
     expect(erro).toBeInstanceOf(Error)
     expect(erro!.message).toContain('400')
     expect(erro!.message).toContain('verificacao: esperava 3 colunas')
