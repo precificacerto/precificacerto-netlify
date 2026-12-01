@@ -27,11 +27,11 @@ BEGIN
     RAISE EXCEPTION 'guarda: o motor "VEZA Alumínio v1" nao existe (a 20261201000001 nao foi aplicada). Nada foi gravado.';
   END IF;
 __TOTAIS__
-  SELECT count(*) INTO v_n FROM public.tenants t WHERE t.name ILIKE '%de paula%';
+  SELECT count(*) INTO v_n FROM public.tenants t WHERE t.id = '20e08592-f957-4e72-b7eb-251387e34eb9' AND t.name ILIKE '%de paula%';
   IF v_n <> 1 THEN
-    RAISE EXCEPTION 'guarda: esperava UM tenant De Paula, achei %. Nada foi gravado.', v_n;
+    RAISE EXCEPTION 'guarda: esperava o tenant De Paula (20e08592..., "Esquadrias De Paula Ltda"; ha OUTRO tenant De Paula sem etapa ALUMINIO), achei %. Nada foi gravado.', v_n;
   END IF;
-  SELECT t.id INTO v_tenant FROM public.tenants t WHERE t.name ILIKE '%de paula%';
+  SELECT t.id INTO v_tenant FROM public.tenants t WHERE t.id = '20e08592-f957-4e72-b7eb-251387e34eb9';
   SELECT count(*), count(*) FILTER (WHERE e.motor_id IS NOT NULL AND e.motor_id <> v_motor) INTO v_n, v_outro
     FROM public.orcamentista_familia_etapa e WHERE e.tenant_id = v_tenant AND e.familia = 'ALUMINIO' AND e.numero IN (1, 2);
   IF v_n = 0 THEN
@@ -53,7 +53,7 @@ UPDATE public.orcamentista_familia_etapa e
                     WHERE f.nome ILIKE 'veza%' AND m.nome = 'VEZA Alumínio v1' AND m.arquivado_em IS NULL),
        motor_familia_exigida = 'ALUMINIO',
        atualizado_em = now()
- WHERE e.tenant_id = (SELECT t.id FROM public.tenants t WHERE t.name ILIKE '%de paula%')
+ WHERE e.tenant_id = '20e08592-f957-4e72-b7eb-251387e34eb9'
    AND e.familia = 'ALUMINIO' AND e.numero IN (1, 2);
 
 DO $verifica$
@@ -64,7 +64,7 @@ DECLARE
 BEGIN
   SELECT m.id INTO v_motor FROM public.orcamentista_motor m JOIN public.orcamentista_fornecedor f ON f.id = m.fornecedor_id
    WHERE f.nome ILIKE 'veza%' AND m.nome = 'VEZA Alumínio v1' AND m.arquivado_em IS NULL;
-  SELECT t.id INTO v_tenant FROM public.tenants t WHERE t.name ILIKE '%de paula%';
+  SELECT t.id INTO v_tenant FROM public.tenants t WHERE t.id = '20e08592-f957-4e72-b7eb-251387e34eb9';
 __TOTAIS__
   SELECT count(*) INTO v_n FROM public.orcamentista_familia_etapa e
    WHERE e.tenant_id = v_tenant AND e.familia = 'ALUMINIO' AND e.numero IN (1, 2) AND (e.motor_id IS DISTINCT FROM v_motor OR e.motor_familia_exigida IS DISTINCT FROM 'ALUMINIO');
