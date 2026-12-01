@@ -9626,6 +9626,48 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
     })
 })
 
+describe('0083 — copiar o levantamento N (com troca de cor): novo levantamento, o N intacto, e a pergunta se gera o orçamento', () => {
+    const lev = (nome: string) => levantamentos().find((l) => l.nome === nome) as Linha
+    const comCores = () => {
+        estado.db.orcamentista_fornecedor_cor = ['BRANCO', 'PRETO LISO', 'PRETO TEXTURADO', 'AMADEIRADO GOLDEN OAK']
+            .map((nome, k) => ({ fornecedor_id: 'f-wolff', grupo: 'PERFIS DE PVC', codigo: String(k + 1), nome }))
+    }
+    it.each(['copia o levantamento {N} e faz na cor preto', 'copia o {N} na cor do professor', 'copia o orçamento {N} e faz na cor preto'])('"%s": cópia com todos os itens PRETO LISO; o original não muda', async (modelo) => {
+        await fecharDp02('Casa do João')
+        comCores()
+        const original = lev('Casa do João')
+        const n = Number(original.numero)
+        const itensAntes = JSON.stringify(itensDe(original.id))
+        estado.chamadasDaLlm = []
+        await chamar(modelo.replace('{N}', String(n)))
+        expect(estado.chamadasDaLlm).toEqual([])
+        const copias = levantamentos().filter((l) => l.nome === 'Casa do João - PRETO LISO')
+        expect(copias).toHaveLength(1)
+        const copia = copias[0]
+        expect(copia.id).not.toBe(original.id)
+        const itensCopia = itensDe(copia.id)
+        expect(itensCopia.length).toBe(itensDe(original.id).length)
+        expect(itensCopia.every((i) => i.cor_perfil === 'PRETO LISO')).toBe(true)
+        // o resto do item é o mesmo
+        const semCor = (i: Linha): Linha => { const c: Linha = { ...i }; for (const k of ['id', 'levantamento_id', 'cor_perfil', 'criado_em', 'atualizado_em']) delete c[k]; return c }
+        expect(itensCopia.map(semCor)).toEqual(itensDe(original.id).map(semCor))
+        expect(JSON.stringify(itensDe(original.id))).toBe(itensAntes)
+        // a resposta mostra o levantamento NOVO e pergunta se gera o orçamento; nenhuma pergunta de item nem de cor
+        expect(ultimoEnviado()).toContain('Confirma para gerar o orçamento?')
+        expect(ultimoEnviado()).toContain('PRETO LISO')
+        expect(ultimoEnviado()).not.toMatch(/qual item|cor do professor\?/i)
+    })
+    it('"copia o {N}" sem cor: cópia idêntica, com o nome "<cliente> - cópia" (o nome é único por empresa)', async () => {
+        await fecharDp02('Casa do João')
+        comCores()
+        const n = Number(lev('Casa do João').numero)
+        await chamar(`copia o ${n}`)
+        const copias = levantamentos().filter((l) => l.nome === 'Casa do João - cópia')
+        expect(copias).toHaveLength(1)
+        expect(itensDe(copias[0].id).map((i) => i.cor_perfil)).toEqual(itensDe(lev('Casa do João').id).map((i) => i.cor_perfil))
+    })
+})
+
 describe('(50b) varredura (0061): nenhum texto do agente cita o orçamento pelo número interno', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fs = require('fs') as typeof import('fs'); const path = require('path') as typeof import('path') // eslint-disable-line @typescript-eslint/no-require-imports

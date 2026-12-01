@@ -248,6 +248,8 @@ import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-v
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { aprenderNoDicionario, lerCoresCanonicas, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
 import { palavrasDaCor, resolverCorCanonica } from '@/lib/atendimentos-ia/cor-canonica'
+import { fraseDaCopiaFeita, fraseDaCopiaInexistente, fraseDaCorEntendida, fraseDaCorSemResolver, pedidoDeCopia, resolverCorDaCopia } from '@/lib/atendimentos-ia/copia-do-levantamento'
+import { copiarLevantamento } from '@/lib/atendimentos-ia/copia-do-levantamento-servidor'
 import { proporReferencia, type OpcaoDoCatalogo } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
 import { fraseDoQueEntendi, normalizarExpressao, procurarNoDicionario, type LinhaDoDicionario } from '@/utils/atendimentos-ia-dicionario'
 import { itensDeVidroDoPrincipal, lerVidrosPadraoDaConta, vidroCodigoDaEsquadria, vidroNoConsiderado, vidroPadraoDaEsquadria, type VidrosPadraoDaConta } from '@/lib/atendimentos-ia/vidro-padrao'
@@ -267,6 +269,8 @@ export type DesfechoDaIa =
     | 'sem-chave' | 'sem-saldo' | 'erro-da-llm' | 'recusa' | 'sem-proposta' | 'sem-tipologias'
     /** A resposta do modelo foi cortada pelo limite de saída e as continuações não fecharam a lista (24/11/2026): nunca "não respondeu". */
     | 'lista-cortada'
+    /** 0083: a cor da cópia não se resolveu: a pergunta traz as mais próximas, nunca "qual item vai para a cor X" */
+    | 'copia-cor-nao-resolvida'
     /** A 1ª chamada ao modelo não voltou no prazo (04/11/2026): a linha sai no instante do estouro E no fim do turno. */
     | 'prazo-esgotado'
     | 'sem-nome' | 'nome-parecido' | 'nome-existe' | 'qual-esquadria' | 'nao-encontrado' | 'qual-vendedor' | 'alteracao-incompleta'
@@ -1817,7 +1821,30 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A IDENTIFICAÇÃO DETERMINÍSTICA (pedido 0062, regras invioláveis do PO, 28/11/2026): ANTES do modelo, no código. Ordem: (a) o número de levantamento/orçamento
         // citado em QUALQUER posição (com o texto do próprio agente colado, com ou sem verbo); (b) o nome de cliente de um levantamento que já existe; (c) o levantamento
         // ativo da conversa; (d) só então novo. O modelo nunca decide qual levantamento é. Dois com o mesmo nome: pergunta listando.
-        let referencia: ReferenciaPorNumero | null = referenciaPorNumero(c.texto, { numeroNu: valida === null })
+        // COPIAR (0083, 30/11/2026): "copia o orçamento 34 e faz na cor preto" cria um levantamento NOVO com os itens do 34 (o 34 não é tocado) e o mostra, perguntando se gera o orçamento
+        let referenciaDaCopia: ReferenciaPorNumero | null = null
+        let avisoDaCopia = ''
+        const pedidoCopia = pedidoDeCopia(c.texto)
+        if (pedidoCopia) {
+            const adminDaCopia = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true
+            if (temLinhaLida) await apagarPerguntaEmAberto(c.tenantId, c.remetenteId)
+            let corDaCopia: string | null = null
+            if (pedidoCopia.cor !== null) {
+                const dic = await lerDicionarioDaConta(c.tenantId)
+                const doDic = dic.ok ? procurarNoDicionario('COR', pedidoCopia.cor, dic.linhas, c.tenantId)?.referencia ?? null : null
+                const lista = await lerCoresCanonicas()
+                const r = resolverCorDaCopia(pedidoCopia.cor, lista, doDic)
+                if (!('cor' in r)) return await responder(fraseDaCorSemResolver(pedidoCopia.cor, r.candidatas), 'copia-cor-nao-resolvida', `copia=levantamento:${pedidoCopia.numero}`)
+                corDaCopia = r.cor
+                avisoDaCopia = `${fraseDaCorEntendida(r.cor)} `
+            }
+            const feita = await copiarLevantamento({ tenantId: c.tenantId, remetenteId: c.remetenteId, admin: adminDaCopia, numero: pedidoCopia.numero, cor: corDaCopia, soItens: pedidoCopia.soItens })
+            if (!('novo' in feita)) return await responder(fraseDaCopiaInexistente(pedidoCopia.numero), 'referencia-inexistente', `copia=levantamento:${pedidoCopia.numero} motivo=${feita.motivo}`)
+            avisoDaCopia += `${fraseDaCopiaFeita(feita.origem.numero, feita.novo.numero, corDaCopia)} `
+            rastro.identificacao = `copia=${feita.origem.numero}->${feita.novo.numero}`
+            referenciaDaCopia = { tipo: 'levantamento', numero: feita.novo.numero }
+        }
+        let referencia: ReferenciaPorNumero | null = referenciaDaCopia ?? referenciaPorNumero(c.texto, { numeroNu: valida === null })
         let citado: { numero: number; nome: string } | null = null
         // O "SIM" AO LEVANTAMENTO MOSTRADO (0063, regras 2 e 4): a pergunta "Confirma para gerar o orçamento?" fica esperando; o "sim" a ELA calcula o orçamento
         // com as regras e os preços de hoje (o mesmo do pedido explícito do orçamento). Qualquer outro comando a cancela (a referência apaga a pergunta)
@@ -1859,7 +1886,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const envio = await enviarDocumento(c.wuzapiToken, c.telefone, folha.nomeDoArquivo, folha.pdf)
                 const doArquivoDoLev = `arquivo_paginas=${folha.paginas} arquivo_enviado=${envio.ok ? 'sim' : `nao status_arquivo=${statusDoEnvio(envio)}`} pergunta=${guardadaDoLev ? 'sim' : 'sem_migracao'}`
                 if (!envio.ok) return await responder(`${resumo} ${FALHA_NO_ENVIO_DO_ARQUIVO}`, 'arquivo-nao-enviado', doArquivoDoLev, false)
-                return await responder(`${resumo} o levantamento está no arquivo, com os dados de hoje. Confirma para gerar o orçamento?`, 'arquivo', `referencia=levantamento:${lev.numero} ${doArquivoDoLev}`, false)
+                return await responder(`${avisoDaCopia}${resumo} o levantamento está no arquivo, com os dados de hoje. Confirma para gerar o orçamento?`, 'arquivo', `referencia=levantamento:${lev.numero} ${doArquivoDoLev}`, false)
             }
             let sim: ResultadoDoSim
             if (achado.achou === 'orcamento') {
