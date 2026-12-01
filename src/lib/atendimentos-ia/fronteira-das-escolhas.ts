@@ -90,7 +90,7 @@ export const PALHETA_DE_ALUMINIO = 45
 const corNaoBranca = (cor: string | null | undefined): boolean => typeof cor === 'string' && cor.trim() !== '' && semAcento(cor).toUpperCase().trim() !== 'BRANCO'
 /** A cor dita é uma cor que não é BRANCO (a sem cor não decide). */
 export const ehCorNaoBranca = corNaoBranca
-export const FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO = 'a palheta de PVC só existe em branco: nesta cor a persiana é de alumínio 45 mm na cor do perfil (ou mude a esquadria para branco)'
+export const FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO = 'a palheta de PVC só existe em branco: nesta cor a persiana é de alumínio 45 mm na cor do perfil (ou passe o item para branco)'
 export const FRASE_DA_PALHETA_NA_COPIA = 'persiana: alumínio 45 mm (PVC só existe em branco)'
 /**
  * Ao TROCAR A COR de uma esquadria: para cor não branca, PP 37/57 vira 45; para BRANCO, PP 45 sai (volta ao padrão PVC da política). Sem PP, nada muda.

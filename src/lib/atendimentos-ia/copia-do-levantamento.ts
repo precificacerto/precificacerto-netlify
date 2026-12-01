@@ -79,5 +79,5 @@ export const fraseDaCorSemResolver = (dito: string, candidatas: readonly string[
 export const fraseDaCopiaFeita = (de: number, novo: number, cor: string | null) =>
     `Copiei o levantamento ${de} no levantamento ${novo}${cor ? `, todos os itens em ${cor}` : ', idêntico'}. O ${de} ficou como estava.`
 export const fraseDaPalhetaNaCopia = (palheta: 'aluminio' | 'padrao' | null) =>
-    palheta === 'aluminio' ? 'Persiana: alumínio 45 mm (PVC só existe em branco).' : palheta === 'padrao' ? 'Persiana: volta ao padrão PVC (a esquadria é branca).' : ''
+    palheta === 'aluminio' ? 'Persiana: alumínio 45 mm (PVC só existe em branco).' : palheta === 'padrao' ? 'Persiana: volta ao padrão PVC (o item é branco).' : ''
 export const fraseDaCopiaInexistente = (n: number) => `Não existe o levantamento ${n} aqui para copiar.`
