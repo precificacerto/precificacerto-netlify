@@ -2,18 +2,19 @@
  * @jest-environment node
  */
 /**
- * PORTÃO — a carga do Motor Alumínio VEZA v1 (migrações 20261201000001 e 20261201000002, pedido 0094, 01/12/2026). O payload é o da PRÓPRIA
- * migração, a fonte do banco. Cada asserção falha sem a correção que ela guarda (mutações em `scripts/harness/motor-veza/`).
+ * PORTÃO — a carga do Motor Alumínio VEZA v1 (migrações 20261201000001 a 20261201000060, pedido 0094, 01/12/2026). O payload é o das PRÓPRIAS
+ * migrações, a fonte do banco. Cada asserção falha sem a correção que ela guarda (mutações em `scripts/harness/motor-veza/`).
  */
 import fs from 'fs'
 import path from 'path'
 import { avaliarTipologia } from '@/lib/atendimentos-ia/avaliador-de-formulas'
-import { ARQUIVO_DA_MIGRACAO, lerPayloadDaMigracao, tipologiaDoPayload } from './fixtures/motor-veza/payload-da-migracao'
+import { ARQUIVO_DA_MIGRACAO, ARQUIVOS_DA_CARGA, lerPayloadDaMigracao, tipologiaDoPayload } from './fixtures/motor-veza/payload-da-migracao'
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { avaliarMigracao } = require('../../../scripts/migracoes/portao.js') as { avaliarMigracao: (arquivo: string, sql: string) => string[] }
 const DIR = path.dirname(ARQUIVO_DA_MIGRACAO)
-const LIGACAO = path.join(DIR, '20261201000002_liga_motor_veza_a_aluminio.sql')
+const LIGACAO = path.join(DIR, '20261201000060_liga_motor_veza_a_aluminio.sql')
+const CONFERENCIA = LIGACAO
 const payload = lerPayloadDaMigracao()
 
 describe('migração do motor VEZA — o que entra', () => {
@@ -53,22 +54,43 @@ describe('migração do motor VEZA — o que entra', () => {
         expect(opcoes).toContain('PINTURA MADEIRA CEREJEIRA REAL')
     })
 
-    it('as duas migrações passam no portão da migração (BEGIN/COMMIT, guarda, verifica, sem DROP/DELETE/TRUNCATE)', () => {
-        expect(avaliarMigracao('20261201000001_motor_veza_aluminio.sql', fs.readFileSync(ARQUIVO_DA_MIGRACAO, 'utf8'))).toEqual([])
-        expect(avaliarMigracao('20261201000002_liga_motor_veza_a_aluminio.sql', fs.readFileSync(LIGACAO, 'utf8'))).toEqual([])
+    it('todas as migrações do motor (semente, lotes, conferência e ligação) passam no portão da migração e cada uma cabe na API (413 medido com 3,4 MB num arquivo só)', () => {
+        const todas = [...new Set([...ARQUIVOS_DA_CARGA(), LIGACAO])]
+        expect(todas.length).toBeGreaterThanOrEqual(5)
+        for (const f of todas) {
+            const sql = fs.readFileSync(f, 'utf8')
+            expect({ f: path.basename(f), problemas: avaliarMigracao(path.basename(f), sql) }).toEqual({ f: path.basename(f), problemas: [] })
+            expect({ f: path.basename(f), cabe: Buffer.byteLength(sql, 'utf8') < 800_000 }).toEqual({ f: path.basename(f), cabe: true })
+        }
     })
 
-    it('a carga é só INSERT pela função do importador: não toca motor existente, não escreve AUTORIZADO-PO', () => {
-        const sql = fs.readFileSync(ARQUIVO_DA_MIGRACAO, 'utf8')
-        const fora = sql.slice(0, sql.indexOf('$veza$')) + sql.slice(sql.indexOf('$veza$::jsonb'))
-        expect(fora).toContain('public.superadmin_criar_motor(')
-        expect(fora).not.toMatch(/^[ \t]*(UPDATE|INSERT\s+INTO|DELETE)\b/im)
-        expect(sql).not.toMatch(/AUTORIZADO-PO/)
-        expect(fora).toContain("ARRAY['ALUMINIO']")
+    it('a Otimização entra UMA vez (os 12 arquivos trazem os mesmos 7 parâmetros; o índice único por motor recusaria 84)', () => {
+        expect(payload.otimizacao).toHaveLength(7)
+        expect(new Set(payload.otimizacao.map((o) => o.parametro)).size).toBe(7)
+        expect(new Set(payload.otimizacao.map((o) => o.ordem)).size).toBe(7)
     })
 
-    it('a verificação da carga confere as contagens do payload, tabela por tabela', () => {
-        const sql = fs.readFileSync(ARQUIVO_DA_MIGRACAO, 'utf8')
+    it('a semente é a única que chama a função do importador; os lotes são só INSERT em tabelas do motor, por motor_id', () => {
+        const semente = fs.readFileSync(ARQUIVO_DA_MIGRACAO, 'utf8')
+        expect(semente).toContain('public.superadmin_criar_motor(')
+        expect(semente).toContain("ARRAY['ALUMINIO']")
+        expect(semente).not.toMatch(/AUTORIZADO-PO/)
+        const lotes = ARQUIVOS_DA_CARGA().filter((f) => /_carga_\d+\.sql$/.test(f))
+        expect(lotes.length).toBeGreaterThanOrEqual(3)
+        for (const f of lotes) {
+            const sql = fs.readFileSync(f, 'utf8')
+            const fora = sql.replace(/\$veza\$[\s\S]*?\$veza\$/g, '')
+            expect(fora).not.toContain('superadmin_criar_motor')
+            expect(fora).not.toMatch(/^[ \t]*(UPDATE|DELETE)\b/im)
+            const alvos = [...fora.matchAll(/INSERT\s+INTO\s+public\.(\w+)/gi)].map((m) => m[1])
+            expect(alvos.length).toBeGreaterThan(0)
+            for (const a of alvos) expect(a).toMatch(/^orcamentista_motor_/)
+            expect(fora).toMatch(/SELECT v_motor, /)
+        }
+    })
+
+    it('a ÚLTIMA parte (a que liga as etapas) confere o TOTAL de cada tabela do motor, na guarda e na verificação, antes e depois de ligar', () => {
+        const sql = fs.readFileSync(CONFERENCIA, 'utf8')
         const esperado: Array<[string, string]> = [
             ['orcamentista_motor_regra', 'regras'], ['orcamentista_motor_tipologia', 'tipologias'], ['orcamentista_motor_formula_familia', 'formulas'],
             ['orcamentista_motor_tipologia_detalhe', 'detalhes'], ['orcamentista_motor_tipologia_tempo', 'tempos'], ['orcamentista_motor_formula', 'formulas_da_tipologia'],
