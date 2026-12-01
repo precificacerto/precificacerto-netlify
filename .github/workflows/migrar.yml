@@ -2,7 +2,7 @@ name: Migrar o banco
 
 # 0091 (dono do produto, 01/12/2026): a migração entra pelo repositório e é aplicada AQUI, depois do merge na main com os portões
 # verdes. Só aplica o que ainda não está em supabase_migrations.schema_migrations e é maior que a linha de base (scripts/migracoes/portao.js).
-# Segredo (GitHub → Settings → Secrets and variables → Actions): SUPABASE_DB_URL. O valor nunca é impresso.
+# Segredo (GitHub → Settings → Secrets and variables → Actions): SUPABASE_ACCESS_TOKEN (token de acesso pessoal do Supabase, Management API; 0093). O valor nunca é impresso.
 on:
   push:
     branches: [main]
@@ -31,11 +31,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: psql disponível
-        run: psql --version
       - name: Aplicar (ou só listar, no disparo manual)
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.so_listar }}" = "true" ]; then
             node scripts/migracoes/aplicar.js --listar
