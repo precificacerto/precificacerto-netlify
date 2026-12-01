@@ -85,17 +85,31 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
 
+  # 0091 — PORTÃO DA MIGRAÇÃO (bloqueante): migração NOVA sem DROP/TRUNCATE/DELETE/ALTER...DROP (salvo a linha "-- AUTORIZADO-PO: AAAA-MM-DD <motivo>" do PO),
+  # com BEGIN/COMMIT, guarda e verificação. Sem migração nova, passa.
+  migracoes:
+    name: Portão da migração
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Migrações novas contra a base
+        env:
+          MIGRACAO_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+        run: node scripts/migracoes/check-migracao.js
+
   # O portão que a proteção da branch exige. Exige TODOS os jobs acima verdes.
   gates:
     name: Gates obrigatórios
     if: always()
-    needs: [testes, checks, build]
+    needs: [testes, checks, build, migracoes]
     runs-on: ubuntu-latest
     steps:
       - name: Todos os portões passaram
         run: |
-          echo "testes=${{ needs.testes.result }} checks=${{ needs.checks.result }} build=${{ needs.build.result }}"
-          test "${{ needs.testes.result }}" = "success" && test "${{ needs.checks.result }}" = "success" && test "${{ needs.build.result }}" = "success"
+          echo "testes=${{ needs.testes.result }} checks=${{ needs.checks.result }} build=${{ needs.build.result }} migracoes=${{ needs.migracoes.result }}"
+          test "${{ needs.testes.result }}" = "success" && test "${{ needs.checks.result }}" = "success" && test "${{ needs.build.result }}" = "success" && test "${{ needs.migracoes.result }}" = "success"
 
   # Diagnóstico: informativo apenas. `typecheck` e `lint` têm centenas de erros
   # pré-existentes em main; rodamos para acompanhar a evolução sem bloquear o merge.

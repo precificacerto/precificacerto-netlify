@@ -25,6 +25,6 @@
 - **Commits:** convencionais (`feat:`, `fix:`, `test:`, `docs:`, `chore:`). Quando o comando pedir, o teste vermelho é commitado antes da correção.
 - **Push** ao fim de cada etapa (`docs/regras/trabalho-que-vive-no-container.md`).
 - **PR e merge** são do dono do produto.
-- **Banco de produção:** só leitura. Migração nunca é aplicada pelo assistente, e o PR nomeia a migração que pressupõe (`.claude/rules/migracao.md`).
+- **Banco de produção:** o assistente só lê. A migração entra pelo repositório e é aplicada pelo pipeline do GitHub Actions depois do merge com os portões verdes (decisão do dono do produto, 01/12/2026); `DROP`, `TRUNCATE`, `DELETE` e `ALTER ... DROP` exigem a linha `-- AUTORIZADO-PO` escrita por ele. O PR nomeia a migração (`.claude/rules/migracao.md`).
 - **Estado externo** (schema, PR, deploy) é consultado na fonte antes de virar premissa.
 - **O framework AIOS não é usado neste projeto:** agentes `@dev`/`@qa`, stories, `*comandos`, constitution. O texto antigo deste arquivo está em `docs/regras/arquivo/CLAUDE-aios.md`.

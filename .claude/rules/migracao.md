@@ -6,6 +6,14 @@ paths:
 
 # Migração — a ordem, a entrega e a autorização por hash
 
+> **REGRA NOVA, 01/12/2026 (dono do produto, pedido 0091) — vale sobre qualquer trecho abaixo que diga "o assistente nunca aplica" ou "o PO aplica":**
+> a migração entra pelo repositório e é **aplicada pelo pipeline do GitHub Actions** (`.github/workflows/migrar.yml`) depois do merge
+> na `main` com os portões verdes. Só se aplica o que tem versão maior que a linha de base (`scripts/migracoes/portao.js`) e ainda
+> não está em `supabase_migrations.schema_migrations`. SQL de dado também é migração (guarda por tenant e verificação). O portão
+> da PR `Portão da migração` exige BEGIN/COMMIT, guarda e verificação, e recusa `DROP`, `TRUNCATE`, `DELETE FROM` e
+> `ALTER ... DROP` sem a linha `-- AUTORIZADO-PO: AAAA-MM-DD <motivo>`, **escrita pelo PO** (o assistente nunca a escreve).
+> O assistente continua sem aplicar nada à mão em produção. Depois de cada aplicação, confira por consulta de leitura.
+
 > **Fusão de três páginas, 25/10/2026, por decisão do dono do produto.** As originais estão em
 > `docs/regras/arquivo/` (`migration-antes-do-merge.md`, `migration-delivery.md`,
 > `transformacao-quebra-a-cadeia-de-hash.md`), sem alteração. Aqui o texto de cada uma está

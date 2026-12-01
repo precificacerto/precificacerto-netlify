@@ -1,0 +1,97 @@
+/**
+ * 0091 — o portão da migração e a conta das pendentes (scripts/migracoes/portao.js). Cada caso falha sem a regra correspondente.
+ */
+/* eslint-disable @typescript-eslint/no-require-imports */
+const P = require('../../../scripts/migracoes/portao.js') as {
+  LINHA_DE_BASE: string
+  avaliarMigracao: (arquivo: string, sql: string) => string[]
+  migracoesPendentes: (a: string[], r: { version: string; name: string }[], b?: string) => { arquivo: string; versao: string; nome: string }[]
+}
+/* eslint-enable @typescript-eslint/no-require-imports */
+import fs from 'node:fs'
+import path from 'node:path'
+
+const BOA = `-- comentario com DROP e DELETE FROM que nao contam
+BEGIN;
+DO $guarda$ BEGIN IF to_regclass('public.t') IS NULL THEN RAISE EXCEPTION 'x'; END IF; END $guarda$;
+ALTER TABLE public.t ADD COLUMN IF NOT EXISTS c text;
+DO $verifica$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE column_name='c') THEN RAISE EXCEPTION 'y'; END IF; END $verifica$;
+COMMIT;
+`
+const ARQ = '20261201000001_coluna_nova.sql'
+const com = (trecho: string) => BOA.replace('COMMIT;', `${trecho}\nCOMMIT;`)
+
+describe('0091 — portão da migração', () => {
+  it('uma migração aditiva, com BEGIN/COMMIT, guarda e verificação, passa (DROP em comentário não conta)', () => {
+    expect(P.avaliarMigracao(ARQ, BOA)).toEqual([])
+  })
+  it.each([
+    ['DROP TABLE public.t;', /DROP/],
+    ['ALTER TABLE public.t DROP COLUMN c;', /DROP/],
+    ['TRUNCATE public.t;', /TRUNCATE/],
+    ['DELETE FROM public.t WHERE true;', /DELETE FROM/],
+    ['delete   from public.t;', /DELETE FROM/],
+  ])('recusa %s sem a linha do PO', (trecho, re) => {
+    const r = P.avaliarMigracao(ARQ, com(trecho))
+    expect(r.length).toBe(1)
+    expect(r[0]).toMatch(re)
+    expect(r[0]).toContain('AUTORIZADO-PO')
+  })
+  it('a linha "-- AUTORIZADO-PO: AAAA-MM-DD motivo" libera; sem data ou sem motivo, não', () => {
+    const t = 'DROP POLICY IF EXISTS p ON public.t;'
+    expect(P.avaliarMigracao(ARQ, '-- AUTORIZADO-PO: 2026-12-01 troca de politica\n' + com(t))).toEqual([])
+    expect(P.avaliarMigracao(ARQ, '-- AUTORIZADO-PO: troca\n' + com(t)).length).toBe(1)
+    expect(P.avaliarMigracao(ARQ, '-- AUTORIZADO-PO: 2026-12-01\n' + com(t)).length).toBe(1)
+  })
+  it('ON DELETE CASCADE e REVOKE DELETE não são DELETE FROM', () => {
+    expect(P.avaliarMigracao(ARQ, com('ALTER TABLE a ADD CONSTRAINT f FOREIGN KEY (b) REFERENCES c(id) ON DELETE RESTRICT;'))).toEqual([])
+    expect(P.avaliarMigracao(ARQ, com('REVOKE DELETE ON public.t FROM authenticated;'))).toEqual([])
+  })
+  it('exige BEGIN, COMMIT, guarda e verificação', () => {
+    expect(P.avaliarMigracao(ARQ, BOA.replace('BEGIN;', '')).join('|')).toContain('falta BEGIN')
+    expect(P.avaliarMigracao(ARQ, BOA.replace('COMMIT;', '')).join('|')).toContain('falta COMMIT')
+    expect(P.avaliarMigracao(ARQ, BOA.replace(/\$guarda\$/g, '$g$')).join('|')).toContain('falta a guarda')
+    expect(P.avaliarMigracao(ARQ, BOA.replace(/\$verifica\$/g, '$v$')).join('|')).toContain('falta a verificação')
+    expect(P.avaliarMigracao(ARQ, 'BEGIN; -- COMMIT; $guarda$ $verifica$').join('|')).toContain('falta COMMIT')
+  })
+  it('a versão tem de passar da linha de base, senão o pipeline nunca a aplicaria', () => {
+    expect(P.avaliarMigracao('20261130000001_velha.sql', BOA).join('|')).toContain('linha de base')
+    expect(P.avaliarMigracao('sem_versao.sql', BOA).join('|')).toContain('AAAAMMDDNNNNNN_')
+    expect(P.avaliarMigracao('20261130000002_nova.sql', BOA)).toEqual([])
+  })
+  it('uma migração real revisada (20261128000001) só tropeça no DROP POLICY/TRIGGER IF EXISTS do idiom idempotente: pela regra do PO, isso pede a linha AUTORIZADO-PO', () => {
+    const dir = path.join(__dirname, '../../../supabase/migrations')
+    const f = '20261128000001_dicionario_do_agente.sql'
+    const r = P.avaliarMigracao(f, fs.readFileSync(path.join(dir, f), 'utf8')).filter((x) => !x.includes('linha de base'))
+    expect(r.length).toBe(1)
+    expect(r[0]).toContain('DROP')
+  })
+})
+
+describe('0091 — migrações pendentes', () => {
+  const reg = [
+    { version: '20261025142857', name: '20261025000003_levantamento_por_nome' },
+    { version: '20261130000001', name: '20261130000001_snapshot_por_item_por_dentro_e_por_fora' },
+  ]
+  const arquivos = [
+    '20261025000003_levantamento_por_nome.sql',
+    '20261130000001_snapshot_por_item_por_dentro_e_por_fora.sql',
+    '20261201000002_b.sql',
+    '20261201000001_a.sql',
+    'rollback_mrm.sql',
+    'LEIAME.md',
+  ]
+  it('só o que passa da linha de base e não está no registro, em ordem de versão', () => {
+    expect(P.migracoesPendentes(arquivos, reg).map((m) => m.arquivo)).toEqual(['20261201000001_a.sql', '20261201000002_b.sql'])
+  })
+  it('o que já está no registro (pela versão ou pelo nome) não volta', () => {
+    const r = [...reg, { version: '20261201000001', name: 'qualquer' }, { version: '20261201999999', name: '20261201000002_b' }]
+    expect(P.migracoesPendentes(arquivos, r)).toEqual([])
+  })
+  it('nada acima da linha de base é tocado, mesmo fora do registro (histórico aplicado à mão)', () => {
+    expect(P.migracoesPendentes(['20260212000000_initial_schema.sql'], [])).toEqual([])
+  })
+  it('a linha de base é a última aplicada e conferida', () => {
+    expect(P.LINHA_DE_BASE).toBe('20261130000001')
+  })
+})

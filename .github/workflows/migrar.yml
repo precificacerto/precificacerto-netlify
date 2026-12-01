@@ -1,0 +1,44 @@
+name: Migrar o banco
+
+# 0091 (dono do produto, 01/12/2026): a migração entra pelo repositório e é aplicada AQUI, depois do merge na main com os portões
+# verdes. Só aplica o que ainda não está em supabase_migrations.schema_migrations e é maior que a linha de base (scripts/migracoes/portao.js).
+# Segredo (GitHub → Settings → Secrets and variables → Actions): SUPABASE_DB_URL. O valor nunca é impresso.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'scripts/migracoes/**'
+      - '.github/workflows/migrar.yml'
+  workflow_dispatch:
+    inputs:
+      so_listar:
+        description: 'Só listar o que seria aplicado (não aplica)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: migrar-banco
+  cancel-in-progress: false
+
+jobs:
+  aplicar:
+    name: Aplicar migrações pendentes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: psql disponível
+        run: psql --version
+      - name: Aplicar (ou só listar, no disparo manual)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.so_listar }}" = "true" ]; then
+            node scripts/migracoes/aplicar.js --listar
+          else
+            node scripts/migracoes/aplicar.js
+          fi
