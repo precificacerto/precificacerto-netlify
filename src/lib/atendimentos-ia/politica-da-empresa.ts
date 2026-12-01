@@ -103,8 +103,8 @@ const listaDasOpcoes = (opcoes: ReadonlyArray<{ valor: number; rotulo: string }>
 /**
  * A opção que a política escolhe para a variável desta tipologia. Null quando a variável não é da política, ou a política não a define (cai na (c)).
  */
-export function traduzirPolitica(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, politica: PoliticaDaEmpresa): TraducaoDaPolitica {
-    if (politica.porVariavel !== undefined) return traduzirPelaNatureza(tipologia, v, politica.porVariavel[v.variavel])
+export function traduzirPolitica(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, politica: PoliticaDaEmpresa, corDoPerfil: string | null = null): TraducaoDaPolitica {
+    if (politica.porVariavel !== undefined) return traduzirPelaNatureza(tipologia, v, politica.porVariavel[v.variavel], corDoPerfil)
     const mapa = (MAPA_DA_POLITICA as Record<string, Entrada>)[v.variavel]
     if (!mapa) return null
     const opcoes = opcoesDaVariavel(v.opcoes) ?? []
@@ -179,12 +179,53 @@ export function opcaoDeAjusteEmObra(opcoes: ReadonlyArray<{ valor: number; rotul
     return deAjuste.reduce((a, b) => (b.mm < a.mm || (b.mm === a.mm && b.o.valor < a.o.valor) ? b : a)).o
 }
 
-function traduzirPelaNatureza(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, n: NaturezaResolvida | undefined): TraducaoDaPolitica {
-    if (!n || n.natureza !== 'POLITICA' || n.opcao === null) return null
+/** O padrão da tipologia (a opção que a lista dela marca), ou null quando não há padrão válido na lista. */
+function padraoDaTipologia(v: Pick<VariavelDaTipologia, 'opcoes' | 'padrao'>): { valor: number; rotulo: string } | null {
+    const p = (v.padrao ?? '').trim()
+    return (/^\d+$/.test(p) ? (opcoesDaVariavel(v.opcoes) ?? []).find((o) => o.valor === Number(p)) : undefined) ?? null
+}
+
+/**
+ * O VALOR `COR DO PERFIL` (dono do produto, 01/12/2026, pedido 0096): a opção de cor que é a cor do perfil da esquadria. A opção do motor escreve
+ * "PINTURA BRANCO BRILHANTE", "PINTURA PRETO FOSCO"; a cor do item diz "BRANCO", "PRETO FOSCO". Casa a cor com o rótulo sem o "PINTURA " na frente
+ * (a cor é o começo do rótulo, ou o rótulo é o começo da cor); exatamente UMA opção. Sem cor dita, ou sem opção que a tenha, ou com mais de uma,
+ * vale o padrão do motor e a falta vai para o rastro (`pelaTipologia`); sem padrão válido, recusa nomeada. Nunca "a mais parecida".
+ */
+export const OPCAO_COR_DO_PERFIL = 'COR DO PERFIL'
+const semPintura = (rotulo: string) => forma(rotulo).replace(/^PINTURA/, '')
+function traduzirCorDoPerfil(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, cor: string | null): TraducaoDaPolitica {
     const opcoes = opcoesDaVariavel(v.opcoes) ?? []
+    const c = cor === null ? '' : forma(cor).replace(/^PINTURA/, '')
+    const achadas = c === '' ? [] : opcoes.filter((o) => { const r = semPintura(o.rotulo); return r !== '' && (r.startsWith(c) || c.startsWith(r)) })
+    if (achadas.length === 1) return { valor: achadas[0].valor, campo: v.variavel }
+    const motivo = c === '' ? 'o item não diz a cor do perfil' : achadas.length === 0 ? `nenhuma opção de ${v.variavel} é a cor "${cor}"` : `mais de uma opção de ${v.variavel} é a cor "${cor}"`
+    const padrao = padraoDaTipologia(v)
+    if (padrao !== null) {
+        return { valor: padrao.valor, campo: v.variavel, pelaTipologia:
+            `a política diz ${v.variavel} = "${OPCAO_COR_DO_PERFIL}", mas ${motivo} na tipologia ${tipologia}; entrou o padrão da tipologia, ${padrao.valor} = ${padrao.rotulo} (falta a cor do perfil)` }
+    }
+    return { campo: v.variavel, recusa: `a política da empresa diz ${v.variavel} = "${OPCAO_COR_DO_PERFIL}", mas ${motivo} na tipologia ${tipologia} e ela não tem padrão válido (${listaDasOpcoes(opcoes)}): informe a cor ou corrija o motor` }
+}
+
+function traduzirPelaNatureza(tipologia: string, v: Pick<VariavelDaTipologia, 'variavel' | 'opcoes' | 'padrao'>, n: NaturezaResolvida | undefined, corDoPerfil: string | null = null): TraducaoDaPolitica {
+    if (!n || n.natureza !== 'POLITICA') return null
+    const opcoes = opcoesDaVariavel(v.opcoes) ?? []
+    // POLITICA SEM PADRÃO (dono do produto, 01/12/2026, pedido 0096): "vale o padrão da tipologia no motor, o agente não pergunta"
+    if (n.opcao === null) {
+        const padrao = padraoDaTipologia(v)
+        if (padrao !== null) {
+            return { valor: padrao.valor, campo: v.variavel, pelaTipologia:
+                `a política diz ${v.variavel} = o padrão da tipologia; entrou ${padrao.valor} = ${padrao.rotulo} na tipologia ${tipologia}` }
+        }
+        return { campo: v.variavel, recusa: `a política da empresa diz ${v.variavel} = o padrão da tipologia, e a tipologia ${tipologia} não tem padrão válido na lista (${listaDasOpcoes(opcoes)}): corrija o motor` }
+    }
+    if (forma(n.opcao) === forma(OPCAO_COR_DO_PERFIL)) return traduzirCorDoPerfil(tipologia, v, corDoPerfil)
     const texto = forma(n.opcao)
     const booleano = texto === 'SIM' || texto === 'NAO'
-    const achadas = opcoes.filter((o) => (booleano ? forma(o.rotulo) === texto : comecaPor(o.rotulo, texto)))
+    // O RÓTULO EXATO VALE ANTES DO "COMEÇA COM" (dono do produto, 01/12/2026, pedido 0096): "FECHO OCULTO + MAÇANETA" é o rótulo inteiro de uma opção e o
+    // começo de "FECHO OCULTO + MAÇANETA ROLDANA DUPLA…": igualdade com UMA opção decide; só sem igualdade vale o começo (e a ambiguidade continua recusa)
+    const exatas = booleano ? [] : opcoes.filter((o) => eIgualA(o.rotulo, texto))
+    const achadas = booleano ? opcoes.filter((o) => forma(o.rotulo) === texto) : exatas.length === 1 ? exatas : opcoes.filter((o) => comecaPor(o.rotulo, texto))
     // A CHAVE QUE A LISTA NÃO SEPARA (dono do produto, 22/11/2026, medido no motor ativo): "CREMONA COM MAÇANETA" (EUROPA 42) e "CREMONA COM
     // MAÇANETA SEM CHAVE" (as que separam) acionam os MESMOS insumos; "COM CHAVE" é outra peça. Nenhuma lista oferece COM CHAVE sem oferecer SEM
     // CHAVE. Então, sem casar pelo texto, e SÓ quando nenhuma opção da tipologia fala em chave, "X SEM CHAVE" casa a opção "X". Nunca por prefixo
