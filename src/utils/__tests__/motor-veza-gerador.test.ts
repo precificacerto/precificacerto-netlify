@@ -255,7 +255,7 @@ d('gerador do motor VEZA', () => {
 
         // 1. o motor nasce com a PRIMEIRA tipologia (a função exige ao menos uma) e o tempo dela
         const primeira = junto.detalhes[0].tipologia
-        const minimo = {
+        const minimo: Record<string, unknown> & { tempos: any[]; detalhes: any[] } = {
             regras: [], tipologias: [], formulas: [], detalhes: [junto.detalhes[0]], formulas_da_tipologia: [], perfis: [], vidros: [], baguetes: [], insumos: [],
             variaveis_da_tipologia: [], validacoes: [], otimizacao: [], tempos: junto.tempos.filter((t: any) => t.tipologia === primeira),
             contagens: { regras: 0, tipologias: 0, normalizados: 0 }, avisos: [],
