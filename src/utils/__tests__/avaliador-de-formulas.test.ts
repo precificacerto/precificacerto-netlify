@@ -454,7 +454,7 @@ describe('(10) RECUSAS NOMEADAS da avaliação — ciclo, nome solto, quantidade
 // Tarefa 0006 do ciclo (14/11/2026): o levantamento "Jeferson Barros" não fechava — "Item 5 (DP-07): Linha 44 da aba
 // Perfis (1318.1/WOLFF), Qtd: A fórmula ROUND(QTPAL-(ROUND(QTPAL*0.8)))*2 usa a função ROUND, que não existe aqui".
 // MEDIDO em produção (14/11/2026, só leitura), nas colunas que o avaliador lê (Perfis qtd/medida/condição, Fórmulas,
-// Insumos, Vidros, Validações): as funções são IIF, ARREDMAIOR e ROUND, e os operadores `and`/`or`, SEMPRE em minúscula e
+// Insumos, Vidros, Validações): as funções eram IIF, ARREDMAIOR e ROUND (TRUNC entrou em 01/12/2026), e os operadores `and`/`or`, SEMPRE em minúscula e
 // infixos — `(X=1) and (Y=2)`, nenhum `AND(`/`OR(` e nenhum maiúsculo. ROUND aparece só na coluna qtd do Perfil, em 8
 // formas, TODAS com UM argumento (2.130 linhas, 25 tipologias, 5 motores). As 8 estão abaixo, como estão no banco.
 describe('(11) ROUND, and e or — as funções que os dados do motor usam (tarefa 0006)', () => {
@@ -510,15 +510,25 @@ describe('(11) ROUND, and e or — as funções que os dados do motor usam (tare
         expect(recusa('ROUND(1=1)')).toEqual(expect.objectContaining({ motivo: 'TIPO_ERRADO' }))
     })
 
-    it('função realmente desconhecida continua falta nomeada, COM o nome dela — e a lista diz as três que existem', () => {
-        const r = recusa('TRUNC(QTPAL*0.8)', { QTPAL: 24 })
-        expect(r).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA', formula: 'TRUNC(QTPAL*0.8)' }))
-        expect(r.mensagem).toContain('"TRUNC"')
-        expect(r.mensagem).toContain('IIF, ARREDMAIOR e ROUND')
+    it('função realmente desconhecida continua falta nomeada, COM o nome dela — e a lista diz as quatro que existem (TRUNC entrou em 01/12/2026, motor VEZA)', () => {
+        const r = recusa('ARRED(QTPAL*0.8)', { QTPAL: 24 })
+        expect(r).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA', formula: 'ARRED(QTPAL*0.8)' }))
+        expect(r.mensagem).toContain('"ARRED"')
+        expect(r.mensagem).toContain('IIF, ARREDMAIOR, ROUND e TRUNC')
+    })
+
+    it('TRUNC é a parte inteira para o ZERO, exata em racional (0094, motor VEZA)', () => {
+        expect(valor('TRUNC(7/2)')).toBe(3)
+        expect(valor('TRUNC(0-7/2)')).toBe(-3)
+        expect(valor('TRUNC(0.1+0.2)*10')).toBe(0)
+        expect(valor('TRUNC((0.1+0.2)*10)')).toBe(3)
+        expect(valor('TRUNC((H+22)/(42+EER))', { H: 1000, EER: 1 })).toBe(23)
+        expect(recusa('TRUNC(1,2)')).toEqual(expect.objectContaining({ motivo: 'ARGUMENTOS_DA_FUNCAO' }))
+        expect(recusa('TRUNC(1=1)')).toEqual(expect.objectContaining({ motivo: 'TIPO_ERRADO' }))
     })
 
     it('a função desconhecida no ramo do IIF que NÃO roda também é recusada (conferida na leitura) — ROUND no ramo morto passa', () => {
-        expect(recusa('IIF(1=1,2,TRUNC(3))')).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA' }))
+        expect(recusa('IIF(1=1,2,ARRED(3))')).toEqual(expect.objectContaining({ motivo: 'FUNCAO_DESCONHECIDA' }))
         expect(valor('IIF(1=1,2,ROUND(3.6))')).toBe(2)
         expect(valor('IIF(1=2,2,ROUND(3.6))')).toBe(4)
     })

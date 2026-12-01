@@ -21,7 +21,7 @@
  *   - número com PONTO decimal (88.4). A VÍRGULA é separador de argumento: as fórmulas da linha escrevem
  *     "(HMC-87,8)" e "IIF(M=1,80,64,8)", e essas formas são RECUSADAS (`NAO_PARSEIA`, ou IIF com 4
  *     argumentos) em vez de lidas por adivinhação. A DP-02 não as usa;
- *   - funções: IIF(cond, a, b), ARREDMAIOR(x) = teto e ROUND(x) = o inteiro mais próximo, com a meia
+ *   - funções: IIF(cond, a, b), ARREDMAIOR(x) = teto, TRUNC(x) = a parte inteira para o zero (motor VEZA, 01/12/2026: 326 usos, todos de um argumento) e ROUND(x) = o inteiro mais próximo, com a meia
  *     unidade para LONGE do zero (0,5 → 1; −0,5 → −1), como na planilha. ROUND entrou em 14/11/2026
  *     (tarefa 0006): medido em produção, 2.130 linhas da aba Perfis (25 tipologias, 5 motores) o usam,
  *     sempre com UM argumento — o de casas decimais não aparece nos dados e é recusado, não adivinhado.
@@ -275,6 +275,8 @@ const teto = (a: Q): Q => racional(a.n >= Z ? (a.n + a.d - UM) / a.d : a.n / a.d
 /** O ROUND da planilha: o inteiro mais próximo, a meia unidade para LONGE do zero. Para n ≥ 0, ⌊(2n + d) / 2d⌋ (a
  *  divisão do BigInt trunca, e com os dois lados positivos truncar é o piso); para n < 0, o simétrico do de −n. */
 const arredonda = (a: Q): Q => a.n >= Z ? racional((DOIS * a.n + a.d) / (DOIS * a.d)) : racional(-((DOIS * -a.n + a.d) / (DOIS * a.d)))
+/** O TRUNC da planilha (VEZA, 01/12/2026): a parte inteira, para o ZERO — a divisão do BigInt já trunca para o zero (TRUNC(7/2) = 3; TRUNC(−7/2) = −3). */
+const trunca = (a: Q): Q => racional(a.n / a.d)
 const ehInteiro = (a: Q) => a.d === UM
 /** As variáveis cujo `&X` vale 0 nas fórmulas (o colchete delas nunca encolhe peça nem vidro): ver o comentário em `amp`. */
 export const COLCHETES_QUE_NAO_DESCONTAM: ReadonlySet<string> = new Set(['MD'])
@@ -371,10 +373,10 @@ type No =
     | { k: 'fn'; nome: NomeDeFuncao; args: No[] }
 
 /** As funções do arquivo e o número de argumentos de cada uma (Leia-me; ROUND medido nos dados, 14/11/2026). */
-type NomeDeFuncao = 'IIF' | 'ARREDMAIOR' | 'ROUND'
-const FUNCOES: Readonly<Record<NomeDeFuncao, number>> = { IIF: 3, ARREDMAIOR: 1, ROUND: 1 }
+type NomeDeFuncao = 'IIF' | 'ARREDMAIOR' | 'ROUND' | 'TRUNC'
+const FUNCOES: Readonly<Record<NomeDeFuncao, number>> = { IIF: 3, ARREDMAIOR: 1, ROUND: 1, TRUNC: 1 }
 const ehFuncao = (nome: string): nome is NomeDeFuncao => Object.prototype.hasOwnProperty.call(FUNCOES, nome)
-/** "IIF, ARREDMAIOR e ROUND" — a lista da frase da função desconhecida, tirada da tabela acima. */
+/** "IIF, ARREDMAIOR, ROUND e TRUNC" — a lista da frase da função desconhecida, tirada da tabela acima. */
 const LISTA_DAS_FUNCOES = (() => { const n = Object.keys(FUNCOES); return `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}` })()
 
 function ler(texto: string): No {
@@ -488,6 +490,7 @@ function valorDo(no: No, amb: Ambiente, pilha: string[]): Valor {
                     ? valorDo(no.args[1], amb, pilha) : valorDo(no.args[2], amb, pilha)
             }
             if (no.nome === 'ROUND') return { tipo: 'n', q: arredonda(numeroDe(valorDo(no.args[0], amb, pilha), 'O argumento do ROUND')) }
+            if (no.nome === 'TRUNC') return { tipo: 'n', q: trunca(numeroDe(valorDo(no.args[0], amb, pilha), 'O argumento do TRUNC')) }
             return { tipo: 'n', q: teto(numeroDe(valorDo(no.args[0], amb, pilha), 'O argumento do ARREDMAIOR')) }
         }
         case 'bin': {
