@@ -149,9 +149,9 @@ describe('A REGRA GERAL DA QUANTIDADE (dono do produto, 11/11/2026): CORRER = 2 
     })
     it('PORTA DE GIRO: 1 FOLHA. O motor não tem porta de giro de 1 folha lisa → LACUNA DO MOTOR nomeada, com as que existem — nunca a de 2 folhas', () => {
         const d = padrao('porta de abrir', 'porta')
-        expect(d).toEqual({ motivo: 'LACUNA', esquadria: 'porta de giro de 1 folha', extrasDitos: [], existentes: ['veneziana', 'lambri', 'bandeira'] })
-        expect(fraseDoPadraoQueFalta(d)).toBe('Falta no motor — não há tipologia de porta de giro de 1 folha lisa: as que existem são com veneziana; com lambri; com bandeira. '
-            + 'Me diga qual é; se for mesmo assim, a tipologia precisa ser cadastrada no motor.')
+        expect(d).toEqual({ motivo: 'LACUNA', esquadria: 'porta de giro de 1 folha', extrasDitos: [], existentes: ['veneziana', 'lambri', 'bandeira'], familia: 'PVC' })
+        expect(fraseDoPadraoQueFalta(d)).toBe('Não encontrei porta de giro de 1 folha lisa no catálogo de PVC: o que tenho é com veneziana; com lambri; com bandeira. Me diga qual é.')
+        expect(fraseDoPadraoQueFalta(d)).not.toMatch(/motor|cadastrad/i)
         expect(fraseDoPadraoQueFalta(d)).not.toContain('DP-')
         expect(padrao('porta de giro', 'porta')).toEqual(d)
     })
@@ -418,30 +418,31 @@ describe('O QUE IMPEDE O ITEM, DITO (dono do produto, 18/11/2026, decisão 2): n
     const impede = (texto: string, abertura: 'porta' | 'janela' | null, candidatos = CANDIDATOS, i = item()) =>
         padraoDaEsquadria(i, abertura, abertura === null ? [] : [trecho(texto, abertura)], candidatos)
     it('dois tipos ditos: nomeia os dois e pergunta qual', () => {
-        expect(impede('janela maxim ar de correr', 'janela')).toEqual({ decisao: { motivo: 'TIPOS_DITOS' }, atributos: [], impedimento: fraseDosTiposDitos(['Correr', 'Maxim-ar']), paraAutorizar: null })
+        expect(impede('janela maxim ar de correr', 'janela')).toEqual({ decisao: { motivo: 'TIPOS_DITOS' }, atributos: [], impedimento: fraseDosTiposDitos(['Correr', 'Maxim-ar']), avisoTecnico: null, paraAutorizar: null })
         expect(fraseDosTiposDitos(['Correr', 'Maxim-ar'])).toBe('Para este item foram ditas duas aberturas, de correr ou maxim-ar: qual delas é?')
     })
     it('o tipo que o motor não tem: diz os tipos que ele tem', () => {
-        expect(impede('janela basculante', 'janela')).toEqual({ decisao: { motivo: 'TIPO_FORA_DO_MOTOR' }, atributos: [], impedimento: fraseDoTipoForaDoMotor(TIPOS), paraAutorizar: null })
+        expect(impede('janela basculante', 'janela')).toEqual({ decisao: { motivo: 'TIPO_FORA_DO_MOTOR' }, atributos: [], impedimento: fraseDoTipoForaDoMotor(TIPOS), avisoTecnico: null, paraAutorizar: null })
         expect(fraseDoTipoForaDoMotor(['Correr', 'Maxim-ar'])).toBe('O tipo de abertura dito para este item não existe no motor da empresa, que tem de correr ou maxim-ar: como ele abre?')
     })
     it('módulos ditos: as opções que existem no motor, pela descrição', () => {
         // como o vendedor lê (24/11/2026, pedido 0023): sem a linha, sem o tipo de modulação, e o sentido em aberto dito sem número
         const opcoes = ['Maxim-ar com módulos verticais', 'Maxim-ar com módulos horizontais e 02 módulos verticais']
-        expect(impede('janela maxim ar 2 módulos', 'janela')).toEqual({ decisao: { motivo: 'MODULOS_DITOS' }, atributos: [], impedimento: fraseDosModulosDitos(2, opcoes), paraAutorizar: null })
+        expect(impede('janela maxim ar 2 módulos', 'janela')).toEqual({ decisao: { motivo: 'MODULOS_DITOS' }, atributos: [], impedimento: fraseDosModulosDitos(2, opcoes), avisoTecnico: null, paraAutorizar: null })
         expect(fraseDosModulosDitos(2, ['A', 'B'])).toBe('Este item tem 2 módulos, e a divisão entre eles muda a peça: “A” ou “B”. Qual é?')
-        expect(fraseDosModulosDitos(3, [])).toBe('Falta no motor — não há tipologia deste tipo com 3 módulos. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.')
+        expect(fraseDosModulosDitos(3, [])).toBe('Não encontrei esse modelo no catálogo: me descreva como ele abre e quantos módulos tem.')
     })
     it('nenhuma candidata no motor: "falta no motor", com o item e o que foi dito', () => {
-        expect(impede('janela maxim ar com bandeira e veneziana', 'janela')).toEqual({ decisao: { motivo: 'SEM_CANDIDATA' }, atributos: [], impedimento: fraseDaSemCandidata('janela maxim-ar de 1 módulo', ['bandeira', 'veneziana']), paraAutorizar: null })
-        expect(impede('porta de giro com persiana e veneziana', 'porta').impedimento).toBe(fraseDaSemCandidata('porta de giro de 1 folha', ['persiana', 'veneziana']))
-        expect(fraseDaSemCandidata('porta de giro de 1 folha', ['persiana', 'veneziana'])).toBe('Falta no motor — não há tipologia de porta de giro de 1 folha com persiana e veneziana. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.')
-        expect(fraseDaSemCandidata('porta de giro de 1 folha')).toBe('Falta no motor — não há tipologia de porta de giro de 1 folha. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.')
+        expect(impede('janela maxim ar com bandeira e veneziana', 'janela')).toEqual({ decisao: { motivo: 'SEM_CANDIDATA' }, atributos: [], impedimento: fraseDaSemCandidata('janela maxim-ar de 1 módulo', ['bandeira', 'veneziana'], 'PVC'), avisoTecnico: expect.stringContaining('sem_candidata'), paraAutorizar: null })
+        expect(impede('porta de giro com persiana e veneziana', 'porta').impedimento).toBe(fraseDaSemCandidata('porta de giro de 1 folha', ['persiana', 'veneziana'], 'PVC'))
+        expect(fraseDaSemCandidata('porta de giro de 1 folha', ['persiana', 'veneziana'], 'PVC')).toBe('Não encontrei porta de giro de 1 folha com persiana e veneziana no catálogo de PVC: me descreva como ele abre e quantas folhas tem.')
+        expect(fraseDaSemCandidata('porta de giro de 1 folha')).toBe('Não encontrei porta de giro de 1 folha no catálogo: me descreva como ele abre e quantas folhas tem.')
+        expect(fraseDaSemCandidata('porta de giro de 1 folha', [], 'alumínio')).toBe('Não encontrei porta de giro de 1 folha no catálogo de alumínio: me descreva como ele abre e quantas folhas tem.')
     })
     it('fora do limite: a medida e o limite por extenso; o lado que o arquivo não traz não é dito', () => {
         const comLimite = CANDIDATOS.filter((c) => c.tipologia !== 'DP-01' && c.tipologia !== 'DP-128').map((c) => (c.tipologia === 'DP-132' ? { ...c, alt_min_mm: 364, alt_max_mm: 1164 } : c))
         const dp132 = comLimite.filter((c) => c.tipologia === 'DP-132')
-        expect(impede('janela maxim ar', 'janela', comLimite, item(700, 1200))).toEqual({ decisao: { motivo: 'LIMITES' }, atributos: [], impedimento: fraseDoForaDoLimite(item(700, 1200), dp132),
+        expect(impede('janela maxim ar', 'janela', comLimite, item(700, 1200))).toEqual({ decisao: { motivo: 'LIMITES' }, atributos: [], impedimento: fraseDoForaDoLimite(item(700, 1200), dp132), avisoTecnico: null,
             paraAutorizar: { tipologia: 'DP-132', frase: fraseDoPedidoDeAutorizacao(item(700, 1200), dp132, dp132[0]) } })
         expect(fraseDoPedidoDeAutorizacao(item(700, 1200), [{ descricao: 'X | EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 }], { descricao: 'X | EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 }))
             .toBe('A medida 700 x 1.200 mm passa do limite do motor para “X” (altura de 364 a 1.164 mm). Autoriza fabricar assim, fora do limite? Se a medida estiver errada, me mande a certa.')

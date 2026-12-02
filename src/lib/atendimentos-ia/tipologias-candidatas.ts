@@ -342,9 +342,14 @@ function trechosPelaPalavraAntesDaMedida(crua: string, tipos: readonly string[])
     return pares.map((m) => {
         const fim = (m.index ?? 0) + m[0].length
         const trecho = crua.slice(inicio, fim)
+        // CADA ITEM DA LISTA É LIDO SOZINHO (dono do produto, 02/12/2026, pedido 0100): a palavra que vale é a DESTE trecho — a "porta" do item
+        // anterior não passa para o seguinte ("..., porta de giro 900 x 2100, maxim-ar 600 x 400": o maxim-ar é janela). O maxim-ar nunca é porta.
+        const antes = crua.slice(inicio, m.index ?? 0)
         inicio = fim
         const medidas = medidasDaLinha(m[0])
-        return { abertura: ultimaAbertura(crua.slice(0, m.index ?? 0)) ?? ABERTURA_SEM_PALAVRA, tipos: tiposDitos(trecho, tipos), texto: trecho, medidas }
+        const ditos = tiposDitos(trecho, tipos)
+        const ehMaximAr = [...ditos].some((t) => palavrasDoTipo(t).includes('maxim'))
+        return { abertura: ehMaximAr ? 'janela' as const : ultimaAbertura(antes) ?? ABERTURA_SEM_PALAVRA, tipos: ditos, texto: trecho, medidas }
     })
 }
 

@@ -206,7 +206,9 @@ export type DecisaoDoPadrao =
     /** Com um extra dito (a bandeira), a divisão é atributo DAQUELE extra: as candidatas só diferem pela modulação, e ela se pergunta. */
     | { motivo: 'MODULACAO'; candidatas: string[]; opcoes: string[]; esquadria: string; extras: string[] }
     /** LACUNA DO MOTOR: com o que foi dito, o motor só tem a esquadria COM extras a mais (a porta de giro de 1 folha só existe com veneziana…). */
-    | { motivo: 'LACUNA'; esquadria: string; extrasDitos: string[]; existentes: string[] }
+    | { motivo: 'LACUNA'; esquadria: string; extrasDitos: string[]; existentes: string[]; familia?: string | null }
+    /** Duas candidatas iguais em tudo, que só diferem pelo "- LINHA X" no fim da descrição (maxim-ar Linha 30 / Suprema): a LINHA se pergunta, em linguagem de obra (0100). */
+    | { motivo: 'LINHA_NA_DESCRICAO'; candidatas: string[]; nomes: string[]; sujeito: string }
     /** O dito CONTRADIZ a natureza fixa da tipologia ("3 panos" na que tem a persiana de 1 pano por construção): pergunta (13/11/2026). */
     | { motivo: 'CONTRADIZ_A_TIPOLOGIA'; tipologia: string; descricao: string; dito: string; natureza: string }
 
@@ -263,16 +265,18 @@ export function tipologiaPadrao(item: ItemDoLevantamento, abertura: Abertura | n
 
 /** A decisão do padrão e, quando ela dá uma tipologia, os atributos dela com a origem de cada um (a mesma decisão, nunca refeita à parte). */
 export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
-    variaveis?: VariaveisDaCandidata): { decisao: DecisaoDoPadrao; atributos: AtributoAssumido[]; impedimento: string | null; paraAutorizar: { tipologia: string; frase: string } | null } {
+    variaveis?: VariaveisDaCandidata, respostaDoVendedor = ''): { decisao: DecisaoDoPadrao; atributos: AtributoAssumido[]; impedimento: string | null; avisoTecnico: string | null; paraAutorizar: { tipologia: string; frase: string } | null } {
     let atributos: AtributoAssumido[] = []
     let impedimento: string | null = null
+    // o aviso TÉCNICO (02/12/2026, pedido 0100): o que o vendedor não precisa ler ("a tipologia precisa ser cadastrada no motor") vai para o rastro
+    let avisoTecnico: string | null = null
     // a tipologia para a qual se pede a autorização, quando a medida não cabe em nenhuma (dono do produto, 18/11/2026, decisão 1)
     let paraAutorizar: { tipologia: string; frase: string } | null = null
     const decisao = decisaoDoPadrao(item, abertura, trechos, candidatos, variaveis ?? (() => null), (a) => { atributos = a }, (f) => { impedimento = f },
-        (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } })
+        (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t })
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
-    return { decisao, atributos, impedimento: 'motivo' in decisao ? impedimento ?? fraseDoPadraoQueFalta(decisao) : null, paraAutorizar }
+    return { decisao, atributos, impedimento: 'motivo' in decisao ? impedimento ?? fraseDoPadraoQueFalta(decisao) : null, avisoTecnico, paraAutorizar }
 }
 
 /**
@@ -297,11 +301,21 @@ export const FRASE_DITO_SEM_REPRESENTACAO = 'O que foi dito deste item (motor, a
 export const fraseDosTiposDitos = (tipos: readonly string[]) => `Para este item foram ditas duas aberturas, ${TIPOS_NA_FRASE_DA_PERGUNTA(tipos)}: qual delas é?`
 export const fraseDoTipoForaDoMotor = (tiposDoMotor: readonly string[]) => `O tipo de abertura dito para este item não existe no motor da empresa, que tem ${TIPOS_NA_FRASE_DA_PERGUNTA(tiposDoMotor)}: como ele abre?`
 export const fraseDaJanelaSemTipo = (tiposDoMotor: readonly string[]) => `Esta janela abre como: ${TIPOS_NA_FRASE_DA_PERGUNTA(tiposDoMotor)}?`
-export const fraseDosModulosDitos = (modulos: number, opcoes: readonly string[]) => opcoes.length > 0
+const NOME_DA_FAMILIA_NA_FRASE: Readonly<Record<string, string>> = { ALUMINIO: 'alumínio', PVC: 'PVC' }
+/** A família das candidatas, como o vendedor a diz ("alumínio"), quando é uma só e conhecida; senão nada. */
+export const familiaNaFrase = (candidatos: ReadonlyArray<Pick<CandidatoDeTipologia, 'familia'>>): string | null => {
+    const fs = [...new Set(candidatos.map((c) => c.familia))]
+    return fs.length === 1 ? NOME_DA_FAMILIA_NA_FRASE[fs[0]] ?? null : null
+}
+const noCatalogo = (familia: string | null | undefined) => `no catálogo${familia ? ` de ${familia}` : ''}`
+export const fraseDosModulosDitos = (modulos: number, opcoes: readonly string[], familia: string | null = null) => opcoes.length > 0
     ? `Este item tem ${modulos} módulos, e a divisão entre eles muda a peça: ${opcoes.map((x) => `“${x}”`).join(' ou ')}. Qual é?`
-    : `Falta no motor — não há tipologia deste tipo com ${modulos} módulos. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.`
-export const fraseDaSemCandidata = (esquadria: string, extrasDitos: readonly string[] = []) =>
-    `Falta no motor — não há tipologia de ${esquadria}${extrasDitos.length ? ` com ${eListaE(extrasDitos)}` : ''}. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.`
+    : `Não encontrei esse modelo ${noCatalogo(familia)}: me descreva como ele abre e quantos módulos tem.`
+export const fraseDaSemCandidata = (esquadria: string, extrasDitos: readonly string[] = [], familia: string | null = null) =>
+    `Não encontrei ${esquadria}${extrasDitos.length ? ` com ${eListaE(extrasDitos)}` : ''} ${noCatalogo(familia)}: me descreva como ele abre e quantas folhas tem.`
+/** O aviso técnico das mesmas faltas: vai para o rastro, nunca para o vendedor. */
+export const avisoTecnicoDaSemCandidata = (esquadria: string, extrasDitos: readonly string[] = []) =>
+    `sem_candidata: não há tipologia de ${esquadria}${extrasDitos.length ? ` com ${eListaE(extrasDitos)}` : ''} no motor; a tipologia precisa ser cadastrada`
 type ComLimites = Pick<CandidatoDeTipologia, 'descricao' | 'larg_min_mm' | 'larg_max_mm' | 'alt_min_mm' | 'alt_max_mm'>
 const medidaQuePassa = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[]) =>
     `A medida ${item.largura_mm !== null ? emMm(item.largura_mm) : '?'} x ${item.altura_mm !== null ? emMm(item.altura_mm) : '?'} mm passa do limite do motor para `
@@ -318,9 +332,11 @@ export const fraseDoPedidoDeAutorizacao = (item: Pick<ItemDoLevantamento, 'largu
 
 function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
     variaveisDe: VariaveisDaCandidata, registrar: (a: AtributoAssumido[]) => void, explicar: (frase: string) => void = () => undefined,
-    oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined): DecisaoDoPadrao {
+    oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined, respostaDoVendedor = '',
+    tecnico: (aviso: string) => void = () => undefined): DecisaoDoPadrao {
     // o motivo e a frase que diz o que impede o item, juntos (18/11/2026): nenhum motivo sai sem ela
     const falta = <D extends DecisaoDoPadrao>(d: D, frase: string): D => { explicar(frase); return d }
+    const familia = familiaNaFrase(candidatos)
     const tiposDaEmpresa = [...new Set(candidatos.map((c) => c.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
     // A LINHA DA ESQUADRIA (13/11/2026): a linha cuja medida é a largura e a altura desta esquadria é dela, e só ela fala por ela — as outras
     // linhas da mensagem (a janela maxim-ar, a de correr) não lhe emprestam tipo. Sem linha ligada pela medida, o de antes: os trechos da abertura.
@@ -361,7 +377,8 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
                 && (a.modulos === 'variavel' || a.modulos === ditos.modulos || a.modulos === null)
                 && mesmosExtras(semModulacao(a.extras), semModulacao(ditos.extras)))
             .map(({ c }) => c)
-        return falta({ motivo: 'MODULOS_DITOS' }, fraseDosModulosDitos(ditos.modulos, nomesDasOpcoes(opcoes)))
+        if (opcoes.length === 0) tecnico(`modulos_ditos: não há tipologia deste tipo com ${ditos.modulos} módulos no motor; a tipologia precisa ser cadastrada`)
+        return falta({ motivo: 'MODULOS_DITOS' }, fraseDosModulosDitos(ditos.modulos, nomesDasOpcoes(opcoes), familia))
     }
 
     const folhasPedidas = ditos.folhas ?? naturalDaQuantidade(tipo)
@@ -379,6 +396,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
         // os módulos: o natural é um (o vertical fixo "01", ou nenhum fixado); o número variável na descrição ("V") não é o natural
         && (!comModulos || a.modulos === null || a.modulos === naturalDaQuantidade(tipo)))
     const esquadria = `${abertura} ${TIPO_NA_FRASE[tipo] ?? tipo} de ${quantidadeNaFrase(doTipo.length ? doTipo[0].a : null, folhasPedidas)}`
+    // de quem se fala quando a LINHA se pergunta: "O maxim-ar é Linha 30 ou Suprema?" (02/12/2026, pedido 0100)
+    const sujeito = tipo === 'maxim-ar' ? 'O maxim-ar' : tipo === 'fixo' ? 'O fixo' : `${abertura === 'porta' ? 'A porta' : 'A janela'} ${TIPO_NA_FRASE[tipo] ?? tipo}`
+    const decidirC = (restantes: ReadonlyArray<{ c: CandidatoDeTipologia; a: AtributosDaTipologia }>) => decidir(restantes, item, explicar, oferecer, respostaDoVendedor, sujeito)
     // os atributos da escolhida, com a origem de cada um: o que o trecho disse, ou o natural da regra
     const tipoEscolhido = tipo
     const comRastro = (d: DecisaoDoPadrao): DecisaoDoPadrao => {
@@ -412,13 +432,13 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     // 1) EXATAMENTE os extras ditos — o natural de todos é não ter, e a modulação conta (a maxim-ar lisa é a DP-01, sem rótulo nenhum — e,
     //    pela linha padrão, a DP-128 da EUROPA 60 quando a medida cabe nela)
     const exatas = doTipo.filter(({ a }) => mesmosExtras(a.extras, ditos.extras))
-    if (exatas.length > 0) return comRastro(naLinhaPadrao(decidir(exatas, item, explicar, oferecer)))
+    if (exatas.length > 0) return comRastro(naLinhaPadrao(decidirC(exatas)))
 
     // 2) a MODULAÇÃO como rótulo: as que têm os extras ditos e só diferem pelo rótulo da divisão
     const modulacaoDita = [...ditos.extras].filter(ehModulacao)
     const porModulacao = doTipo.filter(({ a }) => mesmosExtras(semModulacao(a.extras), semModulacao(ditos.extras)) && modulacaoDita.every((e) => a.extras.has(e)))
     // a) uma só: ela é a escolha, qualquer que seja o rótulo (o fixo de 1 módulo: só a DP-143)
-    if (porModulacao.length === 1) return comRastro(naLinhaPadrao(decidir(porModulacao, item, explicar, oferecer)))
+    if (porModulacao.length === 1) return comRastro(naLinhaPadrao(decidirC(porModulacao)))
     if (porModulacao.length > 1) {
         const outrosExtras = [...semModulacao(ditos.extras)]
         const rotulos = porModulacao.map(({ a }) => [...a.extras].filter(ehModulacao).map((e) => ROTULO_DA_MODULACAO[e] ?? e).join(' e '))
@@ -444,9 +464,11 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     const comMais = doTipo.filter(({ a }) => [...ditos.extras].every((e) => a.extras.has(e)))
     if (comMais.length > 0) {
         const existentes = [...new Set(comMais.map(({ a }) => [...a.extras].filter((e) => !ditos.extras.has(e)).join(' e ')))]
-        return { motivo: 'LACUNA', esquadria, extrasDitos: [...ditos.extras], existentes }
+        tecnico(`lacuna: o motor só tem ${esquadria} com extras a mais (${existentes.join('; ')}); a tipologia precisa ser cadastrada`)
+        return { motivo: 'LACUNA', esquadria, extrasDitos: [...ditos.extras], existentes, familia }
     }
-    return falta({ motivo: 'SEM_CANDIDATA' }, fraseDaSemCandidata(esquadria, [...ditos.extras]))
+    tecnico(avisoTecnicoDaSemCandidata(esquadria, [...ditos.extras]))
+    return falta({ motivo: 'SEM_CANDIDATA' }, fraseDaSemCandidata(esquadria, [...ditos.extras], familia))
 }
 
 /**
@@ -493,9 +515,30 @@ const emPanos = (n: number) => `${n} ${n === 1 ? 'pano' : 'panos'}`
 const quantidadeNaFrase = (a: AtributosDaTipologia | null, folhas: number) =>
     a !== null && a.folhas === null ? `${folhas} ${folhas === 1 ? 'módulo' : 'módulos'}` : `${folhas} ${folhas === 1 ? 'folha' : 'folhas'}`
 
+/**
+ * O "- LINHA X" no fim da descrição: todas as candidatas têm a mesma descrição antes dele e um nome de linha diferente (Linha 30, Suprema). Devolve os
+ * nomes como o vendedor os diz e, para cada candidata, se a resposta (sem acento, minúscula) a escolhe: "linha 30" ou o nome próprio ("suprema").
+ * Null quando a descrição não é desse jeito (a regra de antes segue).
+ */
+export function linhasDaDescricao(cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'>>): { nomes: string[]; casa: Array<(resposta: string) => boolean> } | null {
+    const partes = cs.map((c) => /^(.*?)\s*[-–]\s*linha\s+([^|]+?)\s*$/i.exec(c.descricao ?? ''))
+    if (partes.some((m) => m === null)) return null
+    const base = partes.map((m) => semAcento((m as RegExpExecArray)[1]).replace(/\s+/g, ' ').trim())
+    const nomes = partes.map((m) => (m as RegExpExecArray)[2].trim())
+    if (new Set(base).size !== 1 || new Set(nomes.map(semAcento)).size !== nomes.length) return null
+    return {
+        nomes: nomes.map((n) => (/^\d+$/.test(n) ? `Linha ${n}` : n.charAt(0).toUpperCase() + n.slice(1).toLowerCase())),
+        casa: nomes.map((n) => {
+            const q = semAcento(n)
+            const proprio = /^\d+$/.test(q) ? new RegExp(`\\blinha\\s*${q}\\b`) : new RegExp(`\\b${q}\\b`)
+            return (resposta: string) => proprio.test(resposta)
+        }),
+    }
+}
+
 /** Entre as que sobraram: uma só vale (se a medida couber); mais de uma é LINHA (falta nomeada) ou SEM_NATURAL — nunca "a primeira". */
 function decidir(restantes: ReadonlyArray<{ c: CandidatoDeTipologia; a: AtributosDaTipologia }>, item: ItemDoLevantamento, explicar: (frase: string) => void = () => undefined,
-    oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined): DecisaoDoPadrao {
+    oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined, respostaDoVendedor = '', sujeito = 'O item'): DecisaoDoPadrao {
     if (restantes.length > 1) {
         // o que ainda as distingue: atributo sem natural, ou só a linha de produto
         const diferem: string[] = []
@@ -503,7 +546,18 @@ function decidir(restantes: ReadonlyArray<{ c: CandidatoDeTipologia; a: Atributo
         if (new Set(restantes.map(({ a }) => String(a.modulos))).size > 1) diferem.push('módulos')
         const linhas = new Set(restantes.map(({ c }) => c.linha ?? '(sem linha)'))
         // nada que se meça as distingue e estão na MESMA linha: o que as separa está na descrição e não tem natural — nunca "a primeira"
-        if (diferem.length === 0 && linhas.size < 2) diferem.push('descrição')
+        // O "- LINHA X" no fim da descrição (maxim-ar Linha 30 / Suprema, 02/12/2026, pedido 0100): é a LINHA de produto — pergunta-se em linguagem de
+        // obra; a resposta curta do vendedor ("linha 30") escolhe a candidata, e só uma resposta SEM medida (a lista com medidas fala de outros itens)
+        if (diferem.length === 0 && linhas.size < 2) {
+            const q = linhasDaDescricao(restantes.map(({ c }) => c))
+            if (q !== null) {
+                const resposta = semAcento(respostaDoVendedor)
+                const ditas = restantes.filter((_, k) => q.casa[k](resposta))
+                if (ditas.length === 1) return decidir(ditas, item, explicar, oferecer, '', sujeito)
+                return { motivo: 'LINHA_NA_DESCRICAO', candidatas: restantes.map(({ c }) => c.tipologia), nomes: [...q.nomes].sort((x, y) => Number(!/^Linha/.test(x)) - Number(!/^Linha/.test(y)) || x.localeCompare(y, 'pt-BR')), sujeito }
+            }
+            diferem.push('descrição')
+        }
         const codigos = restantes.map(({ c }) => c.tipologia)
         if (diferem.length) return { motivo: 'SEM_NATURAL', atributos: diferem, candidatas: codigos, descricoes: nomesDasOpcoes(restantes.map(({ c }) => c)) }
         // só a linha as distingue: a medida que cabe numa só decide; cabendo em mais de uma, a ORDEM DAS LINHAS (20/11/2026: 42, 60, DESIGN) —
@@ -561,6 +615,7 @@ export function fraseDoPadraoQueFalta(d: DecisaoDoPadrao): string | null {
     if (d.motivo === 'SEM_TRECHO') return FRASE_SEM_TRECHO
     if (d.motivo === 'DITO_SEM_REPRESENTACAO') return FRASE_DITO_SEM_REPRESENTACAO
     if (d.motivo === 'LINHA') return fraseDaLinhaSemPadrao(d.linhas)
+    if (d.motivo === 'LINHA_NA_DESCRICAO') return `${d.sujeito} é ${eListaOu(d.nomes)}?`
     if (d.motivo === 'SEM_NATURAL') return `Este item pode ser ${d.descricoes.map((x) => `“${x}”`).join(' ou ')}, e nada do que foi dito separa uma da outra. Qual é?`
     if (d.motivo === 'MODULACAO') return `A ${d.esquadria} com ${d.extras.join(' e ')} existe com divisão por ${d.opcoes.join(' ou por ')}: qual é?`
     if (d.motivo === 'CONTRADIZ_A_TIPOLOGIA') {
@@ -568,8 +623,7 @@ export function fraseDoPadraoQueFalta(d: DecisaoDoPadrao): string | null {
     }
     if (d.motivo === 'LACUNA') {
         const pedida = d.extrasDitos.length ? `só com ${d.extrasDitos.join(' e ')}` : 'lisa'
-        return `Falta no motor — não há tipologia de ${d.esquadria} ${pedida}: as que existem são com ${d.existentes.join('; com ')}. `
-            + 'Me diga qual é; se for mesmo assim, a tipologia precisa ser cadastrada no motor.'
+        return `Não encontrei ${d.esquadria} ${pedida} ${noCatalogo(d.familia)}: o que tenho é com ${d.existentes.join('; com ')}. Me diga qual é.`
     }
     return null
 }
