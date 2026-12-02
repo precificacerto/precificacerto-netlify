@@ -495,7 +495,7 @@ export async function lerTipologiasDoBanco(motorId: string, codigos: readonly st
 
     const lidas: Record<string, Tipologia> = {}
     for (const t of codigos) {
-        const tem = (nome: string) => porAba[nome].some((l) => l.tipologia === t)
+        const tem = (nome: string) => (porAba[nome] ?? []).some((l) => l.tipologia === t)
         if (!tem('Variáveis') && !tem('Fórmulas') && !tem('Perfis')) { faltas.push(fraseDaTipologiaSemAbas(t)); continue }
         let formulas = porAba['Fórmulas']
         if (!tem('Fórmulas')) {
@@ -504,7 +504,8 @@ export async function lerTipologiasDoBanco(motorId: string, codigos: readonly st
             formulas = daLinha.linhas
             rotulos.push(fraseDasFormulasDaLinha(t, daLinha.linha))
         }
-        if (!tem('Perfis')) { faltas.push(fraseDaTipologiaSemPerfis(t)); continue }
+        // a tipologia de REVENDA (0112, a porta interna) é só INSUMO: sem Perfis e com Insumos, ela vale; a fabricada sem perfil continua falta nomeada
+        if (!tem('Perfis') && !tem('Insumos')) { faltas.push(fraseDaTipologiaSemPerfis(t)); continue }
         const abas: AbasDoMotor = Object.fromEntries([...Object.keys(COLUNAS_LIDAS), ...Object.keys(COLUNAS_OPCIONAIS).filter((n) => porAba[n] !== undefined)].map((nome) =>
             [nome, abaDoBanco(abaDeclarada(nome), nome === 'Fórmulas' ? formulas : porAba[nome])]))
         const lida = lerTipologia(abas, t)
@@ -670,12 +671,20 @@ async function lerItensNoEscopo(motorId: string, tabelaIds: readonly string[]): 
     return { noEscopoDoMotor: todos.filter((i) => noEscopo.has(i.tabela_id)), todos, fornecedorDoMotor: fornecedor }
 }
 
-/** As configurações da categoria PERFIL da base de conhecimento DESTA empresa — uma por matéria-prima. */
-async function lerConfigsDoPerfil(tenantId: string): Promise<Array<Record<string, unknown>>> {
+/**
+ * As configurações das categorias PERFIL e PORTA da base de conhecimento DESTA empresa, numa leitura só (a conversa lê em ondas: o 0112 não
+ * acrescenta ida ao banco). A PORTA é a da porta interna de revenda: só a lista `cores` dela entra, a predominante e a serra são do Perfil.
+ */
+async function lerConfigsDaBase(tenantId: string): Promise<{ perfil: Array<Record<string, unknown>>; porta: Array<Record<string, unknown>> }> {
     const { data, error } = await supabaseAdmin
-        .from('orcamentista_mp_categoria').select('config').eq('tenant_id', tenantId).eq('categoria_chave', 'PERFIL')
+        .from('orcamentista_mp_categoria').select('categoria_chave, config').eq('tenant_id', tenantId).in('categoria_chave', ['PERFIL', 'PORTA'])
     if (error) throw new Error(`orcamentista_mp_categoria: ${error.message}`)
-    return ((data ?? []) as Array<{ config: Record<string, unknown> | null }>).map((l) => l.config ?? {})
+    const linhas = (data ?? []) as Array<{ categoria_chave: string; config: Record<string, unknown> | null }>
+    const de = (chave: string) => linhas.filter((l) => l.categoria_chave === chave).map((l) => l.config ?? {})
+    return { perfil: de('PERFIL'), porta: de('PORTA') }
+}
+async function lerConfigsDoPerfil(tenantId: string): Promise<Array<Record<string, unknown>>> {
+    return (await lerConfigsDaBase(tenantId)).perfil
 }
 
 /** A frase de quando a base de conhecimento não tem a lista de cores: a conversa diz isso em vez de perguntar. */
@@ -702,7 +711,8 @@ export type PerfilDaEmpresa = { cores: string[]; corPredominante: string | null 
 export async function lerPerfilDaEmpresa(tenantId: string): Promise<PerfilDaEmpresa> {
     const cores: string[] = []
     let corPredominante: string | null = null
-    for (const config of await lerConfigsDoPerfil(tenantId)) {
+    const base = await lerConfigsDaBase(tenantId)
+    for (const config of base.perfil) {
         const lista = Array.isArray(config.cores) ? config.cores : []
         for (const c of lista) if (typeof c === 'string' && c !== '' && !cores.includes(c)) cores.push(c)
         const predominante = typeof config.cor_predominante === 'string' ? config.cor_predominante.trim() : ''
@@ -711,6 +721,7 @@ export async function lerPerfilDaEmpresa(tenantId: string): Promise<PerfilDaEmpr
             if (naLista !== undefined) corPredominante = naLista
         }
     }
+    for (const config of base.porta) for (const c of Array.isArray(config.cores) ? config.cores : []) if (typeof c === 'string' && c !== '' && !cores.includes(c)) cores.push(c)
     return { cores, corPredominante }
 }
 
