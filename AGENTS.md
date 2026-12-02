@@ -63,3 +63,17 @@ Interprete os atalhos abaixo carregando o arquivo correspondente em `.aios-core/
 - `@squad-creator`, `/squad-creator`, `/squad-creator.md` -> `.aios-core/development/agents/squad-creator.md`
 - `@aios-master`, `/aios-master`, `/aios-master.md` -> `.aios-core/development/agents/aios-master.md`
 <!-- AIOS-MANAGED-END: shortcuts -->
+
+## Entrega
+
+Regra permanente do dono do produto (02/12/2026): **entrega ponta a ponta**.
+
+1. Pedido só termina com tudo no ar: commit → PR → gates → merge na main → migração aplicada no banco → deploy de produção READY → conferência no banco. Branch sem merge = pedido NÃO entregue.
+2. Gates verdes = merge na hora, sem esperar o PO. Gate vermelho = corrigir na hora; se falhar 2 vezes, avisar com a causa e a correção proposta.
+3. Mais de um pedido: em fila, um PR por pedido, sem esperar o PO entre eles.
+4. Antes de dizer "pronto", conferir no banco com o número medido (linhas, caminhos, valores).
+5. A cada 10 min de pedido aberto, uma linha de status: a fase atual e o que falta.
+6. Resposta final, sempre neste formato:
+   - `PRONTO 0NNN — PR #, migração <versão>, deploy READY, conferido: <número>` + o que o PO testa; ou
+   - `PARADO 0NNN — <fase>, <motivo>, <o que destrava>`.
+7. A segurança continua valendo: `DROP`/`DELETE`/`ALTER … DROP` só com `-- AUTORIZADO-PO`; dado de cada tenant isolado; nada recalculado para trás.
