@@ -867,8 +867,8 @@ export function fraseDoLevantamento(
     const t = r.total
     linhas.push('')
     linhas.push(t.aproveitamento_pct === null
-        ? 'Aproveitamento do levantamento: não há peça para aproveitar.'
-        : `Aproveitamento do levantamento: ${numeroBR(t.aproveitamento_pct, 1)}% (${numeroBR(t.metros_uteis, 2)} m úteis de ${numeroBR(t.metros_comprados, 2)} m comprados).`)
+        ? 'Uso das barras do levantamento: não há peça para cortar.'
+        : `Uso das barras do levantamento: ${numeroBR(t.aproveitamento_pct, 1)}% (${numeroBR(t.metros_uteis, 2)} m úteis de ${numeroBR(t.metros_comprados, 2)} m comprados).`)
     // FALTA DE PREÇO NÃO IMPEDE A EVOLUÇÃO (12/11/2026, substitui o "nada evolui" de 08/11): o perfil sem preço está em `r.faltas`, fora das
     // barras e dos totais, e a mensagem o nomeia logo abaixo. Os totais são só do que tem preço e nunca nulos aqui: nulo é defeito do código
     if (t.total_por_barra_inteira === null || t.total_por_consumo_real === null) {
@@ -878,8 +878,8 @@ export function fraseDoLevantamento(
     const barra = centavos(t.total_por_barra_inteira)
     const consumo = centavos(t.total_por_consumo_real)
     linhas.push('')
-    linhas.push(`Perfis por barra inteira: ${formatarReais(barra)}.`)
-    linhas.push(`Perfis por consumo real: ${formatarReais(consumo)}.`)
+    linhas.push(`Perfis pela barra inteira: ${formatarReais(barra)}.`)
+    linhas.push(`Perfis pelo consumo: ${formatarReais(consumo)}.`)
     linhas.push(`Diferença entre os dois: ${formatarReais(centavos(barra - consumo))}.`)
     // A REVENDA (23/11/2026): a família inteira é de revenda — uma linha diz que a mão de obra não entra, e os totais são os dos perfis, acima
     // o rodapé, o mesmo nos dois formatos: as faltas de preço e os avisos — no bloco de uma família (`numerar`), a esquadria sempre numerada
@@ -909,8 +909,8 @@ export function fraseDoLevantamento(
         ? `${rotulo} (perfis + mão de obra): não sai — falta a mão de obra.`
         : `${rotulo} (perfis + mão de obra): ${formatarReais(centavos(material + maoDeObraTotal))}.`)
     linhas.push('')
-    linhas.push(comMaoDeObra('Total por barra inteira', barra))
-    linhas.push(comMaoDeObra('Total por consumo real', consumo))
+    linhas.push(comMaoDeObra('Total pela barra inteira', barra))
+    linhas.push(comMaoDeObra('Total pelo consumo', consumo))
     if (!bloco) linhas.push('', O_QUE_O_PRECO_COBRE)
     return [...linhas, ...rodape()].join('\n')
 }

@@ -8,7 +8,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { classificacaoDoRelatorio, itensDoRelatorio, type LinhaAClassificar } from './categoria-do-relatorio-servidor'
-import { modoDoOrcamento } from './orcamentos-ia'
+import { modoDoOrcamento, type RotuloDoModo } from './orcamentos-ia'
 import { linhasDoCalculoVigente, montarRelatorioDeMateriais, type MaterialGravado, type RelatorioDeMateriais } from './relatorio-de-materiais'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas são posteriores a `database.types.ts`
@@ -19,8 +19,8 @@ const numeroOuNulo = (v: unknown): number | null => (v === null || v === undefin
 export type RelatorioDeMateriaisDoOrcamento = RelatorioDeMateriais & {
     /** Os itens sem cálculo vigente: os materiais deles não entram, e o relatório diz quais. */
     itensSemCalculo: number[]
-    /** O MODO do orçamento (0106): 'Aproveitamento' (o padrão) ou 'Barra inteira'. */
-    modo: 'Aproveitamento' | 'Barra inteira'
+    /** O MODO do orçamento (0107): 'Pelo consumo' (o padrão) ou 'Pela barra inteira'. */
+    modo: RotuloDoModo
 }
 
 export async function lerRelatorioDeMateriais(tenantId: string, orcamentoId: string): Promise<RelatorioDeMateriaisDoOrcamento> {

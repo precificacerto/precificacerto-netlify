@@ -23,6 +23,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { ArrowLeftOutlined, CalculatorOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons'
 
 import { Layout } from '@/components/layout/layout.component'
+import { EXPLICACAO_DO_MODO, PELA_BARRA_INTEIRA, PELO_CONSUMO, modoDoOrcamento } from '@/lib/atendimentos-ia/modo-do-custo'
 import { PAGE_TITLES } from '@/constants/page-titles'
 import { ROUTES } from '@/constants/routes'
 import { PrecificacaoDoOrcamento } from '@/page-parts/atendimentos-ia/precificacao-do-orcamento.component'
@@ -56,12 +57,12 @@ type Orcamento = {
 }
 type Separado = { ordem: number; tipologia: string | null; orcamento_id: string; numero_exibido: string }
 type PerfilNaBarra = { codigo: string; perfil?: string; descricao: string | null; barras: number; sobra_mm: number }
-/** O MODO do orçamento (0106): dois, e o padrão é o aproveitamento. */
-export const rotuloDoModo = (origem: string | null | undefined) => (origem === 'pedido_total' ? 'Barra inteira' : 'Aproveitamento')
+/** O MODO de custo do perfil (0107): só os dois nomes, e o padrão é PELO CONSUMO. */
+export const rotuloDoModo = modoDoOrcamento
 /** A frase do sucesso de cada botão de cálculo. */
 export function fraseDoCalculo(pedido: 'consumo' | 'pedido_total' | null): string {
-    return pedido === 'pedido_total' ? 'Orçamento calculado por barra inteira (as barras inteiras do pedido, rateadas).'
-        : pedido === 'consumo' ? 'Orçamento calculado por aproveitamento (o consumo de cada item).' : 'Orçamento recalculado no modo que ele já tem.'
+    return pedido === 'pedido_total' ? `Orçamento calculado pela barra inteira. ${EXPLICACAO_DO_MODO[PELA_BARRA_INTEIRA]}`
+        : pedido === 'consumo' ? `Orçamento calculado pelo consumo. ${EXPLICACAO_DO_MODO[PELO_CONSUMO]}` : 'Orçamento recalculado no modo que ele já tem.'
 }
 type Estado =
     | { tipo: 'carregando' }
@@ -176,7 +177,7 @@ function OrcamentoIA() {
     // SEPARAR UM ITEM (0106): o item sai deste orçamento e vira um orçamento próprio, por barra inteira; os dois recalculam
     async function separar(item: Item) {
         if (!id || !item.id) return
-        if (typeof window !== 'undefined' && !window.confirm(`O item ${item.ordem ?? ''} sai deste orçamento e vira um orçamento próprio, por barra inteira. Os dois serão recalculados.`)) return
+        if (typeof window !== 'undefined' && !window.confirm(`O item ${item.ordem ?? ''} sai deste orçamento e vira um orçamento próprio, calculado pela barra inteira. Os dois serão recalculados.`)) return
         setSeparando(item.id)
         setErroDaSeparacao(null)
         try {
@@ -308,6 +309,9 @@ function OrcamentoIA() {
                                     {estado.orcamento.origem === 'agente' ? 'Agente I.A.' : 'Manual'}
                                 </Tag>
                             </Space>}>
+                            <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }} data-explicacao-do-modo="">
+                                Custo do perfil: <strong>{rotuloDoModo(estado.orcamento.aproveitamento_origem)}</strong>. {EXPLICACAO_DO_MODO[rotuloDoModo(estado.orcamento.aproveitamento_origem)]}
+                            </Typography.Paragraph>
                             <Space direction="vertical" style={{ width: '100%' }}>
                                 <Input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} addonBefore="Cliente" aria-label="Nome do cliente" />
                                 <Input.TextArea value={obs ?? ''} onChange={(e) => setObs(e.target.value === '' ? null : e.target.value)} maxLength={1000} rows={2} placeholder="Observação" aria-label="Observação" />
@@ -355,13 +359,13 @@ function OrcamentoIA() {
                             <Card size="small" title="Itens separados" data-itens-separados="">
                                 {separados.map((x) => (
                                     <div key={`${x.ordem}-${x.orcamento_id}`}>
-                                        Item {x.ordem}{x.tipologia ? ` (${x.tipologia})` : ''}: separado no <Link href={`/atendimentos-ia/orcamentos-ia/${x.orcamento_id}`}>orçamento {x.numero_exibido}</Link>, por barra inteira
+                                        Item {x.ordem}{x.tipologia ? ` (${x.tipologia})` : ''}: separado no <Link href={`/atendimentos-ia/orcamentos-ia/${x.orcamento_id}`}>orçamento {x.numero_exibido}</Link>, calculado pela barra inteira
                                     </div>
                                 ))}
                             </Card>
                         )}
                         {modo === 'pedido_total' && (
-                            <Card size="small" title="Perfis por barra inteira" data-perfis-por-barra="">
+                            <Card size="small" title="Perfis pela barra inteira" data-perfis-por-barra="">
                                 {perfisPorBarra === null ? <Spin size="small" /> : perfisPorBarra.length === 0
                                     ? <Typography.Text type="secondary">Calcule o orçamento para ver as barras de cada perfil.</Typography.Text>
                                     : <Table size="small" rowKey="codigo" pagination={false} dataSource={perfisPorBarra} columns={[
@@ -385,9 +389,9 @@ function OrcamentoIA() {
                             <Button icon={<CalculatorOutlined />} loading={calculando} onClick={() => { void calcular(null) }} data-calcular="manter"
                                 title="Recalcula no modo que o orçamento já tem">Calcular</Button>
                             <Button loading={calculando} onClick={() => { void calcular('consumo') }} data-calcular="consumo"
-                                title="Cada item paga o que consome dos perfis (o padrão)">Calcular por aproveitamento</Button>
+                                title={EXPLICACAO_DO_MODO[PELO_CONSUMO]}>Calcular pelo consumo</Button>
                             <Button loading={calculando} onClick={() => { void calcular('pedido_total') }} data-calcular="pedido_total"
-                                title="Cada perfil custa as barras inteiras do pedido (o encaixe do relatório Barras do pedido), rateadas entre os itens">Calcular por barra inteira</Button>
+                                title={EXPLICACAO_DO_MODO[PELA_BARRA_INTEIRA]}>Calcular pela barra inteira</Button>
                             <Button type="primary" icon={<SaveOutlined />} loading={salvando} disabled={nome.trim() === ''} onClick={salvar}>Salvar</Button>
                         </div>
                         {/* 2) A PRECIFICAÇÃO pela margem de contribuição, 3) os itens precificados e 4) o link do PDF — tudo do bloco, nessa ordem (0051/0052); só existe depois de um cálculo completo */}

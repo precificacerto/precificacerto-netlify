@@ -65,7 +65,7 @@ export async function separarItem(tenantId: string, por: string, orcamentoId: st
 export function fraseDaSeparacao(r: ResultadoDaSeparacao, item: { ordem: number; tipologia: string | null }, numeroDoOriginal: string): string {
     const dito = (c: CalculoDepoisDaSeparacao, n: string) =>
         (c.ok ? `o orçamento ${n} foi recalculado${c.parcial ? ` (parcial: ${c.faltas} ${c.faltas === 1 ? 'falta' : 'faltas'})` : ''}` : `o orçamento ${n} não foi recalculado: ${(c as { recusas: string[] }).recusas.join('; ')}`)
-    return `O item ${item.ordem}${item.tipologia ? ` (${item.tipologia})` : ''} saiu do orçamento ${numeroDoOriginal} e virou o orçamento ${r.novo.numero_exibido}, por BARRA INTEIRA. `
+    return `O item ${item.ordem}${item.tipologia ? ` (${item.tipologia})` : ''} saiu do orçamento ${numeroDoOriginal} e virou o orçamento ${r.novo.numero_exibido}, calculado PELA BARRA INTEIRA. `
         + `${dito(r.calculos.original, numeroDoOriginal)}; ${dito(r.calculos.novo, r.novo.numero_exibido)}.`
 }
 

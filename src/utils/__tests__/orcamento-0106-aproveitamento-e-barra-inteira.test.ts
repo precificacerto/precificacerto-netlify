@@ -64,12 +64,12 @@ describe('a escolha do item', () => {
 })
 
 describe('as frases e o modo', () => {
-    it('o rótulo do modo: só pedido_total é Barra inteira', () => {
-        expect([modoDoOrcamento('pedido_total'), modoDoOrcamento('consumo_do_item'), modoDoOrcamento('fallback_barra_inteira'), modoDoOrcamento(null)]).toEqual(['Barra inteira', 'Aproveitamento', 'Aproveitamento', 'Aproveitamento'])
+    it('o rótulo do modo (0107): só pedido_total é Pela barra inteira; o resto, Pelo consumo', () => {
+        expect([modoDoOrcamento('pedido_total'), modoDoOrcamento('consumo_do_item'), modoDoOrcamento('fallback_barra_inteira'), modoDoOrcamento(null)]).toEqual(['Pela barra inteira', 'Pelo consumo', 'Pelo consumo', 'Pelo consumo'])
     })
     it('a frase da separação diz os dois orçamentos e os dois recálculos; a recusa da função vira frase de obra', () => {
         const f = fraseDaSeparacao({ novo: { id: 'n', numero_exibido: '21' }, calculos: { original: { ok: true, parcial: false, faltas: 0 }, novo: { ok: true, parcial: true, faltas: 2 } } }, { ordem: 2, tipologia: 'L30-PG100ST' }, '36-ALU')
-        expect(f).toBe('O item 2 (L30-PG100ST) saiu do orçamento 36-ALU e virou o orçamento 21, por BARRA INTEIRA. o orçamento 36-ALU foi recalculado; o orçamento 21 foi recalculado (parcial: 2 faltas).')
+        expect(f).toBe('O item 2 (L30-PG100ST) saiu do orçamento 36-ALU e virou o orçamento 21, calculado PELA BARRA INTEIRA. o orçamento 36-ALU foi recalculado; o orçamento 21 foi recalculado (parcial: 2 faltas).')
         expect(fraseDaRecusaDaSeparacao('separar: o orcamento tem um item so, nao ha o que separar')).toBe('O item não foi separado: o orçamento tem um item so, nao ha o que separar.')
     })
 })

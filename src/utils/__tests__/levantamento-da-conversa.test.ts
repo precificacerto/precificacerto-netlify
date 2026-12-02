@@ -209,15 +209,15 @@ const TEXTO_QUE_FECHA = [
     '• 9711 (IL36/WOLFF): 1 barra(s) de 6 m',
     '• 9801 (GB25/WOLFF): 1 barra(s) de 6 m',
     '',
-    'Aproveitamento do levantamento: 60,6% (32,75 m úteis de 54,00 m comprados).',
+    'Uso das barras do levantamento: 60,6% (32,75 m úteis de 54,00 m comprados).',
     '',
-    'Perfis por barra inteira: R$ 1.342,09.',
-    'Perfis por consumo real: R$ 829,36.',
+    'Perfis pela barra inteira: R$ 1.342,09.',
+    'Perfis pelo consumo: R$ 829,36.',
     'Diferença entre os dois: R$ 512,73.',
     'Mão de obra: 150 min por unidade (IMPORTADO) × 1 unidade(s), a R$ 0,257658 o minuto (R$ 40.813,03 ÷ 158.400 min): R$ 38,65.',
     '',
-    'Total por barra inteira (perfis + mão de obra): R$ 1.380,74.',
-    'Total por consumo real (perfis + mão de obra): R$ 868,01.',
+    'Total pela barra inteira (perfis + mão de obra): R$ 1.380,74.',
+    'Total pelo consumo (perfis + mão de obra): R$ 868,01.',
     '',
     'O que este preço cobre: os perfis (o baguete incluído), pela tabela do fornecedor, e a mão de obra. NÃO cobre o vidro nem os insumos e acessórios (ferragens, escovas, calços e outros): eles ainda não estão na base.',
 ].join('\n')
@@ -849,9 +849,9 @@ describe('(5) a mensagem do levantamento', () => {
     it('MÃO DE OBRA AUSENTE por CONFIGURAÇÃO da empresa (a falta de TEMPO recusa antes, desde 08/11/2026): a linha diz o que falta, e os totais com mão de obra NÃO saem — o material sai', () => {
         const texto = M().fraseDoLevantamento(DADOS, resultadoQueFecha(), [{ ok: false, falta: 'a carga horária mensal da empresa não está configurada', semTempo: false }])
         expect(texto).toContain('Mão de obra: não sai — a carga horária mensal da empresa não está configurada.')
-        expect(texto).toContain('Perfis por barra inteira: R$ 1.342,09.')
-        expect(texto).toContain('Total por barra inteira (perfis + mão de obra): não sai — falta a mão de obra.')
-        expect(texto).toContain('Total por consumo real (perfis + mão de obra): não sai — falta a mão de obra.')
+        expect(texto).toContain('Perfis pela barra inteira: R$ 1.342,09.')
+        expect(texto).toContain('Total pela barra inteira (perfis + mão de obra): não sai — falta a mão de obra.')
+        expect(texto).toContain('Total pelo consumo (perfis + mão de obra): não sai — falta a mão de obra.')
         expect(texto).not.toContain('R$ 0,00')
     })
 
@@ -1277,14 +1277,14 @@ describe('(9) o levantamento com N esquadrias', () => {
         expect(texto).toContain('Mão de obra do item 2: 150 min por unidade (IMPORTADO) × 2 unidade(s), a R$ 0,257658 o minuto (R$ 40.813,03 ÷ 158.400 min): R$ 77,30.')
         expect(texto).toContain('Mão de obra total: R$ 115,95.')
         // 1.342,09 + 115,95
-        expect(texto).toContain('Total por barra inteira (perfis + mão de obra): R$ 1.458,04.')
+        expect(texto).toContain('Total pela barra inteira (perfis + mão de obra): R$ 1.458,04.')
     })
 
     it('a mão de obra de UMA esquadria ausente: os totais com mão de obra não saem', () => {
         const dados = { ...DADOS, esquadrias: [DADOS.esquadrias[0], { ...DADOS.esquadrias[0], numero: 2, tipologia: 'DP-01' }] }
         const texto = M().fraseDoLevantamento(dados, resultadoDeUma(), [MAO_DE_OBRA, { ok: false, falta: 'a carga horária mensal da empresa não está configurada', semTempo: false }])
         expect(texto).toContain('Mão de obra do item 2: não sai — a carga horária mensal da empresa não está configurada.')
-        expect(texto).toContain('Total por consumo real (perfis + mão de obra): não sai — falta a mão de obra.')
+        expect(texto).toContain('Total pelo consumo (perfis + mão de obra): não sai — falta a mão de obra.')
     })
 
     it('0075 — CORES DIFERENTES no mesmo levantamento: CALCULA, cada item com a cor dele (nenhuma recusa de "uma cor só")', async () => {
@@ -1324,10 +1324,10 @@ describe('(9) o levantamento com N esquadrias', () => {
         })
         expect(duas.desfecho).toBe('levantou')
         expect(duas.texto).toContain('Mão de obra total: R$ 77,30.')
-        const material = (x: string) => x.split('\n').find((l) => l.startsWith('Perfis por consumo real:'))
+        const material = (x: string) => x.split('\n').find((l) => l.startsWith('Perfis pelo consumo:'))
         // o consumo real de duas é o dobro do de uma, ao centavo: 829,36 × 2 (R5, 17/11/2026: as peças com o decimal cortado)
-        expect(material(uma.texto)).toBe('Perfis por consumo real: R$ 829,36.')
-        expect(material(duas.texto)).toBe('Perfis por consumo real: R$ 1.658,72.')
+        expect(material(uma.texto)).toBe('Perfis pelo consumo: R$ 829,36.')
+        expect(material(duas.texto)).toBe('Perfis pelo consumo: R$ 1.658,72.')
     })
 })
 
@@ -1409,7 +1409,7 @@ describe('(10) as abas vêm do BANCO: a Fórmulas da tipologia é a fonte, a da 
         if (!hfol) throw new Error('o fixture não tem HFOL')
         hfol.formula = `${String(hfol.formula)}-100`
         const depois = await levantar()
-        const consumo = (x: string) => x.split('\n').find((l) => l.startsWith('Perfis por consumo real:'))
+        const consumo = (x: string) => x.split('\n').find((l) => l.startsWith('Perfis pelo consumo:'))
         expect(semEtapa(antes)).toEqual({ desfecho: 'levantou', texto: TEXTO_QUE_FECHA })
         expect(depois.desfecho).toBe('levantou')
         expect(consumo(depois.texto)).not.toBe(consumo(antes.texto))
@@ -1738,8 +1738,8 @@ describe('(ORC) o custo do orçamento I.A. pelo CAMINHO COMPLETO, e a reconcilia
         expect(r.itens[0].custo_bruto_materiais).toBeCloseTo(829.36, 2)   // R5: o consumo das peças cortadas (era 829,79)
         // o contraste com a regra revogada: a barra inteira dava R$ 1.342,09 — a sobra, que o orçamento não sabe se será aproveitada
         const m1 = await M().mensagemDoLevantamento(TENANT, await M().lerFamiliasDaEmpresa(TENANT), l)
-        expect(reais(m1.texto, 'Perfis por barra inteira')).toBeCloseTo(1342.09, 2)
-        expect(r.itens[0].custo_bruto_materiais).toBeLessThan(reais(m1.texto, 'Perfis por barra inteira'))
+        expect(reais(m1.texto, 'Perfis pela barra inteira')).toBeCloseTo(1342.09, 2)
+        expect(r.itens[0].custo_bruto_materiais).toBeLessThan(reais(m1.texto, 'Perfis pela barra inteira'))
         expect(r.itens[0].custo_fabricacao).toBeCloseTo(150 * (40813.03 / 158400), 10)
         expect(Math.abs(r.itens[0].custo_fabricacao - 38.65)).toBeLessThanOrEqual(0.005)
         expect(r.maoDeObra).toEqual({ custoMensal: 40813.03, minutosDaEmpresa: 158400, valorDoMinuto: 40813.03 / 158400 })
@@ -1752,7 +1752,7 @@ describe('(ORC) o custo do orçamento I.A. pelo CAMINHO COMPLETO, e a reconcilia
         expect(m.desfecho).toBe('levantou')
         const soma = r.itens.reduce((t, i) => t + i.custo_bruto_materiais, 0)
         // a conversa continua dizendo a COMPRA (barra inteira); o orçamento diz o CUSTO (consumo), e é menor
-        expect(soma).toBeLessThan(reais(m.texto, 'Perfis por barra inteira'))
+        expect(soma).toBeLessThan(reais(m.texto, 'Perfis pela barra inteira'))
         // e o item 1 custa o MESMO sozinho e acompanhado: nada de rateio entre itens (16/11/2026)
         const so1 = await custoOk(lev({ escolhas: ESCOLHAS }))
         expect(r.itens[0].custo_bruto_materiais).toBeCloseTo(so1.itens[0].custo_bruto_materiais, 6)
@@ -1874,7 +1874,7 @@ describe('(RV) a família de REVENDA (dono do produto, 23/11/2026): espelha a fa
         expect(r.texto).toContain(M().O_QUE_O_PRECO_COBRE_NA_REVENDA)
         expect(r.texto).not.toContain(M().O_QUE_O_PRECO_COBRE)
         expect(r.texto).not.toMatch(/min por unidade|perfis \+ mão de obra/)
-        expect(r.texto).toContain('Perfis por barra inteira:')
+        expect(r.texto).toContain('Perfis pela barra inteira:')
     })
 
     it('CONTRASTE: a mesma família em FABRICACAO sem tempo recusa pelo tempo', async () => {

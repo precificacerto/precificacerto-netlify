@@ -545,7 +545,7 @@ describe('pedido 0034-B: o modo PEDIDO TOTAL na gravação e na rota', () => {
         expect((await chamar(rota, 'POST', O1, { aproveitamento: 'consumo' })).status).toBe(200)
         expect(estado.chamadasDoCusto.map((c) => c.aproveitamento)).toEqual(['pedido_total', 'consumo'])
         const r = await chamar(rota, 'POST', O1, { aproveitamento: 'barra' })
-        expect([r.status, r.corpo.error]).toEqual([400, 'O modo tem de ser "consumo" (aproveitamento) ou "pedido_total" (barra inteira); sem ele, vale o modo que o orçamento já tem.'])
+        expect([r.status, r.corpo.error]).toEqual([400, 'O modo tem de ser "consumo" (pelo consumo) ou "pedido_total" (pela barra inteira); sem ele, vale o modo que o orçamento já tem.'])
     })
     it('0106: SEM escolha, o recálculo MANTÉM o modo gravado no orçamento — o marcado por barra inteira continua por barra inteira, com quem escolheu', async () => {
         const o = estado.db.orcamentista_orcamento.find((x) => x.id === O1)!

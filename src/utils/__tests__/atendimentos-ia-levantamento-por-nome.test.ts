@@ -138,15 +138,15 @@ const LEVANTAMENTO_CASA_DO_JOAO = [
     '• 9711 (IL36/WOLFF): 1 barra(s) de 6 m',
     '• 9801 (GB25/WOLFF): 1 barra(s) de 6 m',
     '',
-    'Aproveitamento do levantamento: 60,6% (32,75 m úteis de 54,00 m comprados).',
+    'Uso das barras do levantamento: 60,6% (32,75 m úteis de 54,00 m comprados).',
     '',
-    'Perfis por barra inteira: R$ 1.342,09.',
-    'Perfis por consumo real: R$ 829,36.',
+    'Perfis pela barra inteira: R$ 1.342,09.',
+    'Perfis pelo consumo: R$ 829,36.',
     'Diferença entre os dois: R$ 512,73.',
     'Mão de obra: 300 min por unidade (ESTIMADO) × 1 unidade(s), a R$ 0,257658 o minuto (R$ 40.813,03 ÷ 158.400 min): R$ 77,30.',
     '',
-    'Total por barra inteira (perfis + mão de obra): R$ 1.419,39.',
-    'Total por consumo real (perfis + mão de obra): R$ 907,09.',
+    'Total pela barra inteira (perfis + mão de obra): R$ 1.419,39.',
+    'Total pelo consumo (perfis + mão de obra): R$ 907,09.',
     '',
     'O que este preço cobre: os perfis (o baguete incluído), pela tabela do fornecedor, e a mão de obra. NÃO cobre o vidro nem os insumos e acessórios (ferragens, escovas, calços e outros): eles ainda não estão na base.',
 ].join('\n')
@@ -869,7 +869,7 @@ describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respon
         expect(estado.documentosDoOrcamento.map((d) => d.corpo.Phone)).toEqual([TELEFONE_DO_WEBHOOK])
         const pdf = textoDoOrcamentoEnviado()
         // o bloco PARA O VENDEDOR saiu (16/11/2026): nem barras, nem aproveitamento, nem minutos
-        for (const t of ['PARA O VENDEDOR', 'Barras por código', 'Aproveitamento', 'Mão de obra']) expect([t, pdf.includes(t)]).toEqual([t, false])
+        for (const t of ['PARA O VENDEDOR', 'Barras por código', 'Aproveitamento', 'Uso das barras', 'Mão de obra']) expect([t, pdf.includes(t)]).toEqual([t, false])
         expect(pdf).toContain('ITEM 1')
         expect(pdf).not.toContain('PARCIAL')
         expect(erros.join('\n')).toContain('so_arquivo=sim')
@@ -3731,7 +3731,7 @@ describe('(27) o histórico ao modelo: 20 mensagens, 24 horas, 6.000 caracteres,
 
     it('a saída com DINHEIRO vira a marca do formal; a saída longa é cortada em 600 com reticência; a entrada vai inteira', () => {
         const longa = 'x'.repeat(650)
-        const h = G().montarHistorico([linha('saida', longa), linha('saida', 'Total por barra inteira: R$ 1.419,39.'), linha('entrada', 'y'.repeat(650))].reverse().reverse())
+        const h = G().montarHistorico([linha('saida', longa), linha('saida', 'Total pela barra inteira: R$ 1.419,39.'), linha('entrada', 'y'.repeat(650))].reverse().reverse())
         // da mais nova para a mais velha na entrada; da mais velha para a mais nova na saída
         expect(h.map((m) => m.role)).toEqual(['user', 'assistant'])
         expect(h[0].content).toBe('y'.repeat(650))

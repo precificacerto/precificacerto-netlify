@@ -73,6 +73,9 @@ export type Aproveitamento = 'consumo' | 'pedido_total'
 /** O PEDIDO TOTAL (dono do produto, 26/11/2026): o modo COM, a origem `pedido_total` (a migração 20261126000001) e quem escolheu, gravado à parte. */
 export const MODO_DO_PEDIDO_TOTAL = 'COM' as const
 export const ORIGEM_DO_PEDIDO_TOTAL = 'pedido_total' as const
+/** A recusa da trava do 0107: o perfil pela barra inteira saiu mais barato que pelo consumo. */
+export const fraseDaTravaDaBarraInteira = (codigo: string, barra: number, consumo: number) =>
+    `erro no cálculo pela barra inteira: o perfil ${codigo} custou R$ ${barra.toFixed(2).replace('.', ',')}, menos que pelo consumo (R$ ${consumo.toFixed(2).replace('.', ',')}); o encaixe das barras não cobre o perfil consumido`
 export const MOTIVO_DO_PEDIDO_TOTAL = 'o orcamento cobra as barras inteiras do pedido, rateadas entre os itens na proporcao do consumo de cada um'
 
 /** Os seis percentuais do bloco que o item e o material guardam, com os nomes de `orcamentista_tabela_item`. */
@@ -322,6 +325,7 @@ export function custoDoOrcamento(e: EntradaDoCusto): CustoDoOrcamento {
     // O PEDIDO TOTAL (pedido 0034-B): por perfil, as barras inteiras do pedido × o custo da barra, rateadas na proporção dos milímetros de
     // cada item; cada parte ao centavo, e o resíduo do arredondamento no item que mais consome — a soma fecha com o total das barras
     const rateio = new Map<string, { bruto: number; liquido: number }[]>()
+    const travas: string[] = []
     if (e.aproveitamento === 'pedido_total') {
         for (const [chave, u] of unidade) {
             if (u.m.caminho !== 'perfil') continue
@@ -329,6 +333,13 @@ export function custoDoOrcamento(e: EntradaDoCusto): CustoDoOrcamento {
             const totalMm = porItem.reduce((t, q) => t + q, 0)
             const n = e.barras_por_codigo[u.m.codigo]
             const total = { bruto: n * (brutoDe(u.m) as number), liquido: n * u.liquido }
+            // A TRAVA (0107): pela barra inteira, o perfil custa PELO MENOS o que custaria pelo consumo — n barras cobrem os milímetros
+            // consumidos. Menor é erro do encaixe, nomeado; nunca um preço abaixo do consumo em silêncio
+            const medida = u.m.medida_barra_m
+            if (medida !== null && medida > 0) {
+                const peloConsumo = (totalMm / 1000) * ((brutoDe(u.m) as number) / medida)
+                if (total.bruto < peloConsumo - 0.005) travas.push(fraseDaTravaDaBarraInteira(u.m.codigo, total.bruto, peloConsumo))
+            }
             let maior = 0
             porItem.forEach((q, k) => { if (q > porItem[maior]) maior = k })
             const centavo = (v: number) => Math.round(v * 100) / 100
@@ -341,6 +352,7 @@ export function custoDoOrcamento(e: EntradaDoCusto): CustoDoOrcamento {
             rateio.set(chave, partes)
         }
     }
+    if (travas.length) return { ok: false, recusas: travas }
     const itens = e.itens.map((it, k): CustoDoItem => {
         const doItem = [...consumos[k].entries()].filter(([chave]) => unidade.has(chave))
             .sort(([, a], [, b]) => ORDEM_DO_CAMINHO[a.caminho] - ORDEM_DO_CAMINHO[b.caminho] || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0))

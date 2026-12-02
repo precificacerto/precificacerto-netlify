@@ -43,5 +43,5 @@ export function escolherItemParaSeparar(itens: readonly ItemSeparavel[], p: Pedi
     if (candidatos.length === 1 && (p.item !== null || p.termos.length > 0)) return { item: candidatos[0] }
     const lista = (candidatos.length > 1 ? candidatos : itens).map((i) => `• ${rotulo(i, varios)}`).join('\n')
     const porque = candidatos.length > 1 ? 'Mais de um item serve ao que foi dito' : p.item === null && p.termos.length === 0 ? 'Não foi dito qual item' : 'Nenhum item serve ao que foi dito'
-    return { pergunta: `${porque}. Qual item separo num orçamento próprio (por barra inteira)? Responda, por exemplo, "separa o item 2 num orçamento próprio".\n${lista}` }
+    return { pergunta: `${porque}. Qual item separo num orçamento próprio (calculado pela barra inteira)? Responda, por exemplo, "separa o item 2 num orçamento próprio".\n${lista}` }
 }

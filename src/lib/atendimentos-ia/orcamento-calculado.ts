@@ -126,7 +126,7 @@ export async function modoGravadoDoOrcamento(tenantId: string, id: string): Prom
     return o.aproveitamento_origem === ORIGEM_DO_PEDIDO_TOTAL && typeof o.aproveitamento_por === 'string' ? { modo: 'pedido_total', por: o.aproveitamento_por } : null
 }
 export const FRASE_SEM_MIGRACAO_DO_PEDIDO_TOTAL =
-    'o cálculo pelo pedido total: o banco ainda não aceita o modo (a migração 20261126000001 não está aplicada). O orçamento continua como estava'
+    'o cálculo pela barra inteira: o banco ainda não aceita o modo (a migração 20261126000001 não está aplicada). O orçamento continua como estava'
 
 export async function calcularOrcamento(tenantId: string, id: string, agora: Date = new Date(), novoId: () => string = randomUUID,
     escolha: EscolhaDoAproveitamento | null = null): Promise<ResultadoDoCalculo> {

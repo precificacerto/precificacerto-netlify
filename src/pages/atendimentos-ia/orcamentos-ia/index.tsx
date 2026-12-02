@@ -43,7 +43,7 @@ export type LevantamentoParaAtravessar = { id: string; numero: number; nome: str
 export const O_QUE_A_TRAVESSIA_GRAVA = [
     'Um orçamento do agente POR FAMÍLIA do levantamento, com o nome do cliente e os percentuais (comissão, reserva técnica e lucro): os do levantamento; o que ele não tem vem da pré-definição do vendedor na base de conhecimento; o que nenhum dos dois tem é ZERO, e a tela do orçamento mostra de onde cada um veio.',
     'Um item do orçamento por item do levantamento: tipologia, medidas, quantidade, cor, vidro, ambientes e escolhas.',
-    'O aproveitamento SEM (barra inteira), porque a base de conhecimento ainda não tem o modo.',
+    'O custo do perfil PELO CONSUMO (o padrão): só o perfil consumido nas peças; a sobra volta ao estoque.',
     'Sem preço: o valor de venda fica vazio até a precificação. O levantamento não é alterado. O custo só é calculado no botão Calcular do orçamento.',
 ] as const
 

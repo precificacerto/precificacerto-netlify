@@ -59,13 +59,12 @@ export type OrcamentoIA = {
     familia: string | null
     /** `<levantamento>-<SIGLA>` no do agente com família (23/11/2026); o número próprio no resto (`numero-do-orcamento.ts`). */
     numero_exibido: string
-    /** O MODO do orçamento (0106): 'pedido_total' = BARRA INTEIRA; o resto (ou nulo) = APROVEITAMENTO, o padrão. */
+    /** O MODO do orçamento (0106/0107): 'pedido_total' = PELA BARRA INTEIRA; o resto (ou nulo) = PELO CONSUMO, o padrão. */
     aproveitamento_origem?: string | null
 }
 /** 0106: o item que saiu deste orçamento para um orçamento próprio (fica removido aqui, com a referência). */
 export type ItemSeparado = { ordem: number; tipologia: string | null; orcamento_id: string; numero_exibido: string }
-/** O rótulo do modo do orçamento (0106): só dois, e o padrão é o aproveitamento. */
-export const modoDoOrcamento = (origem: string | null | undefined): 'Aproveitamento' | 'Barra inteira' => (origem === 'pedido_total' ? 'Barra inteira' : 'Aproveitamento')
+export { PELO_CONSUMO, PELA_BARRA_INTEIRA, EXPLICACAO_DO_MODO, modoDoOrcamento, type RotuloDoModo } from './modo-do-custo'
 export type LinhaDaLista = OrcamentoIA & { itens: number; /** O rótulo da família no catálogo; nulo no orçamento de antes, sem família. */ familia_rotulo: string | null }
 
 export class ErroSemMigracao extends Error {

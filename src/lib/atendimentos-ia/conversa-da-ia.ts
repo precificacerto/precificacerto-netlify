@@ -1257,12 +1257,14 @@ const camposParaOPrompt = (i: ItemDoLevantamento): Omit<ItemDoLevantamento, 'fam
 export function pediuPedidoTotal(texto: string): boolean {
     const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     // 0106: "esse orçamento é por barra", "barra inteira" também marcam o modo BARRA INTEIRA
+    if (pediuAproveitamento(texto)) return false
     return /\bpedido\s+total\b/.test(t) || /\b(?:pelas?|por)\s+barras?(\s+inteiras?)?\b/.test(t) || /\bbarras?\s+inteiras?\b/.test(t)
 }
 /** 0106: a volta ao padrão — "por aproveitamento", "pelo consumo". */
 export function pediuAproveitamento(texto: string): boolean {
     const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    return /\b(?:por|pelo)\s+(?:aproveitamento|consumo)\b/.test(t)
+    // 0107: "pelo consumo", "por aproveitamento", "só o que usa" → PELO CONSUMO
+    return /\b(?:por|pelo)\s+(?:aproveitamento|consumo)\b/.test(t) || /\bso\s+o\s+que\s+(?:usa|usar|consome|gasta)\b/.test(t)
 }
 export function ditoNaMensagem(nome: unknown, texto: string): boolean {
     if (typeof nome !== 'string') return false
@@ -3265,7 +3267,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // barras) — nunca o agente sozinho. Quem escolheu é o remetente
             // sem nada dito, o modo que o orçamento já tem (0106: a marca é do orçamento); "por aproveitamento" volta ao padrão
             const escolha = pediuPedidoTotal(c.texto) ? { modo: 'pedido_total' as const, por: c.remetenteId } : pediuAproveitamento(c.texto) ? { modo: 'consumo' as const } : null
-            if (escolha) rastro.etapas.calcular = `${rastro.etapas.calcular ?? ''} aproveitamento=${escolha.modo}`.trim()
+            if (escolha) rastro.etapas.calcular = `${rastro.etapas.calcular ?? ''} modo=${escolha.modo === 'pedido_total' ? 'pela_barra_inteira' : 'pelo_consumo'}`.trim()
             const sim = await atravessarNoSim(c.tenantId, rastro.levantamento, (orcamentoId) => etapaDoPreco(c.tenantId, orcamentoId, deps),
                 (orcamento) => reenviarOArquivo(c.tenantId, orcamento, deps), escolha)
             rastro.etapas.calcular = `${rastro.etapas.calcular ?? ''} travessia=${sim.rastro}`.trim()
