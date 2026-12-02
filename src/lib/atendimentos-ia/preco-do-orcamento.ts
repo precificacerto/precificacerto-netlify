@@ -99,7 +99,9 @@ export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empre
         icmsPct: icmsEmUso ?? 0, pisCofinsLRPct: pisCofins ?? 0, freightValue: 0, insuranceValue: 0, accessoryExpensesValue: 0,
         ibsPct: isLRorLPorSH ? em.ibs : null, cbsPct: isLRorLPorSH ? em.cbs : null, isPct: em.is ?? 0, ipiPct: em.ipi ?? 0,
         ibsBaseCode: null, cbsBaseCode: null, isBaseCode: null, ipiBaseCode: null,
-        ivaReductionIbsPct: em.reducaoIbs, ivaReductionCbsPct: em.reducaoCbs, isResaleProduct: false,
+        ivaReductionIbsPct: em.reducaoIbs, ivaReductionCbsPct: em.reducaoCbs,
+        // a REVENDA do orçamento (0112) é a do produto de revenda da tela (`content-resale.tsx` passa `isResaleProduct`): a fórmula da revenda, custo líquido ÷ divisor
+        isResaleProduct: productType === 'REVENDA',
     })
 
     const faltas = faltasDaPrecificacao({
