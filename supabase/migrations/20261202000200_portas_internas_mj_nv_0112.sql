@@ -32,7 +32,7 @@ BEGIN
   SELECT count(*) INTO v_n FROM public.tenants t WHERE t.id = '20e08592-f957-4e72-b7eb-251387e34eb9' AND t.name ILIKE '%de paula%';
   IF v_n <> 1 THEN RAISE EXCEPTION 'guarda: esperava o tenant De Paula (20e08592-f957-4e72-b7eb-251387e34eb9), achei %. Nada foi gravado.', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.orcamentista_fornecedor f WHERE f.id = 'fa7d7b77-de5e-4583-99fc-ee1c66e138f4' AND f.nome = 'MJ ESQUADRIAS LTDA';
-  IF v_n <> 1 THEN RAISE EXCEPTION 'guarda: o fornecedor MJ ESQUADRIAS LTDA (fa7d7b77-de5e-4583-99fc-ee1c66e138f4) nao existe. Nada foi gravado.', v_n; END IF;
+  IF v_n <> 1 THEN RAISE EXCEPTION 'guarda: o fornecedor MJ ESQUADRIAS LTDA (fa7d7b77-de5e-4583-99fc-ee1c66e138f4) nao existe (achei %). Nada foi gravado.', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.orcamentista_etapa_catalogo e WHERE e.id IN ('4f6b771e-36e4-4420-baa3-3342d4f49a59', '893b96c7-6ead-4cde-8880-a8d9df2e6263');
   IF v_n <> 2 THEN RAISE EXCEPTION 'guarda: as etapas GERAR_LEVANTAMENTO e CALCULAR_BARRAS do catalogo nao existem (achei %). Nada foi gravado.', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.orcamentista_familia_catalogo c WHERE c.chave IN ('PORTA_INTERNA_MJ', 'PORTA_INTERNA_NV') OR c.sigla IN ('PMJ', 'PNV') OR c.ordem IN (3, 4);
