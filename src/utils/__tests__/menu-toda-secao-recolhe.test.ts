@@ -105,7 +105,7 @@ describe('(1) a configuração: toda seção com título recolhe', () => {
     it('o leitor acha as nove seções — sem isto, um leitor cego devolveria [] e o `every` passaria', () => {
         // `atendimentos-ia` logo abaixo de `clientes` desde 21/10/2026: a seção do super admin
         // passou a ser também a do tenant, com o Orçamentista (dono do produto).
-        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'cadastros', 'clientes', 'atendimentos-ia', 'comercial', 'financeiro', 'agendamentos', 'operacional', 'superadmin'])
+        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'cadastros', 'estoque', 'clientes', 'atendimentos-ia', 'comercial', 'financeiro', 'agendamentos', 'operacional', 'superadmin'])
     })
 
     it('NENHUMA seção com título tem `collapsible: false`', () => {
@@ -122,7 +122,7 @@ describe('(2) o efeito, no menu da CONTA', () => {
     it('todo cabeçalho desenhado tem a seta — e Clientes está entre eles', () => {
         const host = montarMenu()
         const secoes = Array.from(host.querySelectorAll('.nav-section')).filter((s) => s.querySelector('.nav-section-header'))
-        expect(secoes.map(titulo)).toEqual(expect.arrayContaining(['Cadastros', 'Clientes', 'Comercial', 'Financeiro']))
+        expect(secoes.map(titulo)).toEqual(expect.arrayContaining(['Estoque', 'Clientes', 'Comercial', 'Financeiro']))
         const semSeta = secoes.filter((s) => !s.querySelector('.nav-section-arrow')).map(titulo)
         expect(semSeta).toEqual([])
     })

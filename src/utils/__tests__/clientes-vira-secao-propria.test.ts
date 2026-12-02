@@ -212,11 +212,13 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
     expect(gruposDasPermissoes()['Cadastros']).not.toContain('customers')
   })
 
-  it('e Cadastros continua com os outros cinco, na ordem', () => {
-    // O que NÃO muda importa tanto quanto o que muda: mover um só é o defeito.
-    expect(gruposDasPermissoes()['Cadastros']).toEqual([
-      'items', 'products', 'services', 'stock', 'employees',
-    ])
+  it('e Cadastros fica com Serviços e Funcionários, na ordem', () => {
+    // 02/12/2026 (dono do produto): Custos Itens, Produtos e Estoque saíram para a seção ESTOQUE, no menu e aqui, no mesmo commit.
+    expect(gruposDasPermissoes()['Cadastros']).toEqual(['services', 'employees'])
+  })
+
+  it('e o grupo Estoque tem os três que saíram de Cadastros', () => {
+    expect(gruposDasPermissoes()['Estoque']).toEqual(['stock', 'products', 'items'])
   })
 })
 
@@ -303,6 +305,8 @@ describe('PORTÃO 2 (e) — o que o SUPER ADMIN vê, seção por seção', () =>
     // voltava. O super admin não tem tenant: cliente pertence a uma conta, e ele não é dono de
     // nenhuma. As duas pontas, menu e guarda, são afirmadas juntas em
     // `o-super-admin-nao-ve-clientes.test.tsx`.
+    // Estoque (02/12/2026): Componentes e Produtos são da conta, como Cadastros.
+    estoque: true,
     clientes: true,
     comercial: true,
     financeiro: true,

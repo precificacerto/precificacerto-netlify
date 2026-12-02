@@ -4,6 +4,8 @@ import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
+import Link from 'next/link'
+import { ROUTES } from '@/constants/routes'
 import { CardKPI } from '@/components/ui/card-kpi.component'
 import { supabase } from '@/supabase/client'
 import { getCurrentUserId } from '@/utils/get-tenant-id'
@@ -23,7 +25,6 @@ import {
     MoreOutlined,
     PlusOutlined,
     AppstoreOutlined,
-    BuildOutlined,
 } from '@ant-design/icons'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { useDevice } from '@/contexts/device.context'
@@ -49,7 +50,7 @@ import { gravarItem } from '@/utils/gravar-item'
   Materiais e Produtos (dono do produto, 02/12/2026): duas abas novas, só leitura nesta etapa. Ficam numa chave
   própria (`catalogo`) para não tocar nas contas das abas de estoque (KPIs, filtros e tabela por `activeTab`).
 */
-import { MateriaisDaContaTab, ProdutosDaContaTab, useCatalogoDaConta } from '@/page-parts/estoque/catalogo-da-conta.component'
+import { MateriaisDaContaTab, useCatalogoDaConta } from '@/page-parts/estoque/catalogo-da-conta.component'
 
 interface StockRow {
     id: string
@@ -281,7 +282,8 @@ function Stock() {
     const [searchText, setSearchText] = useState('')
     const [stockFilter, setStockFilter] = useState<'all' | 'below'>('all')
     const [activeTab, setActiveTab] = useState<'ITEM' | 'PRODUCT' | 'SERVICE'>('PRODUCT')
-    const [catalogo, setCatalogo] = useState<'MATERIAIS' | 'PRODUTOS' | null>(null)
+    // 02/12/2026 (dono do produto): a tela abre em Componentes; as Tipologias foram para Produtos.
+    const [catalogo, setCatalogo] = useState<'MATERIAIS' | null>('MATERIAIS')
     const catalogoDaConta = useCatalogoDaConta(catalogo !== null)
     /* §3 — "Renovar quantidade", que veio da tela de Itens em 26/09/2026. */
     const [renewDrawerOpen, setRenewDrawerOpen] = useState(false)
@@ -1131,7 +1133,7 @@ function Stock() {
     }
 
     return (
-        <Layout title={PAGE_TITLES.STOCK} subtitle="Controle de estoque de itens e produtos acabados">
+        <Layout title="Componentes" subtitle="Componentes dos fornecedores, por categoria e cor, e o estoque de itens e produtos acabados">
             {contextHolder}
 
             {catalogo === null ? (
@@ -1147,11 +1149,24 @@ function Stock() {
                 <Tabs
                     activeKey={catalogo ?? activeTab}
                     onChange={(k) => {
-                        if (k === 'MATERIAIS' || k === 'PRODUTOS') { setCatalogo(k); return }
+                        if (k === 'MATERIAIS') { setCatalogo(k); return }
                         setCatalogo(null)
                         setActiveTab(k as 'ITEM' | 'PRODUCT' | 'SERVICE')
                     }}
+                    tabBarExtraContent={<Link href={ROUTES.ITEMS}><Button size="small">Custos Itens</Button></Link>}
                     items={[
+                        {
+                            key: 'MATERIAIS',
+                            label: (
+                                <span><AppstoreOutlined style={{ marginRight: 6 }} />Componentes{catalogoDaConta.materiais ? ` (${catalogoDaConta.materiais.materiais.length.toLocaleString('pt-BR')})` : ''}</span>
+                            ),
+                        },
+                        {
+                            key: 'ITEM',
+                            label: (
+                                <span><InboxOutlined style={{ marginRight: 6 }} />Itens / Insumos ({itemCount})</span>
+                            ),
+                        },
                         {
                             key: 'PRODUCT',
                             label: (
@@ -1164,32 +1179,11 @@ function Stock() {
                                 <span><CustomerServiceOutlined style={{ marginRight: 6 }} />Serviços Realizados ({serviceCount})</span>
                             ),
                         },
-                        {
-                            key: 'ITEM',
-                            label: (
-                                <span><InboxOutlined style={{ marginRight: 6 }} />Itens / Insumos ({itemCount})</span>
-                            ),
-                        },
-                        {
-                            key: 'MATERIAIS',
-                            label: (
-                                <span><AppstoreOutlined style={{ marginRight: 6 }} />Materiais{catalogoDaConta.materiais ? ` (${catalogoDaConta.materiais.materiais.length.toLocaleString('pt-BR')})` : ''}</span>
-                            ),
-                        },
-                        {
-                            key: 'PRODUTOS',
-                            label: (
-                                <span><BuildOutlined style={{ marginRight: 6 }} />Produtos / Tipologias{catalogoDaConta.produtos && catalogoDaConta.produtos.ok ? ` (${catalogoDaConta.produtos.produtos.length.toLocaleString('pt-BR')})` : ''}</span>
-                            ),
-                        },
                     ]}
                 />
 
                 {catalogo === 'MATERIAIS' ? (
                     <MateriaisDaContaTab dados={catalogoDaConta.materiais} carregando={catalogoDaConta.carregando} erro={catalogoDaConta.erroMateriais} />
-                ) : catalogo === 'PRODUTOS' ? (
-                    <ProdutosDaContaTab dados={catalogoDaConta.produtos} carregando={catalogoDaConta.carregando} erro={catalogoDaConta.erroProdutos}
-                        materiais={catalogoDaConta.materiais?.materiais ?? []} />
                 ) : (<>
                 {(
                     <div className="filter-bar" style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>

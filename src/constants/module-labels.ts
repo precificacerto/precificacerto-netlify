@@ -67,7 +67,7 @@ const ROTULOS = {
   items: 'Custos Itens',
   products: 'Produtos',
   services: 'Serviços',
-  stock: 'Estoque',
+  stock: 'Componentes',
   employees: 'Funcionários',
   budgets: 'Orçamentos',
   orders: 'Pedidos',

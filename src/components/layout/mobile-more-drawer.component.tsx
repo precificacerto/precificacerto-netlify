@@ -5,10 +5,10 @@ import { Drawer } from 'antd'
 import {
   HomeOutlined,
   WalletOutlined,
-  UnorderedListOutlined,
   AppstoreOutlined,
   ToolOutlined,
   DatabaseOutlined,
+  UnorderedListOutlined,
   TeamOutlined,
   IdcardOutlined,
   FileTextOutlined,
@@ -56,6 +56,8 @@ type Item = {
    */
   sectionKey: string
   adminOnly?: boolean
+  /** Fora da lista, como no menu lateral: a rota existe e se abre por outro caminho. */
+  hidden?: boolean
   superAdminOnly?: boolean
   hideForRepresentative?: boolean
   hideForSuperAdmin?: boolean
@@ -93,10 +95,11 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'cash-flow', label: 'Fluxo de Caixa', href: ROUTES.CASH_FLOW, icon: <FundOutlined />, section: 'Início', sectionKey: 'geral', module: MODULES.CASH_FLOW },
 
     // Cadastros
-    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.ITEMS },
-    { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: <AppstoreOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.PRODUCTS },
     { key: 'services', label: 'Serviços', href: ROUTES.SERVICES, icon: <ToolOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.SERVICES },
-    { key: 'stock', label: 'Estoque', href: ROUTES.STOCK, icon: <DatabaseOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.STOCK },
+    // ESTOQUE (02/12/2026): Componentes e Produtos; os Custos Itens abrem pelo botão da tela de Componentes, como no menu lateral.
+    { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: <DatabaseOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
+    { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: <AppstoreOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.PRODUCTS },
+    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS, hidden: true },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: <TeamOutlined />, section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: <IdcardOutlined />, section: 'Cadastros', sectionKey: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
@@ -134,7 +137,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // O Orçamentista é do TENANT e só com a seção ligada no servidor; os outros dois, do super admin.
     // as três seções da conta, nesta ordem (dono do produto, 11/11/2026)
     { key: 'levantamentos-ia', label: 'Levantamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, icon: <FileTextOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'orcamentos-ia', label: 'Orçamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: <FileTextOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'orcamentos-ia', label: 'Precificação I.A.', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: <FileTextOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'relatorios-ia', label: 'Relatórios I.A.', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: <BarChartOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'super-ia-contas', label: 'Contas ligadas', href: ROUTES.SUPER_ADMIN_IA_CONTAS, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
@@ -159,6 +162,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   }, [currentUser])
 
   const visibleItems = items.filter((item) => {
+    if (item.hidden) return false
     if (item.adminOnly && !isAdmin) return false
     if (item.superAdminOnly && !isSuperAdmin) return false
     if (item.hideForRepresentative && isRepresentative) return false
@@ -179,7 +183,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Agentes I.A.', 'Comercial', 'Financeiro', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Cadastros', 'Estoque', 'Clientes', 'Agentes I.A.', 'Comercial', 'Financeiro', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)

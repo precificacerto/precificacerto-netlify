@@ -113,11 +113,14 @@ const Nav = () => {
 
   const navigationItems: NavItemConfig[] = [
     { key: 'home', label: 'Home', icon: 'dashboard', href: ROUTES.DASHBOARD, section: 'geral', module: MODULES.HOME },
-    { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'cadastros', module: MODULES.ITEMS },
-    { key: 'products', label: 'Produtos', icon: 'appstore', href: ROUTES.PRODUCTS, section: 'cadastros', module: MODULES.PRODUCTS },
     { key: 'services', label: 'Serviços', icon: 'tool', href: ROUTES.SERVICES, section: 'cadastros', module: MODULES.SERVICES },
-    { key: 'stock', label: 'Estoque', icon: 'database', href: ROUTES.STOCK, section: 'cadastros', module: MODULES.STOCK },
-    { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'cadastros', module: MODULES.STOCK, hidden: true },
+    // ESTOQUE é seção desde 02/12/2026 (dono do produto): Componentes (a tela de Estoque, com os componentes dos fornecedores por
+    // categoria e cor, e os Custos Itens juntos — o item 'items' fica escondido e se abre pelo botão da tela) e Produtos (Produção,
+    // Tipologias e os produtos cadastrados). Os módulos não mudam; a seção 'Estoque' de Permissões de Acesso tem os mesmos três.
+    { key: 'stock', label: 'Componentes', icon: 'database', href: ROUTES.STOCK, section: 'estoque', module: MODULES.STOCK },
+    { key: 'products', label: 'Produtos', icon: 'appstore', href: ROUTES.PRODUCTS, section: 'estoque', module: MODULES.PRODUCTS },
+    { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'estoque', module: MODULES.ITEMS, hidden: true },
+    { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },
     { key: 'clients', label: 'Clientes', icon: 'team', href: ROUTES.CLIENTS, section: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', icon: 'idcard', href: ROUTES.EMPLOYEES, section: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
@@ -176,7 +179,7 @@ const Nav = () => {
     // 11/11/2026 (dono do produto): Agentes I.A. tem EXATAMENTE três seções da conta, nesta ordem — Levantamentos I.A., Orçamentos I.A. e
     // Relatórios I.A. —, o mesmo módulo e a mesma seção ligada no servidor.
     { key: 'levantamentos-ia', label: 'Levantamentos I.A.', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'orcamentos-ia', label: 'Orçamentos I.A.', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'orcamentos-ia', label: 'Precificação I.A.', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'relatorios-ia', label: 'Relatórios I.A.', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'super-ia-contas', label: 'Contas ligadas', icon: 'team', href: ROUTES.SUPER_ADMIN_IA_CONTAS, section: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', icon: 'database', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, section: 'atendimentos-ia', superAdminOnly: true },
@@ -227,6 +230,7 @@ const Nav = () => {
   const sections: SectionConfig[] = [
     { key: 'geral', label: '', collapsible: false },
     { key: 'cadastros', label: 'Cadastros', collapsible: true },
+    { key: 'estoque', label: 'Estoque', collapsible: true },
     // CLIENTES é seção, não item de Cadastros: a ficha do cliente tem cabeçalho de
     // indicadores e abas próprias, e um cadastro ao lado de Produtos e Estoque não
     // comporta isso. A paridade com o grupo 'Clientes' de `funcionarios/index.tsx` é

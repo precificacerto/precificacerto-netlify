@@ -33,6 +33,8 @@
 export const SECOES_ESCONDIDAS_DO_SUPER_ADMIN: readonly string[] = [
   'geral',
   'cadastros',
+  // ESTOQUE (02/12/2026): Componentes e Produtos são da conta, como Cadastros.
+  'estoque',
   'clientes',
   'comercial',
   'financeiro',

@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, cloneElement, type ReactElement } from 'react'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
-import { Button, Dropdown, Empty, Form, Input, InputNumber, message, Modal, Radio, Space, Table, Tag, Tooltip, Drawer, Spin } from 'antd'
+import { Button, Dropdown, Empty, Form, Input, InputNumber, message, Modal, Radio, Space, Table, Tabs, Tag, Tooltip, Drawer, Spin } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { FormInstance } from 'antd'
 import { ColumnsType } from 'antd/es/table'
@@ -19,6 +19,14 @@ import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { getTenantId, getCurrentUserId } from '@/utils/get-tenant-id'
 import { calculateItemPrice } from '@/utils/calculate-item-price'
 import { PAGE_SIZE } from '@/constants/pagination'
+import { ProducaoDaContaTab, ProdutosDaContaTab, useCatalogoDaConta } from '@/page-parts/estoque/catalogo-da-conta.component'
+
+/**
+ * 02/12/2026 (dono do produto): Produtos ganha três abas — Produção (a principal: o que sai da empresa), Tipologias (por família e
+ * bloco de abertura, com componentes e tempo) e Produtos cadastrados (a lista de antes, sem mudança). A aba vai na URL (`?aba=`).
+ */
+type AbaDeProdutos = 'PRODUCAO' | 'TIPOLOGIAS' | 'CADASTRADOS'
+const ABAS_DE_PRODUTOS: readonly AbaDeProdutos[] = ['PRODUCAO', 'TIPOLOGIAS', 'CADASTRADOS']
 
 const UNIT_LABELS: Record<string, string> = {
   G: 'g', KG: 'kg', ML: 'ml', L: 'l', UN: 'un', M: 'm', CM: 'cm', MM: 'mm',
@@ -74,6 +82,11 @@ function Products() {
   const { isMobile } = useDevice()
   const [searchText, setSearchText] = useState('')
   const router = useRouter()
+  const abaDaUrl = typeof router.query.aba === 'string' ? router.query.aba.toUpperCase() : ''
+  const aba: AbaDeProdutos = (ABAS_DE_PRODUTOS as readonly string[]).includes(abaDaUrl) ? (abaDaUrl as AbaDeProdutos) : 'PRODUCAO'
+  const trocarAba = (k: AbaDeProdutos) => { void router.replace({ pathname: router.pathname, query: { ...router.query, aba: k.toLowerCase() } }, undefined, { shallow: true }) }
+  // As tipologias (e os componentes, para ligar cada código) só são lidas quando a aba abre.
+  const catalogoDaConta = useCatalogoDaConta(aba === 'TIPOLOGIAS')
   const [renewDrawerOpen, setRenewDrawerOpen] = useState(false)
   const [renewForm] = Form.useForm()
   const [savingRenew, setSavingRenew] = useState(false)
@@ -1006,7 +1019,20 @@ function Products() {
   ]
 
   return (
-    <Layout title={PAGE_TITLES.PRODUCTS} subtitle="Gerencie seus produtos cadastrados">
+    <Layout title={PAGE_TITLES.PRODUCTS} subtitle="O que sai da empresa, as tipologias por família e os produtos cadastrados">
+      <Tabs
+        activeKey={aba}
+        onChange={(k) => trocarAba(k as AbaDeProdutos)}
+        items={[
+          { key: 'PRODUCAO', label: 'Produção' },
+          { key: 'TIPOLOGIAS', label: `Tipologias${catalogoDaConta.produtos && catalogoDaConta.produtos.ok ? ` (${catalogoDaConta.produtos.produtos.length.toLocaleString('pt-BR')})` : ''}` },
+          { key: 'CADASTRADOS', label: 'Produtos cadastrados' },
+        ]}
+      />
+      {aba === 'PRODUCAO' ? <ProducaoDaContaTab /> : aba === 'TIPOLOGIAS' ? (
+        <ProdutosDaContaTab dados={catalogoDaConta.produtos} carregando={catalogoDaConta.carregando} erro={catalogoDaConta.erroProdutos}
+          materiais={catalogoDaConta.materiais?.materiais ?? []} />
+      ) : (<>
       {commissionTablesLoaded && commissionTables.length === 0 && (
         <div style={{ marginBottom: 16, padding: '12px 16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 18 }}>⚠️</span>
@@ -1490,6 +1516,7 @@ function Products() {
       >
         <p>Tem certeza que deseja excluir este produto? Esta ação não pode ser desfeita.</p>
       </Modal>
+      </>)}
     </Layout>
   )
 }

@@ -137,7 +137,7 @@ describe('(1)(2)(3) o menu desktop', () => {
         expect(destinos(host)).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
         expect(host.querySelector(`[data-section-key="${SECAO}"] .nav-section-label`)?.textContent?.trim()).toBe('Agentes I.A.')
         expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
-        expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Orçamentos I.A.')
+        expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não
         expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
         expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
         expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)).toBeNull()
@@ -176,7 +176,7 @@ describe('(1)(2)(3) o drawer mobile', () => {
         await montar(<MobileMoreDrawer open onClose={() => {}} />)
         expect(destinos(drawer())).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
-        expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Orçamentos I.A.')
+        expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
         expect(drawer().querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
         expect(drawer().querySelector(`[data-section-key="${SECAO}"] .pc-mobile-more-section-title`)?.textContent?.trim()).toBe('Agentes I.A.')

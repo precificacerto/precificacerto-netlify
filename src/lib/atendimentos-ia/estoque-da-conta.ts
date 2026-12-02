@@ -302,3 +302,79 @@ export async function lerComposicaoDaTipologia(tenantId: string, motorId: string
         vidros: vidros.map((v) => ({ vidro: textoOuNulo(v.vidro), largura: textoOuNulo(v.largura), altura: textoOuNulo(v.altura), qtd: textoOuNulo(v.qtd), condicao: textoOuNulo(v.condicao) })),
     }
 }
+
+// ── Produção (a aba principal de Produtos) ────────────────────────────────────────────────
+
+/**
+ * A aba principal de Produtos é "o que está saindo da empresa": as esquadrias de venda confirmada, que viram relatório de produção
+ * (dono do produto, 02/12/2026). MEDIDO em 02/12/2026: o orçamento do agente NÃO tem confirmação de venda (`orcamentista_orcamento`
+ * não tem estado nem ligação com `sales`/`productions`). Por isso esta leitura devolve as esquadrias ORÇADAS, cada uma marcada
+ * `confirmada: false` — nunca como produzida. Quando a confirmação existir, é ela que decide o que entra como produção.
+ */
+export type EsquadriaOrcada = {
+    id: string
+    orcamentoId: string
+    orcamentoNumero: string
+    orcamentoNome: string | null
+    orcadoEm: string | null
+    familia: string | null
+    tipologia: string | null
+    larguraMm: number | null
+    alturaMm: number | null
+    quantidade: number | null
+    cor: string | null
+    vidro: string | null
+    /** Venda do item (total da linha) = por dentro + por fora; nula quando o orçamento ainda não foi precificado. */
+    valorVenda: number | null
+    /** Sempre false hoje: a confirmação da venda ainda não existe no sistema. */
+    confirmada: false
+}
+
+/** Soma por dentro + por fora só quando os dois existem (ausente não é zero). */
+export const vendaDoItem = (porDentro: unknown, porFora: unknown): number | null => {
+    const d = numeroOuNulo(porDentro)
+    const f = numeroOuNulo(porFora)
+    return d === null || f === null ? null : Math.round((d + f) * 100) / 100
+}
+
+export async function lerEsquadriasOrcadas(tenantId: string): Promise<EsquadriaOrcada[]> {
+    const orcamentos = await lerTudo('orcamentista_orcamento', (de, ate) =>
+        db().from('orcamentista_orcamento').select('id, numero, nome, levantamento_id, familia, criado_em')
+            .eq('tenant_id', tenantId).is('deleted_at', null).order('criado_em', { ascending: false }).range(de, ate))
+    if (orcamentos.length === 0) return []
+    const porId = new Map(orcamentos.map((o) => [String(o.id), o]))
+    const { numerosExibidos } = await import('@/lib/atendimentos-ia/numero-do-orcamento-servidor')
+    const numeros = await numerosExibidos(tenantId, orcamentos.map((o) => ({ id: String(o.id), numero: Number(o.numero), levantamento_id: o.levantamento_id ?? null, familia: o.familia ?? null })))
+    const ids = [...porId.keys()]
+    const itens: Linha[] = []
+    for (let i = 0; i < ids.length; i += 200) {
+        const lote = ids.slice(i, i + 200)
+        itens.push(...await lerTudo('orcamentista_orcamento_item', (de, ate) =>
+            db().from('orcamentista_orcamento_item')
+                .select('id, orcamento_id, ordem, familia, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, valor_por_dentro, valor_por_fora, separado_para_orcamento_id')
+                .eq('tenant_id', tenantId).in('orcamento_id', lote).is('removido_em', null).order('ordem').range(de, ate)))
+    }
+    return itens
+        // o item separado para outro orçamento é contado lá, não aqui
+        .filter((i) => i.separado_para_orcamento_id === null || i.separado_para_orcamento_id === undefined)
+        .map((i) => {
+            const o = porId.get(String(i.orcamento_id)) as Linha
+            return {
+                id: String(i.id),
+                orcamentoId: String(i.orcamento_id),
+                orcamentoNumero: numeros.get(String(i.orcamento_id)) ?? String(o.numero),
+                orcamentoNome: textoOuNulo(o.nome),
+                orcadoEm: textoOuNulo(o.criado_em),
+                familia: textoOuNulo(i.familia) ?? textoOuNulo(o.familia),
+                tipologia: textoOuNulo(i.tipologia),
+                larguraMm: numeroOuNulo(i.largura_mm),
+                alturaMm: numeroOuNulo(i.altura_mm),
+                quantidade: numeroOuNulo(i.quantidade),
+                cor: textoOuNulo(i.cor_perfil),
+                vidro: textoOuNulo(i.vidro),
+                valorVenda: vendaDoItem(i.valor_por_dentro, i.valor_por_fora),
+                confirmada: false as const,
+            }
+        })
+        .sort((a, b) => (b.orcadoEm ?? '').localeCompare(a.orcadoEm ?? ''))
+}

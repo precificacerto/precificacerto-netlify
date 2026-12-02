@@ -9,12 +9,12 @@
  * Esta versão é SÓ LEITURA: editar preço, crédito, código do fornecedor e tempo é a etapa seguinte (com histórico).
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Descriptions, Drawer, Empty, Input, Space, Spin, Table, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Collapse, Descriptions, Drawer, Empty, Input, Space, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { EditOutlined, SearchOutlined } from '@ant-design/icons'
 import { Select } from '@/components/ui/app-select.component'
 import { formatBRL, formatPercentWithDigits } from '@/utils/formatters'
-import type { MaterialDaConta, MateriaisDaConta, ProdutoDaConta, ProdutosDaConta, ComposicaoDaTipologia } from '@/lib/atendimentos-ia/estoque-da-conta'
+import type { MaterialDaConta, MateriaisDaConta, ProdutoDaConta, ProdutosDaConta, ComposicaoDaTipologia, EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
 
 const NADA = '—'
 const brl = (v: number | null) => (v === null ? NADA : formatBRL(v))
@@ -27,6 +27,7 @@ const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 /** A chave que liga o código do motor ao material: sem o sufixo "/FORNECEDOR", sem espaços, em caixa alta. */
 export const chaveDaReferencia = (codigo: string) => codigo.replace(/\/[A-Z0-9 ]+$/i, '').replace(/\s+/g, '').toUpperCase()
 
+const SALDO_NAO_LANCADO = 'Saldo não lançado para este componente.'
 const AVISO_SO_LEITURA = 'Pré-visualização: a edição (preço, créditos, código do fornecedor e tempo) entra na próxima etapa, com histórico de alteração.'
 
 async function lerJson<T>(url: string): Promise<T> {
@@ -38,81 +39,96 @@ async function lerJson<T>(url: string): Promise<T> {
 
 // ── Materiais ─────────────────────────────────────────────────────────────────────────────
 
+const SEM_COR = 'Sem cor'
+
+/** Componentes: organizados por CATEGORIA (abas) e, dentro dela, por COR (blocos); código do sistema e do fornecedor lado a lado. */
 export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: MateriaisDaConta | null; carregando: boolean; erro: string | null }) {
     const [fornecedor, setFornecedor] = useState<string | undefined>()
     const [categoria, setCategoria] = useState<string | undefined>()
-    const [cor, setCor] = useState<string | undefined>()
     const [busca, setBusca] = useState('')
     const [detalhe, setDetalhe] = useState<MaterialDaConta | null>(null)
 
     const materiais = useMemo(() => dados?.materiais ?? [], [dados])
-    // A cascata: o fornecedor escolhido restringe as categorias; a categoria, as cores.
     const doFornecedor = useMemo(() => (fornecedor ? materiais.filter((m) => m.fornecedorId === fornecedor) : materiais), [materiais, fornecedor])
-    const opcoesDeCategoria = useMemo(() => {
+    const filtrados = useMemo(() => {
+        const q = semAcento(busca.trim())
+        return q === '' ? doFornecedor : doFornecedor.filter((m) => [m.referencia, m.codigoFornecedor, m.descricao].some((v) => v !== null && semAcento(v).includes(q)))
+    }, [doFornecedor, busca])
+    // As categorias, na ordem do catálogo; o item sem categoria vai a um bloco próprio, nunca somado a outra.
+    const categorias = useMemo(() => {
         const c = new Map<string, { rotulo: string; itens: number }>()
-        for (const m of doFornecedor) {
+        for (const m of filtrados) {
             const k = m.categoria ?? ''
             const o = c.get(k) ?? { rotulo: m.categoriaRotulo ?? 'Sem categoria', itens: 0 }
             o.itens += 1
             c.set(k, o)
         }
         const ordem = new Map((dados?.categorias ?? []).map((x, i) => [x.chave, i]))
-        return [...c.entries()].sort((a, b) => (ordem.get(a[0]) ?? 99) - (ordem.get(b[0]) ?? 99))
-            .map(([k, o]) => ({ value: k, label: `${o.rotulo} (${o.itens})` }))
-    }, [doFornecedor, dados])
-    const daCategoria = useMemo(() => (categoria !== undefined ? doFornecedor.filter((m) => (m.categoria ?? '') === categoria) : doFornecedor), [doFornecedor, categoria])
-    const opcoesDeCor = useMemo(() => [...new Set(daCategoria.map((m) => m.cor ?? 'Sem cor'))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-        .map((c) => ({ value: c, label: c })), [daCategoria])
+        return [...c.entries()].sort((a, b) => (ordem.get(a[0]) ?? 99) - (ordem.get(b[0]) ?? 99)).map(([chave, o]) => ({ chave, ...o }))
+    }, [filtrados, dados])
+    const ativa = categoria !== undefined && categorias.some((c) => c.chave === categoria) ? categoria : categorias[0]?.chave
+    const porCor = useMemo(() => {
+        const g = new Map<string, MaterialDaConta[]>()
+        for (const m of filtrados) {
+            if ((m.categoria ?? '') !== ativa) continue
+            const k = m.cor ?? SEM_COR
+            g.set(k, [...(g.get(k) ?? []), m])
+        }
+        return [...g.entries()].sort((a, b) => (a[0] === SEM_COR ? 1 : b[0] === SEM_COR ? -1 : a[0].localeCompare(b[0], 'pt-BR')))
+    }, [filtrados, ativa])
 
-    useEffect(() => { setCategoria(undefined); setCor(undefined) }, [fornecedor])
-    useEffect(() => { setCor(undefined) }, [categoria])
-
-    const visiveis = useMemo(() => {
-        const q = semAcento(busca.trim())
-        return daCategoria.filter((m) => (cor === undefined || (m.cor ?? 'Sem cor') === cor)
-            && (q === '' || [m.referencia, m.codigoFornecedor, m.descricao].some((v) => v !== null && semAcento(v).includes(q))))
-    }, [daCategoria, cor, busca])
+    useEffect(() => { setCategoria(undefined) }, [fornecedor])
 
     const colunas: ColumnsType<MaterialDaConta> = [
-        { title: 'Referência', dataIndex: 'referencia', key: 'referencia', fixed: 'left', width: 130, render: (v: string | null) => (v ? <strong>{v}</strong> : <Typography.Text type="secondary">{NADA}</Typography.Text>) },
-        { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', width: 280, render: (v) => v ?? NADA },
-        { title: 'Cód. fornecedor', dataIndex: 'codigoFornecedor', key: 'codigoFornecedor', width: 150 },
-        { title: 'Cor', dataIndex: 'cor', key: 'cor', width: 150, render: (v) => v ?? NADA },
-        { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fornecedor', width: 200 },
-        { title: 'Categoria', dataIndex: 'categoriaRotulo', key: 'categoria', width: 150, render: (v) => (v ? <Tag>{v}</Tag> : NADA) },
+        { title: 'Cód. sistema', dataIndex: 'referencia', key: 'referencia', fixed: 'left', width: 130, render: (v: string | null) => (v ? <strong>{v}</strong> : <Typography.Text type="secondary">{NADA}</Typography.Text>) },
+        { title: 'Cód. fornecedor', dataIndex: 'codigoFornecedor', key: 'codigoFornecedor', width: 160 },
+        { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', width: 300, render: (v) => v ?? NADA },
+        { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fornecedor', width: 190 },
         { title: 'Un.', key: 'un', width: 80, render: (_, m) => m.vendidoPor ?? m.unidade ?? NADA },
-        { title: 'Preço bruto', dataIndex: 'custoBruto', key: 'custoBruto', width: 130, align: 'right', render: brl },
-        { title: 'Crédito', dataIndex: 'creditoPct', key: 'creditoPct', width: 100, align: 'right', render: pct },
-        { title: 'Custo líquido', dataIndex: 'custoLiquido', key: 'custoLiquido', width: 130, align: 'right', render: brl },
+        { title: <Tooltip title={SALDO_NAO_LANCADO}>Estoque</Tooltip>, key: 'estoque', width: 90, align: 'right', render: () => <Tooltip title={SALDO_NAO_LANCADO}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> },
+        { title: 'Valor bruto', dataIndex: 'custoBruto', key: 'custoBruto', width: 120, align: 'right', render: brl },
+        { title: 'Crédito', dataIndex: 'creditoPct', key: 'creditoPct', width: 95, align: 'right', render: pct },
+        { title: 'Custo líquido', dataIndex: 'custoLiquido', key: 'custoLiquido', width: 125, align: 'right', render: brl },
         {
             title: '', key: 'acoes', width: 56, fixed: 'right',
             render: () => <Tooltip title={AVISO_SO_LEITURA}><Button size="small" type="text" icon={<EditOutlined />} disabled aria-label="Editar (em breve)" /></Tooltip>,
         },
     ]
 
-    if (erro) return <Alert type="error" showIcon message="Não foi possível ler os materiais" description={erro} />
+    if (erro) return <Alert type="error" showIcon message="Não foi possível ler os componentes" description={erro} />
     return (
         <div>
-            <div className="filter-bar" style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+            <div className="filter-bar" style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
                 <Select allowClear placeholder="Fornecedor" style={{ minWidth: 240, flex: '1 1 240px' }} value={fornecedor} onChange={setFornecedor}
                     options={(dados?.fornecedores ?? []).map((f) => ({ value: f.id, label: `${f.nome} (${f.itens})` }))} showSearch optionFilterProp="label" />
-                <Select allowClear placeholder="Categoria" style={{ minWidth: 200, flex: '1 1 200px' }} value={categoria} onChange={setCategoria} options={opcoesDeCategoria} />
-                <Select allowClear placeholder="Cor" style={{ minWidth: 180, flex: '1 1 180px' }} value={cor} onChange={setCor} options={opcoesDeCor} showSearch />
-                <Input allowClear prefix={<SearchOutlined />} placeholder="Referência, código do fornecedor ou descrição" value={busca}
+                <Input allowClear prefix={<SearchOutlined />} placeholder="Código do sistema, código do fornecedor ou descrição" value={busca}
                     onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 260, flex: '2 1 260px' }} />
             </div>
-            <Space size={16} wrap style={{ marginBottom: 12 }}>
-                <Typography.Text type="secondary">{visiveis.length.toLocaleString('pt-BR')} de {materiais.length.toLocaleString('pt-BR')} materiais</Typography.Text>
-                {dados && dados.tabelasForaDeUso > 0 ? (
-                    <Typography.Text type="secondary">{dados.tabelasForaDeUso} tabela(s) não vigente(s) fora da lista</Typography.Text>
-                ) : null}
+            <Space size={16} wrap style={{ marginBottom: 8 }}>
+                <Typography.Text type="secondary">{filtrados.length.toLocaleString('pt-BR')} de {materiais.length.toLocaleString('pt-BR')} componentes</Typography.Text>
+                {dados && dados.tabelasForaDeUso > 0 ? <Typography.Text type="secondary">{dados.tabelasForaDeUso} tabela(s) não vigente(s) fora da lista</Typography.Text> : null}
             </Space>
-            <Table<MaterialDaConta>
-                rowKey="id" size="small" loading={carregando} columns={colunas} dataSource={visiveis} scroll={{ x: 1600 }}
-                pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] }}
-                onRow={(m) => ({ onClick: () => setDetalhe(m), style: { cursor: 'pointer' } })}
-                locale={{ emptyText: <Empty description="Nenhum material com esses filtros" /> }}
-            />
+            {carregando && !dados ? <Spin /> : null}
+            {dados && categorias.length === 0 ? <Empty description="Nenhum componente com esses filtros" /> : null}
+            {categorias.length > 0 ? (
+                <Tabs size="small" activeKey={ativa} onChange={setCategoria}
+                    items={categorias.map((c) => ({ key: c.chave, label: `${c.rotulo} (${c.itens.toLocaleString('pt-BR')})` }))} />
+            ) : null}
+            {porCor.length > 0 ? (
+                <Collapse destroyInactivePanel defaultActiveKey={porCor.length === 1 ? [porCor[0][0]] : []}
+                    items={porCor.map(([cor, itens]) => ({
+                        key: cor,
+                        label: <span><strong>{cor}</strong> <Typography.Text type="secondary">· {itens.length.toLocaleString('pt-BR')} componente(s)</Typography.Text></span>,
+                        children: (
+                            <Table<MaterialDaConta>
+                                rowKey="id" size="small" columns={colunas} dataSource={itens} scroll={{ x: 1400 }}
+                                pagination={itens.length > 50 ? { pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] } : false}
+                                onRow={(m) => ({ onClick: () => setDetalhe(m), style: { cursor: 'pointer' } })}
+                            />
+                        ),
+                    }))}
+                />
+            ) : null}
             <Drawer open={detalhe !== null} onClose={() => setDetalhe(null)} width={560} title={detalhe ? `${detalhe.referencia ?? detalhe.codigoFornecedor} — ${detalhe.descricao ?? ''}` : ''}>
                 {detalhe ? <FichaDoMaterial m={detalhe} /> : null}
             </Drawer>
@@ -158,64 +174,141 @@ function FichaDoMaterial({ m }: { m: MaterialDaConta }) {
 
 // ── Produtos ──────────────────────────────────────────────────────────────────────────────
 
+/** Os blocos da aba Tipologias, pela palavra da DESCRIÇÃO (o motor não tem coluna de tipo de abertura). */
+export const BLOCOS_DA_TIPOLOGIA = ['Correr', 'Girar', 'Abrir', 'Fixo', 'Outros'] as const
+export type BlocoDaTipologia = typeof BLOCOS_DA_TIPOLOGIA[number]
+export function blocoDaTipologia(descricao: string | null): BlocoDaTipologia {
+    const d = semAcento(descricao ?? '').toUpperCase()
+    if (/\bCORRER\b|\bDESLIZ/.test(d)) return 'Correr'
+    if (/\bGIR(O|AR|ATORIA)\b|\bPIVOT/.test(d)) return 'Girar'
+    if (/\bABRIR\b|\bABRE\b|\bOSCILO|\bBATENTE\b|\bMAXIM|\bBASCULANTE\b|\bCAMARAO\b|\bSANFON/.test(d)) return 'Abrir'
+    if (/\bFIXO\b|\bFIXA\b/.test(d)) return 'Fixo'
+    return 'Outros'
+}
+
+/** Tipologias: por FAMÍLIA (abas) e, dentro dela, por BLOCO de abertura; a composição e o tempo abrem ao clicar. */
 export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dados: ProdutosDaConta | null; carregando: boolean; erro: string | null; materiais: MaterialDaConta[] }) {
     const [familia, setFamilia] = useState<string | undefined>()
-    const [linha, setLinha] = useState<string | undefined>()
     const [busca, setBusca] = useState('')
     const [aberto, setAberto] = useState<ProdutoDaConta | null>(null)
 
     const produtos = useMemo(() => (dados && dados.ok ? dados.produtos : []), [dados])
-    const daFamilia = useMemo(() => (familia ? produtos.filter((p) => p.familia === familia) : produtos), [produtos, familia])
-    const opcoesDeLinha = useMemo(() => [...new Set(daFamilia.map((p) => p.linha ?? 'Sem linha'))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-        .map((l) => ({ value: l, label: l })), [daFamilia])
-    useEffect(() => { setLinha(undefined) }, [familia])
-
-    const visiveis = useMemo(() => {
+    const familias = useMemo(() => (dados && dados.ok ? dados.familias : []), [dados])
+    const ativa = familia !== undefined && familias.some((f) => f.chave === familia) ? familia : familias[0]?.chave
+    const blocos = useMemo(() => {
         const q = semAcento(busca.trim())
-        return daFamilia.filter((p) => (linha === undefined || (p.linha ?? 'Sem linha') === linha)
-            && (q === '' || [p.tipologia, p.descricao].some((v) => v !== null && semAcento(v).includes(q))))
-    }, [daFamilia, linha, busca])
+        const g = new Map<BlocoDaTipologia, ProdutoDaConta[]>()
+        for (const p of produtos) {
+            if (p.familia !== ativa) continue
+            if (q !== '' && ![p.tipologia, p.descricao].some((v) => v !== null && semAcento(v).includes(q))) continue
+            const b = blocoDaTipologia(p.descricao)
+            g.set(b, [...(g.get(b) ?? []), p])
+        }
+        return BLOCOS_DA_TIPOLOGIA.filter((b) => g.has(b)).map((b) => [b, g.get(b) as ProdutoDaConta[]] as const)
+    }, [produtos, ativa, busca])
 
     const colunas: ColumnsType<ProdutoDaConta> = [
-        { title: 'Tipologia', dataIndex: 'tipologia', key: 'tipologia', fixed: 'left', width: 170, render: (v) => <strong>{v}</strong> },
+        { title: 'Código', dataIndex: 'tipologia', key: 'tipologia', fixed: 'left', width: 150, render: (v) => <strong>{v}</strong> },
         { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', width: 340, render: (v) => v ?? NADA },
-        { title: 'Família', dataIndex: 'familiaRotulo', key: 'familia', width: 130, render: (v) => <Tag>{v}</Tag> },
-        { title: 'Linha', dataIndex: 'linha', key: 'linha', width: 140, render: (v) => v ?? NADA },
-        { title: 'Largura (mm)', key: 'larg', width: 130, render: (_, p) => faixa(p.largMinMm, p.largMaxMm) },
-        { title: 'Altura (mm)', key: 'alt', width: 130, render: (_, p) => faixa(p.altMinMm, p.altMaxMm) },
-        { title: 'Perfis / insumos / vidros', key: 'n', width: 170, render: (_, p) => `${num(p.nPerfis, 0)} / ${num(p.nInsumos, 0)} / ${num(p.nVidros, 0)}` },
+        { title: 'Linha', dataIndex: 'linha', key: 'linha', width: 130, render: (v) => v ?? NADA },
+        { title: 'Largura (mm)', key: 'larg', width: 120, render: (_, p) => faixa(p.largMinMm, p.largMaxMm) },
+        { title: 'Altura (mm)', key: 'alt', width: 120, render: (_, p) => faixa(p.altMinMm, p.altMaxMm) },
+        { title: 'Perfis / insumos / vidros', key: 'n', width: 160, render: (_, p) => `${num(p.nPerfis, 0)} / ${num(p.nInsumos, 0)} / ${num(p.nVidros, 0)}` },
         {
-            title: 'Tempo (min)', key: 'tempo', width: 130, align: 'right',
+            title: 'Tempo de fabricação', key: 'tempo', width: 160, align: 'right',
             render: (_, p) => (p.tempoMin === null ? <Typography.Text type="warning">não informado</Typography.Text>
-                : <span>{num(p.tempoMin, 0)}{p.tempoOrigem ? <Typography.Text type="secondary"> · {p.tempoOrigem.toLowerCase()}</Typography.Text> : null}</span>),
+                : <span>{num(p.tempoMin, 0)} min{p.tempoOrigem ? <Typography.Text type="secondary"> · {p.tempoOrigem.toLowerCase()}</Typography.Text> : null}</span>),
+        },
+        {
+            title: '', key: 'acoes', width: 56, fixed: 'right',
+            render: () => <Tooltip title={AVISO_SO_LEITURA}><Button size="small" type="text" icon={<EditOutlined />} disabled aria-label="Editar (em breve)" /></Tooltip>,
         },
     ]
 
-    if (erro) return <Alert type="error" showIcon message="Não foi possível ler os produtos" description={erro} />
+    if (erro) return <Alert type="error" showIcon message="Não foi possível ler as tipologias" description={erro} />
     if (dados && dados.ok === false) return <Alert type="warning" showIcon message="Configuração incompleta" description={dados.frase} />
     return (
         <div>
-            <div className="filter-bar" style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-                <Select allowClear placeholder="Família" style={{ minWidth: 200, flex: '1 1 200px' }} value={familia} onChange={setFamilia}
-                    options={(dados && dados.ok ? dados.familias : []).map((f) => ({ value: f.chave, label: `${f.rotulo} (${f.tipologias})` }))} />
-                <Select allowClear placeholder="Linha" style={{ minWidth: 180, flex: '1 1 180px' }} value={linha} onChange={setLinha} options={opcoesDeLinha} />
+            <div className="filter-bar" style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
                 <Input allowClear prefix={<SearchOutlined />} placeholder="Código ou descrição da tipologia" value={busca}
                     onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 260, flex: '2 1 260px' }} />
             </div>
-            <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                {visiveis.length.toLocaleString('pt-BR')} de {produtos.length.toLocaleString('pt-BR')} tipologias · clique numa para ver o que ela carrega
+            <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                Blocos pela palavra da descrição (correr, girar, abrir, fixo). Clique numa tipologia para ver os componentes, com os códigos, e o tempo de fabricação.
             </Typography.Text>
-            <Table<ProdutoDaConta>
-                rowKey={(p) => `${p.motorId}|${p.tipologia}`} size="small" loading={carregando} columns={colunas} dataSource={visiveis} scroll={{ x: 1400 }}
-                pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] }}
-                onRow={(p) => ({ onClick: () => setAberto(p), style: { cursor: 'pointer' } })}
-                locale={{ emptyText: <Empty description="Nenhuma tipologia com esses filtros" /> }}
+            {carregando && !dados ? <Spin /> : null}
+            {familias.length > 0 ? (
+                <Tabs size="small" activeKey={ativa} onChange={setFamilia}
+                    items={familias.map((f) => ({ key: f.chave, label: `${f.rotulo} (${f.tipologias})` }))} />
+            ) : dados ? <Empty description="A conta não tem família com tipologias" /> : null}
+            {blocos.length === 0 && dados ? <Empty description="Nenhuma tipologia com esse filtro" /> : null}
+            <Collapse destroyInactivePanel
+                items={blocos.map(([bloco, itens]) => ({
+                    key: bloco,
+                    label: <span><strong>{bloco}</strong> <Typography.Text type="secondary">· {itens.length} tipologia(s)</Typography.Text></span>,
+                    children: (
+                        <Table<ProdutoDaConta>
+                            rowKey={(p) => `${p.motorId}|${p.tipologia}`} size="small" columns={colunas} dataSource={itens} scroll={{ x: 1250 }}
+                            pagination={itens.length > 50 ? { pageSize: 50 } : false}
+                            onRow={(p) => ({ onClick: () => setAberto(p), style: { cursor: 'pointer' } })}
+                        />
+                    ),
+                }))}
             />
             <Drawer open={aberto !== null} onClose={() => setAberto(null)} width={980} destroyOnClose
                 title={aberto ? `${aberto.tipologia} — ${aberto.descricao ?? ''}` : ''}>
                 {aberto ? <ComposicaoDoProduto produto={aberto} materiais={materiais} /> : null}
             </Drawer>
         </div>
+    )
+}
+
+// ── Produção (a aba principal de Produtos) ────────────────────────────────────────────────
+
+export const AVISO_DA_PRODUCAO = 'A confirmação da venda ainda não existe no sistema: nenhuma esquadria aparece como produzida. Abaixo, as esquadrias dos orçamentos do agente — entram como produção quando a venda for confirmada.'
+
+/** O que está saindo da empresa: tipologia, medidas e valor de venda. Hoje, só o orçado (sem confirmação). */
+export function ProducaoDaContaTab() {
+    const [dados, setDados] = useState<EsquadriaOrcada[] | null>(null)
+    const [erro, setErro] = useState<string | null>(null)
+    const [busca, setBusca] = useState('')
+
+    useEffect(() => {
+        let vivo = true
+        lerJson<{ esquadrias: EsquadriaOrcada[] }>('/api/estoque/produtos/producao')
+            .then((d) => { if (vivo) setDados(d.esquadrias) })
+            .catch((e: Error) => { if (vivo) setErro(e.message) })
+        return () => { vivo = false }
+    }, [])
+
+    const visiveis = useMemo(() => {
+        const q = semAcento(busca.trim())
+        const todos = dados ?? []
+        return q === '' ? todos : todos.filter((e) => [e.tipologia, e.orcamentoNumero, e.orcamentoNome, e.cor].some((v) => v !== null && semAcento(v).includes(q)))
+    }, [dados, busca])
+
+    const colunas: ColumnsType<EsquadriaOrcada> = [
+        { title: 'Orçamento', key: 'orc', width: 220, render: (_, e) => <span><strong>{e.orcamentoNumero}</strong>{e.orcamentoNome ? <Typography.Text type="secondary"> · {e.orcamentoNome}</Typography.Text> : null}</span> },
+        { title: 'Data', dataIndex: 'orcadoEm', key: 'data', width: 100, render: (v: string | null) => (v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : NADA) },
+        { title: 'Tipologia', dataIndex: 'tipologia', key: 'tipologia', width: 130, render: (v) => (v ? <strong>{v}</strong> : NADA) },
+        { title: 'Medidas (mm)', key: 'medidas', width: 130, render: (_, e) => (e.larguraMm === null && e.alturaMm === null ? NADA : `${num(e.larguraMm, 0)} × ${num(e.alturaMm, 0)}`) },
+        { title: 'Qtd', dataIndex: 'quantidade', key: 'quantidade', width: 70, align: 'right', render: (v: number | null) => num(v, 0) },
+        { title: 'Cor', dataIndex: 'cor', key: 'cor', width: 130, render: (v) => v ?? NADA },
+        { title: 'Vidro', dataIndex: 'vidro', key: 'vidro', width: 160, render: (v) => v ?? NADA },
+        { title: 'Valor de venda', dataIndex: 'valorVenda', key: 'valorVenda', width: 140, align: 'right', render: (v: number | null) => (v === null ? <Tooltip title="Orçamento ainda não precificado"><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> : brl(v)) },
+        { title: 'Situação', key: 'situacao', width: 170, render: () => <Tag color="gold">aguardando confirmação</Tag> },
+    ]
+
+    if (erro) return <Alert type="error" showIcon message="Não foi possível ler a produção" description={erro} />
+    return (
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Alert type="info" showIcon message={AVISO_DA_PRODUCAO} />
+            <Input allowClear prefix={<SearchOutlined />} placeholder="Orçamento, tipologia ou cor" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 420 }} />
+            <Typography.Text type="secondary">{visiveis.length.toLocaleString('pt-BR')} esquadria(s) orçada(s)</Typography.Text>
+            <Table<EsquadriaOrcada> rowKey="id" size="small" loading={dados === null} columns={colunas} dataSource={visiveis} scroll={{ x: 1250 }}
+                pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] }}
+                locale={{ emptyText: <Empty description="Nenhuma esquadria orçada pelo agente" /> }} />
+        </Space>
     )
 }
 
