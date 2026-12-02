@@ -9,18 +9,22 @@ import type { Tipologia } from '@/lib/atendimentos-ia/avaliador-de-formulas'
 export const DIR_DAS_MIGRACOES = path.join(__dirname, '../../../../../supabase/migrations')
 /** A SEMENTE (cria o motor) e, depois dela, os lotes de carga e a conferência: a API de gestão do Supabase recusa corpo grande (413), então a carga vai em vários arquivos. */
 export const ARQUIVO_DA_MIGRACAO = path.join(DIR_DAS_MIGRACOES, '20261201000001_motor_veza_aluminio.sql')
-export const ARQUIVOS_DA_CARGA = (): string[] =>
-    fs.readdirSync(DIR_DAS_MIGRACOES).filter((f) => /^20261201\d+_motor_veza_aluminio.*\.sql$/.test(f) || f === '20261201000060_liga_motor_veza_a_aluminio.sql').sort().map((f) => path.join(DIR_DAS_MIGRACOES, f))
+export const ARQUIVOS_DA_CARGA = (versao: 'v1' | 'v2' = 'v1'): string[] =>
+    fs.readdirSync(DIR_DAS_MIGRACOES)
+        .filter((f) => (versao === 'v1'
+            ? /^20261201\d+_motor_veza_aluminio.*\.sql$/.test(f) || f === '20261201000060_liga_motor_veza_a_aluminio.sql'
+            : /^20261202\d+_motor_veza_aluminio_v2.*\.sql$/.test(f)))
+        .sort().map((f) => path.join(DIR_DAS_MIGRACOES, f))
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Linha = Record<string, any>
 export type Payload = Record<string, Linha[]> & { contagens: Record<string, number> }
 
 /** Remonta o payload do motor: cada `-- @@LISTA <chave> <n>` das migrações traz o JSON da lista entre `$veza$` e `$veza$::jsonb`. */
-export function lerPayloadDaMigracao(): Payload {
+export function lerPayloadDaMigracao(versao: 'v1' | 'v2' = 'v1'): Payload {
     const payload: Record<string, Linha[]> = {}
     let contagens: Record<string, number> | null = null
-    const arquivos = ARQUIVOS_DA_CARGA()
+    const arquivos = ARQUIVOS_DA_CARGA(versao)
     if (arquivos.length < 3) throw new Error('migrações do motor VEZA não encontradas')
     for (const arq of arquivos) {
         const sql = fs.readFileSync(arq, 'utf8')
@@ -45,7 +49,7 @@ export function tipologiaDoPayload(p: Payload, codigo: string): Tipologia {
     const da = (k: string) => p[k].filter((x) => x.tipologia === codigo)
     return {
         codigo,
-        detalhe: { larg_min_mm: d.larg_min_mm, larg_max_mm: d.larg_max_mm, alt_min_mm: d.alt_min_mm, alt_max_mm: d.alt_max_mm },
+        detalhe: { larg_min_mm: d.larg_min_mm ?? null, larg_max_mm: d.larg_max_mm ?? null, alt_min_mm: d.alt_min_mm ?? null, alt_max_mm: d.alt_max_mm ?? null },
         variaveis: da('variaveis_da_tipologia').map((x) => ({ variavel: x.variavel, descricao: x.descricao, padrao: x.padrao ?? null, condicao: x.condicao, opcoes: x.opcoes ?? null, condicao_opcoes: x.condicao_opcoes ?? null })),
         formulas: da('formulas_da_tipologia').map((x) => ({ variavel: x.variavel, formula: x.formula })),
         perfis: da('perfis').map((x) => ({ perfil: x.perfil, descricao: x.descricao ?? '', corte: x.corte ?? '', qtd: x.qtd, medida: x.medida, posicao: x.posicao ?? '', esp_vidro: x.esp_vidro ?? null, condicao: x.condicao ?? 'sempre', obs: x.obs ?? null })),
