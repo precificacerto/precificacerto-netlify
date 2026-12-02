@@ -7,7 +7,7 @@
  * - a categoria de cada linha: a da tabela de onde o preço saiu, pelo código, o caminho e a família do item (`classificacaoDoRelatorio`).
  */
 import { supabaseAdmin } from '@/supabase/admin'
-import { classificacaoDoRelatorio, itensDoRelatorio, type LinhaAClassificar } from './categoria-do-relatorio-servidor'
+import { classificacaoDoRelatorio, itensDoRelatorio, type ItemDoRelatorio, type LinhaAClassificar } from './categoria-do-relatorio-servidor'
 import { modoDoOrcamento, type RotuloDoModo } from './orcamentos-ia'
 import { linhasDoCalculoVigente, montarRelatorioDeMateriais, type MaterialGravado, type RelatorioDeMateriais } from './relatorio-de-materiais'
 
@@ -23,7 +23,10 @@ export type RelatorioDeMateriaisDoOrcamento = RelatorioDeMateriais & {
     modo: RotuloDoModo
 }
 
-export async function lerRelatorioDeMateriais(tenantId: string, orcamentoId: string): Promise<RelatorioDeMateriaisDoOrcamento> {
+/** O que o cálculo gravou de um orçamento: os materiais do cálculo vigente (com a `origem`, no agrupado), as linhas a classificar e os itens. */
+export type MateriaisColetados = { itens: ItemDoRelatorio[]; itensSemCalculo: number[]; materiais: MaterialGravado[]; linhas: LinhaAClassificar[] }
+
+export async function coletarMateriais(tenantId: string, orcamentoId: string, origem?: string): Promise<MateriaisColetados> {
     const itens = await itensDoRelatorio(tenantId, orcamentoId)
     const calculados = itens.filter((i) => i.calculo_id)
     const itensSemCalculo = itens.filter((i) => !i.calculo_id).map((i) => i.ordem)
@@ -41,10 +44,15 @@ export async function lerRelatorioDeMateriais(tenantId: string, orcamentoId: str
         }
         for (const x of linhasDoCalculoVigente(calculados, (m.data ?? []) as Lida[])) {
             materiais.push({ codigo: x.codigo, codigo_na_tabela: x.codigo_na_tabela, descricao: x.descricao, unidade_compra: x.unidade_compra, consumo_item: Number(x.consumo_item), caminho: x.caminho,
-                custo_bruto_material: numeroOuNulo(x.custo_bruto_material), custo_liquido_material: numeroOuNulo(x.custo_liquido_material) })
+                custo_bruto_material: numeroOuNulo(x.custo_bruto_material), custo_liquido_material: numeroOuNulo(x.custo_liquido_material), ...(origem ? { origem } : {}) })
             linhas.push({ codigo: x.codigo_na_tabela, caminho: x.caminho, familia: familiaDo.get(x.orcamento_item_id) ?? null })
         }
     }
+    return { itens, itensSemCalculo, materiais, linhas }
+}
+
+export async function lerRelatorioDeMateriais(tenantId: string, orcamentoId: string): Promise<RelatorioDeMateriaisDoOrcamento> {
+    const { itens, itensSemCalculo, materiais, linhas } = await coletarMateriais(tenantId, orcamentoId)
     const c = await classificacaoDoRelatorio(tenantId, linhas, itens.map((i) => i.familia).filter((f): f is string => !!f))
     // o modo do orçamento (0106): a leitura que falha não inventa outro modo — fica o padrão, como o banco diz quando a coluna é nula
     const o = await db().from('orcamentista_orcamento').select('aproveitamento_origem').eq('tenant_id', tenantId).eq('id', orcamentoId).maybeSingle()

@@ -31,10 +31,12 @@ export type PecaDoCorte = {
     serra_mm: number
     /** A cor do perfil do item (pedido 0034): decide o refilo, a mesma regra das barras do pedido. Nula quando o item não a tem. */
     cor: string | null
+    /** O relatório AGRUPADO (0111): de qual orçamento veio a peça ("nº / cliente"). Ausente no relatório de um orçamento só. */
+    origem?: string
 }
 
 /** Uma linha de corte: as peças iguais (mesmo comprimento, corte e posição) do código, somadas no pedido. */
-export type LinhaDeCorte = { comprimento_mm: number; corte: string | null; posicao: string | null; quantidade: number }
+export type LinhaDeCorte = { comprimento_mm: number; corte: string | null; posicao: string | null; quantidade: number; /** Agrupado (0111): os orçamentos de onde a linha somada veio. */ origem?: string }
 /** O plano de barras do código, com a barra e a serra gravadas; ou por que ele não sai. */
 export type PlanoDoCodigo =
     | { barra_mm: number; serra_mm: number; barras: BarraCortada[]; n_barras: number; aproveitamento_pct: number }
@@ -60,12 +62,15 @@ export const fraseDaSerraDivergente = (codigo: string, serras: readonly number[]
 export function corteDoCodigo(pecas: readonly PecaDoCorte[]): CodigoDoCorte {
     const p0 = pecas[0]
     const somadas = new Map<string, LinhaDeCorte>()
+    const origens = new Map<string, Set<string>>()
     for (const p of pecas) {
         const chave = `${p.comprimento_mm}\u0000${p.corte ?? ''}\u0000${p.posicao ?? ''}`
         const atual = somadas.get(chave)
         if (atual) atual.quantidade += p.quantidade
         else somadas.set(chave, { comprimento_mm: p.comprimento_mm, corte: p.corte, posicao: p.posicao, quantidade: p.quantidade })
+        if (p.origem) origens.set(chave, (origens.get(chave) ?? new Set<string>()).add(p.origem))
     }
+    for (const [chave, l] of somadas) { const os = origens.get(chave); if (os) l.origem = [...os].join('; ') }
     const linhas = [...somadas.values()].sort((a, b) => b.comprimento_mm - a.comprimento_mm || (a.corte ?? '').localeCompare(b.corte ?? '') || (a.posicao ?? '').localeCompare(b.posicao ?? ''))
     const base = { codigo: p0.codigo, perfil: p0.perfil, descricao: p0.descricao, linhas, cor: p0.cor ?? null }
     const barras = [...new Set(pecas.map((p) => p.comprimento_barra_mm))]
