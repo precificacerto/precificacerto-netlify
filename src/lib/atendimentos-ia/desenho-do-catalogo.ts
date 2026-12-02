@@ -151,5 +151,19 @@ export function escolherDesenho(
         }
         if (porDescricao.length > 0) return { motivo: 'SEM_ARQUIVO', frase: fraseSemArquivo() }
     }
+    // PELO CÓDIGO DA TIPOLOGIA, EM TODA FAMÍLIA (dono do produto, 02/12/2026, pedido 0105): o catálogo do alumínio traz o CÓDIGO da tipologia do motor
+    // (RO60-JC200, MAXL-30-001) com outra descrição — a figura é a da linha `principal` desse código. Só depois de a descrição não achar NADA: o que já
+    // era achado (o PVC) não muda de figura. Dois arquivos para o mesmo código: o do grupo da família; senão, falta nomeada — nunca o primeiro.
+    const porCodigo = catalogo.filter((d) => d.fonte === FONTE_PRINCIPAL && chave(d.codigo) !== '' && chave(d.codigo) === chave(item.tipologia))
+    if (porCodigo.length > 0) {
+        const caminhos = [...new Set(porCodigo.map((d) => (d.caminho_no_storage ?? '').trim()).filter((c) => c !== ''))]
+        if (caminhos.length === 1) return { caminho: caminhos[0], degrau: 'principal', condicao: null }
+        if (caminhos.length > 1) {
+            const doGrupo = familiaDoGrupo(porCodigo, item.familia)
+            if (doGrupo.length === 1) return { caminho: doGrupo[0], degrau: 'principal', condicao: null }
+            return { motivo: 'DUAS_CANDIDATAS', frase: fraseDeDuasCandidatas(caminhos.length) }
+        }
+        return { motivo: 'SEM_ARQUIVO', frase: fraseSemArquivo() }
+    }
     return { motivo: 'SEM_CANDIDATA', frase: fraseSemCandidata() }
 }

@@ -20,6 +20,9 @@ export const BLOCO_DO_MOTIVO: Readonly<Record<string, BlocoDaFalta>> = {
     VIDRO_NAO_DITO: 'AGENTE',
     // a linha do motor que a condição não fecha, e a peça do motor sem descrição
     LINHA_NAO_AVALIADA: 'MOTOR',
+    // 0105: o motor não calculou o vidro (item com vidro definido) ou nenhum perfil do item, nas opções escolhidas
+    VIDRO_NAO_CALCULADO: 'MOTOR',
+    PERFIL_NAO_CALCULADO: 'MOTOR',
     DESCRICAO_DO_MOTOR_AUSENTE: 'MOTOR',
     // a tabela de preço do fornecedor: o código sem preço, sem a cor, ou que não se acha uma vez só
     NAO_ACHADA: 'FORNECEDOR',

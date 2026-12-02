@@ -160,3 +160,26 @@ describe('os valores da condição (o padrão da aba e a escolha do vendedor)', 
 })
 
 export {}
+
+describe('0105 — a mesma regra de desenho em toda família: o código da tipologia na linha principal (o catálogo do alumínio)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { escolherDesenho: escolher } = require('@/lib/atendimentos-ia/desenho-do-catalogo') as typeof import('@/lib/atendimentos-ia/desenho-do-catalogo')
+    const L = (codigo: string, descricao: string, caminho: string | null, grupo = 'Alumínio') => ({ fonte: 'principal', grupo, codigo, descricao, condicao: null as string | null, caminho_no_storage: caminho })
+    const item = (tipologia: string, descricao: string, familia: string | null = 'ALUMINIO') => ({ tipologia, descricao, familia, valores: {} })
+    it('a tipologia do motor do alumínio acha a figura pelo CÓDIGO quando a descrição do catálogo é outra', () => {
+        const catalogo = [L('RO60-JC200', 'JANELA DE CORRER 2 FOLHAS | ROMANA', 'tipologias/aluminio/a.jpg'), L('MAXL-30-001', 'MAXIM-AR | LINHA 30', 'tipologias/aluminio/b.jpg')]
+        expect(escolher(item('RO60-JC200', 'JANELA 02 FOLHAS DE CORRER - ROMANA 60'), catalogo)).toEqual({ caminho: 'tipologias/aluminio/a.jpg', degrau: 'principal', condicao: null })
+        expect(escolher(item('maxl-30-001 ', 'MAXIM-AR 01 MÓDULO - LINHA 30'), catalogo)).toEqual({ caminho: 'tipologias/aluminio/b.jpg', degrau: 'principal', condicao: null })
+    })
+    it('a descrição que já achava continua valendo ANTES do código (o PVC não muda de figura)', () => {
+        const catalogo = [L('X-1', 'JANELA DE CORRER | EUROPA 60', 'tipologias/pvc/pela-descricao.jpg', 'PVC'), L('DP-02', 'OUTRA COISA | EUROPA 60', 'tipologias/pvc/pelo-codigo.jpg', 'PVC')]
+        expect(escolher(item('DP-02', 'JANELA DE CORRER | EUROPA 60', 'PVC'), catalogo)).toMatchObject({ caminho: 'tipologias/pvc/pela-descricao.jpg' })
+    })
+    it('código sem linha no catálogo: sem figura, nomeado; código com dois arquivos: o do grupo da família, senão falta — nunca o primeiro', () => {
+        expect(escolher(item('L30-PORTINHOLA  PV', 'PORTINHOLA DE ABRIR PARA VIDRO - L-30'), [L('RO60-JC200', 'X | Y', 'a.jpg')])).toMatchObject({ motivo: 'SEM_CANDIDATA' })
+        const dois = [L('T-1', 'A | B', 'tipologias/aluminio/a.jpg', 'Alumínio'), L('T-1', 'C | D', 'tipologias/portas/b.jpg', 'Portas')]
+        expect(escolher(item('T-1', 'ZZZ', 'Alumínio'), dois)).toMatchObject({ caminho: 'tipologias/aluminio/a.jpg' })
+        expect(escolher(item('T-1', 'ZZZ', 'PVC'), dois)).toMatchObject({ motivo: 'DUAS_CANDIDATAS' })
+        expect(escolher(item('T-1', 'ZZZ'), [L('T-1', 'A | B', null)])).toMatchObject({ motivo: 'SEM_ARQUIVO' })
+    })
+})

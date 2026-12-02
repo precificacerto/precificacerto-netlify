@@ -103,6 +103,12 @@ export function materialDoItem(caminho: CaminhoDoCusto, codigoDoMotor: string, i
     }
 }
 
+/** As TRAVAS do 0105: o motor não calculou o vidro (ou nenhum perfil) de um item — falta do bloco MOTOR, e o orçamento sai parcial. */
+export const MOTIVO_VIDRO_NAO_CALCULADO = 'VIDRO_NAO_CALCULADO'
+export const MOTIVO_PERFIL_NAO_CALCULADO = 'PERFIL_NAO_CALCULADO'
+export const fraseDoVidroNaoCalculado = (tipologia: string) => `vidro não calculado: a tipologia ${tipologia} não tem regra de vidro para as opções escolhidas`
+export const fraseDoPerfilNaoCalculado = (tipologia: string) => `perfis não calculados: a tipologia ${tipologia} não tem nenhuma regra de perfil para as opções escolhidas`
+
 /** O aviso do rastro quando o material NÃO foi achado pela referência + cor (0104): `[REFERENCIA] queda_no_codigo caminho=… pedido=… achado=… como=…`. */
 export const avisoDaQuedaNoCodigo = (caminho: 'perfil' | 'insumo', pedido: string, achado: string, como: string): string =>
     `[REFERENCIA] queda_no_codigo caminho=${caminho} pedido=${pedido.replace(/\s+/g, '_')} achado=${achado.replace(/\s+/g, '_')} como=${como}`
@@ -232,6 +238,12 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
         for (const [codigo, { item, como }] of Object.entries(calculo.r.resolucoes)) if (como !== 'referencia') console.warn(avisoDaQuedaNoCodigo('perfil', codigo, item.codigo, como))
         for (const f of calculo.r.faltas) faltar(f.esquadria, { caminho: 'perfil', codigo_do_motor: f.codigo_do_motor, descricao_do_motor: f.descricao_do_motor, motivo: f.motivo, frase: f.frase, candidatas: f.candidatas })
 
+        // A TRAVA DO PERFIL (pedido 0105): a esquadria fabricada que o motor calculou SEM NENHUMA peça de perfil é falta visível, nunca custo zero calado
+        if (g.familia.formato !== 'REVENDA') calculo.r.esquadrias.forEach((e, j0) => {
+            // (a peça que o motor calculou e a TABELA não tem já é falta nomeada do perfil, acima: não se repete aqui)
+            if (e.pecas.length === 0 && !calculo.r.faltas.some((f) => f.esquadria === j0 + 1)) faltar(j0 + 1, { caminho: 'perfil', codigo_do_motor: e.tipologia.slice(0, 60).trim(), descricao_do_motor: null, motivo: MOTIVO_PERFIL_NAO_CALCULADO, frase: fraseDoPerfilNaoCalculado(e.tipologia), candidatas: [] })
+        })
+
         // INSUMO: uma resolução por código, descendo a ordem dos fornecedores da categoria (o principal primeiro)
         const niveis = niveisDoInsumo(calculo.daFamilia.todos, principais)
         const contexto = { cores: calculo.cores, grupoDeCor: GRUPO_DE_COR.insumo }
@@ -261,9 +273,15 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
         // VIDRO: o item de cada esquadria (o código escolhido vence o texto) e a área dos panos dela
         const vidros = escopoDoVidro(calculo.daFamilia.todos, principais)
         const vidroDoItem: Array<{ codigo: string } | null> = calculo.r.esquadrias.map((e, j0) => {
-            if (e.vidros.length === 0) return null
             const gravada = lev.itens[g.indices[j0]]
             const texto = textoOuNulo(gravada?.vidro)
+            if (e.vidros.length === 0) {
+                // A TRAVA DO VIDRO (dono do produto, 02/12/2026, pedido 0105): o item com vidro definido e NENHUM vidro calculado pelo motor não sai calado
+                // sem vidro — é falta visível, e o orçamento sai PARCIAL (o 36-ALU saiu sem vidro em dois itens, com zero faltas)
+                const definido = textoOuNulo(gravada?.vidro_codigo) ?? texto
+                if (definido !== null) faltar(j0 + 1, { caminho: 'vidro', codigo_do_motor: definido.slice(0, 60).trim(), descricao_do_motor: texto, motivo: MOTIVO_VIDRO_NAO_CALCULADO, frase: fraseDoVidroNaoCalculado(e.tipologia), candidatas: [] })
+                return null
+            }
             if (principais.ambiguas.includes('VIDRO')) {
                 faltar(j0 + 1, { caminho: 'vidro', codigo_do_motor: texto ?? 'VIDRO', descricao_do_motor: texto, motivo: 'VIDRO_PRINCIPAL_AMBIGUO', frase: fraseDaCategoriaSemPrincipal('VIDRO'), candidatas: [] })
                 return null

@@ -6733,6 +6733,12 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             // o VIDRO dos dois (12/11/2026, os três caminhos): o temperado de 8 mm e UM mini boreal — com um só, "mini boreal" casa sem ambiguidade,
             // e a falta de cada caso é só a dele
             ...[['VTIN04', 'VIDRO TEMPERADO INCOLOR 04MM'], ['VTIN05', 'VIDRO TEMPERADO INCOLOR 05MM'], ['VTIN08', 'VIDRO TEMPERADO INCOLOR 08MM'], ['VBO3,4', 'VIDRO MINI BOREAL 3,4MM']].map(([codigo, descricao]) => ({ ...ITENS_DE_VIDRO[0], codigo, codigo_wvetro: codigo, descricao }))]
+        // 0105 (02/12/2026): o recorte do caso não traz a aba Vidros; em produção a DP-39 e a DP-01 têm regra de vidro. Sem ela, o item com vidro
+        // definido é falta nomeada (VIDRO_NAO_CALCULADO) — que não é o assunto destes casos
+        db.orcamentista_motor_vidro = [...(db.orcamentista_motor_vidro ?? []), ...['DP-39', 'DP-01'].map((tipologia, k) => ({
+            id: `vidro-gb-${k}`, tabela_id: null as string | null, motor_id: MOTOR, ordem: 1, linha: null as string | null, tipologia, vidro: 'VIDRO', largura: 'L-200', altura: 'H-200', qtd: '1',
+            fixacao: null as string | null, condicao: 'sempre', esp_vidro: null as string | null,
+        }))]
         db.orcamentista_motor_tipologia_tempo.push(
             { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-39', tempo_fabricacao_min: 63, tempo_origem: 'ESTIMADO' },
             { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-01', tempo_fabricacao_min: 70, tempo_origem: 'ESTIMADO' },

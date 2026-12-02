@@ -85,9 +85,35 @@ describe('o custo pelos três caminhos, no servidor', () => {
     })
     it('a linha do avaliador que não fechou é FALTA nomeada, com o caminho da aba', async () => {
         const r = await ok()
-        expect(r.faltas.map((f) => [f.caminho, f.codigo_do_motor, f.motivo, f.esquadria])).toEqual([['insumo', 'Q9', 'LINHA_NAO_AVALIADA', 1]])
+        expect(r.faltas.filter((f) => f.caminho === 'insumo').map((f) => [f.caminho, f.codigo_do_motor, f.motivo, f.esquadria])).toEqual([['insumo', 'Q9', 'LINHA_NAO_AVALIADA', 1]])
         // de qual bloco é a falta (pedido 0032): a linha que a condição do motor não fecha é do MOTOR, e a frase o diz na frente
-        expect(r.faltas.map((f) => [f.bloco, f.frase.slice(0, 8)])).toEqual([['MOTOR', '[MOTOR] ']])
+        expect(r.faltas.filter((f) => f.caminho === 'insumo').map((f) => [f.bloco, f.frase.slice(0, 8)])).toEqual([['MOTOR', '[MOTOR] ']])
+    })
+    // AS TRAVAS (dono do produto, 02/12/2026, pedido 0105; o 36-ALU saiu sem vidro em dois itens, com zero faltas)
+    type Esq = { pecas: unknown[]; vidros: unknown[] }
+    const esquadria = () => (calculo.valor as { calculos: Array<{ r: { esquadrias: Esq[]; faltas: unknown[] } }> }).calculos[0].r
+    it('0105: vidro definido no item e NENHUM vidro calculado pelo motor → falta visível do bloco MOTOR, e nenhum vidro entra no custo', async () => {
+        esquadria().esquadrias[0].vidros = []
+        const r = await ok()
+        expect(r.faltas.filter((f) => f.caminho === 'vidro').map((f) => [f.codigo_do_motor, f.motivo, f.bloco, f.frase, f.esquadria])).toEqual([
+            ['incolor 4 mm', 'VIDRO_NAO_CALCULADO', 'MOTOR', '[MOTOR] vidro não calculado: a tipologia DP-02 não tem regra de vidro para as opções escolhidas', 1]])
+        expect(r.itens[0].materiais.some((m) => m.caminho === 'vidro')).toBe(false)
+    })
+    it('0105: com o vidro calculado não há essa falta; e o item SEM vidro definido (a tipologia sem vidro) também não', async () => {
+        expect((await ok()).faltas.some((f) => f.motivo === 'VIDRO_NAO_CALCULADO')).toBe(false)
+        esquadria().esquadrias[0].vidros = []
+        ;(calculo.valor as { lev: { itens: Array<Record<string, unknown>> } }).lev.itens[0].vidro = null
+        expect((await ok()).faltas.some((f) => f.motivo === 'VIDRO_NAO_CALCULADO')).toBe(false)
+    })
+    it('0105: zero perfis calculados → falta visível do bloco MOTOR; a peça que só falta na TABELA não repete a falta; na revenda não há', async () => {
+        const r = await ok()
+        expect(r.faltas.filter((f) => f.caminho === 'perfil').map((f) => [f.codigo_do_motor, f.motivo, f.bloco, f.frase])).toEqual([
+            ['DP-02', 'PERFIL_NAO_CALCULADO', 'MOTOR', '[MOTOR] perfis não calculados: a tipologia DP-02 não tem nenhuma regra de perfil para as opções escolhidas']])
+        esquadria().faltas = [{ caminho: 'perfil', codigo_do_motor: 'SF92/WOLFF', descricao_do_motor: 'FOLHA', esquadria: 1, motivo: 'NAO_ACHADA', frase: 'SF92/WOLFF não está na tabela de preço', candidatas: [] }]
+        expect((await ok()).faltas.filter((f) => f.caminho === 'perfil').map((f) => f.motivo)).toEqual(['NAO_ACHADA'])
+        esquadria().faltas = []
+        ;(calculo.valor as { grupos: Array<{ familia: Record<string, unknown> }> }).grupos[0].familia.formato = 'REVENDA'
+        expect((await ok()).faltas.some((f) => f.motivo === 'PERFIL_NAO_CALCULADO')).toBe(false)
     })
     it('o vidro ESCOLHIDO vence o texto', async () => {
         ;(calculo.valor as { lev: { itens: Array<Record<string, unknown>> } }).lev.itens[0].vidro_codigo = 'VFIN04'
