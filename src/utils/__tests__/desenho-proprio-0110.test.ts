@@ -9,7 +9,7 @@ import { escolherDesenho, type DesenhoDoCatalogo } from '@/lib/atendimentos-ia/d
 
 const ARQUIVO = '20261202000190_desenho_proprio_das_esquadrias.sql'
 const SQL = fs.readFileSync(path.join(__dirname, '../../../supabase/migrations', ARQUIVO), 'utf8')
-const MAPA = [...SQL.matchAll(/\('([0-9a-f-]{36})'::uuid, '([^']*)', '([^']*)'\)/g)].map((m) => ({ id: m[1], antigo: m[2], novo: m[3] }))
+const MAPA = [...SQL.matchAll(/\('([0-9a-f-]{36})'::uuid, (NULL|'[^']*'), '([^']*)'\)/g)].map((m) => ({ id: m[1], antigo: m[2] === 'NULL' ? null : m[2].slice(1, -1), novo: m[3] }))
 
 describe('a migração', () => {
     it('passa no portão, sem DROP/DELETE; guarda, verificação e a tabela da volta', () => {
@@ -24,7 +24,10 @@ describe('a migração', () => {
         expect(new Set(MAPA.map((m) => m.id)).size).toBe(1231)
         expect(new Set(MAPA.map((m) => m.novo)).size).toBe(498)
         expect(MAPA.every((m) => /^tipologias\/proprio\/(aluminio|pvc)\/[^/]+\.png$/.test(m.novo))).toBe(true)
-        expect(MAPA.some((m) => m.antigo.startsWith('tipologias/proprio/'))).toBe(false)
+        expect(MAPA.some((m) => (m.antigo ?? '').startsWith('tipologias/proprio/'))).toBe(false)
+        // as 18 linhas por_variavel sem desenho no WVetro: caminho NULL no banco, NULL no mapa (nunca '')
+        expect(MAPA.filter((m) => m.antigo === null).length).toBe(18)
+        expect(MAPA.some((m) => m.antigo === '')).toBe(false)
     })
 })
 

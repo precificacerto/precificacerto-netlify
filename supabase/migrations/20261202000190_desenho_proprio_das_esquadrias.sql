@@ -3,6 +3,7 @@
 -- de cada linha fica guardado em orcamentista_tipologia_desenho_wvetro (a volta = um UPDATE a partir dela). Nada é apagado.
 -- O conteúdo é o do arquivo do PO (0110-parte1-aluminio-e-migracao.zip): as 1.231 linhas do mapa_linhas.csv (id, caminho WVetro, caminho novo),
 -- iguais aos dois VALUES daquele arquivo; aqui com o caminho antigo ao lado, para a guarda.
+-- As 18 linhas por_variavel sem desenho no WVetro têm o caminho NULL no banco (o CSV do mapa as traz vazias): aqui NULL, comparado com IS [NOT] DISTINCT FROM.
 -- GUARDA (aborta sem gravar): as 1.231 linhas existem e cada uma está no caminho WVetro do mapa ou já no novo (reaplicar); os 498 PNG novos
 --   existem no bucket atendimentos-ia (gravados antes, pedido 0110 passo 1); a guarda de antes, se já existe, confere com o mapa.
 -- STORAGE, medido em 02/12/2026 depois do upload (passo 1 do pedido): 498 objetos em atendimentos-ia/tipologias/proprio/, todos image/png,
@@ -12,7 +13,7 @@
 BEGIN;
 
 -- a tabela temporária vive só nesta sessão (sem ON COMMIT DROP: o portão lê DROP como remoção)
-CREATE TEMP TABLE IF NOT EXISTS mapa_0110 (id uuid PRIMARY KEY, antigo text NOT NULL, novo text NOT NULL);
+CREATE TEMP TABLE IF NOT EXISTS mapa_0110 (id uuid PRIMARY KEY, antigo text, novo text NOT NULL);
 INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('342e3896-3859-4051-8b10-c9557218a681'::uuid, 'tipologias/pvc/00001__CPSUCB_MAX_01_infmodulos.png', 'tipologias/proprio/pvc/DP-01__N2__6052f74d0d.png'),
   ('5a298406-98b4-4658-bf6f-11457849bb43'::uuid, 'tipologias/pvc/00001__SUCB_JC3_07_1pt.png', 'tipologias/proprio/pvc/DP-017__LT1andN1__aebf2cf6e0.png'),
@@ -217,7 +218,7 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('ec0c3692-7388-4174-99d1-0b69b3854489'::uuid, 'tipologias/pvc/CPSUCB_MAX_01_7_modulos.jpg', 'tipologias/proprio/pvc/DP-01__N7__29febf0b34.png'),
   ('5098cc7a-cf72-4922-b74c-3c9779772714'::uuid, 'tipologias/pvc/00001__CPSUCB_MAX_01_infmodulos.png', 'tipologias/proprio/pvc/DP-01__N7__bc47dc9627.png'),
   ('eefb96e1-9cc0-4069-8655-db68aba5e4c5'::uuid, 'tipologias/pvc/00001__SUCB_JC3_07_1pt.png', 'tipologias/proprio/pvc/DP-017__LT1andN1__aebf2cf6e0.png'),
-  ('df6fb994-ce01-4832-8d82-3661337e7284'::uuid, '', 'tipologias/proprio/pvc/DP-017__LT1andN2__8463d60f75.png'),
+  ('df6fb994-ce01-4832-8d82-3661337e7284'::uuid, NULL, 'tipologias/proprio/pvc/DP-017__LT1andN2__8463d60f75.png'),
   ('ccf3406b-9065-42ce-bfb1-dd319a849afb'::uuid, 'tipologias/pvc/Janela_3FVDTL_PEIT1_TLDIR.jpg', 'tipologias/proprio/pvc/DP-017__LT2andN1__8d69dea7ad.png'),
   ('2e8efbb6-a1ca-4ffd-ad50-4d15986885ef'::uuid, 'tipologias/pvc/Janela_3FVDTL_PEIT2_TLDIR.jpg', 'tipologias/proprio/pvc/DP-017__LT2andN2__2fe9b7de73.png'),
   ('6c1fb015-a9b6-4976-be41-6819de2ae3de'::uuid, 'tipologias/pvc/PNG_JANELA_205_todas_moveis_uma_bandeira.jpg', 'tipologias/proprio/aluminio/BL65-JC220__padrao__509ad2cbcb.png'),
@@ -274,10 +275,10 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('9c42687c-77d8-4e46-ad52-b3acb74b06d8'::uuid, 'tipologias/pvc/PNG_PORTA_607_todas_moveis_com_travessa.jpg', 'tipologias/proprio/pvc/DP-106__HI1andUT1__88c0ab4a44.png'),
   ('10d042ae-dbc0-4c82-b35e-2e907be8ed8f'::uuid, 'tipologias/pvc/00001__PNG_PORTA_607__todas_moveis_sem_travessa.png', 'tipologias/proprio/pvc/DP-106__HI1__763ac029df.png'),
   ('5f42c117-66bb-42a2-9093-47d04da84883'::uuid, 'tipologias/pvc/Altura_porta_4_vias_trilho_PVC.jpg', 'tipologias/proprio/pvc/DP-109__HI1__c85b4fc4f6.png'),
-  ('486e3f70-9444-4dc3-9808-e674edba834d'::uuid, '', 'tipologias/proprio/pvc/DP-109__HI1andUT1__0a01a2a604.png'),
+  ('486e3f70-9444-4dc3-9808-e674edba834d'::uuid, NULL, 'tipologias/proprio/pvc/DP-109__HI1andUT1__0a01a2a604.png'),
   ('a39b33df-8475-4cab-8331-c01864c3a0e5'::uuid, 'tipologias/pvc/00001__PNG_PORTA_800_todas_moveis_sem_travessa_correta.png', 'tipologias/proprio/pvc/DP-109__HI1__c85b4fc4f6.png'),
   ('811e7ae3-3af6-4be2-b625-b681a5d89433'::uuid, 'tipologias/pvc/Imagem_aviso_trilho_4_vias_PVC_embutido.jpg', 'tipologias/proprio/pvc/DP-110__HI1__95312cadb4.png'),
-  ('fb3d46ee-e176-4adc-9b24-fb72d14db7ee'::uuid, '', 'tipologias/proprio/pvc/DP-110__HI1andUT1__c345d5a993.png'),
+  ('fb3d46ee-e176-4adc-9b24-fb72d14db7ee'::uuid, NULL, 'tipologias/proprio/pvc/DP-110__HI1andUT1__c345d5a993.png'),
   ('0064f7e8-7da5-4e48-892d-9301e5053173'::uuid, 'tipologias/pvc/Imagem_aviso_AT_trilho_PVC_embutido_4_vias.jpg', 'tipologias/proprio/pvc/DP-110__HI1andUT1__c345d5a993.png'),
   ('5c1692b5-2b7a-4915-83b1-f61c19454d16'::uuid, 'tipologias/pvc/00001__PNG_PORTA_800_todas_moveis_sem_travessa_correta.png', 'tipologias/proprio/pvc/DP-110__HI1__95312cadb4.png'),
   ('0714537a-4c17-426f-945c-f10506be96c7'::uuid, 'tipologias/pvc/Altura_porta_4_vias_trilho_PVC.jpg', 'tipologias/proprio/pvc/DP-111__HI1__4b98fa954b.png'),
@@ -481,8 +482,8 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('890e8e12-a23d-44ce-8f91-80e581f58cdd'::uuid, 'tipologias/pvc/CPSUCB_MAX_25_6_modulos.jpg', 'tipologias/proprio/pvc/DP-140__N6andAQ2andAV1__e63ac44da3.png'),
   ('ab9b6511-521c-4917-89b8-0dfaba4c72d5'::uuid, 'tipologias/pvc/CPSUCB_MAX_25_7_modulos.jpg', 'tipologias/proprio/pvc/DP-140__N7andAQ1__aa9bcacd83.png'),
   ('6fd86ede-beef-47e0-b284-b0e9497ec82a'::uuid, 'tipologias/pvc/CPSUCB_MAX_25_7_modulos.jpg', 'tipologias/proprio/pvc/DP-140__N7andAQ2andAV1__40444300ad.png'),
-  ('22d07559-87b0-428d-9127-6234d6b4399a'::uuid, '', 'tipologias/proprio/pvc/DP-140__N7andAQ1__615b053f51.png'),
-  ('623cfc26-20ae-4988-983a-0784e1ec12d8'::uuid, '', 'tipologias/proprio/pvc/DP-140__N7andAQ2andAV1__d9e53a48c0.png'),
+  ('22d07559-87b0-428d-9127-6234d6b4399a'::uuid, NULL, 'tipologias/proprio/pvc/DP-140__N7andAQ1__615b053f51.png'),
+  ('623cfc26-20ae-4988-983a-0784e1ec12d8'::uuid, NULL, 'tipologias/proprio/pvc/DP-140__N7andAQ2andAV1__d9e53a48c0.png'),
   ('2011287c-0d20-4712-ae16-fcd8fc468204'::uuid, 'tipologias/pvc/CPSUCB_FX_01_1_modulo.jpg', 'tipologias/proprio/pvc/DP-142__N1__bb6facffc2.png'),
   ('c26479b2-a484-4e22-9e56-8261e33f914d'::uuid, 'tipologias/pvc/00001__CPSUCB_FX_01_inf_modulos.png', 'tipologias/proprio/pvc/DP-142__N10__0a62699f6c.png'),
   ('78e0e4df-b764-4745-95cb-0a1a64c436cf'::uuid, 'tipologias/pvc/00001__CPSUCB_FX_01_inf_modulos.png', 'tipologias/proprio/pvc/DP-142__N10__0a62699f6c.png'),
@@ -692,7 +693,7 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('026f8c96-279d-44cf-b627-6d0cf95fcf3d'::uuid, 'tipologias/pvc/PNG_PORTAB_PIV_CLNT_com_travessa_externo.jpg', 'tipologias/proprio/pvc/DP-168__UT1andLF1__5b6ad50c5f.png'),
   ('7fd6e878-4ba6-401d-8f16-243bf9ccfb02'::uuid, 'tipologias/pvc/PNG_PORTAB_PIV_CLNT_com_travessa_interno.jpg', 'tipologias/proprio/pvc/DP-168__UT1andLF1__5b6ad50c5f.png'),
   ('e9f9a035-abe1-45d6-a287-5aed853657d8'::uuid, 'tipologias/pvc/00001__PNG_PORTAB_PIV_CLNT__sem_travessa_externo.png', 'tipologias/proprio/aluminio/L30-PPIVVID__padrao__46fbbfb6ce.png'),
-  ('b2e0365b-3728-4d62-8419-ef4236bb98e5'::uuid, '', 'tipologias/proprio/aluminio/L30-PPIVVID__padrao__46fbbfb6ce.png'),
+  ('b2e0365b-3728-4d62-8419-ef4236bb98e5'::uuid, NULL, 'tipologias/proprio/aluminio/L30-PPIVVID__padrao__46fbbfb6ce.png'),
   ('ef2d8aaa-a894-4780-9c2f-fe3a71cc4dca'::uuid, 'tipologias/pvc/PIV_LAMBRI_FECESQ_CTRAV.jpg', 'tipologias/proprio/pvc/DP-169__UT1andLF1__253fe72ef5.png'),
   ('edec1419-3b48-448d-a823-ac86df8b96c2'::uuid, 'tipologias/pvc/PIV_LAMBRI_FECDIR_CTRAV.jpg', 'tipologias/proprio/pvc/DP-169__UT1andLF1__253fe72ef5.png'),
   ('4e515c17-c21a-4d70-b64f-fc522fe1a724'::uuid, 'tipologias/pvc/00001__PIV_LAMBRI_FECESQ_STRAV.png', 'tipologias/proprio/aluminio/L42-PPVLB-010__padrao__6fcb62c91b.png'),
@@ -704,7 +705,7 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('22e36f03-74c4-45b0-b164-f9e0da0577f0'::uuid, 'tipologias/pvc/00001__PIV_FECESQ.png', 'tipologias/proprio/pvc/DP-170__UT2andLF1__ca59ef841e.png'),
   ('18e0f5ca-e323-4f5e-8d00-cbaea06a9d48'::uuid, 'tipologias/pvc/PIV_FECDIR.jpg', 'tipologias/proprio/pvc/DP-170__UT2andLF1__ca59ef841e.png'),
   ('8e1b7cab-9416-4683-bb14-f9f203879e78'::uuid, 'tipologias/pvc/00001__SUCB_JC3_07_1pt.png', 'tipologias/proprio/pvc/DP-017__LT1andN1__aebf2cf6e0.png'),
-  ('02d24de3-e787-4b4d-a37c-3d36328a61ad'::uuid, '', 'tipologias/proprio/pvc/DP-017__LT1andN2__8463d60f75.png'),
+  ('02d24de3-e787-4b4d-a37c-3d36328a61ad'::uuid, NULL, 'tipologias/proprio/pvc/DP-017__LT1andN2__8463d60f75.png'),
   ('6fd93327-9427-4592-b17d-c84ba49cbf73'::uuid, 'tipologias/pvc/Janela_3FVDTL_PEIT1_TLDIR.jpg', 'tipologias/proprio/pvc/DP-017__LT2andN1__8d69dea7ad.png'),
   ('5d433344-fa33-4cef-8673-b9712edc458a'::uuid, 'tipologias/pvc/Janela_3FVDTL_PEIT2_TLDIR.jpg', 'tipologias/proprio/pvc/DP-017__LT2andN2__2fe9b7de73.png'),
   ('9cf3cda2-fd6b-4e52-b982-2787905589d9'::uuid, 'tipologias/pvc/00001__JCI_3FLHVDTL_PEIT1_ESQ.png', 'tipologias/proprio/pvc/DP-19__LT1andN1__89df79daf2.png'),
@@ -712,17 +713,17 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('82bbc235-3049-48e7-9a91-84fafbfd714d'::uuid, 'tipologias/pvc/JCI_3FLHVDTL_PEIT1_DIR.jpg', 'tipologias/proprio/pvc/DP-19__LT2andN1__eac8ad26c6.png'),
   ('8fc1c693-156c-4334-a012-3b8c18f73a0e'::uuid, 'tipologias/pvc/JCI_3FLHVDTL_PEIT2_DIR.jpg', 'tipologias/proprio/pvc/DP-19__LT2andN2__9af5f17e17.png'),
   ('092878ec-7592-45c3-9324-4aab6009afd7'::uuid, 'tipologias/pvc/Janela_4F_FCHCENT_BAND1.jpg', 'tipologias/proprio/pvc/DP-24__N1__c2a284f911.png'),
-  ('b906ae40-ebb3-49dd-9ff1-7c04e287e279'::uuid, '', 'tipologias/proprio/pvc/DP-24__N2__fe4a3af515.png'),
+  ('b906ae40-ebb3-49dd-9ff1-7c04e287e279'::uuid, NULL, 'tipologias/proprio/pvc/DP-24__N2__fe4a3af515.png'),
   ('67c337b0-9de6-4690-86ae-704cb0398f6f'::uuid, 'tipologias/pvc/00001__SUCB_JC4_08_TODAS_MOVEIS.png', 'tipologias/proprio/pvc/DP-24__N4__5c22e75690.png'),
   ('aba17e7f-a122-4a86-b283-69a0093f7bdc'::uuid, 'tipologias/pvc/Janela_4F_FCHCENT_PEIT1.jpg', 'tipologias/proprio/aluminio/RO80-JC432__padrao__b4375f3a3e.png'),
-  ('739d2130-4a04-434e-af80-0be46d914b46'::uuid, '', 'tipologias/proprio/pvc/DP-25__N2__ff591d4acb.png'),
+  ('739d2130-4a04-434e-af80-0be46d914b46'::uuid, NULL, 'tipologias/proprio/pvc/DP-25__N2__ff591d4acb.png'),
   ('7f210010-5ded-42d0-a628-c77db1366d0e'::uuid, 'tipologias/pvc/00001__SUCB_JC4_07_TODAS_MOVEIS_4_PEIT.png', 'tipologias/proprio/pvc/DP-25__N4__073e0f5c3c.png'),
   ('d1efe731-4f46-41c1-8aac-f419392d8d5d'::uuid, 'tipologias/pvc/Janela_4F_FCHCENT_BANDPEIT1.jpg', 'tipologias/proprio/pvc/DP-26__N1__d679a9e25b.png'),
   ('6ebb6c12-ed7b-40fc-9c40-e35e312cb71e'::uuid, 'tipologias/pvc/SUCB_JC4_09_BD2_TODAS_MOVEIS.jpg', 'tipologias/proprio/pvc/DP-26__N2__75e6503691.png'),
   ('a16da2d1-71b6-4179-b726-4877c1373241'::uuid, 'tipologias/pvc/00001__PNG_JANELA_408_TODAS_MOVEIS.png', 'tipologias/proprio/pvc/DP-26__N4__4d08f2b9e9.png'),
   ('e2051bb0-7e1f-46fe-922f-13ee33d2a49a'::uuid, 'tipologias/pvc/Janela_6F_FCHCENT_BAND1.jpg', 'tipologias/proprio/pvc/DP-33__N1__dab243381b.png'),
   ('e7d2b6b5-cc01-4322-8177-76fbc472ed52'::uuid, 'tipologias/pvc/SUCB_JC6_05_2BD_TODAS_MOVEIS.jpg', 'tipologias/proprio/pvc/DP-33__N2__73dd968440.png'),
-  ('e58e6e77-e817-4cf7-a309-b8258597bcf9'::uuid, '', 'tipologias/proprio/pvc/DP-33__N3__e0d26e23f4.png'),
+  ('e58e6e77-e817-4cf7-a309-b8258597bcf9'::uuid, NULL, 'tipologias/proprio/pvc/DP-33__N3__e0d26e23f4.png'),
   ('9c07f7fa-b4b9-401e-9fcc-79098f7dcb33'::uuid, 'tipologias/pvc/00001__SUCB_JC6_05_6BD_TODAS_MOVEIS.png', 'tipologias/proprio/pvc/DP-33__N6__018af5938a.png'),
   ('bff5ef5e-8aa1-44fc-8f1f-d6f86360bb09'::uuid, 'tipologias/pvc/Janela_6F_FCHCENT_PEIT1.jpg', 'tipologias/proprio/pvc/DP-34__N1__e56d2a7027.png'),
   ('eef41918-d04c-452f-86f1-fd4804a443f3'::uuid, 'tipologias/pvc/SUCB_JC6_06_TODAS_MOVEIS_2BD.jpg', 'tipologias/proprio/pvc/DP-34__N2__5ed3bb886b.png'),
@@ -779,11 +780,11 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('edd84cdd-ab4f-44bb-8505-cf04a3bea063'::uuid, 'tipologias/pvc/CPSUCB_PC2_08_com_travessa_todas_moveis.jpg', 'tipologias/proprio/pvc/DP-48__HI1andUT1__5afc2b1c39.png'),
   ('ddfffb65-959a-4ad2-9ed3-0cc4a1f16ee8'::uuid, 'tipologias/pvc/00001__CPSUCB_PC2_08_sem_travessa_todas_moveis.png', 'tipologias/proprio/aluminio/RO80-PCI201__padrao__b39231d1b9.png'),
   ('4bedae82-5f98-455b-aebb-3c07c57a143a'::uuid, 'tipologias/pvc/Imagem_aviso_trilho_3_vias_PVC_embutido.jpg', 'tipologias/proprio/pvc/DP-52__HI1__3944d45a39.png'),
-  ('940443d1-e8c7-4672-a50f-552d1f32b6ed'::uuid, '', 'tipologias/proprio/pvc/DP-52__HI1andUT1__41225bdfa7.png'),
+  ('940443d1-e8c7-4672-a50f-552d1f32b6ed'::uuid, NULL, 'tipologias/proprio/pvc/DP-52__HI1andUT1__41225bdfa7.png'),
   ('090ff4b3-d249-421d-b3c8-d9f5c9baf77b'::uuid, 'tipologias/pvc/Imagem_aviso_AT_trilho_PVC_embutido_3_vias.jpg', 'tipologias/proprio/pvc/DP-52__HI1andUT1__41225bdfa7.png'),
   ('f76d5645-8771-4dd0-aa7a-5f6e3d5ccf1b'::uuid, 'tipologias/pvc/00001__PNG_PORT3F_100_todas_moveis_sem_travessa_correto.png', 'tipologias/proprio/pvc/DP-52__HI1__3944d45a39.png'),
   ('019be5c5-404b-4262-a8fa-73a09ccacaef'::uuid, 'tipologias/pvc/Imagem_aviso_trilho_3_vias_aluminio.jpg', 'tipologias/proprio/aluminio/BL65-PC301__padrao__cda4e0cd47.png'),
-  ('0a6ee220-bdfa-4a0e-822c-35f1a4970377'::uuid, '', 'tipologias/proprio/pvc/DP-51__padrao__7c471c546c.png'),
+  ('0a6ee220-bdfa-4a0e-822c-35f1a4970377'::uuid, NULL, 'tipologias/proprio/pvc/DP-51__padrao__7c471c546c.png'),
   ('11525702-9361-4df8-8290-cb41d3e72423'::uuid, 'tipologias/pvc/00001__PNG_PORT3F_100_todas_moveis_sem_travessa_correto.png', 'tipologias/proprio/aluminio/BL65-PC301__padrao__cda4e0cd47.png'),
   ('338d3b1a-e6ac-4fa5-87dc-c6102cdb499b'::uuid, 'tipologias/pvc/Imagem_aviso_trilho_3_vias_PVC.jpg', 'tipologias/proprio/pvc/DP-54__HI1__af56df3c18.png'),
   ('735d8723-f783-4672-88c9-315a8cc931b9'::uuid, 'tipologias/pvc/PNG_PORT3F_102_com_travessa.jpg', 'tipologias/proprio/pvc/DP-54__HI1andUT1__b399cb4e9d.png'),
@@ -796,14 +797,14 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('27de9f09-b898-4a89-8115-8b7089cacc2e'::uuid, 'tipologias/pvc/PNG_PORT3F_102_com_travessa.jpg', 'tipologias/proprio/pvc/DP-54__HI1andUT1__b399cb4e9d.png'),
   ('d71fdd60-ec7a-48ff-bca6-c8d8eeeea9d1'::uuid, 'tipologias/pvc/00001__PNG_PORT3F_102_sem_travessa.png', 'tipologias/proprio/pvc/DP-54__HI1__af56df3c18.png'),
   ('df8824d8-1803-4146-9964-05d9b0bd6979'::uuid, 'tipologias/pvc/Imagem_aviso_trilho_3_vias_PVC.jpg', 'tipologias/proprio/pvc/DP-57__HI1__702047a209.png'),
-  ('d4b5befc-94aa-413b-af75-926268449ab7'::uuid, '', 'tipologias/proprio/pvc/DP-57__HI1andUT1__3aa55ad7e4.png'),
+  ('d4b5befc-94aa-413b-af75-926268449ab7'::uuid, NULL, 'tipologias/proprio/pvc/DP-57__HI1andUT1__3aa55ad7e4.png'),
   ('06408b58-ef3a-4294-94b4-1c587bac08f9'::uuid, 'tipologias/pvc/00001__SUCB_PC3_04_sem_travessa.png', 'tipologias/proprio/pvc/DP-57__HI1__702047a209.png'),
   ('e79bbd32-3726-4c87-b849-91647fc20122'::uuid, 'tipologias/pvc/Imagem_aviso_trilho_3_vias_PVC_embutido.jpg', 'tipologias/proprio/pvc/DP-58__HI1__82668d3655.png'),
-  ('9890ec1a-8d0f-4d3f-8a83-05523ca61b68'::uuid, '', 'tipologias/proprio/pvc/DP-58__HI1andUT1__9f71e80cc8.png'),
+  ('9890ec1a-8d0f-4d3f-8a83-05523ca61b68'::uuid, NULL, 'tipologias/proprio/pvc/DP-58__HI1andUT1__9f71e80cc8.png'),
   ('dedbb2ca-c7c5-48df-83fb-89c8f70b44c9'::uuid, 'tipologias/pvc/Imagem_aviso_AT_trilho_PVC_embutido_3_vias.jpg', 'tipologias/proprio/pvc/DP-58__HI1andUT1__9f71e80cc8.png'),
   ('1a8dfe9e-d4fe-41f9-8712-a59bce7e9a3a'::uuid, 'tipologias/pvc/00001__SUCB_PC3_04_sem_travessa.png', 'tipologias/proprio/pvc/DP-58__HI1__82668d3655.png'),
   ('44142b0b-2628-4288-b768-fd164b6bd729'::uuid, 'tipologias/pvc/Imagem_aviso_trilho_3_vias_aluminio.jpg', 'tipologias/proprio/pvc/DP-57__HI1__702047a209.png'),
-  ('b17a15c6-f4e9-4da6-9541-98c1405e9914'::uuid, '', 'tipologias/proprio/pvc/DP-57__HI1andUT1__3aa55ad7e4.png'),
+  ('b17a15c6-f4e9-4da6-9541-98c1405e9914'::uuid, NULL, 'tipologias/proprio/pvc/DP-57__HI1andUT1__3aa55ad7e4.png'),
   ('2fd636a3-6f08-48a8-a423-a1f28bdd97f3'::uuid, 'tipologias/pvc/00001__SUCB_PC3_04_sem_travessa.png', 'tipologias/proprio/pvc/DP-57__HI1__702047a209.png'),
   ('a1662d6f-6eda-4e89-9ca3-eb5f5745ff1e'::uuid, 'tipologias/pvc/Aviso_Portas_com_tela.jpg', 'tipologias/proprio/aluminio/RO60-PCT203__padrao__e323a85cfa.png'),
   ('d24531d7-1c2a-445d-afc4-ae264c92cb3c'::uuid, 'tipologias/pvc/Porta3FLH_VDT_CT_ESQ.jpg', 'tipologias/proprio/pvc/DP-60__HI1andUT1andLT1__c2cc858b91.png'),
@@ -855,18 +856,18 @@ INSERT INTO mapa_0110 (id, antigo, novo) VALUES
   ('ffb6a4bb-3586-444f-bae6-1352b8a01206'::uuid, 'tipologias/pvc/00001__SUCB_PC3_05_sem_travessa.png', 'tipologias/proprio/pvc/DP-60__HI1andUT2andLT2__ee07174a92.png'),
   ('32eca035-d491-41ec-a7c6-5f80b38251de'::uuid, 'tipologias/pvc/Aviso_PCI_com_tela.jpg', 'tipologias/proprio/pvc/DP-69__HI1__1f4e90c94b.png'),
   ('121e581e-b61a-4f3b-9a07-37ee4d40280e'::uuid, 'tipologias/pvc/PCI_3FVDTL_TLESQ_COMTRAV.jpg', 'tipologias/proprio/pvc/DP-69__HI1andUT1andLT1__eaf0a748ec.png'),
-  ('1f8d2a61-6e45-48df-a1d1-3c27b25aef90'::uuid, '', 'tipologias/proprio/pvc/DP-69__HI1andUT1andLT2__a5285d9ce6.png'),
+  ('1f8d2a61-6e45-48df-a1d1-3c27b25aef90'::uuid, NULL, 'tipologias/proprio/pvc/DP-69__HI1andUT1andLT2__a5285d9ce6.png'),
   ('5ec36d91-378b-4c31-a41c-508906eaedd2'::uuid, 'tipologias/pvc/PCI_3FVDTL_TLESQ_SEMTRAV.jpg', 'tipologias/proprio/pvc/DP-69__HI1__1f4e90c94b.png'),
   ('73729d24-610a-4991-bdef-2f8435522f54'::uuid, 'tipologias/pvc/00001__SUCB_PC3_07_sem_travessa.png', 'tipologias/proprio/pvc/DP-69__HI1andUT2andLT2__62252bb715.png'),
   ('b19cf47b-e68c-44c2-8cee-e1fe38ba165d'::uuid, 'tipologias/pvc/Aviso_PCI_com_tela_TRILHO_PVC_EMBUTIDO.jpg', 'tipologias/proprio/pvc/DP-70__HI1__6e6f5d15b8.png'),
   ('b62089a3-19c6-4137-be45-3da0edf6a0ad'::uuid, 'tipologias/pvc/AvisoAT_PCI_com_tela_TRILHO_PVC_EMBUTIDO.jpg', 'tipologias/proprio/pvc/DP-70__HI1andUT1andHT1__c5ef6ea7af.png'),
   ('5cc48a61-7b1b-4414-8430-acd6f91e9d1f'::uuid, 'tipologias/pvc/PCI_3FVDTL_TLESQ_COMTRAV.jpg', 'tipologias/proprio/pvc/DP-70__HI1andUT1andHT1__c5ef6ea7af.png'),
-  ('2f908fd2-d0d7-481a-9cc2-63724e0ff3b6'::uuid, '', 'tipologias/proprio/pvc/DP-70__HI1andUT1andLT2__1d0b329a7d.png'),
+  ('2f908fd2-d0d7-481a-9cc2-63724e0ff3b6'::uuid, NULL, 'tipologias/proprio/pvc/DP-70__HI1andUT1andLT2__1d0b329a7d.png'),
   ('0e0744ac-2e4b-4c89-bb54-8e2448896aaf'::uuid, 'tipologias/pvc/PCI_3FVDTL_TLESQ_SEMTRAV.jpg', 'tipologias/proprio/pvc/DP-70__HI1__6e6f5d15b8.png'),
   ('d29a1615-f220-4b93-bded-22993f6a8085'::uuid, 'tipologias/pvc/00001__SUCB_PC3_07_sem_travessa.png', 'tipologias/proprio/pvc/DP-70__HI1andUT2andLT2__bb54a40c97.png'),
   ('5a18a342-c91d-4b16-81fd-a31794e8b7e2'::uuid, 'tipologias/pvc/Aviso_PCI_com_tela_TRILHO_ALUMINIO.jpg', 'tipologias/proprio/pvc/DP-69__HI1__1f4e90c94b.png'),
   ('84a528ae-30cb-49d3-a185-aa73bf771c70'::uuid, 'tipologias/pvc/PCI_3FVDTL_TLESQ_COMTRAV.jpg', 'tipologias/proprio/pvc/DP-69__HI1andUT1andLT1__eaf0a748ec.png'),
-  ('07f06e8f-9b4c-467e-ae2b-f78c1b142a90'::uuid, '', 'tipologias/proprio/pvc/DP-69__HI1andUT1andLT2__a5285d9ce6.png'),
+  ('07f06e8f-9b4c-467e-ae2b-f78c1b142a90'::uuid, NULL, 'tipologias/proprio/pvc/DP-69__HI1andUT1andLT2__a5285d9ce6.png'),
   ('0db14620-0199-4bfd-8ae8-13f0d24aa325'::uuid, 'tipologias/pvc/PCI_3FVDTL_TLESQ_SEMTRAV.jpg', 'tipologias/proprio/pvc/DP-69__HI1__1f4e90c94b.png'),
   ('8a1f344f-efd3-4475-a428-e75e7450f777'::uuid, 'tipologias/pvc/00001__SUCB_PC3_07_sem_travessa.png', 'tipologias/proprio/pvc/DP-69__HI1andUT2andLT2__62252bb715.png'),
   ('cb77354f-1709-4a2c-ba46-f4e0aa68f9e2'::uuid, 'tipologias/pvc/Altura_porta_4_vias_trilho_PVC.jpg', 'tipologias/proprio/aluminio/RO60-PC403__padrao__aa73a2ffba.png'),
@@ -1288,7 +1289,7 @@ DECLARE v_n integer;
 BEGIN
   SELECT count(*) INTO v_n FROM mapa_0110 m JOIN public.orcamentista_tipologia_desenho d ON d.id = m.id AND d.caminho_no_storage = m.novo;
   IF v_n <> 1231 THEN RAISE EXCEPTION 'verifica: % de 1231 linhas no desenho proprio', v_n; END IF;
-  SELECT count(*) INTO v_n FROM mapa_0110 m JOIN public.orcamentista_tipologia_desenho_wvetro w ON w.id = m.id AND w.caminho_no_storage = m.antigo;
+  SELECT count(*) INTO v_n FROM mapa_0110 m JOIN public.orcamentista_tipologia_desenho_wvetro w ON w.id = m.id AND w.caminho_no_storage IS NOT DISTINCT FROM m.antigo;
   IF v_n <> 1231 THEN RAISE EXCEPTION 'verifica: % de 1231 caminhos WVetro guardados', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.orcamentista_tipologia_desenho;
   IF v_n <> 3190 THEN RAISE EXCEPTION 'verifica: o catalogo tem % linhas (esperado 3190, nada entra nem sai)', v_n; END IF;
