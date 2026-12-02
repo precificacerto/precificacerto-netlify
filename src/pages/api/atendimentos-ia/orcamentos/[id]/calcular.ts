@@ -13,7 +13,7 @@ import { responderErroDoOrcamento } from '@/lib/atendimentos-ia/orcamentos-ia-ro
 import { calcularOrcamento, ErroDoCalculo, ErroSemMigracaoDoCalculo, FRASE_SEM_MIGRACAO_DO_CALCULO } from '@/lib/atendimentos-ia/orcamento-calculado'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const FRASE_DO_APROVEITAMENTO_INVALIDO = 'O aproveitamento tem de ser "consumo" ou "pedido_total".'
+export const FRASE_DO_APROVEITAMENTO_INVALIDO = 'O modo tem de ser "consumo" (aproveitamento) ou "pedido_total" (barra inteira); sem ele, vale o modo que o orçamento já tem.'
 export const FRASE_DO_CALCULO_RECUSADO = 'O orçamento não foi calculado: falta o que está abaixo, e nada foi gravado.'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -23,9 +23,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const id = typeof req.query.id === 'string' ? req.query.id : ''
     try {
         if (!UUID.test(id)) throw new ErroNaoEncontrado()
-        const pedido = (req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>).aproveitamento : undefined) ?? 'consumo'
-        if (pedido !== 'consumo' && pedido !== 'pedido_total') return res.status(400).json({ error: FRASE_DO_APROVEITAMENTO_INVALIDO })
-        const calculo = await calcularOrcamento(caller.tenant_id, id, new Date(), undefined, pedido === 'pedido_total' ? { modo: 'pedido_total', por: caller.user_id } : null)
+        // 0106: o modo é do orçamento — sem `aproveitamento` no corpo, o recálculo mantém o que ele tem; 'consumo' volta ao aproveitamento (padrão)
+        const pedido = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>).aproveitamento : undefined
+        if (pedido !== undefined && pedido !== null && pedido !== 'consumo' && pedido !== 'pedido_total') return res.status(400).json({ error: FRASE_DO_APROVEITAMENTO_INVALIDO })
+        const escolha = pedido === 'pedido_total' ? { modo: 'pedido_total' as const, por: caller.user_id } : pedido === 'consumo' ? { modo: 'consumo' as const } : null
+        const calculo = await calcularOrcamento(caller.tenant_id, id, new Date(), undefined, escolha)
         return res.status(200).json({ calculo, avisos: calculo.avisos })
     } catch (e) {
         if (e instanceof ErroDoCalculo) return res.status(422).json({ error: FRASE_DO_CALCULO_RECUSADO, recusas: e.recusas })

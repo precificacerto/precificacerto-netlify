@@ -39,6 +39,9 @@ export type ItemDoOrcamento = {
     cor_perfil: string | null
     vidro: string | null
     obs: string | null
+    /** As escolhas e a família guardadas no item (0106: o item separado num orçamento próprio não tem levantamento de onde lê-las). */
+    escolhas?: unknown
+    familia?: string | null
 }
 export type OrcamentoIA = {
     id: string
@@ -128,7 +131,7 @@ export function validarItem(item: Record<string, unknown>, posicao: number): Ite
 
 // ── A leitura ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const COLUNAS_DO_ORCAMENTO = 'id, numero, origem, levantamento_id, familia, nome, obs, editado_manualmente_em, editado_manualmente_por, criado_por, criado_em, atualizado_em'
-const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs'
+const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs, escolhas, familia'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any

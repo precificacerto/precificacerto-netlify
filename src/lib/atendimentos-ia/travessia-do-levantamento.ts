@@ -539,7 +539,8 @@ async function simDaFamilia(
         questionamentos = fraseDosQuestionamentos(n, c.faltas)
         faltasDePreco = resumoDasFaltas(c.faltas)
         // a resposta diz o modo, em uma linha, quando não é o padrão (0034-B)
-        if (escolha) questionamentos = [fraseDoPedidoTotal(n), questionamentos].filter(Boolean).join('\n\n')
+        if (escolha?.modo === 'pedido_total') questionamentos = [fraseDoPedidoTotal(n), questionamentos].filter(Boolean).join('\n\n')
+        if (escolha?.modo === 'consumo') questionamentos = [fraseDoAproveitamento(n), questionamentos].filter(Boolean).join('\n\n')
     } catch (e) {
         if (e instanceof ErroDoCalculo) return comAviso({ rastro: `${travessia} calculo=recusou recusas=${e.recusas.length} parou=calculo motivo="${e.recusas.join(' | ').slice(0, 120)}"`, paraOVendedor: naoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}. Com isso cadastrado, abra o orçamento ${n} na seção Orçamentos I.A. e use Calcular`) })
         return comAviso({ rastro: `${travessia} calculo=falhou parou=calculo motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('o cálculo', n)) })
@@ -577,7 +578,9 @@ export function fraseDoQueMudou(n: string, antes: FotoDoOrcamento, depois: FotoD
     return partes.length === 0 ? null : `Atualizei o orçamento ${n} com os dados de hoje: ${partes.join('; ')}.`
 }
 /** Pedido 0034-B: a linha que diz ao vendedor o modo usado, quando é o pedido total. */
-export const fraseDoPedidoTotal = (n: string) => `O orçamento ${n} foi calculado pelo PEDIDO TOTAL: as barras inteiras do pedido, rateadas entre os itens na proporção do consumo de cada um.`
+export const fraseDoPedidoTotal = (n: string) => `O orçamento ${n} foi calculado por BARRA INTEIRA: cada perfil custa as barras inteiras do pedido (o mesmo encaixe do relatório Barras do pedido), rateadas entre os itens.`
+/** 0106: a volta ao padrão, dita em uma linha. */
+export const fraseDoAproveitamento = (n: string) => `O orçamento ${n} foi calculado por APROVEITAMENTO: cada item paga o que consome dos perfis.`
 const ROTULO_NO_LOG: Readonly<Record<PercentualComZero, string>> = { comissao_percentual: 'comissao', reserva_tecnica_percentual: 'rt', lucro_projetado_percentual: 'lucro' }
 const motivoDoLog = (e: unknown) => (e instanceof Error ? e.message.slice(0, 120) : 'desconhecido')
 /**

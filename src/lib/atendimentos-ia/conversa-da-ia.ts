@@ -1252,7 +1252,13 @@ const camposParaOPrompt = (i: ItemDoLevantamento): Omit<ItemDoLevantamento, 'fam
  */
 export function pediuPedidoTotal(texto: string): boolean {
     const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    return /\bpedido\s+total\b/.test(t) || /\bpelas?\s+barras?(\s+inteiras?)?\b/.test(t)
+    // 0106: "esse orçamento é por barra", "barra inteira" também marcam o modo BARRA INTEIRA
+    return /\bpedido\s+total\b/.test(t) || /\b(?:pelas?|por)\s+barras?(\s+inteiras?)?\b/.test(t) || /\bbarras?\s+inteiras?\b/.test(t)
+}
+/** 0106: a volta ao padrão — "por aproveitamento", "pelo consumo". */
+export function pediuAproveitamento(texto: string): boolean {
+    const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    return /\b(?:por|pelo)\s+(?:aproveitamento|consumo)\b/.test(t)
 }
 export function ditoNaMensagem(nome: unknown, texto: string): boolean {
     if (typeof nome !== 'string') return false
@@ -3244,8 +3250,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 enviarAoPrimeiroQueAceitar(destinosDoWhatsApp(telefone, c.telefone), (destino) => enviarDocumento(c.wuzapiToken, destino, nome, pdf)))
             // O PEDIDO TOTAL (pedido 0034-B): só quando o VENDEDOR escreve, nesta mensagem, que quer o orçamento pelo pedido total (ou pelas
             // barras) — nunca o agente sozinho. Quem escolheu é o remetente
-            const escolha = pediuPedidoTotal(c.texto) ? { modo: 'pedido_total' as const, por: c.remetenteId } : null
-            if (escolha) rastro.etapas.calcular = `${rastro.etapas.calcular ?? ''} aproveitamento=pedido_total`.trim()
+            // sem nada dito, o modo que o orçamento já tem (0106: a marca é do orçamento); "por aproveitamento" volta ao padrão
+            const escolha = pediuPedidoTotal(c.texto) ? { modo: 'pedido_total' as const, por: c.remetenteId } : pediuAproveitamento(c.texto) ? { modo: 'consumo' as const } : null
+            if (escolha) rastro.etapas.calcular = `${rastro.etapas.calcular ?? ''} aproveitamento=${escolha.modo}`.trim()
             const sim = await atravessarNoSim(c.tenantId, rastro.levantamento, (orcamentoId) => etapaDoPreco(c.tenantId, orcamentoId, deps),
                 (orcamento) => reenviarOArquivo(c.tenantId, orcamento, deps), escolha)
             rastro.etapas.calcular = `${rastro.etapas.calcular ?? ''} travessia=${sim.rastro}`.trim()

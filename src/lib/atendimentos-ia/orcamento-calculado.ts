@@ -113,15 +113,29 @@ async function lerDoLevantamento(tenantId: string, idsDosItens: string[]) {
  * QUEM ESCOLHEU O PEDIDO TOTAL (pedido 0034-B): o vendedor, na conversa (o id do remetente), ou o responsável, na tela (o usuário). Sem
  * escolha, o cálculo é pelo CONSUMO de cada item, o padrão. O agente nunca escolhe sozinho.
  */
-export type EscolhaDoAproveitamento = { modo: 'pedido_total'; por: string }
+export type EscolhaDoAproveitamento = { modo: 'pedido_total'; por: string } | { modo: 'consumo' }
+/**
+ * O MODO DO ORÇAMENTO (dono do produto, 02/12/2026, pedido 0106): APROVEITAMENTO (o consumo de cada item, o padrão) ou BARRA INTEIRA (as barras inteiras
+ * do pedido, origem `pedido_total`). A marca é do ORÇAMENTO: o recálculo sem escolha MANTÉM o modo gravado — só a escolha dita (na tela ou pelo vendedor)
+ * troca. Sem marca gravada, o padrão.
+ */
+export async function modoGravadoDoOrcamento(tenantId: string, id: string): Promise<EscolhaDoAproveitamento | null> {
+    const { data, error } = await db().from('orcamentista_orcamento').select('aproveitamento_origem, aproveitamento_por').eq('tenant_id', tenantId).eq('id', id).maybeSingle()
+    if (error || !data) return null
+    const o = data as { aproveitamento_origem: string | null; aproveitamento_por: string | null }
+    return o.aproveitamento_origem === ORIGEM_DO_PEDIDO_TOTAL && typeof o.aproveitamento_por === 'string' ? { modo: 'pedido_total', por: o.aproveitamento_por } : null
+}
 export const FRASE_SEM_MIGRACAO_DO_PEDIDO_TOTAL =
     'o cálculo pelo pedido total: o banco ainda não aceita o modo (a migração 20261126000001 não está aplicada). O orçamento continua como estava'
 
 export async function calcularOrcamento(tenantId: string, id: string, agora: Date = new Date(), novoId: () => string = randomUUID,
     escolha: EscolhaDoAproveitamento | null = null): Promise<ResultadoDoCalculo> {
-    const { orc, doLevantamento, fonte, custo } = await custoDeAgora(tenantId, id, escolha ? 'pedido_total' : 'consumo')
+    // sem escolha: o modo que o orçamento já tem (0106); a escolha 'consumo' volta ao padrão
+    const efetiva = escolha ?? await modoGravadoDoOrcamento(tenantId, id)
+    const barraInteira = efetiva?.modo === 'pedido_total' ? efetiva : null
+    const { orc, doLevantamento, fonte, custo } = await custoDeAgora(tenantId, id, barraInteira ? 'pedido_total' : 'consumo')
     if ('recusas' in custo) throw new ErroDoCalculo(custo.recusas)
-    return gravarOCalculo(tenantId, id, orc, doLevantamento, fonte, custo, agora, novoId, escolha)
+    return gravarOCalculo(tenantId, id, orc, doLevantamento, fonte, custo, agora, novoId, barraInteira)
 }
 
 /**
@@ -139,7 +153,9 @@ export async function custoDeAgora(tenantId: string, id: string, aproveitamento:
         const deOrigem = i.levantamento_item_id ? doLevantamento?.porItem.get(i.levantamento_item_id) : undefined
         return {
             ordem: i.ordem, tipologia: i.tipologia, largura_mm: i.largura_mm, altura_mm: i.altura_mm, quantidade: i.quantidade,
-            cor_perfil: i.cor_perfil, vidro: i.vidro, vidro_codigo: vidroCodigo.get(i.id) ?? null, escolhas: deOrigem?.escolhas ?? null, familia: deOrigem?.familia ?? null,
+            cor_perfil: i.cor_perfil, vidro: i.vidro, vidro_codigo: vidroCodigo.get(i.id) ?? null,
+            // o item SEPARADO num orçamento próprio (0106) não tem levantamento: as escolhas e a família são as copiadas para o item
+            escolhas: deOrigem?.escolhas ?? i.escolhas ?? null, familia: deOrigem?.familia ?? i.familia ?? null,
         }
     })
     const fonte = await lerFamiliasDaEmpresa(tenantId)
@@ -149,7 +165,7 @@ export async function custoDeAgora(tenantId: string, id: string, aproveitamento:
 
 type Lido = Awaited<ReturnType<typeof custoDeAgora>>
 async function gravarOCalculo(tenantId: string, id: string, orc: Lido['orc'], doLevantamento: Lido['doLevantamento'], fonte: Lido['fonte'],
-    custo: Extract<Lido['custo'], { ok: true }>, agora: Date, novoId: () => string, escolha: EscolhaDoAproveitamento | null): Promise<ResultadoDoCalculo> {
+    custo: Extract<Lido['custo'], { ok: true }>, agora: Date, novoId: () => string, escolha: Extract<EscolhaDoAproveitamento, { modo: 'pedido_total' }> | null): Promise<ResultadoDoCalculo> {
     const avisos = await avisosDaTabelaCongelada(tenantId, fonte, orc.itens, custo.itens, doLevantamento?.porItem ?? new Map())
     // a falta precisa de onde ser gravada ANTES de qualquer escrita: sem a tabela, ela é recusa, como antes (nunca some em silêncio)
     if (custo.faltas.length) {
