@@ -1,0 +1,1684 @@
+{
+ "itens": [
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "qtde": 1,
+   "L": 3580,
+   "H": 460
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "qtde": 2,
+   "L": 2120,
+   "H": 2140
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "qtde": 1,
+   "L": 770,
+   "H": 2090
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "qtde": 1,
+   "L": 2100,
+   "H": 2660
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "qtde": 1,
+   "L": 2100,
+   "H": 2700
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "qtde": 1,
+   "L": 1200,
+   "H": 2095
+  }
+ ],
+ "perfis": [
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "30-049",
+   "corte": "45/45",
+   "medida": 444,
+   "qtde": 6
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "30-049",
+   "corte": "45/45",
+   "medida": 1186,
+   "qtde": 3
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "30-051",
+   "corte": "45/45",
+   "medida": 1146,
+   "qtde": 3
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "30-054",
+   "corte": "45/45",
+   "medida": 460,
+   "qtde": 2
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "30-054",
+   "corte": "45/45",
+   "medida": 3580,
+   "qtde": 2
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "30-235",
+   "corte": "90/90",
+   "medida": 424,
+   "qtde": 2
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "BG-010",
+   "corte": "90/90",
+   "medida": 356,
+   "qtde": 6
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "BG-010",
+   "corte": "90/90",
+   "medida": 533,
+   "qtde": 6
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "BG-010",
+   "corte": "90/90",
+   "medida": 1117,
+   "qtde": 3
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "CL-006",
+   "corte": "90/90",
+   "medida": 26,
+   "qtde": 16
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "CL-011",
+   "corte": "90/90",
+   "medida": 26,
+   "qtde": 32
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "CL-015",
+   "corte": "90/90",
+   "medida": 3580,
+   "qtde": 1
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 544,
+   "qtde": 2
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 3664,
+   "qtde": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LG-007",
+   "corte": "90/90",
+   "medida": 967,
+   "qtde": 12
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LG-021",
+   "corte": "90/90",
+   "medida": 2091,
+   "qtde": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LG-028",
+   "corte": "90/90",
+   "medida": 2112,
+   "qtde": 6
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LM-058",
+   "corte": "90/90",
+   "medida": 2140,
+   "qtde": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "ME-013",
+   "corte": "90/90",
+   "medida": 2101,
+   "qtde": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 2204,
+   "qtde": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "RO-014",
+   "corte": "45/90",
+   "medida": 2224,
+   "qtde": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-310",
+   "corte": "90/90",
+   "medida": 2091,
+   "qtde": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-311",
+   "corte": "90/90",
+   "medida": 2091,
+   "qtde": 6
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-328",
+   "corte": "90/90",
+   "medida": 967,
+   "qtde": 8
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-328",
+   "corte": "90/90",
+   "medida": 1891,
+   "qtde": 8
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-343",
+   "corte": "90/90",
+   "medida": 2092,
+   "qtde": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-364",
+   "corte": "90/90",
+   "medida": 2092,
+   "qtde": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "TEL-015",
+   "corte": "90/90",
+   "medida": 967,
+   "qtde": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "perfil": "TEL-015",
+   "corte": "90/90",
+   "medida": 1891,
+   "qtde": 4
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "25-514",
+   "corte": "45/45",
+   "medida": 770,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "25-514",
+   "corte": "45/90",
+   "medida": 2090,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "25-514",
+   "corte": "90/45",
+   "medida": 2090,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "30-023",
+   "corte": "45/45",
+   "medida": 748,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "30-023",
+   "corte": "45/90",
+   "medida": 2079,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "30-023",
+   "corte": "90/45",
+   "medida": 2079,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "30-082",
+   "corte": "45/45",
+   "medida": 684,
+   "qtde": 2
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "30-082",
+   "corte": "45/45",
+   "medida": 2033,
+   "qtde": 2
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "BG-001",
+   "corte": "90/90",
+   "medida": 502,
+   "qtde": 2
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "BG-001",
+   "corte": "90/90",
+   "medida": 1833,
+   "qtde": 2
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "CL-006",
+   "corte": "90/90",
+   "medida": 26,
+   "qtde": 10
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "CL-006",
+   "corte": "90/90",
+   "medida": 33,
+   "qtde": 4
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "CL-011",
+   "corte": "90/90",
+   "medida": 26,
+   "qtde": 20
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "CL-011",
+   "corte": "90/90",
+   "medida": 33,
+   "qtde": 8
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "LB-020",
+   "corte": "90/90",
+   "medida": 502,
+   "qtde": 12
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "PIV-002",
+   "corte": "90/90",
+   "medida": 684,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 854,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "RO-014",
+   "corte": "45/90",
+   "medida": 2174,
+   "qtde": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "perfil": "RO-014",
+   "corte": "90/45",
+   "medida": 2174,
+   "qtde": 1
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "BG-057",
+   "corte": "90/90",
+   "medida": 1249,
+   "qtde": 4
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "BG-057",
+   "corte": "90/90",
+   "medida": 2030,
+   "qtde": 4
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "CL-006",
+   "corte": "90/90",
+   "medida": 29,
+   "qtde": 4
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "CL-011",
+   "corte": "90/90",
+   "medida": 29,
+   "qtde": 8
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "LG-002",
+   "corte": "90/90",
+   "medida": 2100,
+   "qtde": 2
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "LG-003",
+   "corte": "90/90",
+   "medida": 2632,
+   "qtde": 2
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "LG-079",
+   "corte": "90/90",
+   "medida": 2030,
+   "qtde": 1
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "LG-083",
+   "corte": "45/45",
+   "medida": 2072,
+   "qtde": 2
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "LG-083",
+   "corte": "45/45",
+   "medida": 2632,
+   "qtde": 2
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 2184,
+   "qtde": 2
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 2744,
+   "qtde": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LG-007",
+   "corte": "90/90",
+   "medida": 957,
+   "qtde": 6
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LG-021",
+   "corte": "90/90",
+   "medida": 2651,
+   "qtde": 1
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LG-028",
+   "corte": "90/90",
+   "medida": 2672,
+   "qtde": 3
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "LM-058",
+   "corte": "90/90",
+   "medida": 2700,
+   "qtde": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "ME-013",
+   "corte": "90/90",
+   "medida": 2081,
+   "qtde": 1
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 2184,
+   "qtde": 1
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "RO-014",
+   "corte": "45/90",
+   "medida": 2784,
+   "qtde": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-310",
+   "corte": "90/90",
+   "medida": 2651,
+   "qtde": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-311",
+   "corte": "90/90",
+   "medida": 2651,
+   "qtde": 3
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-328",
+   "corte": "90/90",
+   "medida": 957,
+   "qtde": 4
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-328",
+   "corte": "90/90",
+   "medida": 2451,
+   "qtde": 4
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-343",
+   "corte": "90/90",
+   "medida": 2072,
+   "qtde": 1
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "SI-364",
+   "corte": "90/90",
+   "medida": 2072,
+   "qtde": 1
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "TEL-015",
+   "corte": "90/90",
+   "medida": 957,
+   "qtde": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "perfil": "TEL-015",
+   "corte": "90/90",
+   "medida": 2451,
+   "qtde": 2
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "30-023",
+   "corte": "90/90",
+   "medida": 2056,
+   "qtde": 2
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "30-030",
+   "corte": "90/90",
+   "medida": 909,
+   "qtde": 2
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "30-034",
+   "corte": "90/90",
+   "medida": 2033,
+   "qtde": 2
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "30-082",
+   "corte": "45/45",
+   "medida": 1091,
+   "qtde": 2
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "30-082",
+   "corte": "45/45",
+   "medida": 2033,
+   "qtde": 2
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "CL-006",
+   "corte": "90/90",
+   "medida": 26,
+   "qtde": 8
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "CL-006",
+   "corte": "90/90",
+   "medida": 48,
+   "qtde": 4
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "CL-011",
+   "corte": "90/90",
+   "medida": 26,
+   "qtde": 16
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "CL-011",
+   "corte": "90/90",
+   "medida": 48,
+   "qtde": 8
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "CT-209",
+   "corte": "45/45",
+   "medida": 1091,
+   "qtde": 4
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "CT-209",
+   "corte": "45/45",
+   "medida": 2033,
+   "qtde": 6
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "JB-008",
+   "corte": "90/90",
+   "medida": 2030,
+   "qtde": 16
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "PIV-001",
+   "corte": "90/90",
+   "medida": 1166,
+   "qtde": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "PIV-002",
+   "corte": "90/90",
+   "medida": 1091,
+   "qtde": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "PIV-514",
+   "corte": "45/45",
+   "medida": 1200,
+   "qtde": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "PIV-514",
+   "corte": "45/90",
+   "medida": 2095,
+   "qtde": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "PIV-514",
+   "corte": "90/45",
+   "medida": 2095,
+   "qtde": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "RO-014",
+   "corte": "45/45",
+   "medida": 1284,
+   "qtde": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "RO-014",
+   "corte": "45/90",
+   "medida": 2179,
+   "qtde": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "perfil": "RO-014",
+   "corte": "90/45",
+   "medida": 2179,
+   "qtde": 1
+  }
+ ],
+ "vidros": [
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "largura": 1112,
+   "altura": 371,
+   "qtde": 3
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "largura": 962,
+   "altura": 1916,
+   "qtde": 4
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "largura": 2025,
+   "altura": 1274,
+   "qtde": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "largura": 952,
+   "altura": 2476,
+   "qtde": 2
+  }
+ ],
+ "acessorios": [
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "insumo": "BRA-202",
+   "qtde_wvetro": 3
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "insumo": "FEC-170",
+   "qtde_wvetro": 3
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "insumo": "FIT-410",
+   "qtde_wvetro": 16.26
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "insumo": "GUA-007",
+   "qtde_wvetro": 3.58
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "insumo": "NYL-190",
+   "qtde_wvetro": 23
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "insumo": "PAR4216",
+   "qtde_wvetro": 23
+  },
+  {
+   "item": 2,
+   "tipologia": "MAXL-30-001",
+   "insumo": "PAR4832",
+   "qtde_wvetro": 8
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "ARR556",
+   "qtde_wvetro": 48
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CAL-14498",
+   "qtde_wvetro": 24
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CAL-929",
+   "qtde_wvetro": 24
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CON-13287",
+   "qtde_wvetro": 18
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CON-381",
+   "qtde_wvetro": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CRE-17040-160PT",
+   "qtde_wvetro": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CRE-25160-1600",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "FIT-401",
+   "qtde_wvetro": 37.8
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "FIT-424",
+   "qtde_wvetro": 15.392
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "MAC-700",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "MAC-900",
+   "qtde_wvetro": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-042",
+   "qtde_wvetro": 16
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-190",
+   "qtde_wvetro": 38
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-395",
+   "qtde_wvetro": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-396",
+   "qtde_wvetro": 24
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-398",
+   "qtde_wvetro": 8
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-400",
+   "qtde_wvetro": 4
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "PAR4216",
+   "qtde_wvetro": 90
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "PAR4832",
+   "qtde_wvetro": 24
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "PAR4850",
+   "qtde_wvetro": 48
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "ROL-413",
+   "qtde_wvetro": 12
+  },
+  {
+   "item": 3,
+   "tipologia": "RO60-PCT203",
+   "insumo": "TELA",
+   "qtde_wvetro": 2.12
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "CON-298",
+   "qtde_wvetro": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "DOB-751",
+   "qtde_wvetro": 3
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "FIT-401",
+   "qtde_wvetro": 4.906
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "FIT-515",
+   "qtde_wvetro": 1.368
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "FRA-323",
+   "qtde_wvetro": 1
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "NYL-042",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "NYL-190",
+   "qtde_wvetro": 15
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "PAR4216",
+   "qtde_wvetro": 35
+  },
+  {
+   "item": 5,
+   "tipologia": "L30-PG103CL",
+   "insumo": "PAR4832",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "insumo": "NYL-190",
+   "qtde_wvetro": 26
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "insumo": "PAR4216",
+   "qtde_wvetro": 26
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "insumo": "PAR4225C",
+   "qtde_wvetro": 50
+  },
+  {
+   "item": 7,
+   "tipologia": "FIXO ROMANA (LG-083)",
+   "insumo": "PAR4832",
+   "qtde_wvetro": 4
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "ARR556",
+   "qtde_wvetro": 24
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CAL-14498",
+   "qtde_wvetro": 12
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CAL-929",
+   "qtde_wvetro": 12
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CON-13287",
+   "qtde_wvetro": 9
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CON-381",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CRE-17040-160PT",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "CRE-25160-1600",
+   "qtde_wvetro": 1
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "FIT-401",
+   "qtde_wvetro": 23.94
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "FIT-424",
+   "qtde_wvetro": 7.616
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "MAC-700",
+   "qtde_wvetro": 1
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "MAC-900",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-042",
+   "qtde_wvetro": 8
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-190",
+   "qtde_wvetro": 22
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-395",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-396",
+   "qtde_wvetro": 12
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-398",
+   "qtde_wvetro": 4
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "NYL-400",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "PAR4216",
+   "qtde_wvetro": 47
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "PAR4832",
+   "qtde_wvetro": 12
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "PAR4850",
+   "qtde_wvetro": 24
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "ROL-413",
+   "qtde_wvetro": 6
+  },
+  {
+   "item": 8,
+   "tipologia": "RO60-PCT203",
+   "insumo": "TELA",
+   "qtde_wvetro": 1.05
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "CON-298",
+   "qtde_wvetro": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "FIT-401",
+   "qtde_wvetro": 8.224
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "FIT-515",
+   "qtde_wvetro": 4.664
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "FRA-323",
+   "qtde_wvetro": 1
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "NYL-042",
+   "qtde_wvetro": 2
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "NYL-190",
+   "qtde_wvetro": 16
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "PAR4216",
+   "qtde_wvetro": 46
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "PAR4832",
+   "qtde_wvetro": 0
+  },
+  {
+   "item": 9,
+   "tipologia": "L30-PPILB-008VIE",
+   "insumo": "PIV500",
+   "qtde_wvetro": 1
+  }
+ ],
+ "barras": [
+  {
+   "perfil": "25-514",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 3,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "30-023",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 2,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "30-023",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 3,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "30-030",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 2,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "30-034",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 2,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "30-049",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 9,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "30-051",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 3,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "30-054",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 4,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "30-082",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 4,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "30-082",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 4,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "30-235",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 2,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "BG-001",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 4,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "BG-010",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 15,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "BG-057",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 8,
+   "barras_wvetro": 3,
+   "obs": null
+  },
+  {
+   "perfil": "CL-006",
+   "tratamento": "NATURAL",
+   "barra_mm": 3000,
+   "refilo_mm": 0,
+   "pecas": 46,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "CL-011",
+   "tratamento": "NATURAL",
+   "barra_mm": 3000,
+   "refilo_mm": 0,
+   "pecas": 92,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "CL-015",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 1,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "CT-209",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 10,
+   "barras_wvetro": 4,
+   "obs": null
+  },
+  {
+   "perfil": "JB-008",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 16,
+   "barras_wvetro": 8,
+   "obs": null
+  },
+  {
+   "perfil": "LB-020",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 12,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "LG-002",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 2,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "LG-003",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 2,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "LG-007",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 18,
+   "barras_wvetro": 3,
+   "obs": null
+  },
+  {
+   "perfil": "LG-021",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 3,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "LG-028",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 9,
+   "barras_wvetro": 5,
+   "obs": null
+  },
+  {
+   "perfil": "LG-079",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 1,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "LG-083",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 4,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "LM-058",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 6,
+   "barras_wvetro": 3,
+   "obs": null
+  },
+  {
+   "perfil": "ME-013",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 3,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "PIV-001",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 1,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "PIV-002",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 1,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "PIV-002",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 1,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "PIV-514",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 3,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "RO-014",
+   "tratamento": "PINTURA MADEIRA CEREJEIRA REAL",
+   "barra_mm": 6000,
+   "refilo_mm": 45,
+   "pecas": 3,
+   "barras_wvetro": 1,
+   "obs": null
+  },
+  {
+   "perfil": "RO-014",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 20,
+   "barras_wvetro": 9,
+   "obs": null
+  },
+  {
+   "perfil": "SI-310",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 6,
+   "barras_wvetro": 3,
+   "obs": null
+  },
+  {
+   "perfil": "SI-311",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 9,
+   "barras_wvetro": 5,
+   "obs": null
+  },
+  {
+   "perfil": "SI-328",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 24,
+   "barras_wvetro": 7,
+   "obs": null
+  },
+  {
+   "perfil": "SI-343",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 3,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "SI-364",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 3,
+   "barras_wvetro": 2,
+   "obs": null
+  },
+  {
+   "perfil": "TEL-015",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 12,
+   "barras_wvetro": 4,
+   "obs": null
+  },
+  {
+   "perfil": "TG-072",
+   "tratamento": "PINTURA PRETO FOSCO",
+   "barra_mm": 6000,
+   "refilo_mm": 0,
+   "pecas": 0,
+   "barras_wvetro": 6,
+   "obs": "coluna TG-072 incluída à mão no WVetro (observação do item 7), fora da tipologia"
+  }
+ ],
+ "_leia_me": "Gabarito do orçamento 661 (Flávia) v2: o motor Alumínio VEZA v2 contra o WVetro, item a item (Gabarito_661_Motor_VEZA_x_WVetro_v2.xlsx, Drive, 01/12/2026). Perfis: item, tipologia, perfil, corte, medida (mm), qtde WVetro. As escolhas reproduzem o WVetro: folgas zeradas (FEL/FEH, ou X/Y nas tipologias L30) e os módulos dos itens 2 e 7 (a v2 trocou as siglas: QM→N, QMDH→N, QMDV→V). Barras: perfil × tratamento; o tratamento de um perfil que o WVetro lista em dois tratamentos é PINTURA MADEIRA CEREJEIRA REAL no item 9 (o ripado/lambri) e PINTURA PRETO FOSCO nos demais (medido: as contagens de peças fecham em todos).",
+ "escolhas": {
+  "2": {
+   "FEL": 0,
+   "FEH": 0,
+   "N": 2,
+   "Mh": 3
+  },
+  "3": {
+   "FEL": 0,
+   "FEH": 0
+  },
+  "5": {
+   "X": 0,
+   "Y": 0
+  },
+  "7": {
+   "FEL": 0,
+   "FEH": 0,
+   "N": 1,
+   "V": 1,
+   "Mh": 1,
+   "Mv": 2
+  },
+  "8": {
+   "FEL": 0,
+   "FEH": 0
+  },
+  "9": {
+   "X": 0,
+   "Y": 0
+  }
+ },
+ "item_madeira": 9
+}
