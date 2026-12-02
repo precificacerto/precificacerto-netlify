@@ -24,7 +24,7 @@ import { coletarCorte, type RelatorioDeCorteDoOrcamento } from './relatorio-de-c
 import { montarBarrasDoPedido } from './barras-do-pedido'
 import { coletarBarras, pesosNasTabelasQueValem, type BarrasDoPedidoDoOrcamento } from './barras-do-pedido-servidor'
 import { lerOrientativoDeMontagem } from './orientativo-de-montagem-servidor'
-import type { OrientativoDeMontagem } from './orientativo-de-montagem'
+import type { EsquadriaDoOrientativo, OrientativoDeMontagem } from './orientativo-de-montagem'
 import { FRASE_SEM_MIGRACAO_DO_CORTE } from './relatorio-de-corte-servidor'
 
 export const ABAS_AGRUPADAS = ['materiais', 'corte', 'barras', 'orientativo'] as const
@@ -131,7 +131,7 @@ export type OrientativoAgrupado = OrientativoDeMontagem | { semMigracao: string 
  * com a sua origem. O peso acumulado continua o de cada orçamento (a obra de cada cliente).
  */
 export async function lerOrientativoAgrupado(tenantId: string, cab: CabecalhoDoAgrupado): Promise<OrientativoAgrupado> {
-    const esquadrias: OrientativoDeMontagem['esquadrias'] = []
+    const esquadrias: EsquadriaDoOrientativo[] = []
     const avisos: string[] = []
     let rodape: readonly string[] = []
     for (const o of cab.orcamentos) {
