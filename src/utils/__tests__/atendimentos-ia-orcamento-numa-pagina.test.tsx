@@ -134,9 +134,9 @@ describe('0052 — a página do orçamento I.A.: itens com custo, precificação
         expect(host.querySelector('[data-recusas-do-arquivo-novo]')?.textContent).toContain('falta o preço do código 1023')
     })
 
-    it('Calcular pelo pedido total também regera o arquivo', async () => {
+    it('Calcular por barra inteira também regera o arquivo (0106)', async () => {
         const host = await montar(<Pagina />)
-        await clicar(botao(host, 'Calcular pelo pedido total'))
+        await clicar(botao(host, 'Calcular por barra inteira'))
         expect(servidor.chamadas.find((c) => c.url.endsWith('/calcular'))?.corpo).toEqual({ aproveitamento: 'pedido_total' })
         expect(servidor.chamadas.some((c) => c.metodo === 'POST' && c.url.endsWith('/arquivo'))).toBe(true)
     })

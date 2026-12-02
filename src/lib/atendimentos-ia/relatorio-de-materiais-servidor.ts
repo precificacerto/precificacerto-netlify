@@ -8,6 +8,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { classificacaoDoRelatorio, itensDoRelatorio, type LinhaAClassificar } from './categoria-do-relatorio-servidor'
+import { modoDoOrcamento } from './orcamentos-ia'
 import { linhasDoCalculoVigente, montarRelatorioDeMateriais, type MaterialGravado, type RelatorioDeMateriais } from './relatorio-de-materiais'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas são posteriores a `database.types.ts`
@@ -18,6 +19,8 @@ const numeroOuNulo = (v: unknown): number | null => (v === null || v === undefin
 export type RelatorioDeMateriaisDoOrcamento = RelatorioDeMateriais & {
     /** Os itens sem cálculo vigente: os materiais deles não entram, e o relatório diz quais. */
     itensSemCalculo: number[]
+    /** O MODO do orçamento (0106): 'Aproveitamento' (o padrão) ou 'Barra inteira'. */
+    modo: 'Aproveitamento' | 'Barra inteira'
 }
 
 export async function lerRelatorioDeMateriais(tenantId: string, orcamentoId: string): Promise<RelatorioDeMateriaisDoOrcamento> {
@@ -43,5 +46,8 @@ export async function lerRelatorioDeMateriais(tenantId: string, orcamentoId: str
         }
     }
     const c = await classificacaoDoRelatorio(tenantId, linhas, itens.map((i) => i.familia).filter((f): f is string => !!f))
-    return { ...montarRelatorioDeMateriais(materiais, c.categoriasDoCodigo, c.motivos, c.ordem, c.rotulos), itensSemCalculo }
+    // o modo do orçamento (0106): a leitura que falha não inventa outro modo — fica o padrão, como o banco diz quando a coluna é nula
+    const o = await db().from('orcamentista_orcamento').select('aproveitamento_origem').eq('tenant_id', tenantId).eq('id', orcamentoId).maybeSingle()
+    const modo = modoDoOrcamento(o.error ? null : (o.data as { aproveitamento_origem: string | null } | null)?.aproveitamento_origem)
+    return { ...montarRelatorioDeMateriais(materiais, c.categoriasDoCodigo, c.motivos, c.ordem, c.rotulos), itensSemCalculo, modo }
 }

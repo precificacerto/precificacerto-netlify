@@ -286,13 +286,45 @@ describe('o orçamento do agente: o cliente lido, as faltas e os avisos', () => 
         await clicarNo(botaoCom('Calcular'))
         expect(host.querySelector('[data-avisos-da-tabela]')!.textContent).toContain('Esquadria 2: o levantamento congelou a tabela "A"')
     })
-    it('pedido 0034-B: "Calcular" pede o CONSUMO; "Calcular pelo pedido total" pede o pedido total — o responsável escolhe, o servidor grava quem', async () => {
+    it('0106: "Calcular" MANTÉM o modo do orçamento (sem o campo); "por aproveitamento" pede o consumo; "por barra inteira" pede o pedido total', async () => {
         rota.query = { id: 'b' }
         servidor.corpo = { orcamento: ORC_AGENTE, cliente: null, faltas: [] }
         servidor.porRota['POST /api/atendimentos-ia/orcamentos/b/calcular'] = { status: 200, corpo: { calculo: {}, avisos: [] } }
         await montar(<Edicao />)
         await clicarNo(botaoCom('Calcular'))
-        await clicarNo(botaoCom('Calcular pelo pedido total'))
-        expect(servidor.chamadas.filter((c) => c.metodo === 'POST' && c.url.endsWith('/calcular')).map((c) => c.corpo)).toEqual([{ aproveitamento: 'consumo' }, { aproveitamento: 'pedido_total' }])
+        await clicarNo(botaoCom('Calcular por aproveitamento'))
+        await clicarNo(botaoCom('Calcular por barra inteira'))
+        expect(servidor.chamadas.filter((c) => c.metodo === 'POST' && c.url.endsWith('/calcular')).map((c) => c.corpo)).toEqual([{}, { aproveitamento: 'consumo' }, { aproveitamento: 'pedido_total' }])
+    })
+    it('0106: o MODO do orçamento numa etiqueta — Aproveitamento (o padrão) ou Barra inteira; e o cartão de barras só na barra inteira', async () => {
+        rota.query = { id: 'b' }
+        servidor.corpo = { orcamento: ORC_AGENTE, cliente: null, faltas: [] }
+        await montar(<Edicao />)
+        expect(document.querySelector('[data-modo]')!.getAttribute('data-modo')).toBe('Aproveitamento')
+        expect(document.querySelector('[data-perfis-por-barra]')).toBeNull()
+        servidor.corpo = { orcamento: { ...ORC_AGENTE, aproveitamento_origem: 'pedido_total' }, cliente: null, faltas: [] }
+        servidor.porRota['GET /api/atendimentos-ia/orcamentos/b/barras-do-pedido'] = { status: 200, corpo: { relatorio: { perfis: [{ codigo: '30-049 PRETO', descricao: 'MARCO', n_barras: 2, sobra_mm: 5522.4 }] } } }
+        const host = await montar(<Edicao />)
+        expect(host.querySelector('[data-modo]')!.getAttribute('data-modo')).toBe('Barra inteira')
+        const cartao = host.querySelector('[data-perfis-por-barra]')!
+        expect(cartao.textContent).toContain('30-049 PRETO')
+        expect(cartao.textContent).toContain('5.522')
+    })
+    it('0106: SEPARAR chama a rota com o item, mostra a frase e o link do orçamento novo; os itens separados aparecem com o link', async () => {
+        rota.query = { id: 'b' }
+        const DOIS = [{ id: 'it-1', ordem: 1, tipologia: 'DP-02', largura_mm: 1200, altura_mm: 1000, quantidade: 1, cor_perfil: 'BRANCO', vidro: null as string | null, obs: null as string | null },
+            { id: 'it-2', ordem: 2, tipologia: 'DP-01', largura_mm: 600, altura_mm: 600, quantidade: 1, cor_perfil: 'MARROM', vidro: null, obs: null }]
+        servidor.corpo = { orcamento: { ...ORC_AGENTE, itens: DOIS }, cliente: null, faltas: [], separados: [{ ordem: 3, tipologia: 'DP-01', orcamento_id: 'novo-1', numero_exibido: '21' }] }
+        servidor.porRota['POST /api/atendimentos-ia/orcamentos/b/separar'] = { status: 201, corpo: { novo: { id: 'novo-2', numero_exibido: '22' }, frase: 'O item 1 saiu do orçamento 14 e virou o orçamento 22, por BARRA INTEIRA.' } }
+        const confirmar = jest.spyOn(window, 'confirm').mockReturnValue(true)
+        const host = await montar(<Edicao />)
+        expect(host.querySelector('[data-itens-separados]')!.innerHTML).toContain('/atendimentos-ia/orcamentos-ia/novo-1')
+        const separar = host.querySelector('[data-separar="it-2"]') as HTMLElement
+        await clicarNo(separar)
+        expect(confirmar).toHaveBeenCalled()
+        expect(servidor.chamadas.find((c) => c.url.endsWith('/separar'))!.corpo).toEqual({ item_id: 'it-2' })
+        expect(host.querySelector('[data-separacao]')!.textContent).toContain('virou o orçamento 22')
+        expect(host.querySelector('[data-separacao]')!.innerHTML).toContain('/atendimentos-ia/orcamentos-ia/novo-2')
+        confirmar.mockRestore()
     })
 })

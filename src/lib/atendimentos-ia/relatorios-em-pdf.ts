@@ -129,8 +129,10 @@ export const textoDoTotal = (nome: string, t: TotalDoGrupo) =>
  * O relatório de materiais em PDF: uma tabela por categoria (a da tabela de onde o preço saiu), na ordem da base de conhecimento, com o total
  * dela; à parte, os ambíguos e os sem categoria, cada um com o motivo; no fim, o total geral do pedido.
  */
-export function pdfDoRelatorioDeMateriais(r: RelatorioDeMateriais & Extras, c: CabecalhoDoRelatorio): Uint8Array {
+export function pdfDoRelatorioDeMateriais(r: RelatorioDeMateriais & Extras & { modo?: 'Aproveitamento' | 'Barra inteira' }, c: CabecalhoDoRelatorio): Uint8Array {
     const f = new Folha('Relatório de materiais', c)
+    // 0106: o modo do orçamento, logo abaixo do cabeçalho
+    if (r.modo) f.paragrafo(`Modo do orçamento: ${r.modo}${r.modo === 'Barra inteira' ? ' (cada perfil custa as barras inteiras do pedido, rateadas entre os itens)' : ' (cada item paga o que consome dos perfis)'}`)
     if (r.itensSemCalculo.length) f.paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: os materiais não estão neste relatório.`, AMARELO)
     if (!r.categorias.length && !r.semCategoria.length && !r.ambiguos.length) { f.paragrafo('Nenhum material calculado neste orçamento.'); return f.fechar() }
     for (const cat of r.categorias) {

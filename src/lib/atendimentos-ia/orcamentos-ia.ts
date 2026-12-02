@@ -39,6 +39,9 @@ export type ItemDoOrcamento = {
     cor_perfil: string | null
     vidro: string | null
     obs: string | null
+    /** As escolhas e a família guardadas no item (0106: o item separado num orçamento próprio não tem levantamento de onde lê-las). */
+    escolhas?: unknown
+    familia?: string | null
 }
 export type OrcamentoIA = {
     id: string
@@ -56,7 +59,13 @@ export type OrcamentoIA = {
     familia: string | null
     /** `<levantamento>-<SIGLA>` no do agente com família (23/11/2026); o número próprio no resto (`numero-do-orcamento.ts`). */
     numero_exibido: string
+    /** O MODO do orçamento (0106): 'pedido_total' = BARRA INTEIRA; o resto (ou nulo) = APROVEITAMENTO, o padrão. */
+    aproveitamento_origem?: string | null
 }
+/** 0106: o item que saiu deste orçamento para um orçamento próprio (fica removido aqui, com a referência). */
+export type ItemSeparado = { ordem: number; tipologia: string | null; orcamento_id: string; numero_exibido: string }
+/** O rótulo do modo do orçamento (0106): só dois, e o padrão é o aproveitamento. */
+export const modoDoOrcamento = (origem: string | null | undefined): 'Aproveitamento' | 'Barra inteira' => (origem === 'pedido_total' ? 'Barra inteira' : 'Aproveitamento')
 export type LinhaDaLista = OrcamentoIA & { itens: number; /** O rótulo da família no catálogo; nulo no orçamento de antes, sem família. */ familia_rotulo: string | null }
 
 export class ErroSemMigracao extends Error {
@@ -127,8 +136,8 @@ export function validarItem(item: Record<string, unknown>, posicao: number): Ite
 }
 
 // ── A leitura ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const COLUNAS_DO_ORCAMENTO = 'id, numero, origem, levantamento_id, familia, nome, obs, editado_manualmente_em, editado_manualmente_por, criado_por, criado_em, atualizado_em'
-const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs'
+const COLUNAS_DO_ORCAMENTO = 'id, numero, origem, levantamento_id, familia, nome, obs, editado_manualmente_em, editado_manualmente_por, criado_por, criado_em, atualizado_em, aproveitamento_origem'
+const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs, escolhas, familia'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -151,6 +160,31 @@ export async function listarOrcamentos(tenantId: string): Promise<LinhaDaLista[]
     const porOrcamento = new Map<string, number>()
     for (const i of (itens ?? []) as Array<{ orcamento_id: string }>) porOrcamento.set(i.orcamento_id, (porOrcamento.get(i.orcamento_id) ?? 0) + 1)
     return orcamentos.map((o) => ({ ...o, itens: porOrcamento.get(o.id) ?? 0 }))
+}
+
+/**
+ * Os itens deste orçamento SEPARADOS num orçamento próprio (0106): removidos aqui, com a referência para o novo. Sem a coluna (migração 20261202000170
+ * pendente), nenhum — nunca erro na tela.
+ */
+export async function itensSeparados(tenantId: string, id: string): Promise<ItemSeparado[]> {
+    try { return await lerItensSeparados(tenantId, id) } catch (e) {
+        // a lista dos separados nunca derruba a tela do orçamento: sem ela, a tela diz o resto
+        console.warn('[ORCAMENTO] itens separados nao lidos:', e instanceof Error ? e.message : e)
+        return []
+    }
+}
+async function lerItensSeparados(tenantId: string, id: string): Promise<ItemSeparado[]> {
+    const r = await db().from(TABELA_DO_ITEM).select('ordem, tipologia, separado_para_orcamento_id').eq('tenant_id', tenantId).eq('orcamento_id', id).not('separado_para_orcamento_id', 'is', null).order('ordem')
+    if (r.error) {
+        if (r.error.code === '42703' || r.error.code === 'PGRST204' || /separado_para_orcamento_id/.test(r.error.message ?? '')) return []
+        falhou(TABELA_DO_ITEM, r.error)
+    }
+    const linhas = (r.data ?? []) as Array<{ ordem: number; tipologia: string | null; separado_para_orcamento_id: string }>
+    if (linhas.length === 0) return []
+    const novos = await db().from(TABELA_DO_ORCAMENTO).select(COLUNAS_DO_ORCAMENTO).eq('tenant_id', tenantId).in('id', linhas.map((l) => l.separado_para_orcamento_id))
+    if (novos.error) falhou(TABELA_DO_ORCAMENTO, novos.error)
+    const numeros = await numerosExibidos(tenantId, (novos.data ?? []) as Array<Omit<OrcamentoIA, 'numero_exibido'>>)
+    return linhas.map((l) => ({ ordem: l.ordem, tipologia: l.tipologia, orcamento_id: l.separado_para_orcamento_id, numero_exibido: numeros.get(l.separado_para_orcamento_id) ?? '?' }))
 }
 
 export async function lerOrcamento(tenantId: string, id: string): Promise<OrcamentoIA & { itens: ItemDoOrcamento[] }> {

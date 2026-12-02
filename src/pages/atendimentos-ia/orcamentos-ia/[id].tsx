@@ -50,7 +50,18 @@ type Orcamento = {
     obs: string | null
     editado_manualmente_em: string | null
     criado_em: string
+    /** 0106: 'pedido_total' = barra inteira; o resto = aproveitamento */
+    aproveitamento_origem?: string | null
     itens: Array<Omit<Item, 'chave'>>
+}
+type Separado = { ordem: number; tipologia: string | null; orcamento_id: string; numero_exibido: string }
+type PerfilNaBarra = { codigo: string; perfil?: string; descricao: string | null; barras: number; sobra_mm: number }
+/** O MODO do orçamento (0106): dois, e o padrão é o aproveitamento. */
+export const rotuloDoModo = (origem: string | null | undefined) => (origem === 'pedido_total' ? 'Barra inteira' : 'Aproveitamento')
+/** A frase do sucesso de cada botão de cálculo. */
+export function fraseDoCalculo(pedido: 'consumo' | 'pedido_total' | null): string {
+    return pedido === 'pedido_total' ? 'Orçamento calculado por barra inteira (as barras inteiras do pedido, rateadas).'
+        : pedido === 'consumo' ? 'Orçamento calculado por aproveitamento (o consumo de cada item).' : 'Orçamento recalculado no modo que ele já tem.'
 }
 type Estado =
     | { tipo: 'carregando' }
@@ -117,6 +128,12 @@ function OrcamentoIA() {
     // `sinal` muda a cada cálculo e a cada salvamento: a precificação relê o gravado e o arquivo PDF é lido de novo (0051)
     const [sinal, setSinal] = useState(0)
     const [recusasDoArquivo, setRecusasDoArquivo] = useState<string[]>([])
+    // 0106: os itens que saíram para um orçamento próprio, o resultado da última separação e os perfis por barra inteira
+    const [separados, setSeparados] = useState<Separado[]>([])
+    const [separacao, setSeparacao] = useState<{ frase: string; novo: { id: string; numero_exibido: string } } | null>(null)
+    const [erroDaSeparacao, setErroDaSeparacao] = useState<string | null>(null)
+    const [separando, setSeparando] = useState<string | null>(null)
+    const [perfisPorBarra, setPerfisPorBarra] = useState<PerfilNaBarra[] | null>(null)
 
     /** O estado do cálculo gravado, lido pela rota da precificação (ela traz os valores do cálculo). Sem ela, nada é dito. */
     const lerEstadoDoCalculo = useCallback(async () => {
@@ -132,24 +149,44 @@ function OrcamentoIA() {
     useEffect(() => { void lerEstadoDoCalculo() }, [lerEstadoDoCalculo])
 
     // O PEDIDO TOTAL (pedido 0034-B): o responsável escolhe aqui, e o servidor grava quem escolheu; o padrão é o consumo de cada item
-    async function calcular(aproveitamento: 'consumo' | 'pedido_total' = 'consumo') {
+    async function calcular(aproveitamento: 'consumo' | 'pedido_total' | null = null) {
         if (!id) return
         setCalculando(true)
         try {
             const r = await fetch(`/api/atendimentos-ia/orcamentos/${id}/calcular`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aproveitamento }),
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(aproveitamento ? { aproveitamento } : {}),
             })
             const corpo = (await r.json().catch(() => ({}))) as { error?: string; recusas?: string[]; avisos?: string[] }
             setAvisosDaTabela(r.ok ? corpo.avisos ?? [] : [])
             if (!r.ok) { setRecusasDoCalculo([corpo.error ?? 'Não foi possível calcular o orçamento.', ...(corpo.recusas ?? [])]); return }
             setRecusasDoCalculo([])
-            message.success(aproveitamento === 'pedido_total' ? 'Orçamento calculado pelo pedido total (as barras inteiras, rateadas).' : 'Orçamento calculado.')
+            message.success(fraseDoCalculo(aproveitamento))
             // o arquivo PDF é regerado a cada cálculo (0051): o preço se forma como o do "sim" da conversa, e o que faltar vem nomeado
             const a = await fetch(`/api/atendimentos-ia/orcamentos/${id}/arquivo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modo: 'precificar' }) })
             const ac = (await a.json().catch(() => ({}))) as { error?: string; recusas?: string[] }
             setRecusasDoArquivo(a.ok ? [] : [ac.error ?? 'O arquivo não foi regerado.', ...(ac.recusas ?? [])])
         } finally {
             setCalculando(false)
+            void lerEstadoDoCalculo()
+            void carregar()
+            setSinal((n) => n + 1)
+        }
+    }
+
+    // SEPARAR UM ITEM (0106): o item sai deste orçamento e vira um orçamento próprio, por barra inteira; os dois recalculam
+    async function separar(item: Item) {
+        if (!id || !item.id) return
+        if (typeof window !== 'undefined' && !window.confirm(`O item ${item.ordem ?? ''} sai deste orçamento e vira um orçamento próprio, por barra inteira. Os dois serão recalculados.`)) return
+        setSeparando(item.id)
+        setErroDaSeparacao(null)
+        try {
+            const r = await fetch(`/api/atendimentos-ia/orcamentos/${id}/separar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item_id: item.id }) })
+            const corpo = (await r.json().catch(() => ({}))) as { error?: string; frase?: string; novo?: { id: string; numero_exibido: string } }
+            if (!r.ok || !corpo.novo) { setErroDaSeparacao(corpo.error ?? 'O item não foi separado.'); return }
+            setSeparacao({ frase: corpo.frase ?? '', novo: corpo.novo })
+        } finally {
+            setSeparando(null)
+            void carregar()
             void lerEstadoDoCalculo()
             setSinal((n) => n + 1)
         }
@@ -176,11 +213,30 @@ function OrcamentoIA() {
             setCliente((corpo.cliente ?? null) as ClienteDoLevantamento | null)
             setFaltas(Array.isArray(corpo.faltas) ? (corpo.faltas as string[]) : [])
             setPercentuais(Array.isArray(corpo.percentuais) ? (corpo.percentuais as PercentualNaTela[]) : [])
+            setSeparados(Array.isArray(corpo.separados) ? (corpo.separados as Separado[]) : [])
         } catch {
             setEstado({ tipo: 'erro', mensagem: 'Não foi possível ler o orçamento.' })
         }
     }, [id])
     useEffect(() => { void carregar() }, [carregar])
+    // NO MODO BARRA INTEIRA (0106): por perfil, as barras e a sobra, do mesmo encaixe do relatório Barras do pedido
+    const modo = estado.tipo === 'pronto' ? estado.orcamento.aproveitamento_origem ?? null : null
+    useEffect(() => {
+        if (!id || modo !== 'pedido_total') { setPerfisPorBarra(null); return }
+        let vivo = true
+        void (async () => {
+            try {
+                const r = await fetch(`/api/atendimentos-ia/orcamentos/${id}/barras-do-pedido`)
+                const corpo = (await r.json().catch(() => ({}))) as { relatorio?: { perfis?: Array<Record<string, unknown>> } }
+                const perfis = r.ok ? corpo.relatorio?.perfis ?? [] : []
+                // `n_barras` e `sobra_mm` do plano de cada perfil (a sobra inclui a serra e o refilo, como o relatório mostra)
+                if (vivo) setPerfisPorBarra(perfis.map((p) => ({
+                    codigo: String(p.codigo), descricao: (p.descricao as string | null) ?? null, barras: Number(p.n_barras), sobra_mm: Number(p.sobra_mm),
+                })))
+            } catch { if (vivo) setPerfisPorBarra([]) }
+        })()
+        return () => { vivo = false }
+    }, [id, modo, sinal])
 
     const mudar = (chave: string, campo: keyof Item, valor: unknown) =>
         setItens((xs) => xs.map((x) => (x.chave === chave ? { ...x, [campo]: valor === '' ? null : valor } : x)))
@@ -225,6 +281,9 @@ function OrcamentoIA() {
         { title: 'Valor do minuto', key: 'valor-minuto', width: 120, align: 'right', render: (_: unknown, i: Item) => dinheiroOuTraco(i.id ? custos[i.id]?.valor_minuto : null) },
         { title: 'Mão de obra', key: 'mao-de-obra', width: 120, align: 'right', render: (_: unknown, i: Item) => dinheiroOuTraco(i.id ? custos[i.id]?.custo_fabricacao : null) },
         { title: 'Total', key: 'custo-total', width: 120, align: 'right', render: (_: unknown, i: Item) => dinheiroOuTraco(i.id ? custos[i.id]?.custo_liquido_total : null) },
+        // 0106: o item diferente sai para um orçamento próprio, por barra inteira (só o item gravado, e com mais de um no orçamento)
+        { title: '', key: 'separar', width: 100, render: (_: unknown, i: Item) => (i.id && itens.filter((x) => x.id).length > 1
+            ? <Button size="small" loading={separando === i.id} onClick={() => { void separar(i) }} data-separar={i.id}>Separar</Button> : null) },
     ]
 
     const voltar = <Link href={ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}><ArrowLeftOutlined /> Orçamentos I.A.</Link>
@@ -241,9 +300,14 @@ function OrcamentoIA() {
                 {estado.tipo === 'pronto' && (
                     <Space direction="vertical" size={16} style={{ width: '100%' }}>
                         <Card size="small" title={`Orçamento ${estado.orcamento.numero_exibido ?? estado.orcamento.numero}`}
-                            extra={<Tag color={estado.orcamento.origem === 'agente' ? 'blue' : 'default'} data-origem={estado.orcamento.origem}>
-                                {estado.orcamento.origem === 'agente' ? 'Agente I.A.' : 'Manual'}
-                            </Tag>}>
+                            extra={<Space size={4}>
+                                <Tag color={estado.orcamento.aproveitamento_origem === 'pedido_total' ? 'purple' : 'green'} data-modo={rotuloDoModo(estado.orcamento.aproveitamento_origem)}>
+                                    {rotuloDoModo(estado.orcamento.aproveitamento_origem)}
+                                </Tag>
+                                <Tag color={estado.orcamento.origem === 'agente' ? 'blue' : 'default'} data-origem={estado.orcamento.origem}>
+                                    {estado.orcamento.origem === 'agente' ? 'Agente I.A.' : 'Manual'}
+                                </Tag>
+                            </Space>}>
                             <Space direction="vertical" style={{ width: '100%' }}>
                                 <Input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} addonBefore="Cliente" aria-label="Nome do cliente" />
                                 <Input.TextArea value={obs ?? ''} onChange={(e) => setObs(e.target.value === '' ? null : e.target.value)} maxLength={1000} rows={2} placeholder="Observação" aria-label="Observação" />
@@ -282,6 +346,32 @@ function OrcamentoIA() {
                             <Table rowKey="chave" columns={colunas} dataSource={itens} pagination={false} scroll={{ x: 1700 }}
                                 locale={{ emptyText: <Typography.Text type="secondary">Nenhum item ainda.</Typography.Text> }} />
                         </Card>
+                        {separacao && (
+                            <Alert type="success" showIcon data-separacao="" message={separacao.frase}
+                                description={<Link href={`/atendimentos-ia/orcamentos-ia/${separacao.novo.id}`}>Abrir o orçamento {separacao.novo.numero_exibido}</Link>} />
+                        )}
+                        {erroDaSeparacao && <Alert type="error" showIcon data-erro-da-separacao="" message={erroDaSeparacao} />}
+                        {separados.length > 0 && (
+                            <Card size="small" title="Itens separados" data-itens-separados="">
+                                {separados.map((x) => (
+                                    <div key={`${x.ordem}-${x.orcamento_id}`}>
+                                        Item {x.ordem}{x.tipologia ? ` (${x.tipologia})` : ''}: separado no <Link href={`/atendimentos-ia/orcamentos-ia/${x.orcamento_id}`}>orçamento {x.numero_exibido}</Link>, por barra inteira
+                                    </div>
+                                ))}
+                            </Card>
+                        )}
+                        {modo === 'pedido_total' && (
+                            <Card size="small" title="Perfis por barra inteira" data-perfis-por-barra="">
+                                {perfisPorBarra === null ? <Spin size="small" /> : perfisPorBarra.length === 0
+                                    ? <Typography.Text type="secondary">Calcule o orçamento para ver as barras de cada perfil.</Typography.Text>
+                                    : <Table size="small" rowKey="codigo" pagination={false} dataSource={perfisPorBarra} columns={[
+                                        { title: 'Perfil', key: 'codigo', dataIndex: 'codigo' },
+                                        { title: 'Descrição', key: 'descricao', render: (_: unknown, p: PerfilNaBarra) => p.descricao ?? '—' },
+                                        { title: 'Barras', key: 'barras', align: 'right', dataIndex: 'barras' },
+                                        { title: 'Sobra (mm)', key: 'sobra', align: 'right', render: (_: unknown, p: PerfilNaBarra) => Math.round(p.sobra_mm).toLocaleString('pt-BR') },
+                                    ]} />}
+                            </Card>
+                        )}
                         {estadoDoCalculoGravado !== null && estadoDoCalculoGravado !== 'completo' && (
                             <Alert type="warning" showIcon data-estado-do-calculo={estadoDoCalculoGravado} message={FRASE_DO_ESTADO[estadoDoCalculoGravado]} />
                         )}
@@ -292,9 +382,12 @@ function OrcamentoIA() {
                         {recusasDoCalculo.length > 0 && <Alert type="error" showIcon data-recusas-do-calculo="" message={recusasDoCalculo[0]} description={recusasDoCalculo.length > 1 ? <ul style={{ margin: 0, paddingLeft: 18 }}>{recusasDoCalculo.slice(1).map((e) => <li key={e}>{e}</li>)}</ul> : undefined} />}
                         {erros.length > 0 && <Alert type="error" showIcon message="O orçamento não foi salvo." description={<ul style={{ margin: 0, paddingLeft: 18 }}>{erros.map((e) => <li key={e}>{e}</li>)}</ul>} />}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-                            <Button icon={<CalculatorOutlined />} loading={calculando} onClick={() => { void calcular('consumo') }}>Calcular</Button>
-                            <Button loading={calculando} onClick={() => { void calcular('pedido_total') }}
-                                title="As barras inteiras do pedido, rateadas entre os itens na proporção do consumo de cada um">Calcular pelo pedido total</Button>
+                            <Button icon={<CalculatorOutlined />} loading={calculando} onClick={() => { void calcular(null) }} data-calcular="manter"
+                                title="Recalcula no modo que o orçamento já tem">Calcular</Button>
+                            <Button loading={calculando} onClick={() => { void calcular('consumo') }} data-calcular="consumo"
+                                title="Cada item paga o que consome dos perfis (o padrão)">Calcular por aproveitamento</Button>
+                            <Button loading={calculando} onClick={() => { void calcular('pedido_total') }} data-calcular="pedido_total"
+                                title="Cada perfil custa as barras inteiras do pedido (o encaixe do relatório Barras do pedido), rateadas entre os itens">Calcular por barra inteira</Button>
                             <Button type="primary" icon={<SaveOutlined />} loading={salvando} disabled={nome.trim() === ''} onClick={salvar}>Salvar</Button>
                         </div>
                         {/* 2) A PRECIFICAÇÃO pela margem de contribuição, 3) os itens precificados e 4) o link do PDF — tudo do bloco, nessa ordem (0051/0052); só existe depois de um cálculo completo */}

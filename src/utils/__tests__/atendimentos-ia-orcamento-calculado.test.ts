@@ -539,12 +539,23 @@ describe('pedido 0034-B: o modo PEDIDO TOTAL na gravação e na rota', () => {
         estado.erros['orcamentista_orcamento:update'] = [{ code: '23514', message: 'outra check' }]
         await expect(K().calcularOrcamento(T, O1, new Date(), () => 'c')).rejects.toThrow('orcamentista_orcamento: outra check')
     })
-    it('a ROTA: "pedido_total" no corpo grava quem escolheu (o usuário da tela); "consumo" ou nada é o padrão; outro valor é 400', async () => {
+    it('a ROTA: "pedido_total" no corpo grava quem escolheu (o usuário da tela); "consumo" volta ao padrão; outro valor é 400', async () => {
         expect((await chamar(rota, 'POST', O1, { aproveitamento: 'pedido_total' })).status).toBe(200)
         expect(doOrcamento().pop()).toMatchObject({ aproveitamento_origem: 'pedido_total', aproveitamento_por: 'usuario-logado' })
         expect((await chamar(rota, 'POST', O1, { aproveitamento: 'consumo' })).status).toBe(200)
         expect(estado.chamadasDoCusto.map((c) => c.aproveitamento)).toEqual(['pedido_total', 'consumo'])
         const r = await chamar(rota, 'POST', O1, { aproveitamento: 'barra' })
-        expect([r.status, r.corpo.error]).toEqual([400, 'O aproveitamento tem de ser "consumo" ou "pedido_total".'])
+        expect([r.status, r.corpo.error]).toEqual([400, 'O modo tem de ser "consumo" (aproveitamento) ou "pedido_total" (barra inteira); sem ele, vale o modo que o orçamento já tem.'])
+    })
+    it('0106: SEM escolha, o recálculo MANTÉM o modo gravado no orçamento — o marcado por barra inteira continua por barra inteira, com quem escolheu', async () => {
+        const o = estado.db.orcamentista_orcamento.find((x) => x.id === O1)!
+        Object.assign(o, { aproveitamento_modo: 'COM', aproveitamento_origem: 'pedido_total', aproveitamento_por: 'quem-marcou' })
+        await K().calcularOrcamento(T, O1, new Date('2026-11-09T15:00:00Z'), () => 'c')
+        expect(estado.chamadasDoCusto.map((c) => c.aproveitamento)).toEqual(['pedido_total'])
+        for (const carga of doOrcamento()) expect(carga).toMatchObject({ aproveitamento_origem: 'pedido_total', aproveitamento_por: 'quem-marcou' })
+        // a escolha 'consumo' volta ao padrão
+        await K().calcularOrcamento(T, O1, new Date('2026-11-09T15:00:00Z'), () => 'd', { modo: 'consumo' })
+        expect(estado.chamadasDoCusto.map((c) => c.aproveitamento)).toEqual(['pedido_total', 'consumo'])
+        expect(doOrcamento().pop()).toMatchObject({ aproveitamento_origem: 'consumo_do_item', aproveitamento_por: null })
     })
 })

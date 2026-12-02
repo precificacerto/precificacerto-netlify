@@ -8,7 +8,7 @@
  * dela não estão no relatório (nunca um relatório que pareça completo sem estar).
  */
 import React, { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Empty, Spin, Table, Typography } from 'antd'
+import { Alert, Button, Empty, Spin, Table, Tag, Typography } from 'antd'
 import { FolhaA4, SeletorDaVista, VISTA_PADRAO, type VistaDoRelatorio } from './folha-a4.component'
 import { fraseDoTotalSemCusto, quantidadeNoRelatorio, reaisNoRelatorio, type MaterialDoRelatorio, type TotalDoGrupo } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 import type { RelatorioDeMateriaisDoOrcamento } from '@/lib/atendimentos-ia/relatorio-de-materiais-servidor'
@@ -70,7 +70,7 @@ export function RelatorioDeMateriais({ orcamentoId, numero, cliente, vistaInicia
 
     if (estado.tipo === 'carregando') return <div style={{ padding: 24, textAlign: 'center' }}><Spin /></div>
     if (estado.tipo === 'erro') return <Alert type="error" showIcon message={estado.mensagem} />
-    const { categorias, semCategoria, ambiguos, itensSemCalculo, totalGeral } = estado.relatorio
+    const { categorias, semCategoria, ambiguos, itensSemCalculo, totalGeral, modo } = estado.relatorio
     const vazio = categorias.length === 0 && semCategoria.length === 0 && ambiguos.length === 0
     return (
         <div data-relatorio-de-materiais="">
@@ -79,6 +79,7 @@ export function RelatorioDeMateriais({ orcamentoId, numero, cliente, vistaInicia
                 <Button data-baixar-pdf="materiais" onClick={async () => { const m = await import('@/lib/atendimentos-ia/relatorios-em-pdf'); m.baixarPdf(await gerar(), m.nomeDoRelatorio('materiais', numero, cliente)) }}>Baixar PDF</Button>
             </div>
             {vista === 'a4' ? <FolhaA4 gerar={gerar} titulo="Relatório de materiais" /> : (<>
+            {modo && <div style={{ marginBottom: 12 }} data-modo-do-orcamento={modo}><Tag color={modo === 'Barra inteira' ? 'purple' : 'green'}>Modo: {modo}</Tag></div>}
             {itensSemCalculo.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={fraseDosItensSemCalculo(itensSemCalculo)} data-itens-sem-calculo="" />}
             {vazio && <Empty description={TEXTO_SEM_MATERIAL} />}
             {categorias.map((c) => (
