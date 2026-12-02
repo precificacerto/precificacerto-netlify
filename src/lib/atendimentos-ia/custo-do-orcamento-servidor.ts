@@ -29,7 +29,7 @@ import { calcularOLevantamento, mensagemDoCalculo, type EsquadriaGravada, type F
 import { custoDoOrcamento, insumoPorComprimento, valorDoMinuto, chaveDoMaterial, PERCENTUAIS, type Aproveitamento, type CaminhoDoCusto, type CustoDoItem, type MaterialDaTabela, type Percentuais, type ResolucaoGravada } from './custo-do-orcamento'
 import type { ItemDaTabela, PecaDaEsquadria } from './levantamento-de-barras'
 import type { InsumoAvaliado, VidroAvaliado } from './avaliador-de-formulas'
-import { resolverReferencia, tabelaNoEscopo, GRUPO_DE_COR, type ContextoDaResolucao, type EscopoDoMotor, type ReferenciaProcurada, type ResolucaoDeReferencia } from './resolucao-de-referencia'
+import { resolverAcessorioDoAluminio, resolverReferencia, tabelaNoEscopo, GRUPO_DE_COR, type ContextoDaResolucao, type EscopoDoMotor, type ReferenciaProcurada, type ResolucaoDeReferencia } from './resolucao-de-referencia'
 import { traduzirVidro } from './vidro-da-tabela'
 import { lerVidrosPadraoDaConta, vidroPadraoDaEsquadria } from './vidro-padrao'
 import { principaisDaConta, type PrincipaisDaConta } from './tabelas-da-conta'
@@ -130,7 +130,7 @@ export const fraseDosFornecedoresProcurados = (n: number) =>
  * com a falta (duas candidatas no mesmo degrau não se escolhem). Qualquer outra falta → desce. Sem achar em nenhum, a falta é a primeira que
  * não seja `NAO_ACHADA` (é ela que explica por que um fornecedor quase serviu), ou `NAO_ACHADA`; e a frase diz quantos fornecedores foram vistos.
  */
-export function resolverDescendo<I extends ItemDaFamilia>(ref: ReferenciaProcurada, niveis: ReadonlyArray<readonly I[]>, ctx: ContextoDaResolucao): ResolucaoDeReferencia<I> {
+export function resolverDescendo<I extends ItemDaFamilia>(ref: ReferenciaProcurada, niveis: ReadonlyArray<readonly I[]>, ctx: ContextoDaResolucao, resolver: typeof resolverReferencia = resolverReferencia): ResolucaoDeReferencia<I> {
     const vistos = new Set<string>()
     let primeira: Extract<ResolucaoDeReferencia<I>, { achada: false }> | null = null
     let explica: Extract<ResolucaoDeReferencia<I>, { achada: false }> | null = null
@@ -138,13 +138,13 @@ export function resolverDescendo<I extends ItemDaFamilia>(ref: ReferenciaProcura
     for (const nivel of niveis) {
         if (nivel.length === 0) continue
         for (const i of nivel) vistos.add(i.fornecedor_id)
-        const r = resolverReferencia(ref, nivel, ctx)
+        const r = resolver(ref, nivel, ctx)
         if ('item' in r) return r
         if (r.motivo === 'AMBIGUA') return comContagem(r)
         if (primeira === null) primeira = r
         if (explica === null && r.motivo !== 'NAO_ACHADA') explica = r
     }
-    const f = explica ?? primeira ?? resolverReferencia(ref, [] as I[], ctx)
+    const f = explica ?? primeira ?? resolver(ref, [] as I[], ctx)
     return 'item' in f ? f : comContagem(f)
 }
 /** Os itens do escopo do VIDRO: as tabelas da categoria VIDRO do fornecedor principal dela. */
@@ -226,11 +226,13 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
         // INSUMO: uma resolução por código, descendo a ordem dos fornecedores da categoria (o principal primeiro)
         const niveis = niveisDoInsumo(calculo.daFamilia.todos, principais)
         const contexto = { cores: calculo.cores, grupoDeCor: GRUPO_DE_COR.insumo }
+        // ALUMINIO (0101): o acessório pela cor do perfil — a cor única vale para qualquer cor, a com cor pelo mapa; o resto, a escada de sempre
+        const resolverDoInsumo: typeof resolverReferencia = g.familia.familia === 'ALUMINIO' ? (ref, itens, ctx) => resolverAcessorioDoAluminio(ref, itens) ?? resolverReferencia(ref, itens, ctx) : resolverReferencia
         const resolvidos = new Map<string, ReturnType<typeof resolverReferencia<ItemDaFamilia>>>()
         calculo.r.esquadrias.forEach((e, j0) => {
             for (const i of e.insumos) {
                 if (!resolvidos.has(i.codigo)) {
-                    resolvidos.set(i.codigo, resolverDescendo({ codigoDoMotor: i.codigo, codigoDaPonte: null, ponteDoCodigo: [], descricaoDoMotor: i.descricao, corPedida: cor }, niveis, contexto))
+                    resolvidos.set(i.codigo, resolverDescendo({ codigoDoMotor: i.codigo, codigoDaPonte: null, ponteDoCodigo: [], descricaoDoMotor: i.descricao, corPedida: cor }, niveis, contexto, resolverDoInsumo))
                 }
                 const r = resolvidos.get(i.codigo)!
                 if ('item' in r) materiais[chaveDoMaterial('insumo', i.codigo)] = materialDoItem('insumo', i.codigo, r.item, r.como)

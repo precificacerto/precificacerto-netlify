@@ -113,6 +113,20 @@ describe('(1) o PARSER — aritmética exata, precedência, funções, e nada de
         expect(valor('ARREDMAIOR((0.1+0.2)*10)')).toBe(3)
     })
 
+    it('0101: o MENOS UNÁRIO — "(-0.5*L+3.5*H+6080)" da CAL-14498, "/-16395.25", "-(2+3)" e "2*-3"', () => {
+        expect(valor('-5')).toBe(-5)
+        expect(valor('-2*3')).toBe(-6)
+        expect(valor('2*-3')).toBe(-6)
+        expect(valor('10/-4')).toBe(-2.5)
+        expect(valor('-(2+3)')).toBe(-5)
+        expect(valor('ROUND((-0.5*1500+3.5*1200+6080)/1000)')).toBe(10)
+        expect(valor('ROUND(((1500-0)-260162.4)/-16395.25)')).toBe(16)
+        expect(valor('--2')).toBe(2)
+        expect(valor('+3')).toBe(3)
+        // a subtração de sempre continua: 10-4-3 = 3, e o sinal não vira operador binário escondido
+        expect(valor('10-4-3')).toBe(3)
+    })
+
     it('ARREDMAIOR é o teto: 2.1 → 3, 2 → 2, e (900/450+1)*2 = 6 fica 6', () => {
         expect(valor('ARREDMAIOR(2.1)')).toBe(3)
         expect(valor('ARREDMAIOR(2)')).toBe(2)
