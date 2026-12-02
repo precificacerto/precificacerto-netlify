@@ -40,7 +40,10 @@ type TabelaDoItem = { tabela_id: string; fornecedor_id: string; familia: string 
 
 async function categoriasPelaTabelaDoPreco(tenantId: string, linhas: readonly LinhaAClassificar[]): Promise<Array<{ codigo: string; r: CategoriaDoPreco }>> {
     if (!linhas.length) return []
-    const [fam, principais] = await Promise.all([lerFamiliasDaEmpresa(tenantId), principaisDaConta(tenantId)])
+    // os principais POR FAMÍLIA da linha (0102): a conta com duas matérias-primas tem um principal por categoria EM CADA UMA
+    const familiasDasLinhas = [...new Set(linhas.map((l) => l.familia))]
+    const [fam, ...porFamilia] = await Promise.all([lerFamiliasDaEmpresa(tenantId), ...familiasDasLinhas.map((f) => principaisDaConta(tenantId, f))])
+    const principaisDa = new Map(familiasDasLinhas.map((f, k) => [f, porFamilia[k]]))
     // `'frase' in`: com `strictNullChecks: false` o `ok` não estreita a união
     if ('frase' in fam) {
         const motivo = motivoDaConfiguracao(fam.frase)
@@ -78,7 +81,7 @@ async function categoriasPelaTabelaDoPreco(tenantId: string, linhas: readonly Li
         const daFamilia = new Set(f.tabelasDePreco)
         const doCodigo = (tabelasDoCodigo.get(l.codigo) ?? []).filter((t) => daFamilia.has(t.tabela_id))
         const motor = f.calculo ? escopoDoMotor.get(f.calculo.id) ?? null : null
-        return { codigo: l.codigo, r: categoriaDoPreco(l.caminho, doCodigo, tabelasDeOndeOPrecoSai(l.caminho, doCodigo, motor, principais)) }
+        return { codigo: l.codigo, r: categoriaDoPreco(l.caminho, doCodigo, tabelasDeOndeOPrecoSai(l.caminho, doCodigo, motor, principaisDa.get(l.familia)!)) }
     })
 }
 

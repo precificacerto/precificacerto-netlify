@@ -80,18 +80,18 @@ beforeEach(() => {
 
 describe('(1) os seguintes de cada categoria, pela ORDEM do cadastro', () => {
     it('os não principais, do menor para o maior, sem o principal e só desta conta', async () => {
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         expect(Object.fromEntries(p.principais)).toEqual({ FERRAGENS: 'celsus', VEDACAO: 'wolf', VIDRO: 'estrela', PERFIL: 'wolf' })
         expect(Object.fromEntries(p.seguintes)).toEqual({ FERRAGENS: [['detoni'], ['diversos']], VEDACAO: [['celsus'], ['diversos']] })
     })
     it('dois com a MESMA ordem ficam no mesmo degrau (nenhum é escolhido sobre o outro)', async () => {
         banco.db.orcamentista_mp_categoria_fornecedor.push({ tenant_id: T, mp_categoria_id: 'c-fer', fornecedor_id: 'beta', principal: false, ordem: 2 })
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         expect(p.seguintes.get('FERRAGENS')).toEqual([['beta', 'detoni'], ['diversos']])
     })
     it('a ordem nula vai para o fim, sem inventar posição', async () => {
         banco.db.orcamentista_mp_categoria_fornecedor.push({ tenant_id: T, mp_categoria_id: 'c-fer', fornecedor_id: 'semordem', principal: false, ordem: null })
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         expect(p.seguintes.get('FERRAGENS')).toEqual([['detoni'], ['diversos'], ['semordem']])
     })
     it('o mesmo fornecedor em duas matérias-primas vale pela MENOR ordem; o principal que aparece como não principal noutra não entra', async () => {
@@ -100,13 +100,13 @@ describe('(1) os seguintes de cada categoria, pela ORDEM do cadastro', () => {
             { tenant_id: T, mp_categoria_id: 'c-fer2', fornecedor_id: 'diversos', principal: false, ordem: 1 },
             { tenant_id: T, mp_categoria_id: 'c-fer2', fornecedor_id: 'celsus', principal: false, ordem: 5 },
         )
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         expect(p.seguintes.get('FERRAGENS')).toEqual([['diversos'], ['detoni']])
     })
     it('a categoria AMBÍGUA (dois principais) não tem seguintes: sem principal, não há por onde começar', async () => {
         banco.db.orcamentista_mp_categoria.push({ id: 'c-fer2', tenant_id: T, categoria_chave: 'FERRAGENS' })
         banco.db.orcamentista_mp_categoria_fornecedor.push({ tenant_id: T, mp_categoria_id: 'c-fer2', fornecedor_id: 'detoni', principal: true, ordem: 1 })
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         expect(p.ambiguas).toEqual(['FERRAGENS'])
         expect(p.seguintes.has('FERRAGENS')).toBe(false)
     })
@@ -114,7 +114,7 @@ describe('(1) os seguintes de cada categoria, pela ORDEM do cadastro', () => {
 
 describe('(2) os degraus da descida', () => {
     it('degrau 1 = os principais; degrau 2 = a segunda ordem de cada categoria; degrau 3 = a terceira — PERFIL e VIDRO nunca', async () => {
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         expect(S().niveisDoInsumo(TODOS, p).map((n) => n.map((i) => i.codigo))).toEqual([
             ['10158', '1326/WOLFF'],
             ['10457', '12183'],
@@ -126,20 +126,20 @@ describe('(2) os degraus da descida', () => {
             { tenant_id: T, mp_categoria_id: 'c-vid', fornecedor_id: 'vidraria2', principal: false, ordem: 2 },
             { tenant_id: T, mp_categoria_id: 'c-per', fornecedor_id: 'perfil2', principal: false, ordem: 2 },
         )
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         const todos = [...TODOS, item('VX', 'VIDRO FUME', 9, 'vidraria2', 'VIDRO'), item('PX', 'PERFIL X', 9, 'perfil2', 'PERFIL')]
         expect(S().niveisDoInsumo(todos, p).flat().map((i) => i.codigo)).not.toEqual(expect.arrayContaining(['VX']))
         expect(S().niveisDoInsumo(todos, p).flat().map((i) => i.codigo)).not.toEqual(expect.arrayContaining(['PX']))
         expect(S().niveisDoInsumo(todos, p).flat().map((i) => i.codigo)).toEqual(['10158', '1326/WOLFF', '10457', '12183', '21495', 'SIL-DOWCOR'])
     })
     it('o degrau 1 é o escopo de antes, sem mudança', async () => {
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         expect(S().niveisDoInsumo(TODOS, p)[0]).toEqual(S().escopoDoInsumo(TODOS, p))
     })
 })
 
 describe('(3) a resolução que desce', () => {
-    const niveis = async () => S().niveisDoInsumo(TODOS, await TC().principaisDaConta(T))
+    const niveis = async () => S().niveisDoInsumo(TODOS, await TC().principaisDaConta(T, null))
 
     it('o que está no PRINCIPAL é achado nele (nada muda para o que já resolvia)', async () => {
         const r = S().resolverDescendo(ref('10158', 'ROLDANA ZAMAK 04 H33 1R _40 R2,75 ZZ BR'), await niveis(), CTX)
@@ -156,7 +156,7 @@ describe('(3) a resolução que desce', () => {
         expect('item' in b && [b.item.fornecedor_id, b.item.categoria, b.item.custo]).toEqual(['diversos', 'VEDACAO', 27.9])
     })
     it('o contraste: só no escopo do principal (como era), o 12183 e o 21495 são falta NAO_ACHADA', async () => {
-        const p = await TC().principaisDaConta(T)
+        const p = await TC().principaisDaConta(T, null)
         for (const [c, d] of [['12183', 'CALÇO POM CINZA'], ['21495', 'CREMONA DE CORRER']]) {
             const r = R().resolverReferencia(ref(c, d), S().escopoDoInsumo(TODOS, p), CTX)
             expect('motivo' in r && r.motivo).toBe('NAO_ACHADA')

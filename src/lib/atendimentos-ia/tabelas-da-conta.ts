@@ -99,11 +99,19 @@ async function vinculosDaConta(tenantId: string): Promise<Map<string, string[]>>
  * onde começar a ordem. Ordem nula vai para o fim, sem inventar posição.
  */
 export type PrincipaisDaConta = { principais: Map<string, string>; ambiguas: string[]; seguintes: Map<string, string[][]> }
-export async function principaisDaConta(tenantId: string): Promise<PrincipaisDaConta> {
-    const [categorias, vinculos] = await Promise.all([
-        ler('orcamentista_mp_categoria', db().from('orcamentista_mp_categoria').select('id, categoria_chave').eq('tenant_id', tenantId)),
+export async function principaisDaConta(tenantId: string, familia: string | null): Promise<PrincipaisDaConta> {
+    // 0102: a conta com DUAS matérias-primas (PVC Wolf e Alumínio VEZA) tem a mesma categoria duas vezes, cada uma com o seu principal. Com a família dita,
+    // só valem as categorias da matéria-prima DESSA família — senão Wolf e VEZA viram "dois principais" e o insumo não acha tabela nenhuma. `null` = todas
+    // (o vidro padrão e o relatório, que olham a conta inteira).
+    const daFamilia = familia === null ? null : new Set((await ler('orcamentista_materia_prima', db().from('orcamentista_materia_prima').select('id').eq('tenant_id', tenantId).eq('familia', familia))).map((m) => String(m.id)))
+    const [todasAsCategorias, vinculos] = await Promise.all([
+        ler('orcamentista_mp_categoria', db().from('orcamentista_mp_categoria').select('id, categoria_chave, materia_prima_id').eq('tenant_id', tenantId)),
         ler('orcamentista_mp_categoria_fornecedor', db().from('orcamentista_mp_categoria_fornecedor').select('mp_categoria_id, fornecedor_id, principal, ordem').eq('tenant_id', tenantId)),
     ])
+    // a conta sem matéria-prima dessa família (cadastro de antes da família na matéria-prima): todas, como sempre foi
+    const dela = daFamilia === null || daFamilia.size === 0 ? todasAsCategorias : todasAsCategorias.filter((c) => daFamilia.has(String(c.materia_prima_id)))
+    // nenhuma categoria ligada à matéria-prima da família (cadastro sem o vínculo): todas, como sempre foi — a família nunca fica sem fornecedor por isso
+    const categorias = dela.length === 0 ? todasAsCategorias : dela
     const chaveDa = new Map(categorias.map((c) => [String(c.id), String(c.categoria_chave)]))
     const porCategoria = new Map<string, Set<string>>()
     for (const v of vinculos) {

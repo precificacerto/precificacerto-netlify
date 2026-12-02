@@ -180,7 +180,8 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
     if ('recusa' in c) return { ok: false, recusas: [c.recusa.texto] }
     const mensagem = mensagemDoCalculo(c)
     if (mensagem.desfecho !== 'levantou') return { ok: false, recusas: [mensagem.texto] }
-    const principais = await principaisDaConta(tenantId)
+    // os principais POR FAMÍLIA do grupo (0102): a conta com PVC Wolf e Alumínio VEZA não tem "dois principais" por categoria — tem um em cada matéria-prima
+    const principaisPorFamilia = new Map(await Promise.all([...new Set(c.grupos.map((g) => g.familia.familia))].map(async (f) => [f, await principaisDaConta(tenantId, f)] as const)))
     // o vidro padrão que a empresa cadastrou desempata o texto que bate com vários itens (nunca completa nem escolhe o mais barato) — e SÓ o padrão
     // da PRÓPRIA esquadria: o do grupo dela (abertura + tipo) ou a exceção da tipologia dela, nunca o de outro grupo. Tarefa 0015 (dono do produto,
     // 21/11/2026, saída 1): antes os códigos de TODOS os grupos desempatavam, e o "mini boreal" de uma janela de correr caía calado no VBO3,4 — o
@@ -202,6 +203,7 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
     let maoDeObra: MaoDeObraDaEmpresa | null = null
     c.grupos.forEach((g, k) => {
         const calculo = c.calculos[k]
+        const principais = principaisPorFamilia.get(g.familia.familia) as PrincipaisDaConta
         if ('semCalculo' in calculo) { recusas.push(fraseDaFamiliaSemCalculo(g.familia.rotulo)); return }
         if ('faltas' in calculo) { recusas.push(...calculo.faltas); return }
         // o valor do minuto é da EMPRESA (o mesmo em toda mão de obra que fechou); sem nenhuma que fechou, não há valor

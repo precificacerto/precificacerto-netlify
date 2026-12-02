@@ -78,7 +78,7 @@ export async function opcoesDeReferencia(tipo: TipoDoDicionario, tenantId: strin
             if (r.error) throw new ErroDoDicionario(500, 'Não foi possível ler as tabelas de vidro.')
             tabelas = ((r.data ?? []) as Array<{ id: string }>).map((t) => t.id)
         } else {
-            const [principais, derivacao] = await Promise.all([principaisDaConta(tenantId), derivarTabelasDaConta(tenantId)])
+            const [principais, derivacao] = await Promise.all([principaisDaConta(tenantId, null), derivarTabelasDaConta(tenantId)])
             const principal = principais.principais.get('VIDRO')
             tabelas = principal ? derivacao.tabelas.filter((t) => t.fornecedorId === principal && t.categoria === 'VIDRO' && t.vale).map((t) => t.tabelaId) : []
         }
