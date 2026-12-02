@@ -40,7 +40,7 @@ describe('tabelas VEZA ALUMINIO (0099 parte 2)', () => {
         const ultima = fs.readFileSync(path.join(DIR_DAS_MIGRACOES, '20261202000110_veza_tabelas_aluminio_0099_vigentes.sql'), 'utf8')
         expect(ultima).toMatch(/SET vigente = true/)
         expect(fs.readFileSync(path.join(DIR_DAS_MIGRACOES, '20261202000100_veza_tabelas_aluminio_0099_cabecalho.sql'), 'utf8')).toMatch(/'01\/12\/2026', false/)
-        for (const [k, v] of Object.entries(porTabela)) expect(ultima).toContain(`<> ${v.length} THEN`) && k
+        for (const v of Object.values(porTabela)) expect(ultima).toContain(`<> ${v.length} THEN`)
     })
     it('crédito em cascata em TODA linha (inclusive CFOP 1401/1403): ICMS 12 e PIS/COFINS 9,25, sem IPI, líquido = bruto − crédito', () => {
         let n = 0
