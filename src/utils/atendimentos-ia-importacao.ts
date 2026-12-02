@@ -206,6 +206,8 @@ export type Aviso =
     | { tipo: 'colunas_sem_destino_no_layout_unico'; aba: string; colunas: Record<string, number>; mensagem: string }
     /** a tabela de vidro com item sem a referência `codigo_wvetro` (24/11/2026): o padrão e o vidro escolhido não o acham */
     | { tipo: 'itens_sem_referencia'; itens: number; codigos: string[]; mensagem: string }
+    /** o RESUMO das linhas sem referência, em TODA categoria (pedido 0104): o total e os códigos do fornecedor, até `LIMITE_DOS_CODIGOS_SEM_REFERENCIA` */
+    | { tipo: 'linhas_sem_referencia'; total: number; codigos: string[]; mensagem: string }
     | { tipo: 'coluna_de_12_ausente'; aba: string; colunas: string[]; mensagem: string }
     | { tipo: 'itens_sem_valor_de_12'; aba: string; coluna: string; itens: number; codigos: string[]; mensagem: string }
     | { tipo: 'valor_do_metro_derivado'; aba: string; itens: number; codigos: string[]; mensagem: string }
@@ -557,6 +559,13 @@ export const COLUNAS_SEM_DESTINO_DO_LAYOUT_UNICO = ['linha', 'valor_kg', 'multip
  */
 export const CATEGORIA_COM_REFERENCIA = 'VIDRO'
 export const COLUNA_DA_REFERENCIA_DO_ITEM = 'codigo_wvetro'
+/**
+ * O CABEÇALHO "REFERÊNCIA" (dono do produto, pedido 0104, 02/12/2026: "a 1ª coluna de toda tabela de fornecedor é a REFERÊNCIA"): no layout
+ * único a coluna da referência se chama `codigo_wvetro` (nome histórico), e passa a valer também com o cabeçalho REFERÊNCIA — sem olhar caixa nem
+ * acento ("referencia", "Referência"), como as abas por cor já o leem (`colunaDoCabecalho`). É a MESMA coluna: as duas no mesmo cabeçalho são
+ * coluna repetida (recusa). A leitura segue pelo NOME: a posição da coluna não importa.
+ */
+export const ehCabecalhoDaReferencia = (texto: string): boolean => colunaDoCabecalho(texto) === 'referencia'
 export const fraseDaReferenciaRepetida = (repetidas: ReadonlyArray<{ referencia: string; codigos: readonly string[] }>) =>
     `traz a mesma referência (${COLUNA_DA_REFERENCIA_DO_ITEM}) em mais de um item — ${repetidas.map((r) => `${r.referencia} em ${r.codigos.join(' e ')}`).join('; ')}. `
     + 'A referência acha UM vidro: corrija o arquivo para cada item ter a sua. Nada foi alterado.'
@@ -707,8 +716,10 @@ function lerItensDoLayoutUnico(ws: ExcelJS.Worksheet): LeituraDoPreco {
     const row1 = ws.getRow(1)
     for (let c = 1; c <= row1.cellCount; c++) {
         const v = valorDaCelula(row1.getCell(c).value).valor
-        if (typeof v !== 'string' || !nomes.has(v.trim())) continue
-        const nome = v.trim() as ColunaDoLayoutUnico | ColunaOpcionalDoLayoutUnico
+        if (typeof v !== 'string') continue
+        // o cabeçalho REFERÊNCIA é a coluna da referência (0104); os outros nomes continuam exatos
+        const nome = (ehCabecalhoDaReferencia(v) ? COLUNA_DA_REFERENCIA_DO_ITEM : v.trim()) as ColunaDoLayoutUnico | ColunaOpcionalDoLayoutUnico
+        if (!nomes.has(nome)) continue
         if (col[nome] !== undefined) repetidas.push(nome)
         else col[nome] = c
     }

@@ -168,6 +168,20 @@ describe('o RELATÓRIO DE MATERIAIS (dono do produto, 16/11/2026)', () => {
         expect(host.querySelector('[data-total="Total de Reforço"]')?.textContent?.replace(/\s/g, ' ')).toBe('Total de Reforço: custo bruto R$ 50,50 · custo líquido R$ 40,25')
         expect(host.querySelector('[data-total="geral"]')?.textContent?.replace(/\s/g, ' ')).toBe('Total geral do pedido: custo bruto R$ 150,50 · custo líquido R$ 120,25')
     })
+    it('0104 — as colunas na ordem Referência, Descrição, Código do fornecedor; a linha sem referência mostra o traço, nunca o código no lugar', async () => {
+        servidor.corpo = { relatorio: {
+            categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', materiais: [
+                { referencia: 'SF66', codigo: '9681', descricao: 'SF66 - FOLHA', unidade: 'm', quantidade: 10.5, custo_bruto: 100, custo_liquido: 80 },
+                { referencia: null, codigo: 'LJ-VFIN05', descricao: 'FLOAT 5', unidade: 'm²', quantidade: 2, custo_bruto: 50, custo_liquido: 40 },
+            ], total: { custo_bruto: 150, custo_liquido: 120, codigosSemCusto: [] as string[] } }],
+            semCategoria: [], ambiguos: [], itensSemCalculo: [], totalGeral: { custo_bruto: 150, custo_liquido: 120, codigosSemCusto: [] as string[] },
+        } }
+        const host = await montar(<RelatorioDeMateriais orcamentoId="o-1" numero={1} cliente="Geraldo Huck" vistaInicial="tabela" />)
+        expect(Array.from(host.querySelectorAll('thead th')).map((t) => (t.textContent ?? '').trim()))
+            .toEqual(['Referência', 'Descrição', 'Código do fornecedor', 'Quantidade', 'Custo bruto', 'Custo líquido'])
+        const linhas = Array.from(host.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)).filter((l) => l.length === 6)
+        expect(linhas.map((l) => l.slice(0, 3))).toEqual([['SF66', 'SF66 - FOLHA', '9681'], ['—', 'FLOAT 5', 'LJ-VFIN05']])
+    })
     it('o total com um código sem custo gravado NÃO sai: nomeia o código (nunca soma o que falta como zero)', async () => {
         servidor.corpo = { relatorio: {
             categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', materiais: [{ codigo: '9681', descricao: 'F', unidade: 'm', quantidade: 1, custo_bruto: null, custo_liquido: null }],

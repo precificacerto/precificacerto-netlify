@@ -19,9 +19,12 @@ export const TEXTO_SEM_MATERIAL = 'Nenhum material calculado neste orçamento: c
 export const fraseDosItensSemCalculo = (ordens: readonly number[]) =>
     `${ordens.length === 1 ? 'O item' : 'Os itens'} ${ordens.join(', ')} ${ordens.length === 1 ? 'não tem' : 'não têm'} cálculo: os materiais ${ordens.length === 1 ? 'dele' : 'deles'} não estão neste relatório.`
 
+// A ORDEM DAS COLUNAS (dono do produto, pedido 0104, 02/12/2026): Referência (o que a tipologia pede, sem o sufixo do fornecedor), Descrição,
+// Código do fornecedor, e depois as quantidades e os custos. Sem referência gravada (o vidro), o traço — nunca o código no lugar dela.
 const colunas = [
-    { title: 'Código', dataIndex: 'codigo', key: 'codigo', width: 120 },
+    { title: 'Referência', dataIndex: 'referencia', key: 'referencia', width: 120, render: (r: string | null | undefined) => r ?? '—' },
     { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', render: (d: string | null) => d ?? '—' },
+    { title: 'Código do fornecedor', dataIndex: 'codigo', key: 'codigo', width: 160 },
     { title: 'Quantidade', key: 'quantidade', align: 'right' as const, width: 140, render: (_: unknown, m: MaterialDoRelatorio) => quantidadeNoRelatorio(m.quantidade, m.unidade) },
     { title: 'Custo bruto', key: 'custo_bruto', align: 'right' as const, width: 140, render: (_: unknown, m: MaterialDoRelatorio) => reaisNoRelatorio(m.custo_bruto) },
     { title: 'Custo líquido', key: 'custo_liquido', align: 'right' as const, width: 140, render: (_: unknown, m: MaterialDoRelatorio) => reaisNoRelatorio(m.custo_liquido) },
