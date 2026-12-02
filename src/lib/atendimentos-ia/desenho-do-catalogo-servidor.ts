@@ -14,7 +14,7 @@ import sharp from 'sharp'
 import { alturaDaTarja } from './tarja-do-desenho'
 import { supabaseAdmin } from '@/supabase/admin'
 import { BUCKET_DO_CATALOGO } from '@/utils/atendimentos-ia-catalogo'
-import { escolherDesenho, type DesenhoDoCatalogo, type EscolhaDoDesenho } from './desenho-do-catalogo'
+import { escolherDesenho, fraseDoDesenhoAproximado, type DesenhoDoCatalogo, type EscolhaDoDesenho } from './desenho-do-catalogo'
 
 export const TABELA_DOS_DESENHOS = 'orcamentista_tipologia_desenho'
 /** As colunas que a escolha lê. `codigo_dp` NÃO está aqui: é dado, nunca chave (12/11/2026). */
@@ -89,7 +89,7 @@ export async function baixarDesenho(caminho: string): Promise<ImagemDoDesenho | 
 }
 
 export type DesenhoDoItem =
-    | { imagem: ImagemDoDesenho; degrau: 'por_variavel' | 'principal' }
+    | { imagem: ImagemDoDesenho; degrau: 'por_variavel' | 'principal' | 'aproximado_pvc' }
     | { frase: string }
 export type ItemComDesenho = { tipologia: string; descricao: string | null; familia: string | null; valores: Readonly<Record<string, number>> }
 
@@ -100,6 +100,8 @@ export type ItemComDesenho = { tipologia: string; descricao: string | null; fami
 export async function desenhosDosItens(itens: readonly ItemComDesenho[], catalogo: CatalogoDeDesenhos): Promise<DesenhoDoItem[]> {
     if (!catalogo.ok) return itens.map(() => ({ frase: fraseSemCatalogo }))
     const escolhas: EscolhaDoDesenho[] = itens.map((i) => escolherDesenho(i, catalogo.linhas))
+    // o rastro da reserva (0109): no PDF não aparece diferença; no log, de onde veio a figura
+    escolhas.forEach((e, k) => { if ('codigo' in e) console.info(`[DESENHO] ${itens[k].tipologia}: ${fraseDoDesenhoAproximado(e.codigo)}`) })
     const caminhos = [...new Set(escolhas.flatMap((e) => ('caminho' in e ? [e.caminho] : [])))]
     const baixados = new Map<string, ImagemDoDesenho | null>()
     for (const c of caminhos) baixados.set(c, await baixarDesenho(c))

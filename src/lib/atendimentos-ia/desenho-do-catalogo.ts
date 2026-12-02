@@ -36,11 +36,17 @@ export const FONTE_PRINCIPAL = 'principal'
 
 export type EscolhaDoDesenho =
     | { caminho: string; degrau: 'por_variavel' | 'principal'; condicao: string | null }
+    | { caminho: string; degrau: 'aproximado_pvc'; condicao: null; codigo: string }
     | { motivo: MotivoSemDesenho; frase: string }
 export type MotivoSemDesenho = 'SEM_CANDIDATA' | 'VARIAVEL_SEM_VALOR' | 'DUAS_CANDIDATAS' | 'SEM_ARQUIVO'
 
-/** O código cru é a identidade (`codigo-do-motor-nao-se-normaliza.md`): só os espaços das pontas saem, e a caixa não conta. */
-const chave = (v: string | null | undefined) => (v ?? '').trim().toUpperCase()
+/**
+ * O código cru é a identidade (`codigo-do-motor-nao-se-normaliza.md`): só os espaços das pontas saem, e a caixa não conta. E os espaços REPETIDOS
+ * contam como um (dono do produto, 02/12/2026, pedido 0109): "ACOPLE. PVNRIP04  AM" do motor é o "ACOPLE. PVNRIP04 AM" do catálogo de desenhos.
+ * Nada mais se normaliza: hífen, ponto e barra continuam distinguindo.
+ */
+export const chaveDoCodigo = (v: string | null | undefined) => (v ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+const chave = chaveDoCodigo
 /**
  * A descrição comparável: sem caixa, sem acento, sem pontuação e sem a LINHA e o GRUPO — a regra manda ignorá-los,
  * porque "a imagem é da forma, não do material". A linha vem depois do último "|" ("… | EUROPA 42").
@@ -62,6 +68,8 @@ export const fraseDeVariavelSemValor = (variavel: string) =>
     `o desenho desta tipologia depende da variável ${variavel}, que não tem valor neste item: o item sai sem figura`
 export const fraseDeDuasCandidatas = (quantas: number) =>
     `o desenho desta tipologia tem ${quantas} condições que casam com este item, e nenhuma desempata: o item sai sem figura`
+/** O rastro da reserva (0109), com o código do desenho do PVC usado. */
+export const fraseDoDesenhoAproximado = (codigo: string) => `desenho aproximado do PVC (código ${codigo})`
 export const fraseSemArquivo = () =>
     'o desenho desta tipologia está no índice sem arquivo no Storage: o item sai sem figura'
 
@@ -132,6 +140,27 @@ export function escolherDesenho(
         if (semValor !== null) return { motivo: 'VARIAVEL_SEM_VALOR', frase: fraseDeVariavelSemValor(semValor) }
     }
 
+    // O CÓDIGO EXATO DA TIPOLOGIA (0105): a linha `principal` cujo código é o da tipologia do motor é a figura dela. Desde o 0109 vem ANTES da
+    // descrição FORA do PVC: a descrição sozinha errava no alumínio — L30-PG104CL levava a figura da L30-PG204CL (mesma descrição) e L42-PG104CL
+    // ficava sem figura (duas candidatas). No PVC continua DEPOIS (a garantia do 0105: o que a descrição já achava não muda de figura).
+    const doCodigoExato = (): EscolhaDoDesenho | null => {
+        const porCodigo = catalogo.filter((d) => d.fonte === FONTE_PRINCIPAL && chave(d.codigo) !== '' && chave(d.codigo) === chave(item.tipologia))
+        if (porCodigo.length === 0) return null
+        const caminhos = [...new Set(porCodigo.map((d) => (d.caminho_no_storage ?? '').trim()).filter((c) => c !== ''))]
+        if (caminhos.length === 1) return { caminho: caminhos[0], degrau: 'principal', condicao: null }
+        if (caminhos.length > 1) {
+            const doGrupo = familiaDoGrupo(porCodigo, item.familia)
+            if (doGrupo.length === 1) return { caminho: doGrupo[0], degrau: 'principal', condicao: null }
+            return { motivo: 'DUAS_CANDIDATAS', frase: fraseDeDuasCandidatas(caminhos.length) }
+        }
+        return { motivo: 'SEM_ARQUIVO', frase: fraseSemArquivo() }
+    }
+    const pvc = grupoComparavel(item.familia) === 'PVC'
+    if (!pvc) {
+        const r = doCodigoExato()
+        if (r) return r
+    }
+
     // DEGRAU 2: o índice principal com a mesma descrição, ignorando a linha e o grupo
     const alvo = descricaoComparavel(item.descricao)
     if (alvo !== '') {
@@ -151,19 +180,52 @@ export function escolherDesenho(
         }
         if (porDescricao.length > 0) return { motivo: 'SEM_ARQUIVO', frase: fraseSemArquivo() }
     }
-    // PELO CÓDIGO DA TIPOLOGIA, EM TODA FAMÍLIA (dono do produto, 02/12/2026, pedido 0105): o catálogo do alumínio traz o CÓDIGO da tipologia do motor
-    // (RO60-JC200, MAXL-30-001) com outra descrição — a figura é a da linha `principal` desse código. Só depois de a descrição não achar NADA: o que já
-    // era achado (o PVC) não muda de figura. Dois arquivos para o mesmo código: o do grupo da família; senão, falta nomeada — nunca o primeiro.
-    const porCodigo = catalogo.filter((d) => d.fonte === FONTE_PRINCIPAL && chave(d.codigo) !== '' && chave(d.codigo) === chave(item.tipologia))
-    if (porCodigo.length > 0) {
-        const caminhos = [...new Set(porCodigo.map((d) => (d.caminho_no_storage ?? '').trim()).filter((c) => c !== ''))]
-        if (caminhos.length === 1) return { caminho: caminhos[0], degrau: 'principal', condicao: null }
-        if (caminhos.length > 1) {
-            const doGrupo = familiaDoGrupo(porCodigo, item.familia)
-            if (doGrupo.length === 1) return { caminho: doGrupo[0], degrau: 'principal', condicao: null }
-            return { motivo: 'DUAS_CANDIDATAS', frase: fraseDeDuasCandidatas(caminhos.length) }
-        }
-        return { motivo: 'SEM_ARQUIVO', frase: fraseSemArquivo() }
+    if (pvc) {
+        const r = doCodigoExato()
+        if (r) return r
     }
+    // A RESERVA (dono do produto, 02/12/2026, pedido 0109): sem desenho próprio, o do catálogo PVC de descrição mais parecida — mesma abertura,
+    // janela ou porta, o mesmo número de folhas/módulos, e os acessórios (persiana, bandeira, peitoril, veneziana, lambri/ripado) desempatam. Sem
+    // nenhum parecido razoável, fica sem figura. No PDF não aparece diferença; no rastro, "desenho aproximado do PVC (código X)".
+    const reserva = desenhoAproximadoDoPvc(item.descricao, catalogo)
+    if (reserva) return { caminho: reserva.caminho, degrau: 'aproximado_pvc', condicao: null, codigo: reserva.codigo }
     return { motivo: 'SEM_CANDIDATA', frase: fraseSemCandidata() }
+}
+
+// ── A RESERVA PELO PVC (0109) ─────────────────────────────────────────────────────────────────────────────────────────────────────
+export type Abertura = 'PORTINHOLA' | 'SANFONADA' | 'PIVOTANTE' | 'MAXIM-AR' | 'CORRER' | 'GIRO' | 'BASCULANTE' | 'FIXO'
+export type FormaDaDescricao = { abertura: Abertura | null; tipo: 'JANELA' | 'PORTA' | null; folhas: number | null; extras: string[] }
+const ABERTURAS: ReadonlyArray<[Abertura, RegExp]> = [
+    ['PORTINHOLA', /\bPORTINHOLA\b/], ['SANFONADA', /\bSANFONAD[AO]S?\b/], ['PIVOTANTE', /\bPIVOTANTE\b|\bPIVO\b/], ['MAXIM-AR', /\bMAXIM ?AR\b|\bMAXIMAR\b/],
+    ['CORRER', /\bCORRER\b/], ['GIRO', /\bGIRO\b|\bABRIR\b/], ['BASCULANTE', /\bBASCULANTE\b/], ['FIXO', /\bFIX[OA]S?\b/],
+]
+const EXTRAS: ReadonlyArray<[string, RegExp]> = [
+    ['PERSIANA', /\bPERSIANA\b/], ['BANDEIRA', /\bBANDEIRAS?\b/], ['PEITORIL', /\bPEITORIL\b/], ['VENEZIANA', /\bVENEZIANA\b/], ['LAMBRI', /\bLAMBRI\b|\bRIPADO\b/],
+]
+/** A forma que a descrição diz: a primeira abertura da lista (a mais específica), janela ou porta, o número de folhas ou módulos e os acessórios. */
+export function formaDaDescricao(d: string | null | undefined): FormaDaDescricao {
+    const t = descricaoComparavel(d).replace(/\bMAXIM AR\b/g, 'MAXIM AR')
+    const abertura = ABERTURAS.find(([, re]) => re.test(t))?.[0] ?? null
+    const j = t.search(/\bJANELA\b/), p = t.search(/\bPORTA\b/)
+    const tipo = j < 0 && p < 0 ? null : j < 0 ? 'PORTA' : p < 0 ? 'JANELA' : j < p ? 'JANELA' : 'PORTA'
+    const n = /\b0*(\d{1,2}) (?:FOLHAS?|MODULOS?)\b/.exec(t)
+    return { abertura, tipo, folhas: n ? Number(n[1]) : null, extras: EXTRAS.filter(([, re]) => re.test(t)).map(([k]) => k) }
+}
+/** O desenho do catálogo PVC (linha `principal`, grupo PVC, com arquivo) mais parecido; nulo quando nenhum é razoável. */
+export function desenhoAproximadoDoPvc(descricao: string | null | undefined, catalogo: readonly DesenhoDoCatalogo[]): { caminho: string; codigo: string } | null {
+    const alvo = formaDaDescricao(descricao)
+    // razoável: a abertura e janela/porta ditas e iguais; o número de folhas, quando a descrição o diz, igual
+    if (alvo.abertura === null || alvo.tipo === null) return null
+    let melhor: { caminho: string; codigo: string; pontos: number } | null = null
+    for (const d of catalogo) {
+        const caminho = (d.caminho_no_storage ?? '').trim()
+        if (d.fonte !== FONTE_PRINCIPAL || grupoComparavel(d.grupo) !== 'PVC' || caminho === '') continue
+        const f = formaDaDescricao(d.descricao)
+        if (f.abertura !== alvo.abertura || f.tipo !== alvo.tipo) continue
+        if (alvo.folhas !== null && f.folhas !== alvo.folhas) continue
+        const pontos = EXTRAS.reduce((s, [k]) => s + (alvo.extras.includes(k) === f.extras.includes(k) ? 1 : 0), 0)
+        // desempate: mais acessórios iguais; depois o menor código (a escolha é sempre a mesma)
+        if (!melhor || pontos > melhor.pontos || (pontos === melhor.pontos && chave(d.codigo) < chave(melhor.codigo))) melhor = { caminho, codigo: d.codigo, pontos }
+    }
+    return melhor ? { caminho: melhor.caminho, codigo: melhor.codigo } : null
 }
