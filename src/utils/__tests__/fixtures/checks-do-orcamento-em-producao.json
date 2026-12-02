@@ -2,7 +2,7 @@
   "medido_em": "2026-11-30T14:30:00Z",
   "nota_27_11_2026": "Medido de novo por causa da 20261127000001 (pedido 0044): ela acrescenta a CHECK orcamentista_orcamento_tributos_manuais_forma, que NAO esta em producao (migracao pendente) e nao entra no retrato; o calculo nao le tributos_manuais. As 80 CHECKs sao as mesmas.",
   "como": "pg_get_constraintdef de toda CHECK (contype = 'c') das cinco tabelas que o cálculo grava, em produção (jvthwpkwzpangnwhuyvj), só leitura",
-  "ultima_migracao_do_repositorio": "20261130000001_snapshot_por_item_por_dentro_e_por_fora.sql",
+  "ultima_migracao_do_repositorio": "20261202000170_separar_item_do_orcamento_0106.sql",
   "checks": [
     [
       "orcamentista_orcamento",
@@ -408,7 +408,13 @@
       "orcamentista_orcamento_item_peca",
       "orcamentista_orcamento_item_peca_serra_nao_negativa",
       "CHECK ((serra_mm >= (0)::numeric))"
+    ],
+    [
+      "orcamentista_orcamento_item",
+      "orcamentista_orcamento_item_separado_removido",
+      "CHECK (((separado_para_orcamento_id IS NULL) OR (removido_em IS NOT NULL)))"
     ]
   ],
-  "nota_30_11_2026": "Medido de novo por causa da 20261130000001 (0071 item 4, aplicada em 30/11/2026): entra a CHECK orcamentista_orcamento_item_valores_ao_centavo (81 CHECKs). Em producao ha 82: a que falta aqui e orcamentista_orcamento_tributos_manuais_forma (CASE aninhado, fora do alcance do avaliador, e o calculo nao le tributos_manuais), como na nota de 27/11/2026."
+  "nota_30_11_2026": "Medido de novo por causa da 20261130000001 (0071 item 4, aplicada em 30/11/2026): entra a CHECK orcamentista_orcamento_item_valores_ao_centavo (81 CHECKs). Em producao ha 82: a que falta aqui e orcamentista_orcamento_tributos_manuais_forma (CASE aninhado, fora do alcance do avaliador, e o calculo nao le tributos_manuais), como na nota de 27/11/2026.",
+  "nota_02_12_2026": "0106: a 20261202000170 acrescenta a CHECK orcamentista_orcamento_item_separado_removido (o item separado tem de estar removido), escrita aqui como pg_get_constraintdef a devolve; conferir em producao depois do pipeline. 82 CHECKs no retrato."
 }

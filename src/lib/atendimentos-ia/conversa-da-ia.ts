@@ -249,6 +249,8 @@ import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { aprenderNoDicionario, lerCoresCanonicas, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
 import { palavrasDaCor, resolverCorCanonica } from '@/lib/atendimentos-ia/cor-canonica'
 import { FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
+import { pedidoDeSeparacao } from '@/lib/atendimentos-ia/separacao-na-conversa'
+import { separarPelaConversa } from '@/lib/atendimentos-ia/separar-item-do-orcamento'
 import { fraseDaPalhetaNaCopia, fraseDaCopiaFeita, fraseDaCopiaInexistente, fraseDaCorEntendida, fraseDaCorSemResolver, pedidoDeCopia, resolverCorDaCopia } from '@/lib/atendimentos-ia/copia-do-levantamento'
 import { copiarLevantamento } from '@/lib/atendimentos-ia/copia-do-levantamento-servidor'
 import { proporReferencia, type OpcaoDoCatalogo } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
@@ -272,6 +274,8 @@ export type DesfechoDaIa =
     | 'lista-cortada'
     /** 0083: a cor da cópia não se resolveu: a pergunta traz as mais próximas, nunca "qual item vai para a cor X" */
     | 'copia-cor-nao-resolvida'
+    /** 0106: o item separado num orçamento próprio (por barra inteira) */
+    | 'separou'
     /** A 1ª chamada ao modelo não voltou no prazo (04/11/2026): a linha sai no instante do estouro E no fim do turno. */
     | 'prazo-esgotado'
     | 'sem-nome' | 'nome-parecido' | 'nome-existe' | 'qual-esquadria' | 'nao-encontrado' | 'qual-vendedor' | 'alteracao-incompleta'
@@ -1833,6 +1837,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // COPIAR (0083, 30/11/2026): "copia o orçamento 34 e faz na cor preto" cria um levantamento NOVO com os itens do 34 (o 34 não é tocado) e o mostra, perguntando se gera o orçamento
         let referenciaDaCopia: ReferenciaPorNumero | null = null
         let avisoDaCopia = ''
+        // SEPARAR UM ITEM NUM ORÇAMENTO PRÓPRIO (pedido 0106, 02/12/2026): "separa a porta marrom num orçamento próprio" — no código, antes do modelo. O número
+        // dito é o do levantamento; sem número, o levantamento mais recente de quem fala. O item é o dito pelo número ou o ÚNICO que as palavras descrevem
+        const pedidoSeparacao = pedidoDeSeparacao(c.texto)
+        if (pedidoSeparacao) {
+            const adminDaSeparacao = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true
+            if (temLinhaLida) await apagarPerguntaEmAberto(c.tenantId, c.remetenteId)
+            const r = await separarPelaConversa(c.tenantId, c.remetenteId, adminDaSeparacao, pedidoSeparacao)
+            return await responder(r.frase, r.desfecho, r.rastro, false)
+        }
         const pedidoCopia = pedidoDeCopia(c.texto)
         if (pedidoCopia) {
             const adminDaCopia = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true

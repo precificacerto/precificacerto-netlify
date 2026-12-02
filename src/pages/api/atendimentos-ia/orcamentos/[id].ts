@@ -6,7 +6,7 @@
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { chamadorDoOrcamentista, MODULO_DO_ORCAMENTISTA } from '@/lib/atendimentos-ia/orcamentista-da-empresa'
-import { alterarOrcamento, ErroNaoEncontrado, lerOrcamento } from '@/lib/atendimentos-ia/orcamentos-ia'
+import { alterarOrcamento, ErroNaoEncontrado, itensSeparados, lerOrcamento } from '@/lib/atendimentos-ia/orcamentos-ia'
 import { responderErroDoOrcamento } from '@/lib/atendimentos-ia/orcamentos-ia-rota'
 import { faltasDoOrcamento, lerClienteDoLevantamento, percentuaisDoOrcamento } from '@/lib/atendimentos-ia/travessia-do-levantamento'
 
@@ -25,7 +25,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             const cliente = await lerClienteDoLevantamento(caller.tenant_id, orcamento.levantamento_id)
             const faltas = await faltasDoOrcamento(caller.tenant_id, id)
             const percentuais = await percentuaisDoOrcamento(caller.tenant_id, id)
-            return res.status(200).json({ orcamento, cliente, faltas, percentuais })
+            // 0106: os itens que saíram para um orçamento próprio, com o link
+            const separados = await itensSeparados(caller.tenant_id, id)
+            return res.status(200).json({ orcamento, cliente, faltas, percentuais, separados })
         }
         const corpo = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
         return res.status(200).json({ orcamento: await alterarOrcamento(caller.tenant_id, caller.user_id, id, { nome: corpo.nome, obs: corpo.obs, itens: corpo.itens }) })

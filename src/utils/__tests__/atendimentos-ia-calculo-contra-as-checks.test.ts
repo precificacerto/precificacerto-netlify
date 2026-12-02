@@ -159,8 +159,8 @@ const descreva = (v: { e: Escrita; c: CheckDoBanco }) =>
 const violacoes = () => estado.escritas.flatMap((e) => violadas(CHECKS, e.tabela, e.linha, e.escritas).map((c) => descreva({ e, c })))
 
 describe('(A) o retrato das CHECKs é o de produção, e a migração nova o obriga a ser medido de novo', () => {
-    it('as 81 CHECKs das cinco tabelas, todas lidas pelo avaliador (forma desconhecida é erro, nunca "passa")', () => {
-        expect(CHECKS).toHaveLength(81)
+    it('as 82 CHECKs das cinco tabelas, todas lidas pelo avaliador (forma desconhecida é erro, nunca "passa")', () => {
+        expect(CHECKS).toHaveLength(82)
         expect(new Set(CHECKS.map((c) => c.tabela))).toEqual(new Set(TABELAS))
         expect(CHECKS.find((c) => c.nome === 'orcamentista_orcamento_calculo_versao_forma')!.definicao).toContain('char_length(calculo_versao) <= 40')
     })
