@@ -492,8 +492,9 @@ export type Pendencia =
 export function pendenciasDoLevantamento(itens: readonly ItemDoLevantamento[], definicao: DefinicaoDaTipologia, familiasDoCodigo: FamiliasDoCodigo, semVidro: (item: ItemDoLevantamento) => boolean = () => false): Pendencia[] {
     const todas: Pendencia[] = []
     for (const item of [...itens].sort((a, b) => a.ordem - b.ordem)) {
+        // 0100: o vidro de item SEM tipologia resolvida não se pergunta — o padrão do formato entra depois que a tipologia fecha
         // 0074: a tipologia SEM vidro no motor (n_vidros = 0) não tem o vidro a perguntar: o campo nunca é pendência
-        const faltam = CAMPOS_DA_ESQUADRIA.filter((c) => vazio(item[c]) && !(c === 'vidro' && semVidro(item)))
+        const faltam = CAMPOS_DA_ESQUADRIA.filter((c) => vazio(item[c]) && !(c === 'vidro' && (semVidro(item) || vazio(item.tipologia))))
         if (!faltam.includes('tipologia')) {
             const familia = familiaDaEsquadria(item, familiasDoCodigo)
             if (familia && 'opcoes' in familia) todas.push({ tipo: 'FAMILIA', ordem: item.ordem, tipologia: String(item.tipologia), opcoes: familia.opcoes })

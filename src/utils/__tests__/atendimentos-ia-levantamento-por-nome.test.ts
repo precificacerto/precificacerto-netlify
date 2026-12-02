@@ -2674,13 +2674,13 @@ describe('(22) a tipologia se pergunta em linguagem de obra, e a resposta que n�
     it('a esquadria sem tipologia: a pergunta é a de obra, e a da IA (em obra) vale quando vem', async () => {
         await abrirSemTipologia()
         // (20/11/2026) a janela sem tipo é de correr: num motor sem ela, a falta é NOMEADA — nunca "é janela ou porta?" nem "como ela abre?"
-        expect(ultimoEnviado()).toBe('Falta no motor — não há tipologia de janela de correr de 2 folhas. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.')
+        expect(ultimoEnviado()).toBe('Não encontrei janela de correr de 2 folhas no catálogo de PVC: me descreva como ele abre e quantas folhas tem.')
         montar()
         // a falta do motor é do CÓDIGO, nomeada: a pergunta da IA não a substitui
         semJanelaDeCorrer()
         llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02, tipologia: undefined }], pergunta: { campo: 'tipologia', texto: 'Ela tem persiana integrada?' } })
         await chamar(MSG)
-        expect(ultimoEnviado()).toContain('Falta no motor — não há tipologia de janela de correr de 2 folhas.')
+        expect(ultimoEnviado()).toContain('Não encontrei janela de correr de 2 folhas no catálogo de PVC')
     })
 
     it('a resposta que não coube, sem pergunta da IA: OUTRA forma de obra — nunca a mesma pergunta, nunca o "Não consegui registrar"', async () => {
@@ -2709,8 +2709,8 @@ describe('(22) a tipologia se pergunta em linguagem de obra, e a resposta que n�
         await chamar('Levantamento Casa do Pedro: porta DP-39 2500 x 2200, 1 un, branco, temperado 5mm; e outra janela 800 x 600, 1 un, branco, temperado 5mm')
         // A PALAVRA ANTES DA MEDIDA (20/11/2026): a mesma linha diz "porta" e "janela", e cada medida leva a sua — o item 1 é porta, o 2 é janela,
         // e nenhum pergunta "é janela ou porta?"
-        expect(ultimoEnviado()).toBe('Item 1: Falta no motor — não há tipologia de porta de correr de 2 folhas. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.\n'
-            + 'Item 2: Falta no motor — não há tipologia de janela de correr de 2 folhas. Me diga como ele é na obra; se for mesmo assim, a tipologia precisa ser cadastrada no motor.')
+        expect(ultimoEnviado()).toBe('Item 1: Não encontrei porta de correr de 2 folhas no catálogo de PVC: me descreva como ele abre e quantas folhas tem.\n'
+            + 'Item 2: Não encontrei janela de correr de 2 folhas no catálogo de PVC: me descreva como ele abre e quantas folhas tem.')
         expect(ultimoEnviado()).not.toContain('janela ou porta')
     })
 
@@ -5125,7 +5125,7 @@ describe('(37) Jorge Koss: o cliente no primeiro turno, as duas esquadrias até 
         // 2 folhas — a resposta diz que FALTA NO MOTOR, nomeando o que foi dito, em vez da pergunta do modelo pela mais próxima (a de 6 folhas)
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const TP = require('@/lib/atendimentos-ia/tipologia-padrao') as typeof import('@/lib/atendimentos-ia/tipologia-padrao')
-        expect(ultimoEnviado()).toContain(`Item 1: ${TP.fraseDaSemCandidata('porta de correr de 2 folhas')}`)
+        expect(ultimoEnviado()).toContain(`Item 1: ${TP.fraseDaSemCandidata('porta de correr de 2 folhas', [], 'PVC')}`)
 
         // T2 — o vendedor reenvia a lista inteira (como fez em produção): nada se perde, nada duplica
         llmResponde({ itens: [{ ordem: 1, ...PORTA }, { ordem: 2, ...JANELA }] })
@@ -5701,7 +5701,7 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
             // dito, e o que mais falta (a cor) vai junto; nunca "é janela ou porta?", nunca o que tem natural
             // eslint-disable-next-line @typescript-eslint/no-require-imports
             const TP = require('@/lib/atendimentos-ia/tipologia-padrao') as typeof import('@/lib/atendimentos-ia/tipologia-padrao')
-            expect(ultimoEnviado()).toBe(`${TP.fraseDaSemCandidata('janela maxim-ar de 1 módulo', ['bandeira'])}\nQual a cor do perfil?`)
+            expect(ultimoEnviado()).toBe(`${TP.fraseDaSemCandidata('janela maxim-ar de 1 módulo', ['bandeira'], 'PVC')}\nQual a cor do perfil?`)
             expect(ultimoEnviado()).not.toContain('É janela ou porta?')
             expect(ultimoEnviado()).not.toContain('Abre de correr')
             // a resposta que não coube vai numa OUTRA forma do mesmo conjunto
@@ -5949,7 +5949,7 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
             llmResponde({ cliente: 'Ana', itens: [{ ...PORTA, abertura: 'porta' }] })
             await chamar('Cliente: Ana. 1 porta de giro 0,90 x 2,10')
             expect(itens('Ana')[0].tipologia).toBeNull()
-            expect(ultimoEnviado()).toContain('Falta no motor — não há tipologia de porta de giro de 1 folha lisa: as que existem são com veneziana.')
+            expect(ultimoEnviado()).toContain('Não encontrei porta de giro de 1 folha lisa no catálogo de PVC: o que tenho é com veneziana')
             expect(linhaIa().pop()).toContain('desfecho=padrao-nomeado')
         })
 

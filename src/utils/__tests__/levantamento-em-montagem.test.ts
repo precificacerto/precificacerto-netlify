@@ -336,7 +336,7 @@ describe('(VI) todas as pendências, e a pergunta que as cobre de uma vez', () =
 
     it('sem a tipologia, só os campos: a família e as escolhas dependem dela', () => {
         const ps = L().pendenciasDoLevantamento([{ ...vazia(1), largura_mm: 1200, escolhas: { ARI: null } }], definicao, familiaUnica)
-        expect(ps.map((p) => (p.tipo === 'CAMPO' ? p.campo : p.tipo))).toEqual(['tipologia', 'altura_mm', 'quantidade', 'cor_perfil', 'vidro'])
+        expect(ps.map((p) => (p.tipo === 'CAMPO' ? p.campo : p.tipo))).toEqual(['tipologia', 'altura_mm', 'quantidade', 'cor_perfil']) // 0100: o vidro de item sem tipologia não se pergunta
     })
 
     it('nada pendente: lista vazia, pergunta vazia', () => {
