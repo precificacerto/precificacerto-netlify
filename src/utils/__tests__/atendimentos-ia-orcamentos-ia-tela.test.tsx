@@ -312,7 +312,7 @@ describe('o orçamento do agente: o cliente lido, as faltas e os avisos', () => 
     })
     it('0106: SEPARAR chama a rota com o item, mostra a frase e o link do orçamento novo; os itens separados aparecem com o link', async () => {
         rota.query = { id: 'b' }
-        const DOIS = [{ id: 'it-1', ordem: 1, tipologia: 'DP-02', largura_mm: 1200, altura_mm: 1000, quantidade: 1, cor_perfil: 'BRANCO', vidro: null, obs: null },
+        const DOIS = [{ id: 'it-1', ordem: 1, tipologia: 'DP-02', largura_mm: 1200, altura_mm: 1000, quantidade: 1, cor_perfil: 'BRANCO', vidro: null as string | null, obs: null as string | null },
             { id: 'it-2', ordem: 2, tipologia: 'DP-01', largura_mm: 600, altura_mm: 600, quantidade: 1, cor_perfil: 'MARROM', vidro: null, obs: null }]
         servidor.corpo = { orcamento: { ...ORC_AGENTE, itens: DOIS }, cliente: null, faltas: [], separados: [{ ordem: 3, tipologia: 'DP-01', orcamento_id: 'novo-1', numero_exibido: '21' }] }
         servidor.porRota['POST /api/atendimentos-ia/orcamentos/b/separar'] = { status: 201, corpo: { novo: { id: 'novo-2', numero_exibido: '22' }, frase: 'O item 1 saiu do orçamento 14 e virou o orçamento 22, por BARRA INTEIRA.' } }

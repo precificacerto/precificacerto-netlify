@@ -107,7 +107,7 @@ describe('ACEITE — o 36-ALU (RO60-JC200 1500x1200, L30-PG100ST 900x2100, MAXL-
         return r.pecas.map((pc) => {
             const x = resolverPelaReferencia({ codigoDoMotor: pc.codigo, descricaoDoMotor: null, corPedida: COR }, itensDaTabela as never)
             if (!x || !('item' in x)) throw new Error(`${pc.codigo} sem item`)
-            return { codigo: (x.item as { codigo: string }).codigo, item: x.item as Record<string, number & string>, comprimento_mm: pc.comprimento_mm, quantidade: pc.quantidade }
+            return { codigo: (x.item as { codigo: string }).codigo, item: x.item as unknown as Record<string, number & string>, comprimento_mm: pc.comprimento_mm, quantidade: pc.quantidade }
         })
     })
     const todas = pecasPorItem.flat()
