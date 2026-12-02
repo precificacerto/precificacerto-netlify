@@ -382,7 +382,7 @@ export function resolverAcessorioDoAluminio<I extends ItemResolvivel>(ref: Pick<
     const unica = um(semCor, ' e sem cor')
     if (unica !== null) return unica
     const tem = [...new Set(daReferencia.map((i) => String(i.cor)))].join(', ')
-    const queFaltou = pedida === null ? 'a cor da esquadria não foi dita' : (corDoAcessorioDoAluminio(ref.corPedida) ?? ref.corPedida)
+    const queFaltou = pedida === null ? 'a cor do item não foi dita' : (corDoAcessorioDoAluminio(ref.corPedida) ?? ref.corPedida)
     return faltou(pedida === null ? 'SEM_COR' : 'REFERENCIA_SEM_A_COR',
         `${quem}: o acessório ${referencia} não existe na cor ${queFaltou}${pedida !== null && corDoAcessorioDoAluminio(ref.corPedida) === null ? ' (essa cor de perfil não tem acessório próprio)' : ''} — ele existe em: ${tem}`,
         `é da referência ${referencia}, em outra cor`)
