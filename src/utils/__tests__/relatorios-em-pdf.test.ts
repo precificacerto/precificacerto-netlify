@@ -5,7 +5,7 @@
  */
 import type { RelatorioDeCorte } from '@/lib/atendimentos-ia/relatorio-de-corte'
 import type { RelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorio-de-materiais'
-import { COLUNAS_DE_MATERIAL, nomeDoRelatorio, pdfDasBarrasDoPedido, pdfDoRelatorioDeCorte, pdfDoRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorios-em-pdf'
+import { AVISO_DAS_BARRAS_DO_PEDIDO, COLUNAS_DE_MATERIAL, nomeDoRelatorio, pdfDasBarrasDoPedido, pdfDoRelatorioDeCorte, pdfDoRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorios-em-pdf'
 import { montarBarrasDoPedido, type PecaDoPedido } from '@/lib/atendimentos-ia/barras-do-pedido'
 
 const WIN_ANSI: Record<string, string> = { '\x97': '—', '\x95': '•', '\xb7': '·' }
@@ -49,6 +49,12 @@ describe('o PDF do relatório de materiais', () => {
         expect(t.indexOf('Sem categoria')).toBeLessThan(t.indexOf('Total geral'))
         expect(t).toContain('O item 3 sem cálculo: os materiais não estão neste relatório.')
         expect(t).toContain('Página 1 de 1')
+    })
+    it('0107: o modo de custo do perfil e a linha explicativa, pela barra inteira e pelo consumo; sem modo, nenhuma linha', () => {
+        const junto = (modo?: 'Pelo consumo' | 'Pela barra inteira') => textoDoPdf(pdfDoRelatorioDeMateriais({ ...materiais, ...(modo ? { modo } : {}) }, cab)).join(' ')
+        expect(junto('Pela barra inteira')).toContain('Custo do perfil: Pela barra inteira. Cobra todas as barras compradas para o pedido, com a sobra.')
+        expect(junto('Pelo consumo')).toContain('Custo do perfil: Pelo consumo. Cobra só o perfil consumido nas peças. A sobra volta ao estoque.')
+        expect(junto()).not.toContain('Custo do perfil:')
     })
     it('0104 — as colunas na ordem Referência, Descrição, Código do fornecedor, e cada linha com a referência ANTES da descrição e o código DEPOIS', () => {
         const t = textoDoPdf(pdfDoRelatorioDeMateriais(materiais, cab))
@@ -94,7 +100,7 @@ describe('o PDF do relatório de corte', () => {
         const t = textoDoPdf(pdfDoRelatorioDeCorte(corte, cab))
         expect(t[0]).toBe('Relatório de corte')
         expect(t).toEqual(expect.arrayContaining(['9681 — MARCO 60 (MARCO)', '2.000 mm', '45S/45S', 'Superior', '2', '9682 (FOLHA)', '1.500,5 mm', '—']))
-        expect(t).toContain('Barra de 6.000 mm, serra de 5 mm: 1 barra, aproveitamento de 66,7%')
+        expect(t).toContain('Barra de 6.000 mm, serra de 5 mm: 1 barra, uso da barra de 66,7%')
         expect(t.some((l) => l.startsWith('Barra 1: 2.000 mm + 2.000 mm') && l.endsWith('sobra 1.990 mm'))).toBe(true)
         expect(t).toContain('Sem plano de barras: o código 9682 não teve barra no cálculo.')
         expect(t.some((l) => l.startsWith('Os itens 1, 2 calculado(s) antes do relatório de corte existir'))).toBe(true)
@@ -128,7 +134,7 @@ describe('as BARRAS DO PEDIDO em PDF (22/11/2026)', () => {
         expect(t.join(' ')).toContain('4.646 mm 90/90 (Item 6 DP-72)')
         expect(t.join(' ')).toContain('1.495 mm 90/90 (Item 3 DP-07) + 1.495 mm 90/90 (Item 3 DP-07)')
         expect(t).toContain('1.349 mm')
-        expect(t.join(' ')).toContain('Aproveitamento do PEDIDO: não muda o preço do orçamento')
+        expect(t.join(' ')).toContain(AVISO_DAS_BARRAS_DO_PEDIDO)
         expect(t.join(' ')).toContain('não teve barra no cálculo')
         expect(t.join(' ')).toContain('Sem peso na tabela de preço: 9681')
     })

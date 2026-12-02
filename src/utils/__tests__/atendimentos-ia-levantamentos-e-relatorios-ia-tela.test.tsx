@@ -236,7 +236,7 @@ describe('o RELATÓRIO DE CORTE (dono do produto, 16/11/2026)', () => {
         expect(bloco.textContent).toContain('2.000 mm')
         expect(bloco.textContent).toContain('45S/45S')
         expect(bloco.textContent).toContain('Largura')
-        expect(bloco.querySelector('[data-plano]')?.textContent).toContain('Barra de 6.000 mm, serra de 5 mm: 2 barras, aproveitamento de 66,7%')
+        expect(bloco.querySelector('[data-plano]')?.textContent).toContain('Barra de 6.000 mm, serra de 5 mm: 2 barras, uso da barra de 66,7%')
         expect(bloco.querySelectorAll('[data-plano] li')).toHaveLength(2)
         expect(bloco.querySelector('[data-plano] li')?.textContent).toBe('2.000 mm + 2.000 mm · sobra 1.990 mm')
     })
@@ -278,7 +278,7 @@ describe('as BARRAS DO PEDIDO (dono do produto, 22/11/2026)', () => {
         expect(servidor.chamadas).toEqual(['/api/atendimentos-ia/orcamentos/o-1/barras-do-pedido'])
         expect(host.textContent).toContain(AVISO_DO_PRECO)
         const bloco = host.querySelector('[data-perfil-do-pedido="1023|Branco"]')!
-        expect(bloco.querySelector('[data-resumo-do-perfil]')?.textContent).toBe('Barra de 6.000 mm, serra de 5 mm por corte, refilo de 0 mm por ponta: 2 barras, peso bruto 1,21 kg, peso líquido 0,77 kg, aproveitamento de 63,6%')
+        expect(bloco.querySelector('[data-resumo-do-perfil]')?.textContent).toBe('Barra de 6.000 mm, serra de 5 mm por corte, refilo de 0 mm por ponta: 2 barras, peso bruto 1,21 kg, peso líquido 0,77 kg, uso das barras de 63,6%')
         expect(bloco.textContent).toContain('4.646 mm 90/90 (Item 6 DP-72)')
         expect(bloco.textContent).toContain('1.495 mm 90/90 (Item 3 DP-07) + 1.495 mm 90/90 (Item 3 DP-07)')
         expect(bloco.textContent).toContain('1.349 mm')

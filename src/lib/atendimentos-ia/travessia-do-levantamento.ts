@@ -28,6 +28,7 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { separarBloco } from './bloco-da-falta'
 import { ErroNaoEncontrado, ErroSemMigracao, TABELA_DO_ITEM, TABELA_DO_ORCAMENTO, tabelaAusente } from './orcamentos-ia'
 import { lerPerfilDoVendedor } from './arquivo-do-levantamento'
+import { EXPLICACAO_DO_MODO, PELA_BARRA_INTEIRA, PELO_CONSUMO } from './modo-do-custo'
 import { calcularOrcamento, type EscolhaDoAproveitamento, ErroDoCalculo, faltaDoParcial, type FaltaDoParcial } from './orcamento-calculado'
 import { VERSAO_DO_CALCULO } from './custo-do-orcamento'
 import type { ResultadoDaEtapa } from './cadeia-do-sim'
@@ -578,9 +579,9 @@ export function fraseDoQueMudou(n: string, antes: FotoDoOrcamento, depois: FotoD
     return partes.length === 0 ? null : `Atualizei o orçamento ${n} com os dados de hoje: ${partes.join('; ')}.`
 }
 /** Pedido 0034-B: a linha que diz ao vendedor o modo usado, quando é o pedido total. */
-export const fraseDoPedidoTotal = (n: string) => `O orçamento ${n} foi calculado por BARRA INTEIRA: cada perfil custa as barras inteiras do pedido (o mesmo encaixe do relatório Barras do pedido), rateadas entre os itens.`
+export const fraseDoPedidoTotal = (n: string) => `O orçamento ${n} foi calculado PELA BARRA INTEIRA: ${EXPLICACAO_DO_MODO[PELA_BARRA_INTEIRA].toLowerCase()}`
 /** 0106: a volta ao padrão, dita em uma linha. */
-export const fraseDoAproveitamento = (n: string) => `O orçamento ${n} foi calculado por APROVEITAMENTO: cada item paga o que consome dos perfis.`
+export const fraseDoAproveitamento = (n: string) => `O orçamento ${n} foi calculado PELO CONSUMO: ${EXPLICACAO_DO_MODO[PELO_CONSUMO].replace(/^C/, 'c')}`
 const ROTULO_NO_LOG: Readonly<Record<PercentualComZero, string>> = { comissao_percentual: 'comissao', reserva_tecnica_percentual: 'rt', lucro_projetado_percentual: 'lucro' }
 const motivoDoLog = (e: unknown) => (e instanceof Error ? e.message.slice(0, 120) : 'desconhecido')
 /**

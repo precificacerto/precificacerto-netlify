@@ -42,7 +42,7 @@ function BlocoDoCodigo({ c }: { c: CodigoDoCorte }) {
             ) : (
                 <div style={{ marginTop: 8 }} data-plano="">
                     <Typography.Text strong>
-                        {`Barra de ${mm(c.plano.barra_mm)}, serra de ${mm(c.plano.serra_mm)}: ${c.plano.n_barras} ${c.plano.n_barras === 1 ? 'barra' : 'barras'}, aproveitamento de ${pct(c.plano.aproveitamento_pct)}`}
+                        {`Barra de ${mm(c.plano.barra_mm)}, serra de ${mm(c.plano.serra_mm)}: ${c.plano.n_barras} ${c.plano.n_barras === 1 ? 'barra' : 'barras'}, uso da barra de ${pct(c.plano.aproveitamento_pct)}`}
                     </Typography.Text>
                     <ol style={{ margin: '4px 0 0', paddingLeft: 20 }}>
                         {c.plano.barras.map((b, k) => (

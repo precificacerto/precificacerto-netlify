@@ -10,6 +10,9 @@ import { fraseDoTotalSemCusto, quantidadeNoRelatorio, reaisNoRelatorio, type Mat
 import type { CodigoDoCorte, RelatorioDeCorte } from './relatorio-de-corte'
 import type { BarrasDoPedido, FracaoDaBarra, PlanoDoPerfil } from './barras-do-pedido'
 import { desenharFiguraProporcional } from './folha-do-levantamento'
+import { EXPLICACAO_DO_MODO, type RotuloDoModo } from './modo-do-custo'
+/** O relatório de barras não decide o preço: o modo do orçamento decide (0107). */
+export const AVISO_DAS_BARRAS_DO_PEDIDO = 'Barras do PEDIDO: o orçamento PELO CONSUMO cobra só o perfil consumido nas peças; PELA BARRA INTEIRA, cobra estas barras, com a sobra.'
 import {
     COLUNAS_DO_VIDRO, COLUNAS_DOS_ACESSORIOS, COLUNAS_DOS_PERFIS, COLUNAS_DOS_SERVICOS, celulasDoAcessorio, celulasDoPerfil, celulasDoVidro,
     fimDoVidro, fimDosPerfis, medidaDaEsquadria, tituloDaEsquadria, type EsquadriaDoOrientativo, type OrientativoDeMontagem,
@@ -129,10 +132,10 @@ export const textoDoTotal = (nome: string, t: TotalDoGrupo) =>
  * O relatório de materiais em PDF: uma tabela por categoria (a da tabela de onde o preço saiu), na ordem da base de conhecimento, com o total
  * dela; à parte, os ambíguos e os sem categoria, cada um com o motivo; no fim, o total geral do pedido.
  */
-export function pdfDoRelatorioDeMateriais(r: RelatorioDeMateriais & Extras & { modo?: 'Aproveitamento' | 'Barra inteira' }, c: CabecalhoDoRelatorio): Uint8Array {
+export function pdfDoRelatorioDeMateriais(r: RelatorioDeMateriais & Extras & { modo?: RotuloDoModo }, c: CabecalhoDoRelatorio): Uint8Array {
     const f = new Folha('Relatório de materiais', c)
-    // 0106: o modo do orçamento, logo abaixo do cabeçalho
-    if (r.modo) f.paragrafo(`Modo do orçamento: ${r.modo}${r.modo === 'Barra inteira' ? ' (cada perfil custa as barras inteiras do pedido, rateadas entre os itens)' : ' (cada item paga o que consome dos perfis)'}`)
+    // 0107: o modo de custo do perfil, logo abaixo do cabeçalho, com a linha explicativa do dono do produto
+    if (r.modo) f.paragrafo(`Custo do perfil: ${r.modo}. ${EXPLICACAO_DO_MODO[r.modo]}`)
     if (r.itensSemCalculo.length) f.paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: os materiais não estão neste relatório.`, AMARELO)
     if (!r.categorias.length && !r.semCategoria.length && !r.ambiguos.length) { f.paragrafo('Nenhum material calculado neste orçamento.'); return f.fechar() }
     for (const cat of r.categorias) {
@@ -161,7 +164,7 @@ function blocoDoCodigo(f: Folha, k: CodigoDoCorte) {
     f.tabela(COLUNAS_DE_CORTE, k.linhas.map((l) => [mm(l.comprimento_mm), l.corte ?? '—', l.posicao ?? '—', String(l.quantidade)]))
     if ('semPlano' in k.plano) { f.paragrafo(`Sem plano de barras: ${k.plano.semPlano.replace(/\.$/, '')}.`, AMARELO); return }
     const p = k.plano
-    f.paragrafo(`Barra de ${mm(p.barra_mm)}, serra de ${mm(p.serra_mm)}: ${p.n_barras} ${p.n_barras === 1 ? 'barra' : 'barras'}, aproveitamento de ${pct(p.aproveitamento_pct)}`)
+    f.paragrafo(`Barra de ${mm(p.barra_mm)}, serra de ${mm(p.serra_mm)}: ${p.n_barras} ${p.n_barras === 1 ? 'barra' : 'barras'}, uso da barra de ${pct(p.aproveitamento_pct)}`)
     p.barras.forEach((b, i) => f.paragrafo(`Barra ${i + 1}: ${b.pecas_mm.map(mm).join(' + ')} · sobra ${mm(b.sobra_mm)}`))
 }
 /** O respiro depois do bloco de um perfil (o código e o plano dele) — o próximo perfil começa separado. */
@@ -188,16 +191,16 @@ export const tituloDoPerfil = (p: Pick<PlanoDoPerfil, 'codigo' | 'descricao' | '
 /** A linha do perfil: a barra, a serra, o refilo, as barras, os pesos e o aproveitamento. */
 export const resumoDoPerfil = (p: PlanoDoPerfil) =>
     `Barra de ${mm(p.barra_mm)}, serra de ${mm(p.serra_mm)} por corte, refilo de ${mm(p.refilo_mm)} por ponta: ${p.n_barras} ${p.n_barras === 1 ? 'barra' : 'barras'}, `
-    + `peso bruto ${kg(p.peso_bruto_kg)}, peso líquido ${kg(p.peso_liquido_kg)}, aproveitamento de ${pct(p.aproveitamento_pct)}`
+    + `peso bruto ${kg(p.peso_bruto_kg)}, peso líquido ${kg(p.peso_liquido_kg)}, uso das barras de ${pct(p.aproveitamento_pct)}`
 
 const COLUNAS_DO_RESUMO_DE_BARRAS = [{ titulo: 'Perfil', w: 66 }, { titulo: 'Cor', w: 26 }, { titulo: 'Barras', w: 18, alinha: 'right' as const },
-    { titulo: 'Peso bruto', w: 26, alinha: 'right' as const }, { titulo: 'Peso líquido', w: 26, alinha: 'right' as const }, { titulo: 'Aproveit.', w: 24, alinha: 'right' as const }]
+    { titulo: 'Peso bruto', w: 26, alinha: 'right' as const }, { titulo: 'Peso líquido', w: 26, alinha: 'right' as const }, { titulo: 'Uso', w: 24, alinha: 'right' as const }]
 const COLUNAS_DAS_BARRAS = [{ titulo: 'Barra', w: 14, alinha: 'right' as const }, { titulo: 'Frações (medida, corte e origem)', w: 146 }, { titulo: 'Sobra', w: 26, alinha: 'right' as const }]
 
 /** As barras do pedido em PDF: o resumo por perfil e o total; depois, por perfil, uma barra por linha com as frações e a sobra. */
 export function pdfDasBarrasDoPedido(r: BarrasDoPedido & Extras & { codigosSemPeso?: readonly string[] }, c: CabecalhoDoRelatorio): Uint8Array {
     const f = new Folha('Barras do pedido', c)
-    f.paragrafo('Aproveitamento do PEDIDO: não muda o preço do orçamento, que cobra o consumo de cada item.', [90, 90, 90])
+    f.paragrafo(AVISO_DAS_BARRAS_DO_PEDIDO, [90, 90, 90])
     if (r.itensSemCalculo.length) f.paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: as peças não estão neste relatório.`, AMARELO)
     if (r.itensSemPecas?.length) f.paragrafo(`${lista(r.itensSemPecas)} calculado(s) antes do relatório de corte existir: recalcule o orçamento para ver as peças.`, AMARELO)
     if (r.codigosSemPeso?.length) f.paragrafo(`Sem peso na tabela de preço: ${r.codigosSemPeso.join(', ')} — o peso desses perfis não sai, e o total de peso também não.`, AMARELO)

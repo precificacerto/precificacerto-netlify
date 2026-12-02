@@ -13,7 +13,7 @@ import { responderErroDoOrcamento } from '@/lib/atendimentos-ia/orcamentos-ia-ro
 import { calcularOrcamento, ErroDoCalculo, ErroSemMigracaoDoCalculo, FRASE_SEM_MIGRACAO_DO_CALCULO } from '@/lib/atendimentos-ia/orcamento-calculado'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const FRASE_DO_APROVEITAMENTO_INVALIDO = 'O modo tem de ser "consumo" (aproveitamento) ou "pedido_total" (barra inteira); sem ele, vale o modo que o orçamento já tem.'
+export const FRASE_DO_APROVEITAMENTO_INVALIDO = 'O modo tem de ser "consumo" (pelo consumo) ou "pedido_total" (pela barra inteira); sem ele, vale o modo que o orçamento já tem.'
 export const FRASE_DO_CALCULO_RECUSADO = 'O orçamento não foi calculado: falta o que está abaixo, e nada foi gravado.'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {

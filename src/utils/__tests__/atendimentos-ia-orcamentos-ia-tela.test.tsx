@@ -286,26 +286,28 @@ describe('o orçamento do agente: o cliente lido, as faltas e os avisos', () => 
         await clicarNo(botaoCom('Calcular'))
         expect(host.querySelector('[data-avisos-da-tabela]')!.textContent).toContain('Esquadria 2: o levantamento congelou a tabela "A"')
     })
-    it('0106: "Calcular" MANTÉM o modo do orçamento (sem o campo); "por aproveitamento" pede o consumo; "por barra inteira" pede o pedido total', async () => {
+    it('0106/0107: "Calcular" MANTÉM o modo do orçamento (sem o campo); "pelo consumo" pede o consumo; "pela barra inteira" pede o pedido total', async () => {
         rota.query = { id: 'b' }
         servidor.corpo = { orcamento: ORC_AGENTE, cliente: null, faltas: [] }
         servidor.porRota['POST /api/atendimentos-ia/orcamentos/b/calcular'] = { status: 200, corpo: { calculo: {}, avisos: [] } }
         await montar(<Edicao />)
         await clicarNo(botaoCom('Calcular'))
-        await clicarNo(botaoCom('Calcular por aproveitamento'))
-        await clicarNo(botaoCom('Calcular por barra inteira'))
+        await clicarNo(botaoCom('Calcular pelo consumo'))
+        await clicarNo(botaoCom('Calcular pela barra inteira'))
         expect(servidor.chamadas.filter((c) => c.metodo === 'POST' && c.url.endsWith('/calcular')).map((c) => c.corpo)).toEqual([{}, { aproveitamento: 'consumo' }, { aproveitamento: 'pedido_total' }])
     })
-    it('0106: o MODO do orçamento numa etiqueta — Aproveitamento (o padrão) ou Barra inteira; e o cartão de barras só na barra inteira', async () => {
+    it('0106/0107: o MODO numa etiqueta, com a linha explicativa — Pelo consumo (o padrão) ou Pela barra inteira; e o cartão de barras só na barra inteira', async () => {
         rota.query = { id: 'b' }
         servidor.corpo = { orcamento: ORC_AGENTE, cliente: null, faltas: [] }
         await montar(<Edicao />)
-        expect(document.querySelector('[data-modo]')!.getAttribute('data-modo')).toBe('Aproveitamento')
+        expect(document.querySelector('[data-modo]')!.getAttribute('data-modo')).toBe('Pelo consumo')
+        expect(document.querySelector('[data-explicacao-do-modo]')!.textContent).toBe('Custo do perfil: Pelo consumo. Cobra só o perfil consumido nas peças. A sobra volta ao estoque.')
         expect(document.querySelector('[data-perfis-por-barra]')).toBeNull()
         servidor.corpo = { orcamento: { ...ORC_AGENTE, aproveitamento_origem: 'pedido_total' }, cliente: null, faltas: [] }
         servidor.porRota['GET /api/atendimentos-ia/orcamentos/b/barras-do-pedido'] = { status: 200, corpo: { relatorio: { perfis: [{ codigo: '30-049 PRETO', descricao: 'MARCO', n_barras: 2, sobra_mm: 5522.4 }] } } }
         const host = await montar(<Edicao />)
-        expect(host.querySelector('[data-modo]')!.getAttribute('data-modo')).toBe('Barra inteira')
+        expect(host.querySelector('[data-modo]')!.getAttribute('data-modo')).toBe('Pela barra inteira')
+        expect(host.querySelector('[data-explicacao-do-modo]')!.textContent).toBe('Custo do perfil: Pela barra inteira. Cobra todas as barras compradas para o pedido, com a sobra.')
         const cartao = host.querySelector('[data-perfis-por-barra]')!
         expect(cartao.textContent).toContain('30-049 PRETO')
         expect(cartao.textContent).toContain('5.522')

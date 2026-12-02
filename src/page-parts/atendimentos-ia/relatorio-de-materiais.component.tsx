@@ -7,6 +7,7 @@
  * o fim, o total geral do pedido; o total com um código sem custo gravado não sai, e diz qual. A esquadria sem cálculo é dita: os materiais
  * dela não estão no relatório (nunca um relatório que pareça completo sem estar).
  */
+import { EXPLICACAO_DO_MODO, PELA_BARRA_INTEIRA } from '@/lib/atendimentos-ia/modo-do-custo'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Empty, Spin, Table, Tag, Typography } from 'antd'
 import { FolhaA4, SeletorDaVista, VISTA_PADRAO, type VistaDoRelatorio } from './folha-a4.component'
@@ -79,7 +80,7 @@ export function RelatorioDeMateriais({ orcamentoId, numero, cliente, vistaInicia
                 <Button data-baixar-pdf="materiais" onClick={async () => { const m = await import('@/lib/atendimentos-ia/relatorios-em-pdf'); m.baixarPdf(await gerar(), m.nomeDoRelatorio('materiais', numero, cliente)) }}>Baixar PDF</Button>
             </div>
             {vista === 'a4' ? <FolhaA4 gerar={gerar} titulo="Relatório de materiais" /> : (<>
-            {modo && <div style={{ marginBottom: 12 }} data-modo-do-orcamento={modo}><Tag color={modo === 'Barra inteira' ? 'purple' : 'green'}>Modo: {modo}</Tag></div>}
+            {modo && <div style={{ marginBottom: 12 }} data-modo-do-orcamento={modo}><Tag color={modo === PELA_BARRA_INTEIRA ? 'purple' : 'green'}>Custo do perfil: {modo}</Tag> <Typography.Text type="secondary">{EXPLICACAO_DO_MODO[modo]}</Typography.Text></div>}
             {itensSemCalculo.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={fraseDosItensSemCalculo(itensSemCalculo)} data-itens-sem-calculo="" />}
             {vazio && <Empty description={TEXTO_SEM_MATERIAL} />}
             {categorias.map((c) => (

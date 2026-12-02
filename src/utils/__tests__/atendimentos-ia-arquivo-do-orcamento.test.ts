@@ -354,7 +354,7 @@ describe('O ARQUIVO VAI AO VENDEDOR (12/11/2026, o comando único)', () => {
     })
     it('o bloco PARA O VENDEDOR não existe mais no arquivo', () => {
         const t = textoDoPdf(gerar(dados({ faltas: FALTAS })).pdf).join('\n')
-        for (const trecho of ['PARA O VENDEDOR', 'Barras por código', 'barra(s) de', 'Aproveitamento', 'Mão de obra', 'O que este preço cobre']) {
+        for (const trecho of ['PARA O VENDEDOR', 'Barras por código', 'barra(s) de', 'Aproveitamento', 'Uso das barras', 'Mão de obra', 'O que este preço cobre']) {
             expect([trecho, t.includes(trecho)]).toEqual([trecho, false])
         }
         // e o que FICA não foi levado junto: as faltas continuam carimbadas e listadas

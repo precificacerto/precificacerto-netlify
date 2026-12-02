@@ -9,13 +9,13 @@ import { Alert, Button, Card, Empty, Spin, Table, Typography } from 'antd'
 import { FolhaA4, SeletorDaVista, VISTA_PADRAO, type VistaDoRelatorio } from './folha-a4.component'
 import type { PlanoDoPerfil } from '@/lib/atendimentos-ia/barras-do-pedido'
 import type { BarrasDoPedidoDoOrcamento } from '@/lib/atendimentos-ia/barras-do-pedido-servidor'
-import { fracaoNoRelatorio, resumoDoPerfil, tituloDoPerfil } from '@/lib/atendimentos-ia/relatorios-em-pdf'
+import { AVISO_DAS_BARRAS_DO_PEDIDO, fracaoNoRelatorio, resumoDoPerfil, tituloDoPerfil } from '@/lib/atendimentos-ia/relatorios-em-pdf'
 
 type Pronto = Exclude<BarrasDoPedidoDoOrcamento, { semMigracao: string }>
 type Estado = { tipo: 'carregando' } | { tipo: 'erro'; mensagem: string } | { tipo: 'pronto'; relatorio: Pronto }
 
 export const TEXTO_SEM_BARRA = 'Nenhuma peça de corte neste orçamento: calcule os itens para ver as barras do pedido.'
-export const AVISO_DO_PRECO = 'Aproveitamento do PEDIDO: não muda o preço do orçamento, que cobra o consumo de cada item.'
+export const AVISO_DO_PRECO = AVISO_DAS_BARRAS_DO_PEDIDO
 const mm = (n: number) => `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(n)} mm`
 const pct = (n: number) => `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n)}%`
 const kg = (n: number | null) => (n === null ? '—' : `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} kg`)
@@ -87,7 +87,7 @@ export function BarrasDoPedidoDoOrcamento({ orcamentoId, numero, cliente, vistaI
                             { title: 'Barras', dataIndex: 'n_barras', key: 'n_barras', align: 'right' as const },
                             { title: 'Peso bruto', key: 'pb', align: 'right' as const, render: (_: unknown, p: PlanoDoPerfil) => kg(p.peso_bruto_kg) },
                             { title: 'Peso líquido', key: 'pl', align: 'right' as const, render: (_: unknown, p: PlanoDoPerfil) => kg(p.peso_liquido_kg) },
-                            { title: 'Aproveitamento', key: 'ap', align: 'right' as const, render: (_: unknown, p: PlanoDoPerfil) => pct(p.aproveitamento_pct) },
+                            { title: 'Uso das barras', key: 'ap', align: 'right' as const, render: (_: unknown, p: PlanoDoPerfil) => pct(p.aproveitamento_pct) },
                         ]}
                         summary={() => (
                             <Table.Summary.Row data-total-do-pedido="">
