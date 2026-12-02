@@ -109,7 +109,9 @@ export async function principaisDaConta(tenantId: string, familia: string | null
         ler('orcamentista_mp_categoria_fornecedor', db().from('orcamentista_mp_categoria_fornecedor').select('mp_categoria_id, fornecedor_id, principal, ordem').eq('tenant_id', tenantId)),
     ])
     // a conta sem matéria-prima dessa família (cadastro de antes da família na matéria-prima): todas, como sempre foi
-    const categorias = daFamilia === null || daFamilia.size === 0 ? todasAsCategorias : todasAsCategorias.filter((c) => daFamilia.has(String(c.materia_prima_id)))
+    const dela = daFamilia === null || daFamilia.size === 0 ? todasAsCategorias : todasAsCategorias.filter((c) => daFamilia.has(String(c.materia_prima_id)))
+    // nenhuma categoria ligada à matéria-prima da família (cadastro sem o vínculo): todas, como sempre foi — a família nunca fica sem fornecedor por isso
+    const categorias = dela.length === 0 ? todasAsCategorias : dela
     const chaveDa = new Map(categorias.map((c) => [String(c.id), String(c.categoria_chave)]))
     const porCategoria = new Map<string, Set<string>>()
     for (const v of vinculos) {
