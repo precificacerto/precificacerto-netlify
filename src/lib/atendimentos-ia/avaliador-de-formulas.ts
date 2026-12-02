@@ -17,7 +17,7 @@
  *     ou   := e ('or' e)*                 e    := cmp ('and' cmp)*
  *     cmp  := soma (('='|'<>'|'<'|'>'|'<='|'>=') soma)?
  *     soma := prod (('+'|'-') prod)*      prod := prim (('*'|'/') prim)*
- *     prim := número | '&' NOME | NOME '(' args ')' | NOME | '(' ou ')'
+ *     prim := ('-'|'+') prim | número | '&' NOME | NOME '(' args ')' | NOME | '(' ou ')'
  *   - número com PONTO decimal (88.4). A VÍRGULA é separador de argumento: as fórmulas da linha escrevem
  *     "(HMC-87,8)" e "IIF(M=1,80,64,8)", e essas formas são RECUSADAS (`NAO_PARSEIA`, ou IIF com 4
  *     argumentos) em vez de lidas por adivinhação. A DP-02 não as usa;
@@ -419,6 +419,9 @@ function ler(texto: string): No {
     }
     function prim(): No {
         const t = olha()
+        // O MENOS UNÁRIO (0101, 02/12/2026): "(-0.5*L+3.5*H+6080)" e "/-16395.25" — o sinal liga ao primário que vem depois, antes de * e /: 0 - x
+        if (ehOp('-')) { i++; return { k: 'bin', op: '-', a: { k: 'num', v: deDecimal('0', '.') as Q }, b: prim() } }
+        if (ehOp('+')) { i++; return prim() }
         if (t.t === 'num') { i++; return { k: 'num', v: deDecimal(t.v, '.') as Q } }
         if (t.t === 'amp') {
             i++

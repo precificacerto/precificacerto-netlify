@@ -287,6 +287,9 @@ export const temReferencia = (i: ItemResolvivel): boolean => i.referencia_perfil
 /** A referência que o motor pede: o código dele SEM o sufixo do fornecedor (`HF88S/WOLFF` → `HF88S`), cru. */
 export const referenciaDoMotor = (codigoDoMotor: string): string => semOSufixo(codigoDoMotor, sufixoDoFornecedor(codigoDoMotor))
 const COR_BRANCA = 'BRANCO'
+/** ALUMINIO VEZA (0101): CL-006 e CL-011 (SÓLIDO NATURAL) entram sempre em NATURAL, barra de 3 m, qualquer cor de esquadria. */
+export const REFERENCIAS_SEMPRE_NATURAL: ReadonlySet<string> = new Set(['CL-006', 'CL-011'])
+const COR_NATURAL = 'NATURAL'
 /** 0085: as referências da palheta de PVC na Wolff (37 mm = 1318, 57 mm = 1317, e as .1 do bloco da persiana dividida) */
 const REFERENCIAS_DA_PALHETA_DE_PVC: ReadonlySet<string> = new Set(['1317', '1317.1', '1318', '1318.1'])
 const COR_PRETA = 'PRETO'
@@ -300,6 +303,8 @@ export function resolverPelaReferencia<I extends ItemResolvivel>(ref: Pick<Refer
     const referencia = referenciaDoMotor(ref.codigoDoMotor)
     const daReferencia = itens.filter((i) => i.referencia_perfil === referencia)
     if (daReferencia.length === 0) return null
+    // ALUMINIO (0101, REGRA_Aluminio_Solido_Natural_e_Anodizado): o sólido natural entra SEMPRE em NATURAL, qualquer que seja a cor da esquadria
+    const corDaEsquadria = REFERENCIAS_SEMPRE_NATURAL.has(referencia) ? COR_NATURAL : ref.corPedida
     const quem = `${ref.codigoDoMotor}${ref.descricaoDoMotor ? ` (${ref.descricaoDoMotor})` : ''}${ref.corPedida ? ` em ${ref.corPedida}` : ''}`
     const lista = (xs: readonly I[]) => xs.map((i) => `${i.codigo}${i.cor ? ` (${i.cor})` : ''}`).join('; ')
     const faltou = (motivo: MotivoDaFalta, frase: string, porque: string, candidatas: readonly I[] = daReferencia): ResolucaoDeReferencia<I> =>
@@ -313,7 +318,7 @@ export function resolverPelaReferencia<I extends ItemResolvivel>(ref: Pick<Refer
     // O REFORÇO INTERNO SEM COR (pedido 0038): na categoria REFORÇO, a referência com UM item só na tabela (1352, 8427, 8433) entra por ela, sem
     // cor — o reforço fica dentro do perfil. O reforço com várias cores (as colunas 3485, 5456, 8645) continua exigindo a cor
     if (daReferencia.length === 1 && corParaComparar(daReferencia[0].categoria) === 'REFORCO') return { achada: true, como: 'referencia', item: daReferencia[0], substituicao: 'reforco_sem_cor' }
-    const pedida = corParaComparar(ref.corPedida)
+    const pedida = corParaComparar(corDaEsquadria)
     if (pedida === null) {
         return faltou('SEM_COR', `${ref.codigoDoMotor}${ref.descricaoDoMotor ? ` (${ref.descricaoDoMotor})` : ''}: a cor não foi dita, e a referência ${referencia} tem um item por cor — não se assume branco`, 'a cor não foi dita')
     }
@@ -334,6 +339,53 @@ export function resolverPelaReferencia<I extends ItemResolvivel>(ref: Pick<Refer
         return faltou('REFERENCIA_SEM_A_COR', `${quem}: palheta PVC só existe em branco — use PP=45 alumínio na cor (a referência ${referencia} não existe na aba ${ref.corPedida}; existe em: ${cores.join(', ')})`, 'palheta PVC só existe em branco — use PP=45 alumínio na cor')
     }
     return faltou('REFERENCIA_SEM_A_COR', `${quem}: referência ${referencia} não existe na aba ${ref.corPedida} — ela existe nas abas: ${cores.join(', ')}`, `é da referência ${referencia}, em outra cor`)
+}
+
+// ── o ACESSÓRIO do ALUMINIO pela cor da esquadria (0101) ───────────────────────────────────────────────────────────────
+/**
+ * A cor do ACESSÓRIO que a cor do PERFIL pede no ALUMINIO (dono do produto, 02/12/2026; a mesma ideia da "cor dos acessórios" do PVC): PINTURA PRETO
+ * FOSCO e PRETO → PRETO; BRANCO → BRANCO. As outras cores (NATURAL, madeira, bronze…) não têm variante de acessório: null, e a falta diz qual cor faltou.
+ */
+export function corDoAcessorioDoAluminio(corDoPerfil: string | null | undefined): string | null {
+    const c = descricaoNormalizada(corDoPerfil)
+    return c === 'PINTURA PRETO FOSCO' || c === 'PRETO' ? 'PRETO' : c === 'BRANCO' ? 'BRANCO' : null
+}
+/**
+ * A resolução do INSUMO no ALUMINIO, pela referência: item SEM cor = cor única, vale para qualquer cor de perfil; item COM cor: a cor do perfil como
+ * está (as peças de 1 m vêm por cor de perfil) ou a cor do acessório que ela pede (`corDoAcessorioDoAluminio`); sem uma nem outra, o item sem cor da
+ * mesma referência (a variante-base, ex.: NYL-332); senão, falta nomeada com a cor que faltou. Nunca "a peça em preto" no lugar da cor pedida.
+ * `null` quando nenhum item do escopo traz a referência — a escada de sempre roda.
+ */
+export function resolverAcessorioDoAluminio<I extends ItemResolvivel>(ref: Pick<ReferenciaProcurada, 'codigoDoMotor' | 'descricaoDoMotor' | 'corPedida'>, itens: readonly I[]): ResolucaoDeReferencia<I> | null {
+    const referencia = referenciaDoMotor(ref.codigoDoMotor)
+    const daReferencia = itens.filter((i) => i.referencia_perfil === referencia)
+    if (daReferencia.length === 0) return null
+    const quem = `${ref.codigoDoMotor}${ref.descricaoDoMotor ? ` (${ref.descricaoDoMotor})` : ''}${ref.corPedida ? ` em ${ref.corPedida}` : ''}`
+    const lista = (xs: readonly I[]) => xs.map((i) => `${i.codigo}${i.cor ? ` (${i.cor})` : ''}`).join('; ')
+    const faltou = (motivo: MotivoDaFalta, frase: string, porque: string, candidatas: readonly I[] = daReferencia): ResolucaoDeReferencia<I> =>
+        ({ achada: false, motivo, procurado: ref.codigoDoMotor, candidatas: candidatas.map((item) => ({ item, porque })), frase })
+    const ambigua = (xs: readonly I[], onde: string) => faltou('AMBIGUA', `${quem} tem ${xs.length} itens com a referência ${referencia}${onde} na tabela de preço, e nenhum é escolhido: ${lista(xs)}`, `${xs.length} itens com a mesma referência${onde}: nenhum é escolhido`, xs)
+    const um = (xs: readonly I[], onde: string): ResolucaoDeReferencia<I> | null => (xs.length === 1 ? { achada: true, como: 'referencia', item: xs[0] } : xs.length > 1 ? ambigua(xs, onde) : null)
+    const semCor = daReferencia.filter((i) => corParaComparar(i.cor) === null)
+    const pedida = corParaComparar(ref.corPedida)
+    // a referência só com itens sem cor: cor única, serve a qualquer cor de perfil
+    if (semCor.length === daReferencia.length) return um(daReferencia, ' e sem cor')
+    if (pedida !== null) {
+        const daCorDoPerfil = um(daReferencia.filter((i) => corParaComparar(i.cor) === pedida), ` na cor ${ref.corPedida}`)
+        if (daCorDoPerfil !== null) return daCorDoPerfil
+        const doAcessorio = corDoAcessorioDoAluminio(ref.corPedida)
+        if (doAcessorio !== null) {
+            const dele = um(daReferencia.filter((i) => corParaComparar(i.cor) === doAcessorio), ` na cor ${doAcessorio}`)
+            if (dele !== null) return dele
+        }
+    }
+    const unica = um(semCor, ' e sem cor')
+    if (unica !== null) return unica
+    const tem = [...new Set(daReferencia.map((i) => String(i.cor)))].join(', ')
+    const queFaltou = pedida === null ? 'a cor da esquadria não foi dita' : (corDoAcessorioDoAluminio(ref.corPedida) ?? ref.corPedida)
+    return faltou(pedida === null ? 'SEM_COR' : 'REFERENCIA_SEM_A_COR',
+        `${quem}: o acessório ${referencia} não existe na cor ${queFaltou}${pedida !== null && corDoAcessorioDoAluminio(ref.corPedida) === null ? ' (essa cor de perfil não tem acessório próprio)' : ''} — ele existe em: ${tem}`,
+        `é da referência ${referencia}, em outra cor`)
 }
 
 /** A resolução de UMA referência, no escopo já filtrado: a referência do perfil + cor primeiro; sem ela no escopo, a escada sobre os itens sem referência. */
