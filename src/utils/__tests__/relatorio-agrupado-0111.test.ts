@@ -30,6 +30,7 @@ const mat = (codigo: string, consumo: number, bruto: number, origem?: string, ca
     codigo: `${codigo}/WOLFF`, codigo_na_tabela: codigo, descricao: `PERFIL ${codigo}`, unidade_compra: 'MT', consumo_item: consumo, caminho,
     custo_bruto_material: bruto, custo_liquido_material: bruto * 0.8, ...(origem ? { origem } : {}),
 })
+const semOrigem = (m: MaterialGravado): MaterialGravado => { const c = { ...m }; delete c.origem; return c }
 const DO_A = [mat('9681', 10, 100, origemDe(A)), mat('8427', 4, 40, origemDe(A)), mat('7001', 2, 20, origemDe(A), 'insumo')]
 const DO_B = [mat('9681', 6.5, 65, origemDe(B)), mat('8427', 1, 10, origemDe(B)), mat('7002', 3, 30, origemDe(B), 'insumo')]
 const CATEGORIAS = new Map([['9681', ['PERFIL']], ['8427', ['REFORCO']], ['7001', ['FERRAGENS']], ['7002', ['FERRAGENS']]])
@@ -59,7 +60,7 @@ describe('D — a soma de cada perfil e ferragem do agrupado é a soma dos indiv
         expect(p.get('7002')?.origem).toBe('38-PVC / Carlos')
     })
     it('sem origem (o relatório de UM orçamento), a linha não ganha o campo: nada muda no individual', () => {
-        const sem = montar(DO_A.map(({ origem: _o, ...m }) => m))
+        const sem = montar(DO_A.map(semOrigem))
         expect(sem.categorias.flatMap((c) => c.materiais).every((m) => !('origem' in m))).toBe(true)
     })
 })
@@ -120,7 +121,7 @@ describe('6 — o cabeçalho e o PDF agrupado', () => {
         expect(NOTA_DO_AGRUPADO).toMatch(/compra e produção/)
     })
     it('o individual não ganha a coluna nem a nota', () => {
-        const t = textoDoPdf(pdfDoRelatorioDeMateriais({ ...montar(DO_A.map(({ origem: _o, ...m }) => m)), itensSemCalculo: [] }, { numero: 8, cliente: 'Cristiano', geradoEm: new Date('2026-12-02T15:30:00Z') })).join(' ')
+        const t = textoDoPdf(pdfDoRelatorioDeMateriais({ ...montar(DO_A.map(semOrigem)), itensSemCalculo: [] }, { numero: 8, cliente: 'Cristiano', geradoEm: new Date('2026-12-02T15:30:00Z') })).join(' ')
         expect(t).not.toContain('Origem'); expect(t).not.toContain('compra e produção'); expect(t).toContain('Orçamento 8 — Cristiano')
     })
     it('corte, barras e orientativo levam o cabeçalho agrupado; as barras dizem que o plano é do conjunto; o aviso do item sem cálculo nomeia o orçamento', () => {

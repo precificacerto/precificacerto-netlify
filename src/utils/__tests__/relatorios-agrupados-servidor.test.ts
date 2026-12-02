@@ -2,6 +2,7 @@
  * 0111 — a LEITURA dos relatórios agrupados (servidor), contra um banco em memória: só leitura (nenhuma escrita), o isolamento por conta, a origem
  * em cada linha somada, o plano de barras sobre o CONJUNTO e o aviso nomeado do item sem cálculo.
  */
+export {}
 type Linha = Record<string, unknown>
 const db: Record<string, Linha[]> = {}
 const escritas: string[] = []
