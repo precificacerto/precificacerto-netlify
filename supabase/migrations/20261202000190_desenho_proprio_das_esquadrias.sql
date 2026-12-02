@@ -5,6 +5,8 @@
 -- iguais aos dois VALUES daquele arquivo; aqui com o caminho antigo ao lado, para a guarda.
 -- GUARDA (aborta sem gravar): as 1.231 linhas existem e cada uma está no caminho WVetro do mapa ou já no novo (reaplicar); os 498 PNG novos
 --   existem no bucket atendimentos-ia (gravados antes, pedido 0110 passo 1); a guarda de antes, se já existe, confere com o mapa.
+-- STORAGE, medido em 02/12/2026 depois do upload (passo 1 do pedido): 498 objetos em atendimentos-ia/tipologias/proprio/, todos image/png,
+--   md5 dos nomes em ordem = a16d75916c2b11f09b37d2d817e08e45, o mesmo dos 498 caminhos novos do mapa.
 -- VERIFICA: as 1.231 no caminho novo; a guarda com as 1.231 e o caminho antigo; o total do catálogo (3.190) não mudou.
 
 BEGIN;
