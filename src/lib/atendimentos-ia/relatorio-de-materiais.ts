@@ -15,8 +15,11 @@
  * categoria e em mais de uma). Linha sem o custo gravado não é somada como zero: o total daquele grupo não sai, e os códigos são nomeados.
  */
 import { agruparPorCategoria } from './categoria-do-relatorio'
+import { semOSufixo, sufixoDoFornecedor } from './resolucao-de-referencia'
 
 export type MaterialGravado = {
+    /** O código que o MOTOR pediu (`SF92/WOLFF`, `10457`); no vidro, o código do item da tabela de vidro. É dele que sai a REFERÊNCIA. */
+    codigo: string
     /** O código como a tabela de preço o tem (o que o cálculo fotografou). */
     codigo_na_tabela: string
     descricao: string | null
@@ -30,6 +33,12 @@ export type MaterialGravado = {
     custo_liquido_material: number | null
 }
 export type MaterialDoRelatorio = {
+    /**
+     * A REFERÊNCIA (dono do produto, pedido 0104): o código que a tipologia pede, sem o sufixo do fornecedor — a 1ª coluna do relatório. Mais de
+     * uma referência com o mesmo código do fornecedor saem todas, separadas por vírgula; null quando a linha não a guarda (o vidro).
+     */
+    referencia: string | null
+    /** O código do FORNECEDOR: o do item na tabela de onde o preço saiu. */
     codigo: string; descricao: string | null; unidade: UnidadeDoConsumo; quantidade: number
     /** A soma do custo das linhas do código; null quando alguma linha não tem o custo gravado. */
     custo_bruto: number | null
@@ -71,6 +80,16 @@ export function unidadeDoConsumo(m: Pick<MaterialGravado, 'caminho' | 'unidade_c
     return (m.unidade_compra ?? '').trim().toUpperCase() === 'MT' ? 'm' : 'un'
 }
 
+/**
+ * A REFERÊNCIA de uma linha de material: o código que o motor pediu, sem o sufixo do fornecedor (`SF92/WOLFF` → `SF92`; `semOSufixo`, a mesma
+ * regra da resolução). NO VIDRO a linha gravada não traz a referência (o `codigo` dela é o do item da tabela de vidro): fica null — nunca o
+ * código do fornecedor no lugar da referência (`ausente-vs-falso.md`).
+ */
+export function referenciaDoMaterial(m: Pick<MaterialGravado, 'codigo' | 'caminho'>): string | null {
+    if (m.caminho === 'vidro') return null
+    return semOSufixo(m.codigo, sufixoDoFornecedor(m.codigo)).trim() || null
+}
+
 const somaOuNulo = (a: number | null, b: number | null): number | null => (a === null || b === null ? null : a + b)
 const valorOuNulo = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
@@ -95,18 +114,23 @@ export function montarRelatorioDeMateriais(
     rotulos: ReadonlyMap<string, string>,
 ): RelatorioDeMateriais {
     const somados = new Map<string, MaterialDoRelatorio>()
+    const referencias = new Map<string, Set<string>>()
     for (const m of materiais) {
         const unidade = unidadeDoConsumo(m)
         const chave = `${m.codigo_na_tabela}\u0000${unidade}`
         const atual = somados.get(chave)
         const bruto = valorOuNulo(m.custo_bruto_material)
         const liquido = valorOuNulo(m.custo_liquido_material)
+        const referencia = referenciaDoMaterial(m)
+        if (referencia !== null) referencias.set(chave, (referencias.get(chave) ?? new Set<string>()).add(referencia))
         if (atual) {
             atual.quantidade += m.consumo_item
             atual.custo_bruto = somaOuNulo(atual.custo_bruto, bruto)
             atual.custo_liquido = somaOuNulo(atual.custo_liquido, liquido)
-        } else somados.set(chave, { codigo: m.codigo_na_tabela, descricao: m.descricao, unidade, quantidade: m.consumo_item, custo_bruto: bruto, custo_liquido: liquido })
+        } else somados.set(chave, { referencia: null, codigo: m.codigo_na_tabela, descricao: m.descricao, unidade, quantidade: m.consumo_item, custo_bruto: bruto, custo_liquido: liquido })
     }
+    // a referência de cada linha somada: as distintas, em ordem (a soma continua por código do fornecedor + unidade, como sempre)
+    for (const [chave, m] of somados) { const rs = referencias.get(chave); if (rs) m.referencia = [...rs].sort().join(', ') }
     const porCodigo = (a: MaterialDoRelatorio, b: MaterialDoRelatorio) => (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0)
     const g = agruparPorCategoria([...somados.values()].sort(porCodigo), (m) => m.codigo, categoriasDoCodigo, ordem, rotulos)
     const motivo = (codigo: string) => motivos.get(codigo) ?? 'sem tabela de preço com categoria'

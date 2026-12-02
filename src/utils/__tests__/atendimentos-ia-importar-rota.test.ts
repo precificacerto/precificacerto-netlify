@@ -713,6 +713,43 @@ describe('TABELA DE PREÇO PURO — sem arquivo de motor (Reforço, Acessórios�
         expect(r.json.avisos.filter((a: any) => a.tipo === 'itens_sem_referencia').map((a: any) => a.codigos)).toEqual([['LJ-DUP-ARG']])
         expect(r.json.avisos.map((a: any) => a.tipo)).not.toContain('colunas_sem_destino_no_layout_unico')
     })
+    // ── O RESUMO DAS LINHAS SEM REFERÊNCIA (dono do produto, pedido 0104, 02/12/2026) ──
+    it.each([['PERFIL'], ['FERRAGENS'], ['VIDRO']])('0104 — tabela de %s: a resposta diz QUANTAS linhas ficaram sem referência e QUAIS, e o aviso vai gravado com a importação', async (categoria) => {
+        await comReferencias(categoria, [['C-1', 'R1', 'BRANCO'], ['C-2', null, 'BRANCO'], ['C-3', 'R3', 'BRANCO'], ['C-4', null, 'BRANCO']])
+        const r = await chamar('POST')
+        expect(r.status).toBe(200)
+        expect(r.json.sem_referencia).toEqual({ total: 2, codigos: ['C-2', 'C-4'] })
+        const frase = '2 linhas ficaram sem referência — códigos do fornecedor: C-2, C-4. A tipologia pede o material pela referência: preencha a coluna REFERÊNCIA destas linhas no arquivo.'
+        const aviso = { tipo: 'linhas_sem_referencia', total: 2, codigos: ['C-2', 'C-4'], mensagem: frase }
+        expect(r.json.avisos.filter((a: any) => a.tipo === 'linhas_sem_referencia')).toEqual([aviso])
+        // o aviso está no payload que a função do banco grava (é dele que a tela lê a última importação)
+        expect(repo.importarTabela.mock.calls[0][0].payload.avisos.filter((a: any) => a.tipo === 'linhas_sem_referencia')).toEqual([aviso])
+    })
+    it('0104 — todas as linhas com referência: a resposta diz ZERO, e nenhum aviso de falta nasce', async () => {
+        await comReferencias('PERFIL', [['C-1', 'R1', 'BRANCO'], ['C-2', 'R2', 'BRANCO']])
+        const r = await chamar('POST')
+        expect(r.status).toBe(200)
+        expect(r.json.sem_referencia).toEqual({ total: 0, codigos: [] })
+        expect(r.json.avisos.map((a: any) => a.tipo)).not.toContain('linhas_sem_referencia')
+    })
+    it('0104 — mais de 50 linhas sem referência: a lista para em 50 e o total é o inteiro', async () => {
+        await comReferencias('PERFIL', Array.from({ length: 60 }, (_, k): [string, string | null, string | null] => [`C-${k + 1}`, null, 'BRANCO']))
+        const r = await chamar('POST')
+        expect(r.status).toBe(200)
+        expect(r.json.sem_referencia.total).toBe(60)
+        expect(r.json.sem_referencia.codigos).toHaveLength(50)
+        expect(r.json.sem_referencia.codigos[49]).toBe('C-50')
+        expect(r.json.avisos.find((a: any) => a.tipo === 'linhas_sem_referencia').mensagem).toContain('60 linhas ficaram sem referência — códigos do fornecedor (os 50 primeiros de 60): C-1, ')
+    })
+    it('0104 — a PRÉVIA (tabela que já tem itens) também leva o resumo, antes de gravar', async () => {
+        await comReferencias('PERFIL', [['C-1', 'R1', 'BRANCO'], ['C-2', null, 'BRANCO']])
+        repo.codigosDosItensGravados.mockResolvedValueOnce(['C-1'])
+        const r = await chamar('POST')
+        expect(r.status).toBe(200)
+        expect(r.json.importacao_id).toBeUndefined()
+        expect(repo.importarTabela).not.toHaveBeenCalled()
+        expect(r.json.sem_referencia).toEqual({ total: 1, codigos: ['C-2'] })
+    })
     it('tabela de VIDRO com a referência REPETIDA: 422 com o arquivo, a referência e os códigos — e NADA é conferido nem gravado', async () => {
         await comReferencias('VIDRO', [['LJ-VFIN05', 'VFIN05'], ['LJ-VFIN05B', 'VFIN05']])
         const r = await chamar('POST')

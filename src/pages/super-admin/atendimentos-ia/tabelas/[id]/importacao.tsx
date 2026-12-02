@@ -43,7 +43,7 @@ import { ROUTES } from '@/constants/routes'
 import { useAuth } from '@/hooks/use-auth.hook'
 import { PARAMETROS_DO_ARQUIVO_PENDENTE, PARAMETRO_IMPORTAR_AO_ABRIR, ROTAS_DO_CATALOGO, arquivoImportavel, extensaoDoArquivo, fraseDoArquivoNaoImportavel, telaDaImportacao } from '@/utils/atendimentos-ia-catalogo'
 import type { Aviso, ContagensDaGravacao, TipologiaLida } from '@/utils/atendimentos-ia-importacao'
-import { quandoFoiImportado, textoDoAviso } from '@/utils/atendimentos-ia-importacao-apresentacao'
+import { fraseDoResumoSemReferencia, quandoFoiImportado, textoDoAviso, type ResumoSemReferencia } from '@/utils/atendimentos-ia-importacao-apresentacao'
 import { ErroDaRota, chamarRota } from '@/page-parts/atendimentos-ia/api'
 import { ESTILO_DA_DATA } from '@/page-parts/atendimentos-ia/linha-da-tabela.component'
 import { PerfisPorCorCard } from '@/page-parts/atendimentos-ia/perfis-por-cor.component'
@@ -104,6 +104,8 @@ export default function ImportacaoDaTabela() {
     const [pendente, setPendente] = useState<{ path: string; nome: string } | null>(null)
     const [previa, setPrevia] = useState<PreviaDaImportacao | null>(null)
     const [permitirEncolher, setPermitirEncolher] = useState(false)
+    /** O resumo das linhas SEM REFERÊNCIA que a rota devolveu (pedido 0104) — na prévia e depois de gravar. Sem resposta da rota, nada é dito. */
+    const [semReferencia, setSemReferencia] = useState<ResumoSemReferencia | null>(null)
 
     const carregar = useCallback(async () => {
         if (!id) return
@@ -154,7 +156,8 @@ export default function ImportacaoDaTabela() {
             const corpo: Record<string, unknown> = {}
             if (arquivo) { corpo.arquivo_path = arquivo.path; corpo.arquivo_nome = arquivo.nome }
             if (opcoes.confirmar) { corpo.confirmar = true; corpo.sha256 = opcoes.confirmar.sha256; corpo.permitir_encolher = permitirEncolher }
-            const r = await chamarRota<{ previa?: PreviaDaImportacao; importacao_id?: string }>(ROTAS_DO_CATALOGO.importacao(id), 'POST', corpo)
+            const r = await chamarRota<{ previa?: PreviaDaImportacao; importacao_id?: string; sem_referencia?: ResumoSemReferencia }>(ROTAS_DO_CATALOGO.importacao(id), 'POST', corpo)
+            setSemReferencia(r.sem_referencia ?? null)
             if (r.previa && !r.importacao_id) {
                 setPrevia(r.previa)
                 setPermitirEncolher(false)
@@ -166,6 +169,7 @@ export default function ImportacaoDaTabela() {
             const corpo = (e instanceof ErroDaRota ? e.corpo : null) as { enviado?: ContagensDaGravacao; gravado?: ContagensDaGravacao; previa?: PreviaDaImportacao } | null
             // a recusa da confirmação (encolher sem permissão, arquivo que mudou) traz a prévia de novo: ela fica na tela
             if (corpo?.previa) setPrevia(corpo.previa)
+            else setSemReferencia(null)
             setErroDaImportacao({
                 motivo: (e as Error).message,
                 divergencia: corpo?.enviado && corpo?.gravado ? { enviado: corpo.enviado, gravado: corpo.gravado } : null,
@@ -224,7 +228,7 @@ export default function ImportacaoDaTabela() {
                                 )}
                                 <Space wrap>
                                     <Button type="primary" loading={importando} disabled={previa.encolhe && !permitirEncolher} onClick={() => importar({ confirmar: previa })} data-confirmar-a-troca>Confirmar a troca</Button>
-                                    <Button disabled={importando} onClick={() => { setPrevia(null); setPendente(null) }} data-cancelar-a-troca>Cancelar</Button>
+                                    <Button disabled={importando} onClick={() => { setPrevia(null); setPendente(null); setSemReferencia(null) }} data-cancelar-a-troca>Cancelar</Button>
                                 </Space>
                             </Space>
                         </Card>
@@ -256,6 +260,16 @@ export default function ImportacaoDaTabela() {
                                     )}
                                 </>
                             }
+                        />
+                    )}
+
+                    {semReferencia && (
+                        <Alert
+                            type={semReferencia.total > 0 ? 'warning' : 'success'}
+                            showIcon
+                            message={previa ? 'Linhas sem referência no arquivo lido' : 'Linhas sem referência nesta importação'}
+                            description={<span style={{ overflowWrap: 'anywhere' }}>{fraseDoResumoSemReferencia(semReferencia)}</span>}
+                            data-sem-referencia={semReferencia.total}
                         />
                     )}
 

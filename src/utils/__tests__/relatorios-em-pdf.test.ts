@@ -5,7 +5,7 @@
  */
 import type { RelatorioDeCorte } from '@/lib/atendimentos-ia/relatorio-de-corte'
 import type { RelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorio-de-materiais'
-import { nomeDoRelatorio, pdfDasBarrasDoPedido, pdfDoRelatorioDeCorte, pdfDoRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorios-em-pdf'
+import { COLUNAS_DE_MATERIAL, nomeDoRelatorio, pdfDasBarrasDoPedido, pdfDoRelatorioDeCorte, pdfDoRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorios-em-pdf'
 import { montarBarrasDoPedido, type PecaDoPedido } from '@/lib/atendimentos-ia/barras-do-pedido'
 
 const WIN_ANSI: Record<string, string> = { '\x97': '—', '\x95': '•', '\xb7': '·' }
@@ -16,13 +16,13 @@ const cab = { numero: 8, cliente: 'Cristiano Fernandes', geradoEm: new Date('202
 
 const materiais: RelatorioDeMateriais & { itensSemCalculo: number[] } = {
     categorias: [
-        { chave: 'PERFIL', rotulo: 'Perfil', materiais: [{ codigo: '9681', descricao: 'MARCO 60', unidade: 'm' as const, quantidade: 12.5, custo_bruto: 1234.5, custo_liquido: 1000 }],
+        { chave: 'PERFIL', rotulo: 'Perfil', materiais: [{ referencia: 'SF92', codigo: '9681', descricao: 'MARCO 60', unidade: 'm' as const, quantidade: 12.5, custo_bruto: 1234.5, custo_liquido: 1000 }],
           total: { custo_bruto: 1234.5, custo_liquido: 1000, codigosSemCusto: [] as string[] } },
-        { chave: 'REFORCO', rotulo: 'Reforço metálico', materiais: [{ codigo: '8523', descricao: 'REFORÇO GALV.', unidade: 'm' as const, quantidade: 3, custo_bruto: null, custo_liquido: null }],
+        { chave: 'REFORCO', rotulo: 'Reforço metálico', materiais: [{ referencia: 'RF60', codigo: '8523', descricao: 'REFORÇO GALV.', unidade: 'm' as const, quantidade: 3, custo_bruto: null, custo_liquido: null }],
           total: { custo_bruto: null, custo_liquido: null, codigosSemCusto: ['8523'] } },
     ],
-    semCategoria: [{ codigo: 'X1', descricao: null, unidade: 'un' as const, quantidade: 4, custo_bruto: 10, custo_liquido: 9, motivo: 'a tabela de onde o preço saiu não tem categoria declarada' }],
-    ambiguos: [{ codigo: 'Y1', descricao: 'PARAFUSO', unidade: 'un' as const, quantidade: 2, custo_bruto: 1, custo_liquido: 1, categorias: ['FERRAGENS', 'PERFIL'], motivo: 'motivo y' }],
+    semCategoria: [{ referencia: null, codigo: 'X1', descricao: null, unidade: 'un' as const, quantidade: 4, custo_bruto: 10, custo_liquido: 9, motivo: 'a tabela de onde o preço saiu não tem categoria declarada' }],
+    ambiguos: [{ referencia: 'PF10', codigo: 'Y1', descricao: 'PARAFUSO', unidade: 'un' as const, quantidade: 2, custo_bruto: 1, custo_liquido: 1, categorias: ['FERRAGENS', 'PERFIL'], motivo: 'motivo y' }],
     itensSemCalculo: [3],
     totalGeral: { custo_bruto: null, custo_liquido: null, codigosSemCusto: ['8523'] },
 }
@@ -38,8 +38,9 @@ describe('o PDF do relatório de materiais', () => {
         expect(t.indexOf('Perfil')).toBeLessThan(t.indexOf('Reforço metálico'))
         expect(t.indexOf('Reforço metálico')).toBeLessThan(t.indexOf('Em mais de uma categoria'))
         expect(t.indexOf('Em mais de uma categoria')).toBeLessThan(t.indexOf('Sem categoria'))
-        expect(t).toEqual(expect.arrayContaining(['9681', 'MARCO 60', '12,50 m', '8523', '3,00 m', 'X1', '4 un', 'PARAFUSO (FERRAGENS, PERFIL: motivo y)',
-            '— (a tabela de onde o preço saiu não tem categoria', 'declarada)']))
+        // (a coluna da descrição ficou mais estreita com a da referência, pedido 0104: o texto longo quebra em outro ponto)
+        expect(t).toEqual(expect.arrayContaining(['9681', 'MARCO 60', '12,50 m', '8523', '3,00 m', 'X1', '4 un', 'PARAFUSO (FERRAGENS, PERFIL:', 'motivo y)',
+            '— (a tabela de onde o preço saiu não tem', 'categoria declarada)']))
         // o custo de cada linha, o total de cada categoria e o total geral (22/11/2026); o que falta não é somado como zero
         expect(t.map((l) => l.replace(/\s/g, ' '))).toEqual(expect.arrayContaining(['R$ 1.234,50', 'R$ 1.000,00', 'não sai',
             'Total de Perfil: custo bruto R$ 1.234,50 · custo líquido R$ 1.000,00',
@@ -49,13 +50,25 @@ describe('o PDF do relatório de materiais', () => {
         expect(t).toContain('O item 3 sem cálculo: os materiais não estão neste relatório.')
         expect(t).toContain('Página 1 de 1')
     })
+    it('0104 — as colunas na ordem Referência, Descrição, Código do fornecedor, e cada linha com a referência ANTES da descrição e o código DEPOIS', () => {
+        const t = textoDoPdf(pdfDoRelatorioDeMateriais(materiais, cab))
+        const cabecalho = t.slice(t.indexOf('Perfil') + 1, t.indexOf('Perfil') + 7)
+        expect(cabecalho).toEqual(['Referência', 'Descrição', 'Cód. do fornecedor', 'Quantidade', 'Custo bruto', 'Custo líquido'])
+        expect(t.slice(t.indexOf('SF92'), t.indexOf('SF92') + 4)).toEqual(['SF92', 'MARCO 60', '9681', '12,50 m'])
+        // a linha sem referência gravada leva o traço na 1ª coluna — nunca o código do fornecedor no lugar dela
+        const semCategoria = t.slice(t.indexOf('Sem categoria') + 7)
+        expect(semCategoria[0]).toBe('—')
+        expect(semCategoria.indexOf('X1')).toBeGreaterThan(0)
+        // a largura somada das colunas é a da folha: nada sai da margem
+        expect(COLUNAS_DE_MATERIAL.reduce((n, c) => n + c.w, 0)).toBe(186)
+    })
     it('sem material nenhum, o vazio é dito', () => {
         const t = textoDoPdf(pdfDoRelatorioDeMateriais(VAZIO, cab))
         expect(t).toContain('Nenhum material calculado neste orçamento.')
         expect(t.some((l) => l.includes('sem cálculo'))).toBe(false)
     })
     it('a lista longa quebra em páginas, e cada página diz "Página N de M" e repete o cabeçalho', () => {
-        const muitos = Array.from({ length: 120 }, (_, i) => ({ codigo: `C${i}`, descricao: 'PEÇA', unidade: 'un' as const, quantidade: i + 1, custo_bruto: 1, custo_liquido: 1 }))
+        const muitos = Array.from({ length: 120 }, (_, i) => ({ referencia: `R${i}`, codigo: `C${i}`, descricao: 'PEÇA', unidade: 'un' as const, quantidade: i + 1, custo_bruto: 1, custo_liquido: 1 }))
         const total = { custo_bruto: 120, custo_liquido: 120, codigosSemCusto: [] as string[] }
         const pdf = pdfDoRelatorioDeMateriais({ ...VAZIO, categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', materiais: muitos, total }], totalGeral: total }, cab)
         const n = paginas(pdf)
@@ -198,7 +211,7 @@ describe('o RESPIRO ENTRE OS PERFIS (dono do produto, 22/11/2026): só o espaça
     const respiro = (a: number) => Math.round((a / PT) * 10) / 10
 
     it('MATERIAIS: entre dois perfis, 3 mm a mais que entre duas linhas de outra categoria', () => {
-        const m = (codigo: string) => ({ codigo, descricao: 'X', unidade: 'm' as const, quantidade: 1, custo_bruto: 1, custo_liquido: 1 })
+        const m = (codigo: string) => ({ referencia: codigo, codigo, descricao: 'X', unidade: 'm' as const, quantidade: 1, custo_bruto: 1, custo_liquido: 1 })
         const total = { custo_bruto: 2, custo_liquido: 2, codigosSemCusto: [] as string[] }
         const y = alturas(P.pdfDoRelatorioDeMateriais({ categorias: [
             { chave: 'PERFIL', rotulo: 'Perfil', materiais: [m('P1'), m('P2')], total },

@@ -1,6 +1,6 @@
 /**
  * AS ABAS POR COR da tabela de perfis (dono do produto, pedido 0055): o quadro "cor × quantidade de referências", o que falta em cada cor contra
- * o BRANCO, e uma aba por cor com os itens (referência, código do fornecedor, descrição, preço e barra). Só mostra o que a rota `/conteudo` leu
+ * o BRANCO, e uma aba por cor com os itens (referência, descrição, código do fornecedor, preço e barra — a ordem do pedido 0104). Só mostra o que a rota `/conteudo` leu
  * do banco (`perfis_por_cor`); a tabela sem item com cor não monta este cartão. Nada pelo cliente do Supabase.
  */
 import React from 'react'
@@ -80,10 +80,11 @@ export function PerfisPorCorCard({ perfis }: { perfis: PerfisPorCor }) {
                                         dataSource={a.itens}
                                         locale={{ emptyText: <Empty description="Nenhum item nesta aba." /> }}
                                         columns={[
-                                            ...(a.cor === ABA_DAS_BICOLORES ? [{ title: 'Cor', render: (_: unknown, i: ItemDaAba) => i.cor ?? nenhum }] : []),
+                                            // A ORDEM (dono do produto, pedido 0104): Referência, Descrição, Código do fornecedor, e depois a cor e o resto
                                             { title: 'Referência', render: (_, i) => i.referencia_perfil ?? <Typography.Text type="danger">sem referência</Typography.Text> },
-                                            { title: 'Código do fornecedor', dataIndex: 'codigo' },
                                             { title: 'Descrição', render: (_, i) => i.descricao ?? nenhum },
+                                            { title: 'Código do fornecedor', dataIndex: 'codigo' },
+                                            ...(a.cor === ABA_DAS_BICOLORES ? [{ title: 'Cor', render: (_: unknown, i: ItemDaAba) => i.cor ?? nenhum }] : []),
                                             { title: 'Preço', align: 'right', render: (_, i) => dinheiro(i.custo) },
                                             { title: 'Barra (m)', align: 'right', render: (_, i) => (i.medida_barra_m === null ? nenhum : String(i.medida_barra_m).replace('.', ',')) },
                                         ]}

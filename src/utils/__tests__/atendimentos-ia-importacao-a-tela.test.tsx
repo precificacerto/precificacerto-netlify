@@ -259,6 +259,44 @@ describe('(3) DEPOIS da importação', () => {
     })
 })
 
+describe('0104 — o RESUMO das linhas SEM REFERÊNCIA, que a rota devolve, aparece depois de importar', () => {
+    const FRASE = '2 linhas ficaram sem referência — códigos do fornecedor: C-2, C-4. A tipologia pede o material pela referência: preencha a coluna REFERÊNCIA destas linhas no arquivo.'
+    it('antes de importar, nada é dito (sem resposta da rota não há contagem)', async () => {
+        const host = await montar(<Pagina />)
+        expect(host.querySelector('[data-sem-referencia]')).toBeNull()
+    })
+    it('com linhas sem referência: quantas e quais (os códigos que a rota mandou)', async () => {
+        responder(`POST ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: { importacao_id: 'imp-9', contagens: {}, avisos: [], sem_referencia: { total: 2, codigos: ['C-2', 'C-4'] } } })
+        const host = await montar(<Pagina />)
+        await clicar(botao(host, 'Importar'))
+        const resumo = host.querySelector('[data-sem-referencia]') as HTMLElement
+        expect(resumo.getAttribute('data-sem-referencia')).toBe('2')
+        expect(resumo.textContent).toBe('Linhas sem referência nesta importação' + FRASE)
+    })
+    it('sem nenhuma: a tela diz que nenhuma ficou sem referência (zero é resposta da rota, e é dito)', async () => {
+        responder(`POST ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: { importacao_id: 'imp-9', contagens: {}, avisos: [], sem_referencia: { total: 0, codigos: [] } } })
+        const host = await montar(<Pagina />)
+        await clicar(botao(host, 'Importar'))
+        const resumo = host.querySelector('[data-sem-referencia]') as HTMLElement
+        expect(resumo.getAttribute('data-sem-referencia')).toBe('0')
+        expect(resumo.textContent).toBe('Linhas sem referência nesta importaçãoNenhuma linha ficou sem referência.')
+    })
+    it('a rota de antes (sem a chave) não faz a tela afirmar zero', async () => {
+        responder(`POST ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: { importacao_id: 'imp-9', contagens: {}, avisos: [] } })
+        const host = await montar(<Pagina />)
+        await clicar(botao(host, 'Importar'))
+        expect(host.querySelector('[data-sem-referencia]')).toBeNull()
+    })
+    it('na PRÉVIA da troca o resumo é do arquivo lido, antes de gravar', async () => {
+        const previa = { antes: 3, entram: 4, ficam: 3, novos: 1, saem: [] as string[], encolhe: false, frase: 'Entram 4, saem 0, ficam 3 (1 código novo).', sha256: 'abc', arquivo_nome: 'Tabela Wolff.xlsm', arquivo_trocado: false }
+        responder(`POST ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: { previa, sem_referencia: { total: 2, codigos: ['C-2', 'C-4'] } } })
+        const host = await montar(<Pagina />)
+        await clicar(botao(host, 'Importar'))
+        expect(host.querySelector('[data-previa-da-troca]')).not.toBeNull()
+        expect(host.querySelector('[data-sem-referencia]')!.textContent).toBe('Linhas sem referência no arquivo lido' + FRASE)
+    })
+})
+
 describe('0057 — UMA ação por tela: depois da troca gravada, o "Importar" não tem função', () => {
     it('com itens gravados e uma última importação, o botão fica DESABILITADO e diz "Importada em DD/MM HH:MM" — e não dispara importação', async () => {
         responder(`GET ${ROTAS_DO_CATALOGO.importacao(T)}`, { status: 200, body: ULTIMA })
@@ -431,6 +469,28 @@ describe('PERFIS POR COR na tela da tabela (pedido 0055): as abas por cor e o qu
         expect(quadro.textContent).toContain('EXTERNO GRAFITE LADO MENOR')
         // a aba das bicolores traz a COR completa de cada item (as comuns não repetem a cor na aba)
         expect(Array.from(quadro.querySelectorAll('.ant-tabs-tabpane-active th')).map((t) => t.textContent)).toContain('Cor')
+    })
+    it('0104 — os itens de cada aba na ordem Referência, Descrição, Código do fornecedor, Preço, Barra; na BICOLOR a Cor vem depois do código', async () => {
+        const item = { descricao: 'BR60 FOLHA', medida_barra_m: 6, custo: 10 }
+        const perfis = {
+            quadro: [{ cor: 'BRANCO', referencias: 1, semReferencia: 0, itens: 1, bicolor: false }, { cor: 'EXTERNO GRAFITE LADO MAIOR', referencias: 1, semReferencia: 0, itens: 1, bicolor: true }],
+            faltas: [] as Array<{ cor: string; faltam: string[]; sobram: string[] }>,
+            abas: [
+                { cor: 'BRANCO', itens: [{ ...item, codigo: '9471', cor: 'BRANCO', referencia_perfil: 'BR60' }] },
+                { cor: 'BICOLOR', bicolor: true, itens: [{ ...item, codigo: '94733', cor: 'EXTERNO GRAFITE LADO MAIOR', referencia_perfil: 'BR60' }] },
+            ],
+        }
+        responder(`GET ${ROTAS_DO_CATALOGO.conteudoDaTabela(T)}`, { status: 200, body: { formulas: 0, tipologias: [], itens: 2, perfis_por_cor: perfis } })
+        const host = await montar(<Pagina />)
+        const quadro = host.querySelector('[data-perfis-por-cor]') as HTMLElement
+        const titulos = () => Array.from(quadro.querySelectorAll('.ant-tabs-tabpane-active th')).map((t) => t.textContent)
+        const primeiraLinha = () => Array.from(quadro.querySelectorAll('.ant-tabs-tabpane-active tbody tr td')).map((t) => t.textContent)
+        expect(titulos()).toEqual(['Referência', 'Descrição', 'Código do fornecedor', 'Preço', 'Barra (m)'])
+        expect(primeiraLinha().slice(0, 3)).toEqual(['BR60', 'BR60 FOLHA', '9471'])
+        await act(async () => { (Array.from(quadro.querySelectorAll('.ant-tabs-tab')).find((t) => t.textContent === 'BICOLOR') as HTMLElement).click() })
+        await assentar()
+        expect(titulos()).toEqual(['Referência', 'Descrição', 'Código do fornecedor', 'Cor', 'Preço', 'Barra (m)'])
+        expect(primeiraLinha().slice(0, 4)).toEqual(['BR60', 'BR60 FOLHA', '94733', 'EXTERNO GRAFITE LADO MAIOR'])
     })
     it('a tabela sem item com cor não monta o cartão (ausente não é "zero cores")', async () => {
         const host = await montar(<Pagina />)

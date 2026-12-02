@@ -113,10 +113,12 @@ export const RESPIRO_ENTRE_PERFIS = 3
 const CATEGORIA_DOS_PERFIS = 'PERFIL'
 const lista = (ordens: readonly number[]) => `${ordens.length === 1 ? 'O item' : 'Os itens'} ${ordens.join(', ')}`
 
-const COLUNAS_DE_MATERIAL = [{ titulo: 'Código', w: 24 }, { titulo: 'Descrição', w: 78 }, { titulo: 'Quantidade', w: 28, alinha: 'right' as const },
-    { titulo: 'Custo bruto', w: 28, alinha: 'right' as const }, { titulo: 'Custo líquido', w: 28, alinha: 'right' as const }]
+// A ORDEM (dono do produto, pedido 0104, 02/12/2026): Referência, Descrição, Código do fornecedor, e depois a quantidade e os custos. A largura
+// total é a de antes (186 mm); "Cód. do fornecedor" é o título que cabe na coluna.
+export const COLUNAS_DE_MATERIAL = [{ titulo: 'Referência', w: 24 }, { titulo: 'Descrição', w: 58 }, { titulo: 'Cód. do fornecedor', w: 29 }, { titulo: 'Quantidade', w: 25, alinha: 'right' as const },
+    { titulo: 'Custo bruto', w: 25, alinha: 'right' as const }, { titulo: 'Custo líquido', w: 25, alinha: 'right' as const }]
 const linhaDeMaterial = (m: MaterialDoRelatorio, descricao: string = m.descricao ?? '—') =>
-    [m.codigo, descricao, quantidadeNoRelatorio(m.quantidade, m.unidade), reaisNoRelatorio(m.custo_bruto), reaisNoRelatorio(m.custo_liquido)]
+    [m.referencia ?? '—', descricao, m.codigo, quantidadeNoRelatorio(m.quantidade, m.unidade), reaisNoRelatorio(m.custo_bruto), reaisNoRelatorio(m.custo_liquido)]
 /** A linha do total de um grupo: os dois custos, ou a frase que nomeia os códigos sem custo (nunca a soma com o que falta como zero). */
 export const textoDoTotal = (nome: string, t: TotalDoGrupo) =>
     t.codigosSemCusto.length

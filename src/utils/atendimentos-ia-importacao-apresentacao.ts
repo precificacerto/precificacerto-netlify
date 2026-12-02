@@ -74,6 +74,8 @@ export function textoDoAviso(a: Aviso): { titulo: string; texto: string } {
             return { titulo: 'Colunas que o banco ainda não guarda', texto: a.mensagem }
         case 'itens_sem_referencia':
             return { titulo: 'Vidros sem a referência', texto: a.mensagem }
+        case 'linhas_sem_referencia':
+            return { titulo: 'Linhas sem referência', texto: a.mensagem }
         // as opcionais de 12% do layout único (12/11/2026): ausente é falta nomeada, nunca zero
         case 'coluna_de_12_ausente':
             return { titulo: 'Sem o valor de 12%', texto: a.mensagem }
@@ -92,4 +94,28 @@ export function textoDoAviso(a: Aviso): { titulo: string; texto: string } {
         case 'cor_em_grafias_de_caixa':
             return { titulo: 'A mesma cor com maiúsculas e minúsculas diferentes', texto: a.mensagem }
     }
+}
+
+// ── O RESUMO das linhas SEM REFERÊNCIA (dono do produto, pedido 0104, 02/12/2026) ───────────────────────────────────────────────
+/**
+ * "A tipologia define os materiais; o motor pede cada material pela REFERÊNCIA e a tabela do fornecedor devolve valor e descrição." O resumo da
+ * importação diz QUANTAS linhas ficaram sem referência e QUAIS (o código do fornecedor de cada uma), em toda categoria: a linha sem referência é
+ * a que a tabela grava sem `referencia_perfil` e sem `codigo_wvetro` (a do vidro). A lista vai até `LIMITE_DOS_CODIGOS_SEM_REFERENCIA`, na ordem
+ * do arquivo, e o total é sempre o inteiro. Conta o que VAI SER GRAVADO: chamar depois de `referenciasDaCategoria`.
+ */
+export const LIMITE_DOS_CODIGOS_SEM_REFERENCIA = 50
+export type ResumoSemReferencia = { total: number; codigos: string[] }
+export function resumoSemReferencia(itens: ReadonlyArray<{ codigo: string; codigo_wvetro: string | null; referencia_perfil: string | null }>): ResumoSemReferencia {
+    const sem = itens.filter((i) => i.referencia_perfil === null && i.codigo_wvetro === null).map((i) => i.codigo)
+    return { total: sem.length, codigos: sem.slice(0, LIMITE_DOS_CODIGOS_SEM_REFERENCIA) }
+}
+/** O resumo numa frase: o total, os códigos (dizendo quando a lista foi cortada) e o que fazer. Zero também é dito. */
+export function fraseDoResumoSemReferencia(r: ResumoSemReferencia): string {
+    if (r.total === 0) return 'Nenhuma linha ficou sem referência.'
+    const n = r.total.toLocaleString('pt-BR')
+    const quais = r.total > r.codigos.length
+        ? `códigos do fornecedor (os ${r.codigos.length} primeiros de ${n}): ${r.codigos.join(', ')}`
+        : `${r.total === 1 ? 'código do fornecedor' : 'códigos do fornecedor'}: ${r.codigos.join(', ')}`
+    return `${n} ${r.total === 1 ? 'linha ficou' : 'linhas ficaram'} sem referência — ${quais}. `
+        + `A tipologia pede o material pela referência: preencha a coluna REFERÊNCIA ${r.total === 1 ? 'desta linha' : 'destas linhas'} no arquivo.`
 }

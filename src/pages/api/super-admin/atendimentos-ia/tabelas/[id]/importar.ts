@@ -39,6 +39,9 @@
  *      Wolff), NÃO é recusada retroativamente: importa como sempre, e o aviso `tabela_sem_categoria_declarada` diz
  *      que a regra não foi aplicada. Item sem a categoria do fornecedor preenchida vira o aviso
  *      `itens_sem_categoria_do_fornecedor`, nunca é somado a uma categoria;
+ *   5d. O RESUMO DAS LINHAS SEM REFERÊNCIA (dono do produto, pedido 0104, 02/12/2026): a resposta (a prévia e a gravação) leva `sem_referencia`
+ *      — o total e os códigos do fornecedor das linhas que ficam sem referência, até 50 —, e o aviso `linhas_sem_referencia` fica gravado
+ *      com a importação quando há alguma;
  *   6. grava por UMA chamada a `superadmin_importar_tabela` (`20261112000003`), que trava a tabela, conta antes, recusa encolher sem a
  *      permissão, chama `importar_conteudo_da_tabela`, confere depois, troca o arquivo e loga com o sha256 e quem importou — numa transação;
  *   7. CONFERE o que a função gravou contra o que foi mandado. Diferente é 500 com os dois
@@ -80,6 +83,7 @@ import {
   coresDaListaDoFornecedor,
   referenciasDaCategoria,
 } from '@/utils/atendimentos-ia-importacao'
+import { fraseDoResumoSemReferencia, resumoSemReferencia } from '@/utils/atendimentos-ia-importacao-apresentacao'
 import { lerCoresDosFornecedores } from '@/lib/atendimentos-ia/cores-do-fornecedor'
 import { FRASE_DAS_ABAS_SEM_CATEGORIA_DE_PERFIL } from '@/utils/atendimentos-ia-abas-por-cor'
 
@@ -197,6 +201,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const referenciaRecusada = referenciasDaCategoria(lida, declarada)
   if (referenciaRecusada !== null) return res.status(422).json({ error: fraseDoArquivo(daTabela.nome, referenciaRecusada) })
 
+  // 5d. O RESUMO DAS LINHAS SEM REFERÊNCIA (pedido 0104): quantas e quais (os códigos, até 50, e o total), em toda categoria — contado DEPOIS do
+  // destino da referência (5c), que é o que vai ser gravado. Vai na resposta (`sem_referencia`) e, havendo alguma, fica no aviso gravado.
+  const semReferencia = resumoSemReferencia(lida.itens)
+  if (semReferencia.total > 0) lida.avisos.push({ tipo: 'linhas_sem_referencia', ...semReferencia, mensagem: fraseDoResumoSemReferencia(semReferencia) })
+
   const payload = montarPayloadDaImportacao(lida, caller.user_id)
 
   const sha256 = createHash('sha256').update(bytes[0]).digest('hex')
@@ -209,7 +218,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return falhaInterna(res, 'importação (itens gravados)', e, 'Não foi possível conferir os itens gravados da tabela. Nada foi alterado.')
   }
   const resumo = { ...previa, frase: fraseDaPrevia(previa), sha256, arquivo_nome: daTabela.nome, arquivo_trocado: arquivoNovo !== null }
-  if (previa.antes > 0 && !confirmar) return res.status(200).json({ previa: resumo })
+  if (previa.antes > 0 && !confirmar) return res.status(200).json({ previa: resumo, sem_referencia: semReferencia })
   if (confirmar && shaDaPrevia !== sha256) return res.status(409).json({ error: FRASE_DO_ARQUIVO_QUE_MUDOU, previa: resumo })
   if (previa.encolhe && !permitirEncolher) return res.status(409).json({ error: fraseDoEncolherSemPermissao(previa), previa: resumo })
 
@@ -247,6 +256,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     arquivo_trocado: gravado.arquivo_trocado,
     contagens: { ...lida.contagens, formulas: gravado.formulas },
     avisos: lida.avisos,
+    // o resumo das linhas sem referência (0104): o total e os códigos (até 50); zero também vai, para a tela dizer "nenhuma"
+    sem_referencia: semReferencia,
     // o layout lido e, SÓ no layout único, os seis campos da aba CABECALHO — lidos e devolvidos, sem gravar (dono do produto, 02/11/2026).
     // No layout de antes a chave nem vai: a resposta não carrega "null" que a tela leia como texto.
     layout: lida.layout,

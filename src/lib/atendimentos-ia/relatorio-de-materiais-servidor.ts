@@ -30,14 +30,14 @@ export async function lerRelatorioDeMateriais(tenantId: string, orcamentoId: str
     const familiaDo = new Map(calculados.map((i) => [i.id, i.familia]))
     if (calculados.length) {
         const m = await db().from('orcamentista_orcamento_item_material')
-            .select('orcamento_item_id, calculo_id, codigo_na_tabela, descricao, unidade_compra, consumo_item, caminho, custo_bruto_material, custo_liquido_material')
+            .select('orcamento_item_id, calculo_id, codigo, codigo_na_tabela, descricao, unidade_compra, consumo_item, caminho, custo_bruto_material, custo_liquido_material')
             .eq('tenant_id', tenantId).in('orcamento_item_id', calculados.map((i) => i.id))
         if (m.error) throw new Error(`orcamentista_orcamento_item_material: ${m.error.message}`)
         type Lida = Omit<MaterialGravado, 'consumo_item' | 'custo_bruto_material' | 'custo_liquido_material'> & {
             orcamento_item_id: string; calculo_id: string; consumo_item: number | string; custo_bruto_material: unknown; custo_liquido_material: unknown
         }
         for (const x of linhasDoCalculoVigente(calculados, (m.data ?? []) as Lida[])) {
-            materiais.push({ codigo_na_tabela: x.codigo_na_tabela, descricao: x.descricao, unidade_compra: x.unidade_compra, consumo_item: Number(x.consumo_item), caminho: x.caminho,
+            materiais.push({ codigo: x.codigo, codigo_na_tabela: x.codigo_na_tabela, descricao: x.descricao, unidade_compra: x.unidade_compra, consumo_item: Number(x.consumo_item), caminho: x.caminho,
                 custo_bruto_material: numeroOuNulo(x.custo_bruto_material), custo_liquido_material: numeroOuNulo(x.custo_liquido_material) })
             linhas.push({ codigo: x.codigo_na_tabela, caminho: x.caminho, familia: familiaDo.get(x.orcamento_item_id) ?? null })
         }
