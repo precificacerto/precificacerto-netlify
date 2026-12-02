@@ -50,7 +50,7 @@ BEGIN
     RAISE EXCEPTION 'guarda: esperava o tenant De Paula (20e08592..., "Esquadrias De Paula Ltda"; ha OUTRO tenant De Paula sem etapa ALUMINIO), achei %. Nada foi gravado.', v_n;
   END IF;
   SELECT t.id INTO v_tenant FROM public.tenants t WHERE t.id = '20e08592-f957-4e72-b7eb-251387e34eb9';
-  SELECT count(*), count(*) FILTER (WHERE e.motor_id IS NOT NULL AND e.motor_id <> v_motor) INTO v_n, v_outro
+  SELECT count(*), count(*) FILTER (WHERE e.motor_id IS NOT NULL AND e.motor_id <> v_motor AND e.motor_id IS DISTINCT FROM (SELECT m1.id FROM public.orcamentista_motor m1 JOIN public.orcamentista_fornecedor f1 ON f1.id = m1.fornecedor_id WHERE f1.nome ILIKE 'veza%' AND m1.nome = 'VEZA Alumínio v1' AND m1.arquivado_em IS NULL)) INTO v_n, v_outro
     FROM public.orcamentista_familia_etapa e WHERE e.tenant_id = v_tenant AND e.familia = 'ALUMINIO' AND e.numero IN (1, 2);
   IF v_n = 0 THEN
     RAISE EXCEPTION 'guarda: o tenant De Paula nao tem as etapas 1 e 2 da familia ALUMINIO. Nada foi gravado.';

@@ -19,6 +19,9 @@ describe('migração 20261202000090 — etapas do ALUMINIO passam ao motor v2', 
         expect(sql).toMatch(/'VEZA Alumínio v2'/)
         expect(sql).not.toMatch(/SET motor_id[^;]*'VEZA Alumínio v1'/)
     })
+    it('a guarda aceita etapa na v1 (a troca de verdade) e só aborta com outro motor', () => {
+        expect(sql).toMatch(/e\.motor_id <> v_motor AND e\.motor_id IS DISTINCT FROM \(SELECT m1\.id[^)]*'VEZA Alumínio v1'/)
+    })
     it('os totais conferidos são os do payload da v2 (guarda e verificação)', () => {
         const p = lerPayloadDaMigracao('v2')
         const quer: Array<[string, number]> = [
