@@ -103,6 +103,10 @@ export function materialDoItem(caminho: CaminhoDoCusto, codigoDoMotor: string, i
     }
 }
 
+/** O aviso do rastro quando o material NÃO foi achado pela referência + cor (0104): `[REFERENCIA] queda_no_codigo caminho=… pedido=… achado=… como=…`. */
+export const avisoDaQuedaNoCodigo = (caminho: 'perfil' | 'insumo', pedido: string, achado: string, como: string): string =>
+    `[REFERENCIA] queda_no_codigo caminho=${caminho} pedido=${pedido.replace(/\s+/g, '_')} achado=${achado.replace(/\s+/g, '_')} como=${como}`
+
 /** O que os escopos leem de um item da família: a categoria e o fornecedor da tabela dele. */
 export type ItemNoEscopo = Pick<ItemDaFamilia, 'categoria' | 'fornecedor_id'>
 
@@ -223,6 +227,9 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
         // PERFIL: a resolução do cálculo das barras (nenhuma segunda busca), e as faltas dela
         const materiais: Record<string, MaterialDaTabela> = {}
         for (const [codigo, { item, como }] of Object.entries(calculo.r.resolucoes)) materiais[chaveDoMaterial('perfil', codigo)] = materialDoItem('perfil', codigo, item, como)
+        // A QUEDA NO CÓDIGO DO FORNECEDOR É EXCEÇÃO, COM AVISO (dono do produto, 02/12/2026, pedido 0104): a busca é referência + cor; o que ainda é achado pela
+        // escada (código exato, ponte, nome técnico) fica no rastro, para a referência ser preenchida na tabela
+        for (const [codigo, { item, como }] of Object.entries(calculo.r.resolucoes)) if (como !== 'referencia') console.warn(avisoDaQuedaNoCodigo('perfil', codigo, item.codigo, como))
         for (const f of calculo.r.faltas) faltar(f.esquadria, { caminho: 'perfil', codigo_do_motor: f.codigo_do_motor, descricao_do_motor: f.descricao_do_motor, motivo: f.motivo, frase: f.frase, candidatas: f.candidatas })
 
         // INSUMO: uma resolução por código, descendo a ordem dos fornecedores da categoria (o principal primeiro)
@@ -231,12 +238,14 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
         // ALUMINIO (0101): o acessório pela cor do perfil — a cor única vale para qualquer cor, a com cor pelo mapa; o resto, a escada de sempre
         const resolverDoInsumo: typeof resolverReferencia = g.familia.familia === 'ALUMINIO' ? (ref, itens, ctx) => resolverAcessorioDoAluminio(ref, itens) ?? resolverReferencia(ref, itens, ctx) : resolverReferencia
         const resolvidos = new Map<string, ReturnType<typeof resolverReferencia<ItemDaFamilia>>>()
+        const avisados = new Set<string>()
         calculo.r.esquadrias.forEach((e, j0) => {
             for (const i of e.insumos) {
                 if (!resolvidos.has(i.codigo)) {
                     resolvidos.set(i.codigo, resolverDescendo({ codigoDoMotor: i.codigo, codigoDaPonte: null, ponteDoCodigo: [], descricaoDoMotor: i.descricao, corPedida: cor }, niveis, contexto, resolverDoInsumo))
                 }
                 const r = resolvidos.get(i.codigo)!
+                if ('item' in r && r.como !== 'referencia' && !avisados.has(i.codigo)) { avisados.add(i.codigo); console.warn(avisoDaQuedaNoCodigo('insumo', i.codigo, r.item.codigo, r.como)) }
                 if ('item' in r) materiais[chaveDoMaterial('insumo', i.codigo)] = materialDoItem('insumo', i.codigo, r.item, r.como)
                 else if (!faltas.some((f) => f.caminho === 'insumo' && f.codigo_do_motor === i.codigo && f.item === g.indices[j0])) {
                     faltar(j0 + 1, { caminho: 'insumo', codigo_do_motor: i.codigo, descricao_do_motor: i.descricao, motivo: r.motivo, frase: r.frase,
