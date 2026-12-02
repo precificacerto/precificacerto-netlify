@@ -10,7 +10,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { tabelaAusente, TABELA_DO_ITEM } from './orcamentos-ia'
-import { itensDoRelatorio } from './categoria-do-relatorio-servidor'
+import { itensDoRelatorio, type ItemDoRelatorio } from './categoria-do-relatorio-servidor'
 import { linhasDoCalculoVigente } from './relatorio-de-materiais'
 import { derivarTabelasDaConta } from './tabelas-da-conta'
 import { TABELA_DAS_PECAS, FRASE_SEM_MIGRACAO_DO_CORTE } from './relatorio-de-corte-servidor'
@@ -48,11 +48,14 @@ export async function pesosNasTabelasQueValem(tenantId: string, codigos: readonl
     return pesosDosCodigos((ti.data ?? []) as Array<{ codigo: string; peso: unknown; medida_barra_m: unknown }>)
 }
 
-export async function lerBarrasDoPedido(tenantId: string, orcamentoId: string): Promise<BarrasDoPedidoDoOrcamento> {
+/** As peças do cálculo vigente de um orçamento (com a `origem`, no agrupado), prontas para o plano de barras. */
+export type BarrasColetadas = { calculados: ItemDoRelatorio[]; itensSemCalculo: number[]; itensSemPecas: number[]; pecas: PecaDoPedido[] }
+
+export async function coletarBarras(tenantId: string, orcamentoId: string, origem?: string): Promise<BarrasColetadas | { semMigracao: string }> {
     const itens = await itensDoRelatorio(tenantId, orcamentoId)
     const calculados = itens.filter((i) => i.calculo_id)
     const itensSemCalculo = itens.filter((i) => !i.calculo_id).map((i) => i.ordem)
-    if (!calculados.length) return { ...montarBarrasDoPedido([], new Map()), itensSemCalculo, itensSemPecas: [], codigosSemPeso: [] }
+    if (!calculados.length) return { calculados, itensSemCalculo, itensSemPecas: [], pecas: [] }
 
     const [p, it] = await Promise.all([
         db().from(TABELA_DAS_PECAS)
@@ -75,9 +78,18 @@ export async function lerBarrasDoPedido(tenantId: string, orcamentoId: string): 
         item: ordemDo.get(x.orcamento_item_id) as number,
         tipologia: doItem.get(x.orcamento_item_id)?.tipologia ?? null,
         cor: doItem.get(x.orcamento_item_id)?.cor_perfil ?? null,
+        ...(origem ? { origem } : {}),
     }))
     const comPecas = new Set(vigentes.map((l) => l.orcamento_item_id))
     const itensSemPecas = calculados.filter((i) => !comPecas.has(i.id)).map((i) => i.ordem)
+    return { calculados, itensSemCalculo, itensSemPecas, pecas }
+}
+
+export async function lerBarrasDoPedido(tenantId: string, orcamentoId: string): Promise<BarrasDoPedidoDoOrcamento> {
+    const col = await coletarBarras(tenantId, orcamentoId)
+    if ('semMigracao' in col) return col
+    const { calculados, itensSemCalculo, itensSemPecas, pecas } = col
+    if (!calculados.length) return { ...montarBarrasDoPedido([], new Map()), itensSemCalculo, itensSemPecas: [], codigosSemPeso: [] }
 
     const codigos = [...new Set(pecas.map((x) => x.codigo))]
     const pesos = await pesosNasTabelasQueValem(tenantId, codigos, [...new Set(calculados.map((i) => i.familia).filter((f): f is string => !!f))])

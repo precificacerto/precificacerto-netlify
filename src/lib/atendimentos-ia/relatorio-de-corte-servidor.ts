@@ -8,7 +8,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { tabelaAusente } from './orcamentos-ia'
-import { classificacaoDoRelatorio, itensDoRelatorio } from './categoria-do-relatorio-servidor'
+import { classificacaoDoRelatorio, itensDoRelatorio, type ItemDoRelatorio } from './categoria-do-relatorio-servidor'
 import { linhasDoCalculoVigente } from './relatorio-de-materiais'
 import { montarRelatorioDeCorte, type PecaDoCorte, type RelatorioDeCorte } from './relatorio-de-corte'
 
@@ -29,7 +29,10 @@ export type RelatorioDeCorteDoOrcamento =
 
 const numero = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v))
 
-export async function lerRelatorioDeCorte(tenantId: string, orcamentoId: string): Promise<RelatorioDeCorteDoOrcamento> {
+/** As peças gravadas de um orçamento (com a `origem`, no agrupado), os itens e o que falta neles. */
+export type CorteColetado = { itens: ItemDoRelatorio[]; itensSemCalculo: number[]; itensSemPecas: number[]; linhas: Array<PecaDoCorte & { orcamento_item_id: string; calculo_id: string }> }
+
+export async function coletarCorte(tenantId: string, orcamentoId: string, origem?: string): Promise<CorteColetado | { semMigracao: string }> {
     const itens = await itensDoRelatorio(tenantId, orcamentoId)
     const calculados = itens.filter((i) => i.calculo_id)
     const itensSemCalculo = itens.filter((i) => !i.calculo_id).map((i) => i.ordem)
@@ -51,10 +54,18 @@ export async function lerRelatorioDeCorte(tenantId: string, orcamentoId: string)
                 comprimento_barra_mm: numero(x.comprimento_barra_mm), serra_mm: Number(x.serra_mm),
                 // a cor do item decide o refilo (pedido 0034): a mesma das barras do pedido
                 cor: corDo.get(x.orcamento_item_id) ?? null,
+                ...(origem ? { origem } : {}),
             }))
     }
     const comPecas = new Set(linhas.map((l) => l.orcamento_item_id))
     const itensSemPecas = calculados.filter((i) => !comPecas.has(i.id)).map((i) => i.ordem)
+    return { itens, itensSemCalculo, itensSemPecas, linhas }
+}
+
+export async function lerRelatorioDeCorte(tenantId: string, orcamentoId: string): Promise<RelatorioDeCorteDoOrcamento> {
+    const col = await coletarCorte(tenantId, orcamentoId)
+    if ('semMigracao' in col) return col
+    const { itens, itensSemCalculo, itensSemPecas, linhas } = col
     // a peça de corte é PERFIL: a categoria é a da tabela de onde o preço do perfil saiu (a mesma regra do relatório de materiais)
     const familiaDo = new Map(itens.map((i) => [i.id, i.familia]))
     const c = await classificacaoDoRelatorio(tenantId, linhas.map((l) => ({ codigo: l.codigo, caminho: 'perfil', familia: familiaDo.get(l.orcamento_item_id) ?? null })),
