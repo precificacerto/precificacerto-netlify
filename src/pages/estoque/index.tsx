@@ -22,6 +22,8 @@ import {
     DeleteOutlined,
     MoreOutlined,
     PlusOutlined,
+    AppstoreOutlined,
+    BuildOutlined,
 } from '@ant-design/icons'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { useDevice } from '@/contexts/device.context'
@@ -43,6 +45,11 @@ import { renovarQuantidade, linhasDoRelatorioDeQuantidades } from '@/utils/renov
 */
 import { NewItemForm } from '@/page-parts/items/new-item-form.component'
 import { gravarItem } from '@/utils/gravar-item'
+/*
+  Materiais e Produtos (dono do produto, 02/12/2026): duas abas novas, só leitura nesta etapa. Ficam numa chave
+  própria (`catalogo`) para não tocar nas contas das abas de estoque (KPIs, filtros e tabela por `activeTab`).
+*/
+import { MateriaisDaContaTab, ProdutosDaContaTab, useCatalogoDaConta } from '@/page-parts/estoque/catalogo-da-conta.component'
 
 interface StockRow {
     id: string
@@ -274,6 +281,8 @@ function Stock() {
     const [searchText, setSearchText] = useState('')
     const [stockFilter, setStockFilter] = useState<'all' | 'below'>('all')
     const [activeTab, setActiveTab] = useState<'ITEM' | 'PRODUCT' | 'SERVICE'>('PRODUCT')
+    const [catalogo, setCatalogo] = useState<'MATERIAIS' | 'PRODUTOS' | null>(null)
+    const catalogoDaConta = useCatalogoDaConta(catalogo !== null)
     /* §3 — "Renovar quantidade", que veio da tela de Itens em 26/09/2026. */
     const [renewDrawerOpen, setRenewDrawerOpen] = useState(false)
     const [savingRenew, setSavingRenew] = useState(false)
@@ -1125,17 +1134,23 @@ function Stock() {
         <Layout title={PAGE_TITLES.STOCK} subtitle="Controle de estoque de itens e produtos acabados">
             {contextHolder}
 
-            <div className="kpi-grid">
-                <CardKPI title="Total no Estoque" value={totalItems} icon={<DatabaseOutlined />} variant="blue" />
-                <CardKPI title="Itens Baixo Estoque" value={lowStockItems} icon={<WarningOutlined />} variant="red" />
-                <CardKPI title="Valor em Estoque" value={formatCurrency(totalValue)} icon={<DollarOutlined />} variant="green" />
-                <CardKPI title="Movimentações (mês)" value={totalMovements} icon={<SwapOutlined />} variant="orange" />
-            </div>
+            {catalogo === null ? (
+                <div className="kpi-grid">
+                    <CardKPI title="Total no Estoque" value={totalItems} icon={<DatabaseOutlined />} variant="blue" />
+                    <CardKPI title="Itens Baixo Estoque" value={lowStockItems} icon={<WarningOutlined />} variant="red" />
+                    <CardKPI title="Valor em Estoque" value={formatCurrency(totalValue)} icon={<DollarOutlined />} variant="green" />
+                    <CardKPI title="Movimentações (mês)" value={totalMovements} icon={<SwapOutlined />} variant="orange" />
+                </div>
+            ) : null}
 
             <div className="pc-card--table">
                 <Tabs
-                    activeKey={activeTab}
-                    onChange={(k) => setActiveTab(k as 'ITEM' | 'PRODUCT' | 'SERVICE')}
+                    activeKey={catalogo ?? activeTab}
+                    onChange={(k) => {
+                        if (k === 'MATERIAIS' || k === 'PRODUTOS') { setCatalogo(k); return }
+                        setCatalogo(null)
+                        setActiveTab(k as 'ITEM' | 'PRODUCT' | 'SERVICE')
+                    }}
                     items={[
                         {
                             key: 'PRODUCT',
@@ -1155,9 +1170,27 @@ function Stock() {
                                 <span><InboxOutlined style={{ marginRight: 6 }} />Itens / Insumos ({itemCount})</span>
                             ),
                         },
+                        {
+                            key: 'MATERIAIS',
+                            label: (
+                                <span><AppstoreOutlined style={{ marginRight: 6 }} />Materiais{catalogoDaConta.materiais ? ` (${catalogoDaConta.materiais.materiais.length.toLocaleString('pt-BR')})` : ''}</span>
+                            ),
+                        },
+                        {
+                            key: 'PRODUTOS',
+                            label: (
+                                <span><BuildOutlined style={{ marginRight: 6 }} />Produtos / Tipologias{catalogoDaConta.produtos && catalogoDaConta.produtos.ok ? ` (${catalogoDaConta.produtos.produtos.length.toLocaleString('pt-BR')})` : ''}</span>
+                            ),
+                        },
                     ]}
                 />
 
+                {catalogo === 'MATERIAIS' ? (
+                    <MateriaisDaContaTab dados={catalogoDaConta.materiais} carregando={catalogoDaConta.carregando} erro={catalogoDaConta.erroMateriais} />
+                ) : catalogo === 'PRODUTOS' ? (
+                    <ProdutosDaContaTab dados={catalogoDaConta.produtos} carregando={catalogoDaConta.carregando} erro={catalogoDaConta.erroProdutos}
+                        materiais={catalogoDaConta.materiais?.materiais ?? []} />
+                ) : (<>
                 {(
                     <div className="filter-bar" style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
                         <Input
@@ -1364,6 +1397,7 @@ function Stock() {
                         }}
                     />
                 )}
+                </>)}
             </div>
 
             {/* Drawer — Editar estoque mínimo */}
