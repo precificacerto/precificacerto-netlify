@@ -139,7 +139,7 @@ const semAColunaDaReferencia = (e: { code?: string; message?: string }) => (e.co
 
 /** As tabelas VIDRO que VALEM do fornecedor PRINCIPAL da categoria VIDRO da conta. */
 async function tabelasDeVidroDoPrincipal(tenantId: string): Promise<string[]> {
-    const [principais, derivacao] = await Promise.all([principaisDaConta(tenantId), derivarTabelasDaConta(tenantId)])
+    const [principais, derivacao] = await Promise.all([principaisDaConta(tenantId, null), derivarTabelasDaConta(tenantId)])
     const principal = principais.principais.get('VIDRO')
     if (!principal) return []
     return derivacao.tabelas.filter((t) => t.fornecedorId === principal && t.categoria === 'VIDRO' && t.vale).map((t) => t.tabelaId)

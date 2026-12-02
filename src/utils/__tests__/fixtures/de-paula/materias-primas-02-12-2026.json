@@ -1,0 +1,271 @@
+{
+ "_leia_me": "A configuração de matérias-primas da De Paula lida do banco em 02/12/2026 (só leitura): duas matérias-primas (PVC Wolf e Alumínio VEZA), cada uma com as suas categorias e o seu fornecedor principal. É o caso que deixava TODO insumo sem tabela (pedido 0102).",
+ "tenant": "20e08592-f957-4e72-b7eb-251387e34eb9",
+ "orcamentista_materia_prima": [
+  {
+   "id": "79d764fe-4acd-43e2-bed9-38e20667ca3d",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "familia": "PVC"
+  },
+  {
+   "id": "55a159b3-c021-4dfe-b93b-b213eb106164",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "familia": "ALUMINIO"
+  }
+ ],
+ "orcamentista_mp_categoria": [
+  {
+   "id": "063f0f8a-a4fb-4644-b1fa-b94a5039d5a6",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "PERFIL",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "f022bfc7-4502-43b8-98a3-49ff30bcf440",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "REFORCO",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "daa73935-89dc-4c6b-849a-6d8a40924eba",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "FERRAGENS",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "2f2e0db5-177b-40c2-b005-210449d80118",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "ACESSORIOS_VEDACAO",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "8cd941bd-a236-4477-a0e6-119cca079ff9",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "VIDRO",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "5ce42953-a98b-4669-bd0c-2962d81d6da9",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "INSTALACAO",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "2ebcaff6-cace-4640-a5e1-5ef21fed8a4d",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "PERSIANAS",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "3a535ba6-46e8-499d-8505-4f3c70ef6a0c",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "VEDACAO",
+   "materia_prima_id": "79d764fe-4acd-43e2-bed9-38e20667ca3d"
+  },
+  {
+   "id": "e02d74ab-ec65-4ad3-a06b-957dff7b36d2",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "PERFIL",
+   "materia_prima_id": "55a159b3-c021-4dfe-b93b-b213eb106164"
+  },
+  {
+   "id": "a0fa8491-53c0-4886-8c7f-3205610bd26c",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "PERSIANAS",
+   "materia_prima_id": "55a159b3-c021-4dfe-b93b-b213eb106164"
+  },
+  {
+   "id": "d2bc7948-cb44-42d1-9f67-14b029fe8198",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "FERRAGENS",
+   "materia_prima_id": "55a159b3-c021-4dfe-b93b-b213eb106164"
+  },
+  {
+   "id": "22780ea1-b7a8-4a6f-a8cc-9352478b7c18",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "ACESSORIOS_VEDACAO",
+   "materia_prima_id": "55a159b3-c021-4dfe-b93b-b213eb106164"
+  },
+  {
+   "id": "d3def15e-4c3d-421a-be28-878b4934ea41",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "VIDRO",
+   "materia_prima_id": "55a159b3-c021-4dfe-b93b-b213eb106164"
+  },
+  {
+   "id": "47adc4cc-75f5-4981-88a2-32f935b91cb1",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "INSTALACAO",
+   "materia_prima_id": "55a159b3-c021-4dfe-b93b-b213eb106164"
+  },
+  {
+   "id": "05e17162-002c-44d8-abc8-8d00074283d2",
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "categoria_chave": "VEDACAO",
+   "materia_prima_id": "55a159b3-c021-4dfe-b93b-b213eb106164"
+  }
+ ],
+ "orcamentista_mp_categoria_fornecedor": [
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "f022bfc7-4502-43b8-98a3-49ff30bcf440",
+   "fornecedor_id": "44c5c0fe-a0d3-4aab-802d-20a6eff3f654",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "2ebcaff6-cace-4640-a5e1-5ef21fed8a4d",
+   "fornecedor_id": "44c5c0fe-a0d3-4aab-802d-20a6eff3f654",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "2f2e0db5-177b-40c2-b005-210449d80118",
+   "fornecedor_id": "44c5c0fe-a0d3-4aab-802d-20a6eff3f654",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "5ce42953-a98b-4669-bd0c-2962d81d6da9",
+   "fornecedor_id": "44c5c0fe-a0d3-4aab-802d-20a6eff3f654",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "063f0f8a-a4fb-4644-b1fa-b94a5039d5a6",
+   "fornecedor_id": "44c5c0fe-a0d3-4aab-802d-20a6eff3f654",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "daa73935-89dc-4c6b-849a-6d8a40924eba",
+   "fornecedor_id": "a4acc4f2-d6fd-4bfb-a7d9-4368fe5676da",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "daa73935-89dc-4c6b-849a-6d8a40924eba",
+   "fornecedor_id": "311c0807-a47d-477d-9ba3-8d0af515e2d1",
+   "principal": false,
+   "ordem": 2
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "daa73935-89dc-4c6b-849a-6d8a40924eba",
+   "fornecedor_id": "a054fa8c-4b45-4012-8837-a495e83bfe51",
+   "principal": false,
+   "ordem": 3
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "3a535ba6-46e8-499d-8505-4f3c70ef6a0c",
+   "fornecedor_id": "44c5c0fe-a0d3-4aab-802d-20a6eff3f654",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "3a535ba6-46e8-499d-8505-4f3c70ef6a0c",
+   "fornecedor_id": "a4acc4f2-d6fd-4bfb-a7d9-4368fe5676da",
+   "principal": false,
+   "ordem": 2
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "3a535ba6-46e8-499d-8505-4f3c70ef6a0c",
+   "fornecedor_id": "a054fa8c-4b45-4012-8837-a495e83bfe51",
+   "principal": false,
+   "ordem": 3
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "8cd941bd-a236-4477-a0e6-119cca079ff9",
+   "fornecedor_id": "72fd55c2-f6cf-42c3-a798-ca53cbec8e3c",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "8cd941bd-a236-4477-a0e6-119cca079ff9",
+   "fornecedor_id": "520b1fb2-8834-421d-88ee-91790fa04bcb",
+   "principal": false,
+   "ordem": 2
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "e02d74ab-ec65-4ad3-a06b-957dff7b36d2",
+   "fornecedor_id": "f78703a6-cb62-4bfe-b85f-401b3255ef20",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "a0fa8491-53c0-4886-8c7f-3205610bd26c",
+   "fornecedor_id": "f78703a6-cb62-4bfe-b85f-401b3255ef20",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "d2bc7948-cb44-42d1-9f67-14b029fe8198",
+   "fornecedor_id": "f78703a6-cb62-4bfe-b85f-401b3255ef20",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "d2bc7948-cb44-42d1-9f67-14b029fe8198",
+   "fornecedor_id": "a054fa8c-4b45-4012-8837-a495e83bfe51",
+   "principal": false,
+   "ordem": 2
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "22780ea1-b7a8-4a6f-a8cc-9352478b7c18",
+   "fornecedor_id": "f78703a6-cb62-4bfe-b85f-401b3255ef20",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "d3def15e-4c3d-421a-be28-878b4934ea41",
+   "fornecedor_id": "72fd55c2-f6cf-42c3-a798-ca53cbec8e3c",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "d3def15e-4c3d-421a-be28-878b4934ea41",
+   "fornecedor_id": "520b1fb2-8834-421d-88ee-91790fa04bcb",
+   "principal": false,
+   "ordem": 2
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "47adc4cc-75f5-4981-88a2-32f935b91cb1",
+   "fornecedor_id": "f78703a6-cb62-4bfe-b85f-401b3255ef20",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "05e17162-002c-44d8-abc8-8d00074283d2",
+   "fornecedor_id": "f78703a6-cb62-4bfe-b85f-401b3255ef20",
+   "principal": true,
+   "ordem": 1
+  },
+  {
+   "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+   "mp_categoria_id": "05e17162-002c-44d8-abc8-8d00074283d2",
+   "fornecedor_id": "a054fa8c-4b45-4012-8837-a495e83bfe51",
+   "principal": false,
+   "ordem": 2
+  }
+ ]
+}
