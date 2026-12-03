@@ -146,7 +146,9 @@ describe('(1)(2)(3) o menu desktop', () => {
         // 03/12/2026 (dono do produto): o Agentes I.A. da conta foi para dentro de Conectividade (Operacional), logo depois da
         // Conectividade I.A.; a seção Agentes I.A. fica vazia para a conta (só o super admin tem itens nela)
         expect(destinos(host)).toEqual([])
-        expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.AGENTES_IA_SETORES}"]`)?.textContent).toContain('Agentes I.A.')
+        // 03/12/2026, à tarde: os agentes viraram a aba "Agentes e setores" da Conectividade I.A.; o item do menu fica escondido
+        expect(host.querySelector(`a[href="${ROUTES.AGENTES_IA_SETORES}"]`)).toBeNull()
+        expect(host.querySelector(`a[href="${ROUTES.CONNECTIVITY}"]`)).toBeNull()
         expect(host.textContent).not.toContain('Orçamentista')
     })
 
@@ -221,17 +223,20 @@ describe('(4) a página /conectividade-ia (antes /atendimentos-ia/orcamentista)'
         expect(host.querySelector('[data-lista-vazia]')).toBeNull()
     })
 
-    it('sem conexão: uma linha dizendo isso, com o link para Conectividade — sem repetir a célula', async () => {
+    // 03/12/2026 (dono do produto, à tarde): a célula do orçamentista SAIU de Conectividade e veio para esta página (uma seção só). Até então
+    // este caso afirmava o link para Conectividade e a célula ausente daqui — a regra mudou (`decisao-sob-regra-da-epoca.md`).
+    it('sem conexão: uma linha dizendo isso, apontando a célula que agora fica nesta página — e nenhum link para a Conectividade antiga', async () => {
         servidor.painel = { status: 200, corpo: PAINEL_VAZIO }
         const host = await montar(<Pagina />)
         const conexao = host.querySelector('[data-conexao]')!
         expect(conexao.getAttribute('data-conexao')).toBe('sem-conexao')
         expect(conexao.textContent).toContain(paginaMod.TEXTO_SEM_CONEXAO)
-        expect(conexao.querySelector(`a[href="${ROUTES.CONNECTIVITY}"]`)).not.toBeNull()
-        // a célula NÃO se repete: nada de QR, nada de lista de funcionários, nenhuma chave
-        expect(host.querySelector('[data-celula-do-orcamentista]')).toBeNull()
-        expect(host.querySelector('[data-conectar]')).toBeNull()
-        expect(host.querySelector('button[role="switch"]')).toBeNull()
+        expect(conexao.textContent).toContain('Conecte na célula acima')
+        expect(host.querySelector(`a[href="${ROUTES.CONNECTIVITY}"]`)).toBeNull()
+        const fs = require('fs') as typeof import('fs')
+        const path = require('path') as typeof import('path')
+        expect(fs.readFileSync(path.join(process.cwd(), 'src/pages/conectividade-ia.tsx'), 'utf8')).toMatch(/<CelulaDoOrcamentista \/>/)
+        expect(fs.readFileSync(path.join(process.cwd(), 'src/pages/conectividade/index.tsx'), 'utf8')).not.toMatch(/<CelulaDoOrcamentista \/>/)
     })
 
     it('com conexão: conectado, e quantas pessoas estão liberadas', async () => {
@@ -260,11 +265,12 @@ describe('(4) a página /conectividade-ia (antes /atendimentos-ia/orcamentista)'
         expect(host.textContent).not.toContain('Levantamentos')
     })
 
-    it('LEITURA APENAS: nenhum botão na página, e só GET sai dela', async () => {
+    it('O PAINEL é leitura apenas: nenhum botão nele, e só GET sai da página ao abrir', async () => {
         servidor.painel = { status: 200, corpo: { ...PAINEL_VAZIO, levantamentos: [{ id: 'p1', codigo: 'A1B2C3D4', quemPediu: 'Ana', quando: '2026-10-21T09:00:00Z', estado: 'X' }] } }
         const host = await montar(<Pagina />)
         expect(host.querySelector('[data-painel]')).not.toBeNull()
-        expect(host.querySelectorAll('button')).toHaveLength(0)
+        // 03/12/2026: a página ganhou as abas e a célula (que conecta); o que é só leitura é o painel da conexão
+        expect(host.querySelectorAll('[data-painel] button')).toHaveLength(0)
         expect(servidor.chamadas.filter((c) => c.metodo !== 'GET')).toEqual([])
     })
 })

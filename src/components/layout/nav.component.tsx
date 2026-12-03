@@ -173,12 +173,14 @@ const Nav = () => {
     { key: 'fiscal-notas', label: 'Notas fiscais', icon: 'file-text', href: ROUTES.FISCAL_NOTAS, section: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-sped', label: 'SPED e arquivos', icon: 'database', href: ROUTES.FISCAL_SPED, section: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-configuracao', label: 'Configuração fiscal', icon: 'setting', href: ROUTES.FISCAL_CONFIGURACAO, section: 'fiscal', module: MODULES.FISCAL },
-    { key: 'connectivity', label: 'Conectividade', icon: 'setting', href: ROUTES.CONNECTIVITY, section: 'operacional', module: MODULES.CONNECTIVITY },
+    // 03/12/2026 (dono do produto): a Conectividade antiga (WhatsApp da agenda e templates) fica OCULTA; rota e permissão mantidas.
+    { key: 'connectivity', label: 'Conectividade', icon: 'setting', href: ROUTES.CONNECTIVITY, section: 'operacional', module: MODULES.CONNECTIVITY, hidden: true },
     // 11/11/2026 (dono do produto): a "Conectividade I.A." SAI de Agentes I.A. e vem para OPERACIONAL, com a rota nova (`/conectividade-ia`); a
     // antiga redireciona (`next.config.js`). A chave `orcamentista`, o módulo e a exigência da seção ligada ficam os mesmos.
     { key: 'orcamentista', label: 'Conectividade I.A.', icon: 'robot', href: ROUTES.CONECTIVIDADE_IA, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    // 03/12/2026 (dono do produto): o Agentes I.A. da conta fica dentro de Conectividade (Operacional), logo depois da Conectividade I.A.
-    { key: 'setores-agentes', label: 'Agentes I.A.', icon: 'robot', href: ROUTES.AGENTES_IA_SETORES, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    // 03/12/2026 (dono do produto, à tarde): os Agentes I.A. viraram a aba "Agentes e setores" DENTRO da Conectividade I.A. — uma seção só. O
+    // item fica escondido (a rota antiga continua abrindo a mesma tela de demonstração).
+    { key: 'setores-agentes', label: 'Agentes I.A.', icon: 'robot', href: ROUTES.AGENTES_IA_SETORES, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true, hidden: true },
     { key: 'users', label: 'Usuários', icon: 'team', href: ROUTES.USUARIOS, adminOnly: true, section: 'operacional', hideForSuperAdmin: true },
 
     // ATENDIMENTOS I.A. — seção do super admin (bloco 2B.2, 19/10/2026). Fica FORA de `MODULES` e

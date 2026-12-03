@@ -177,7 +177,8 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
 
   it('>>> e SAÍRAM de "Operacional", que fica com Conectividade e Usuários <<<', () => {
     // O PAR. Sem ele, duplicar os dois itens nas duas seções passaria verde.
-    expect(secoes['Operacional']).toEqual(['Conectividade', 'Usuários'])
+    // 03/12/2026, à tarde: a Conectividade antiga (agenda) também ficou oculta; sem a seção I.A. ligada, Operacional fica só com Usuários
+    expect(secoes['Operacional']).toEqual(['Usuários'])
     expect(secoes['Operacional']).not.toContain('Agenda')
     expect(secoes['Operacional']).not.toContain('Relatório Agenda')
   })
@@ -292,7 +293,8 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
     expect(porTitulo['Fiscal'].join()).toContain('Notas fiscais')
     expect(porTitulo['Fiscal'].join()).toContain('Configuração fiscal')
     expect(Object.values(porTitulo).join()).not.toContain('Relatório Agenda')
-    expect(porTitulo['Operacional'].join()).toContain('Conectividade')
+    expect(porTitulo['Operacional'].join()).toContain('Usuários')
+    expect(porTitulo['Operacional'].join()).not.toContain('Conectividade')
   })
 
   it('e "Agenda" NÃO entrou no drawer — ela segue só na barra inferior', () => {

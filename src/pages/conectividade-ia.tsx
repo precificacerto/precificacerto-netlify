@@ -10,17 +10,21 @@
  * seção própria, "Levantamentos I.A.", alimentada por `orcamentista_levantamento` — a desenhar. A rota do painel ainda devolve a lista antiga, sem
  * ninguém a mostrar.
  *
- * LEITURA APENAS: nenhum botão, nenhuma escrita. Tudo pela rota `/api/atendimentos-ia/orcamentista/painel`, que confere a seção, a permissão do
+ * 03/12/2026 (dono do produto): VIRA A SEÇÃO ÚNICA da I.A. — a célula "Atendimentos I.A. — Orçamentista" (conectar o WhatsApp do agente e
+ * liberar as pessoas) SAI de Conectividade e vem para cá, em cima; o estado da conexão logo abaixo; e os agentes e setores (que eram
+ * "Agentes I.A.") numa segunda aba. A Conectividade antiga (WhatsApp da agenda e templates) fica oculta do menu.
+ *
+ * O PAINEL é só leitura: nenhum botão, nenhuma escrita. Tudo pela rota `/api/atendimentos-ia/orcamentista/painel`, que confere a seção, a permissão do
  * módulo `orcamentista` e o tenant do usuário logado. Seção desligada (404): a página não desenha o painel — a decisão é do servidor.
  */
 import React, { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { Alert, Card, Spin, Tag, Typography } from 'antd'
-import { LinkOutlined } from '@ant-design/icons'
+import { useRouter } from 'next/router'
+import { Alert, Card, Spin, Tabs, Tag, Typography } from 'antd'
 
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
-import { ROUTES } from '@/constants/routes'
+import { CelulaDoOrcamentista } from '@/page-parts/conectividade/celula-do-orcamentista.component'
+import { SetoresDosAgentesDemonstracao } from '@/page-parts/fluxo-da-venda/demonstracao.component'
 
 export const TEXTO_SEM_CONEXAO = 'O WhatsApp do orçamentista ainda não foi conectado.'
 interface Levantamento { id: string; codigo: string; quemPediu: string | null; quando: string; estado: string | null }
@@ -47,7 +51,7 @@ function Conexao({ painel }: { painel: Painel }) {
         return (
             <div data-conexao="sem-conexao">
                 <Typography.Text>{TEXTO_SEM_CONEXAO}</Typography.Text>{' '}
-                <Link href={ROUTES.CONNECTIVITY}><LinkOutlined /> Conectar em Conectividade</Link>
+                <Typography.Text type="secondary">Conecte na célula acima.</Typography.Text>
                 <div style={{ marginTop: 4 }}><Typography.Text type="secondary">{liberadasEl}</Typography.Text></div>
             </div>
         )
@@ -58,13 +62,13 @@ function Conexao({ painel }: { painel: Painel }) {
             <Typography.Text type="secondary">último estado registrado{conexao.conectadoEm ? `, desde ${quando(conexao.conectadoEm)}` : ''}</Typography.Text>
             {' · '}
             <Typography.Text>{liberadasEl}</Typography.Text>
-            {' · '}
-            <Link href={ROUTES.CONNECTIVITY}>Gerenciar em Conectividade</Link>
         </div>
     )
 }
 
 function Orcamentista() {
+    const router = useRouter()
+    const aba = router.query.aba === 'agentes' ? 'agentes' : 'conexao'
     const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' })
 
     useEffect(() => {
@@ -93,11 +97,24 @@ function Orcamentista() {
                 {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver o Orçamentista." />}
                 {estado.tipo === 'erro' && <Alert type="error" showIcon message={estado.mensagem} />}
                 {estado.tipo === 'pronto' && (
-                    <div data-painel="">
-                        <Card size="small">
-                            <Conexao painel={estado.painel} />
-                        </Card>
-                    </div>
+                    <Tabs activeKey={aba} tabBarStyle={{ paddingInline: 16 }}
+                        onChange={(k) => { void router.replace({ pathname: router.pathname, query: k === 'agentes' ? { aba: 'agentes' } : {} }, undefined, { shallow: true }) }}
+                        items={[
+                            {
+                                key: 'conexao', label: 'Conexão do orçamentista',
+                                children: (
+                                    <>
+                                        <CelulaDoOrcamentista />
+                                        <div data-painel="">
+                                            <Card size="small">
+                                                <Conexao painel={estado.painel} />
+                                            </Card>
+                                        </div>
+                                    </>
+                                ),
+                            },
+                            { key: 'agentes', label: 'Agentes e setores', children: <SetoresDosAgentesDemonstracao /> },
+                        ]} />
                 )}
             </div>
         </Layout>

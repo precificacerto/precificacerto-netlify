@@ -142,11 +142,12 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'reports', label: 'Relatório Agenda', href: ROUTES.REPORTS, icon: <BarChartOutlined />, section: 'Agendamentos', sectionKey: 'agendamentos', module: MODULES.REPORTS, hidden: true },
 
     // Operacional
-    { key: 'connectivity', label: 'Conectividade', href: ROUTES.CONNECTIVITY, icon: <SettingOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.CONNECTIVITY },
+    // 03/12/2026: a Conectividade antiga fica oculta, como no desktop
+    { key: 'connectivity', label: 'Conectividade', href: ROUTES.CONNECTIVITY, icon: <SettingOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.CONNECTIVITY, hidden: true },
     // a Conectividade I.A. em OPERACIONAL desde 11/11/2026 (dono do produto), como no desktop
     { key: 'orcamentista', label: 'Conectividade I.A.', href: ROUTES.CONECTIVIDADE_IA, icon: <RobotOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     // 03/12/2026 (dono do produto): o Agentes I.A. da conta fica dentro de Conectividade, como no desktop
-    { key: 'setores-agentes', label: 'Agentes I.A.', href: ROUTES.AGENTES_IA_SETORES, icon: <RobotOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'setores-agentes', label: 'Agentes I.A.', href: ROUTES.AGENTES_IA_SETORES, icon: <RobotOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true, hidden: true },
     { key: 'users', label: 'Usuários', href: ROUTES.USUARIOS, icon: <TeamOutlined />, section: 'Operacional', sectionKey: 'operacional', adminOnly: true, hideForSuperAdmin: true },
 
     // Super Admin
