@@ -37,6 +37,9 @@ export enum ROUTES {
   COMPRAS_REGISTRO = '/compras/registro',
   /** Agentes I.A. › Setores dos agentes (03/12/2026, DEMONSTRAÇÃO de tela). */
   AGENTES_IA_SETORES = '/agentes-ia/setores',
+  FISCAL_NOTAS = '/fiscal/notas',
+  FISCAL_SPED = '/fiscal/sped',
+  FISCAL_CONFIGURACAO = '/fiscal/configuracao',
   PRODUCTION = '/producao',
 
   // ── Phase 3: Pipeline Comercial ──

@@ -185,10 +185,11 @@ describe('PORTÃO 1 (a) — as CHAVES não mudam', () => {
   })
 })
 
-describe('PORTÃO 1 (b) — a fonte rotula 22; as três telas mostram as MESMAS concedíveis', () => {
-  it('a fonte única cobre exatamente os 22 módulos rotuláveis', () => {
+describe('PORTÃO 1 (b) — a fonte rotula 23; as três telas mostram as MESMAS concedíveis', () => {
+  // 03/12/2026: eram 22; entrou `fiscal` (a seção Fiscal), com rótulo na fonte e grupo nas permissões no mesmo commit.
+  it('a fonte única cobre exatamente os 23 módulos rotuláveis', () => {
     expect(Object.keys(rotulosDaFonte()).sort()).toEqual(CHAVES_ROTULAVEIS)
-    expect(CHAVES_ROTULAVEIS).toHaveLength(22)
+    expect(CHAVES_ROTULAVEIS).toHaveLength(23)
   })
 
   it.each(['A', 'B', 'C'] as const)('o mapa efetivo de %s cobre todas as concedíveis', (qual) => {

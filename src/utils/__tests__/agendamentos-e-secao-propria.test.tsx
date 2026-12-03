@@ -168,10 +168,11 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
   const ordem = cabecalhos(r.container)
   afterAll(() => r.unmount())
 
-  it('>>> Agenda e Relatório Agenda estão sob "Agendamentos" <<<', () => {
-    // O cabeçalho existir não basta: uma seção declarada sem item apontando para ela
-    // apareceria igual. É este `toEqual` que distingue.
-    expect(secoes['Agendamentos']).toEqual(['Agenda', 'Relatório Agenda'])
+  it('>>> 03/12/2026: "Agendamentos" está OCULTO do menu, e o Fiscal entrou com os três itens <<<', () => {
+    // Decisão do dono do produto de 03/12/2026 ("Agendamentos a gente vai ocultar do menu"). Até essa data este caso afirmava
+    // Agenda e Relatório Agenda sob "Agendamentos" (05/10/2026): não era defeito, a regra mudou (`decisao-sob-regra-da-epoca.md`).
+    expect(secoes['Agendamentos']).toBeUndefined()
+    expect(secoes['Fiscal']).toEqual(['Notas fiscais', 'SPED e arquivos', 'Configuração fiscal'])
   })
 
   it('>>> e SAÍRAM de "Operacional", que fica com Conectividade e Usuários <<<', () => {
@@ -181,9 +182,9 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     expect(secoes['Operacional']).not.toContain('Relatório Agenda')
   })
 
-  it('>>> "Agendamentos" vem DEPOIS de "Financeiro" e ANTES de "Operacional" <<<', () => {
+  it('>>> "Fiscal" vem DEPOIS de "Financeiro" e ANTES de "Operacional" (03/12/2026; era "Agendamentos") <<<', () => {
     const iFin = ordem.indexOf('Financeiro')
-    const iAge = ordem.indexOf('Agendamentos')
+    const iAge = ordem.indexOf('Fiscal')
     const iOpe = ordem.indexOf('Operacional')
     expect(iFin).toBeGreaterThanOrEqual(0)
     // `+ 1` e não `>`: "logo abaixo de Financeiro" é a redação do comando, e um `>` ficaria
@@ -209,16 +210,17 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     */
     expect(ordem).toEqual([
       // 03/12/2026 (dono do produto): Cadastros, Clientes, Comercial, Estoque, Compras, Financeiro…
-      'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Agendamentos', 'Operacional',
+      // …e 03/12/2026 de novo: Fiscal depois de Financeiro; Agendamentos oculto.
+      'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Fiscal', 'Operacional',
     ])
   })
 
-  it('NENHUMA rota mudou — os dois itens apontam para onde apontavam', () => {
-    // Realocação VISUAL: se um href tivesse mudado, isto ficaria vermelho.
-    const href = (rotulo: string) => Array.from(r.container.querySelectorAll('a'))
-      .find((a) => (a.textContent || '').trim() === rotulo)?.getAttribute('href')
-    expect(href('Agenda')).toBe(ROUTES.SCHEDULE)
-    expect(href('Relatório Agenda')).toBe(ROUTES.REPORTS)
+  it('NENHUMA rota mudou — os dois itens continuam declarados, ESCONDIDOS, apontando para onde apontavam', () => {
+    // Ocultar é visual (03/12/2026): o item fica no menu com `hidden: true`, a mesma rota e o mesmo módulo de permissão.
+    const src = require('fs').readFileSync(require('path').join(process.cwd(), 'src/components/layout/nav.component.tsx'), 'utf8')
+    expect(src).toMatch(/key: 'calendar', label: 'Agenda', icon: 'calendar', href: ROUTES\.SCHEDULE, section: 'agendamentos', module: MODULES\.AGENDA, hidden: true/)
+    expect(src).toMatch(/key: 'reports', label: 'Relatório Agenda', icon: 'bar-chart', href: ROUTES\.REPORTS, section: 'agendamentos', module: MODULES\.REPORTS, hidden: true/)
+    expect(ROUTES.SCHEDULE).toBe('/agenda')
   })
 })
 
@@ -257,8 +259,11 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
 
   /** Os blocos do drawer: cabeçalho de seção → rótulos abaixo dele, pela ordem do DOM. */
   function blocos(c: HTMLElement): { titulos: string[]; porTitulo: Record<string, string[]> } {
-    const texto = (c.ownerDocument?.body.textContent || '')
-    const ORDEM = ['Início', 'Cadastros', 'Comercial', 'Financeiro', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
+    // 03/12/2026: só o texto DO DRAWER (até "Sair", o último item). O corpo inteiro traz também a tela de Permissões montada pelo bloco 4,
+    // com "Agendamentos" lá — e a seção oculta do drawer apareceria como se estivesse nele (`instrumento-que-nao-enxerga.md`).
+    const corpo = (c.ownerDocument?.body.textContent || '')
+    const texto = corpo.slice(0, corpo.indexOf('Sair') + 'Sair'.length)
+    const ORDEM = ['Início', 'Cadastros', 'Comercial', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
     const titulos = ORDEM.filter((t) => texto.includes(t))
     // Os rótulos vivem em elementos de item; o recorte por posição do cabeçalho no texto é o
     // que permite dizer QUAL seção contém QUAL item sem depender da estrutura de classes.
@@ -271,28 +276,29 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
     return { titulos, porTitulo }
   }
 
-  it('>>> "Agendamentos" aparece, entre Financeiro e Operacional <<<', () => {
+  it('>>> 03/12/2026: "Agendamentos" sumiu do drawer, e "Fiscal" aparece entre Financeiro e Operacional <<<', () => {
     const { titulos } = blocos(r.container)
+    expect(titulos).not.toContain('Agendamentos')
     const iFin = titulos.indexOf('Financeiro')
-    const iAge = titulos.indexOf('Agendamentos')
+    const iAge = titulos.indexOf('Fiscal')
     const iOpe = titulos.indexOf('Operacional')
     expect(iAge).toBeGreaterThanOrEqual(0)
     expect(iAge).toBe(iFin + 1)
     expect(iAge).toBeLessThan(iOpe)
   })
 
-  it('>>> com Relatório Agenda dentro, e Operacional SEM ele <<<', () => {
+  it('>>> com as três telas do Fiscal dentro, e Relatório Agenda em lugar nenhum <<<', () => {
     const { porTitulo } = blocos(r.container)
-    expect(porTitulo['Agendamentos'].join()).toContain('Relatório Agenda')
-    expect(porTitulo['Operacional'].join()).not.toContain('Relatório Agenda')
+    expect(porTitulo['Fiscal'].join()).toContain('Notas fiscais')
+    expect(porTitulo['Fiscal'].join()).toContain('Configuração fiscal')
+    expect(Object.values(porTitulo).join()).not.toContain('Relatório Agenda')
     expect(porTitulo['Operacional'].join()).toContain('Conectividade')
   })
 
-  it('e "Agenda" NÃO entrou no drawer — ela já está na barra inferior', () => {
-    // Decisão de 05/10/2026, herdada do item 7 das Correções de Menu V9: acrescentá-la aqui a
-    // duplicaria na tela. A seção nasce no mobile com UM item, e isso é o esperado.
+  it('e "Agenda" NÃO entrou no drawer — ela segue só na barra inferior', () => {
+    // Decisão de 05/10/2026, herdada do item 7 das Correções de Menu V9.
     const { porTitulo } = blocos(r.container)
-    expect(porTitulo['Agendamentos'].join().replace('Relatório Agenda', '')).not.toContain('Agenda')
+    expect(Object.values(porTitulo).join().replace(/Relatório Agenda/g, '')).not.toContain('Agenda')
   })
 })
 
@@ -374,8 +380,9 @@ describe('4. PERMISSÕES — Agenda e Relatório Agenda sob "Agendamentos", ante
       confirmada em 21/10/2026). As 21 de antes continuam, uma a uma; a 22ª é só esta.
     */
     expect([...chaves].sort()).toEqual([
+      // 03/12/2026: entrou `fiscal`, no mesmo commit em que a seção Fiscal entrou no menu.
       'agenda', 'budgets', 'cash_flow', 'cashier', 'commission', 'commissions_report',
-      'connectivity', 'customers', 'dfc', 'employees', 'home', 'items', 'orcamentista', 'orders', 'products',
+      'connectivity', 'customers', 'dfc', 'employees', 'fiscal', 'home', 'items', 'orcamentista', 'orders', 'products',
       'recurrence', 'reports', 'rt_commission', 'sales', 'sales_report', 'services', 'stock',
     ])
     // E todas elas são módulos declarados no hook — nenhuma inventada por esta rodada.

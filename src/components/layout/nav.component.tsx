@@ -165,12 +165,20 @@ const Nav = () => {
     // saem de OPERACIONAL, que fica só com Conectividade e Usuários. É REALOCAÇÃO VISUAL:
     // nenhuma rota muda e nenhuma chave de permissão é criada ou removida — `MODULES.AGENDA`
     // e `MODULES.REPORTS` são os mesmos de antes.
-    { key: 'calendar', label: 'Agenda', icon: 'calendar', href: ROUTES.SCHEDULE, section: 'agendamentos', module: MODULES.AGENDA },
-    { key: 'reports', label: 'Relatório Agenda', icon: 'bar-chart', href: ROUTES.REPORTS, section: 'agendamentos', module: MODULES.REPORTS },
+    // 03/12/2026 (dono do produto): "Agendamentos a gente vai ocultar do menu". Os itens ficam (escondidos), com as rotas e as permissões.
+    { key: 'calendar', label: 'Agenda', icon: 'calendar', href: ROUTES.SCHEDULE, section: 'agendamentos', module: MODULES.AGENDA, hidden: true },
+    { key: 'reports', label: 'Relatório Agenda', icon: 'bar-chart', href: ROUTES.REPORTS, section: 'agendamentos', module: MODULES.REPORTS, hidden: true },
+    // FISCAL (03/12/2026, demonstração de telas): notas de saída e de entrada, configuração fiscal com o certificado digital, e o SPED e os
+    // arquivos (XML e TXT). Nada é gravado nem transmitido.
+    { key: 'fiscal-notas', label: 'Notas fiscais', icon: 'file-text', href: ROUTES.FISCAL_NOTAS, section: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-sped', label: 'SPED e arquivos', icon: 'database', href: ROUTES.FISCAL_SPED, section: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-configuracao', label: 'Configuração fiscal', icon: 'setting', href: ROUTES.FISCAL_CONFIGURACAO, section: 'fiscal', module: MODULES.FISCAL },
     { key: 'connectivity', label: 'Conectividade', icon: 'setting', href: ROUTES.CONNECTIVITY, section: 'operacional', module: MODULES.CONNECTIVITY },
     // 11/11/2026 (dono do produto): a "Conectividade I.A." SAI de Agentes I.A. e vem para OPERACIONAL, com a rota nova (`/conectividade-ia`); a
     // antiga redireciona (`next.config.js`). A chave `orcamentista`, o módulo e a exigência da seção ligada ficam os mesmos.
     { key: 'orcamentista', label: 'Conectividade I.A.', icon: 'robot', href: ROUTES.CONECTIVIDADE_IA, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    // 03/12/2026 (dono do produto): o Agentes I.A. da conta fica dentro de Conectividade (Operacional), logo depois da Conectividade I.A.
+    { key: 'setores-agentes', label: 'Agentes I.A.', icon: 'robot', href: ROUTES.AGENTES_IA_SETORES, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'users', label: 'Usuários', icon: 'team', href: ROUTES.USUARIOS, adminOnly: true, section: 'operacional', hideForSuperAdmin: true },
 
     // ATENDIMENTOS I.A. — seção do super admin (bloco 2B.2, 19/10/2026). Fica FORA de `MODULES` e
@@ -189,7 +197,6 @@ const Nav = () => {
     // mesma seção ligada no servidor. A chave `orcamentista` e a rota ficam.
     // 11/11/2026 (dono do produto): Agentes I.A. tem EXATAMENTE três seções da conta, nesta ordem — Levantamentos I.A., Orçamentos I.A. e
     // Relatórios I.A. —, o mesmo módulo e a mesma seção ligada no servidor.
-    { key: 'setores-agentes', label: 'Setores dos agentes', icon: 'robot', href: ROUTES.AGENTES_IA_SETORES, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'super-ia-contas', label: 'Contas ligadas', icon: 'team', href: ROUTES.SUPER_ADMIN_IA_CONTAS, section: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', icon: 'database', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, section: 'atendimentos-ia', superAdminOnly: true },
 
@@ -267,6 +274,7 @@ const Nav = () => {
     { key: 'estoque', label: 'Estoque', collapsible: true },
     { key: 'compras', label: 'Compras', collapsible: true },
     { key: 'financeiro', label: 'Financeiro', collapsible: true },
+    { key: 'fiscal', label: 'Fiscal', collapsible: true },
     { key: 'agendamentos', label: 'Agendamentos', collapsible: true },
     { key: 'operacional', label: 'Operacional', collapsible: true },
     { key: 'atendimentos-ia', label: 'Agentes I.A.', collapsible: true },

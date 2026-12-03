@@ -128,24 +128,31 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // com módulo próprio (item 2).
     { key: 'rt-commission', label: 'RT Comissões', href: ROUTES.RT_COMMISSION, icon: <IdcardOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.RT_COMMISSION },
 
+    // Fiscal (03/12/2026, demonstração de telas), como no desktop
+    { key: 'fiscal-notas', label: 'Notas fiscais', href: ROUTES.FISCAL_NOTAS, icon: <FileTextOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-sped', label: 'SPED e arquivos', href: ROUTES.FISCAL_SPED, icon: <DatabaseOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-configuracao', label: 'Configuração fiscal', href: ROUTES.FISCAL_CONFIGURACAO, icon: <SettingOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+
     // Agendamentos — seção própria, PO 05/10/2026. Aqui o agrupamento é por RÓTULO, não por
     // chave como no desktop: são dois vocabulários para a mesma seção.
     // Correções de Menu V9 (item 7): "Agenda" removida daqui — já fica na barra inferior (sem
     // duplicar). Por isso Agendamentos nasce no mobile com UM item só, e isso é o esperado:
     // acrescentar "Agenda" aqui a duplicaria na tela.
-    { key: 'reports', label: 'Relatório Agenda', href: ROUTES.REPORTS, icon: <BarChartOutlined />, section: 'Agendamentos', sectionKey: 'agendamentos', module: MODULES.REPORTS },
+    // 03/12/2026 (dono do produto): Agendamentos oculto do menu; o item fica, escondido.
+    { key: 'reports', label: 'Relatório Agenda', href: ROUTES.REPORTS, icon: <BarChartOutlined />, section: 'Agendamentos', sectionKey: 'agendamentos', module: MODULES.REPORTS, hidden: true },
 
     // Operacional
     { key: 'connectivity', label: 'Conectividade', href: ROUTES.CONNECTIVITY, icon: <SettingOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.CONNECTIVITY },
     // a Conectividade I.A. em OPERACIONAL desde 11/11/2026 (dono do produto), como no desktop
     { key: 'orcamentista', label: 'Conectividade I.A.', href: ROUTES.CONECTIVIDADE_IA, icon: <RobotOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    // 03/12/2026 (dono do produto): o Agentes I.A. da conta fica dentro de Conectividade, como no desktop
+    { key: 'setores-agentes', label: 'Agentes I.A.', href: ROUTES.AGENTES_IA_SETORES, icon: <RobotOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'users', label: 'Usuários', href: ROUTES.USUARIOS, icon: <TeamOutlined />, section: 'Operacional', sectionKey: 'operacional', adminOnly: true, hideForSuperAdmin: true },
 
     // Super Admin
     // Atendimentos I.A. — a mesma seção do menu desktop (`nav.component.tsx`), com a mesma chave.
     // O Orçamentista é do TENANT e só com a seção ligada no servidor; os outros dois, do super admin.
     // as três seções da conta, nesta ordem (dono do produto, 11/11/2026)
-    { key: 'setores-agentes', label: 'Setores dos agentes', href: ROUTES.AGENTES_IA_SETORES, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'super-ia-contas', label: 'Contas ligadas', href: ROUTES.SUPER_ADMIN_IA_CONTAS, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-admin', label: 'Painel Super Admin', href: ROUTES.SUPER_ADMIN_PANEL, icon: <SafetyCertificateOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
@@ -190,7 +197,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Agendamentos', 'Operacional', 'Agentes I.A.', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Agentes I.A.', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)

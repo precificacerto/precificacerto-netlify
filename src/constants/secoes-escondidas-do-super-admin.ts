@@ -40,6 +40,8 @@ export const SECOES_ESCONDIDAS_DO_SUPER_ADMIN: readonly string[] = [
   // COMPRAS (03/12/2026, demonstração): é da conta.
   'compras',
   'financeiro',
+  // FISCAL (03/12/2026, demonstração): é da conta.
+  'fiscal',
   'agendamentos',
   'operacional',
 ]

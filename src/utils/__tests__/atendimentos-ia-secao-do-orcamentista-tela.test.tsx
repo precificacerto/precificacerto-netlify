@@ -143,8 +143,10 @@ describe('(1)(2)(3) o menu desktop', () => {
         expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.')
         expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
         expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
-        // para a conta, a seção Agentes I.A. tem só os Setores dos agentes (demonstração de tela, 03/12/2026)
-        expect(destinos(host)).toEqual([ROUTES.AGENTES_IA_SETORES])
+        // 03/12/2026 (dono do produto): o Agentes I.A. da conta foi para dentro de Conectividade (Operacional), logo depois da
+        // Conectividade I.A.; a seção Agentes I.A. fica vazia para a conta (só o super admin tem itens nela)
+        expect(destinos(host)).toEqual([])
+        expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.AGENTES_IA_SETORES}"]`)?.textContent).toContain('Agentes I.A.')
         expect(host.textContent).not.toContain('Orçamentista')
     })
 
@@ -177,7 +179,7 @@ describe('(1)(2)(3) o drawer mobile', () => {
     it('seção ligada: os três itens I.A. são os últimos de Comercial, como no desktop, e a Conectividade I.A. em Operacional', async () => {
         await montar(<MobileMoreDrawer open onClose={() => {}} />)
         expect(ultimosDeComercial(drawer())).toEqual(IA_DA_CONTA)
-        expect(destinos(drawer())).toEqual([ROUTES.AGENTES_IA_SETORES])
+        expect(destinos(drawer())).toEqual([])
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')

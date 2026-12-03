@@ -31,6 +31,8 @@ export const MODULES = {
   // 21/10/2026, no mesmo commit em que o item entrou no menu (seção Atendimentos I.A.). Ligado
   // por conta pelo super admin em `orcamentista_config`; a permissão diz QUEM da conta o vê.
   ORCAMENTISTA:       'orcamentista',
+  // Fiscal (03/12/2026, demonstração de telas): notas, SPED e configuração fiscal.
+  FISCAL:             'fiscal',
 } as const
 
 export type ModuleKey = typeof MODULES[keyof typeof MODULES]

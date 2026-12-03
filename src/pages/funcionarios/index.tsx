@@ -83,6 +83,8 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
         title: 'Financeiro',
         modules: ['cash_flow', 'cashier', 'dfc', 'commission', 'rt_commission'],
     },
+    // Fiscal (03/12/2026): notas, SPED e configuração fiscal, depois de Financeiro, como no menu.
+    { title: 'Fiscal', modules: ['fiscal'] },
     { title: 'Agendamentos', modules: ['agenda', 'reports'] },
     // Fica com UM módulo só, e está certo: "Usuários" é `adminOnly` no menu e nunca foi módulo
     // de permissão — não há chave `users` em `use-permissions.hook.ts`.

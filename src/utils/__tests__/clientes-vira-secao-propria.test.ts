@@ -66,6 +66,8 @@ const SECAO_DO_NAV_PARA_GRUPO: Record<string, string> = {
   clientes: 'Clientes',
   comercial: 'Comercial',
   financeiro: 'Financeiro',
+  // 03/12/2026: a seção FISCAL (demonstração de telas) e o grupo de mesmo nome.
+  fiscal: 'Fiscal',
   agendamentos: 'Agendamentos',
   operacional: 'Operacional',
   // 21/10/2026: a seção ganhou o item do tenant, "Orçamentista", e o grupo nas permissões entrou
@@ -238,8 +240,8 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
   it('o módulo orcamentista (itens I.A. da conta) está no grupo Comercial, no fim, e tem itens em Comercial e Operacional', () => {
     expect(gruposDasPermissoes()['Comercial'].slice(-1)).toEqual(['orcamentista'])
     expect(gruposDasPermissoes()['Atendimentos I.A.']).toBeUndefined()
-    // e o item 'Setores dos agentes' (demonstração de tela, 03/12/2026) em Agentes I.A.
-    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['atendimentos-ia', 'comercial', 'operacional'])
+    // o item 'Setores dos agentes' (demonstração, 03/12/2026) foi para dentro de Conectividade (Operacional) no mesmo dia
+    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'operacional'])
   })
 
   it('e o grupo Estoque tem os três que saíram de Cadastros', () => {
@@ -340,6 +342,8 @@ describe('PORTÃO 2 (e) — o que o SUPER ADMIN vê, seção por seção', () =>
     // Compras (03/12/2026, demonstração de tela): é da conta.
     compras: true,
     financeiro: true,
+    // Fiscal (03/12/2026, demonstração de telas): é da conta.
+    fiscal: true,
     agendamentos: true,
     operacional: true,
     // Atendimentos I.A. (bloco 2B.2, 19/10/2026): é DO super admin — os itens são `superAdminOnly`
