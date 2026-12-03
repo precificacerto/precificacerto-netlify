@@ -1613,8 +1613,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // conduz UMA vez. O texto sem mídia segue sozinho, como sempre. Sem a coluna `midia` (a migração 20261125000001 pendente), cada entrada segue
         // sozinha, como antes
         let midiasDaRajada: MidiaDaMensagem[] = []
-        if (!c.entrada.repetida && c.midia && c.entrada.midiaGravada === true) {
-            if (c.midia && RAJADA.esperaMs > 0) await new Promise<void>((r) => setTimeout(r, RAJADA.esperaMs))
+        // O RESPIRO (0121): vale para toda entrada, texto ou mídia — espera `RAJADA.esperaMs` desde que a rota a entregou à conversa (a entrada chega aqui no instante em que é gravada)
+        if (!c.entrada.repetida && (!c.midia || c.entrada.midiaGravada === true)) {
+            if (RAJADA.esperaMs > 0) await new Promise<void>((r) => setTimeout(r, RAJADA.esperaMs))
             const rajada = await lerRajada(c.tenantId, c.conversaId, c.entrada).catch((): 'sem_migracao' => 'sem_migracao')
             if (rajada !== 'sem_migracao') {
                 if (!('anteriores' in rajada)) return fim('rajada-seguidora')
@@ -2626,6 +2627,21 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 return typeof e.tipologia === 'string' && e.tipologia !== '' && doItem?.tipologia && e.tipologia !== doItem.tipologia && e.largura_mm === doItem.largura_mm && e.altura_mm === doItem.altura_mm && !escrito.includes(e.tipologia.toUpperCase().replace(/\s+/g, ''))
             }
             for (const raw of juncao.itens) if (raw && typeof raw === 'object' && naoEscrita(raw as Record<string, unknown>)) delete (raw as Record<string, unknown>).tipologia
+        }
+        // O ÁUDIO NUNCA REFAZ O LEVANTAMENTO DESCARTANDO O QUE JÁ FOI INFORMADO (0121 — o 39: o áudio das 20:06 refez o levantamento pela descrição, trocou DP-169→168,
+        // DP-88→72, DP-12→09… e pôs o vidro padrão). O item que o áudio reapresenta com a MESMA ordem e as MESMAS medidas de um item gravado guarda a tipologia e o
+        // vidro gravados, salvo código escrito no que foi dito; um vidro dito vale
+        if (alvo !== null && !porNumero && alvo.itens.length > 0 && (c.midia?.tipo === 'audio' || midiasDaRajada.some((m) => m.tipo === 'audio'))) {
+            const escritoNoAudio = c.texto.toUpperCase().replace(/\s+/g, '')
+            for (const raw of juncao.itens) {
+                if (!raw || typeof raw !== 'object') continue
+                const r = raw as Record<string, unknown>
+                const n = numeroDoItem(r)
+                const doItem = n === null ? undefined : alvo.itens.find((i) => i.ordem === n)
+                if (!doItem || r.largura_mm !== doItem.largura_mm || r.altura_mm !== doItem.altura_mm) continue
+                if (doItem.tipologia && !(typeof r.tipologia === 'string' && escritoNoAudio.includes(r.tipologia.toUpperCase().replace(/\s+/g, '')))) { r.tipologia = doItem.tipologia; r.tipologia_dita = true }
+                if (doItem.vidro && (r.vidro === undefined || r.vidro === null)) r.vidro = doItem.vidro
+            }
         }
         const reformulacao = !porNumero && ((intencao === null && listaCompleta) || (intencao === 'alterar' && alvo !== null && (inteirasDaLista >= 3 || inteirasDaLista >= alvo.itens.length)))
         if (alvo !== null && rastro.rota !== 'MONTAGEM' && alvo.itens.length > 0 && reformulacao && ehListaInteira(emEspera)) intencao = 'substituir'

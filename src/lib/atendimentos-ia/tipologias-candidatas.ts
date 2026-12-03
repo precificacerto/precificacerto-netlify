@@ -367,7 +367,41 @@ export type ListaFiltrada<C> = {
 
 /** A tipologia serve ao trecho: compatível com a abertura dita, e do tipo dito (a sem tipo no arquivo passa). */
 export const serveAoTrecho = <C extends { descricao: string | null; tipo: string | null }>(c: C, t: TrechoDoAcumulado): boolean =>
-    aberturaCompativel(c.descricao, t.abertura) && (t.tipos.size === 0 || c.tipo === null || t.tipos.has(c.tipo))
+    aberturaCompativel(c.descricao, t.abertura) && (t.tipos.size === 0 || c.tipo === null || t.tipos.has(c.tipo)) && qualificadoresServem(c.descricao, t.texto)
+
+/**
+ * OS QUALIFICADORES DECIDEM (dono do produto, 03/12/2026, 0121; `docs/regras-do-agente/REGRA_Codigo_da_Tipologia_Informado_Prevalece.md`): na escolha pela
+ * descrição, o que o vendedor disse da esquadria — TELA ("2 vidros + 1 tela"), LAMBRI/RIPADO, TRILHO EMBUTIDO, DESIGN, PEITORIL, BANDEIRA, FECHAMENTO CENTRAL —
+ * tem de estar na descrição da tipologia. "3 folhas móveis (2 vidros + 1 tela)" é a tipologia com tela, nunca a de 3 vidros. Com tela dita, a persiana decide: sem persiana dita a
+ * "COM PERSIANA" não serve, e com persiana dita só serve a que a tem. Descrição ausente não exclui (nada se sabe dela); o qualificador que o vendedor não disse não exclui ninguém.
+ */
+const QUALIFICADORES: ReadonlyArray<{ dito: RegExp; naDescricao: RegExp; negado?: RegExp }> = [
+    { dito: /\btelas?\b/, negado: /\bsem\s+telas?\b/, naDescricao: /\bTELAS?\b/ },
+    { dito: /\blambris?\b|\bripad[oa]s?\b/, naDescricao: /\bLAMBRI\b|\bRIPAD[OA]\b/ },
+    { dito: /\btrilho\s+(?:de\s+)?(?:pvc\s+)?embutid[oa]\b/, naDescricao: /\bTRILHO\s+(?:PVC\s+)?EMBUTIDO\b/ },
+    { dito: /\bdesign\b/, naDescricao: /\bDESIGN\b/ },
+    { dito: /\bpeitoril\b/, naDescricao: /\bPEITORIL\b/ },
+    { dito: /\bbandeiras?\b/, naDescricao: /\bBANDEIRA\b/ },
+    { dito: /\bfechamento\s+central\b/, naDescricao: /\bFECHAMENTO\s+CENTRAL\b/ },
+]
+export function qualificadoresServem(descricao: string | null, texto: string): boolean {
+    if (descricao === null) return true
+    const t = semAcento(texto)
+    const d = semAcento(descricao).toUpperCase()
+    for (const q of QUALIFICADORES) if (q.dito.test(t) && !(q.negado?.test(t)) && !q.naDescricao.test(d)) return false
+    const diz = /\b(\d{1,2})\s*vidros?\s*\+\s*(\d{1,2})\s*telas?\b/.exec(t)
+    if (diz) {
+        const [vidros, telas] = [Number(diz[1]), Number(diz[2])]
+        const m = /\b0*(\d{1,2})\s*VIDROS?\s*-\s*0*(\d{1,2})\s*TELAS?\b/.exec(d)
+        if (!m || Number(m[1]) !== vidros || Number(m[2]) !== telas) return false
+    }
+    if (/\btelas?\b/.test(t) && !/\bsem\s+telas?\b/.test(t)) {
+        const persiana = /\bpersianas?\b/.test(t) && !/\bsem\s+persianas?\b/.test(t)
+        if (!persiana && /\bCOM PERSIANA\b/.test(d)) return false
+        if (persiana && !/\bPERSIANA\b/.test(d)) return false
+    }
+    return true
+}
 
 /** A lista do prompt pelo acumulado: a união do que serve a cada trecho; o trecho sem candidata traz a lista inteira; sem trecho, inteira. */
 export function filtrarPeloAcumulado<C extends { descricao: string | null; tipo: string | null }>(candidatos: readonly C[], textos: readonly string[]): ListaFiltrada<C> {
