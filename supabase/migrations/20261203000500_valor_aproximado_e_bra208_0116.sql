@@ -5,7 +5,8 @@
 --
 -- 1) `orcamentista_orcamento_valor_aproximado`: o componente sem preco em nenhuma tabela vigente que entrou no calculo com o preco do mais proximo.
 --    So INSERT, por calculo (como a falta e o material). O valor aproximado NAO e gravado na tabela do fornecedor: vive aqui, no calculo.
--- 2) A CHECK da resolucao do material ganha 'aproximado' (o material que usou o preco do mais proximo diz isso; nunca finge ter sido achado).
+-- 2) (sem DROP) O material que usou o preco do mais proximo grava resolucao 'referencia' (a CHECK de antes continua como esta); quem diz que foi
+--    aproximado e a linha desta tabela, ligada ao item. Nenhuma CHECK e alterada.
 -- 3) BRA700C (PRETO, 27,21) e BRA700EBC (BRANCO, 28,38), referencia_perfil BRA-208, na ALUMICONTE FERRAGENS (8de15b1a-...): braco 400 mm BRA700 da
 --    Alumiconte, ultima entrada no estoque do WVetro; PROVISORIO aprovado pelo dono do produto em 03/12/2026. Formato das linhas DOB751C/FEC170C.
 --    So INSERT se nao existe. Preco BRUTO em `custo`; creditos em cascata (ICMS 12 + PIS/COFINS 9,25 sobre o saldo = 20,14%).
@@ -13,7 +14,6 @@ BEGIN;
 
 DO $guarda$
 DECLARE
-  v_def text;
 BEGIN
   IF to_regclass('public.orcamentista_orcamento_item') IS NULL OR to_regclass('public.orcamentista_orcamento_item_material') IS NULL OR to_regclass('public.tenants') IS NULL THEN
     RAISE EXCEPTION 'guarda: tabelas do orcamento ausentes. Nada foi alterado.';
@@ -24,18 +24,8 @@ BEGIN
   IF (SELECT count(*) FROM public.orcamentista_tabela_item WHERE tabela_id = '8de15b1a-8593-571c-b204-355633a77f2d' AND codigo IN ('DOB751C', 'FEC170C')) <> 2 THEN
     RAISE EXCEPTION 'guarda: DOB751C e FEC170C (o formato de referencia) nao estao na ALUMICONTE FERRAGENS. Nada foi alterado.';
   END IF;
-  SELECT pg_get_constraintdef(oid) INTO v_def FROM pg_constraint WHERE conrelid = 'public.orcamentista_orcamento_item_material'::regclass AND conname = 'orcamentista_orcamento_item_material_resolucao_check';
-  IF v_def NOT IN ('CHECK ((resolucao = ANY (ARRAY[''ponte''::text, ''exato''::text, ''cor''::text, ''nome_tecnico''::text, ''vidro_escolhido''::text, ''vidro_traduzido''::text, ''vidro_padrao''::text, ''referencia''::text])))',
-                   'CHECK ((resolucao = ANY (ARRAY[''ponte''::text, ''exato''::text, ''cor''::text, ''nome_tecnico''::text, ''vidro_escolhido''::text, ''vidro_traduzido''::text, ''vidro_padrao''::text, ''referencia''::text, ''aproximado''::text])))') THEN
-    RAISE EXCEPTION 'guarda: a CHECK da resolucao esta com outra definicao (%). Nada foi alterado.', v_def;
-  END IF;
 END
 $guarda$;
-
--- 2) a CHECK da resolucao
-ALTER TABLE public.orcamentista_orcamento_item_material DROP CONSTRAINT orcamentista_orcamento_item_material_resolucao_check;
-ALTER TABLE public.orcamentista_orcamento_item_material ADD CONSTRAINT orcamentista_orcamento_item_material_resolucao_check
-  CHECK (resolucao IN ('ponte', 'exato', 'cor', 'nome_tecnico', 'vidro_escolhido', 'vidro_traduzido', 'vidro_padrao', 'referencia', 'aproximado'));
 
 -- 1) a tabela dos valores aproximados
 CREATE TABLE IF NOT EXISTS public.orcamentista_orcamento_valor_aproximado (
@@ -86,9 +76,6 @@ BEGIN
      AND ((codigo = 'BRA700C' AND cor = 'PRETO' AND custo = 27.21) OR (codigo = 'BRA700EBC' AND cor = 'BRANCO' AND custo = 28.38))
      AND abs(credito_valor - custo * credito_pct / 100) < 0.00005 AND abs(custo_liquido - (custo - credito_valor)) < 0.00005;
   IF v_n <> 2 THEN RAISE EXCEPTION 'verifica: as 2 linhas BRA-208 da ALUMICONTE, achei %', v_n; END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.orcamentista_orcamento_item_material'::regclass AND conname = 'orcamentista_orcamento_item_material_resolucao_check' AND pg_get_constraintdef(oid) LIKE '%aproximado%') THEN
-    RAISE EXCEPTION 'verifica: a CHECK da resolucao sem o aproximado';
-  END IF;
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.orcamentista_orcamento_valor_aproximado'::regclass) THEN RAISE EXCEPTION 'verifica: RLS desligada'; END IF;
   SELECT string_agg(grantee || ':' || privilege_type, ',' ORDER BY grantee, privilege_type) INTO quem FROM information_schema.role_table_grants
    WHERE table_schema = 'public' AND table_name = 'orcamentista_orcamento_valor_aproximado' AND grantee IN ('PUBLIC', 'anon', 'authenticated', 'service_role');

@@ -280,7 +280,7 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
                     if (!escolhidos.has(i.codigo)) escolhidos.set(i.codigo, escolherValorAproximado({ codigoDoMotor: i.codigo, descricaoDoMotor: i.descricao, corPedida: cor }, niveis.flat()))
                     const a = escolhidos.get(i.codigo)
                     if (!a) return false
-                    materiais[chaveDoMaterial('insumo', i.codigo)] = materialDoItem('insumo', i.codigo, a.item, 'aproximado')
+                    materiais[chaveDoMaterial('insumo', i.codigo)] = materialDoItem('insumo', i.codigo, a.item, 'referencia')
                     if (!aproximados.some((x) => x.item === g.indices[j0] && x.codigo_do_motor === i.codigo)) {
                         aproximados.push({ ...doGrupo(j0 + 1), cor, caminho: 'insumo', codigo_do_motor: i.codigo, descricao_do_motor: i.descricao ?? null, regra: a.regra,
                             codigo_usado: a.item.codigo, descricao_usada: a.item.descricao ?? null, valor_usado: a.valor,

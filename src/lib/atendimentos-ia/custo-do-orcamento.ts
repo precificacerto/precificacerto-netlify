@@ -100,7 +100,7 @@ export function insumoPorComprimento(m: { caminho: CaminhoDoCusto; vendido_por: 
     return m.caminho === 'insumo' && m.vendido_por === 'barra' && Number.isFinite(m.medida_barra_m as number) && (m.medida_barra_m as number) > 0
 }
 /** Como o preço foi achado: os degraus da resolução de referência e, no vidro, o código escolhido ou o texto traduzido (20261112000006). */
-export type ResolucaoGravada = ComoAchou | 'vidro_escolhido' | 'vidro_traduzido' | 'vidro_padrao' | 'aproximado'
+export type ResolucaoGravada = ComoAchou | 'vidro_escolhido' | 'vidro_traduzido' | 'vidro_padrao'
 /** A chave de um material: o mesmo código pode entrar por dois caminhos (a UNIQUE da 20261112000006 inclui o caminho). */
 export const chaveDoMaterial = (caminho: CaminhoDoCusto, codigo: string) => `${caminho}:${codigo}`
 
