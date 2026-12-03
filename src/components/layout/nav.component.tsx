@@ -119,7 +119,8 @@ const Nav = () => {
     // tela saiu, e o item não pode ficar sem caminho). Os módulos não mudam; a seção 'Estoque' de Permissões de Acesso tem os mesmos três.
     { key: 'stock', label: 'Componentes', icon: 'database', href: ROUTES.STOCK, section: 'estoque', module: MODULES.STOCK },
     { key: 'products', label: 'Produtos', icon: 'appstore', href: ROUTES.PRODUCTS, section: 'estoque', module: MODULES.PRODUCTS },
-    { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'estoque', module: MODULES.ITEMS },
+    // 03/12/2026: Custos Itens virou aba de Estoque › Produtos (antes de Produtos cadastrados); o item fica fora da lista, a rota continua.
+    { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'estoque', module: MODULES.ITEMS, hidden: true },
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): Movimentações, Compras e Setores dos agentes, para ver o organograma.
     { key: 'movimentacoes', label: 'Movimentações', icon: 'fund', href: ROUTES.STOCK_MOVIMENTACOES, section: 'estoque', module: MODULES.STOCK },
     { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },

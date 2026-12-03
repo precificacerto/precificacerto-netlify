@@ -8,11 +8,12 @@
  *
  * Esta versão é SÓ LEITURA: editar preço, crédito, código do fornecedor e tempo é a etapa seguinte (com histórico).
  */
-import React, { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Collapse, Descriptions, Drawer, Empty, Input, Radio, Space, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Alert, Button, Collapse, Descriptions, Drawer, Empty, Input, InputNumber, Radio, Space, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { EditOutlined, SearchOutlined } from '@ant-design/icons'
 import { Select } from '@/components/ui/app-select.component'
+import { larguraDoPainel } from '@/utils/largura-do-painel'
 import { formatBRL, formatPercentWithDigits } from '@/utils/formatters'
 import type { MaterialDaConta, MateriaisDaConta, ProdutoDaConta, ProdutosDaConta, ComposicaoDaTipologia, EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
 
@@ -168,7 +169,7 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
                 />
             ) : null}
             </div>
-            <Drawer open={detalhe !== null} onClose={() => setDetalhe(null)} width={560} title={detalhe ? `${detalhe.referencia ?? detalhe.codigoFornecedor} — ${detalhe.descricao ?? ''}` : ''}>
+            <Drawer open={detalhe !== null} onClose={() => setDetalhe(null)} width={larguraDoPainel()} title={detalhe ? `${detalhe.referencia ?? detalhe.codigoFornecedor} — ${detalhe.descricao ?? ''}` : ''}>
                 {detalhe ? <FichaDoMaterial m={detalhe} /> : null}
             </Drawer>
         </div>
@@ -234,6 +235,7 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
     const [familia, setFamilia] = useState<string | undefined>()
     const [busca, setBusca] = useState('')
     const [aberto, setAberto] = useState<ProdutoDaConta | null>(null)
+    const editados = useTemposEditados()
 
     const produtos = useMemo(() => (dados && dados.ok ? dados.produtos : []), [dados])
     const familias = useMemo(() => (dados && dados.ok ? dados.familias : []), [dados])
@@ -259,8 +261,12 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
         { title: 'Perfis / insumos / vidros', key: 'n', width: 120, render: (_, p) => `${num(p.nPerfis, 0)} / ${num(p.nInsumos, 0)} / ${num(p.nVidros, 0)}` },
         {
             title: 'Tempo de fabricação', key: 'tempo', width: 140, align: 'right',
-            render: (_, p) => (p.tempoMin === null ? <Typography.Text type="warning">não informado</Typography.Text>
-                : <span>{num(p.tempoMin, 0)} min{p.tempoOrigem ? <Typography.Text type="secondary"> · {p.tempoOrigem.toLowerCase()}</Typography.Text> : null}</span>),
+            render: (_, p) => {
+                const editado = editados[chaveDoTempo(p)]
+                if (editado !== undefined) return <span><strong>{num(editado, 0)} min</strong> <Tag color="orange" style={{ marginInlineEnd: 0 }}>editado</Tag></span>
+                return p.tempoMin === null ? <Typography.Text type="warning">não informado</Typography.Text>
+                    : <span>{num(p.tempoMin, 0)} min{p.tempoOrigem ? <Typography.Text type="secondary"> · {p.tempoOrigem.toLowerCase()}</Typography.Text> : null}</span>
+            },
         },
         {
             title: '', key: 'acoes', width: 48,
@@ -302,11 +308,53 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
                     ),
                 }))}
             />
-            <Drawer open={aberto !== null} onClose={() => setAberto(null)} width={980} destroyOnClose
+            <Drawer open={aberto !== null} onClose={() => setAberto(null)} width={larguraDoPainel()} destroyOnClose
                 title={aberto ? `${aberto.tipologia} — ${aberto.descricao ?? ''}` : ''}>
                 {aberto ? <ComposicaoDoProduto produto={aberto} materiais={materiais} /> : null}
             </Drawer>
         </div>
+    )
+}
+
+// ── Tempo de fabricação editado pela empresa (DEMONSTRAÇÃO: nada é gravado) ─────────────
+
+/**
+ * Dono do produto, 03/12/2026: "eu preciso poder alterar manualmente, via o código, [...] o tempo de fabricação de todas as tipologias".
+ * O motor é GLOBAL (o mesmo para todas as contas da família) e cada empresa tem o seu tempo: gravar exige uma tabela da conta
+ * (migração). Até lá, a edição vale só nesta aba do navegador, com o aviso na tela.
+ */
+const CHAVE_DOS_TEMPOS = 'pc-demonstracao-tempos-v1'
+let tempos: Record<string, number> = {}
+let temposCarregados = false
+const ouvintesDosTempos = new Set<() => void>()
+export const chaveDoTempo = (p: Pick<ProdutoDaConta, 'motorId' | 'tipologia'>) => `${p.motorId}|${p.tipologia}`
+function useTemposEditados(): Record<string, number> {
+    if (!temposCarregados && typeof window !== 'undefined') {
+        temposCarregados = true
+        try { tempos = JSON.parse(window.sessionStorage.getItem(CHAVE_DOS_TEMPOS) ?? '{}') as Record<string, number> } catch { tempos = {} }
+    }
+    return useSyncExternalStore((f) => { ouvintesDosTempos.add(f); return () => { ouvintesDosTempos.delete(f) } }, () => tempos, () => tempos)
+}
+function gravarTempo(chave: string, minutos: number | null) {
+    const novo = { ...tempos }
+    if (minutos === null) delete novo[chave]
+    else novo[chave] = minutos
+    tempos = novo
+    try { window.sessionStorage.setItem(CHAVE_DOS_TEMPOS, JSON.stringify(novo)) } catch { /* só na memória */ }
+    ouvintesDosTempos.forEach((f) => f())
+}
+
+function EditorDoTempo({ produto }: { produto: ProdutoDaConta }) {
+    const editados = useTemposEditados()
+    const atual = editados[chaveDoTempo(produto)]
+    const [valor, setValor] = useState<number | null>(atual ?? produto.tempoMin)
+    return (
+        <Space wrap align="center">
+            <InputNumber min={1} step={1} value={valor} onChange={(v) => setValor(v === null ? null : Number(v))} addonAfter="min" style={{ width: 160 }} />
+            <Button type="primary" disabled={valor === null || valor === (atual ?? produto.tempoMin)} onClick={() => gravarTempo(chaveDoTempo(produto), valor)}>Salvar tempo</Button>
+            {atual !== undefined ? <Button onClick={() => { gravarTempo(chaveDoTempo(produto), null); setValor(produto.tempoMin) }}>Voltar ao do motor ({produto.tempoMin === null ? 'não informado' : `${num(produto.tempoMin, 0)} min`})</Button> : null}
+            <Tag color="orange">demonstração: não grava</Tag>
+        </Space>
     )
 }
 
@@ -376,7 +424,7 @@ export function ProducaoDaContaTab() {
                 pagination={{ pageSize: 25, showSizeChanger: true, pageSizeOptions: [25, 50, 100] }}
                 onRow={(p) => ({ onClick: () => setAberto(p), style: { cursor: 'pointer' } })}
                 locale={{ emptyText: <Empty description="Nenhum pedido orçado pelo agente" /> }} />
-            <Drawer open={aberto !== null} width={980} onClose={() => setAberto(null)} title={aberto ? `Pedido ${aberto.numero}${aberto.cliente ? ` · ${aberto.cliente}` : ''}` : ''}>
+            <Drawer open={aberto !== null} width={larguraDoPainel()} onClose={() => setAberto(null)} title={aberto ? `Pedido ${aberto.numero}${aberto.cliente ? ` · ${aberto.cliente}` : ''}` : ''}>
                 {aberto ? (
                     <Space direction="vertical" size={12} style={{ width: '100%' }}>
                         <Descriptions size="small" column={3} bordered>
@@ -458,10 +506,11 @@ function ComposicaoDoProduto({ produto, materiais }: { produto: ProdutoDaConta; 
                 <Descriptions.Item label="Linha">{produto.linha ?? NADA}</Descriptions.Item>
                 <Descriptions.Item label="Largura (mm)">{faixa(produto.largMinMm, produto.largMaxMm)}</Descriptions.Item>
                 <Descriptions.Item label="Altura (mm)">{faixa(produto.altMinMm, produto.altMaxMm)}</Descriptions.Item>
-                <Descriptions.Item label="Tempo de fabricação">{produto.tempoMin === null ? 'não informado' : `${num(produto.tempoMin, 0)} min${produto.tempoOrigem ? ` (${produto.tempoOrigem.toLowerCase()})` : ''}`}</Descriptions.Item>
+                <Descriptions.Item label="Tempo de fabricação (motor)">{produto.tempoMin === null ? 'não informado' : `${num(produto.tempoMin, 0)} min${produto.tempoOrigem ? ` (${produto.tempoOrigem.toLowerCase()})` : ''}`}</Descriptions.Item>
+                <Descriptions.Item label="Tempo da empresa"><EditorDoTempo produto={produto} /></Descriptions.Item>
                 <Descriptions.Item label="Motor">{produto.motorNome}</Descriptions.Item>
             </Descriptions>
-            <Alert type="info" showIcon message="O tempo de fabricação e os materiais desta tipologia passam a ser editáveis na próxima etapa. A tipologia pede cada material pela referência; quem responde é a tabela do fornecedor." />
+            <Alert type="info" showIcon message="O tempo da empresa vale sobre o do motor (o motor é o mesmo para todas as contas da família; cada empresa tem o seu tempo). Nesta demonstração a edição fica só nesta aba; gravar de verdade é a próxima entrega, com histórico. Os materiais da tipologia também passam a ser editáveis lá." />
             {erro ? <Alert type="error" showIcon message="Não foi possível ler a composição" description={erro} /> : null}
             {!dados && !erro ? <Spin /> : null}
             {dados ? (

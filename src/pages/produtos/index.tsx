@@ -20,13 +20,15 @@ import { getTenantId, getCurrentUserId } from '@/utils/get-tenant-id'
 import { calculateItemPrice } from '@/utils/calculate-item-price'
 import { PAGE_SIZE } from '@/constants/pagination'
 import { ProducaoDaContaTab, ProdutosDaContaTab, useCatalogoDaConta } from '@/page-parts/estoque/catalogo-da-conta.component'
+import CustosItens from '@/pages/itens'
 
 /**
  * 02/12/2026 (dono do produto): Produtos ganha três abas — Produção (a principal: o que sai da empresa), Tipologias (por família e
  * bloco de abertura, com componentes e tempo) e Produtos cadastrados (a lista de antes, sem mudança). A aba vai na URL (`?aba=`).
  */
-type AbaDeProdutos = 'PRODUCAO' | 'TIPOLOGIAS' | 'CADASTRADOS'
-const ABAS_DE_PRODUTOS: readonly AbaDeProdutos[] = ['PRODUCAO', 'TIPOLOGIAS', 'CADASTRADOS']
+// 03/12/2026: Custos Itens entra como aba, antes de Produtos cadastrados.
+type AbaDeProdutos = 'PRODUCAO' | 'TIPOLOGIAS' | 'CUSTOS' | 'CADASTRADOS'
+const ABAS_DE_PRODUTOS: readonly AbaDeProdutos[] = ['PRODUCAO', 'TIPOLOGIAS', 'CUSTOS', 'CADASTRADOS']
 
 const UNIT_LABELS: Record<string, string> = {
   G: 'g', KG: 'kg', ML: 'ml', L: 'l', UN: 'un', M: 'm', CM: 'cm', MM: 'mm',
@@ -1026,10 +1028,11 @@ function Products() {
         items={[
           { key: 'PRODUCAO', label: 'Produção' },
           { key: 'TIPOLOGIAS', label: `Tipologias${catalogoDaConta.produtos && catalogoDaConta.produtos.ok ? ` (${catalogoDaConta.produtos.produtos.length.toLocaleString('pt-BR')})` : ''}` },
+          ...(canView(MODULES.ITEMS) ? [{ key: 'CUSTOS', label: 'Custos Itens' }] : []),
           { key: 'CADASTRADOS', label: 'Produtos cadastrados' },
         ]}
       />
-      {aba === 'PRODUCAO' ? <ProducaoDaContaTab /> : aba === 'TIPOLOGIAS' ? (
+      {aba === 'CUSTOS' ? <CustosItens embutido /> : aba === 'PRODUCAO' ? <ProducaoDaContaTab /> : aba === 'TIPOLOGIAS' ? (
         <ProdutosDaContaTab dados={catalogoDaConta.produtos} carregando={catalogoDaConta.carregando} erro={catalogoDaConta.erroProdutos}
           materiais={catalogoDaConta.materiais?.materiais ?? []} />
       ) : (<>

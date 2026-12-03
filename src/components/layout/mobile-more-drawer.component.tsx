@@ -99,7 +99,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // ESTOQUE (02/12/2026): Componentes, Produtos e Custos Itens (este voltou à lista em 03/12/2026, quando o botão da tela saiu).
     { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: <DatabaseOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
     { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: <AppstoreOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.PRODUCTS },
-    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS },
+    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS, hidden: true },
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA, como no menu lateral.
     { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: <DatabaseOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: <TeamOutlined />, section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },

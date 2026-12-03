@@ -18,6 +18,7 @@ import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { ExperimentOutlined } from '@ant-design/icons'
 import Link from 'next/link'
+import { larguraDoPainel } from '@/utils/largura-do-painel'
 import { formatBRL, formatPercentWithDigits } from '@/utils/formatters'
 import { ROUTES } from '@/constants/routes'
 import type { EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
@@ -320,7 +321,7 @@ function DrawerDaMedicao({ pedido, esquadrias, onClose }: { pedido: PedidoEfetiv
     }
     const simulado = { ...pedido, medicaoFinal: { em: '', medidas, custoReal } }
     return (
-        <Drawer open width={900} title={`Medição final — ${pedido.rotulo} · ${pedido.cliente}`} onClose={onClose}
+        <Drawer open width={larguraDoPainel()} title={`Medição final — ${pedido.rotulo} · ${pedido.cliente}`} onClose={onClose}
             extra={<Button type="primary" onClick={salvar}>Registrar medição (demonstração)</Button>}>
             <Space direction="vertical" size={12} style={{ width: '100%' }}>
                 <Alert type="info" showIcon message='Gatilho: "medição final", "medição de produção" ou "medição de fabricação". As medidas mudam (para mais ou para menos); o valor de venda e a comissão ficam congelados. Material fora da proposta: o agente pergunta se é acréscimo.' />
@@ -444,7 +445,7 @@ export function MovimentacoesDemonstracao({ materiais }: { materiais: Array<{ re
                     ...[0, 1, 2, 3, 4].map(colMov),
                 ]} />
             <ModalDaEntradaDeNota open={nota} onClose={() => setNota(false)} materiais={materiais} />
-            <Drawer open={ficha !== null} width={760} onClose={() => setFicha(null)} title={ficha ? `Ficha de estoque — ${ficha.codigoSistema}${ficha.cor ? ` · ${ficha.cor}` : ''}` : ''}>
+            <Drawer open={ficha !== null} width={larguraDoPainel()} onClose={() => setFicha(null)} title={ficha ? `Ficha de estoque — ${ficha.codigoSistema}${ficha.cor ? ` · ${ficha.cor}` : ''}` : ''}>
                 {ficha ? (
                     <Table<Movimento> rowKey="id" size="small" pagination={false} dataSource={ficha.todos} tableLayout="fixed" columns={[
                         { title: 'Data', key: 'd', width: 100, render: (_, m) => dataBR(m.em) },

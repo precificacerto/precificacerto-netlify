@@ -157,9 +157,9 @@ describe('compras: recebimento, saldo a comprar e etapa do pedido (dono do produ
 describe('saldoAComprar — filtros por categoria, fornecedor e período (dono do produto, 03/12/2026)', () => {
     const linha = (codigo: string, falta: number, categoria: string) => ({ codigo, referencia: null as string | null, descricao: null as string | null, unidade: 'm', quantidade: falta, emEstoque: 0, alocadoAntes: 0, alocado: 0, falta, categoria })
     const pedidos = [
-        { id: 'p1', alocadoEm: '2026-12-01T10:00:00Z', baixadoEm: null },
-        { id: 'p2', alocadoEm: '2026-12-03T10:00:00Z', baixadoEm: null },
-        { id: 'p3', alocadoEm: null, baixadoEm: null },
+        { id: 'p1', alocadoEm: '2026-12-01T10:00:00Z', baixadoEm: null as string | null },
+        { id: 'p2', alocadoEm: '2026-12-03T10:00:00Z', baixadoEm: null as string | null },
+        { id: 'p3', alocadoEm: null as string | null, baixadoEm: null as string | null },
     ]
     const alocacao = new Map([
         ['p1', [linha('X', 2, 'Perfil'), linha('Y', 1, 'Ferragens')]],

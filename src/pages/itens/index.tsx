@@ -60,7 +60,12 @@ const ncmMask = (value: string) => {
   return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}`
 }
 
-function Items() {
+/** 03/12/2026 (dono do produto): Custos Itens também é uma aba de Produtos; embutida, a página não traz a própria moldura. */
+function Casca({ embutido, children }: { embutido: boolean; children: React.ReactNode }) {
+  return embutido ? <>{children}</> : <Layout title={PAGE_TITLES.ITEMS}>{children}</Layout>
+}
+
+function Items({ embutido = false }: { embutido?: boolean }) {
   const { data: rawItems, isLoading, mutate: reloadItems } = useItems()
   const { currentUser, tenantId: contextTenantId } = useAuth()
   const { isMobile } = useDevice()
@@ -172,7 +177,7 @@ function Items() {
 
   const { canView, canEdit } = usePermissions()
   if (!canView(MODULES.ITEMS)) {
-    return <Layout title={PAGE_TITLES.ITEMS}><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
+    return <Casca embutido={embutido}><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Casca>
   }
 
   function handleOpenDeleteQty(record: ItemRow) {
@@ -823,7 +828,7 @@ function Items() {
   ]
 
   return (
-    <Layout title={PAGE_TITLES.ITEMS}>
+    <Casca embutido={embutido}>
       {contextHolder}
 
       <CreditImpactModal
@@ -1019,7 +1024,7 @@ function Items() {
           </Form.Item>
         </Form>
       </Drawer>
-    </Layout>
+    </Casca>
   )
 }
 

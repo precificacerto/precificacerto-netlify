@@ -13,7 +13,7 @@ export default function Movimentacoes() {
     }, [])
     if (!canView(MODULES.STOCK)) return <Layout title="Movimentações"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
-        <Layout title="Movimentações" subtitle="Histórico de componentes: entradas por nota e baixas da produção">
+        <Layout title="Movimentações" subtitle="Histórico de componentes — a base do SPED (Bloco K): entradas por nota e baixas da produção">
             <MovimentacoesDemonstracao materiais={materiais} />
         </Layout>
     )
