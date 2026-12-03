@@ -208,7 +208,8 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
       "Financeiro" <<<` acima.
     */
     expect(ordem).toEqual([
-      'Cadastros', 'Estoque', 'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Agendamentos', 'Operacional',
+      // 03/12/2026 (dono do produto): Cadastros, Clientes, Comercial, Estoque, Compras, Financeiro…
+      'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Agendamentos', 'Operacional',
     ])
   })
 

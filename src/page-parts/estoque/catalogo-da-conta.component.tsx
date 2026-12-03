@@ -314,11 +314,31 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
 
 export const AVISO_DA_PRODUCAO = 'A confirmação da venda ainda não existe no sistema: nenhuma esquadria aparece como produzida. Abaixo, as esquadrias dos orçamentos do agente — entram como produção quando a venda for confirmada.'
 
-/** O que está saindo da empresa: tipologia, medidas e valor de venda. Hoje, só o orçado (sem confirmação). */
+/** Uma linha por pedido/orçamento (37-PVC, 37-ALU…): ao abrir, todos os itens e todas as medidas (dono do produto, 03/12/2026). */
+export type PedidoDaProducao = { id: string; numero: string; cliente: string | null; familia: string | null; data: string | null; itens: EsquadriaOrcada[]; unidades: number; valorVenda: number | null }
+
+/** Agrupa as esquadrias por orçamento, do mais recente; a venda do pedido é nula se algum item não foi precificado (pura; testada). */
+export function pedidosDaProducao(esquadrias: EsquadriaOrcada[]): PedidoDaProducao[] {
+    const por = new Map<string, EsquadriaOrcada[]>()
+    for (const e of esquadrias) por.set(e.orcamentoId, [...(por.get(e.orcamentoId) ?? []), e])
+    return [...por.entries()].map(([id, itens]) => ({
+        id,
+        numero: itens[0].orcamentoNumero,
+        cliente: itens[0].orcamentoNome,
+        familia: itens[0].familia,
+        data: itens[0].orcadoEm,
+        itens,
+        unidades: itens.reduce((a, e) => a + (e.quantidade ?? 0), 0),
+        valorVenda: itens.some((e) => e.valorVenda === null) ? null : Math.round(itens.reduce((a, e) => a + (e.valorVenda ?? 0), 0) * 100) / 100,
+    })).sort((a, b) => (b.data ?? '').localeCompare(a.data ?? ''))
+}
+
+/** O que está saindo da empresa: uma linha por pedido; abrir mostra os itens com as medidas. Hoje, só o orçado (sem confirmação). */
 export function ProducaoDaContaTab() {
     const [dados, setDados] = useState<EsquadriaOrcada[] | null>(null)
     const [erro, setErro] = useState<string | null>(null)
     const [busca, setBusca] = useState('')
+    const [aberto, setAberto] = useState<PedidoDaProducao | null>(null)
 
     useEffect(() => {
         let vivo = true
@@ -328,33 +348,54 @@ export function ProducaoDaContaTab() {
         return () => { vivo = false }
     }, [])
 
-    const visiveis = useMemo(() => {
+    const pedidos = useMemo(() => {
         const q = semAcento(busca.trim())
-        const todos = dados ?? []
-        return q === '' ? todos : todos.filter((e) => [e.tipologia, e.orcamentoNumero, e.orcamentoNome, e.cor].some((v) => v !== null && semAcento(v).includes(q)))
+        const todos = pedidosDaProducao(dados ?? [])
+        return q === '' ? todos : todos.filter((p) => [p.numero, p.cliente, p.familia, ...p.itens.map((e) => e.tipologia)].some((v) => v !== null && semAcento(v).includes(q)))
     }, [dados, busca])
 
-    const colunas: ColumnsType<EsquadriaOrcada> = [
-        { title: 'Orçamento', key: 'orc', render: (_, e) => <span><strong>{e.orcamentoNumero}</strong>{e.orcamentoNome ? <Typography.Text type="secondary"> · {e.orcamentoNome}</Typography.Text> : null}</span> },
-        { title: 'Data', dataIndex: 'orcadoEm', key: 'data', width: 100, render: (v: string | null) => (v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : NADA) },
-        { title: 'Tipologia', dataIndex: 'tipologia', key: 'tipologia', width: 130, render: (v) => (v ? <strong>{v}</strong> : NADA) },
-        { title: 'Medidas (mm)', key: 'medidas', width: 130, render: (_, e) => (e.larguraMm === null && e.alturaMm === null ? NADA : `${num(e.larguraMm, 0)} × ${num(e.alturaMm, 0)}`) },
-        { title: 'Qtd', dataIndex: 'quantidade', key: 'quantidade', width: 70, align: 'right', render: (v: number | null) => num(v, 0) },
-        { title: 'Cor', dataIndex: 'cor', key: 'cor', width: 130, render: (v) => v ?? NADA },
-        { title: 'Vidro', dataIndex: 'vidro', key: 'vidro', width: 160, render: (v) => v ?? NADA },
-        { title: 'Valor de venda', dataIndex: 'valorVenda', key: 'valorVenda', width: 140, align: 'right', render: (v: number | null) => (v === null ? <Tooltip title="Orçamento ainda não precificado"><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> : brl(v)) },
-        { title: 'Situação', key: 'situacao', width: 120, render: () => <Tag color="gold" style={{ whiteSpace: 'normal' }}>aguardando confirmação</Tag> },
+    const dataBR = (v: string | null) => (v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : NADA)
+    const colunas: ColumnsType<PedidoDaProducao> = [
+        { title: 'Pedido', key: 'n', render: (_, p) => <span><strong>{p.numero}</strong>{p.cliente ? <Typography.Text type="secondary"> · {p.cliente}</Typography.Text> : null}</span> },
+        { title: 'Família', dataIndex: 'familia', key: 'f', width: 120, render: (v) => v ?? NADA },
+        { title: 'Data', dataIndex: 'data', key: 'd', width: 100, render: dataBR },
+        { title: 'Itens', key: 'i', width: 80, align: 'right', render: (_, p) => p.itens.length },
+        { title: 'Unidades', dataIndex: 'unidades', key: 'u', width: 90, align: 'right' },
+        { title: 'Valor de venda', dataIndex: 'valorVenda', key: 'v', width: 140, align: 'right', render: (v: number | null) => (v === null ? <Tooltip title="Algum item ainda não foi precificado"><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> : <strong>{brl(v)}</strong>) },
+        { title: 'Situação', key: 's', width: 120, render: () => <Tag color="gold" style={{ whiteSpace: 'normal' }}>aguardando confirmação</Tag> },
+        { title: '', key: 'a', width: 48, render: (_, p) => <Tooltip title="Abrir o pedido"><Button size="small" type="text" icon={<EditOutlined />} aria-label="Abrir o pedido" onClick={(e) => { e.stopPropagation(); setAberto(p) }} /></Tooltip> },
     ]
 
     if (erro) return <Alert type="error" showIcon message="Não foi possível ler a produção" description={erro} />
     return (
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <Alert type="info" showIcon message={AVISO_DA_PRODUCAO} />
-            <Input allowClear prefix={<SearchOutlined />} placeholder="Orçamento, tipologia ou cor" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 420 }} />
-            <Typography.Text type="secondary">{visiveis.length.toLocaleString('pt-BR')} esquadria(s) orçada(s)</Typography.Text>
-            <Table<EsquadriaOrcada> rowKey="id" size="small" loading={dados === null} columns={colunas} dataSource={visiveis} tableLayout="fixed"
-                pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] }}
-                locale={{ emptyText: <Empty description="Nenhuma esquadria orçada pelo agente" /> }} />
+            <Input allowClear prefix={<SearchOutlined />} placeholder="Pedido, cliente, família ou tipologia" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 420 }} />
+            <Typography.Text type="secondary">{pedidos.length.toLocaleString('pt-BR')} pedido(s) · {pedidos.reduce((a, p) => a + p.itens.length, 0).toLocaleString('pt-BR')} item(ns)</Typography.Text>
+            <Table<PedidoDaProducao> rowKey="id" size="small" loading={dados === null} columns={colunas} dataSource={pedidos} tableLayout="fixed"
+                pagination={{ pageSize: 25, showSizeChanger: true, pageSizeOptions: [25, 50, 100] }}
+                onRow={(p) => ({ onClick: () => setAberto(p), style: { cursor: 'pointer' } })}
+                locale={{ emptyText: <Empty description="Nenhum pedido orçado pelo agente" /> }} />
+            <Drawer open={aberto !== null} width={980} onClose={() => setAberto(null)} title={aberto ? `Pedido ${aberto.numero}${aberto.cliente ? ` · ${aberto.cliente}` : ''}` : ''}>
+                {aberto ? (
+                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                        <Descriptions size="small" column={3} bordered>
+                            <Descriptions.Item label="Família">{aberto.familia ?? NADA}</Descriptions.Item>
+                            <Descriptions.Item label="Data">{dataBR(aberto.data)}</Descriptions.Item>
+                            <Descriptions.Item label="Valor de venda">{brl(aberto.valorVenda)}</Descriptions.Item>
+                        </Descriptions>
+                        <Table<EsquadriaOrcada> rowKey="id" size="small" pagination={false} tableLayout="fixed" dataSource={aberto.itens} columns={[
+                            { title: 'Tipologia', dataIndex: 'tipologia', key: 't', width: 140, render: (v) => (v ? <strong>{v}</strong> : NADA) },
+                            { title: 'Largura (mm)', dataIndex: 'larguraMm', key: 'l', width: 110, align: 'right', render: (v: number | null) => num(v, 0) },
+                            { title: 'Altura (mm)', dataIndex: 'alturaMm', key: 'h', width: 110, align: 'right', render: (v: number | null) => num(v, 0) },
+                            { title: 'Qtd', dataIndex: 'quantidade', key: 'q', width: 60, align: 'right', render: (v: number | null) => num(v, 0) },
+                            { title: 'Cor', dataIndex: 'cor', key: 'c', render: (v) => v ?? NADA },
+                            { title: 'Vidro', dataIndex: 'vidro', key: 'v', render: (v) => v ?? NADA },
+                            { title: 'Valor de venda', dataIndex: 'valorVenda', key: 'vv', width: 130, align: 'right', render: (v: number | null) => brl(v) },
+                        ]} />
+                    </Space>
+                ) : null}
+            </Drawer>
         </Space>
     )
 }

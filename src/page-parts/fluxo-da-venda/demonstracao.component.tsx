@@ -13,7 +13,8 @@
  *  - o estoque entra pelo código do fornecedor (nota) e sai pelo código do sistema + cor (baixa), a custo médio.
  */
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Alert, Button, Card, Checkbox, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Steps, Table, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Card, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Steps, Table, Tag, Tooltip, Typography } from 'antd'
+import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { ExperimentOutlined } from '@ant-design/icons'
 import Link from 'next/link'
@@ -494,7 +495,7 @@ function ModalDaEntradaDeNota({ open, onClose, materiais }: { open: boolean; onC
 
 // ── Alocar pedido (provisão) e a lista de compra ───────────────────────────────────────
 
-export type Necessidade = { codigo: string; referencia: string | null; descricao: string | null; unidade: string; quantidade: number }
+export type Necessidade = { codigo: string; referencia: string | null; descricao: string | null; unidade: string; quantidade: number; categoria?: string | null }
 export type LinhaDaAlocacao = Necessidade & { emEstoque: number; alocadoAntes: number; alocado: number; falta: number }
 
 /**
@@ -524,7 +525,7 @@ export function alocarPedidos(
     return fora
 }
 
-type RelatorioLido = { categorias: Array<{ materiais: Array<{ referencia: string | null; codigo: string; descricao: string | null; unidade: string; quantidade: number }> }> }
+type RelatorioLido = { categorias: Array<{ rotulo?: string; materiais: Array<{ referencia: string | null; codigo: string; descricao: string | null; unidade: string; quantidade: number }> }> }
 
 /** A necessidade de material de cada orçamento: o relatório de materiais REAL do cálculo (só leitura), somado por código do fornecedor. */
 function useNecessidades(orcamentoIds: string[]) {
@@ -539,7 +540,7 @@ function useNecessidades(orcamentoIds: string[]) {
                 const c = (await r.json()) as { relatorio: RelatorioLido }
                 const soma = new Map<string, Necessidade>()
                 for (const cat of c.relatorio.categorias) for (const m of cat.materiais) {
-                    const x = soma.get(m.codigo) ?? { codigo: m.codigo, referencia: m.referencia, descricao: m.descricao, unidade: m.unidade, quantidade: 0 }
+                    const x = soma.get(m.codigo) ?? { codigo: m.codigo, referencia: m.referencia, descricao: m.descricao, unidade: m.unidade, quantidade: 0, categoria: cat.rotulo ?? null }
                     x.quantidade = r2(x.quantidade + m.quantidade)
                     soma.set(m.codigo, x)
                 }
@@ -666,6 +667,52 @@ function useFluxoDosPedidos() {
     return { pedidos, movimentos, compras, necessidade, alocacao, lista, etapa }
 }
 
+/** O saldo a comprar com filtros (dono do produto, 03/12/2026): categoria, fornecedor e período da captura. Pura; testada. */
+export type LinhaDoSaldo = LinhaDaCompra & { categoria: string | null; fornecedor: string | null; desde: string | null; pedidos: string[] }
+export type FiltroDoSaldo = { categoria?: string; fornecedor?: string; de?: string; ate?: string }
+
+export function saldoAComprar(
+    pedidos: Array<Pick<PedidoEfetivado, 'id' | 'alocadoEm' | 'baixadoEm'>>,
+    alocacao: Map<string, LinhaDaAlocacao[]>,
+    compras: Compra[],
+    movimentos: Movimento[],
+    fornecedorDe: (codigo: string) => string | null,
+    filtro: FiltroDoSaldo,
+): LinhaDoSaldo[] {
+    const dia = (iso: string) => iso.slice(0, 10)
+    const noPeriodo = (p: Pick<PedidoEfetivado, 'alocadoEm'>) => p.alocadoEm !== null
+        && (filtro.de === undefined || dia(p.alocadoEm) >= filtro.de) && (filtro.ate === undefined || dia(p.alocadoEm) <= filtro.ate)
+    const capturados = pedidos.filter((p) => p.alocadoEm !== null && p.baixadoEm === null && noPeriodo(p))
+    const info = new Map<string, { categoria: string | null; desde: string | null; pedidos: string[] }>()
+    const faltas: Array<Omit<LinhaDaCompra, 'emTransito' | 'aComprar'>> = []
+    for (const p of capturados) for (const l of alocacao.get(p.id) ?? []) {
+        if (l.falta <= 0) continue
+        faltas.push({ codigo: l.codigo, referencia: l.referencia, descricao: l.descricao, unidade: l.unidade, falta: l.falta })
+        const x = info.get(l.codigo) ?? { categoria: l.categoria ?? null, desde: null, pedidos: [] }
+        if (x.desde === null || (p.alocadoEm as string) < x.desde) x.desde = p.alocadoEm
+        if (!x.pedidos.includes(p.id)) x.pedidos.push(p.id)
+        info.set(l.codigo, x)
+    }
+    return listaDeCompra(faltas, compras, movimentos)
+        .map((l) => ({ ...l, categoria: info.get(l.codigo)?.categoria ?? null, fornecedor: fornecedorDe(l.codigo), desde: info.get(l.codigo)?.desde ?? null, pedidos: info.get(l.codigo)?.pedidos ?? [] }))
+        .filter((l) => (filtro.categoria === undefined || l.categoria === filtro.categoria) && (filtro.fornecedor === undefined || l.fornecedor === filtro.fornecedor))
+        .sort((a, b) => (a.desde ?? '').localeCompare(b.desde ?? ''))
+}
+
+function useFornecedorPorCodigo() {
+    const [mapa, setMapa] = useState<Map<string, string>>(new Map())
+    useEffect(() => {
+        let vivo = true
+        fetch('/api/estoque/materiais').then((r) => (r.ok ? r.json() : { materiais: [] as Array<{ codigoFornecedor: string; fornecedor: string }> })).then((d: { materiais?: Array<{ codigoFornecedor: string; fornecedor: string }> }) => {
+            const m = new Map<string, string>()
+            for (const x of d.materiais ?? []) if (!m.has(x.codigoFornecedor)) m.set(x.codigoFornecedor, x.fornecedor)
+            if (vivo) setMapa(m)
+        }).catch((): void => undefined)
+        return () => { vivo = false }
+    }, [])
+    return mapa
+}
+
 // ── 5. Compras › Pedidos: capturado → comprado → recebido → concluído ──────────────────
 
 const qtd = (v: number, u: string) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${u}`.trim()
@@ -674,24 +721,46 @@ export function PedidosDemonstracao() {
     const { orcs } = useOrcamentosIA()
     const fluxo = useFluxoDosPedidos()
     const [concluindo, setConcluindo] = useState<PedidoEfetivado | null>(null)
+    const [filtro, setFiltro] = useState<FiltroDoSaldo>({})
+    const fornecedorPorCodigo = useFornecedorPorCodigo()
     const capturar = (id: string) => gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === id ? { ...p, alocadoEm: new Date().toISOString() } : p)) })
+    const todasAsLinhas = useMemo(() => saldoAComprar(fluxo.pedidos, fluxo.alocacao, fluxo.compras, fluxo.movimentos, (c) => fornecedorPorCodigo.get(c) ?? null, {}),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula quando o estado da demonstração muda
+        [fluxo.alocacao, fluxo.compras, fluxo.movimentos, fornecedorPorCodigo])
+    const saldo = useMemo(() => saldoAComprar(fluxo.pedidos, fluxo.alocacao, fluxo.compras, fluxo.movimentos, (c) => fornecedorPorCodigo.get(c) ?? null, filtro),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- idem
+        [fluxo.alocacao, fluxo.compras, fluxo.movimentos, fornecedorPorCodigo, filtro])
+    const opcoes = (k: 'categoria' | 'fornecedor') => [...new Set(todasAsLinhas.map((l) => l[k]).filter((v): v is string => v !== null))].sort().map((v) => ({ value: v, label: v }))
+    const rotuloDoPedido = (id: string) => { const p = fluxo.pedidos.find((x) => x.id === id); return p ? `${p.rotulo} · ${p.cliente}` : id }
+    // Gera a compra do que está FILTRADO: comprar por fornecedor, por categoria ou por período.
     const gerarCompra = () => {
-        const itens = fluxo.lista.filter((l) => l.aComprar > 0).map((l) => ({ codigo: l.codigo, referencia: l.referencia, descricao: l.descricao, unidade: l.unidade, quantidade: l.aComprar }))
-        if (itens.length === 0) return
-        const pedidoIds = fluxo.pedidos.filter((p) => fluxo.etapa(p) === 'CAPTURADO').map((p) => p.id)
+        const linhas = saldo.filter((l) => l.aComprar > 0)
+        if (linhas.length === 0) return
+        const itens = linhas.map((l) => ({ codigo: l.codigo, referencia: l.referencia, descricao: l.descricao, unidade: l.unidade, quantidade: l.aComprar }))
+        const pedidoIds = [...new Set(linhas.flatMap((l) => l.pedidos))]
         gravar({ ...estado, compras: [...estado.compras, { id: novoId(), em: new Date().toISOString(), itens, pedidoIds }] })
     }
     return (
         <div>
             <FaixaDeDemonstracao />
             <Typography.Paragraph type="secondary">A venda efetivada vira pedido. <strong>1. Capturar do estoque</strong>: reserva o que há (depois dos pedidos capturados antes) e gera o saldo a comprar. <strong>2. Comprado</strong>: a compra pode juntar vários pedidos (em Compras). <strong>3. Recebido</strong>: a nota que chega entra no estoque e é capturada automaticamente pelo pedido mais antigo. <strong>4. Conclusão da produção</strong>: abate a relação de componentes do estoque.</Typography.Paragraph>
-            {fluxo.lista.length > 0 ? (
+            {todasAsLinhas.length > 0 ? (
                 <Card size="small" style={{ marginBottom: 12 }} title="Saldo a comprar (pedidos capturados)"
-                    extra={<Space><Link href={ROUTES.COMPRAS_REGISTRO}><Button>Ver compras</Button></Link><Button type="primary" disabled={!fluxo.lista.some((l) => l.aComprar > 0)} onClick={gerarCompra}>Gerar compra (agrupa os pedidos)</Button></Space>}>
-                    <Table<LinhaDaCompra> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={fluxo.lista} columns={[
+                    extra={<Space><Link href={ROUTES.COMPRAS_REGISTRO}><Button>Ver compras</Button></Link><Button type="primary" disabled={!saldo.some((l) => l.aComprar > 0)} onClick={gerarCompra}>Gerar compra do que está filtrado</Button></Space>}>
+                    <Space wrap style={{ marginBottom: 12 }}>
+                        <Select allowClear placeholder="Categoria" style={{ minWidth: 180 }} value={filtro.categoria} options={opcoes('categoria')} onChange={(v: string | undefined) => setFiltro({ ...filtro, categoria: v })} />
+                        <Select allowClear showSearch placeholder="Fornecedor" style={{ minWidth: 240 }} value={filtro.fornecedor} options={opcoes('fornecedor')} onChange={(v: string | undefined) => setFiltro({ ...filtro, fornecedor: v })} />
+                        <DatePicker.RangePicker format="DD/MM/YYYY" placeholder={['Capturado de', 'até']}
+                            onChange={(d) => setFiltro({ ...filtro, de: d?.[0]?.format('YYYY-MM-DD') ?? undefined, ate: d?.[1]?.format('YYYY-MM-DD') ?? undefined })} />
+                        <Typography.Text type="secondary">{saldo.length} de {todasAsLinhas.length} componentes</Typography.Text>
+                    </Space>
+                    <Table<LinhaDoSaldo> rowKey="codigo" size="small" pagination={{ pageSize: 25 }} tableLayout="fixed" dataSource={saldo} columns={[
                         { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
                         { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
-                        { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
+                        { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 120 },
+                        { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fo', width: 140, render: (v) => v ?? NADA },
+                        { title: 'Categoria', dataIndex: 'categoria', key: 'ca', width: 110, render: (v) => v ?? NADA },
+                        { title: 'Desde', dataIndex: 'desde', key: 'de', width: 95, render: (v: string | null, l) => (v ? <Tooltip title={l.pedidos.map(rotuloDoPedido).join(' · ')}>{dataBR(v)}</Tooltip> : NADA) },
                         { title: 'Falta', key: 'f', width: 100, align: 'right', render: (_, l) => qtd(l.falta, l.unidade) },
                         { title: 'Comprado em aberto', key: 't', width: 140, align: 'right', render: (_, l) => (l.emTransito > 0 ? qtd(l.emTransito, l.unidade) : NADA) },
                         { title: 'A comprar', key: 'a', width: 110, align: 'right', render: (_, l) => (l.aComprar > 0 ? <Typography.Text type="danger" strong>{qtd(l.aComprar, l.unidade)}</Typography.Text> : NADA) },

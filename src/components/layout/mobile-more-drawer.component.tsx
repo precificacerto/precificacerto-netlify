@@ -190,7 +190,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Estoque', 'Clientes', 'Agentes I.A.', 'Comercial', 'Compras', 'Financeiro', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Agendamentos', 'Operacional', 'Agentes I.A.', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)

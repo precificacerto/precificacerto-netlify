@@ -4,7 +4,7 @@
  * muda o custo e não a venda nem a comissão, e o custo médio do estoque.
  */
 import {
-    orcamentosDasEsquadrias, alocarPedidos, listaDeCompra, recebimentoDasCompras, etapaDoPedido, comissaoDaEfetivacao, valorDoAcrescimo, lucroReal, custoPelaMedicao, saldoECustoMedio,
+    orcamentosDasEsquadrias, alocarPedidos, listaDeCompra, recebimentoDasCompras, etapaDoPedido, saldoAComprar, comissaoDaEfetivacao, valorDoAcrescimo, lucroReal, custoPelaMedicao, saldoECustoMedio,
     type Movimento, type Compra,
 } from '@/page-parts/fluxo-da-venda/demonstracao.component'
 import type { EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
@@ -151,5 +151,32 @@ describe('compras: recebimento, saldo a comprar e etapa do pedido (dono do produ
         expect(etapaDoPedido({ alocadoEm: 'x', baixadoEm: null }, lin(5), 0)).toBe('COMPRADO')
         expect(etapaDoPedido({ alocadoEm: 'x', baixadoEm: null }, lin(0), 0)).toBe('RECEBIDO')
         expect(etapaDoPedido({ alocadoEm: 'x', baixadoEm: 'y' }, lin(0), 0)).toBe('CONCLUIDO')
+    })
+})
+
+describe('saldoAComprar — filtros por categoria, fornecedor e período (dono do produto, 03/12/2026)', () => {
+    const linha = (codigo: string, falta: number, categoria: string) => ({ codigo, referencia: null as string | null, descricao: null as string | null, unidade: 'm', quantidade: falta, emEstoque: 0, alocadoAntes: 0, alocado: 0, falta, categoria })
+    const pedidos = [
+        { id: 'p1', alocadoEm: '2026-12-01T10:00:00Z', baixadoEm: null },
+        { id: 'p2', alocadoEm: '2026-12-03T10:00:00Z', baixadoEm: null },
+        { id: 'p3', alocadoEm: null, baixadoEm: null },
+    ]
+    const alocacao = new Map([
+        ['p1', [linha('X', 2, 'Perfil'), linha('Y', 1, 'Ferragens')]],
+        ['p2', [linha('X', 3, 'Perfil')]],
+        ['p3', [linha('Z', 9, 'Vidro')]],
+    ])
+    const forn = (c: string) => (c === 'Y' ? 'Celsus' : 'Wolf')
+    it('sem filtro: só os capturados, somados, com o mais antigo primeiro', () => {
+        const r = saldoAComprar(pedidos, alocacao, [], [], forn, {})
+        expect(r.map((l) => [l.codigo, l.aComprar, l.pedidos, l.desde?.slice(0, 10)])).toEqual([['X', 5, ['p1', 'p2'], '2026-12-01'], ['Y', 1, ['p1'], '2026-12-01']])
+    })
+    it('por categoria e por fornecedor', () => {
+        expect(saldoAComprar(pedidos, alocacao, [], [], forn, { categoria: 'Ferragens' }).map((l) => l.codigo)).toEqual(['Y'])
+        expect(saldoAComprar(pedidos, alocacao, [], [], forn, { fornecedor: 'Wolf' }).map((l) => l.codigo)).toEqual(['X'])
+    })
+    it('por período da captura: o pedido de fora não entra na soma', () => {
+        const r = saldoAComprar(pedidos, alocacao, [], [], forn, { de: '2026-12-02', ate: '2026-12-31' })
+        expect(r.map((l) => [l.codigo, l.aComprar, l.pedidos])).toEqual([['X', 3, ['p2']]])
     })
 })

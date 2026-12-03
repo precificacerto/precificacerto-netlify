@@ -64,8 +64,6 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
         title: 'Cadastros',
         modules: ['services', 'employees'],
     },
-    // ESTOQUE saiu de Cadastros no MESMO commit em que virou seção no menu (02/12/2026): Componentes (stock), Produtos e Custos Itens.
-    { title: 'Estoque', modules: ['stock', 'products', 'items'] },
     // CLIENTES saiu de Cadastros no MESMO commit em que saiu no menu. Mover um lado só
     // deixaria o usuário sem achar aqui a seção que ele vê na barra lateral — a paridade
     // menu ↔ permissões que `cascata-lucro-real.md`, Parte 4, chama de inviolável.
@@ -76,6 +74,9 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
         title: 'Comercial',
         modules: ['budgets', 'sales', 'sales_report', 'commissions_report', 'recurrence', 'orcamentista'],
     },
+    // ESTOQUE saiu de Cadastros no MESMO commit em que virou seção no menu (02/12/2026): Componentes (stock), Produtos e Custos Itens.
+    // A ordem dos grupos é a do menu (03/12/2026): Cadastros, Clientes, Comercial, Estoque, Compras, Financeiro.
+    { title: 'Estoque', modules: ['stock', 'products', 'items'] },
     // COMPRAS (03/12/2026): Pedidos saiu de Comercial no MESMO commit em que foi para Compras no menu.
     { title: 'Compras', modules: ['orders'] },
     {

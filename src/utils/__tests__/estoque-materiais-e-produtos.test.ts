@@ -82,3 +82,23 @@ describe('a aba Produção não chama de produzido o que é só orçado', () => 
         expect(AVISO_DA_PRODUCAO).toContain('nenhuma esquadria aparece como produzida')
     })
 })
+
+// ── 03/12/2026: Produção — uma linha por pedido, e o pedido abre com os itens ─────────────
+import { pedidosDaProducao } from '@/page-parts/estoque/catalogo-da-conta.component'
+import type { EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
+
+describe('pedidosDaProducao', () => {
+    const e = (id: string, orc: string, numero: string, em: string, venda: number | null, q: number | null = 1): EsquadriaOrcada => ({
+        id, orcamentoId: orc, orcamentoNumero: numero, orcamentoNome: 'C', orcadoEm: em, familia: 'PVC', tipologia: 'DP-02', larguraMm: 1000, alturaMm: 1000,
+        quantidade: q, cor: null, vidro: null, valorVenda: venda, lucroPct: null, comissaoPct: null, confirmada: false,
+    })
+    it('agrupa por pedido, do mais recente, com itens, unidades e venda', () => {
+        const r = pedidosDaProducao([e('a', 'o1', '35-PVC', '2026-11-30', 100, 2), e('b', 'o2', '37-PVC', '2026-12-03', 10), e('c', 'o1', '35-PVC', '2026-11-30', 50.5)])
+        expect(r.map((p) => [p.numero, p.itens.length, p.unidades, p.valorVenda])).toEqual([['37-PVC', 1, 1, 10], ['35-PVC', 2, 3, 150.5]])
+    })
+    it('um item sem preço deixa a venda do pedido nula; quantidade ausente não conta', () => {
+        const r = pedidosDaProducao([e('a', 'o1', '35-PVC', 'x', 100, null), e('b', 'o1', '35-PVC', 'x', null)])
+        expect(r[0].valorVenda).toBeNull()
+        expect(r[0].unidades).toBe(1)
+    })
+})

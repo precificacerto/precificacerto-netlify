@@ -238,7 +238,6 @@ const Nav = () => {
   const sections: SectionConfig[] = [
     { key: 'geral', label: '', collapsible: false },
     { key: 'cadastros', label: 'Cadastros', collapsible: true },
-    { key: 'estoque', label: 'Estoque', collapsible: true },
     // CLIENTES é seção, não item de Cadastros: a ficha do cliente tem cabeçalho de
     // indicadores e abas próprias, e um cadastro ao lado de Produtos e Estoque não
     // comporta isso. A paridade com o grupo 'Clientes' de `funcionarios/index.tsx` é
@@ -259,12 +258,17 @@ const Nav = () => {
     // não duas com o mesmo título (dono do produto). Cada perfil vê os itens dele; o super admin
     // não vê as seções de tenant, então para ele a ordem entre as suas não muda.
     // RECOLHE, COMO TODAS (decisão de 20/10/2026, `menu-toda-secao-recolhe.test.ts`).
-    { key: 'atendimentos-ia', label: 'Agentes I.A.', collapsible: true },
+    //
+    // 03/12/2026 (dono do produto): "a ordem do menu vai ser cadastros, clientes, comercial, estoque, financeiro". Compras fica entre
+    // Estoque e Financeiro (o pedido nasce da venda e abastece o estoque). AGENTES I.A. saiu de baixo de Clientes: para a conta, hoje,
+    // só tem os Setores dos agentes; fica depois de Operacional, antes do Super Admin (que tem os itens dele nesta mesma seção).
     { key: 'comercial', label: 'Comercial', collapsible: true },
+    { key: 'estoque', label: 'Estoque', collapsible: true },
     { key: 'compras', label: 'Compras', collapsible: true },
     { key: 'financeiro', label: 'Financeiro', collapsible: true },
     { key: 'agendamentos', label: 'Agendamentos', collapsible: true },
     { key: 'operacional', label: 'Operacional', collapsible: true },
+    { key: 'atendimentos-ia', label: 'Agentes I.A.', collapsible: true },
     { key: 'superadmin', label: 'Super Admin', collapsible: true },
   ]
 
