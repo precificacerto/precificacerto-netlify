@@ -40,7 +40,8 @@ describe('0115 — a migração', () => {
     it('a cor: 51,90 = 43,90 + 8,00 sobre as NATURAL das 3 tabelas por cor, sem peso/medida não cria, 553 linhas conferidas', () => {
         expect(sql).toContain('round((43.90 + 8.00) * n.peso * n.medida_barra_m, 4)')
         expect(sql).toContain('n.cor = \'NATURAL\' AND n.peso > 0 AND n.medida_barra_m > 0')
-        expect(sql).toContain("regexp_replace(n.codigo, ' NATURAL$', '') || ' GRAFITE PEROLIZADO CINZA'")
+        expect(sql).toContain("n.referencia_perfil || ' GRAFITE PEROLIZADO CINZA'") // 14 códigos NATURAL têm sufixo abreviado (NAT/NT): a base é a referência
+        expect(sql).toContain("codigo NOT LIKE referencia_perfil || ' %'")
         for (const id of ['769f4aaf-ab73-5f7c-9f3e-60ada1b6e89f', 'bf7b283d-d5a7-57fa-bfd3-04a99aba2cff', '2ea401c4-bc9b-5611-bbfe-43766fff7cfc']) expect(sql).toContain(id)
         expect(Math.round(51.9 * 0.417 * 6 * 1e4) / 1e4).toBe(129.8538); expect(Math.round(51.9 * 0.417 * 6 * 100) / 100).toBe(129.85)
         expect(sql).toContain('v_n <> 553'); expect(sql).toContain('v_n <> 2720'); expect(sql).toContain('v_n <> 72'); expect(sql).toContain('v_n <> 15')
