@@ -64,6 +64,7 @@ export enum PAGE_TITLES {
   SUPER_ADMIN_NOTIFICATIONS = 'Notificações',
   SUPER_ADMIN_IA_FORNECEDORES = 'Catálogo',
   SUPER_ADMIN_IA_CONTAS = 'Contas ligadas',
+  SUPER_ADMIN_IA_VALORES_APROXIMADOS = 'Valores aproximados',
   SUPER_ADMIN_IA_CONTA = 'Configuração da conta',
   SUPER_ADMIN_IA_IMPORTACAO = 'Importação da tabela',
   SUPER_ADMIN_IA_REFERENCIAS_DO_MOTOR = 'Referências do motor',

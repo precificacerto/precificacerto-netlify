@@ -39,7 +39,7 @@ import { lerCamposDasObservacoes, linhasDasCondicoesComerciais, linhasDasObserva
 import { comAsFiguras, type CatalogoDeDesenhos, type ItemComDesenho } from './desenho-do-catalogo-servidor'
 import {
     gerarArquivoDoOrcamento, VERSAO_DO_ARQUIVO,
-    type ClienteDoArquivo, type DadosDoArquivoDoOrcamento, type EmpresaDoArquivo, type FaltaDoArquivo, type ItemDoArquivo,
+    type ClienteDoArquivo, type DadosDoArquivoDoOrcamento, type EmpresaDoArquivo, type AproximadoDoArquivo, type FaltaDoArquivo, type ItemDoArquivo,
 } from './arquivo-do-orcamento'
 import type { ItemRateado } from './rateio-do-orcamento'
 import type { AmbienteDaFolha } from './folha-do-levantamento'
@@ -258,6 +258,7 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
     const [daEmpresa, cv] = await Promise.all([lerEmpresa(tenantId), lerClienteEVendedor(tenantId, texto(orc.levantamento_id), String(orc.nome ?? ''))])
     const calculos = [...new Set(itens.linhas.map((l) => texto(l.calculo_id)))]
     const faltas = await lerFaltasDoArquivo(tenantId, itens.linhas)
+    const aproximados = await lerAproximadosDoArquivo(tenantId, itens.linhas)
     return {
         calculoId: calculos.length === 1 ? calculos[0] : null,
         dados: {
@@ -267,7 +268,7 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
             // do pagamento saem do VALOR DE VENDA deste orçamento, nunca de um valor gravado
             observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre: daEmpresa.observacoes }).join('\n') || null,
             condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm,
-            faltas,
+            faltas, aproximados,
         },
     }
 }
@@ -298,6 +299,26 @@ export async function lerFaltasDoArquivo(tenantId: string, linhas: readonly Linh
     return [...porCodigo.values()].map((x) => ({ ...x, itens: [...x.itens].sort((a, b) => a - b) }))
 }
 
+/** Os valores APROXIMADOS do cálculo vigente (0116), um por código, com os itens (pela ordem). Sem a tabela, nenhum. */
+export async function lerAproximadosDoArquivo(tenantId: string, linhas: readonly Linha[]): Promise<AproximadoDoArquivo[]> {
+    const v = vigentes(linhas)
+    if (v.length === 0) return []
+    const { data, error } = await db().from('orcamentista_orcamento_valor_aproximado').select('orcamento_item_id, calculo_id, ordem, codigo_do_motor, frase')
+        .eq('tenant_id', tenantId).in('orcamento_item_id', v.map((x) => x.id)).order('ordem', { ascending: true })
+    if (error && semMigracao(error)) return []
+    if (error) throw new Error(`orcamentista_orcamento_valor_aproximado: ${error.message}`)
+    const doItem = new Map(v.map((x) => [x.id, x]))
+    const porCodigo = new Map<string, AproximadoDoArquivo>()
+    for (const f of (data ?? []) as Linha[]) {
+        const it = doItem.get(String(f.orcamento_item_id))
+        if (!it || String(f.calculo_id) !== it.calculo) continue
+        const codigo = String(f.codigo_do_motor)
+        const x = porCodigo.get(codigo) ?? { codigo, frase: String(f.frase), itens: [] }
+        if (!x.itens.includes(it.ordem)) x.itens.push(it.ordem)
+        porCodigo.set(codigo, x)
+    }
+    return [...porCodigo.values()].map((x) => ({ ...x, itens: [...x.itens].sort((a, b) => a - b) }))
+}
 
 export type ArquivoGravado = { id: string; caminho: string; sha256: string; tamanho_bytes: number; paginas: number; nomeDoArquivo: string }
 

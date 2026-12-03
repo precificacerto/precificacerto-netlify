@@ -99,6 +99,8 @@ export type ItemDoArquivo = {
 }
 /** Uma falta de preço, como o arquivo a lista: o código, o que falta e as esquadrias (pela ORDEM do item). */
 export type FaltaDoArquivo = { codigo: string; frase: string; itens: number[] }
+/** Um valor aproximado (pedido 0116), como o arquivo o lista: o código do motor, a marca com o usado e o preço, e os itens (pela ORDEM do item). */
+export type AproximadoDoArquivo = { codigo: string; frase: string; itens: number[] }
 export type DadosDoArquivoDoOrcamento = {
     empresa: EmpresaDoArquivo
     numero: number
@@ -129,6 +131,8 @@ export type DadosDoArquivoDoOrcamento = {
     geradoEm: Date
     /** As faltas de preço do cálculo vigente; vazia = o orçamento está completo. */
     faltas: FaltaDoArquivo[]
+    /** Os valores aproximados do cálculo vigente (0116); vazia = nenhum. Eles ENTRAM no total — o orçamento sai completo, com o aviso. */
+    aproximados: AproximadoDoArquivo[]
 }
 export type ArquivoGerado = { ok: true; pdf: Uint8Array; paginas: number; nomeDoArquivo: string }
 export type ArquivoRecusado = { ok: false; recusas: string[] }
@@ -438,13 +442,19 @@ const ALTURA_DO_FECHO = 40
  * catálogo e o bloco OBSERVAÇÕES com texto livre); `observacoes-por-variaveis-2026-11-16` é esta — o bloco passou a
  * ser MONTADO das variáveis da base de conhecimento (prazos, validade, exclusões, parcelas do pagamento).
  */
-export const VERSAO_DO_ARQUIVO = 'observacoes-gerais-e-condicoes-comerciais-2026-11-17'
+export const VERSAO_DO_ARQUIVO = 'valores-aproximados-2026-12-03'
 
 /** As linhas das faltas (1.5): uma por código, com os itens. */
 export function linhasDasFaltasDoArquivo(faltas: readonly FaltaDoArquivo[]): string[] {
     // o bloco da falta (pedido 0032) vai no começo da linha, antes do código
     return faltas.map((f) => { const { bloco, resto } = separarBloco(f.frase); return `• ${bloco}${f.codigo} (${f.itens.length > 1 ? 'itens' : 'item'} ${f.itens.join(', ')}): ${resto.replace(/\.$/, '')}.` })
 }
+/** As linhas dos valores aproximados (0116): uma por código, com a marca "VALOR APROXIMADO — usado: …" e os itens. */
+export function linhasDosAproximadosDoArquivo(aproximados: readonly AproximadoDoArquivo[]): string[] {
+    return aproximados.map((a) => `• ${a.codigo} (${a.itens.length > 1 ? 'itens' : 'item'} ${a.itens.join(', ')}): ${a.frase}.`)
+}
+/** O título do bloco: o aviso do orçamento. */
+export const tituloDosAproximados = (n: number) => `ORÇAMENTO COM VALORES APROXIMADOS — contém valores aproximados (${n === 1 ? '1 componente' : `${n} componentes`}, dentro do total)`
 /** Um bloco de texto com título, em caixa: mede (sem `desenhar`) ou desenha. Devolve a altura. */
 function blocoDeTexto(doc: Doc, titulo: string, linhas: readonly string[], y: number, desenhar: boolean, cor: [number, number, number] | null = null): number {
     fonte(doc, 'normal', 7.5)
@@ -500,6 +510,7 @@ export function gerarArquivoDoOrcamento(d: DadosDoArquivoDoOrcamento): ArquivoGe
     // as faltas, depois dos itens, na página em que cabem (o bloco PARA O VENDEDOR saiu em 16/11/2026, por decisão do dono do produto)
     const blocos: Array<[string, string[], [number, number, number] | null]> = []
     if (d.faltas.length) blocos.push([`FALTAS DE PREÇO — ${carimboDoParcial(d.faltas.length)} (fora do total)`, linhasDasFaltasDoArquivo(d.faltas), VERMELHO])
+    if (d.aproximados.length) blocos.push([tituloDosAproximados(d.aproximados.length), linhasDosAproximadosDoArquivo(d.aproximados), null])
     for (const [titulo, linhas, cor] of blocos) {
         if (y + blocoDeTexto(doc, titulo, linhas, y, false) > FIM) { doc.addPage('a4', 'portrait'); y = A4.margem }
         y += blocoDeTexto(doc, titulo, linhas, y, true, cor)

@@ -123,6 +123,8 @@ export const ROTAS_DO_CATALOGO = {
     importacao: (tabelaId: string) => `/api/super-admin/atendimentos-ia/tabelas/${tabelaId}/importar`,
     /** O que está no banco da tabela importada: as tipologias, já ordenadas pela rota, e o total de fórmulas. */
     conteudoDaTabela: (tabelaId: string) => `/api/super-admin/atendimentos-ia/tabelas/${tabelaId}/conteudo`,
+    /** 0116 — a lista geral dos valores aproximados (componente sem preço que entrou com o do mais próximo), só super admin. */
+    valoresAproximados: '/api/super-admin/atendimentos-ia/valores-aproximados',
     /** Bloco 2C.1 — as contas com o Atendimentos I.A. ligado (só nome, modelo e nicho). */
     contas: '/api/super-admin/atendimentos-ia/contas',
     /** POST envia um PDF de teste ao remetente ativo da conta, pela conexão do orçamentista (26/10/2026). */
