@@ -152,6 +152,8 @@ function NotaDeSaida() {
                         <Button type="primary" disabled>Validar e enviar</Button>
                     </Tooltip>
                 </Space>
+                <Alert type="info" showIcon style={{ marginTop: 12 }} message="Pelo WhatsApp, o agente fiscal monta a nota e espera o &quot;confirmo&quot; de quem pode emitir"
+                    description="Sem a confirmação manual a nota fica em rascunho; o agente não decide tributação, aplica as regras e os cadastros. Veja Conectividade I.A. › Agentes e setores." />
                 <Steps size="small" current={pedido ? 0 : -1} style={{ marginTop: 16 }} items={ETAPAS_DA_SAIDA.map((t) => ({ title: t }))} />
             </Card>
             {pedido && (

@@ -84,3 +84,19 @@ describe('a linha da nota de saída', () => {
         expect([ncmDaFamilia('PVC'), ncmDaFamilia('ALUMINIO'), ncmDaFamilia('MADEIRA'), ncmDaFamilia(null)]).toEqual(['39252000', '76101000', null, null])
     })
 })
+
+describe('o setor Fiscal dos agentes (03/12/2026): leva a nota até o fim, efetivação manual', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { SETORES_DOS_AGENTES } = require('@/page-parts/fluxo-da-venda/demonstracao.component') as typeof import('@/page-parts/fluxo-da-venda/demonstracao.component')
+    const fiscal = SETORES_DOS_AGENTES.find((s) => s.setor.startsWith('Fiscal'))
+    it('existe, entre Suprimentos e Financeiro', () => {
+        expect(SETORES_DOS_AGENTES.map((s) => s.setor.split(' ')[0])).toEqual(['Comercial', 'Suprimentos', 'Fiscal', 'Financeiro'])
+    })
+    it('a trava da confirmação manual está escrita, e o agente não decide tributação', () => {
+        expect(fiscal && 'travas' in fiscal).toBe(true)
+        const travas = fiscal && 'travas' in fiscal ? fiscal.travas.join(' | ') : ''
+        expect(travas).toMatch(/Sem a confirmação manual, a nota fica em rascunho/)
+        expect(travas).toMatch(/não decide tributação/)
+        expect(fiscal?.faz.join(' | ')).toMatch(/Só transmite depois do "confirmo"/)
+    })
+})

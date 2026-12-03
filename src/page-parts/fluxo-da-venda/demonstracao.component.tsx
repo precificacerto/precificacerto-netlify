@@ -876,6 +876,27 @@ export const SETORES_DOS_AGENTES = [
         quem: 'Produção e compras com permissão em Estoque e Compras',
     },
     {
+        // 03/12/2026 (dono do produto): o agente fiscal leva a nota até o fim; a efetivação é SEMPRE manual
+        // (`REGRA_Emissao_NF_pelo_Agente_Efetivacao_Manual.md`).
+        setor: 'Fiscal — Notas e obrigações',
+        faz: [
+            'Monta a NF-e completa a partir do pedido: empresa, certificado, cliente, tipologias com NCM, regras tributárias, transporte e pagamento',
+            'Falta dado: pergunta — nunca inventa nem supõe',
+            'Mostra o resumo final (cliente, itens, CFOP, CST, bases, impostos, total) com as alterações manuais em destaque',
+            'Só transmite depois do "confirmo" de quem pode emitir; devolve chave, DANFE e XML no chat e envia ao cliente',
+            'Recebe as notas de compra (XML) e prepara a curadoria: fornecedor, de-para, CFOP de entrada, crédito; e lembra o SPED do mês',
+        ],
+        gatilhos: ['emitir nota', 'nota do pedido', 'carta de correção', 'cancelar nota', 'nota de compra', 'SPED'],
+        quem: 'Quem tiver permissão em Fiscal: consultar, preparar rascunho, ou emitir e cancelar',
+        travas: [
+            'Sem a confirmação manual, a nota fica em rascunho: nunca há emissão automática',
+            'O agente aplica as regras e os cadastros; não decide tributação',
+            'Um pedido não gera duas notas',
+            'Trilha: quem pediu, o que foi montado, quem confirmou e o retorno da SEFAZ',
+            'Cada empresa usa só o próprio certificado e os próprios dados',
+        ],
+    },
+    {
         setor: 'Financeiro (a desenhar)',
         faz: ['Consulta fluxo de caixa, impostos e comissões para quem tem permissão'],
         gatilhos: ['fluxo de caixa', 'impostos', 'comissão'],
@@ -897,6 +918,12 @@ export function SetoresDosAgentesDemonstracao() {
                         <div style={{ margin: '4px 0 8px' }}>{s.gatilhos.map((g) => <Tag key={g}>{g}</Tag>)}</div>
                         <Typography.Text strong>Quem fala com ele</Typography.Text>
                         <div><Typography.Text type="secondary">{s.quem}</Typography.Text></div>
+                        {'travas' in s && (
+                            <>
+                                <div style={{ marginTop: 8 }}><Typography.Text strong>Travas</Typography.Text></div>
+                                <ul style={{ paddingLeft: 18, marginTop: 4 }}>{s.travas.map((t) => <li key={t}>{t}</li>)}</ul>
+                            </>
+                        )}
                     </Card>
                 ))}
             </div>
