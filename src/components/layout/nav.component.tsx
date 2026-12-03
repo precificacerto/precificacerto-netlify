@@ -317,6 +317,11 @@ const Nav = () => {
       const basePath = path.split('/')[1]
       if (!basePath) return false
       if (!router.pathname.startsWith(`/${basePath}`)) return false
+      // 03/12/2026: com vários itens no MESMO primeiro segmento (/fiscal/notas, /fiscal/sped, /fiscal/configuracao; /estoque e
+      // /estoque/movimentacoes), acende só o de caminho mais específico que casa com a rota. Sem nenhum que case, vale o prefixo.
+      const casa = (p: string) => router.pathname === p || router.pathname.startsWith(`${p}/`)
+      const maisEspecifico = allHrefs.map((h) => h.split('?')[0]).filter(casa).sort((a, b) => b.length - a.length)[0]
+      if (maisEspecifico && maisEspecifico !== path) return false
 
       const declaredParams = new URLSearchParams(query)
 
