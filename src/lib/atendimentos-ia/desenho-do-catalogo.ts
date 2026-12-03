@@ -187,7 +187,7 @@ export function escolherDesenho(
     // A RESERVA (dono do produto, 02/12/2026, pedido 0109): sem desenho próprio, o do catálogo PVC de descrição mais parecida — mesma abertura,
     // janela ou porta, o mesmo número de folhas/módulos, e os acessórios (persiana, bandeira, peitoril, veneziana, lambri/ripado) desempatam. Sem
     // nenhum parecido razoável, fica sem figura. No PDF não aparece diferença; no rastro, "desenho aproximado do PVC (código X)".
-    const reserva = desenhoAproximadoDoPvc(item.descricao, catalogo)
+    const reserva = desenhoAproximadoDoPvc(item.descricao, catalogo, item.familia)
     if (reserva) return { caminho: reserva.caminho, degrau: 'aproximado_pvc', condicao: null, codigo: reserva.codigo }
     return { motivo: 'SEM_CANDIDATA', frase: fraseSemCandidata() }
 }
@@ -201,6 +201,8 @@ const ABERTURAS: ReadonlyArray<[Abertura, RegExp]> = [
 ]
 const EXTRAS: ReadonlyArray<[string, RegExp]> = [
     ['PERSIANA', /\bPERSIANA\b/], ['BANDEIRA', /\bBANDEIRAS?\b/], ['PEITORIL', /\bPEITORIL\b/], ['VENEZIANA', /\bVENEZIANA\b/], ['LAMBRI', /\bLAMBRI\b|\bRIPADO\b/],
+    // 0120: a tela é acessório como os outros — e a figura com tela só serve a quem tem tela (e vice-versa)
+    ['TELA', /\bTELAS?\b/],
 ]
 /** A forma que a descrição diz: a primeira abertura da lista (a mais específica), janela ou porta, o número de folhas ou módulos e os acessórios. */
 export function formaDaDescricao(d: string | null | undefined): FormaDaDescricao {
@@ -211,21 +213,46 @@ export function formaDaDescricao(d: string | null | undefined): FormaDaDescricao
     const n = /\b0*(\d{1,2}) (?:FOLHAS?|MODULOS?)\b/.exec(t)
     return { abertura, tipo, folhas: n ? Number(n[1]) : null, extras: EXTRAS.filter(([, re]) => re.test(t)).map(([k]) => k) }
 }
-/** O desenho do catálogo PVC (linha `principal`, grupo PVC, com arquivo) mais parecido; nulo quando nenhum é razoável. */
-export function desenhoAproximadoDoPvc(descricao: string | null | undefined, catalogo: readonly DesenhoDoCatalogo[]): { caminho: string; codigo: string } | null {
+/**
+ * 0120 (dono do produto, 03/12/2026): quantas folhas de VIDRO e quantas TELAS a descrição diz, na mesma medida para qualquer fornecedor.
+ * "02 FOLHAS DE CORRER + 01 (DE CORRER) PARA TELA" = 2 vidros + 1 tela = "03 FOLHAS MÓVEIS | 02 VIDROS - 01 TELA"; "06 FOLHAS | 04 VIDROS - 02 TELAS" = 4 + 2.
+ * O número de vidros dito ("N VIDROS", "N PARA VIDRO") vale; sem ele, as folhas ditas são as de vidro e a tela vem a mais. Sem tela: telas 0 e vidros = folhas.
+ */
+export function vidrosETelasDaDescricao(d: string | null | undefined): { vidros: number | null; telas: number } {
+    const t = descricaoComparavel(d)
+    const temTela = /\bTELAS?\b/.test(t)
+    const nTelas = /\b0*(\d{1,2}) (?:DE CORRER )?(?:PARA )?TELAS?\b/.exec(t)
+    const telas = !temTela ? 0 : nTelas ? Number(nTelas[1]) : 1
+    const nVidros = /\b0*(\d{1,2}) (?:PARA )?VIDROS?\b/.exec(t)
+    const nFolhas = /\b0*(\d{1,2}) (?:FOLHAS?|MODULOS?)\b/.exec(t)
+    return { vidros: nVidros ? Number(nVidros[1]) : nFolhas ? Number(nFolhas[1]) : null, telas }
+}
+/**
+ * A figura por SEMÂNTICA (0109, ampliada no 0120): vale para qualquer família e fornecedor quando a descrição diz a mesma coisa. Do catálogo (linha
+ * `principal`, com arquivo, de QUALQUER grupo) o mais parecido: mesma abertura, janela ou porta, o mesmo número de folhas de vidro e de telas, e os
+ * acessórios (persiana, bandeira, peitoril, veneziana, lambri/ripado, tela) desempatam; no empate, o grupo da família do item; depois o menor código.
+ * Nulo quando nenhum é razoável. O nome ficou (`...DoPvc`) por ser o do 0109.
+ */
+export function desenhoAproximadoDoPvc(descricao: string | null | undefined, catalogo: readonly DesenhoDoCatalogo[], familia?: string | null): { caminho: string; codigo: string } | null {
     const alvo = formaDaDescricao(descricao)
     // razoável: a abertura e janela/porta ditas e iguais; o número de folhas, quando a descrição o diz, igual
     if (alvo.abertura === null || alvo.tipo === null) return null
-    let melhor: { caminho: string; codigo: string; pontos: number } | null = null
+    const vt = vidrosETelasDaDescricao(descricao)
+    const grupoDoItem = grupoComparavel(familia)
+    let melhor: { caminho: string; codigo: string; pontos: number; doGrupo: boolean } | null = null
     for (const d of catalogo) {
         const caminho = (d.caminho_no_storage ?? '').trim()
-        if (d.fonte !== FONTE_PRINCIPAL || grupoComparavel(d.grupo) !== 'PVC' || caminho === '') continue
+        if (d.fonte !== FONTE_PRINCIPAL || caminho === '') continue
         const f = formaDaDescricao(d.descricao)
         if (f.abertura !== alvo.abertura || f.tipo !== alvo.tipo) continue
-        if (alvo.folhas !== null && f.folhas !== alvo.folhas) continue
+        const fvt = vidrosETelasDaDescricao(d.descricao)
+        // com tela só figura com tela, sem tela só figura sem tela; e a contagem é a de vidros + telas
+        if ((vt.telas > 0) !== (fvt.telas > 0) || vt.telas !== fvt.telas) continue
+        if (alvo.folhas !== null && fvt.vidros !== vt.vidros) continue
         const pontos = EXTRAS.reduce((s, [k]) => s + (alvo.extras.includes(k) === f.extras.includes(k) ? 1 : 0), 0)
-        // desempate: mais acessórios iguais; depois o menor código (a escolha é sempre a mesma)
-        if (!melhor || pontos > melhor.pontos || (pontos === melhor.pontos && chave(d.codigo) < chave(melhor.codigo))) melhor = { caminho, codigo: d.codigo, pontos }
+        const doGrupo = grupoDoItem !== '' && grupoComparavel(d.grupo) === grupoDoItem
+        // desempate: mais acessórios iguais; depois o grupo da família do item; depois o menor código (a escolha é sempre a mesma)
+        if (!melhor || pontos > melhor.pontos || (pontos === melhor.pontos && ((doGrupo && !melhor.doGrupo) || (doGrupo === melhor.doGrupo && chave(d.codigo) < chave(melhor.codigo))))) melhor = { caminho, codigo: d.codigo, pontos, doGrupo }
     }
     return melhor ? { caminho: melhor.caminho, codigo: melhor.codigo } : null
 }
