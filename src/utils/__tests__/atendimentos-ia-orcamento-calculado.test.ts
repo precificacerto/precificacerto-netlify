@@ -149,7 +149,7 @@ function montar() {
     estado.chamadasDoCusto = []
     estado.naoAtinge = []
     estado.familias = []
-    estado.custo = { ok: true, itens: [itemDoCusto(450, 120), itemDoCusto(250, 60)], maoDeObra: { custoMensal: 1, minutosDaEmpresa: 2, valorDoMinuto: 0.5 }, faltas: [] , pecasPorItem: [[], []] }
+    estado.custo = { ok: true, itens: [itemDoCusto(450, 120), itemDoCusto(250, 60)], maoDeObra: { custoMensal: 1, minutosDaEmpresa: 2, valorDoMinuto: 0.5 }, faltas: [], aproximados: [], pecasPorItem: [[], []] }
 }
 beforeEach(montar)
 
@@ -239,7 +239,7 @@ describe('(1) a ordem da escrita e o que cada passo grava', () => {
         expect('editado_manualmente_em' in carga).toBe(false)
     })
     it('o manual: sem levantamento, nenhum congelado é escrito (nem como nulo)', async () => {
-        estado.custo = { ok: true, itens: [itemDoCusto(300, 30)], maoDeObra: { custoMensal: 1, minutosDaEmpresa: 2, valorDoMinuto: 0.5 }, faltas: [] , pecasPorItem: [[]] }
+        estado.custo = { ok: true, itens: [itemDoCusto(300, 30)], maoDeObra: { custoMensal: 1, minutosDaEmpresa: 2, valorDoMinuto: 0.5 }, faltas: [], aproximados: [], pecasPorItem: [[]] }
         await K().calcularOrcamento(T, O2, new Date(), () => 'c2')
         const carga = escritas().filter((o) => o.tabela === 'orcamentista_orcamento').pop()!.carga as Linha
         expect('comissao_percentual' in carga).toBe(false)

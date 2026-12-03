@@ -43,7 +43,7 @@ const dados = (extra: Partial<DadosDoArquivoDoOrcamento> = {}): DadosDoArquivoDo
         cnpj: '12.345.678/0001-90', ie: '0960000000', site: null, email: null, logo: null },
     numero: 1, numeroExibido: '1', vendedor: 'Cristiano Fernandes', contato: null, emailDoVendedor: 'cristiano@exemplo.com',
     cliente: { nome: 'Geraldo Huck', telFixo: null, celular: '(51) 99999-0000', email: null, tel2: null, endereco: 'Porto Alegre', ieRg: null, cep: null, cnpjCpf: null },
-    dataEntrega: null, itens: ITENS, observacoesGerais: null, condicoesComerciais: null, operacaoInterna: INTERNA, valorVenda: INTERNA, rateio: rateio(), faltas: [],
+    dataEntrega: null, itens: ITENS, observacoesGerais: null, condicoesComerciais: null, operacaoInterna: INTERNA, valorVenda: INTERNA, rateio: rateio(), faltas: [], aproximados: [],
     geradoEm: new Date('2026-11-11T15:30:00Z'), ...extra,
 })
 const gerar = (d = dados()) => { const g = gerarArquivoDoOrcamento(d); if ('recusas' in g) throw new Error(g.recusas.join(' | ')); return g }
@@ -103,7 +103,7 @@ describe('o dinheiro: o rateio exato, e nada que não é do cliente', () => {
     })
     it('o tipo dos dados nem carrega custo, margem ou imposto (a fixture tem só o que o cliente vê)', () => {
         const campos = Object.keys(dados()).sort()
-        expect(campos).toEqual(['cliente', 'condicoesComerciais', 'contato', 'dataEntrega', 'emailDoVendedor', 'empresa', 'faltas', 'geradoEm', 'itens', 'numero', 'numeroExibido', 'observacoesGerais',
+        expect(campos).toEqual(['aproximados', 'cliente', 'condicoesComerciais', 'contato', 'dataEntrega', 'emailDoVendedor', 'empresa', 'faltas', 'geradoEm', 'itens', 'numero', 'numeroExibido', 'observacoesGerais',
             'operacaoInterna', 'rateio', 'valorVenda', 'vendedor'])
     })
 })

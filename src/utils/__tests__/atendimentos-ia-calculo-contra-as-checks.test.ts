@@ -126,6 +126,7 @@ function exemploCompleto() {
             // o texto que só cabe aparado: espaço nas pontas, longo demais, tipologia vazia, descrição e cor nulas
             falta(0, 'perfil', 'NAO_ACHADA', { codigo_do_motor: `  ${'X'.repeat(90)}  `, descricao_do_motor: null, cor: null, tipologia: '', frase: `${'f'.repeat(1200)} ` }),
         ],
+        aproximados: [] as never[],
         pecasPorItem: [[peca('9125'), peca('2575', { corte: '', posicao: null, descricao: '   ', comprimento_barra_mm: null }), peca(`${'P'.repeat(80)}`)], [peca('1352')]],
     }
 }

@@ -34,6 +34,7 @@ import { traduzirVidro } from './vidro-da-tabela'
 import { lerVidrosPadraoDaConta, vidroPadraoDaEsquadria } from './vidro-padrao'
 import { principaisDaConta, type PrincipaisDaConta } from './tabelas-da-conta'
 import { blocoDaFalta, fraseComBloco, type BlocoDaFalta } from './bloco-da-falta'
+import { escolherValorAproximado, fraseDoValorAproximado, MOTIVOS_DO_VALOR_APROXIMADO, type RegraDoAproximado } from './valor-aproximado'
 
 /** O valor do minuto e a configuração da empresa de onde ele saiu — o mesmo par que a precificação final usa. */
 export type MaoDeObraDaEmpresa = { custoMensal: number; minutosDaEmpresa: number; valorDoMinuto: number }
@@ -56,10 +57,21 @@ export type FaltaDoOrcamento = {
     frase: string
     candidatas: Array<{ codigo: string; descricao: string | null }>
 }
+/**
+ * Um VALOR APROXIMADO (pedido 0116): o componente sem preço em nenhuma tabela vigente que entrou com o preço do mais próximo. `item` é o índice em
+ * `lev.itens`; `codigo_usado` e `valor_usado` dizem de quem foi o preço; a `frase` é a marca que o item e o arquivo levam.
+ */
+export type AproximadoDoOrcamento = {
+    item: number; esquadria: number; tipologia: string; cor: string | null; caminho: CaminhoDoCusto
+    codigo_do_motor: string; descricao_do_motor: string | null
+    regra: RegraDoAproximado; codigo_usado: string; descricao_usada: string | null; valor_usado: number; frase: string
+}
 export type CustoDoLevantamento =
     | {
         /** null só quando nenhum item fabrica (o orçamento só de revenda, 23/11/2026): não há mão de obra da empresa a usar. */
         ok: true; itens: CustoDoItem[]; maoDeObra: MaoDeObraDaEmpresa | null; faltas: FaltaDoOrcamento[]
+        /** Os valores aproximados deste cálculo (0116); vazia sem a regra ligada ou sem componente nessa situação. */
+        aproximados: AproximadoDoOrcamento[]
         /** As peças de perfil de cada item, na ordem de `itens` (o relatório de corte, 16/11/2026): o que o cálculo levantou e com que barra e serra. */
         pecasPorItem: PecaDoCorte[][]
         /**
@@ -185,7 +197,9 @@ const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' && v.t
  * comprimento e a mesma ordem de `lev.itens`.
  */
 /** `aproveitamento`: como o perfil é cobrado (pedido 0034-B) — o consumo de cada item, ou as barras inteiras do pedido rateadas. */
-export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmpresa, lev: { nome: string; itens: EsquadriaGravada[] }, aproveitamento: Aproveitamento): Promise<CustoDoLevantamento> {
+export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmpresa, lev: { nome: string; itens: EsquadriaGravada[] }, aproveitamento: Aproveitamento,
+    /** `aproximar`: a regra do valor aproximado (0116) está ligada — o banco tem onde gravá-la. Desligada, o componente sem preço é falta, como antes. */
+    opcoes: { aproximar?: boolean } = {}): Promise<CustoDoLevantamento> {
     const c = await calcularOLevantamento(tenantId, fonte, lev)
     if ('recusa' in c) return { ok: false, recusas: [c.recusa.texto] }
     const mensagem = mensagemDoCalculo(c)
@@ -210,6 +224,7 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
     const montagemPorItem: MontagemDoItem[] = lev.itens.map((): MontagemDoItem => ({ pecas: [], insumos: [], vidros: [], vidro: null }))
     const recusas: string[] = []
     const faltas: FaltaDoOrcamento[] = []
+    const aproximados: AproximadoDoOrcamento[] = []
     let maoDeObra: MaoDeObraDaEmpresa | null = null
     c.grupos.forEach((g, k) => {
         const calculo = c.calculos[k]
@@ -251,6 +266,7 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
         const resolverDoInsumo: typeof resolverReferencia = g.familia.familia === 'ALUMINIO' ? (ref, itens, ctx) => resolverAcessorioDoAluminio(ref, itens) ?? resolverReferencia(ref, itens, ctx) : resolverReferencia
         const resolvidos = new Map<string, ReturnType<typeof resolverReferencia<ItemDaFamilia>>>()
         const avisados = new Set<string>()
+        const escolhidos = new Map<string, ReturnType<typeof escolherValorAproximado<ItemDaFamilia>>>()
         calculo.r.esquadrias.forEach((e, j0) => {
             for (const i of e.insumos) {
                 if (!resolvidos.has(i.codigo)) {
@@ -259,6 +275,19 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
                 const r = resolvidos.get(i.codigo)!
                 if ('item' in r && r.como !== 'referencia' && !avisados.has(i.codigo)) { avisados.add(i.codigo); console.warn(avisoDaQuedaNoCodigo('insumo', i.codigo, r.item.codigo, r.como)) }
                 if ('item' in r) materiais[chaveDoMaterial('insumo', i.codigo)] = materialDoItem('insumo', i.codigo, r.item, r.como)
+                else if (opcoes.aproximar && MOTIVOS_DO_VALOR_APROXIMADO.has(r.motivo) && (() => {
+                    // O VALOR APROXIMADO (0116): sem preço em nenhuma tabela da cascata, o mais próximo com preço — e a falta só quando não há do mesmo tipo
+                    if (!escolhidos.has(i.codigo)) escolhidos.set(i.codigo, escolherValorAproximado({ codigoDoMotor: i.codigo, descricaoDoMotor: i.descricao, corPedida: cor }, niveis.flat()))
+                    const a = escolhidos.get(i.codigo)
+                    if (!a) return false
+                    materiais[chaveDoMaterial('insumo', i.codigo)] = materialDoItem('insumo', i.codigo, a.item, 'aproximado')
+                    if (!aproximados.some((x) => x.item === g.indices[j0] && x.codigo_do_motor === i.codigo)) {
+                        aproximados.push({ ...doGrupo(j0 + 1), cor, caminho: 'insumo', codigo_do_motor: i.codigo, descricao_do_motor: i.descricao ?? null, regra: a.regra,
+                            codigo_usado: a.item.codigo, descricao_usada: a.item.descricao ?? null, valor_usado: a.valor,
+                            frase: fraseDoValorAproximado({ codigo: a.item.codigo, descricao: a.item.descricao ?? null, valor: a.valor }) })
+                    }
+                    return true
+                })()) { /* entrou com o valor aproximado: nada falta */ }
                 else if (!faltas.some((f) => f.caminho === 'insumo' && f.codigo_do_motor === i.codigo && f.item === g.indices[j0])) {
                     faltar(j0 + 1, { caminho: 'insumo', codigo_do_motor: i.codigo, descricao_do_motor: i.descricao, motivo: r.motivo, frase: r.frase,
                         candidatas: r.candidatas.map((x) => ({ codigo: x.item.codigo, descricao: x.item.descricao ?? null })) })
@@ -344,5 +373,5 @@ export async function custoDoLevantamento(tenantId: string, fonte: FamiliasDaEmp
     if (recusas.length) return { ok: false, recusas }
     const algumFabrica = c.grupos.some((g) => g.familia.formato !== 'REVENDA')
     if ((algumFabrica && maoDeObra === null) || porItem.some((i) => i === undefined)) return { ok: false, recusas: ['o custo de todos os itens: algum ficou sem cálculo'] }
-    return { ok: true, itens: porItem as CustoDoItem[], maoDeObra, faltas, pecasPorItem, montagemPorItem }
+    return { ok: true, itens: porItem as CustoDoItem[], maoDeObra, faltas, aproximados, pecasPorItem, montagemPorItem }
 }
