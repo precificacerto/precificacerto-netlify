@@ -129,6 +129,8 @@ export type DadosDoArquivoDoOrcamento = {
     /** 0071: o valor de cada item só por dentro (Σ = a operação interna). Ausente = não há por fora: vale o `rateio`. */
     rateioInterno?: readonly ItemRateado[]
     geradoEm: Date
+    /** 0117: quando o cálculo que deu estes números rodou (o mais recente dos itens). Ausente = não lido. O arquivo mostra "Calculado em". */
+    calculadoEm?: Date | null
     /** As faltas de preço do cálculo vigente; vazia = o orçamento está completo. */
     faltas: FaltaDoArquivo[]
     /** Os valores aproximados do cálculo vigente (0116); vazia = nenhum. Eles ENTRAM no total — o orçamento sai completo, com o aviso. */
@@ -485,6 +487,7 @@ function fecho(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number) {
     fonte(doc, 'bold', 8.5); doc.text(texto(d.vendedor), A4.margem, y + 16.5)
     campo(doc, 'Dt.Venda:', ' / / ', A4.margem, y + 22, 8)
     campo(doc, 'Impresso em:', `${dataBR(d.geradoEm)} ${horaBR(d.geradoEm)}`, A4.margem + 50, y + 22, 8)
+    if (d.calculadoEm) campo(doc, 'Calculado em:', `${dataBR(d.calculadoEm)} ${horaBR(d.calculadoEm)}`, A4.margem + 105, y + 22, 8)
     doc.setDrawColor(0); doc.line(A4.margem + LARGURA - 80, y + 30, A4.margem + LARGURA, y + 30)
     fonte(doc, 'normal', 8); doc.text('Aceite do Cliente', A4.margem + LARGURA - 40, y + 34, { align: 'center' })
     fonte(doc, 'bold', 8); doc.text(d.empresa.razaoSocial, A4.margem, y + 34)

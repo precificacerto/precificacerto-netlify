@@ -173,15 +173,15 @@ import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import { conferirMidiaBaixada, fraseDaMidiaRecusadaPelaIa, fraseDaRecusa, instrucaoDaRajada, leituraDaMidia, marcaNoLog, type AnexoParaOModelo } from '@/lib/atendimentos-ia/midia-da-mensagem'
 import { baixarMidia } from '@/lib/atendimentos-ia/midia-do-wuzapi'
 import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
-import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
-import { calcularOrcamento, ErroDoCalculo } from './orcamento-calculado'
+import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
+import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
 import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
 import { comOTextoDaImagem, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
-import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
+import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
 export const SAIDA_SO_O_ARQUIVO = '[o arquivo do orçamento foi enviado, sem texto]'
 /**
@@ -2297,17 +2297,29 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 enviarAoPrimeiroQueAceitar(destinosDoWhatsApp(telefone, c.telefone), (destino) => enviarDocumento(c.wuzapiToken, destino, nomeDoArquivo, pdf)))
             const avisos: string[] = []
             const rastros: string[] = []
+            // 0117: ATUALIZAR refaz a cadeia inteira; o orçamento PARCIAL também (a falta pode já ter preço) — nunca o PDF de um cálculo velho. Só o
+            // COMPLETO pedido sem a palavra "atualizar" é a fotografia que se reenvia
+            const atualizar = pedidoDeAtualizar(c.texto)
+            const enviarOuAtualizar = async (x: { id: string; numero: number; nome: string }): Promise<Awaited<ReturnType<typeof reenviarOArquivo>> & { questionamentos?: string }> => {
+                const parcial = atualizar ? true : await faltaDoParcial(c.tenantId, x.id).then((f) => f.parcial, () => false)
+                if (!parcial) return await reenviarOArquivo(c.tenantId, x, deps)
+                const n = await numeroExibidoDoOrcamento(c.tenantId, x.id).catch(() => String(x.numero))
+                return await atualizarPeloPedido(c.tenantId, x, (id) => etapaDoPreco(c.tenantId, id, deps), n)
+            }
             for (const a of antes) {
-                const ra = await reenviarOArquivo(c.tenantId, { id: a.orcamentoId, numero: a.numero, nome: a.nome }, deps)
+                const ra = await enviarOuAtualizar({ id: a.orcamentoId, numero: a.numero, nome: a.nome })
+                if (ra.questionamentos) avisos.push(ra.questionamentos)
                 rastros.push(`orcamento=${a.numero} ${ra.rastro}`)
                 if (ra.semArquivo) avisos.push(fraseDoOrcamentoSemArquivo(a.numeroExibido, a.nome))
                 else if (!(ra.enviadoPara && telefonesCasam(ra.enviadoPara, c.telefone))) avisos.push(ra.paraOVendedor ?? fraseDoOrcamentoSemArquivo(a.numeroExibido, a.nome))
             }
-            const r = await reenviarOArquivo(c.tenantId, { id: o.orcamentoId, numero: o.numero, nome: o.nome }, deps)
+            const r = await enviarOuAtualizar({ id: o.orcamentoId, numero: o.numero, nome: o.nome })
             rastro.etapas.calcular = [...rastros, `orcamento=${o.numero} ${r.rastro}`].join(' | ')
             const comAvisos = (t: string | null) => [...avisos, ...(t ? [t] : [])].join('\n\n')
             if (r.semArquivo) return await falar(comAvisos(fraseDoOrcamentoSemArquivo(o.numeroExibido, o.nome)), 'orcamento-sem-arquivo')
             if (r.enviadoPara && telefonesCasam(r.enviadoPara, c.telefone)) {
+                // 0117: o arquivo com falta ou valor aproximado NUNCA vai calado — a resposta traz o que mudou, as faltas e os aproximados
+                if (r.questionamentos) return await responder(comAvisos(r.questionamentos), 'orcamento-reenviado', alteracaoPendente ? 'alteracao_pendente=sim' : '', false)
                 if (alteracaoPendente) return await responder(comAvisos(FRASE_ALTERACAO_FORA_DO_ORCAMENTO), 'orcamento-reenviado', 'alteracao_pendente=sim', false)
                 if (avisos.length) return await responder(comAvisos(null), 'orcamento-reenviado', '')
                 await gravar(SAIDA_SO_O_ARQUIVO, r.idDoEnvio ?? SEM_ID_DO_ARQUIVO)
