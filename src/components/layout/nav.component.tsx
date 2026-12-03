@@ -123,12 +123,14 @@ const Nav = () => {
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): Movimentações, Compras e Setores dos agentes, para ver o organograma.
     { key: 'movimentacoes', label: 'Movimentações', icon: 'fund', href: ROUTES.STOCK_MOVIMENTACOES, section: 'estoque', module: MODULES.STOCK },
     { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },
-    { key: 'compras', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'compras', module: MODULES.STOCK },
     { key: 'clients', label: 'Clientes', icon: 'team', href: ROUTES.CLIENTS, section: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', icon: 'idcard', href: ROUTES.EMPLOYEES, section: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
     { key: 'budgets', label: 'Orçamentos', icon: 'file-text', href: ROUTES.BUDGETS, section: 'comercial', module: MODULES.BUDGETS },
-    { key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.ORDERS, section: 'comercial', module: MODULES.ORDERS },
+    // 03/12/2026 (dono do produto): PEDIDOS saiu de Comercial e foi para COMPRAS — o pedido nasce da venda efetivada. A chave e o módulo
+    // continuam os de antes; o destino é a tela nova (DEMONSTRAÇÃO de tela por ora). A página antiga (/pedidos) fica, fora do menu.
+    { key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'compras', module: MODULES.ORDERS },
+    { key: 'compras-registro', label: 'Compras', icon: 'shopping', href: ROUTES.COMPRAS_REGISTRO, section: 'compras', module: MODULES.STOCK },
     { key: 'sales', label: 'Vendas', icon: 'shopping', href: ROUTES.SALES, section: 'comercial', module: MODULES.SALES },
     { key: 'sales-report', label: 'Relatório de Vendas', icon: 'bar-chart', href: ROUTES.SALES_REPORT, section: 'comercial', module: MODULES.SALES_REPORT },
     // Doc 29/07 (item 3.3): "Relatório de Comissões" vira sessão própria no menu COMERCIAL.

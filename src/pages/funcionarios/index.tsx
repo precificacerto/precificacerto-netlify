@@ -74,8 +74,10 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
     // COMERCIAL no menu, no MESMO commit em que saíram daqui do grupo próprio. A chave do módulo não muda.
     {
         title: 'Comercial',
-        modules: ['budgets', 'orders', 'sales', 'sales_report', 'commissions_report', 'recurrence', 'orcamentista'],
+        modules: ['budgets', 'sales', 'sales_report', 'commissions_report', 'recurrence', 'orcamentista'],
     },
+    // COMPRAS (03/12/2026): Pedidos saiu de Comercial no MESMO commit em que foi para Compras no menu.
+    { title: 'Compras', modules: ['orders'] },
     {
         title: 'Financeiro',
         modules: ['cash_flow', 'cashier', 'dfc', 'commission', 'rt_commission'],

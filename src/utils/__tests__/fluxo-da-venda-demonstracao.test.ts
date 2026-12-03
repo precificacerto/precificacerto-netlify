@@ -4,8 +4,8 @@
  * muda o custo e não a venda nem a comissão, e o custo médio do estoque.
  */
 import {
-    orcamentosDasEsquadrias, alocarPedidos, listaDeCompra, comissaoDaEfetivacao, valorDoAcrescimo, lucroReal, custoPelaMedicao, saldoECustoMedio,
-    type Movimento,
+    orcamentosDasEsquadrias, alocarPedidos, listaDeCompra, recebimentoDasCompras, etapaDoPedido, comissaoDaEfetivacao, valorDoAcrescimo, lucroReal, custoPelaMedicao, saldoECustoMedio,
+    type Movimento, type Compra,
 } from '@/page-parts/fluxo-da-venda/demonstracao.component'
 import type { EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
 
@@ -115,26 +115,41 @@ describe('alocarPedidos — a provisão (dono do produto, 03/12/2026)', () => {
     })
 })
 
-describe('listaDeCompra — a falta menos o já comprado (dono do produto, 03/12/2026)', () => {
+describe('compras: recebimento, saldo a comprar e etapa do pedido (dono do produto, 03/12/2026)', () => {
     const f = (codigo: string, falta: number) => ({ codigo, referencia: null as string | null, descricao: null as string | null, unidade: 'm', falta })
-    const entrada = (codigo: string, q: number, em: string): Movimento => ({ id: em, chave: codigo, codigoSistema: codigo, cor: null, descricao: '', codigoFornecedor: codigo, tipo: 'ENTRADA', documento: '', em, quantidade: q, custoUnitario: 1 })
+    const entrada = (codigo: string, q: number, em: string): Movimento => ({ id: em + codigo, chave: codigo, codigoSistema: codigo, cor: null, descricao: '', codigoFornecedor: codigo, tipo: 'ENTRADA', documento: '', em, quantidade: q, custoUnitario: 1 })
+    const compra = (id: string, em: string, itens: Array<[string, number]>, pedidoIds: string[] = []): Compra => ({ id, em, pedidoIds, itens: itens.map(([codigo, quantidade]) => ({ codigo, referencia: null as string | null, descricao: null as string | null, unidade: 'm', quantidade })) })
+
+    it('a nota abate a compra em aberto mais antiga do mesmo código, e só as feitas até a data da nota', () => {
+        const r = recebimentoDasCompras([compra('c2', '2026-12-02', [['X', 5]]), compra('c1', '2026-12-01', [['X', 3], ['Y', 2]])], [entrada('X', 6, '2026-12-03')])
+        expect(r.get('c1')?.get('X')).toBe(3)
+        expect(r.get('c2')?.get('X')).toBe(3)
+        expect(r.get('c1')?.get('Y')).toBeUndefined()
+    })
+    it('a nota de antes da compra não a abate', () => {
+        expect(recebimentoDasCompras([compra('c', '2026-12-02', [['X', 5]])], [entrada('X', 5, '2026-12-01')]).get('c')?.get('X')).toBeUndefined()
+    })
     it('soma a falta dos pedidos por código', () => {
-        expect(listaDeCompra([f('X', 2), f('X', 3), f('Y', 1)], [], [])).toEqual([
-            { codigo: 'X', referencia: null, descricao: null, unidade: 'm', falta: 5, emTransito: 0, aComprar: 5 },
-            { codigo: 'Y', referencia: null, descricao: null, unidade: 'm', falta: 1, emTransito: 0, aComprar: 1 },
-        ])
+        expect(listaDeCompra([f('X', 2), f('X', 3), f('Y', 1)], [], []).map((l) => [l.codigo, l.falta, l.aComprar])).toEqual([['X', 5, 5], ['Y', 1, 1]])
     })
-    it('o comprado e não chegado sai do a comprar; um pedido novo mostra só o saldo', () => {
-        const compras = [{ id: 'c', codigo: 'X', quantidade: 5, em: '2026-12-02' }]
-        expect(listaDeCompra([f('X', 8)], compras, [])[0]).toMatchObject({ falta: 8, emTransito: 5, aComprar: 3 })
+    it('o comprado em aberto sai do a comprar; um pedido novo mostra só o saldo', () => {
+        expect(listaDeCompra([f('X', 8)], [compra('c', '2026-12-02', [['X', 5]])], [])[0]).toMatchObject({ falta: 8, emTransito: 5, aComprar: 3 })
     })
-    it('a nota que chega depois da compra baixa o em trânsito; a de antes, não', () => {
-        const compras = [{ id: 'c', codigo: 'X', quantidade: 5, em: '2026-12-02' }]
-        const r = listaDeCompra([f('X', 6)], compras, [entrada('X', 4, '2026-12-01'), entrada('X', 3, '2026-12-03')])
-        expect(r[0]).toMatchObject({ emTransito: 2, aComprar: 4 })
+    it('a compra avulsa (sem pedido) também conta como em aberto', () => {
+        expect(listaDeCompra([f('X', 2)], [compra('c', '2026-12-02', [['X', 10]])], [])[0]).toMatchObject({ emTransito: 10, aComprar: 0 })
     })
-    it('o que chegou todo some da lista', () => {
-        const compras = [{ id: 'c', codigo: 'X', quantidade: 5, em: '2026-12-02' }]
-        expect(listaDeCompra([f('X', 0)], compras, [entrada('X', 5, '2026-12-03')])).toEqual([])
+    it('o que chegou baixa o em aberto', () => {
+        expect(listaDeCompra([f('X', 6)], [compra('c', '2026-12-02', [['X', 5]])], [entrada('X', 3, '2026-12-03')])[0]).toMatchObject({ emTransito: 2, aComprar: 4 })
+    })
+    it('sem falta, a linha sai da lista', () => {
+        expect(listaDeCompra([f('X', 0)], [compra('c', '2026-12-02', [['X', 5]])], [])).toEqual([])
+    })
+    const lin = (falta: number) => [{ codigo: 'X', referencia: null as string | null, descricao: null as string | null, unidade: 'm', quantidade: 5, emEstoque: 0, alocadoAntes: 0, alocado: 5 - falta, falta }]
+    it('as etapas: a capturar → capturado → comprado → recebido → concluído', () => {
+        expect(etapaDoPedido({ alocadoEm: null, baixadoEm: null }, lin(5), 5)).toBe('A_CAPTURAR')
+        expect(etapaDoPedido({ alocadoEm: 'x', baixadoEm: null }, lin(5), 5)).toBe('CAPTURADO')
+        expect(etapaDoPedido({ alocadoEm: 'x', baixadoEm: null }, lin(5), 0)).toBe('COMPRADO')
+        expect(etapaDoPedido({ alocadoEm: 'x', baixadoEm: null }, lin(0), 0)).toBe('RECEBIDO')
+        expect(etapaDoPedido({ alocadoEm: 'x', baixadoEm: 'y' }, lin(0), 0)).toBe('CONCLUIDO')
     })
 })

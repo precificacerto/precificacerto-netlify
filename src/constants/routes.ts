@@ -33,6 +33,8 @@ export enum ROUTES {
   STOCK_MOVIMENTACOES = '/estoque/movimentacoes',
   /** Compras (03/12/2026, DEMONSTRAÇÃO de tela): o relatório de material das vendas efetivadas. */
   COMPRAS = '/compras',
+  /** Compras › Compras (03/12/2026, DEMONSTRAÇÃO de tela): o que foi comprado e o que está em aberto; compra avulsa. */
+  COMPRAS_REGISTRO = '/compras/registro',
   /** Agentes I.A. › Setores dos agentes (03/12/2026, DEMONSTRAÇÃO de tela). */
   AGENTES_IA_SETORES = '/agentes-ia/setores',
   PRODUCTION = '/producao',

@@ -13,7 +13,7 @@
  *  - o estoque entra pelo código do fornecedor (nota) e sai pelo código do sistema + cor (baixa), a custo médio.
  */
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Alert, Button, Card, Checkbox, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Table, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Card, Checkbox, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Steps, Table, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { ExperimentOutlined } from '@ant-design/icons'
 import Link from 'next/link'
@@ -99,8 +99,9 @@ export type PedidoEfetivado = {
 
 export type Movimento = { id: string; chave: string; codigoSistema: string; cor: string | null; descricao: string; codigoFornecedor: string; tipo: 'ENTRADA' | 'BAIXA'; documento: string; em: string; quantidade: number; custoUnitario: number | null }
 
-/** Uma compra marcada (o material pedido ao fornecedor, ainda a chegar). */
-export type Compra = { id: string; codigo: string; quantidade: number; em: string }
+/** Uma COMPRA (dono do produto, 03/12/2026): pode juntar vários pedidos numa compra maior, ou ser avulsa (sem pedido nenhum: vai para o estoque). */
+export type ItemDaCompra = { codigo: string; referencia: string | null; descricao: string | null; unidade: string; quantidade: number }
+export type Compra = { id: string; em: string; itens: ItemDaCompra[]; pedidoIds: string[] }
 type Estado = { pedidos: PedidoEfetivado[]; movimentos: Movimento[]; compras: Compra[] }
 const CHAVE = 'pc-demonstracao-fluxo-da-venda-v1'
 let estado: Estado = { pedidos: [], movimentos: [], compras: [] }
@@ -111,7 +112,11 @@ function carregar() {
     carregado = true
     try {
         const s = window.sessionStorage.getItem(CHAVE)
-        if (s) estado = { compras: [], ...(JSON.parse(s) as Partial<Estado>) } as Estado
+        if (s) {
+            const lido = JSON.parse(s) as Partial<Estado>
+            // compras de uma versão anterior da demonstração (sem itens) ficam de fora
+            estado = { pedidos: lido.pedidos ?? [], movimentos: lido.movimentos ?? [], compras: (lido.compras ?? []).filter((c) => Array.isArray((c as Compra).itens)) }
+        }
     } catch { /* sem storage: a demonstração vive só na memória */ }
 }
 function gravar(novo: Estado) {
@@ -340,40 +345,47 @@ function DrawerDaMedicao({ pedido, esquadrias, onClose }: { pedido: PedidoEfetiv
     )
 }
 
-// ── 3. Estoque › Componentes (no início): vendas efetivadas sem baixa ──────────────────
+// ── 3. Estoque › Componentes (no início): pedidos prontos para concluir a produção ─────
 
 export function BlocoVendasSemBaixa() {
-    const { pedidos } = useDemonstracao()
-    const sem = pedidos.filter((p) => p.enviadoParaVendasEm !== null && p.baixadoEm === null)
-    const necessidades = useNecessidades([...new Set(sem.flatMap((p) => p.orcamentoIds))])
-    const [baixando, setBaixando] = useState<PedidoEfetivado | null>(null)
-    const nec = baixando ? necessidadeDoPedido(baixando, necessidades) : null
-    const baixar = () => {
-        if (!baixando || nec === null) return
-        const agora = new Date().toISOString()
-        // A baixa TIRA de fato do estoque: um movimento por material da relação do pedido (código do sistema + cor no real).
-        const movs: Movimento[] = nec.map((n) => ({
-            id: novoId(), chave: `${n.referencia ?? n.codigo}|`, codigoSistema: n.referencia ?? n.codigo, cor: null as string | null, descricao: n.descricao ?? '',
-            codigoFornecedor: n.codigo, tipo: 'BAIXA', documento: `Pedido ${baixando.rotulo}`, em: agora, quantidade: -n.quantidade, custoUnitario: null as number | null,
-        }))
-        gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === baixando.id ? { ...p, baixadoEm: agora } : p)), movimentos: [...estado.movimentos, ...movs] })
-        setBaixando(null)
-    }
+    const fluxo = useFluxoDosPedidos()
+    const [concluindo, setConcluindo] = useState<PedidoEfetivado | null>(null)
+    const abertos = fluxo.pedidos.filter((p) => p.baixadoEm === null)
     return (
-        <Card size="small" style={{ margin: '0 16px 12px' }} title={<span><ExperimentOutlined /> Vendas efetivadas sem baixa no estoque</span>}>
+        <Card size="small" style={{ margin: '0 16px 12px' }} title={<span><ExperimentOutlined /> Pedidos aguardando a conclusão da produção</span>}
+            extra={<Link href={ROUTES.COMPRAS}><Button size="small">Abrir Pedidos</Button></Link>}>
             <FaixaDeDemonstracao />
-            {sem.length === 0 ? <Typography.Text type="secondary">Nenhuma venda efetivada aguardando baixa.</Typography.Text> : (
+            {abertos.length === 0 ? <Typography.Text type="secondary">Nenhum pedido em aberto.</Typography.Text> : (
                 <Space wrap>
-                    {sem.map((p) => <Button key={p.id} onClick={() => setBaixando(p)}>{p.cliente} · {p.rotulo} {p.alocadoEm ? <Tag color="purple" style={{ marginLeft: 6 }}>alocado</Tag> : <Tag style={{ marginLeft: 6 }}>não alocado</Tag>}</Button>)}
+                    {abertos.map((p) => {
+                        const etapa = fluxo.etapa(p)
+                        return <Button key={p.id} disabled={etapa !== 'RECEBIDO'} onClick={() => setConcluindo(p)}>{p.cliente} · {p.rotulo} <Tag color={COR_DA_ETAPA[etapa]} style={{ marginLeft: 6 }}>{ROTULO_DA_ETAPA[etapa]}</Tag></Button>
+                    })}
                 </Space>
             )}
-            <Modal open={baixando !== null} title={baixando ? `Baixar o estoque — ${baixando.cliente}` : ''} okText="Baixar (demonstração)"
-                okButtonProps={{ disabled: baixando?.alocadoEm === null || nec === null }} onOk={baixar} onCancel={() => setBaixando(null)}>
-                <Typography.Paragraph>Abate do estoque os materiais da relação do pedido <strong>{baixando?.rotulo}</strong> ({nec?.length ?? '…'} materiais), uma vez. É aqui que sai de fato; a alocação era só a reserva.</Typography.Paragraph>
-                {baixando?.alocadoEm === null ? <Alert type="warning" showIcon message="Aloque o pedido em Compras antes de baixar: a alocação mostra o que falta e gera a lista de compra." /> : null}
-                <Alert style={{ marginTop: 8 }} type="info" showIcon message="Só quem tem a permissão 'Baixar estoque' vê este botão." />
-            </Modal>
+            <ModalDeConclusao pedido={concluindo} necessidade={concluindo ? fluxo.necessidade(concluindo) : null} onClose={() => setConcluindo(null)} />
         </Card>
+    )
+}
+
+function ModalDeConclusao({ pedido, necessidade, onClose }: { pedido: PedidoEfetivado | null; necessidade: Necessidade[] | null; onClose: () => void }) {
+    const concluir = () => {
+        if (!pedido || necessidade === null) return
+        const agora = new Date().toISOString()
+        // A CONCLUSÃO DA PRODUÇÃO tira de fato do estoque: um movimento por componente da relação do pedido.
+        const movs: Movimento[] = necessidade.map((n) => ({
+            id: novoId(), chave: `${n.referencia ?? n.codigo}|`, codigoSistema: n.referencia ?? n.codigo, cor: null as string | null, descricao: n.descricao ?? '',
+            codigoFornecedor: n.codigo, tipo: 'BAIXA' as const, documento: `Produção do pedido ${pedido.rotulo}`, em: agora, quantidade: -n.quantidade, custoUnitario: null as number | null,
+        }))
+        gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === pedido.id ? { ...p, baixadoEm: agora } : p)), movimentos: [...estado.movimentos, ...movs] })
+        onClose()
+    }
+    return (
+        <Modal open={pedido !== null} title={pedido ? `Concluir a produção — ${pedido.rotulo} · ${pedido.cliente}` : ''} okText="Concluir e baixar (demonstração)"
+            okButtonProps={{ disabled: necessidade === null }} onOk={concluir} onCancel={onClose}>
+            <Typography.Paragraph>Abate do estoque a relação de componentes do pedido ({necessidade?.length ?? '…'} componentes), uma vez. É aqui que sai de fato: capturar era só a reserva.</Typography.Paragraph>
+            <Alert type="info" showIcon message="Só quem tem a permissão 'Concluir produção' vê este botão." />
+        </Modal>
     )
 }
 
@@ -562,13 +574,38 @@ function saldoPorCodigo(movs: Movimento[]): Map<string, number> {
     return s
 }
 
+/**
+ * O RECEBIMENTO das compras (dono do produto, 03/12/2026) — pura; testada. A nota que entra abate as compras em aberto do mesmo código,
+ * da MAIS ANTIGA para a mais recente, e só as compras feitas até a data da nota. Devolve, por compra e por código, quanto já chegou.
+ */
+export function recebimentoDasCompras(compras: Compra[], movimentos: Movimento[]): Map<string, Map<string, number>> {
+    const fora = new Map<string, Map<string, number>>(compras.map((c) => [c.id, new Map<string, number>()]))
+    const ordem = [...compras].sort((a, b) => a.em.localeCompare(b.em))
+    const entradas = movimentos.filter((m) => m.tipo === 'ENTRADA').sort((a, b) => a.em.localeCompare(b.em))
+    for (const e of entradas) {
+        let resta = e.quantidade
+        for (const c of ordem) {
+            if (resta <= 0) break
+            if (c.em > e.em) continue
+            const item = c.itens.find((i) => i.codigo === e.codigoFornecedor)
+            if (!item) continue
+            const ja = fora.get(c.id)?.get(item.codigo) ?? 0
+            const leva = Math.min(resta, item.quantidade - ja)
+            if (leva <= 0) continue
+            fora.get(c.id)?.set(item.codigo, r2(ja + leva))
+            resta = r2(resta - leva)
+        }
+    }
+    return fora
+}
+
 /** A lista de compra (dono do produto, 03/12/2026) — pura; testada. */
 export type LinhaDaCompra = { codigo: string; referencia: string | null; descricao: string | null; unidade: string; falta: number; emTransito: number; aComprar: number }
 
 /**
- * O que comprar, por código: a FALTA dos pedidos alocados (o que o estoque não cobre, já contando os alocados antes) menos o que JÁ FOI
- * COMPRADO e ainda não chegou ("em trânsito" = comprado − o que entrou por nota desde então). Quando a nota chega, o saldo do estoque sobe,
- * a alocação (na ordem do pedido mais antigo) cobre a falta, e o em trânsito baixa junto — o "a comprar" nunca conta duas vezes.
+ * O que comprar, por código: a FALTA dos pedidos capturados (o que o estoque não cobre, já contando os capturados antes) menos o que está
+ * COMPRADO E EM ABERTO (comprado − recebido, pelas compras). Quando a nota chega, o saldo do estoque sobe, a captura (na ordem do pedido mais
+ * antigo) cobre a falta, e o em aberto da compra baixa junto — o "a comprar" nunca conta duas vezes.
  */
 export function listaDeCompra(faltas: Array<Omit<LinhaDaCompra, 'emTransito' | 'aComprar'>>, compras: Compra[], movimentos: Movimento[]): LinhaDaCompra[] {
     const soma = new Map<string, Omit<LinhaDaCompra, 'emTransito' | 'aComprar'>>()
@@ -577,103 +614,178 @@ export function listaDeCompra(faltas: Array<Omit<LinhaDaCompra, 'emTransito' | '
         x.falta = r2(x.falta + f.falta)
         soma.set(f.codigo, x)
     }
-    const codigos = new Set([...soma.keys(), ...compras.map((c) => c.codigo)])
+    const recebido = recebimentoDasCompras(compras, movimentos)
+    const emAberto = new Map<string, number>()
+    for (const c of compras) for (const i of c.itens) emAberto.set(i.codigo, r2((emAberto.get(i.codigo) ?? 0) + Math.max(0, i.quantidade - (recebido.get(c.id)?.get(i.codigo) ?? 0))))
     const fora: LinhaDaCompra[] = []
-    for (const codigo of codigos) {
-        const comprado = compras.filter((c) => c.codigo === codigo)
-        const primeira = comprado.map((c) => c.em).sort()[0]
-        const chegou = primeira === undefined ? 0 : movimentos.filter((m) => m.tipo === 'ENTRADA' && m.codigoFornecedor === codigo && m.em >= primeira).reduce((a, m) => a + m.quantidade, 0)
-        const emTransito = r2(Math.max(0, comprado.reduce((a, c) => a + c.quantidade, 0) - chegou))
-        const base = soma.get(codigo)
-        const falta = base?.falta ?? 0
-        if (falta <= 0 && emTransito <= 0) continue
-        fora.push({ codigo, referencia: base?.referencia ?? null, descricao: base?.descricao ?? null, unidade: base?.unidade ?? '', falta, emTransito, aComprar: r2(Math.max(0, falta - emTransito)) })
+    for (const [codigo, base] of soma) {
+        if (base.falta <= 0) continue
+        const emTransito = emAberto.get(codigo) ?? 0
+        fora.push({ ...base, emTransito, aComprar: r2(Math.max(0, base.falta - emTransito)) })
     }
     return fora
 }
 
-// ── 5. Compras: o relatório de material das vendas efetivadas ──────────────────────────
+/** As etapas do pedido (dono do produto, 03/12/2026). */
+export type EtapaDoPedido = 'A_CAPTURAR' | 'CAPTURADO' | 'COMPRADO' | 'RECEBIDO' | 'CONCLUIDO'
+export const ROTULO_DA_ETAPA: Record<EtapaDoPedido, string> = {
+    A_CAPTURAR: 'a capturar', CAPTURADO: 'capturado · saldo a comprar', COMPRADO: 'comprado · aguardando', RECEBIDO: 'recebido · pronto para produzir', CONCLUIDO: 'produção concluída',
+}
+const COR_DA_ETAPA: Record<EtapaDoPedido, string> = { A_CAPTURAR: 'gold', CAPTURADO: 'orange', COMPRADO: 'blue', RECEBIDO: 'green', CONCLUIDO: 'default' }
 
-export function ComprasDemonstracao() {
-    const { orcs } = useOrcamentosIA()
-    const { pedidos, movimentos, compras } = useDemonstracao()
-    const vendas = pedidos.filter((p) => p.enviadoParaVendasEm !== null)
-    const necessidades = useNecessidades([...new Set(vendas.flatMap((p) => p.orcamentoIds))])
+/** A etapa do pedido — pura; testada. */
+export function etapaDoPedido(p: Pick<PedidoEfetivado, 'alocadoEm' | 'baixadoEm'>, linhas: LinhaDaAlocacao[], aComprar: number): EtapaDoPedido {
+    if (p.baixadoEm !== null) return 'CONCLUIDO'
+    if (p.alocadoEm === null) return 'A_CAPTURAR'
+    if (linhas.every((l) => l.falta <= 0)) return 'RECEBIDO'
+    return aComprar > 0 ? 'CAPTURADO' : 'COMPRADO'
+}
+
+/** O estado derivado dos pedidos, usado em Pedidos, Compras e Componentes. */
+function useFluxoDosPedidos() {
+    const { pedidos: todos, movimentos, compras } = useDemonstracao()
+    const pedidos = todos.filter((p) => p.enviadoParaVendasEm !== null)
+    const necessidades = useNecessidades([...new Set(pedidos.flatMap((p) => p.orcamentoIds))])
+    const necessidade = (p: PedidoEfetivado) => necessidadeDoPedido(p, necessidades)
     const alocacao = useMemo(() => alocarPedidos(
-        vendas.map((p) => ({ id: p.id, alocadoEm: p.alocadoEm, baixadoEm: p.baixadoEm, necessidade: necessidadeDoPedido(p, necessidades) ?? [] })),
+        pedidos.map((p) => ({ id: p.id, alocadoEm: p.alocadoEm, baixadoEm: p.baixadoEm, necessidade: necessidadeDoPedido(p, necessidades) ?? [] })),
         saldoPorCodigo(movimentos),
-    ), [vendas, necessidades, movimentos])
-    const alocar = (id: string) => gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === id ? { ...p, alocadoEm: new Date().toISOString() } : p)) })
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `pedidos` deriva de `todos`
+    ), [todos, necessidades, movimentos])
     const lista = useMemo(() => listaDeCompra(
-        vendas.filter((p) => p.alocadoEm !== null && p.baixadoEm === null).flatMap((p) => (alocacao.get(p.id) ?? []).map((l) => ({ codigo: l.codigo, referencia: l.referencia, descricao: l.descricao, unidade: l.unidade, falta: l.falta }))),
+        pedidos.filter((p) => p.alocadoEm !== null && p.baixadoEm === null).flatMap((p) => (alocacao.get(p.id) ?? []).map((l) => ({ codigo: l.codigo, referencia: l.referencia, descricao: l.descricao, unidade: l.unidade, falta: l.falta }))),
         compras, movimentos,
-    ), [vendas, alocacao, compras, movimentos])
-    const marcarComprado = (linhas: LinhaDaCompra[]) => {
-        const em = new Date().toISOString()
-        gravar({ ...estado, compras: [...estado.compras, ...linhas.filter((l) => l.aComprar > 0).map((l) => ({ id: novoId(), codigo: l.codigo, quantidade: l.aComprar, em }))] })
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- idem
+    ), [todos, alocacao, compras, movimentos])
+    const aComprarPorCodigo = new Map(lista.map((l) => [l.codigo, l.aComprar]))
+    const etapa = (p: PedidoEfetivado) => {
+        const linhas = alocacao.get(p.id) ?? []
+        const aComprar = linhas.filter((l) => l.falta > 0).reduce((a, l) => a + (aComprarPorCodigo.get(l.codigo) ?? 0), 0)
+        return etapaDoPedido(p, linhas, aComprar)
     }
-    // O estoque de ALOCADOS (estoque 2): o que está reservado para pedidos, por código; o livre é o saldo menos ele.
-    const reservado = useMemo(() => {
-        const s = new Map<string, number>()
-        for (const p of vendas) if (p.alocadoEm !== null && p.baixadoEm === null) for (const l of alocacao.get(p.id) ?? []) s.set(l.codigo, r2((s.get(l.codigo) ?? 0) + l.alocado))
-        return s
-    }, [vendas, alocacao])
-    const q = (v: number, u: string) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${u}`
+    return { pedidos, movimentos, compras, necessidade, alocacao, lista, etapa }
+}
+
+// ── 5. Compras › Pedidos: capturado → comprado → recebido → concluído ──────────────────
+
+const qtd = (v: number, u: string) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${u}`.trim()
+
+export function PedidosDemonstracao() {
+    const { orcs } = useOrcamentosIA()
+    const fluxo = useFluxoDosPedidos()
+    const [concluindo, setConcluindo] = useState<PedidoEfetivado | null>(null)
+    const capturar = (id: string) => gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === id ? { ...p, alocadoEm: new Date().toISOString() } : p)) })
+    const gerarCompra = () => {
+        const itens = fluxo.lista.filter((l) => l.aComprar > 0).map((l) => ({ codigo: l.codigo, referencia: l.referencia, descricao: l.descricao, unidade: l.unidade, quantidade: l.aComprar }))
+        if (itens.length === 0) return
+        const pedidoIds = fluxo.pedidos.filter((p) => fluxo.etapa(p) === 'CAPTURADO').map((p) => p.id)
+        gravar({ ...estado, compras: [...estado.compras, { id: novoId(), em: new Date().toISOString(), itens, pedidoIds }] })
+    }
     return (
         <div>
             <FaixaDeDemonstracao />
-            <Typography.Paragraph type="secondary">A venda efetivada fica habilitada para a compra. <strong>Alocar pedido</strong> é uma provisão: reserva o que há em estoque para o pedido, depois dos alocados antes dele, e mostra o que falta. O que falta vira a lista de compra; o material chega pela entrada de nota; a baixa, depois, é que tira de fato do estoque.</Typography.Paragraph>
-            {lista.length > 0 ? (
-                <Card size="small" style={{ marginBottom: 12 }} title="Lista de compra (pedidos alocados)"
-                    extra={<Button type="primary" disabled={!lista.some((l) => l.aComprar > 0)} onClick={() => marcarComprado(lista)}>Marcar tudo como comprado</Button>}>
-                    <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>A comprar = o que falta nos pedidos alocados − o que já foi comprado e ainda não chegou. Quando a nota chega (Estoque › Movimentações), o material abastece primeiro o pedido alocado mais antigo.</Typography.Paragraph>
-                    <Table<LinhaDaCompra> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={lista} columns={[
+            <Typography.Paragraph type="secondary">A venda efetivada vira pedido. <strong>1. Capturar do estoque</strong>: reserva o que há (depois dos pedidos capturados antes) e gera o saldo a comprar. <strong>2. Comprado</strong>: a compra pode juntar vários pedidos (em Compras). <strong>3. Recebido</strong>: a nota que chega entra no estoque e é capturada automaticamente pelo pedido mais antigo. <strong>4. Conclusão da produção</strong>: abate a relação de componentes do estoque.</Typography.Paragraph>
+            {fluxo.lista.length > 0 ? (
+                <Card size="small" style={{ marginBottom: 12 }} title="Saldo a comprar (pedidos capturados)"
+                    extra={<Space><Link href={ROUTES.COMPRAS_REGISTRO}><Button>Ver compras</Button></Link><Button type="primary" disabled={!fluxo.lista.some((l) => l.aComprar > 0)} onClick={gerarCompra}>Gerar compra (agrupa os pedidos)</Button></Space>}>
+                    <Table<LinhaDaCompra> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={fluxo.lista} columns={[
                         { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
                         { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
                         { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
-                        { title: 'Falta', key: 'f', width: 100, align: 'right', render: (_, l) => q(l.falta, l.unidade) },
-                        { title: 'Comprado (a chegar)', key: 't', width: 140, align: 'right', render: (_, l) => (l.emTransito > 0 ? q(l.emTransito, l.unidade) : NADA) },
-                        { title: 'A comprar', key: 'a', width: 110, align: 'right', render: (_, l) => (l.aComprar > 0 ? <Typography.Text type="danger" strong>{q(l.aComprar, l.unidade)}</Typography.Text> : NADA) },
-                        { title: '', key: 'b', width: 140, render: (_, l) => (l.aComprar > 0 ? <Button size="small" onClick={() => marcarComprado([l])}>Marcar comprado</Button> : <Tag color="blue">comprado</Tag>) },
+                        { title: 'Falta', key: 'f', width: 100, align: 'right', render: (_, l) => qtd(l.falta, l.unidade) },
+                        { title: 'Comprado em aberto', key: 't', width: 140, align: 'right', render: (_, l) => (l.emTransito > 0 ? qtd(l.emTransito, l.unidade) : NADA) },
+                        { title: 'A comprar', key: 'a', width: 110, align: 'right', render: (_, l) => (l.aComprar > 0 ? <Typography.Text type="danger" strong>{qtd(l.aComprar, l.unidade)}</Typography.Text> : NADA) },
                     ]} />
                 </Card>
             ) : null}
-            {reservado.size > 0 ? (
-                <Card size="small" style={{ marginBottom: 12 }} title="Estoque de alocados (reservado para pedidos)">
-                    <Space wrap>{[...reservado.entries()].filter(([, v]) => v > 0).map(([c, v]) => <Tag key={c}>{c}: {v.toLocaleString('pt-BR')}</Tag>)}</Space>
-                </Card>
-            ) : null}
-            {vendas.length === 0 ? <Empty description={<span>Nenhuma venda efetivada: efetive em <Link href={ROUTES.BUDGETS}>Orçamentos</Link> e envie para <Link href={ROUTES.SALES}>Vendas</Link>.</span>} /> : vendas.map((p) => {
+            {fluxo.pedidos.length === 0 ? <Empty description={<span>Nenhum pedido: efetive em <Link href={ROUTES.BUDGETS}>Orçamentos</Link> e envie para <Link href={ROUTES.SALES}>Vendas</Link>.</span>} /> : fluxo.pedidos.map((p) => {
                 const deste = (orcs ?? []).filter((o) => p.orcamentoIds.includes(o.id))
-                const linhas = alocacao.get(p.id)
-                const nec = necessidadeDoPedido(p, necessidades)
-                const falta = (linhas ?? []).filter((l) => l.falta > 0).length
+                const linhas = fluxo.alocacao.get(p.id)
+                const nec = fluxo.necessidade(p)
+                const etapa = fluxo.etapa(p)
+                const passo = { A_CAPTURAR: 0, CAPTURADO: 1, COMPRADO: 2, RECEBIDO: 3, CONCLUIDO: 4 }[etapa]
                 return (
                     <Card key={p.id} size="small" style={{ marginBottom: 12 }}
-                        title={<span>{p.rotulo} · {p.cliente} {p.medicaoFinal ? <Tag color="blue">medidas de fabricação</Tag> : <Tag>medidas do orçamento</Tag>} {p.baixadoEm ? <Tag color="green">baixado</Tag> : p.alocadoEm ? <Tag color="purple">alocado</Tag> : <Tag color="gold">não alocado</Tag>}</span>}
-                        extra={p.baixadoEm ? null : <Button type="primary" disabled={p.alocadoEm !== null || nec === null} onClick={() => alocar(p.id)}>{p.alocadoEm ? 'Alocado' : 'Alocar pedido'}</Button>}>
+                        title={<span>Pedido {p.rotulo} · {p.cliente} <Tag color={COR_DA_ETAPA[etapa]}>{ROTULO_DA_ETAPA[etapa]}</Tag> {p.medicaoFinal ? <Tag color="blue">medidas de fabricação</Tag> : null}</span>}
+                        extra={etapa === 'A_CAPTURAR' ? <Button type="primary" disabled={nec === null} onClick={() => capturar(p.id)}>Capturar do estoque</Button>
+                            : etapa === 'RECEBIDO' ? <Button type="primary" onClick={() => setConcluindo(p)}>Concluir produção</Button> : null}>
+                        <Steps size="small" current={passo} style={{ marginBottom: 8 }} items={[{ title: 'Efetivado' }, { title: 'Capturado' }, { title: 'Comprado' }, { title: 'Recebido' }, { title: 'Concluído' }]} />
                         <Typography.Text type="secondary">Esquadrias: {deste.flatMap((o) => o.esquadrias).map((e) => { const m = p.medicaoFinal?.medidas.find((x) => x.esquadriaId === e.id); return `${e.tipologia ?? NADA} ${m?.larguraMm ?? e.larguraMm ?? NADA}×${m?.alturaMm ?? e.alturaMm ?? NADA}` }).join(' · ')}</Typography.Text>
-                        {p.baixadoEm ? null : nec === null ? <Alert style={{ marginTop: 8 }} type="info" showIcon message="Lendo a relação de materiais do cálculo… (o orçamento sem cálculo não tem relação)" /> : (
-                            <>
-                                {p.alocadoEm === null ? <Alert style={{ marginTop: 8 }} type="info" showIcon message="Projeção: o que este pedido teria depois dos pedidos já alocados. Clique em Alocar pedido para reservar." /> : falta > 0 ? <Alert style={{ marginTop: 8 }} type="warning" showIcon message={`${falta} material(is) faltando: entram na lista de compra.`} /> : <Alert style={{ marginTop: 8 }} type="success" showIcon message="Tudo reservado: o pedido pode ser baixado em Componentes." />}
-                                <Table<LinhaDaAlocacao> style={{ marginTop: 8 }} rowKey="codigo" size="small" tableLayout="fixed" pagination={{ pageSize: 10 }} dataSource={linhas ?? []} columns={[
-                                    { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
-                                    { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
-                                    { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
-                                    { title: 'Necessidade', key: 'n', width: 110, align: 'right', render: (_, l) => q(l.quantidade, l.unidade) },
-                                    { title: 'Em estoque', key: 'e', width: 100, align: 'right', render: (_, l) => q(l.emEstoque, l.unidade) },
-                                    { title: 'Alocado antes', key: 'aa', width: 110, align: 'right', render: (_, l) => q(l.alocadoAntes, l.unidade) },
-                                    { title: 'Alocado', key: 'a', width: 95, align: 'right', render: (_, l) => q(l.alocado, l.unidade) },
-                                    { title: 'Falta', key: 'f', width: 95, align: 'right', render: (_, l) => (l.falta > 0 ? <Typography.Text type="danger" strong>{q(l.falta, l.unidade)}</Typography.Text> : NADA) },
-                                ]} />
-                            </>
+                        {etapa === 'CONCLUIDO' ? null : nec === null ? <Alert style={{ marginTop: 8 }} type="info" showIcon message="Lendo a relação de componentes do cálculo… (o orçamento sem cálculo não tem relação)" /> : (
+                            <Table<LinhaDaAlocacao> style={{ marginTop: 8 }} rowKey="codigo" size="small" tableLayout="fixed" pagination={{ pageSize: 10 }} dataSource={linhas ?? []} columns={[
+                                { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
+                                { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
+                                { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
+                                { title: 'Necessidade', key: 'n', width: 110, align: 'right', render: (_, l) => qtd(l.quantidade, l.unidade) },
+                                { title: 'Em estoque', key: 'e', width: 100, align: 'right', render: (_, l) => qtd(l.emEstoque, l.unidade) },
+                                { title: 'Capturado antes', key: 'aa', width: 120, align: 'right', render: (_, l) => qtd(l.alocadoAntes, l.unidade) },
+                                { title: etapa === 'A_CAPTURAR' ? 'Capturaria' : 'Capturado', key: 'a', width: 100, align: 'right', render: (_, l) => qtd(l.alocado, l.unidade) },
+                                { title: 'Falta', key: 'f', width: 95, align: 'right', render: (_, l) => (l.falta > 0 ? <Typography.Text type="danger" strong>{qtd(l.falta, l.unidade)}</Typography.Text> : NADA) },
+                            ]} />
                         )}
                         <Space style={{ marginTop: 8 }} wrap>
-                            {deste.map((o) => <Link key={o.id} href={`${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}/${o.id}`}><Button size="small">Abrir o {o.numero}</Button></Link>)}
+                            {deste.map((o) => <Link key={o.id} href={`${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}/${o.id}`}><Button size="small">Abrir o orçamento {o.numero}</Button></Link>)}
                         </Space>
                     </Card>
                 )
             })}
+            <ModalDeConclusao pedido={concluindo} necessidade={concluindo ? fluxo.necessidade(concluindo) : null} onClose={() => setConcluindo(null)} />
+        </div>
+    )
+}
+
+// ── Compras › Compras: o que foi comprado e o que está em aberto ──────────────────────
+
+export function ComprasDemonstracao({ materiais }: { materiais: Array<{ referencia: string | null; descricao: string | null; codigoFornecedor: string; unidade: string | null; vendidoPor: string | null }> }) {
+    const fluxo = useFluxoDosPedidos()
+    const recebido = useMemo(() => recebimentoDasCompras(fluxo.compras, fluxo.movimentos), [fluxo.compras, fluxo.movimentos])
+    const [avulsa, setAvulsa] = useState(false)
+    const [form] = Form.useForm()
+    const [erro, setErro] = useState<string | null>(null)
+    const porCodigo = useMemo(() => new Map(materiais.map((m) => [m.codigoFornecedor.trim().toUpperCase(), m])), [materiais])
+    const rotuloDosPedidos = (ids: string[]) => (ids.length === 0 ? <Tag>avulsa (estoque)</Tag> : ids.map((id) => { const p = fluxo.pedidos.find((x) => x.id === id); return <Tag key={id}>{p ? `${p.rotulo} · ${p.cliente}` : id}</Tag> }))
+    const lancarAvulsa = async () => {
+        const v = await form.validateFields()
+        const m = porCodigo.get(String(v.codigo).trim().toUpperCase())
+        if (!m) { setErro(`O código do fornecedor "${v.codigo}" não está em nenhuma tabela da conta.`); return }
+        gravar({ ...estado, compras: [...estado.compras, { id: novoId(), em: new Date().toISOString(), pedidoIds: [], itens: [{ codigo: m.codigoFornecedor, referencia: m.referencia, descricao: m.descricao, unidade: m.vendidoPor ?? m.unidade ?? '', quantidade: Number(v.quantidade) }] }] })
+        setErro(null); form.resetFields(); setAvulsa(false)
+    }
+    const linhas = [...fluxo.compras].sort((a, b) => b.em.localeCompare(a.em))
+    return (
+        <div>
+            <FaixaDeDemonstracao />
+            <Space style={{ marginBottom: 12 }} wrap>
+                <Button type="primary" onClick={() => setAvulsa(true)}>Compra avulsa (para o estoque)</Button>
+                <Link href={ROUTES.COMPRAS}><Button>Gerar compra a partir dos pedidos</Button></Link>
+                <Typography.Text type="secondary">A compra pode juntar vários pedidos, ou ser avulsa. A nota que chega abate a compra em aberto mais antiga do mesmo código.</Typography.Text>
+            </Space>
+            {linhas.length === 0 ? <Empty description="Nenhuma compra ainda." /> : linhas.map((c) => {
+                const rec = recebido.get(c.id) ?? new Map<string, number>()
+                const aberto = c.itens.reduce((a, i) => a + Math.max(0, i.quantidade - (rec.get(i.codigo) ?? 0)), 0)
+                return (
+                    <Card key={c.id} size="small" style={{ marginBottom: 12 }}
+                        title={<span>Compra de {dataBR(c.em)} {aberto > 0 ? <Tag color="orange">em aberto</Tag> : <Tag color="green">recebida</Tag>}</span>}
+                        extra={<Space wrap size={4}>{rotuloDosPedidos(c.pedidoIds)}</Space>}>
+                        <Table<ItemDaCompra> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={c.itens} columns={[
+                            { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
+                            { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
+                            { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
+                            { title: 'Comprado', key: 'q', width: 110, align: 'right', render: (_, i) => qtd(i.quantidade, i.unidade) },
+                            { title: 'Recebido', key: 'rc', width: 110, align: 'right', render: (_, i) => qtd(rec.get(i.codigo) ?? 0, i.unidade) },
+                            { title: 'Em aberto', key: 'a', width: 110, align: 'right', render: (_, i) => { const v = r2(i.quantidade - (rec.get(i.codigo) ?? 0)); return v > 0 ? <Typography.Text type="warning" strong>{qtd(v, i.unidade)}</Typography.Text> : NADA } },
+                        ]} />
+                    </Card>
+                )
+            })}
+            <Modal open={avulsa} title="Compra avulsa (sem pedido: vai para o estoque)" okText="Registrar compra (demonstração)" onOk={lancarAvulsa} onCancel={() => setAvulsa(false)}>
+                <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Quando um pedido chegar, ele é capturado deste estoque: algumas coisas terá, outras não." />
+                {erro ? <Alert type="error" showIcon style={{ marginBottom: 12 }} message={erro} /> : null}
+                <Form form={form} layout="vertical">
+                    <Form.Item name="codigo" label="Código do fornecedor" rules={[{ required: true }]}><Input placeholder="ex.: 25-001 BRANCO" /></Form.Item>
+                    <Form.Item name="quantidade" label="Quantidade" rules={[{ required: true }]}><InputNumber min={0} decimalSeparator="," /></Form.Item>
+                </Form>
+            </Modal>
         </div>
     )
 }

@@ -102,13 +102,14 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS },
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA, como no menu lateral.
     { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: <DatabaseOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
-    { key: 'compras', label: 'Pedidos', href: ROUTES.COMPRAS, icon: <ShoppingOutlined />, section: 'Compras', sectionKey: 'compras', module: MODULES.STOCK },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: <TeamOutlined />, section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: <IdcardOutlined />, section: 'Cadastros', sectionKey: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
     // Comercial
     // Doc 29/07 (item 1.2.11): "Orçamentos" ocultado do menu Mais — já acessível na barra de navegação inferior (redundante).
-    { key: 'orders', label: 'Pedidos', href: ROUTES.ORDERS, icon: <ShoppingOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORDERS },
+    // 03/12/2026: Pedidos em Compras, como no menu lateral.
+    { key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: <ShoppingOutlined />, section: 'Compras', sectionKey: 'compras', module: MODULES.ORDERS },
+    { key: 'compras-registro', label: 'Compras', href: ROUTES.COMPRAS_REGISTRO, icon: <ShoppingOutlined />, section: 'Compras', sectionKey: 'compras', module: MODULES.STOCK },
     { key: 'sales-report', label: 'Relatório de Vendas', href: ROUTES.SALES_REPORT, icon: <BarChartOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.SALES_REPORT },
     // Correções de Menu V9 (item 2): "Relatório de Comissões" usa módulo próprio (restringível).
     { key: 'commissions-report', label: 'Relatório de Comissões', href: '/relatorio-vendas?tab=COMMISSIONS', icon: <IdcardOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.COMMISSIONS_REPORT },

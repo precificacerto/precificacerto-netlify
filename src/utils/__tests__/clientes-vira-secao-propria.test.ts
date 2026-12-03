@@ -61,8 +61,8 @@ const SECAO_DO_NAV_PARA_GRUPO: Record<string, string> = {
   cadastros: 'Cadastros',
   // 02/12/2026: a seção ESTOQUE (Componentes, Produtos, Custos Itens) e o grupo de mesmo nome.
   estoque: 'Estoque',
-  // 03/12/2026 (demonstração de tela): Compras usa o módulo de Estoque; o grupo é o de Estoque.
-  compras: 'Estoque',
+  // 03/12/2026: a seção COMPRAS (Pedidos, módulo orders) e o grupo de mesmo nome; o item Compras usa o módulo de Estoque.
+  compras: 'Compras',
   clientes: 'Clientes',
   comercial: 'Comercial',
   financeiro: 'Financeiro',
