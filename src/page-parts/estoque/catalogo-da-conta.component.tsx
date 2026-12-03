@@ -9,7 +9,7 @@
  * Esta versão é SÓ LEITURA: editar preço, crédito, código do fornecedor e tempo é a etapa seguinte (com histórico).
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Collapse, Descriptions, Drawer, Empty, Input, Space, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Collapse, Descriptions, Drawer, Empty, Input, Radio, Space, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { EditOutlined, SearchOutlined } from '@ant-design/icons'
 import { Select } from '@/components/ui/app-select.component'
@@ -108,11 +108,11 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
         { title: 'Cód. sistema', dataIndex: 'referencia', key: 'referencia', width: 115, render: (v: string | null) => (v ? <strong>{v}</strong> : <Typography.Text type="secondary">{NADA}</Typography.Text>) },
         { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', render: (v) => v ?? NADA },
         { title: 'Cód. fornecedor', dataIndex: 'codigoFornecedor', key: 'codigoFornecedor', width: 135 },
-        { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fornecedor', width: 150 },
+        { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fornecedor', width: 140 },
         { title: 'Un.', key: 'un', width: 70, render: (_, m) => m.vendidoPor ?? m.unidade ?? NADA },
         { title: 'Valor bruto', dataIndex: 'custoBruto', key: 'custoBruto', width: 110, align: 'right', render: brl },
-        { title: 'Créditos', dataIndex: 'creditoPct', key: 'creditoPct', width: 90, align: 'right', render: pct },
-        { title: 'Não creditáveis', key: 'nc', width: 105, align: 'right', render: (_, m) => pct(naoCreditaveisPct(m)) },
+        { title: 'Créditos', dataIndex: 'creditoPct', key: 'creditoPct', width: 85, align: 'right', render: pct },
+        { title: 'Não creditáveis', key: 'nc', width: 130, align: 'right', render: (_, m) => pct(naoCreditaveisPct(m)) },
         { title: 'Custo líquido', dataIndex: 'custoLiquido', key: 'custoLiquido', width: 115, align: 'right', render: (v: number | null) => <strong>{brl(v)}</strong> },
         { title: 'Quantidade', key: 'estoque', width: 95, align: 'right', render: () => <Tooltip title={SALDO_NAO_LANCADO}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> },
         {
@@ -134,14 +134,18 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
                 <Input allowClear prefix={<SearchOutlined />} placeholder="Código do sistema, código do fornecedor ou descrição" value={busca}
                     onChange={(e) => setBusca(e.target.value)} style={{ minWidth: 260, flex: '2 1 260px' }} />
             </div>
+            {/* o corpo da aba tem respiro nas duas bordas, como a barra de filtros */}
+            <div style={{ paddingInline: 16, paddingBottom: 16 }}>
             <Space size={16} wrap style={{ marginBottom: 8 }}>
                 <Typography.Text type="secondary">{filtrados.length.toLocaleString('pt-BR')} de {materiais.length.toLocaleString('pt-BR')} componentes</Typography.Text>
                 {dados && dados.tabelasForaDeUso > 0 ? <Typography.Text type="secondary">{dados.tabelasForaDeUso} tabela(s) não vigente(s) fora da lista</Typography.Text> : null}
             </Space>
             {carregando && !dados ? <Spin /> : null}
             {categorias.length > 0 ? (
-                <Tabs size="small" activeKey={ativa} onChange={(k) => { setCategoria(k); setFamilia(undefined) }}
-                    items={categorias.map((c) => ({ key: c.chave, label: `${c.rotulo} (${c.itens.toLocaleString('pt-BR')})` }))} />
+                // botões que QUEBRAM a linha: toda categoria fica à vista, sem o menu "…" das abas
+                <Radio.Group optionType="button" buttonStyle="solid" value={ativa} onChange={(e) => { setCategoria(e.target.value); setFamilia(undefined) }}
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}
+                    options={categorias.map((c) => ({ value: c.chave, label: `${c.rotulo} (${c.itens.toLocaleString('pt-BR')})` }))} />
             ) : null}
             {familiasOrdenadas !== null && familiaAtiva !== null ? (
                 <Tabs size="small" type="card" activeKey={familiaAtiva} onChange={setFamilia}
@@ -163,6 +167,7 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
                     }))}
                 />
             ) : null}
+            </div>
             <Drawer open={detalhe !== null} onClose={() => setDetalhe(null)} width={560} title={detalhe ? `${detalhe.referencia ?? detalhe.codigoFornecedor} — ${detalhe.descricao ?? ''}` : ''}>
                 {detalhe ? <FichaDoMaterial m={detalhe} /> : null}
             </Drawer>
