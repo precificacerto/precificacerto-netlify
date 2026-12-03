@@ -70,9 +70,11 @@ describe('2. a reserva pelo PVC', () => {
         expect(formaDaDescricao('PORTINHOLA DE ABRIR PARA VIDRO')).toMatchObject({ abertura: 'PORTINHOLA', tipo: null })
         expect(formaDaDescricao('MAXIM-AR 01 MÓDULO COM 03 BANDEIRAS MAXIM-AR - LINHA 30')).toMatchObject({ abertura: 'MAXIM-AR', folhas: 1, extras: ['BANDEIRA'] })
     })
-    it('sem desenho próprio: o do PVC mais parecido — mesma abertura, tipo e folhas; o acessório desempata; só do grupo PVC', () => {
-        const r = escolherDesenho(item('ZZ-JC200', 'JANELA 02 FOLHAS DE CORRER - LINHA X'), [...ALU, ...PVC])
+    it('sem desenho próprio: o mais parecido de qualquer grupo — mesma abertura, tipo e folhas; o acessório desempata, depois o grupo da família', () => {
+        // 0120: a reserva procura em TODOS os grupos; no empate vale o grupo da família do item (aqui PVC: DP-02; no alumínio seria a RO60-JC200)
+        const r = escolherDesenho(item('ZZ-JC200', 'JANELA 02 FOLHAS DE CORRER - LINHA X', 'PVC'), [...ALU, ...PVC])
         expect(r).toEqual({ caminho: 'tipologias/pvc/dp-02.jpg', degrau: 'aproximado_pvc', condicao: null, codigo: 'DP-02' })
+        expect(escolherDesenho(item('ZZ-JC200', 'JANELA 02 FOLHAS DE CORRER - LINHA X', 'ALUMINIO'), [...ALU, ...PVC])).toMatchObject({ codigo: 'RO60-JC200' })
         expect(escolherDesenho(item('ZZ-JCP', 'JANELA 02 FOLHAS DE CORRER COM PERSIANA'), PVC)).toMatchObject({ codigo: 'DP-21' })
         expect(escolherDesenho(item('ZZ-JC3', 'JANELA 03 FOLHAS DE CORRER'), PVC)).toMatchObject({ codigo: 'DP-03' })
     })
@@ -80,7 +82,8 @@ describe('2. a reserva pelo PVC', () => {
         expect(escolherDesenho(item('ZZ-1', 'PORTA PIVOTANTE COM LAMBRI'), PVC)).toMatchObject({ motivo: 'SEM_CANDIDATA' })
         expect(escolherDesenho(item('ZZ-2', 'JANELA 04 FOLHAS DE CORRER'), PVC)).toMatchObject({ motivo: 'SEM_CANDIDATA' })
         expect(escolherDesenho(item('ZZ-3', 'REVESTIMENTO COM LAMBRI EXTERNO'), PVC)).toMatchObject({ motivo: 'SEM_CANDIDATA' })
-        expect(desenhoAproximadoDoPvc('JANELA 02 FOLHAS DE CORRER', [L('BX-02', 'JANELA DE CORRER 02 FOLHAS', 'b.jpg', 'Blindex / vidro temperado')])).toBeNull()
+        // 0120: qualquer grupo serve (a figura é da forma, não do material)
+        expect(desenhoAproximadoDoPvc('JANELA 02 FOLHAS DE CORRER', [L('BX-02', 'JANELA DE CORRER 02 FOLHAS', 'b.jpg', 'Blindex / vidro temperado')])).toMatchObject({ codigo: 'BX-02' })
     })
     it('a reserva só depois de tudo: quem tem desenho próprio nunca cai nela', () => {
         expect(escolherDesenho(item('RO60-JC200', 'JANELA 02 FOLHAS DE CORRER - ROMANA 60'), [...ALU, ...PVC])).toMatchObject({ degrau: 'principal' })
