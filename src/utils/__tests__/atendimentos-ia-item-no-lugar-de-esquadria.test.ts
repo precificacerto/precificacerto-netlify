@@ -35,6 +35,8 @@ type Sobra = { arquivo: string; razao: string } & ({ todo: true } | { exato: str
 const SUPER_ADMIN = 'tela e rotas do super admin da base de conhecimento: o nicho se CHAMA "Esquadrias" (nome do catálogo), e as tabelas e RPCs têm a palavra no nome — não é texto ao vendedor'
 const PROMPT = 'instrução ao MODELO (prompt e descrição da ferramenta): o vendedor não a vê; o que o modelo escreve passa pelas travas'
 const LOG = 'código do log [IA] ou mensagem de erro que só vai ao log: o vendedor recebe a frase fixa da falha'
+const TELA_INTERNA = 'tela interna da conta (Fiscal, Estoque, demonstração do fluxo da venda): não é a folha, o orçamento nem o PDF que o vendedor vê'
+const RAZAO_SOCIAL = 'razão social da empresa emitente (nome próprio) e a chave interna dela'
 const CHAVE = 'chave ou código interno (tipo, motivo, origem, rota): nome de código, não texto'
 const SOBRAS: readonly Sobra[] = [
     { arquivo: 'src/lib/atendimentos-ia/base-de-conhecimento-servidor.ts', todo: true, razao: SUPER_ADMIN },
@@ -70,6 +72,14 @@ const SOBRAS: readonly Sobra[] = [
     { arquivo: 'src/lib/atendimentos-ia/levantamento-de-barras.ts', exato: 'QUANTIDADE_DA_ESQUADRIA_INVALIDA', razao: CHAVE },
     { arquivo: 'src/lib/atendimentos-ia/redacao-da-resposta.ts', exato: 'esquadria', razao: `${CHAVE} (o motivo da trava da redação)` },
     { arquivo: 'src/lib/atendimentos-ia/contexto-do-atendimento.ts', exato: 'esquadria', razao: `${CHAVE} (o motivo da trava da fala)` },
+    // 03/12/2026: telas INTERNAS da conta (Fiscal, Estoque, demonstração do fluxo da venda), não a folha, o orçamento nem o PDF do vendedor —
+    // o escopo da regra de 13/11/2026. A razão social "Esquadrias De Paula" é nome próprio; 'esquadrias' é a chave da empresa emitente.
+    { arquivo: 'src/page-parts/fiscal/estado-fiscal.ts', todo: true, razao: RAZAO_SOCIAL },
+    { arquivo: 'src/page-parts/fiscal/demonstracao-fiscal.component.tsx', todo: true, razao: TELA_INTERNA },
+    { arquivo: 'src/page-parts/fiscal/regras-fiscais.ts', contem: 'produção da esquadria', razao: TELA_INTERNA },
+    { arquivo: 'src/page-parts/estoque/catalogo-da-conta.component.tsx', contem: 'nenhuma esquadria aparece como produzida', razao: TELA_INTERNA },
+    { arquivo: 'src/page-parts/fluxo-da-venda/demonstracao.component.tsx', exato: 'Esquadrias', razao: TELA_INTERNA },
+    { arquivo: 'src/page-parts/fluxo-da-venda/demonstracao.component.tsx', exato: 'Esquadrias: ', razao: TELA_INTERNA },
 ]
 const casa = (s: Sobra, texto: string) => ('todo' in s ? true : 'exato' in s ? texto === s.exato : texto.includes(s.contem))
 
