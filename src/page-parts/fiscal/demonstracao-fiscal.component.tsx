@@ -123,7 +123,7 @@ export function ncmDaFamilia(familia: string | null): string | null {
 /** A descrição da linha da nota de saída: código da tipologia + L × A + cor + vidro (a tipologia é o produto fiscal). */
 export function descricaoDaLinha(e: Pick<EsquadriaOrcada, 'tipologia' | 'larguraMm' | 'alturaMm' | 'cor' | 'vidro'>): string {
     const medida = e.larguraMm && e.alturaMm ? `${e.larguraMm} × ${e.alturaMm} mm` : null
-    return [e.tipologia ?? 'TIPOLOGIA SEM CÓDIGO', medida, e.cor, e.vidro ? `vidro ${e.vidro}` : null].filter(Boolean).join(' · ')
+    return [e.tipologia ?? 'TIPOLOGIA SEM CÓDIGO', medida, e.cor, e.vidro ? (/^vidro\b/i.test(e.vidro.trim()) ? e.vidro.trim() : `vidro ${e.vidro.trim()}`) : null].filter(Boolean).join(' · ')
 }
 
 // ── Notas fiscais ─────────────────────────────────────────────────────────────────────────

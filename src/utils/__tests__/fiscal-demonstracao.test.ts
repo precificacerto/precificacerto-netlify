@@ -76,6 +76,8 @@ describe('creditoDoItem — a cascata', () => {
 describe('a linha da nota de saída', () => {
     it('código da tipologia + medida + cor + vidro', () => {
         expect(descricaoDaLinha({ tipologia: 'DP-12', larguraMm: 1850, alturaMm: 1400, cor: 'PRETO', vidro: 'temperado 6mm' })).toBe('DP-12 · 1850 × 1400 mm · PRETO · vidro temperado 6mm')
+        // o vidro que já vem escrito "VIDRO …" (do catálogo) não repete a palavra
+        expect(descricaoDaLinha({ tipologia: 'DP-51', larguraMm: 2970, alturaMm: 2100, cor: 'AMADEIRADO GOLDEN OAK', vidro: 'VIDRO TEMPERADO INCOLOR 06MM' })).toBe('DP-51 · 2970 × 2100 mm · AMADEIRADO GOLDEN OAK · VIDRO TEMPERADO INCOLOR 06MM')
         expect(descricaoDaLinha({ tipologia: null, larguraMm: null, alturaMm: 1400, cor: null, vidro: null })).toBe('TIPOLOGIA SEM CÓDIGO')
     })
     it('NCM pela família; madeira não tem NCM único e fica a definir', () => {
