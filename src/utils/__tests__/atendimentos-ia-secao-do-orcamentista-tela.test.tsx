@@ -275,6 +275,21 @@ describe('(4) a página /conectividade-ia (antes /atendimentos-ia/orcamentista)'
     })
 })
 
+describe('a aba "Conexão do orquestrador" (dono do produto, 03/12/2026, noite)', () => {
+    const Pagina = () => React.createElement(paginaMod.default)
+    const PAINEL_VAZIO = { conexao: { existe: false, conectado: false, conectadoEm: null as string | null }, liberadas: 0, levantamentos: [] as unknown[] }
+    it('a aba se chama "Conexão do orquestrador" (não mais "orçamentista") e tem as atribuições por setor abaixo da conexão', async () => {
+        servidor.painel = { status: 200, corpo: PAINEL_VAZIO }
+        const host = await montar(<Pagina />)
+        const rotulos = Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)
+        expect(rotulos).toEqual(['Conexão do orquestrador', 'Agentes e setores'])
+        const painel = host.querySelector('[data-painel]') as Element
+        const atribuicoes = host.querySelector('[data-atribuicoes-por-setor]') as Element
+        expect(atribuicoes).not.toBeNull()
+        expect(painel.compareDocumentPosition(atribuicoes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+})
+
 describe('(5) Permissões de Acesso', () => {
     // 09/11/2026: o rótulo da permissão é o mesmo do menu, "Conectividade I.A." — a tela de Funcionários não fica com dois nomes para o módulo
     // 03/12/2026: o módulo foi para o grupo COMERCIAL, com os itens I.A. da conta; o grupo "Atendimentos I.A." saiu
