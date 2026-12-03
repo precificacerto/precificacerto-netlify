@@ -57,7 +57,7 @@ describe('0115 — o MAXL-30-001 com os braços novos (gabarito do 1248, M=1, FE
     const payload = lerPayloadDaMigracao('v2')
     const base = tipologiaDoPayload(payload, 'MAXL-30-001')
     const antigos = base.insumos.filter((i) => i.insumo.startsWith('BRA-'))
-    const tip = { ...base, insumos: [...base.insumos.filter((i) => !i.insumo.startsWith('BRA-')), ...bracos.map((b) => ({ insumo: b.insumo, descricao: 'braço', qtd: 'Mh', condicao: b.condicao, esp_vidro: null, obs: null }))] }
+    const tip = { ...base, insumos: [...base.insumos.filter((i) => !i.insumo.startsWith('BRA-')), ...bracos.map((b) => ({ insumo: b.insumo, descricao: 'braço', qtd: 'Mh', condicao: b.condicao, esp_vidro: null as string | null, obs: null as string | null }))] }
     const bra = (H: number, Mh: number, M = 1) => {
         const r = avaliarTipologia({ tipologia: tip, L_mm: 1500 * Mh, H_mm: H, espessura_vidro_mm: 8, escolhas: { M, Mh, FEH: 4, FEL: 5 } })
         if (!('insumos' in r)) throw new Error('recusado: ' + JSON.stringify(r))
