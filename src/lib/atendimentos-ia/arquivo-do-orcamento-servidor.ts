@@ -97,7 +97,7 @@ export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], e
 }
 
 // ── OS ITENS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs, ambientes, escolhas, calculo_id, custo_liquido_total, tempo_fabricacao_min'
+const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs, ambientes, escolhas, calculo_id, calculado_em, custo_liquido_total, tempo_fabricacao_min'
 
 /** Os itens do orçamento como o arquivo (e a faixa da tela) os mostra. A família vem do item do levantamento de origem; o manual não tem. */
 /** O que a escolha do desenho precisa de cada item: o mesmo contrato do módulo do catálogo, sem cópia. */
@@ -259,6 +259,8 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
     const calculos = [...new Set(itens.linhas.map((l) => texto(l.calculo_id)))]
     const faltas = await lerFaltasDoArquivo(tenantId, itens.linhas)
     const aproximados = await lerAproximadosDoArquivo(tenantId, itens.linhas)
+    const instantes = itens.linhas.map((l) => Date.parse(texto(l.calculado_em))).filter((t) => Number.isFinite(t))
+    const calculadoEm = instantes.length ? new Date(Math.max(...instantes)) : null
     return {
         calculoId: calculos.length === 1 ? calculos[0] : null,
         dados: {
@@ -267,7 +269,7 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
             // O BLOCO É MONTADO das variáveis, e o texto livre vai por último (16/11/2026, o modelo 1154). As parcelas
             // do pagamento saem do VALOR DE VENDA deste orçamento, nunca de um valor gravado
             observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre: daEmpresa.observacoes }).join('\n') || null,
-            condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm,
+            condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm, calculadoEm,
             faltas, aproximados,
         },
     }

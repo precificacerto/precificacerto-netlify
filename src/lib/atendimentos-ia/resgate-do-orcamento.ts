@@ -23,6 +23,15 @@ export function pedidoDoResgate(texto: string): PedidoDoResgate | null {
     return orcamento && !levantamento ? 'orcamento' : levantamento && !orcamento ? 'levantamento' : null
 }
 
+/**
+ * 0117 (dono do produto, 03/12/2026): o pedido diz ATUALIZAR (atualizar, recalcular, refazer…) o orçamento. Atualizar refaz a cadeia inteira (levantamento,
+ * materiais, precificação, arquivos); nunca só reenvia o PDF de antes. Sem a palavra de orçamento, nada.
+ */
+export function pedidoDeAtualizar(texto: string): boolean {
+    const t = semAcento(texto)
+    return /\borcamentos?\b/.test(t) && /\b(atualiz\w*|recalcul\w*|refaz\w*|refeit\w*|refa[cç]\w*)\b/.test(t)
+}
+
 /** Um orçamento da lista: o número, o valor e o que o separa dos outros (a cidade, a data, a família). */
 export type OpcaoDoOrcamento = {
     orcamentoId: string

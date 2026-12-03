@@ -121,7 +121,8 @@ import {
     FALTA_DO_MODO_DA_COMISSAO, fraseDoIndiceDeAntes, fraseDoItemSemFamilia, fraseDoOrcamentoDeAntes, juntarResultados, origemNaTela, percentuaisDoOrcamento, resolverPercentual,
     type ItemDoLevantamentoNaTravessia, type LevantamentoNaTravessia,
 } from '@/lib/atendimentos-ia/travessia-do-levantamento'
-import { fraseDoQueMudou } from '@/lib/atendimentos-ia/travessia-do-levantamento'
+import { fraseDoQueMudou, fraseDosAproximados } from '@/lib/atendimentos-ia/travessia-do-levantamento'
+import { pedidoDeAtualizar } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 import { ErroNaoEncontrado, LIMITE_DO_NOME as LIMITE_DO_NOME_DO_ORCAMENTO } from '@/lib/atendimentos-ia/orcamentos-ia'
 import {
     LIMITE_DO_NOME, atualizarOrcamento, diferencaDoOrcamento, edicaoManualMaisNova, fraseDaEdicaoManualSubstituida, fraseDoNome, fraseDoOrcamentoArquivado, fraseDoParcialQueContinua,
@@ -926,5 +927,30 @@ describe('0077 — a resposta ao vendedor diz o que mudou: custo e preço de ven
         // ausente não é zero: só o lado que tem os dois números é dito
         expect(fraseDoQueMudou('1', { custo: 100, venda: null }, { custo: 90, venda: 120 }))
             .toBe('Atualizei o orçamento 1 com os dados de hoje: custo R$ 100,00 → R$ 90,00.')
+    })
+})
+
+describe('0117 — atualizar refaz a cadeia e a resposta diz o que mudou (percentuais) e os valores aproximados', () => {
+    it('os percentuais entram só quando MUDARAM; igual não se repete', () => {
+        const antes = { custo: 100, venda: 130, comissao: 5, reserva: 3, lucro: 20 }
+        const depois = { custo: 110, venda: 150, comissao: 5, reserva: 4, lucro: 18.5 }
+        expect(fraseDoQueMudou('22', antes, depois))
+            .toBe('Atualizei o orçamento 22 com os dados de hoje: custo R$ 100,00 → R$ 110,00; preço de venda R$ 130,00 → R$ 150,00; reserva técnica 3% → 4%; lucro 20% → 18,5%.')
+        expect(fraseDoQueMudou('22', antes, { ...antes })).not.toContain('comissão')
+        // percentual ausente não é zero
+        expect(fraseDoQueMudou('22', { custo: 1, venda: 2 }, { custo: 1, venda: 2, comissao: 5 })).not.toContain('comissão')
+    })
+    it('os aproximados: uma frase com a contagem e os códigos; sem nenhum, nada', () => {
+        expect(fraseDosAproximados('22', [])).toBeNull()
+        const t = fraseDosAproximados('22', [{ codigo_do_motor: 'PIV34GLB', frase: 'usei o preço do mais próximo', esquadria: 1 }])
+        expect(t).toContain('O orçamento 22 contém valores aproximados (1 código)')
+        expect(t).toContain('PIV34GLB')
+    })
+    it('o pedido de atualizar: "orçamento" + atualizar/recalcular/refazer; sem a palavra de orçamento, não', () => {
+        expect(pedidoDeAtualizar('Atualiza o orçamento 39')).toBe(true)
+        expect(pedidoDeAtualizar('recalcula o orçamento do Cassiano')).toBe(true)
+        expect(pedidoDeAtualizar('refaz o orçamento 1248')).toBe(true)
+        expect(pedidoDeAtualizar('me manda o orçamento 39')).toBe(false)
+        expect(pedidoDeAtualizar('atualiza o levantamento')).toBe(false)
     })
 })
