@@ -127,23 +127,25 @@ const destinos = (raiz: ParentNode) => Array.from(raiz.querySelectorAll(`[data-s
 const ordemDasSecoes = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key]')).map((s) => s.getAttribute('data-section-key'))
 const perguntouASecao = () => servidor.chamadas.some((c) => c.url.endsWith('/orcamentista/secao'))
 const drawer = () => document.querySelector('.pc-mobile-more-drawer-content') as ParentNode
+// 03/12/2026 (dono do produto): os três itens I.A. da conta são os ÚLTIMOS de COMERCIAL; a seção Agentes I.A. fica para os setores dos agentes.
+const IA_DA_CONTA = [ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.ATENDIMENTOS_IA_RELATORIOS]
+const ultimosDeComercial = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key="comercial"] a[href]')).map((a) => a.getAttribute('href')).slice(-3)
 
 describe('(1)(2)(3) o menu desktop', () => {
     // 09/11/2026 (dono do produto): o item "Orçamentista" passa a chamar-se "Conectividade I.A.", e "Orçamentos I.A." entra logo depois
     // 11/11/2026 (dono do produto): Agentes I.A. tem EXATAMENTE três seções da conta — Levantamentos, Orçamentos e Relatórios I.A., nesta ordem —
     // e a Conectividade I.A. foi para OPERACIONAL
-    it('seção ligada: Levantamentos, Orçamentos e Relatórios I.A., nesta ordem, logo abaixo de CLIENTES; a Conectividade I.A. em OPERACIONAL', async () => {
+    it('seção ligada: Levantamentos, Precificação e Relatórios I.A. são os três últimos de COMERCIAL; a Conectividade I.A. em OPERACIONAL', async () => {
         const host = await montar(<Nav />)
-        expect(destinos(host)).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
-        expect(host.querySelector(`[data-section-key="${SECAO}"] .nav-section-label`)?.textContent?.trim()).toBe('Agentes I.A.')
-        expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
-        expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não
-        expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
+        expect(ultimosDeComercial(host)).toEqual(IA_DA_CONTA)
+        const c = '[data-section-key="comercial"]'
+        expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
+        expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.')
+        expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
         expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
-        expect(host.querySelector(`[data-section-key="${SECAO}"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)).toBeNull()
-        expect(host.querySelector(`[data-section-key="${SECAO}"]`)?.textContent).not.toContain('Orçamentista')
-        const ordem = ordemDasSecoes(host)
-        expect(ordem.indexOf(SECAO)).toBe(ordem.indexOf('clientes') + 1)
+        // para a conta, a seção Agentes I.A. ficou sem item e não se desenha
+        expect(host.querySelector(`[data-section-key="${SECAO}"]`)).toBeNull()
+        expect(host.textContent).not.toContain('Orçamentista')
     })
 
     it('seção desligada (404): nem o item, nem a seção', async () => {
@@ -172,16 +174,14 @@ describe('(1)(2)(3) o menu desktop', () => {
 })
 
 describe('(1)(2)(3) o drawer mobile', () => {
-    it('seção ligada: as três seções da conta na mesma ordem, o bloco logo depois de Clientes, e a Conectividade I.A. em Operacional', async () => {
+    it('seção ligada: os três itens I.A. são os últimos de Comercial, como no desktop, e a Conectividade I.A. em Operacional', async () => {
         await montar(<MobileMoreDrawer open onClose={() => {}} />)
-        expect(destinos(drawer())).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
+        expect(ultimosDeComercial(drawer())).toEqual(IA_DA_CONTA)
+        expect(drawer().querySelector(`[data-section-key="${SECAO}"]`)).toBeNull()
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
         expect(drawer().querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
-        expect(drawer().querySelector(`[data-section-key="${SECAO}"] .pc-mobile-more-section-title`)?.textContent?.trim()).toBe('Agentes I.A.')
-        const ordem = ordemDasSecoes(drawer())
-        expect(ordem.indexOf(SECAO)).toBe(ordem.indexOf('clientes') + 1)
     })
 
     it('seção desligada (404): nada', async () => {
@@ -269,7 +269,8 @@ describe('(4) a página /conectividade-ia (antes /atendimentos-ia/orcamentista)'
 
 describe('(5) Permissões de Acesso', () => {
     // 09/11/2026: o rótulo da permissão é o mesmo do menu, "Conectividade I.A." — a tela de Funcionários não fica com dois nomes para o módulo
-    it('"Conectividade I.A." aparece, no grupo "Atendimentos I.A.", entre Clientes e Comercial', async () => {
+    // 03/12/2026: o módulo foi para o grupo COMERCIAL, com os itens I.A. da conta; o grupo "Atendimentos I.A." saiu
+    it('"Conectividade I.A." aparece no grupo "Comercial", antes de Financeiro', async () => {
         const host = await montar(<Employees />)
         const botao = Array.from(host.querySelectorAll('button')).find((b) => (b.textContent || '').includes('Novo Funcionário'))
         expect(botao).toBeTruthy()
@@ -277,13 +278,13 @@ describe('(5) Permissões de Acesso', () => {
         await act(async () => { (botao as HTMLButtonElement).click() })
         const t = document.body.textContent || ''
         const painel = t.slice(t.indexOf('Permissões de Acesso'))
-        const iCli = painel.indexOf('Clientes')
-        const iAte = painel.indexOf('Atendimentos I.A.')
-        const iOrc = painel.indexOf('Conectividade I.A.')
-        expect(painel).not.toContain('Orçamentista')
         const iCom = painel.indexOf('Comercial')
-        expect(iAte).toBeGreaterThan(iCli)
-        expect(iOrc).toBeGreaterThan(iAte)
-        expect(iCom).toBeGreaterThan(iOrc)
+        const iOrc = painel.indexOf('Conectividade I.A.')
+        const iFin = painel.indexOf('Financeiro')
+        expect(painel).not.toContain('Orçamentista')
+        expect(painel).not.toContain('Atendimentos I.A.')
+        expect(iCom).toBeGreaterThan(-1)
+        expect(iOrc).toBeGreaterThan(iCom)
+        expect(iFin).toBeGreaterThan(iOrc)
     })
 })

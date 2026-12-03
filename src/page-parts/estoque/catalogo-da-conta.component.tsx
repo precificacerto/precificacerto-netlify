@@ -28,6 +28,7 @@ const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 export const chaveDaReferencia = (codigo: string) => codigo.replace(/\/[A-Z0-9 ]+$/i, '').replace(/\s+/g, '').toUpperCase()
 
 const SALDO_NAO_LANCADO = 'Saldo não lançado para este componente.'
+const HISTORICO_POR_VIR = 'Ainda não existe: entra com a entrada de nota (pelo código do fornecedor) e a baixa da produção (pela relação de materiais da tipologia).'
 const AVISO_SO_LEITURA = 'Pré-visualização: a edição (preço, créditos, código do fornecedor e tempo) entra na próxima etapa, com histórico de alteração.'
 
 async function lerJson<T>(url: string): Promise<T> {
@@ -41,57 +42,86 @@ async function lerJson<T>(url: string): Promise<T> {
 
 const SEM_COR = 'Sem cor'
 
-/** Componentes: organizados por CATEGORIA (abas) e, dentro dela, por COR (blocos); código do sistema e do fornecedor lado a lado. */
+/** Soma dos impostos NÃO creditáveis (IPI, ICMS-ST, DIFAL) informados; nula quando nenhum foi informado (ausente não é zero). */
+export function naoCreditaveisPct(m: Pick<MaterialDaConta, 'ncIpiPct' | 'ncIcmsStPct' | 'ncDifalPct'>): number | null {
+    const v = [m.ncIpiPct, m.ncIcmsStPct, m.ncDifalPct].filter((x): x is number => x !== null)
+    return v.length === 0 ? null : Math.round(v.reduce((a, b) => a + b, 0) * 100) / 100
+}
+
+/**
+ * As abas por FAMÍLIA dentro de uma categoria (dono do produto, 03/12/2026): só quando a categoria tem item de mais de uma família.
+ * O item de tabela sem família ("qualquer linha") aparece em TODAS as abas — a mesma tabela, presente em cada família.
+ * Devolve `null` quando não há divisão (uma família só, ou nenhuma).
+ */
+export function familiasDaCategoria<T extends { familia: string | null }>(itens: T[]): string[] | null {
+    const fams = [...new Set(itens.map((i) => i.familia).filter((f): f is string => f !== null))]
+    return fams.length > 1 ? fams : null
+}
+export const itensDaFamilia = <T extends { familia: string | null }>(itens: T[], familia: string): T[] =>
+    itens.filter((i) => i.familia === familia || i.familia === null)
+
+/**
+ * Componentes (dono do produto, 03/12/2026): TODAS as categorias do catálogo em abas; dentro de uma categoria com itens de mais de
+ * uma família, uma aba por família (o item "qualquer linha" aparece em todas); dentro, blocos por COR. As colunas seguem o motor:
+ * código do sistema, descrição, código do fornecedor, fornecedor; depois bruto, créditos, não creditáveis, custo líquido e, por
+ * último, a quantidade em estoque. A tabela cabe na largura (sem rolagem horizontal); a linha, ou o botão no fim, abre o componente.
+ */
 export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: MateriaisDaConta | null; carregando: boolean; erro: string | null }) {
     const [fornecedor, setFornecedor] = useState<string | undefined>()
     const [categoria, setCategoria] = useState<string | undefined>()
+    const [familia, setFamilia] = useState<string | undefined>()
     const [busca, setBusca] = useState('')
     const [detalhe, setDetalhe] = useState<MaterialDaConta | null>(null)
 
     const materiais = useMemo(() => dados?.materiais ?? [], [dados])
-    const doFornecedor = useMemo(() => (fornecedor ? materiais.filter((m) => m.fornecedorId === fornecedor) : materiais), [materiais, fornecedor])
     const filtrados = useMemo(() => {
         const q = semAcento(busca.trim())
+        const doFornecedor = fornecedor ? materiais.filter((m) => m.fornecedorId === fornecedor) : materiais
         return q === '' ? doFornecedor : doFornecedor.filter((m) => [m.referencia, m.codigoFornecedor, m.descricao].some((v) => v !== null && semAcento(v).includes(q)))
-    }, [doFornecedor, busca])
-    // As categorias, na ordem do catálogo; o item sem categoria vai a um bloco próprio, nunca somado a outra.
+    }, [materiais, fornecedor, busca])
+    // Todas as categorias do catálogo (também as vazias); a contagem é a dos filtros de cima.
     const categorias = useMemo(() => {
-        const c = new Map<string, { rotulo: string; itens: number }>()
-        for (const m of filtrados) {
-            const k = m.categoria ?? ''
-            const o = c.get(k) ?? { rotulo: m.categoriaRotulo ?? 'Sem categoria', itens: 0 }
-            o.itens += 1
-            c.set(k, o)
-        }
-        const ordem = new Map((dados?.categorias ?? []).map((x, i) => [x.chave, i]))
-        return [...c.entries()].sort((a, b) => (ordem.get(a[0]) ?? 99) - (ordem.get(b[0]) ?? 99)).map(([chave, o]) => ({ chave, ...o }))
+        const conta = new Map<string, number>()
+        for (const m of filtrados) conta.set(m.categoria ?? '', (conta.get(m.categoria ?? '') ?? 0) + 1)
+        return (dados?.categorias ?? [])
+            .filter((c) => c.chave !== '' || (conta.get('') ?? 0) > 0)
+            .map((c) => ({ chave: c.chave, rotulo: c.chave === '' ? 'Sem categoria' : c.rotulo, itens: conta.get(c.chave) ?? 0 }))
     }, [filtrados, dados])
     const ativa = categoria !== undefined && categorias.some((c) => c.chave === categoria) ? categoria : categorias[0]?.chave
+    const daCategoria = useMemo(() => filtrados.filter((m) => (m.categoria ?? '') === ativa), [filtrados, ativa])
+    const familias = useMemo(() => familiasDaCategoria(daCategoria), [daCategoria])
+    const rotuloDaFamilia = useMemo(() => new Map((dados?.familias ?? []).map((f) => [f.chave, f.rotulo])), [dados])
+    const ordemDaFamilia = useMemo(() => new Map((dados?.familias ?? []).map((f, i) => [f.chave, i])), [dados])
+    const familiasOrdenadas = useMemo(() => (familias === null ? null : [...familias].sort((a, b) => (ordemDaFamilia.get(a) ?? 99) - (ordemDaFamilia.get(b) ?? 99))), [familias, ordemDaFamilia])
+    const familiaAtiva = familiasOrdenadas === null ? null : familia !== undefined && familiasOrdenadas.includes(familia) ? familia : familiasOrdenadas[0]
+    const visiveis = useMemo(() => (familiaAtiva === null ? daCategoria : itensDaFamilia(daCategoria, familiaAtiva)), [daCategoria, familiaAtiva])
     const porCor = useMemo(() => {
         const g = new Map<string, MaterialDaConta[]>()
-        for (const m of filtrados) {
-            if ((m.categoria ?? '') !== ativa) continue
+        for (const m of visiveis) {
             const k = m.cor ?? SEM_COR
             g.set(k, [...(g.get(k) ?? []), m])
         }
         return [...g.entries()].sort((a, b) => (a[0] === SEM_COR ? 1 : b[0] === SEM_COR ? -1 : a[0].localeCompare(b[0], 'pt-BR')))
-    }, [filtrados, ativa])
-
-    useEffect(() => { setCategoria(undefined) }, [fornecedor])
+    }, [visiveis])
 
     const colunas: ColumnsType<MaterialDaConta> = [
-        { title: 'Cód. sistema', dataIndex: 'referencia', key: 'referencia', fixed: 'left', width: 130, render: (v: string | null) => (v ? <strong>{v}</strong> : <Typography.Text type="secondary">{NADA}</Typography.Text>) },
-        { title: 'Cód. fornecedor', dataIndex: 'codigoFornecedor', key: 'codigoFornecedor', width: 160 },
-        { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', width: 300, render: (v) => v ?? NADA },
-        { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fornecedor', width: 190 },
-        { title: 'Un.', key: 'un', width: 80, render: (_, m) => m.vendidoPor ?? m.unidade ?? NADA },
-        { title: <Tooltip title={SALDO_NAO_LANCADO}>Estoque</Tooltip>, key: 'estoque', width: 90, align: 'right', render: () => <Tooltip title={SALDO_NAO_LANCADO}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> },
-        { title: 'Valor bruto', dataIndex: 'custoBruto', key: 'custoBruto', width: 120, align: 'right', render: brl },
-        { title: 'Crédito', dataIndex: 'creditoPct', key: 'creditoPct', width: 95, align: 'right', render: pct },
-        { title: 'Custo líquido', dataIndex: 'custoLiquido', key: 'custoLiquido', width: 125, align: 'right', render: brl },
+        { title: 'Cód. sistema', dataIndex: 'referencia', key: 'referencia', width: 115, render: (v: string | null) => (v ? <strong>{v}</strong> : <Typography.Text type="secondary">{NADA}</Typography.Text>) },
+        { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', render: (v) => v ?? NADA },
+        { title: 'Cód. fornecedor', dataIndex: 'codigoFornecedor', key: 'codigoFornecedor', width: 135 },
+        { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fornecedor', width: 150 },
+        { title: 'Un.', key: 'un', width: 70, render: (_, m) => m.vendidoPor ?? m.unidade ?? NADA },
+        { title: 'Valor bruto', dataIndex: 'custoBruto', key: 'custoBruto', width: 110, align: 'right', render: brl },
+        { title: 'Créditos', dataIndex: 'creditoPct', key: 'creditoPct', width: 90, align: 'right', render: pct },
+        { title: 'Não creditáveis', key: 'nc', width: 105, align: 'right', render: (_, m) => pct(naoCreditaveisPct(m)) },
+        { title: 'Custo líquido', dataIndex: 'custoLiquido', key: 'custoLiquido', width: 115, align: 'right', render: (v: number | null) => <strong>{brl(v)}</strong> },
+        { title: 'Quantidade', key: 'estoque', width: 95, align: 'right', render: () => <Tooltip title={SALDO_NAO_LANCADO}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> },
         {
-            title: '', key: 'acoes', width: 56, fixed: 'right',
-            render: () => <Tooltip title={AVISO_SO_LEITURA}><Button size="small" type="text" icon={<EditOutlined />} disabled aria-label="Editar (em breve)" /></Tooltip>,
+            title: '', key: 'acoes', width: 48,
+            render: (_, m) => (
+                <Tooltip title="Abrir o componente">
+                    <Button size="small" type="text" icon={<EditOutlined />} aria-label="Abrir o componente" onClick={(e) => { e.stopPropagation(); setDetalhe(m) }} />
+                </Tooltip>
+            ),
         },
     ]
 
@@ -109,11 +139,15 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
                 {dados && dados.tabelasForaDeUso > 0 ? <Typography.Text type="secondary">{dados.tabelasForaDeUso} tabela(s) não vigente(s) fora da lista</Typography.Text> : null}
             </Space>
             {carregando && !dados ? <Spin /> : null}
-            {dados && categorias.length === 0 ? <Empty description="Nenhum componente com esses filtros" /> : null}
             {categorias.length > 0 ? (
-                <Tabs size="small" activeKey={ativa} onChange={setCategoria}
+                <Tabs size="small" activeKey={ativa} onChange={(k) => { setCategoria(k); setFamilia(undefined) }}
                     items={categorias.map((c) => ({ key: c.chave, label: `${c.rotulo} (${c.itens.toLocaleString('pt-BR')})` }))} />
             ) : null}
+            {familiasOrdenadas !== null && familiaAtiva !== null ? (
+                <Tabs size="small" type="card" activeKey={familiaAtiva} onChange={setFamilia}
+                    items={familiasOrdenadas.map((f) => ({ key: f, label: `${rotuloDaFamilia.get(f) ?? f} (${itensDaFamilia(daCategoria, f).length.toLocaleString('pt-BR')})` }))} />
+            ) : null}
+            {dados && porCor.length === 0 ? <Empty description="Nenhum componente nesta categoria" /> : null}
             {porCor.length > 0 ? (
                 <Collapse destroyInactivePanel defaultActiveKey={porCor.length === 1 ? [porCor[0][0]] : []}
                     items={porCor.map(([cor, itens]) => ({
@@ -121,7 +155,7 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
                         label: <span><strong>{cor}</strong> <Typography.Text type="secondary">· {itens.length.toLocaleString('pt-BR')} componente(s)</Typography.Text></span>,
                         children: (
                             <Table<MaterialDaConta>
-                                rowKey="id" size="small" columns={colunas} dataSource={itens} scroll={{ x: 1400 }}
+                                rowKey="id" size="small" columns={colunas} dataSource={itens} tableLayout="fixed"
                                 pagination={itens.length > 50 ? { pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] } : false}
                                 onRow={(m) => ({ onClick: () => setDetalhe(m), style: { cursor: 'pointer' } })}
                             />
@@ -141,13 +175,13 @@ function FichaDoMaterial({ m }: { m: MaterialDaConta }) {
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
             <Alert type="info" showIcon message={AVISO_SO_LEITURA} />
             <Descriptions size="small" column={1} bordered title="Identificação">
-                <Descriptions.Item label="Referência (código da tipologia)">{m.referencia ?? NADA}</Descriptions.Item>
+                <Descriptions.Item label="Código do sistema (o da tipologia)">{m.referencia ?? NADA}</Descriptions.Item>
                 <Descriptions.Item label="Descrição">{m.descricao ?? NADA}</Descriptions.Item>
                 <Descriptions.Item label="Código do fornecedor">{m.codigoFornecedor}</Descriptions.Item>
                 <Descriptions.Item label="Cor">{m.cor ?? NADA}</Descriptions.Item>
                 <Descriptions.Item label="Fornecedor">{m.fornecedor}</Descriptions.Item>
                 <Descriptions.Item label="Categoria">{m.categoriaRotulo ?? NADA}</Descriptions.Item>
-                <Descriptions.Item label="Família">{m.familia ?? 'Qualquer linha'}</Descriptions.Item>
+                <Descriptions.Item label="Família">{m.familia ?? 'Todas (qualquer linha)'}</Descriptions.Item>
                 <Descriptions.Item label="NCM">{m.ncm ?? NADA}</Descriptions.Item>
                 <Descriptions.Item label="Tabela de origem">{m.tabelaArquivo}</Descriptions.Item>
             </Descriptions>
@@ -167,6 +201,10 @@ function FichaDoMaterial({ m }: { m: MaterialDaConta }) {
                 <Descriptions.Item label="Não recuperável: IPI / ICMS-ST / DIFAL">{pct(m.ncIpiPct)} / {pct(m.ncIcmsStPct)} / {pct(m.ncDifalPct)}</Descriptions.Item>
                 <Descriptions.Item label="Crédito efetivo">{pct(m.creditoPct)} ({brl(m.creditoValor)})</Descriptions.Item>
                 <Descriptions.Item label="Custo líquido"><strong>{brl(m.custoLiquido)}</strong></Descriptions.Item>
+            </Descriptions>
+            <Descriptions size="small" column={1} bordered title="Estoque">
+                <Descriptions.Item label="Quantidade atual">{SALDO_NAO_LANCADO}</Descriptions.Item>
+                <Descriptions.Item label="Histórico (entradas e saídas)">{HISTORICO_POR_VIR}</Descriptions.Item>
             </Descriptions>
         </Space>
     )
@@ -208,20 +246,24 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
     }, [produtos, ativa, busca])
 
     const colunas: ColumnsType<ProdutoDaConta> = [
-        { title: 'Código', dataIndex: 'tipologia', key: 'tipologia', fixed: 'left', width: 150, render: (v) => <strong>{v}</strong> },
-        { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', width: 340, render: (v) => v ?? NADA },
-        { title: 'Linha', dataIndex: 'linha', key: 'linha', width: 130, render: (v) => v ?? NADA },
-        { title: 'Largura (mm)', key: 'larg', width: 120, render: (_, p) => faixa(p.largMinMm, p.largMaxMm) },
-        { title: 'Altura (mm)', key: 'alt', width: 120, render: (_, p) => faixa(p.altMinMm, p.altMaxMm) },
-        { title: 'Perfis / insumos / vidros', key: 'n', width: 160, render: (_, p) => `${num(p.nPerfis, 0)} / ${num(p.nInsumos, 0)} / ${num(p.nVidros, 0)}` },
+        { title: 'Código', dataIndex: 'tipologia', key: 'tipologia', width: 140, render: (v) => <strong>{v}</strong> },
+        { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', render: (v) => v ?? NADA },
+        { title: 'Linha', dataIndex: 'linha', key: 'linha', width: 110, render: (v) => v ?? NADA },
+        { title: 'Largura (mm)', key: 'larg', width: 115, render: (_, p) => faixa(p.largMinMm, p.largMaxMm) },
+        { title: 'Altura (mm)', key: 'alt', width: 115, render: (_, p) => faixa(p.altMinMm, p.altMaxMm) },
+        { title: 'Perfis / insumos / vidros', key: 'n', width: 120, render: (_, p) => `${num(p.nPerfis, 0)} / ${num(p.nInsumos, 0)} / ${num(p.nVidros, 0)}` },
         {
-            title: 'Tempo de fabricação', key: 'tempo', width: 160, align: 'right',
+            title: 'Tempo de fabricação', key: 'tempo', width: 140, align: 'right',
             render: (_, p) => (p.tempoMin === null ? <Typography.Text type="warning">não informado</Typography.Text>
                 : <span>{num(p.tempoMin, 0)} min{p.tempoOrigem ? <Typography.Text type="secondary"> · {p.tempoOrigem.toLowerCase()}</Typography.Text> : null}</span>),
         },
         {
-            title: '', key: 'acoes', width: 56, fixed: 'right',
-            render: () => <Tooltip title={AVISO_SO_LEITURA}><Button size="small" type="text" icon={<EditOutlined />} disabled aria-label="Editar (em breve)" /></Tooltip>,
+            title: '', key: 'acoes', width: 48,
+            render: (_, p) => (
+                <Tooltip title="Abrir a tipologia">
+                    <Button size="small" type="text" icon={<EditOutlined />} aria-label="Abrir a tipologia" onClick={(e) => { e.stopPropagation(); setAberto(p) }} />
+                </Tooltip>
+            ),
         },
     ]
 
@@ -248,7 +290,7 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
                     label: <span><strong>{bloco}</strong> <Typography.Text type="secondary">· {itens.length} tipologia(s)</Typography.Text></span>,
                     children: (
                         <Table<ProdutoDaConta>
-                            rowKey={(p) => `${p.motorId}|${p.tipologia}`} size="small" columns={colunas} dataSource={itens} scroll={{ x: 1250 }}
+                            rowKey={(p) => `${p.motorId}|${p.tipologia}`} size="small" columns={colunas} dataSource={itens} tableLayout="fixed"
                             pagination={itens.length > 50 ? { pageSize: 50 } : false}
                             onRow={(p) => ({ onClick: () => setAberto(p), style: { cursor: 'pointer' } })}
                         />
@@ -288,7 +330,7 @@ export function ProducaoDaContaTab() {
     }, [dados, busca])
 
     const colunas: ColumnsType<EsquadriaOrcada> = [
-        { title: 'Orçamento', key: 'orc', width: 220, render: (_, e) => <span><strong>{e.orcamentoNumero}</strong>{e.orcamentoNome ? <Typography.Text type="secondary"> · {e.orcamentoNome}</Typography.Text> : null}</span> },
+        { title: 'Orçamento', key: 'orc', render: (_, e) => <span><strong>{e.orcamentoNumero}</strong>{e.orcamentoNome ? <Typography.Text type="secondary"> · {e.orcamentoNome}</Typography.Text> : null}</span> },
         { title: 'Data', dataIndex: 'orcadoEm', key: 'data', width: 100, render: (v: string | null) => (v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : NADA) },
         { title: 'Tipologia', dataIndex: 'tipologia', key: 'tipologia', width: 130, render: (v) => (v ? <strong>{v}</strong> : NADA) },
         { title: 'Medidas (mm)', key: 'medidas', width: 130, render: (_, e) => (e.larguraMm === null && e.alturaMm === null ? NADA : `${num(e.larguraMm, 0)} × ${num(e.alturaMm, 0)}`) },
@@ -296,7 +338,7 @@ export function ProducaoDaContaTab() {
         { title: 'Cor', dataIndex: 'cor', key: 'cor', width: 130, render: (v) => v ?? NADA },
         { title: 'Vidro', dataIndex: 'vidro', key: 'vidro', width: 160, render: (v) => v ?? NADA },
         { title: 'Valor de venda', dataIndex: 'valorVenda', key: 'valorVenda', width: 140, align: 'right', render: (v: number | null) => (v === null ? <Tooltip title="Orçamento ainda não precificado"><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> : brl(v)) },
-        { title: 'Situação', key: 'situacao', width: 170, render: () => <Tag color="gold">aguardando confirmação</Tag> },
+        { title: 'Situação', key: 'situacao', width: 120, render: () => <Tag color="gold" style={{ whiteSpace: 'normal' }}>aguardando confirmação</Tag> },
     ]
 
     if (erro) return <Alert type="error" showIcon message="Não foi possível ler a produção" description={erro} />
@@ -305,7 +347,7 @@ export function ProducaoDaContaTab() {
             <Alert type="info" showIcon message={AVISO_DA_PRODUCAO} />
             <Input allowClear prefix={<SearchOutlined />} placeholder="Orçamento, tipologia ou cor" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 420 }} />
             <Typography.Text type="secondary">{visiveis.length.toLocaleString('pt-BR')} esquadria(s) orçada(s)</Typography.Text>
-            <Table<EsquadriaOrcada> rowKey="id" size="small" loading={dados === null} columns={colunas} dataSource={visiveis} scroll={{ x: 1250 }}
+            <Table<EsquadriaOrcada> rowKey="id" size="small" loading={dados === null} columns={colunas} dataSource={visiveis} tableLayout="fixed"
                 pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] }}
                 locale={{ emptyText: <Empty description="Nenhuma esquadria orçada pelo agente" /> }} />
         </Space>
@@ -382,10 +424,10 @@ function ComposicaoDoProduto({ produto, materiais }: { produto: ProdutoDaConta; 
                         <Alert type="warning" showIcon message={`${contagem.sem.length} de ${contagem.total} códigos sem material cadastrado na conta`} description={contagem.sem.join(', ')} />
                     ) : contagem ? <Alert type="success" showIcon message={`Todos os ${contagem.total} códigos têm material cadastrado`} /> : null}
                     <Typography.Title level={5} style={{ margin: 0 }}>Perfis ({dados.perfis.length} regras)</Typography.Title>
-                    <Table size="small" rowKey={(_, i) => `p${i}`} pagination={false} scroll={{ x: 1100 }} dataSource={dados.perfis}
+                    <Table size="small" rowKey={(_, i) => `p${i}`} pagination={false} tableLayout="fixed" dataSource={dados.perfis}
                         columns={[
                             { title: 'Código', dataIndex: 'codigo', key: 'codigo', width: 130, render: (v: string) => <strong>{v}</strong> },
-                            { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', width: 220, render: (v) => v ?? NADA },
+                            { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', render: (v) => v ?? NADA },
                             { title: 'Qtd', dataIndex: 'qtd', key: 'qtd', width: 70, render: (v) => v ?? NADA },
                             { title: 'Medida', dataIndex: 'medida', key: 'medida', width: 160, render: (v) => v ?? NADA },
                             { title: 'Corte', dataIndex: 'corte', key: 'corte', width: 80, render: (v) => v ?? NADA },
@@ -393,16 +435,16 @@ function ComposicaoDoProduto({ produto, materiais }: { produto: ProdutoDaConta; 
                             colunaDoMaterial,
                         ]} />
                     <Typography.Title level={5} style={{ margin: 0 }}>Insumos ({dados.insumos.length} regras)</Typography.Title>
-                    <Table size="small" rowKey={(_, i) => `i${i}`} pagination={false} scroll={{ x: 900 }} dataSource={dados.insumos}
+                    <Table size="small" rowKey={(_, i) => `i${i}`} pagination={false} tableLayout="fixed" dataSource={dados.insumos}
                         columns={[
                             { title: 'Código', dataIndex: 'codigo', key: 'codigo', width: 150, render: (v: string) => <strong>{v}</strong> },
-                            { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', width: 260, render: (v) => v ?? NADA },
+                            { title: 'Descrição', dataIndex: 'descricao', key: 'descricao', render: (v) => v ?? NADA },
                             { title: 'Qtd', dataIndex: 'qtd', key: 'qtd', width: 120, render: (v) => v ?? NADA },
                             { title: 'Condição', dataIndex: 'condicao', key: 'condicao', width: 160, render: (v) => v ?? 'sempre' },
                             colunaDoMaterial,
                         ]} />
                     <Typography.Title level={5} style={{ margin: 0 }}>Vidros ({dados.vidros.length} regras)</Typography.Title>
-                    <Table size="small" rowKey={(_, i) => `v${i}`} pagination={false} scroll={{ x: 800 }} dataSource={dados.vidros}
+                    <Table size="small" rowKey={(_, i) => `v${i}`} pagination={false} tableLayout="fixed" dataSource={dados.vidros}
                         columns={[
                             { title: 'Vidro', dataIndex: 'vidro', key: 'vidro', width: 160, render: (v) => v ?? NADA },
                             { title: 'Largura', dataIndex: 'largura', key: 'largura', width: 180, render: (v) => v ?? NADA },

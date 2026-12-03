@@ -59,6 +59,8 @@ const PERMISSOES = 'src/pages/funcionarios/index.tsx'
 const SECAO_DO_NAV_PARA_GRUPO: Record<string, string> = {
   geral: 'Geral',
   cadastros: 'Cadastros',
+  // 02/12/2026: a seção ESTOQUE (Componentes, Produtos, Custos Itens) e o grupo de mesmo nome.
+  estoque: 'Estoque',
   clientes: 'Clientes',
   comercial: 'Comercial',
   financeiro: 'Financeiro',
@@ -96,6 +98,20 @@ function secaoPorModuloDoNav(): Record<string, string> {
     if (!sec || !mod) continue
     const chave = (MODULES as Record<string, string>)[mod[1]]
     if (chave) fora[chave] = sec[1]
+  }
+  return fora
+}
+
+/** Todas as seções em que um módulo tem item no menu desktop (não só a última). */
+function secoesDoModuloNoNav(modulo: string): string[] {
+  const texto = ler(NAV)
+  const bloco = texto.slice(texto.indexOf('const navigationItems'), texto.indexOf('const sections:'))
+  const fora: string[] = []
+  for (const m of bloco.matchAll(/key:\s*'[^']+'/g)) {
+    const trecho = bloco.slice(m.index ?? 0, (m.index ?? 0) + 500)
+    const sec = /section:\s*'([^']+)'/.exec(trecho)
+    const mod = /module:\s*MODULES\.([A-Z_]+)/.exec(trecho)
+    if (sec && mod && (MODULES as Record<string, string>)[mod[1]] === modulo && !fora.includes(sec[1])) fora.push(sec[1])
   }
   return fora
 }
@@ -217,6 +233,12 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
     expect(gruposDasPermissoes()['Cadastros']).toEqual(['services', 'employees'])
   })
 
+  it('o módulo orcamentista (itens I.A. da conta) está no grupo Comercial, no fim, e tem itens em Comercial e Operacional', () => {
+    expect(gruposDasPermissoes()['Comercial'].slice(-1)).toEqual(['orcamentista'])
+    expect(gruposDasPermissoes()['Atendimentos I.A.']).toBeUndefined()
+    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'operacional'])
+  })
+
   it('e o grupo Estoque tem os três que saíram de Cadastros', () => {
     expect(gruposDasPermissoes()['Estoque']).toEqual(['stock', 'products', 'items'])
   })
@@ -245,7 +267,10 @@ describe('PORTÃO 2 (d) — PARIDADE: mover num lado e esquecer o outro fica VER
     for (const [modulo, secao] of Object.entries(doNav)) {
       const esperado = SECAO_DO_NAV_PARA_GRUPO[secao]
       if (!esperado) continue // seção sem correspondente declarado (superadmin) fica fora
-      if (grupos[modulo] !== esperado) {
+      // 03/12/2026: um módulo pode ter itens em DUAS seções (o `orcamentista`: os três itens I.A. em Comercial e a Conectividade
+      // em Operacional). Basta o grupo ser o de UMA delas; o caso abaixo afirma qual.
+      const todas = secoesDoModuloNoNav(modulo).map((s) => SECAO_DO_NAV_PARA_GRUPO[s]).filter(Boolean)
+      if (!todas.includes(grupos[modulo])) {
         divergentes.push({ modulo, secaoDoMenu: secao, grupoEsperado: esperado, grupoReal: grupos[modulo] })
       }
     }

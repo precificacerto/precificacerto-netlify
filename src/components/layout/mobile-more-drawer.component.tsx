@@ -96,10 +96,10 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
 
     // Cadastros
     { key: 'services', label: 'Serviços', href: ROUTES.SERVICES, icon: <ToolOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.SERVICES },
-    // ESTOQUE (02/12/2026): Componentes e Produtos; os Custos Itens abrem pelo botão da tela de Componentes, como no menu lateral.
+    // ESTOQUE (02/12/2026): Componentes, Produtos e Custos Itens (este voltou à lista em 03/12/2026, quando o botão da tela saiu).
     { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: <DatabaseOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
     { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: <AppstoreOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.PRODUCTS },
-    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS, hidden: true },
+    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: <TeamOutlined />, section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: <IdcardOutlined />, section: 'Cadastros', sectionKey: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
@@ -110,6 +110,11 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Correções de Menu V9 (item 2): "Relatório de Comissões" usa módulo próprio (restringível).
     { key: 'commissions-report', label: 'Relatório de Comissões', href: '/relatorio-vendas?tab=COMMISSIONS', icon: <IdcardOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.COMMISSIONS_REPORT },
     { key: 'recurrence', label: 'Recorrência', href: ROUTES.RECURRENCE, icon: <CalendarOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.RECURRENCE },
+    // 03/12/2026 (dono do produto): Levantamentos, Precificação e Relatórios I.A. são os três últimos de COMERCIAL. Agentes I.A. passa a ser
+    // o lugar dos setores que cada agente comanda (por desenhar); para a conta, hoje, a seção fica vazia e não aparece.
+    { key: 'levantamentos-ia', label: 'Levantamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, icon: <FileTextOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'orcamentos-ia', label: 'Precificação I.A.', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: <FileTextOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'relatorios-ia', label: 'Relatórios I.A.', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: <BarChartOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
 
     // Financeiro
     { key: 'financial', label: 'Controle Financeiro', href: ROUTES.FINANCIAL_CONTROL, icon: <ShoppingOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.CASH_FLOW },
@@ -136,9 +141,6 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Atendimentos I.A. — a mesma seção do menu desktop (`nav.component.tsx`), com a mesma chave.
     // O Orçamentista é do TENANT e só com a seção ligada no servidor; os outros dois, do super admin.
     // as três seções da conta, nesta ordem (dono do produto, 11/11/2026)
-    { key: 'levantamentos-ia', label: 'Levantamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, icon: <FileTextOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'orcamentos-ia', label: 'Precificação I.A.', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: <FileTextOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'relatorios-ia', label: 'Relatórios I.A.', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: <BarChartOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'super-ia-contas', label: 'Contas ligadas', href: ROUTES.SUPER_ADMIN_IA_CONTAS, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-admin', label: 'Painel Super Admin', href: ROUTES.SUPER_ADMIN_PANEL, icon: <SafetyCertificateOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },

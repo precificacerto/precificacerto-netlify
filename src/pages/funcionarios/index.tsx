@@ -70,12 +70,11 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
     // deixaria o usuário sem achar aqui a seção que ele vê na barra lateral — a paridade
     // menu ↔ permissões que `cascata-lucro-real.md`, Parte 4, chama de inviolável.
     { title: 'Clientes', modules: ['customers'] },
-    // ATENDIMENTOS I.A. entrou em 21/10/2026, no MESMO commit em que a seção subiu no menu para
-    // logo abaixo de Clientes e recebeu o item "Orçamentista". Mesma posição, mesmo título.
-    { title: 'Atendimentos I.A.', modules: ['orcamentista'] },
+    // 03/12/2026: os itens I.A. da conta (Levantamentos, Precificação e Relatórios, módulo `orcamentista`) foram para o fim de
+    // COMERCIAL no menu, no MESMO commit em que saíram daqui do grupo próprio. A chave do módulo não muda.
     {
         title: 'Comercial',
-        modules: ['budgets', 'orders', 'sales', 'sales_report', 'commissions_report', 'recurrence'],
+        modules: ['budgets', 'orders', 'sales', 'sales_report', 'commissions_report', 'recurrence', 'orcamentista'],
     },
     {
         title: 'Financeiro',

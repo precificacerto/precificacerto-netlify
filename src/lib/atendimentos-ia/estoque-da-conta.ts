@@ -95,7 +95,10 @@ export type MaterialDaConta = {
 export type MateriaisDaConta = {
     materiais: MaterialDaConta[]
     fornecedores: Array<{ id: string; nome: string; itens: number }>
+    /** TODAS as categorias do catálogo, na ordem dele, também as sem item (dono do produto, 03/12/2026); `''` é o item sem categoria. */
     categorias: Array<{ chave: string; rotulo: string; itens: number }>
+    /** O rótulo de cada família do catálogo, na ordem dele (para as abas por família dentro da categoria). */
+    familias: Array<{ chave: string; rotulo: string }>
     /** Tabelas da conta que não valem (outra vigente no mesmo grupo) — ficam fora da lista, só contadas. */
     tabelasForaDeUso: number
 }
@@ -116,8 +119,9 @@ export function referenciaDoItem(i: Linha): string | null {
 export async function lerMateriaisDaConta(tenantId: string): Promise<MateriaisDaConta> {
     const derivacao = await derivarTabelasDaConta(tenantId)
     const valem = derivacao.tabelas.filter((t) => t.vale)
-    const [catalogo, itens] = await Promise.all([
+    const [catalogo, catalogoDeFamilias, itens] = await Promise.all([
         ler('orcamentista_categoria_catalogo', db().from('orcamentista_categoria_catalogo').select('chave, rotulo, ordem')),
+        ler('orcamentista_familia_catalogo', db().from('orcamentista_familia_catalogo').select('chave, rotulo, ordem')),
         valem.length === 0
             ? Promise.resolve([] as Linha[])
             : lerTudo('orcamentista_tabela_item', (de, ate) => db().from('orcamentista_tabela_item').select(COLUNAS_DO_ITEM)
@@ -172,7 +176,9 @@ export async function lerMateriaisDaConta(tenantId: string): Promise<MateriaisDa
         || pt(a.cor ?? '', b.cor ?? ''))
 
     const porFornecedor = new Map<string, { id: string; nome: string; itens: number }>()
-    const porCategoria = new Map<string, { chave: string; rotulo: string; itens: number }>()
+    // Toda categoria do catálogo entra, com zero quando a conta não tem item dela.
+    const porCategoria = new Map<string, { chave: string; rotulo: string; itens: number }>(
+        catalogo.map((c) => [String(c.chave), { chave: String(c.chave), rotulo: String(c.rotulo), itens: 0 }]))
     for (const m of materiais) {
         const f = porFornecedor.get(m.fornecedorId) ?? { id: m.fornecedorId, nome: m.fornecedor, itens: 0 }
         f.itens += 1
@@ -186,9 +192,12 @@ export async function lerMateriaisDaConta(tenantId: string): Promise<MateriaisDa
         materiais,
         fornecedores: [...porFornecedor.values()].sort((a, b) => pt(a.nome, b.nome)),
         categorias: [...porCategoria.values()].sort((a, b) => (ordemDa.get(a.chave) ?? 999) - (ordemDa.get(b.chave) ?? 999)),
+        familias: [...catalogoDeFamilias].sort((a, b) => Number(a.ordem ?? 999) - Number(b.ordem ?? 999))
+            .map((f) => ({ chave: String(f.chave), rotulo: String(f.rotulo) })),
         tabelasForaDeUso: derivacao.tabelas.length - valem.length,
     }
 }
+
 
 // ── Produtos (tipologias) ─────────────────────────────────────────────────────────────────
 

@@ -4,8 +4,6 @@ import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
-import Link from 'next/link'
-import { ROUTES } from '@/constants/routes'
 import { CardKPI } from '@/components/ui/card-kpi.component'
 import { supabase } from '@/supabase/client'
 import { getCurrentUserId } from '@/utils/get-tenant-id'
@@ -1153,7 +1151,8 @@ function Stock() {
                         setCatalogo(null)
                         setActiveTab(k as 'ITEM' | 'PRODUCT' | 'SERVICE')
                     }}
-                    tabBarExtraContent={<Link href={ROUTES.ITEMS}><Button size="small">Custos Itens</Button></Link>}
+                    // 03/12/2026 (dono do produto): a barra das abas ganha respiro na borda, e o botão Custos Itens saiu (o item voltou ao menu, em Estoque).
+                    tabBarStyle={{ paddingInline: 16 }}
                     items={[
                         {
                             key: 'MATERIAIS',
