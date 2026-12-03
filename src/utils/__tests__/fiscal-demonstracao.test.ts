@@ -100,3 +100,137 @@ describe('o setor Fiscal dos agentes (03/12/2026): leva a nota até o fim, efeti
         expect(fiscal?.faz.join(' | ')).toMatch(/Só transmite depois do "confirmo"/)
     })
 })
+
+// ── 03/12/2026, à tarde: emissão completa (cliente fiscal, empresas, regras, leiaute) e recebimento (CT-e) ─────────────────
+/* eslint-disable @typescript-eslint/no-require-imports */
+const RF = require('@/page-parts/fiscal/regras-fiscais') as typeof import('@/page-parts/fiscal/regras-fiscais')
+const DF = require('@/page-parts/fiscal/demonstracao-fiscal.component') as typeof import('@/page-parts/fiscal/demonstracao-fiscal.component')
+
+describe('CPF e CNPJ pelos dígitos verificadores', () => {
+    it('válidos e inválidos', () => {
+        expect(DF.cnpjValido('94.328.960/0001-29')).toBe(true)
+        expect(DF.cnpjValido('94.328.960/0001-28')).toBe(false)
+        expect(DF.cnpjValido('11111111111111')).toBe(false)
+        expect(DF.cpfValido('529.982.247-25')).toBe(true)
+        expect(DF.cpfValido('529.982.247-24')).toBe(false)
+        expect(DF.cpfValido('')).toBe(false)
+    })
+})
+
+describe('pendenciasDoCliente — o destinatário da nota', () => {
+    const base = { name: 'Fulano', document: '529.982.247-25', is_pj: false, email: 'a@b.c', street: 'Rua A', number: '1', neighborhood: 'Centro', cep: '93000000', city: 'Caí', state_code: 'RS', ie: null as string | null, is_icms_contributor: null as boolean | null }
+    it('sem complemento: faltam o indicador de IE e o código IBGE', () => {
+        expect(DF.pendenciasDoCliente(base)).toEqual(['indicador de IE (contribuinte, isento ou não contribuinte)', 'código IBGE do município (7 dígitos)'])
+    })
+    it('com o complemento completo: nada falta; contribuinte sem IE: falta a IE', () => {
+        expect(DF.pendenciasDoCliente(base, { indIEDest: 9, cMun: '4319802' })).toEqual([])
+        expect(DF.pendenciasDoCliente(base, { indIEDest: 1, cMun: '4319802' })).toEqual(['inscrição estadual (é contribuinte)'])
+    })
+    it('CPF inválido é nomeado; CNPJ é cobrado de pessoa jurídica', () => {
+        expect(DF.pendenciasDoCliente({ ...base, document: '111.111.111-11' }, { indIEDest: 9, cMun: '4319802' })).toEqual(['CPF inválido'])
+        expect(DF.pendenciasDoCliente({ ...base, is_pj: true, document: '' }, { indIEDest: 9, cMun: '4319802' })).toEqual(['CNPJ'])
+    })
+})
+
+describe('operação → CFOP pela UF', () => {
+    const venda = RF.OPERACOES.find((o) => o.chave === 'venda_producao')!
+    it('RS → RS: 5101; RS → SC: 6101; sem UF do destinatário: nulo', () => {
+        expect(RF.cfopDaOperacao(venda, 'RS', 'RS')).toBe('5101')
+        expect(RF.cfopDaOperacao(venda, 'RS', 'sc')).toBe('6101')
+        expect(RF.cfopDaOperacao(venda, 'RS', null)).toBeNull()
+    })
+    it('devolução e entrega futura (remessa) exigem a nota referenciada; devolução tem finalidade 4', () => {
+        const dev = RF.OPERACOES.find((o) => o.chave === 'devolucao_compra')!
+        expect([dev.finNFe, dev.exigeReferencia, RF.OPERACOES.find((o) => o.chave === 'entrega_futura_remessa')!.exigeReferencia]).toEqual([4, true, true])
+    })
+})
+
+describe('regras tributárias e impostos', () => {
+    it('a regra mais específica vence; sem NCM ou UF: nula', () => {
+        const especifica = { ...RF.REGRAS_INICIAIS[0], id: 'x', tipoCliente: 'nao_contribuinte' as const, icmsPct: 12 }
+        expect(RF.regraDaLinha([...RF.REGRAS_INICIAIS, especifica], '39252000', 'RS', 'nao_contribuinte', 'venda_producao')?.id).toBe('x')
+        expect(RF.regraDaLinha(RF.REGRAS_INICIAIS, '39252000', 'RS', 'contribuinte', 'venda_producao')?.id).toBe('pvc-rs')
+        expect(RF.regraDaLinha(RF.REGRAS_INICIAIS, '39252000', 'AM', 'contribuinte', 'venda_producao')).toBeNull()
+        expect(RF.regraDaLinha(RF.REGRAS_INICIAIS, null, 'RS', 'contribuinte', 'venda_producao')).toBeNull()
+    })
+    it('a nota real da Kumer: 2.303,45 → ICMS 391,59 → base IBS/CBS 1.911,86 → CBS 17,21 e IBS 1,91', () => {
+        const i = RF.calcularImpostos(2303.45, RF.REGRAS_INICIAIS[0], { simples: false, interestadualNaoContribuinte: false })
+        expect([i.vICMS, i.vBCIbsCbs, i.vCBS, i.vIBSUF, i.vICMSUFDest]).toEqual([391.59, 1911.86, 17.21, 1.91, 0])
+        expect([i.vPIS, i.vCOFINS]).toEqual([31.55, 145.3]) // 1.911,86 × 1,65% e × 7,60%
+    })
+    it('DIFAL só para não contribuinte em outra UF: (interna do destino − interestadual) × base', () => {
+        const i = RF.calcularImpostos(1000, RF.REGRAS_INICIAIS[1], { simples: false, interestadualNaoContribuinte: true })
+        expect([i.vICMS, i.vICMSUFDest]).toEqual([120, 50])
+    })
+    it('Simples Nacional: sem destaque', () => {
+        expect(RF.calcularImpostos(1000, RF.REGRAS_INICIAIS[0], { simples: true, interestadualNaoContribuinte: false }).vICMS).toBe(0)
+    })
+})
+
+describe('duplicatas', () => {
+    it('3 parcelas de 1.000,00: 333,33 + 333,33 + 333,34, a cada 30 dias', () => {
+        expect(RF.gerarDuplicatas(1000, 3, '2026-12-10')).toEqual([
+            { nDup: '001', dVenc: '2026-12-10', vDup: 333.33 }, { nDup: '002', dVenc: '2027-01-09', vDup: 333.33 }, { nDup: '003', dVenc: '2027-02-08', vDup: 333.34 },
+        ])
+        expect(RF.gerarDuplicatas(1000, 2, '')).toEqual([])
+    })
+})
+
+describe('a nota no leiaute oficial (o que o provedor recebe)', () => {
+    const regra = RF.REGRAS_INICIAIS[0]
+    const item = { cProd: 'DP-12', xProd: 'DP-12 · 1850 × 1400 mm', ncm: '39252000', cest: null as string | null, cfop: '5101', qCom: 1, vUnCom: 2303.45, vProd: 2303.45, orig: 0, regra, impostos: RF.calcularImpostos(2303.45, regra, { simples: false, interestadualNaoContribuinte: false }) }
+    const dest = { cpfCnpj: '529.982.247-25', nome: 'Fulano', indIEDest: 9 as const, ie: null as string | null, email: 'a@b.c', xLgr: 'Rua A', nro: '1', xBairro: 'Centro', cMun: '4319802', xMun: 'Caí', uf: 'RS', cep: '93000-000' }
+    const op = RF.OPERACOES[0]
+    const nfe = RF.montarNfe({ emitente: { cnpj: '94.328.960/0001-29', nome: 'Esquadrias De Paula', ie: '123', crt: 3, uf: 'RS', serie: 1 }, destinatario: dest, operacao: op, consumidorFinal: true, indPres: 9, itens: [item],
+        entrega: { xLgr: 'Obra', xMun: 'Caí', uf: 'RS' }, modFrete: 0, veiculo: { placa: 'abc1d23', uf: 'RS' }, volumes: { qVol: 1, pesoB: 50, pesoL: 48 }, tPag: '15', duplicatas: RF.gerarDuplicatas(2303.45, 1, '2026-12-10'),
+        infCpl: ['CNO da obra: 90.000'], refNFe: null, autXML: ['12.345.678/0001-95'], respTec: { cnpj: '11.222.333/0001-81', xContato: 'Suporte', email: 's@p.c', fone: '(51) 9999-0000' }, simples: false })
+    it('cabeçalho, emitente e destinatário com as tags do leiaute', () => {
+        expect(nfe.ide).toMatchObject({ natOp: op.natOp, mod: 55, serie: 1, tpNF: 1, idDest: 1, finNFe: 1, indFinal: 1, indPres: 9 })
+        expect(nfe.emit).toEqual({ CNPJ: '94328960000129', xNome: 'Esquadrias De Paula', IE: '123', CRT: 3 })
+        expect(nfe.dest).toMatchObject({ CPF: '52998224725', indIEDest: 9, enderDest: { cMun: '4319802', CEP: '93000000', cPais: 1058 } })
+        expect('IE' in nfe.dest).toBe(false)
+    })
+    it('item com SEM GTIN, NCM, CFOP e os grupos ICMS, PIS, COFINS e IBSCBS', () => {
+        const d = nfe.det[0]
+        expect(d.prod).toMatchObject({ cProd: 'DP-12', cEAN: 'SEM GTIN', NCM: '39252000', CFOP: '5101', uCom: 'UN', vProd: 2303.45 })
+        expect(d.imposto).toMatchObject({ ICMS: { orig: 0, CST: '00', vICMS: 391.59 }, IBSCBS: { vBC: 1911.86, vCBS: 17.21, vIBSUF: 1.91 } })
+    })
+    it('entrega (obra), transporte com veículo próprio, cobrança, pagamento, CNO, autXML e responsável técnico', () => {
+        expect(nfe.entrega).toEqual({ xLgr: 'Obra', xMun: 'Caí', uf: 'RS' })
+        expect(nfe.transp).toEqual({ modFrete: 0, veicTransp: { placa: 'ABC1D23', UF: 'RS' }, vol: [{ qVol: 1, pesoL: 48, pesoB: 50 }] })
+        expect(nfe.cobr?.dup).toEqual([{ nDup: '001', dVenc: '2026-12-10', vDup: 2303.45 }])
+        expect(nfe.pag.detPag).toEqual([{ tPag: '15', vPag: 2303.45 }])
+        expect(nfe.infAdic?.infCpl).toBe('CNO da obra: 90.000')
+        expect(nfe.autXML).toEqual([{ CNPJ: '12345678000195' }])
+        expect(nfe.infRespTec).toEqual({ CNPJ: '11222333000181', xContato: 'Suporte', email: 's@p.c', fone: '5199990000' })
+    })
+    it('pendências nomeadas: sem cClassTrib, sem responsável técnico, devolução sem a chave', () => {
+        expect(RF.pendenciasDaNota({ destinatario: dest, itens: [item], operacao: op, refNFe: null, respTec: null, simples: false })).toEqual(['item 1: cClassTrib do IBS/CBS', 'responsável técnico (CNPJ da software house)'])
+        const dev = RF.OPERACOES.find((o) => o.chave === 'devolucao_compra')!
+        expect(RF.pendenciasDaNota({ destinatario: dest, itens: [{ ...item, regra: { ...regra, cClassTrib: '000001' } }], operacao: dev, refNFe: '123', respTec: { cnpj: '1', xContato: '', email: '', fone: '' }, simples: false })).toEqual(['chave da nota referenciada (44 dígitos)'])
+    })
+    it('Simples: ICMSSN com o CSOSN da empresa, PIS/COFINS 49, e o texto legal', () => {
+        const s = RF.montarNfe({ ...{ emitente: { cnpj: '53.854.800/0001-36', nome: 'Comércio', ie: '1', crt: 1 as const, uf: 'RS', serie: 2 }, destinatario: dest, operacao: RF.OPERACOES[1], consumidorFinal: true, indPres: 9 },
+            itens: [{ ...item, impostos: RF.calcularImpostos(100, regra, { simples: true, interestadualNaoContribuinte: false }) }], entrega: null, modFrete: 9, veiculo: null, volumes: null, tPag: '17', duplicatas: [],
+            infCpl: DF.informacoesAdicionais(true, null), refNFe: null, autXML: [], respTec: null, simples: true, csosn: '103' })
+        expect(s.det[0].imposto).toEqual({ ICMSSN: { orig: 0, CSOSN: '103' }, PIS: { CST: '49' }, COFINS: { CST: '49' } })
+        expect(s.infAdic?.infCpl).toMatch(/optante pelo Simples Nacional/)
+    })
+})
+
+describe('CT-e de frete', () => {
+    const CTE = `<cteProc><CTe><infCte Id="CTe43261212345678000199570010000001231000001234"><ide><CFOP>5353</CFOP><nCT>123</nCT></ide>
+<emit><CNPJ>12345678000199</CNPJ><xNome>TRANSPORTES SUL</xNome></emit><rem><xNome>METAFIX</xNome></rem><dest><xNome>ESQUADRIAS DE PAULA</xNome></dest>
+<vPrest><vTPrest>500.00</vTPrest></vPrest><imp><ICMS><ICMS00><vICMS>60.00</vICMS></ICMS00></ICMS></imp></infCte></CTe></cteProc>`
+    it('lê emitente, valor da prestação, ICMS, CFOP e as partes', () => {
+        expect(RF.lerXmlDoCte(CTE)).toEqual({ chave: '43261212345678000199570010000001231000001234', numero: '123', cfop: '5353', emitente: { cnpj: '12345678000199', nome: 'TRANSPORTES SUL' }, valorPrestacao: 500, vICMS: 60, remetente: 'METAFIX', destinatario: 'ESQUADRIAS DE PAULA' })
+    })
+    it('NF-e não é CT-e', () => { expect(RF.lerXmlDoCte(XML)).toBeNull() })
+})
+
+describe('NCM da porta de madeira', () => {
+    it('PORTA → 4418.21.00 (a confirmar); MADEIRA sem família específica continua a definir', () => {
+        expect(DF.ncmDaFamilia('PORTA INTERNA MJ')).toBe('44182100')
+        expect(DF.ncmDaFamilia('MADEIRA')).toBeNull()
+    })
+})
