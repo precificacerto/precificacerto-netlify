@@ -54,6 +54,28 @@ function espessuraNormal(bruta: string): string {
     return String(Number(bruta.replace(',', '.')))
 }
 
+/**
+ * O VIDRO INSULADO (pedido 0114, 03/12/2026): "TEMP 4+CAM 9+LAM 3+3 REFLETIVO HABITAT CINZA" é UM vidro de três partes — o temperado de 4 mm, a câmara de 9 mm e o
+ * laminado 3+3 —, e o primeiro número da descrição NÃO é a espessura dele. Sem esta leitura, "temperado 6 mm" achava o insulado de 6 mm de temperado, e
+ * "temperado 6 + câmara 9 + laminado 3+3" achava o de 6 mm de temperado com laminado 4+4: o item e o texto só se casam pela composição inteira.
+ */
+export type Insulado = { temperado: string; camara: string; laminado: string }
+const COMPOSICAO_DO_ITEM = /\bTEMP(?:ERADO|\.)?\s*(\d+(?:[.,]\d+)?)\s*\+\s*CAM(?:ARA)?\s*(\d+(?:[.,]\d+)?)\s*\+\s*LAM(?:INADO)?\s*(\d+(?:[.,]\d+)?)\s*\+\s*(\d+(?:[.,]\d+)?)/
+const COMPOSICAO_DITA = /\bTEMP(?:ERADO|\.)?\s*(\d+(?:[.,]\d+)?)\s*(?:MM)?\s*\+?\s*CAMARA\s*(\d+(?:[.,]\d+)?)\s*(?:MM)?\s*\+?\s*LAMINADO\s*(\d+(?:[.,]\d+)?)\s*(?:MM)?\s*\+\s*(\d+(?:[.,]\d+)?)/
+const num = (x: string) => String(Number(x.replace(',', '.')))
+const insuladoDe = (re: RegExp, texto: string | null | undefined): (Insulado & { resto: string }) | null => {
+    const t = ` ${normal(texto)} `
+    const m = re.exec(t)
+    if (!m) return null
+    return { temperado: num(m[1]), camara: num(m[2]), laminado: `${num(m[3])}+${num(m[4])}`, resto: `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim() }
+}
+/** A composição que a descrição do item diz, ou null (o vidro simples e o duplo `DP…` de antes não são insulado). */
+export const insuladoDoItem = (descricao: string | null | undefined) => insuladoDe(COMPOSICAO_DO_ITEM, descricao)
+/** A composição que o texto do vendedor diz ("temperado 6 + câmara 9 + laminado 4+4 …"), com o que sobra do texto; null se ele não a diz inteira. */
+export const insuladoDito = (texto: string | null | undefined) => insuladoDe(COMPOSICAO_DITA, texto)
+const PALAVRAS_SEM_PESO = new Set(['DE', 'DO', 'DA', 'COM', 'E', 'VIDRO', 'MM', 'UM', 'UMA'])
+const palavrasDe = (t: string) => t.split(/[^A-Z0-9]+/).filter((w) => w !== '' && !PALAVRAS_SEM_PESO.has(w))
+
 /** Os atributos que o TEXTO do vendedor diz. */
 export function vidroDito(texto: string | null | undefined): VidroDito {
     const t = normal(texto)
@@ -69,7 +91,7 @@ export function vidroDito(texto: string | null | undefined): VidroDito {
 /** Os atributos que a DESCRIÇÃO do item diz. */
 export function vidroDoItem(descricao: string | null | undefined): VidroDoItem {
     const d = normal(descricao)
-    const composto = /\/|\s\+\s/.test(d)
+    const composto = /\/|\s\+\s/.test(d) || insuladoDoItem(descricao) !== null
     const familias = FAMILIAS.filter(([, re]) => re.test(d)).map(([f]) => f)
     const tipos = TIPOS.filter(([, re]) => re.test(d)).map(([t]) => t)
     if (composto) return { tipos, espessura: null, familias, composto }
@@ -222,6 +244,25 @@ export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | unde
         return { motivo: 'VIDRO_CODIGO_FORA_DA_TABELA', frase: fraseDaReferenciaForaDaTabela(codigoEscolhido, itens, achados.length), candidatos: achados }
     }
     if (texto === null || texto === undefined || texto.trim() === '') return { motivo: 'VIDRO_NAO_DITO', frase: 'o vidro do item não foi dito', candidatos: [] }
+    const insulado = insuladoDito(texto)
+    if (insulado !== null) {
+        // a composição inteira decide, e o resto do texto (cor, "Habitat"…) tem de estar TODO na descrição do item — nada se completa nem se escolhe por parecido
+        const palavrasDoResto = palavrasDe(insulado.resto)
+        const achados = itens.filter((i) => {
+            const c = insuladoDoItem(i.descricao)
+            if (c === null || c.temperado !== insulado.temperado || c.camara !== insulado.camara || c.laminado !== insulado.laminado) return false
+            const nasDoItem = new Set(palavrasDe(c.resto))
+            return palavrasDoResto.every((w) => nasDoItem.has(w))
+        })
+        const candidatos = colapsarPelaReferencia(achados)
+        if (candidatos.length === 1) return { item: candidatos[0], como: 'texto' }
+        if (candidatos.length > 1) {
+            const doPadrao = desempatarPeloPadrao(candidatos, codigosPadrao)
+            if (doPadrao !== null) return { item: doPadrao, como: 'padrao' }
+            return { motivo: 'VIDRO_AMBIGUO', candidatos, frase: `o vidro “${texto.trim()}” bate com ${candidatos.length} itens da tabela de vidro, e nenhum é escolhido: ${candidatos.map((c) => `${c.codigo}${c.descricao ? ` (${c.descricao})` : ''}`).join('; ')}` }
+        }
+        return { motivo: 'VIDRO_SEM_CADASTRO', candidatos: [], frase: `o vidro “${texto.trim()}” não existe na tabela de vidro da conta (falta de cadastro)` }
+    }
     const dito = vidroDito(texto)
     const porAtributo = vidroDitoPorAtributo(texto, itens)
     const algoPorAtributo = porAtributo.variante !== null || porAtributo.cor !== null || porAtributo.espessura !== null
