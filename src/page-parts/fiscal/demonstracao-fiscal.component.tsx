@@ -508,7 +508,8 @@ function CreditosDoPeriodo({ notas }: { notas: NotaRecebida[] }) {
                 { title: 'Tipo', dataIndex: 'tipo', width: 70 }, { title: 'Nº', dataIndex: 'numero', width: 90 }, { title: 'Emitente', dataIndex: 'emitente' },
                 { title: 'ICMS', width: 110, align: 'right', render: (_, n) => brl(n.credIcms) }, { title: 'PIS/COFINS', width: 110, align: 'right', render: (_, n) => brl(n.credPisCofins) }, { title: 'IPI', width: 100, align: 'right', render: (_, n) => brl(n.credIpi) },
             ]} />
-            <Alert style={{ marginTop: 12 }} type="info" showIcon message="Débitos das notas emitidas − créditos das recebidas = imposto do período (E110 do SPED; M200/M600 da EFD-Contribuições). Hoje a apuração fica com a contabilidade." />
+            <Alert style={{ marginTop: 12 }} type="info" showIcon message="Débitos das notas emitidas − créditos das recebidas = imposto do período (E110 do SPED; M200/M600 da EFD-Contribuições)."
+                description="Esta aba soma só os XMLs lidos aqui (demonstração). Os créditos das notas de compra já lançadas no sistema, com a apuração, estão em Fiscal › Créditos." />
         </>
     )
 }
@@ -522,7 +523,7 @@ export function NotasFiscaisDemonstracao() {
             <Tabs tabBarStyle={{ paddingInline: 16 }} items={[
                 { key: 'saida', label: 'Saída (emissão)', children: <NotaDeSaida /> },
                 { key: 'entrada', label: 'Entrada (recebimento)', children: <NotaDeEntrada aoReceber={aoReceber} /> },
-                { key: 'creditos', label: `Créditos do período${recebidas.length ? ` (${recebidas.length})` : ''}`, children: <CreditosDoPeriodo notas={recebidas} /> },
+                { key: 'creditos', label: `Créditos destas notas${recebidas.length ? ` (${recebidas.length})` : ''}`, children: <CreditosDoPeriodo notas={recebidas} /> },
             ]} />
         </>
     )

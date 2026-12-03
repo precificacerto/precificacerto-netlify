@@ -40,6 +40,7 @@ export enum ROUTES {
   FISCAL_NOTAS = '/fiscal/notas',
   FISCAL_SPED = '/fiscal/sped',
   FISCAL_CONFIGURACAO = '/fiscal/configuracao',
+  FISCAL_CREDITOS = '/fiscal/creditos',
   PRODUCTION = '/producao',
 
   // ── Phase 3: Pipeline Comercial ──

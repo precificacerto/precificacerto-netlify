@@ -23,7 +23,6 @@ import {
     CreditCardOutlined, BarChartOutlined,
 } from '@ant-design/icons'
 import { HubTab } from '@/components/hub/hub-tab.component'
-import { CreditosTab } from '@/components/creditos/creditos-tab.component'
 import { useAuth } from '@/hooks/use-auth.hook'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import {
@@ -1211,24 +1210,8 @@ export default function ControleFinanceiro() {
                             </div>
                         ),
                     },
-                    {
-                        // §4 — a aba Créditos vem DEPOIS do Hub, e a ordem é a leitura: o Hub
-                        // mostra o custo já líquido, e esta aba mostra de onde saiu o crédito
-                        // que o tornou líquido.
-                        label: <span><BarChartOutlined style={{ marginRight: 4 }} />Créditos</span>,
-                        key: 'creditos',
-                        children: (
-                            <div style={{ padding: '16px 0' }}>
-                                {tenantId ? (
-                                    <CreditosTab tenantId={tenantId} />
-                                ) : (
-                                    <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>
-                                        Carregando...
-                                    </div>
-                                )}
-                            </div>
-                        ),
-                    },
+                    // 03/12/2026 (dono do produto): a aba Créditos SAIU daqui e foi para Fiscal › Créditos (`/fiscal/creditos`), com o mesmo
+                    // componente (`CreditosTab`). O Hub continua mostrando o custo já líquido.
                 ]}
             />
 

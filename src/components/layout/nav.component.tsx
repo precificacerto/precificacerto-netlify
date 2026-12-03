@@ -171,6 +171,8 @@ const Nav = () => {
     // FISCAL (03/12/2026, demonstração de telas): notas de saída e de entrada, configuração fiscal com o certificado digital, e o SPED e os
     // arquivos (XML e TXT). Nada é gravado nem transmitido.
     { key: 'fiscal-notas', label: 'Notas fiscais', icon: 'file-text', href: ROUTES.FISCAL_NOTAS, section: 'fiscal', module: MODULES.FISCAL },
+    // 03/12/2026 (dono do produto): a aba Créditos do Controle Financeiro vem para cá — o mesmo componente, agora no Fiscal.
+    { key: 'fiscal-creditos', label: 'Créditos', icon: 'bar-chart', href: ROUTES.FISCAL_CREDITOS, section: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-sped', label: 'SPED e arquivos', icon: 'database', href: ROUTES.FISCAL_SPED, section: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-configuracao', label: 'Configuração fiscal', icon: 'setting', href: ROUTES.FISCAL_CONFIGURACAO, section: 'fiscal', module: MODULES.FISCAL },
     // 03/12/2026 (dono do produto): a Conectividade antiga (WhatsApp da agenda e templates) fica OCULTA; rota e permissão mantidas.

@@ -234,3 +234,16 @@ describe('NCM da porta de madeira', () => {
         expect(DF.ncmDaFamilia('MADEIRA')).toBeNull()
     })
 })
+
+describe('a aba Créditos saiu do Controle Financeiro e foi para Fiscal › Créditos (03/12/2026)', () => {
+    const fs = require('fs') as typeof import('fs')
+    const path = require('path') as typeof import('path')
+    const ler = (f: string) => fs.readFileSync(path.join(process.cwd(), f), 'utf8')
+    it('o Controle Financeiro não monta mais o CreditosTab; a página do Fiscal monta, com o módulo fiscal', () => {
+        expect(ler('src/pages/controle-financeiro/index.tsx')).not.toMatch(/<CreditosTab/)
+        const pagina = ler('src/pages/fiscal/creditos.tsx')
+        expect(pagina).toMatch(/<CreditosTab tenantId=\{tenantId\} \/>/)
+        expect(pagina).toMatch(/canView\(MODULES\.FISCAL\)/)
+        expect(ler('src/components/layout/nav.component.tsx')).toMatch(/key: 'fiscal-creditos', label: 'Créditos', icon: 'bar-chart', href: ROUTES\.FISCAL_CREDITOS, section: 'fiscal', module: MODULES\.FISCAL/)
+    })
+})

@@ -130,6 +130,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
 
     // Fiscal (03/12/2026, demonstração de telas), como no desktop
     { key: 'fiscal-notas', label: 'Notas fiscais', href: ROUTES.FISCAL_NOTAS, icon: <FileTextOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-creditos', label: 'Créditos', href: ROUTES.FISCAL_CREDITOS, icon: <BarChartOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-sped', label: 'SPED e arquivos', href: ROUTES.FISCAL_SPED, icon: <DatabaseOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-configuracao', label: 'Configuração fiscal', href: ROUTES.FISCAL_CONFIGURACAO, icon: <SettingOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
 

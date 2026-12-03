@@ -172,7 +172,7 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     // Decisão do dono do produto de 03/12/2026 ("Agendamentos a gente vai ocultar do menu"). Até essa data este caso afirmava
     // Agenda e Relatório Agenda sob "Agendamentos" (05/10/2026): não era defeito, a regra mudou (`decisao-sob-regra-da-epoca.md`).
     expect(secoes['Agendamentos']).toBeUndefined()
-    expect(secoes['Fiscal']).toEqual(['Notas fiscais', 'SPED e arquivos', 'Configuração fiscal'])
+    expect(secoes['Fiscal']).toEqual(['Notas fiscais', 'Créditos', 'SPED e arquivos', 'Configuração fiscal'])
   })
 
   it('>>> e SAÍRAM de "Operacional", que fica com Conectividade e Usuários <<<', () => {
