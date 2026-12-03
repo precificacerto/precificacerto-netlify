@@ -335,6 +335,9 @@ export type EsquadriaOrcada = {
     vidro: string | null
     /** Venda do item (total da linha) = por dentro + por fora; nula quando o orçamento ainda não foi precificado. */
     valorVenda: number | null
+    /** Os percentuais com que o item foi precificado (lucro e comissão), lidos de `componentes.percentuais`; nulos quando ausentes. */
+    lucroPct: number | null
+    comissaoPct: number | null
     /** Sempre false hoje: a confirmação da venda ainda não existe no sistema. */
     confirmada: false
 }
@@ -360,7 +363,7 @@ export async function lerEsquadriasOrcadas(tenantId: string): Promise<EsquadriaO
         const lote = ids.slice(i, i + 200)
         itens.push(...await lerTudo('orcamentista_orcamento_item', (de, ate) =>
             db().from('orcamentista_orcamento_item')
-                .select('id, orcamento_id, ordem, familia, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, valor_por_dentro, valor_por_fora, separado_para_orcamento_id')
+                .select('id, orcamento_id, ordem, familia, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, valor_por_dentro, valor_por_fora, separado_para_orcamento_id, componentes')
                 .eq('tenant_id', tenantId).in('orcamento_id', lote).is('removido_em', null).order('ordem').range(de, ate)))
     }
     return itens
@@ -382,6 +385,8 @@ export async function lerEsquadriasOrcadas(tenantId: string): Promise<EsquadriaO
                 cor: textoOuNulo(i.cor_perfil),
                 vidro: textoOuNulo(i.vidro),
                 valorVenda: vendaDoItem(i.valor_por_dentro, i.valor_por_fora),
+                lucroPct: numeroOuNulo((i.componentes as { percentuais?: { lucro?: unknown } } | null)?.percentuais?.lucro),
+                comissaoPct: numeroOuNulo((i.componentes as { percentuais?: { comissao?: unknown } } | null)?.percentuais?.comissao),
                 confirmada: false as const,
             }
         })

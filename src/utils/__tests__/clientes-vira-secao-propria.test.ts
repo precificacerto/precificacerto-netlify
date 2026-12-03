@@ -61,6 +61,8 @@ const SECAO_DO_NAV_PARA_GRUPO: Record<string, string> = {
   cadastros: 'Cadastros',
   // 02/12/2026: a seção ESTOQUE (Componentes, Produtos, Custos Itens) e o grupo de mesmo nome.
   estoque: 'Estoque',
+  // 03/12/2026 (demonstração de tela): Compras usa o módulo de Estoque; o grupo é o de Estoque.
+  compras: 'Estoque',
   clientes: 'Clientes',
   comercial: 'Comercial',
   financeiro: 'Financeiro',
@@ -236,7 +238,8 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
   it('o módulo orcamentista (itens I.A. da conta) está no grupo Comercial, no fim, e tem itens em Comercial e Operacional', () => {
     expect(gruposDasPermissoes()['Comercial'].slice(-1)).toEqual(['orcamentista'])
     expect(gruposDasPermissoes()['Atendimentos I.A.']).toBeUndefined()
-    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'operacional'])
+    // e o item 'Setores dos agentes' (demonstração de tela, 03/12/2026) em Agentes I.A.
+    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['atendimentos-ia', 'comercial', 'operacional'])
   })
 
   it('e o grupo Estoque tem os três que saíram de Cadastros', () => {
@@ -334,6 +337,8 @@ describe('PORTÃO 2 (e) — o que o SUPER ADMIN vê, seção por seção', () =>
     estoque: true,
     clientes: true,
     comercial: true,
+    // Compras (03/12/2026, demonstração de tela): é da conta.
+    compras: true,
     financeiro: true,
     agendamentos: true,
     operacional: true,

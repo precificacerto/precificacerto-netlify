@@ -29,6 +29,12 @@ export enum ROUTES {
   SERVICES = '/servicos',
   NEW_SERVICE = '/servicos/criar',
   STOCK = '/estoque',
+  /** Estoque › Movimentações (03/12/2026, DEMONSTRAÇÃO de tela: nada é gravado). */
+  STOCK_MOVIMENTACOES = '/estoque/movimentacoes',
+  /** Compras (03/12/2026, DEMONSTRAÇÃO de tela): o relatório de material das vendas efetivadas. */
+  COMPRAS = '/compras',
+  /** Agentes I.A. › Setores dos agentes (03/12/2026, DEMONSTRAÇÃO de tela). */
+  AGENTES_IA_SETORES = '/agentes-ia/setores',
   PRODUCTION = '/producao',
 
   // ── Phase 3: Pipeline Comercial ──

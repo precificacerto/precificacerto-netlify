@@ -100,6 +100,9 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: <DatabaseOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
     { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: <AppstoreOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.PRODUCTS },
     { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS },
+    // 03/12/2026 — DEMONSTRAÇÃO DE TELA, como no menu lateral.
+    { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: <DatabaseOutlined />, section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
+    { key: 'compras', label: 'Pedidos', href: ROUTES.COMPRAS, icon: <ShoppingOutlined />, section: 'Compras', sectionKey: 'compras', module: MODULES.STOCK },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: <TeamOutlined />, section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: <IdcardOutlined />, section: 'Cadastros', sectionKey: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
@@ -141,6 +144,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Atendimentos I.A. — a mesma seção do menu desktop (`nav.component.tsx`), com a mesma chave.
     // O Orçamentista é do TENANT e só com a seção ligada no servidor; os outros dois, do super admin.
     // as três seções da conta, nesta ordem (dono do produto, 11/11/2026)
+    { key: 'setores-agentes', label: 'Setores dos agentes', href: ROUTES.AGENTES_IA_SETORES, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'super-ia-contas', label: 'Contas ligadas', href: ROUTES.SUPER_ADMIN_IA_CONTAS, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-admin', label: 'Painel Super Admin', href: ROUTES.SUPER_ADMIN_PANEL, icon: <SafetyCertificateOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
@@ -185,7 +189,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Estoque', 'Clientes', 'Agentes I.A.', 'Comercial', 'Financeiro', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Cadastros', 'Estoque', 'Clientes', 'Agentes I.A.', 'Comercial', 'Compras', 'Financeiro', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)

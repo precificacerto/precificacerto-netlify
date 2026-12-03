@@ -105,7 +105,7 @@ describe('(1) a configuração: toda seção com título recolhe', () => {
     it('o leitor acha as nove seções — sem isto, um leitor cego devolveria [] e o `every` passaria', () => {
         // `atendimentos-ia` logo abaixo de `clientes` desde 21/10/2026: a seção do super admin
         // passou a ser também a do tenant, com o Orçamentista (dono do produto).
-        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'cadastros', 'estoque', 'clientes', 'atendimentos-ia', 'comercial', 'financeiro', 'agendamentos', 'operacional', 'superadmin'])
+        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'cadastros', 'estoque', 'clientes', 'atendimentos-ia', 'comercial', 'compras', 'financeiro', 'agendamentos', 'operacional', 'superadmin'])
     })
 
     it('NENHUMA seção com título tem `collapsible: false`', () => {

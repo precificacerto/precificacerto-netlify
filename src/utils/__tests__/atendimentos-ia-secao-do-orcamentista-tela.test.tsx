@@ -143,8 +143,8 @@ describe('(1)(2)(3) o menu desktop', () => {
         expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.')
         expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
         expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
-        // para a conta, a seção Agentes I.A. ficou sem item e não se desenha
-        expect(host.querySelector(`[data-section-key="${SECAO}"]`)).toBeNull()
+        // para a conta, a seção Agentes I.A. tem só os Setores dos agentes (demonstração de tela, 03/12/2026)
+        expect(destinos(host)).toEqual([ROUTES.AGENTES_IA_SETORES])
         expect(host.textContent).not.toContain('Orçamentista')
     })
 
@@ -177,7 +177,7 @@ describe('(1)(2)(3) o drawer mobile', () => {
     it('seção ligada: os três itens I.A. são os últimos de Comercial, como no desktop, e a Conectividade I.A. em Operacional', async () => {
         await montar(<MobileMoreDrawer open onClose={() => {}} />)
         expect(ultimosDeComercial(drawer())).toEqual(IA_DA_CONTA)
-        expect(drawer().querySelector(`[data-section-key="${SECAO}"]`)).toBeNull()
+        expect(destinos(drawer())).toEqual([ROUTES.AGENTES_IA_SETORES])
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
