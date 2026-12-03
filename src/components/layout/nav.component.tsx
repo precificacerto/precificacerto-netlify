@@ -183,7 +183,8 @@ const Nav = () => {
     // 03/12/2026 (dono do produto, à tarde): os Agentes I.A. viraram a aba "Agentes e setores" DENTRO da Conectividade I.A. — uma seção só. O
     // item fica escondido (a rota antiga continua abrindo a mesma tela de demonstração).
     { key: 'setores-agentes', label: 'Agentes I.A.', icon: 'robot', href: ROUTES.AGENTES_IA_SETORES, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true, hidden: true },
-    { key: 'users', label: 'Usuários', icon: 'team', href: ROUTES.USUARIOS, adminOnly: true, section: 'operacional', hideForSuperAdmin: true },
+    // 03/12/2026, noite (dono do produto): Usuários sai do menu — a Conectividade usa como referência de permissões os funcionários do Cadastro. Rota mantida.
+    { key: 'users', label: 'Usuários', icon: 'team', href: ROUTES.USUARIOS, adminOnly: true, section: 'operacional', hideForSuperAdmin: true, hidden: true },
 
     // ATENDIMENTOS I.A. — seção do super admin (bloco 2B.2, 19/10/2026). Fica FORA de `MODULES` e
     // da tela de Permissões: o módulo do Atendimentos I.A. segue em `MODULOS_NAO_CONCEDIVEIS`, e o item não tem

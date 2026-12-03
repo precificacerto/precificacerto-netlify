@@ -177,10 +177,12 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
 
   it('>>> e SAÍRAM de "Operacional", que fica com Conectividade e Usuários <<<', () => {
     // O PAR. Sem ele, duplicar os dois itens nas duas seções passaria verde.
-    // 03/12/2026, à tarde: a Conectividade antiga (agenda) também ficou oculta; sem a seção I.A. ligada, Operacional fica só com Usuários
-    expect(secoes['Operacional']).toEqual(['Usuários'])
-    expect(secoes['Operacional']).not.toContain('Agenda')
-    expect(secoes['Operacional']).not.toContain('Relatório Agenda')
+    // 03/12/2026, à tarde: a Conectividade antiga (agenda) também ficou oculta; sem a seção I.A. ligada, Operacional ficava só com Usuários.
+    // 03/12/2026, noite (dono do produto): Usuários também saiu do menu — sem a seção I.A., Operacional fica VAZIA e não aparece.
+    expect(secoes['Operacional']).toBeUndefined()
+    expect(Object.values(secoes).flat()).not.toContain('Usuários')
+    expect(Object.values(secoes).flat()).not.toContain('Agenda')
+    expect(Object.values(secoes).flat()).not.toContain('Relatório Agenda')
   })
 
   it('>>> "Fiscal" vem DEPOIS de "Financeiro" e ANTES de "Operacional" (03/12/2026; era "Agendamentos") <<<', () => {
@@ -191,7 +193,9 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     // `+ 1` e não `>`: "logo abaixo de Financeiro" é a redação do comando, e um `>` ficaria
     // verde com a seção no fim da lista.
     expect(iAge).toBe(iFin + 1)
-    expect(iAge).toBeLessThan(iOpe)
+    // 03/12/2026, noite: sem a seção I.A., Operacional não aparece (Usuários saiu do menu) — Fiscal é o último
+    expect(iOpe).toBe(-1)
+    expect(iAge).toBe(ordem.length - 1)
   })
 
   it('a ordem completa dos cabeçalhos é a do comando', () => {
@@ -212,12 +216,14 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     expect(ordem).toEqual([
       // 03/12/2026 (dono do produto): Cadastros, Clientes, Comercial, Estoque, Compras, Financeiro…
       // …e 03/12/2026 de novo: Fiscal depois de Financeiro; Agendamentos oculto.
-      'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Fiscal', 'Operacional',
+      // …e 03/12/2026, noite: Usuários saiu do menu; sem a seção I.A. ligada, Operacional fica vazia e não aparece.
+      'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Fiscal',
     ])
   })
 
   it('NENHUMA rota mudou — os dois itens continuam declarados, ESCONDIDOS, apontando para onde apontavam', () => {
     // Ocultar é visual (03/12/2026): o item fica no menu com `hidden: true`, a mesma rota e o mesmo módulo de permissão.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lê a fonte do menu, como o caso do fim desta suíte
     const src = require('fs').readFileSync(require('path').join(process.cwd(), 'src/components/layout/nav.component.tsx'), 'utf8')
     expect(src).toMatch(/key: 'calendar', label: 'Agenda', icon: 'calendar', href: ROUTES\.SCHEDULE, section: 'agendamentos', module: MODULES\.AGENDA, hidden: true/)
     expect(src).toMatch(/key: 'reports', label: 'Relatório Agenda', icon: 'bar-chart', href: ROUTES\.REPORTS, section: 'agendamentos', module: MODULES\.REPORTS, hidden: true/)
@@ -285,7 +291,8 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
     const iOpe = titulos.indexOf('Operacional')
     expect(iAge).toBeGreaterThanOrEqual(0)
     expect(iAge).toBe(iFin + 1)
-    expect(iAge).toBeLessThan(iOpe)
+    // 03/12/2026, noite: Usuários saiu do menu; sem a seção I.A., Operacional não aparece no drawer
+    expect(iOpe).toBe(-1)
   })
 
   it('>>> com as três telas do Fiscal dentro, e Relatório Agenda em lugar nenhum <<<', () => {
@@ -293,8 +300,9 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
     expect(porTitulo['Fiscal'].join()).toContain('Notas fiscais')
     expect(porTitulo['Fiscal'].join()).toContain('Configuração fiscal')
     expect(Object.values(porTitulo).join()).not.toContain('Relatório Agenda')
-    expect(porTitulo['Operacional'].join()).toContain('Usuários')
-    expect(porTitulo['Operacional'].join()).not.toContain('Conectividade')
+    expect(porTitulo['Operacional']).toBeUndefined()
+    expect(Object.values(porTitulo).join()).not.toContain('Usuários')
+    expect(Object.values(porTitulo).join()).not.toContain('Conectividade')
   })
 
   it('e "Agenda" NÃO entrou no drawer — ela segue só na barra inferior', () => {

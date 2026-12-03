@@ -17,6 +17,9 @@
  * 03/12/2026, noite (dono do produto): a aba passa a se chamar "Conexão do orquestrador": em cima o telefone do orquestrador, embaixo as
  * atribuições por setor (habilitar o setor e quem fala com o agente dele). Os agentes e setores em si continuam na outra aba.
  *
+ * 03/12/2026, noite: a célula se chama "Orquestrador", e a aba "Agentes e setores" mostra cada setor da EMPRESA na largura toda, um embaixo
+ * do outro — atribuições, gatilhos, pode, não pode e o prompt de atendimento —, editável, com "Copiar do super admin" (demonstração).
+ *
  * O PAINEL é só leitura: nenhum botão, nenhuma escrita. Tudo pela rota `/api/atendimentos-ia/orcamentista/painel`, que confere a seção, a permissão do
  * módulo `orcamentista` e o tenant do usuário logado. Seção desligada (404): a página não desenha o painel — a decisão é do servidor.
  */
@@ -28,7 +31,7 @@ import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
 import { CelulaDoOrcamentista } from '@/page-parts/conectividade/celula-do-orcamentista.component'
 import { AtribuicoesPorSetor } from '@/page-parts/conectividade/atribuicoes-por-setor.component'
-import { SetoresDosAgentesDemonstracao } from '@/page-parts/fluxo-da-venda/demonstracao.component'
+import { SetoresDosAgentesDaEmpresa } from '@/page-parts/conectividade/setores-dos-agentes-da-empresa.component'
 
 export const TEXTO_SEM_CONEXAO = 'O WhatsApp do orçamentista ainda não foi conectado.'
 interface Levantamento { id: string; codigo: string; quemPediu: string | null; quando: string; estado: string | null }
@@ -118,7 +121,7 @@ function Orcamentista() {
                                     </>
                                 ),
                             },
-                            { key: 'agentes', label: 'Agentes e setores', children: <SetoresDosAgentesDemonstracao /> },
+                            { key: 'agentes', label: 'Agentes e setores', children: <SetoresDosAgentesDaEmpresa /> },
                         ]} />
                 )}
             </div>

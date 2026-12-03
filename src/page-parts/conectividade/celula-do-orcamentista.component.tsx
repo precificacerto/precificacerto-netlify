@@ -23,7 +23,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Space, Spin, Tag, Tooltip, Typography } from 'antd'
 import { QrcodeOutlined, DisconnectOutlined, RobotOutlined } from '@ant-design/icons'
 
-export const TITULO_DA_CELULA = 'Atendimentos I.A. — Orçamentista'
+// 03/12/2026, noite (dono do produto): o contato é o ORQUESTRADOR — por ele se define qual agente, de qual setor, responde.
+export const TITULO_DA_CELULA = 'Orquestrador'
 const BASE = '/api/atendimentos-ia/orcamentista'
 
 interface Conexao {
@@ -125,8 +126,8 @@ export function CelulaDoOrcamentista() {
                 <div style={{ textAlign: 'center', marginBottom: 16 }} data-qr-do-orcamentista="">
                     {/* `<img>` e não `next/image`: o QR é um data URI gerado na hora, sem nada a otimizar. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={qr} alt="QR Code do orçamentista" style={{ width: 220, height: 220 }} />
-                    <div style={{ fontSize: 12, color: '#888' }}>Leia com o WhatsApp do número da empresa para o orçamentista.</div>
+                    <img src={qr} alt="QR Code do orquestrador" style={{ width: 220, height: 220 }} />
+                    <div style={{ fontSize: 12, color: '#888' }}>Leia com o WhatsApp do número da empresa para o orquestrador.</div>
                 </div>
             )}
 
