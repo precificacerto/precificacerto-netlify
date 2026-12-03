@@ -99,9 +99,11 @@ export type PedidoEfetivado = {
 
 export type Movimento = { id: string; chave: string; codigoSistema: string; cor: string | null; descricao: string; codigoFornecedor: string; tipo: 'ENTRADA' | 'BAIXA'; documento: string; em: string; quantidade: number; custoUnitario: number | null }
 
-type Estado = { pedidos: PedidoEfetivado[]; movimentos: Movimento[] }
+/** Uma compra marcada (o material pedido ao fornecedor, ainda a chegar). */
+export type Compra = { id: string; codigo: string; quantidade: number; em: string }
+type Estado = { pedidos: PedidoEfetivado[]; movimentos: Movimento[]; compras: Compra[] }
 const CHAVE = 'pc-demonstracao-fluxo-da-venda-v1'
-let estado: Estado = { pedidos: [], movimentos: [] }
+let estado: Estado = { pedidos: [], movimentos: [], compras: [] }
 let carregado = false
 const ouvintes = new Set<() => void>()
 function carregar() {
@@ -109,7 +111,7 @@ function carregar() {
     carregado = true
     try {
         const s = window.sessionStorage.getItem(CHAVE)
-        if (s) estado = JSON.parse(s) as Estado
+        if (s) estado = { compras: [], ...(JSON.parse(s) as Partial<Estado>) } as Estado
     } catch { /* sem storage: a demonstração vive só na memória */ }
 }
 function gravar(novo: Estado) {
@@ -354,7 +356,7 @@ export function BlocoVendasSemBaixa() {
             id: novoId(), chave: `${n.referencia ?? n.codigo}|`, codigoSistema: n.referencia ?? n.codigo, cor: null as string | null, descricao: n.descricao ?? '',
             codigoFornecedor: n.codigo, tipo: 'BAIXA', documento: `Pedido ${baixando.rotulo}`, em: agora, quantidade: -n.quantidade, custoUnitario: null as number | null,
         }))
-        gravar({ pedidos: estado.pedidos.map((p) => (p.id === baixando.id ? { ...p, baixadoEm: agora } : p)), movimentos: [...estado.movimentos, ...movs] })
+        gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === baixando.id ? { ...p, baixadoEm: agora } : p)), movimentos: [...estado.movimentos, ...movs] })
         setBaixando(null)
     }
     return (
@@ -560,11 +562,41 @@ function saldoPorCodigo(movs: Movimento[]): Map<string, number> {
     return s
 }
 
+/** A lista de compra (dono do produto, 03/12/2026) — pura; testada. */
+export type LinhaDaCompra = { codigo: string; referencia: string | null; descricao: string | null; unidade: string; falta: number; emTransito: number; aComprar: number }
+
+/**
+ * O que comprar, por código: a FALTA dos pedidos alocados (o que o estoque não cobre, já contando os alocados antes) menos o que JÁ FOI
+ * COMPRADO e ainda não chegou ("em trânsito" = comprado − o que entrou por nota desde então). Quando a nota chega, o saldo do estoque sobe,
+ * a alocação (na ordem do pedido mais antigo) cobre a falta, e o em trânsito baixa junto — o "a comprar" nunca conta duas vezes.
+ */
+export function listaDeCompra(faltas: Array<Omit<LinhaDaCompra, 'emTransito' | 'aComprar'>>, compras: Compra[], movimentos: Movimento[]): LinhaDaCompra[] {
+    const soma = new Map<string, Omit<LinhaDaCompra, 'emTransito' | 'aComprar'>>()
+    for (const f of faltas) {
+        const x = soma.get(f.codigo) ?? { ...f, falta: 0 }
+        x.falta = r2(x.falta + f.falta)
+        soma.set(f.codigo, x)
+    }
+    const codigos = new Set([...soma.keys(), ...compras.map((c) => c.codigo)])
+    const fora: LinhaDaCompra[] = []
+    for (const codigo of codigos) {
+        const comprado = compras.filter((c) => c.codigo === codigo)
+        const primeira = comprado.map((c) => c.em).sort()[0]
+        const chegou = primeira === undefined ? 0 : movimentos.filter((m) => m.tipo === 'ENTRADA' && m.codigoFornecedor === codigo && m.em >= primeira).reduce((a, m) => a + m.quantidade, 0)
+        const emTransito = r2(Math.max(0, comprado.reduce((a, c) => a + c.quantidade, 0) - chegou))
+        const base = soma.get(codigo)
+        const falta = base?.falta ?? 0
+        if (falta <= 0 && emTransito <= 0) continue
+        fora.push({ codigo, referencia: base?.referencia ?? null, descricao: base?.descricao ?? null, unidade: base?.unidade ?? '', falta, emTransito, aComprar: r2(Math.max(0, falta - emTransito)) })
+    }
+    return fora
+}
+
 // ── 5. Compras: o relatório de material das vendas efetivadas ──────────────────────────
 
 export function ComprasDemonstracao() {
     const { orcs } = useOrcamentosIA()
-    const { pedidos, movimentos } = useDemonstracao()
+    const { pedidos, movimentos, compras } = useDemonstracao()
     const vendas = pedidos.filter((p) => p.enviadoParaVendasEm !== null)
     const necessidades = useNecessidades([...new Set(vendas.flatMap((p) => p.orcamentoIds))])
     const alocacao = useMemo(() => alocarPedidos(
@@ -572,32 +604,43 @@ export function ComprasDemonstracao() {
         saldoPorCodigo(movimentos),
     ), [vendas, necessidades, movimentos])
     const alocar = (id: string) => gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === id ? { ...p, alocadoEm: new Date().toISOString() } : p)) })
-    const listaDeCompra = useMemo(() => {
-        const soma = new Map<string, LinhaDaAlocacao>()
-        for (const p of vendas) {
-            if (p.alocadoEm === null || p.baixadoEm !== null) continue
-            for (const l of alocacao.get(p.id) ?? []) {
-                if (l.falta <= 0) continue
-                const x = soma.get(l.codigo) ?? { ...l, falta: 0 }
-                x.falta = r2(x.falta + l.falta)
-                soma.set(l.codigo, x)
-            }
-        }
-        return [...soma.values()]
+    const lista = useMemo(() => listaDeCompra(
+        vendas.filter((p) => p.alocadoEm !== null && p.baixadoEm === null).flatMap((p) => (alocacao.get(p.id) ?? []).map((l) => ({ codigo: l.codigo, referencia: l.referencia, descricao: l.descricao, unidade: l.unidade, falta: l.falta }))),
+        compras, movimentos,
+    ), [vendas, alocacao, compras, movimentos])
+    const marcarComprado = (linhas: LinhaDaCompra[]) => {
+        const em = new Date().toISOString()
+        gravar({ ...estado, compras: [...estado.compras, ...linhas.filter((l) => l.aComprar > 0).map((l) => ({ id: novoId(), codigo: l.codigo, quantidade: l.aComprar, em }))] })
+    }
+    // O estoque de ALOCADOS (estoque 2): o que está reservado para pedidos, por código; o livre é o saldo menos ele.
+    const reservado = useMemo(() => {
+        const s = new Map<string, number>()
+        for (const p of vendas) if (p.alocadoEm !== null && p.baixadoEm === null) for (const l of alocacao.get(p.id) ?? []) s.set(l.codigo, r2((s.get(l.codigo) ?? 0) + l.alocado))
+        return s
     }, [vendas, alocacao])
     const q = (v: number, u: string) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${u}`
     return (
         <div>
             <FaixaDeDemonstracao />
             <Typography.Paragraph type="secondary">A venda efetivada fica habilitada para a compra. <strong>Alocar pedido</strong> é uma provisão: reserva o que há em estoque para o pedido, depois dos alocados antes dele, e mostra o que falta. O que falta vira a lista de compra; o material chega pela entrada de nota; a baixa, depois, é que tira de fato do estoque.</Typography.Paragraph>
-            {listaDeCompra.length > 0 ? (
-                <Card size="small" style={{ marginBottom: 12 }} title="Lista de compra (pedidos alocados)">
-                    <Table<LinhaDaAlocacao> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={listaDeCompra} columns={[
-                        { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 120, render: (v) => <strong>{v ?? NADA}</strong> },
+            {lista.length > 0 ? (
+                <Card size="small" style={{ marginBottom: 12 }} title="Lista de compra (pedidos alocados)"
+                    extra={<Button type="primary" disabled={!lista.some((l) => l.aComprar > 0)} onClick={() => marcarComprado(lista)}>Marcar tudo como comprado</Button>}>
+                    <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>A comprar = o que falta nos pedidos alocados − o que já foi comprado e ainda não chegou. Quando a nota chega (Estoque › Movimentações), o material abastece primeiro o pedido alocado mais antigo.</Typography.Paragraph>
+                    <Table<LinhaDaCompra> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={lista} columns={[
+                        { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
                         { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
-                        { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 150 },
-                        { title: 'Comprar', key: 'f', width: 130, align: 'right', render: (_, l) => <strong>{q(l.falta, l.unidade)}</strong> },
+                        { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
+                        { title: 'Falta', key: 'f', width: 100, align: 'right', render: (_, l) => q(l.falta, l.unidade) },
+                        { title: 'Comprado (a chegar)', key: 't', width: 140, align: 'right', render: (_, l) => (l.emTransito > 0 ? q(l.emTransito, l.unidade) : NADA) },
+                        { title: 'A comprar', key: 'a', width: 110, align: 'right', render: (_, l) => (l.aComprar > 0 ? <Typography.Text type="danger" strong>{q(l.aComprar, l.unidade)}</Typography.Text> : NADA) },
+                        { title: '', key: 'b', width: 140, render: (_, l) => (l.aComprar > 0 ? <Button size="small" onClick={() => marcarComprado([l])}>Marcar comprado</Button> : <Tag color="blue">comprado</Tag>) },
                     ]} />
+                </Card>
+            ) : null}
+            {reservado.size > 0 ? (
+                <Card size="small" style={{ marginBottom: 12 }} title="Estoque de alocados (reservado para pedidos)">
+                    <Space wrap>{[...reservado.entries()].filter(([, v]) => v > 0).map(([c, v]) => <Tag key={c}>{c}: {v.toLocaleString('pt-BR')}</Tag>)}</Space>
                 </Card>
             ) : null}
             {vendas.length === 0 ? <Empty description={<span>Nenhuma venda efetivada: efetive em <Link href={ROUTES.BUDGETS}>Orçamentos</Link> e envie para <Link href={ROUTES.SALES}>Vendas</Link>.</span>} /> : vendas.map((p) => {
