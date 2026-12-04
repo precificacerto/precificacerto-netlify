@@ -6,7 +6,7 @@
  * em vermelho; as recusas nomeadas; e os mesmos bytes para a mesma entrada.
  */
 import {
-    COLUNAS_DO_ITEM, GUARDA_DO_ENVIO_AO_CLIENTE_LIGADA, linhasDoRodape, carimboDoParcial, conferirArquivoDoOrcamento, dataDeEntrega, fraseDaVendaDiferente,
+    COLUNAS_DO_ITEM, GUARDA_DO_ENVIO_AO_CLIENTE_LIGADA, linhasDoRodape, definicoesProprias, carimboDoParcial, conferirArquivoDoOrcamento, dataDeEntrega, fraseDaVendaDiferente,
     gerarArquivoDoOrcamento, linhaDoItem, nomeDoArquivo, recusaDoEnvioAoCliente, type DadosDoArquivoDoOrcamento, type ItemDoArquivo,
 } from '@/lib/atendimentos-ia/arquivo-do-orcamento'
 import { ratearOperacaoInterna, ratearPrecoFinal, reais } from '@/lib/atendimentos-ia/rateio-do-orcamento'
@@ -364,25 +364,41 @@ describe('O ARQUIVO VAI AO VENDEDOR (12/11/2026, o comando único)', () => {
         const defs = ['ARREMATE INTERNO: 65 mm', 'ARREMATE EXTERNO: sem (padrão)']
         const itens = [item(1, { definicoes: defs }), { ...ITENS[1], definicoes: defs }, { ...ITENS[2], definicoes: defs }]
         const t = textoDoPdf(gerar(dados({ itens })).pdf)
-        const linha = 'DEFINIÇÕES: ARREMATE INTERNO: 65 mm · ARREMATE EXTERNO: sem (padrão)'
+        const linha = 'DEFINIÇÕES (TODOS OS ITENS): ARREMATE INTERNO: 65 mm · ARREMATE EXTERNO: sem (padrão)'
         expect(t.filter((x) => x.startsWith('DEFINIÇÕES'))).toEqual([linha])
         expect(t.indexOf(linha)).toBeGreaterThan(t.lastIndexOf('*LOCAL/AMBIENTE:'))
         expect(t.indexOf(linha)).toBeGreaterThan(t.indexOf('OBSERVAÇÕES GERAIS'))
     })
-    it('linhasDoRodape: definições iguais numa linha; diferentes, uma por conjunto com os itens; item sem definição não entra', () => {
+    // 04/12/2026 (dono do produto): o que vale para TODOS vai nas observações gerais; o que é só de um item vai no item. Até esta data, o
+    // que diferia saía no rodapé nomeando os itens ("DEFINIÇÕES (ITEM 2): ...") — a regra mudou (`decisao-sob-regra-da-epoca.md`)
+    it('linhasDoRodape: só o que é igual em todos, uma vez; o que difere NÃO vai ao rodapé; item sem definição não entra', () => {
         const a = ['ARREMATE INTERNO: 65 mm'], b = ['ARREMATE INTERNO: sem']
         expect(linhasDoRodape([{ ordem: 2, definicoes: a }, { ordem: 1, definicoes: a }, { ordem: 3, definicoes: [] }], null))
-            .toEqual(['DEFINIÇÕES: ARREMATE INTERNO: 65 mm'])
+            .toEqual(['DEFINIÇÕES (TODOS OS ITENS): ARREMATE INTERNO: 65 mm'])
         expect(linhasDoRodape([{ ordem: 1, definicoes: a }, { ordem: 2, definicoes: b }, { ordem: 3, definicoes: a }], '2026-12-01'))
-            .toEqual(['DEFINIÇÕES (ITENS 1, 3): ARREMATE INTERNO: 65 mm', 'DEFINIÇÕES (ITEM 2): ARREMATE INTERNO: sem', 'DATA DE ENTREGA: 01/12/2026'])
+            .toEqual(['DATA DE ENTREGA: 01/12/2026'])
         expect(linhasDoRodape([{ ordem: 1, definicoes: [] }], null)).toEqual([])
     })
-    it('0049 — linhasDoRodape: o que é igual em todos sai UMA vez; cada conjunto diz só o que difere, nomeando os itens', () => {
+    it('0049 e 04/12/2026 — o que é igual em todos sai UMA vez no rodapé; o que é próprio de cada item fica com o item', () => {
         const ext = 'ARREMATE EXTERNO: 20 mm'
-        expect(linhasDoRodape([{ ordem: 1, definicoes: ['ARREMATE INTERNO: 65 mm', ext] }, { ordem: 2, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }, { ordem: 3, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }], null))
-            .toEqual([`DEFINIÇÕES: ${ext}`, 'DEFINIÇÕES (ITEM 1): ARREMATE INTERNO: 65 mm', 'DEFINIÇÕES (ITENS 2, 3): ARREMATE INTERNO: 70 mm'])
-        // o item que não tem a variável não desfaz o comum
-        expect(linhasDoRodape([{ ordem: 1, definicoes: [ext] }, { ordem: 2, definicoes: [] }, { ordem: 3, definicoes: [ext] }], null)).toEqual([`DEFINIÇÕES: ${ext}`])
+        const itens = [{ ordem: 1, definicoes: ['ARREMATE INTERNO: 65 mm', ext] }, { ordem: 2, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }, { ordem: 3, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }]
+        expect(linhasDoRodape(itens, null)).toEqual([`DEFINIÇÕES (TODOS OS ITENS): ${ext}`])
+        expect([...definicoesProprias(itens)]).toEqual([[1, ['ARREMATE INTERNO: 65 mm']], [2, ['ARREMATE INTERNO: 70 mm']], [3, ['ARREMATE INTERNO: 70 mm']]])
+        // o item que não tem a variável não desfaz o comum, e quem só tem o comum não tem nada próprio
+        const comVazio = [{ ordem: 1, definicoes: [ext] }, { ordem: 2, definicoes: [] }, { ordem: 3, definicoes: [ext] }]
+        expect(linhasDoRodape(comVazio, null)).toEqual([`DEFINIÇÕES (TODOS OS ITENS): ${ext}`])
+        expect(definicoesProprias(comVazio).size).toBe(0)
+    })
+    it('04/12/2026 — no PDF, a definição própria sai no item ("DEFINIÇÕES DESTE ITEM"), e a comum só nas observações gerais', () => {
+        const ext = 'ARREMATE CHATO (ARREMATE EXTERNO): BZ0010 (política da empresa)'
+        const itens = [item(1, { definicoes: ['GUARNIÇÃO (ARREMATE INTERNO): SEM ARREMATE INTERNO', ext] }), { ...ITENS[1], definicoes: [ext] }, { ...ITENS[2], definicoes: [ext] }]
+        const t = textoDoPdf(gerar(dados({ itens })).pdf)
+        const proprio = t.findIndex((x) => x.startsWith('DEFINIÇÕES DESTE ITEM: GUARNIÇÃO (ARREMATE INTERNO): SEM ARREMATE INTERNO'))
+        expect(proprio).toBeGreaterThan(-1)
+        expect(proprio).toBeLessThan(t.indexOf('OBSERVAÇÕES GERAIS'))
+        expect(t.filter((x) => x.startsWith('DEFINIÇÕES (TODOS OS ITENS)'))).toEqual([`DEFINIÇÕES (TODOS OS ITENS): ${ext}`])
+        expect(t.indexOf(`DEFINIÇÕES (TODOS OS ITENS): ${ext}`)).toBeGreaterThan(t.indexOf('OBSERVAÇÕES GERAIS'))
+        expect(t.some((x) => x.startsWith('DEFINIÇÕES (ITEM'))).toBe(false)
     })
     it('4.1 — o RODAPÉ no PÉ da página, sempre: as observações e o fecho encostados no fim, com poucos itens também', () => {
         const pdf = gerar().pdf

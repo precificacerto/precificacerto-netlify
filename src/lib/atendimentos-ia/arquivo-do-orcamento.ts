@@ -278,14 +278,16 @@ function blocoDoCliente(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): numb
 }
 
 /** As linhas de texto do item, já quebradas, e a altura do bloco inteiro — a paginação mede antes de desenhar. */
-function medidaDoItem(doc: Doc, i: ItemDoArquivo) {
+function medidaDoItem(doc: Doc, i: ItemDoArquivo, proprias: readonly string[] = []) {
     fonte(doc, 'bold', 8)
     const descricao = quebrar(doc, texto(i.descricao).toLocaleUpperCase('pt-BR'), LARGURA_DO_TEXTO).slice(0, 3)
     fonte(doc, 'normal', 7.5)
     // A FALTA DA FIGURA É DITA (11/11/2026): "quando a condição não puder ser resolvida [...] não se desenha nada, e a
     // folha diz por quê, nomeado". Ela entra na faixa de observações do item, junto da observação que houver.
     const daFigura = texto(i.semFigura) === '' ? [] : [texto(i.semFigura)]
-    const linhasDaObs = [...(texto(i.obs) === '' ? [] : [texto(i.obs)]), ...daFigura]
+    // 04/12/2026 (dono do produto): a definição que é SÓ deste item vai no item; a que vale para todos vai nas observações gerais
+    const doItem = proprias.length ? [`DEFINIÇÕES DESTE ITEM: ${proprias.join(' · ')}`] : []
+    const linhasDaObs = [...doItem, ...(texto(i.obs) === '' ? [] : [texto(i.obs)]), ...daFigura]
     const obs = linhasDaObs.length === 0 ? [] : linhasDaObs.flatMap((l) => quebrar(doc, l, LARGURA - 4))
     const corpoTexto = descricao.length * 3.6 + 3 * 4.6 + 2 * 5.2 + 1
     const corpo = Math.max(30, corpoTexto)
@@ -296,8 +298,8 @@ function medidaDoItem(doc: Doc, i: ItemDoArquivo) {
 /** O rótulo do item na faixa, antes do ambiente: "ITEM 2". */
 export const rotuloDoItemNaFaixa = (ordem: number) => `ITEM ${ordem}`
 
-function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number): number {
-    const m = medidaDoItem(doc, i)
+function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number, proprias: readonly string[] = []): number {
+    const m = medidaDoItem(doc, i, proprias)
     doc.setDrawColor(0); doc.setLineWidth(0.3)
     doc.rect(A4.margem, y, LARGURA, m.total)
     // a faixa: "ITEM N" e o ambiente na MESMA linha, o item antes (dono do produto, 16/11/2026: "é item 2, ou item 3,
@@ -357,27 +359,26 @@ function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number): num
 /**
  * O QUE VAI UMA VEZ SÓ NAS OBSERVAÇÕES (dono do produto, 16/11/2026): "Nós vamos remover do container de cada item as
  * definições, colocando somente lá nas observações, que vai servir para todos" e "a data de entrega vai ter uma vez só no
- * final do orçamento". As definições iguais em todos os itens que as têm saem numa linha só; quando diferem, uma linha por
- * conjunto, nomeando os itens — nunca se escolhe a de um item para valer pelos outros. A data de entrega sai só quando
- * existe (`ausente-vs-falso`): o " / / " em branco saiu.
+ * final do orçamento". A data de entrega sai só quando existe (`ausente-vs-falso`): o " / / " em branco saiu.
+ *
+ * 04/12/2026 (dono do produto): "Quando é para todos da família, ele deve ir lá no apanhado geral, que é nas observações gerais. Quando é
+ * individual daquele item, aí tem que ir no item." O que é igual em TODOS os itens que têm definições sai aqui, uma vez; o que é só de um
+ * item (ou de alguns) sai no próprio item, em "DEFINIÇÕES DESTE ITEM" (`definicoesProprias`). Até esta data, o que diferia saía aqui
+ * também, nomeando os itens ("DEFINIÇÕES (ITEM 2): ...") — não era defeito, a regra mudou.
  */
 export function linhasDoRodape(itens: readonly Pick<ItemDoArquivo, 'ordem' | 'definicoes'>[], dataEntrega: string | null): string[] {
-    // 0049: o que é igual em todos os itens que têm definições sai UMA vez; cada conjunto que difere diz só o que é dele, nomeando os itens
     const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem).filter((i) => i.definicoes.length > 0)
-    const { comuns, doItem } = separarComuns(ordenados.map((i) => i.definicoes))
-    const porConjunto = new Map<string, number[]>()
-    ordenados.forEach((i, k) => {
-        if (!doItem[k].length) return
-        const chave = doItem[k].join(' · ')
-        porConjunto.set(chave, [...(porConjunto.get(chave) ?? []), i.ordem])
-    })
-    const linhas = [
-        ...(comuns.length ? [`DEFINIÇÕES: ${comuns.join(' · ')}`] : []),
-        ...[...porConjunto].map(([chave, ordens]) => `DEFINIÇÕES (${ordens.length > 1 ? 'ITENS' : 'ITEM'} ${ordens.join(', ')}): ${chave}`),
-    ]
+    const { comuns } = separarComuns(ordenados.map((i) => i.definicoes))
+    const linhas = comuns.length ? [`DEFINIÇÕES (TODOS OS ITENS): ${comuns.join(' · ')}`] : []
     const entrega = dataDeEntrega(dataEntrega)
     if (entrega.trim() !== '/ /') linhas.push(`DATA DE ENTREGA: ${entrega}`)
     return linhas
+}
+/** O que é só de cada item (o que não é igual em todos): por ordem, só os itens que têm algo próprio. */
+export function definicoesProprias(itens: readonly Pick<ItemDoArquivo, 'ordem' | 'definicoes'>[]): Map<number, string[]> {
+    const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem).filter((i) => i.definicoes.length > 0)
+    const { doItem } = separarComuns(ordenados.map((i) => i.definicoes))
+    return new Map(ordenados.map((i, k) => [i.ordem, doItem[k]] as const).filter(([, d]) => d.length > 0))
 }
 /** As linhas do bloco OBSERVAÇÕES, já quebradas: as do rodapé primeiro, depois o texto da empresa. */
 const linhasDasObservacoes = (doc: Doc, d: DadosDoArquivoDoOrcamento) => {
@@ -492,10 +493,11 @@ export function gerarArquivoDoOrcamento(d: DadosDoArquivoDoOrcamento): ArquivoGe
     const doRateio = new Map(d.rateio.map((r) => [r.ordem, r]))
     let y = cabecalho(doc, d)
     y = blocoDoCliente(doc, d, y)
+    const proprias = definicoesProprias(itens)
     for (const i of itens) {
-        const h = medidaDoItem(doc, i).total
+        const h = medidaDoItem(doc, i, proprias.get(i.ordem)).total
         if (y + h > FIM) { doc.addPage('a4', 'portrait'); y = A4.margem }
-        y = blocoDoItem(doc, i, doRateio.get(i.ordem) as ItemRateado, y)
+        y = blocoDoItem(doc, i, doRateio.get(i.ordem) as ItemRateado, y, proprias.get(i.ordem))
     }
     // as faltas, depois dos itens, na página em que cabem (o bloco PARA O VENDEDOR saiu em 16/11/2026, por decisão do dono do produto)
     const blocos: Array<[string, string[], [number, number, number] | null]> = []
