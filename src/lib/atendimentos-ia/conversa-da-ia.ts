@@ -176,7 +176,7 @@ import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
@@ -199,7 +199,7 @@ import { fraseDoArquivoQueNaoChegou } from '@/lib/atendimentos-ia/arquivo-que-na
 import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
 import { paraOLog } from '@/utils/atendimentos-ia-mascara-do-log'
 import {
-    FRASE_SEM_CORES, familiasDoCodigo, lerPerfilDaEmpresa, lerFamiliasDaEmpresa, linhaDoCandidato, lerVariaveisDasTipologias, lerMarcosDasTipologias, mensagemDoLevantamento,
+    FRASE_SEM_CORES, familiasDoCodigo, lerPerfilDaEmpresa, lerCoresDaPortaPorFamilia, lerFamiliasDaEmpresa, linhaDoCandidato, lerVariaveisDasTipologias, lerMarcosDasTipologias, mensagemDoLevantamento,
     type CandidatoDeTipologia, type FamiliasDaEmpresaLidas,
 } from '@/lib/atendimentos-ia/levantamento-da-conversa'
 import type { FolhaGerada, FolhaRecusada } from '@/lib/atendimentos-ia/folha-do-levantamento'
@@ -1683,7 +1683,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // a falta de configuração (família, etapa, motor, tabela de preço) volta com a frase que a nomeia (PR D)
         // AS LEITURAS INDEPENDENTES VÃO JUNTAS (dono do produto, 04/11/2026): medido em produção, as 24 leituras em série antes do modelo
         // custavam 5 a 8 s por turno. Primeira onda: o que só depende da conta e da conversa. A ordem das RESPOSTAS continua a de antes.
-        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas] = await Promise.all([
+        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas, coresDaPorta] = await Promise.all([
             lerFamiliasDaEmpresa(c.tenantId),
             // as cores do Perfil e a cor PREDOMINANTE da base (05/11/2026): a cor não dita é ela
             lerPerfilDaEmpresa(c.tenantId),
@@ -1700,6 +1700,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             lerTextosDoCaminho(c.tenantId),
             // 0076: a lista canônica de cor (o fornecedor), na mesma onda: a cor do item e a predominante são SEMPRE o nome dela
             lerCoresCanonicas(),
+            // 0134: a lista de cores de cada família de porta (a cor é validada pela tabela da família do item)
+            lerCoresDaPortaPorFamilia(c.tenantId),
         ] as const)
         if ('frase' in tabela) return await responder(tabela.frase, 'sem-tipologias', `motivo=${tabela.motivo}${tabela.detalhe ? ` ${tabela.detalhe}` : ''}`)
         const doCodigo = familiasDoCodigo(tabela)
@@ -2054,7 +2056,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const confirma = proposta.confirma === true ? true : proposta.confirma === false ? false : null
         // A INTENÇÃO SOBRE O LEVANTAMENTO QUE JÁ EXISTE (dono do produto, 21/11/2026): "alteração no levantamento pode ser a alteração do item
         // existente OU adicionar outro item [...] o defeito é o sistema decidir sozinho". O `true` de antes vale como "alterar"
-        const intencaoDita: IntencaoNoLevantamento | null = proposta.alteracao === true || proposta.alteracao === 'alterar' ? 'alterar' : proposta.alteracao === 'acrescentar' ? 'acrescentar' : proposta.alteracao === 'substituir' ? 'substituir' : null
+        const intencaoDoModelo: IntencaoNoLevantamento | null = proposta.alteracao === true || proposta.alteracao === 'alterar' ? 'alterar' : proposta.alteracao === 'acrescentar' ? 'acrescentar' : proposta.alteracao === 'substituir' ? 'substituir' : null
+        // 0134 (PO, 04/12/2026): "complemento N" / "adicional ao N" que acha o levantamento N é ACRESCENTAR, dito pelo vendedor — o agente não pergunta
+        // se é alteração ou acréscimo (e "complemento" nunca vira nome de cliente: o levantamento já está achado pelo número)
+        const intencaoDita: IntencaoNoLevantamento | null = intencaoDoModelo ?? (citado !== null && numeroDoComplemento(c.texto) !== null ? 'acrescentar' : null)
         // o fornecedor e a família que o vendedor NÃO disse saem da proposta: a pergunta de qual família não se responde pela IA.
         // O VIDRO também (04/11/2026): "copiado, nunca completado" — a palavra que não está na mensagem veio da instrução e cai; o que está fica
         // ("pode, não derrube": "incolor temperado 8 mm" sobre "vidro 8mm" vira "8 mm"); cai inteiro só quando NADA do vidro está na mensagem
@@ -2086,7 +2091,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             else if ('motivo' in leituraDoDicionario && leituraDoDicionario.motivo === 'falhou') rastro.vidroPadraoLeitura = 'falhou'
         }
         // 0076: a COR é SEMPRE o nome canônico da lista do fornecedor; a lista é lida uma vez por turno, só quando há esquadria proposta
-        const ehCanonica = (c: string) => coresCanonicas.some((x) => x === c)
+        // 0134: a porta interna NUNCA lê a cor pela lista do PVC ("preto" não é PRETO LISO nem TEXTURADO). A lista dela é a da família do item; sem a família,
+        // a união das famílias de porta da empresa. "portas internas" dito uma vez na mensagem vale para todas as portas dela (o item sem outra tipologia)
+        const mensagemDizPortaInterna = /\bportas?\s+internas?\b/.test(normalizarExpressao(c.texto))
+        const listaDaCorDoItem = (item: Record<string, unknown>): readonly string[] => {
+            if (coresDaPorta.size === 0) return coresCanonicas
+            const familia = typeof item.familia === 'string' ? item.familia : null
+            if (familia !== null && coresDaPorta.has(familia)) return coresDaPorta.get(familia) as string[]
+            const tipologia = typeof item.tipologia === 'string' ? item.tipologia : null
+            const donasDoCodigo = tipologia !== null ? doCodigo(tipologia) : []
+            const ePorta = (donasDoCodigo.length > 0 && donasDoCodigo.every((o) => o.formato === 'REVENDA'))
+                || (mensagemDizPortaInterna && (tipologia === null || tipologia.startsWith('PI-')) && item.abertura !== 'janela')
+            if (!ePorta) return coresCanonicas
+            const familias = donasDoCodigo.length > 0 ? donasDoCodigo.map((o) => o.familia) : [...coresDaPorta.keys()]
+            const uniao = [...new Set(familias.flatMap((f) => coresDaPorta.get(f) ?? []))]
+            return uniao.length > 0 ? uniao : coresCanonicas
+        }
         /** a cor que o MODELO propôs (3ª camada, conferida pelo código) para a palavra que o dicionário e o leitor não resolveram */
         const corViaModelo = new Map<string, string>()
         /** 0076: as cores ditas que servem para mais de uma canônica ("preto": liso ou texturado) — a conversa pergunta, nunca escolhe */
@@ -2096,9 +2116,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const palavrasDeCor = new Set<string>()
             for (const it of Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []) {
                 const dito = (it as { cor_perfil?: unknown }).cor_perfil
-                if (typeof dito !== 'string' || dito.trim() === '' || ehCanonica(dito)) continue
+                const listaDoItem = listaDaCorDoItem(it as Record<string, unknown>)
+                if (typeof dito !== 'string' || dito.trim() === '' || listaDoItem.some((x) => x === dito)) continue
                 if (procurarNoDicionario('COR', dito, linhasDoDicionario, c.tenantId) !== null) continue
-                const r = resolverCorCanonica(dito, coresCanonicas)
+                const r = resolverCorCanonica(dito, listaDoItem)
                 if ('motivo' in r && r.motivo === 'NENHUMA' && palavrasDaCor(dito).length > 0) palavrasDeCor.add(dito.trim())
             }
             const opcoesDeCor: OpcaoDoCatalogo[] = coresCanonicas.map((n) => ({ referencia: n, descricao: n }))
@@ -2173,8 +2194,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const achado = procurarNoDicionario(tipoDoDicionario, dito, linhasDoDicionario, c.tenantId)
                 if (achado !== null && achado.referencia !== dito) { entendidos.push(fraseDoQueEntendi(dito, achado.referencia)); item[campo] = achado.referencia }
                 // 0076: a cor que o dicionário não resolveu passa pelo LEITOR (as palavras ditas num nome canônico só) e pelo MODELO conferido; texto livre de cor nunca é gravado
-                if (campo === 'cor_perfil' && achado === null && coresCanonicas.length > 0 && !ehCanonica(dito)) {
-                    const lida = resolverCorCanonica(dito, coresCanonicas)
+                const listaDoItem = listaDaCorDoItem(item)
+                if (campo === 'cor_perfil' && achado === null && coresCanonicas.length > 0 && !listaDoItem.some((x) => x === dito)) {
+                    const lida = resolverCorCanonica(dito, listaDoItem)
                     const viaModelo = 'motivo' in lida && lida.motivo === 'NENHUMA' ? (corViaModelo.get(normalizarExpressao(dito)) ?? null) : null
                     const canonica = 'cor' in lida ? lida.cor : viaModelo
                     if (canonica !== null && canonica !== undefined) {
@@ -2941,6 +2963,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (Object.keys(acrescentadas).length === 0 && Object.keys(modulos).length === 0 && Object.keys(escritos).length === 0) return item
             return { ...item, escolhas: { ...(item.escolhas ?? {}), ...acrescentadas, ...escritos, ...modulos } }
         })
+        // 0134: a COR É VALIDADA PELA TABELA DA FAMÍLIA do item resolvido (MJ: BRANCO, PRETO, FREIJÓ; NV: BRANCO, PRETO, AMADEIRADO). A cor que a família
+        // não tem não é gravada: o item volta a perguntar a cor, e o log diz qual caiu
+        const coresForaDaFamilia: string[] = []
+        for (const item of resolvidos) {
+            const lista = item.familia !== null ? coresDaPorta.get(item.familia) : undefined
+            if (!lista || item.cor_perfil === null || item.cor_perfil === undefined) continue
+            if (lista.some((x) => normalizarNome(x) === normalizarNome(String(item.cor_perfil)))) continue
+            coresForaDaFamilia.push(`e${item.ordem}:${item.familia}:${item.cor_perfil}`)
+            item.cor_perfil = null
+        }
+        if (coresForaDaFamilia.length > 0) rastro.identificacao = `${rastro.identificacao ?? ''} cor_fora_da_familia=${coresForaDaFamilia.join(',')}`.trim()
         const agrupamento = agruparIguais(resolvidos, {
             gravadas: new Set(alvo ? alvo.itens.map((i) => i.ordem) : []), quantidadePadrao: new Set(proposta_.quantidadesPadrao),
         })

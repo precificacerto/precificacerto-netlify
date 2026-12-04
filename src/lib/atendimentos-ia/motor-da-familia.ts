@@ -106,6 +106,8 @@ export type FonteDaFamilia = {
      * nomeando a família, nunca assume a fabricação. A revenda não tem tempo de fabricação nem mão de obra: o preço é o do produto de revenda.
      */
     formato: FormatoDaFamilia | null
+    /** A ordem da família no catálogo (0134): decide o fornecedor padrão entre as de revenda do mesmo código. */
+    ordem: number
 }
 export type MotivoDaFalta = 'SEM_FAMILIA' | 'ETAPAS' | 'MOTOR_ARQUIVADO' | 'MOTOR_SEM_CONTEUDO' | 'MOTORES_DIVERGENTES' | 'FORMATOS_DIVERGENTES' | 'SEM_LISTA_DE_TIPOLOGIAS'
 export type MotoresDaConta = { ok: true; familias: FonteDaFamilia[] } | { ok: false; motivo: MotivoDaFalta; frase: string; detalhe: string }
@@ -174,11 +176,12 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
     const chaves = [...new Set(instancias.map((m) => String(m.familia)))]
     // o catálogo de famílias e TODAS as etapas das instâncias só dependem das instâncias: vão juntos (04/11/2026)
     const [catalogo, linhas] = await Promise.all([
-        ler('orcamentista_familia_catalogo', db().from('orcamentista_familia_catalogo').select('chave, rotulo').in('chave', chaves)),
+        ler('orcamentista_familia_catalogo', db().from('orcamentista_familia_catalogo').select('chave, rotulo, ordem').in('chave', chaves)),
         ler('orcamentista_familia_etapa', db().from('orcamentista_familia_etapa')
             .select('id, materia_prima_id, numero, etapa_catalogo_id, instrucao, motor_id').eq('tenant_id', tenantId).in('materia_prima_id', instancias.map((m) => String(m.id)))),
     ])
     const rotuloDa = new Map(catalogo.map((f) => [String(f.chave), String(f.rotulo)]))
+    const ordemDa = new Map(catalogo.map((f) => [String(f.chave), Number(f.ordem)]))
     const rotulo = (chave: string) => rotuloDa.get(chave) ?? chave
     const nomeDa = (m: Linha) => (typeof m.nome === 'string' && m.nome.trim() !== '' ? m.nome.trim() : rotulo(String(m.familia)))
 
@@ -281,7 +284,7 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
             instrucaoDoLevantamento: corrente === null ? null : { numero: corrente.numero, rotulo: corrente.rotulo, texto: corrente.instrucao, familia: rotulo(chave) },
             descricaoDoLevantamento: descricaoDa(doLevantamento),
             instrucoesSemEfeito: comInstrucao.filter((e) => e.acao !== ACAO_QUE_USA_O_MODELO).map((e) => ({ numero: e.numero, rotulo: e.rotulo, acao: e.acao, caracteres: [...e.instrucao].length })),
-            formato: formatoLido(m.formato),
+            formato: formatoLido(m.formato), ordem: ordemDa.get(chave) ?? Number.MAX_SAFE_INTEGER,
         }
     }).sort((a, b) => porTexto(a.rotulo, b.rotulo))
     return { ok: true, familias }

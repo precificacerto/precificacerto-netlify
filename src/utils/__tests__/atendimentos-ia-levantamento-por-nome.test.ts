@@ -4484,7 +4484,8 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
     const RESPIRO = ['orcamentista_mensagem']
     const ONDAS_DA_FAMILIA = [
         // 0076: a lista canônica de cor (o fornecedor) vai na primeira onda, junto das outras leituras da conta
-        ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
+        // 0134: + a lista de cores de cada família de porta (mp_categoria PORTA + materia_prima), na mesma onda
+        ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
             // os textos da empresa por família e fornecedor (20261121000003), na primeira onda: nada escrito, uma leitura só
             'orcamentista_texto_do_caminho'],
         ['orcamentista_familia_catalogo', 'orcamentista_familia_catalogo', 'orcamentista_familia_etapa', 'orcamentista_fornecedor', 'orcamentista_tabela'],
@@ -9805,6 +9806,16 @@ describe('(51) a identificação é do código, antes do modelo (pedido 0062, re
         await chamar(`${ECO.replace('13', '99')}`)
         expect(ultimoEnviado()).toContain('Não existe o levantamento 99')
         expect(levantamentos()).toHaveLength(1)
+    })
+
+    it('0134 (regressão; a sobrevivência à mutação está dita no PR): "complemento 13" com esquadria nova entra no levantamento 13 SEM perguntar se é alteração ou acréscimo, e o nome do cliente não vira "complemento"', async () => {
+        await prepara()
+        llmResponde({ nome: 'complemento 13', itens: [{ tipologia: 'DP-02', largura_mm: 1200, altura_mm: 1000, quantidade: 3, cor_perfil: 'Branco', vidro: 'temperado 5mm' }] })
+        await chamar('Marinez Flores - complemento 13: mais 3 janelas DP-02 1200 x 1000, branco, temperado 5mm')
+        expect(ultimoEnviado()).not.toMatch(/substitui|é mais um|alterar ou/i)
+        expect(levantamentos()).toHaveLength(1)
+        expect(itensDe(lev('Marinez Flores').id).length).toBeGreaterThan(1)
+        expect(ultimoEnviado()).toContain('Levantamento 13')
     })
 
     it('0134: o levantamento CANCELADO nunca é usado pelo número — o agente não grava nele nem abre outro', async () => {

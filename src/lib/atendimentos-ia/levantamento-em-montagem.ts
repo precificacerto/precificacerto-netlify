@@ -83,7 +83,14 @@ export type DefinicaoDaTipologia = (esquadria: TipologiaNaFamilia) => VariaveisD
 
 /** Uma família da conta cujo motor tem o código: a chave, o rótulo, o fornecedor do motor e o motor do cálculo (o que a esquadria grava). */
 /** `motorId` é o motor do CÁLCULO da família (a etapa com CALCULAR_BARRAS); null quando a família só levanta (04/11/2026). */
-export type FamiliaDoCodigo = { familia: string; rotulo: string; fornecedor: string; motorId: string | null }
+export type FamiliaDoCodigo = {
+    familia: string; rotulo: string; fornecedor: string; motorId: string | null
+    /**
+     * 0134 (PO, 04/12/2026): o FORNECEDOR PADRÃO sai do catálogo, nunca do código. `formato` é o da família na empresa e `ordem` a do catálogo de
+     * famílias. Ausente (undefined) = não sabido: a família não entra na escolha do padrão, e a pergunta de qual família continua.
+     */
+    formato?: 'FABRICACAO' | 'REVENDA' | null; ordem?: number
+}
 /** Uma opção da pergunta de qual família: o que o vendedor reconhece — o rótulo da família (e o fornecedor do motor dela). */
 export type OpcaoDeFamilia = { rotulo: string; fornecedor: string }
 /** As famílias da conta cujo motor tem o código, na ordem do rótulo. */
@@ -91,6 +98,16 @@ export type FamiliasDoCodigo = (codigo: string) => readonly FamiliaDoCodigo[]
 
 const porNome = (a: string, b: string) => a.localeCompare(b, 'pt-BR')
 const porOpcao = (a: OpcaoDeFamilia, b: OpcaoDeFamilia) => porNome(a.rotulo, b.rotulo) || porNome(a.fornecedor, b.fornecedor)
+
+/**
+ * O FORNECEDOR PADRÃO quando o vendedor não diz (0134, PO 04/12/2026): a primeira família, pela ordem do catálogo, entre as que têm o código e são
+ * TODAS de REVENDA (o produto vem pronto: porta interna MJ antes de NV). Nada fixo no código: a ordem e o formato vêm do catálogo e da empresa.
+ * Famílias de fabricação (PVC, Alumínio) com o mesmo código continuam perguntando, e uma família sem ordem ou sem formato conhecido também.
+ */
+export function familiaPadraoDoCodigo(opcoes: readonly FamiliaDoCodigo[]): FamiliaDoCodigo | null {
+    if (opcoes.length < 2 || !opcoes.every((o) => o.formato === 'REVENDA' && typeof o.ordem === 'number')) return null
+    return [...opcoes].sort((a, b) => (a.ordem as number) - (b.ordem as number))[0]
+}
 
 /**
  * De qual família é a esquadria: a guardada, se o motor dela ainda tem o código; senão, a ÚNICA cujo motor tem o código. Com o
@@ -104,6 +121,8 @@ export function familiaDaEsquadria(e: TipologiaNaFamilia, familiasDoCodigo: Fami
     if (guardada) return guardada
     if (opcoes.length === 1) return opcoes[0]
     if (opcoes.length === 0) return null
+    const padrao = familiaPadraoDoCodigo(opcoes)
+    if (padrao) return padrao
     return { opcoes: opcoes.map((o) => ({ rotulo: o.rotulo, fornecedor: o.fornecedor })).sort(porOpcao) }
 }
 
@@ -478,7 +497,8 @@ export function agruparIguais(itens: readonly ItemDoLevantamento[], origem: Orig
 }
 
 export type Pendencia =
-    | { tipo: 'CAMPO'; ordem: number; campo: CampoDaEsquadria }
+    /** `daPorta` (0134): a esquadria é de uma família de REVENDA (porta interna): a cor dela é a COR DA PORTA — nunca "a cor do perfil". Só aparece quando verdadeiro. */
+    | { tipo: 'CAMPO'; ordem: number; campo: CampoDaEsquadria; daPorta?: true }
     | { tipo: 'FAMILIA'; ordem: number; tipologia: string; opcoes: OpcaoDeFamilia[] }
     | { tipo: 'ESCOLHA'; ordem: number; pendente: EscolhaPendente }
     /** A variável SEM PADRÃO da tipologia que o vendedor ainda não deu (06/11/2026): a esquadria não está completa sem ela. */
@@ -499,7 +519,13 @@ export function pendenciasDoLevantamento(itens: readonly ItemDoLevantamento[], d
             const familia = familiaDaEsquadria(item, familiasDoCodigo)
             if (familia && 'opcoes' in familia) todas.push({ tipo: 'FAMILIA', ordem: item.ordem, tipologia: String(item.tipologia), opcoes: familia.opcoes })
         }
-        for (const campo of faltam) todas.push({ tipo: 'CAMPO', ordem: item.ordem, campo })
+        const daPorta = item.tipologia !== null && (() => {
+            const f = familiaDaEsquadria(item, familiasDoCodigo)
+            if (f && 'familia' in f) return f.formato === 'REVENDA'
+            const opcoes = familiasDoCodigo(item.tipologia as string)
+            return opcoes.length > 0 && opcoes.every((o) => o.formato === 'REVENDA')
+        })()
+        for (const campo of faltam) todas.push({ tipo: 'CAMPO', ordem: item.ordem, campo, ...(daPorta ? { daPorta: true as const } : {}) })
         if (faltam.includes('tipologia')) continue
         const def = definicao(item)
         if (!def) continue
@@ -522,6 +548,9 @@ export function proximaPendencia(itens: readonly ItemDoLevantamento[], definicao
 const NOME_DO_CAMPO: Record<CampoDaEsquadria, string> = {
     tipologia: 'o tipo do item', largura_mm: 'a largura (em mm)', altura_mm: 'a altura (em mm)', quantidade: 'quantas unidades', cor_perfil: 'a cor do perfil', vidro: 'o vidro',
 }
+/** 0134: a cor da esquadria de REVENDA é a "cor da porta"; a de fabricação, "a cor do perfil". */
+const nomeDoCampoDe = (campo: CampoDaEsquadria, daPorta: boolean) => (campo === 'cor_perfil' && daPorta ? 'a cor da porta' : NOME_DO_CAMPO[campo])
+const perguntaDoCampoDe = (campo: CampoDaEsquadria, daPorta: boolean) => (campo === 'cor_perfil' && daPorta ? 'Qual a cor da porta?' : PERGUNTA_DO_CAMPO[campo])
 const eLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`)
 
 /**
@@ -543,10 +572,11 @@ export function perguntaDasPendencias(ps: readonly Pendencia[], nItens: number, 
         // a pergunta da tipologia não repete o que o acumulado já diz (05/11/2026)
         const cabeca = daIa !== null ? cabecaDaIa : cabecaDe === 'tipologia' ? perguntasDaTipologia(jaDito)[0] : null
         const outros = campos.filter((c) => c !== cabecaDe)
+        const daPortaDaEsquadria = lista.some((p) => p.tipo === 'CAMPO' && p.daPorta === true)
         const partes: string[] = []
-        if (cabeca !== null) partes.push(outros.length ? `${cabeca} E me diga ${eLista(outros.map((c) => NOME_DO_CAMPO[c]))}.` : cabeca)
-        else if (outros.length === 1) partes.push(PERGUNTA_DO_CAMPO[outros[0]])
-        else if (outros.length > 1) partes.push(`Me diga ${eLista(outros.map((c) => NOME_DO_CAMPO[c]))}.`)
+        if (cabeca !== null) partes.push(outros.length ? `${cabeca} E me diga ${eLista(outros.map((c) => nomeDoCampoDe(c, daPortaDaEsquadria)))}.` : cabeca)
+        else if (outros.length === 1) partes.push(perguntaDoCampoDe(outros[0], daPortaDaEsquadria))
+        else if (outros.length > 1) partes.push(`Me diga ${eLista(outros.map((c) => nomeDoCampoDe(c, daPortaDaEsquadria)))}.`)
         for (const p of lista) {
             if (p.tipo === 'FAMILIA') partes.push(fraseDeQualFamilia(p.opcoes))
             if (p.tipo === 'ESCOLHA') partes.push(perguntaDaEscolha(p.pendente))
@@ -569,7 +599,7 @@ export const perguntaDasVariaveis = (nomes: readonly string[]) =>
 
 /** A pergunta FIXA da pendência; com mais de uma esquadria, diz de qual. */
 export function perguntaDaPendencia(p: Pendencia, nItens: number, jaDito: JaDito = NADA_DITO): string {
-    const pergunta = p.tipo === 'CAMPO' ? (p.campo === 'tipologia' ? perguntasDaTipologia(jaDito)[0] : PERGUNTA_DO_CAMPO[p.campo])
+    const pergunta = p.tipo === 'CAMPO' ? (p.campo === 'tipologia' ? perguntasDaTipologia(jaDito)[0] : perguntaDoCampoDe(p.campo, p.daPorta === true))
         : p.tipo === 'FAMILIA' ? fraseDeQualFamilia(p.opcoes)
             : p.tipo === 'VARIAVEL' ? perguntaDasVariaveis([nomeDaVariavelSemPadrao(p.variavel)])
                 : perguntaDaEscolha(p.pendente)
