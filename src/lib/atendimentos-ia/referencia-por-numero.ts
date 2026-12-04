@@ -65,6 +65,18 @@ function numeroDaSigla(texto: string): number | null {
  * cabeçalho que o próprio agente escreveu, em QUALQUER posição da mensagem, com ou sem verbo, com texto em volta — é o registro do tenant. Nulo quando a
  * mensagem não cita número nenhum. O modelo nunca decide qual levantamento é.
  */
+/**
+ * O COMPLEMENTO (0134, PO 04/12/2026): "complemento 39", "complemento ao levantamento 39", "adicional ao 39" — o número é o do levantamento que o vendedor
+ * quer completar, e o nome do cliente na mesma mensagem é só o nome. Nulo quando a mensagem não diz isso. "adicional" sozinho (o adicional da porta:
+ * bicolor, laca) não conta: só "adicional ao/do N".
+ */
+export function numeroDoComplemento(textoOriginal: string): number | null {
+    const t = semAcento(textoOriginal)
+    const n = String.raw`(?:(?:levantamento|lev)\s+)?(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b`
+    const m = new RegExp(String.raw`\bcomplemento\s+(?:(?:ao|do|de|no|a)\s+)?${n}`).exec(t) ?? new RegExp(String.raw`\badicional\s+(?:ao|do)\s+${n}`).exec(t)
+    return m ? Number(m[1]) : null
+}
+
 export function numeroCitado(textoOriginal: string): ReferenciaPorNumero | null {
     const textoCru = corrigirAsPalavras(textoOriginal)
     // o cabeçalho que o agente escreveu sobre o orçamento, colado de volta, é o levantamento daquele número — não um pedido de cálculo (0065)
@@ -76,6 +88,9 @@ export function numeroCitado(textoOriginal: string): ReferenciaPorNumero | null 
     const pedeOrcamento = /\borcamento/.test(semEco) || numeroDaSigla(texto.replace(new RegExp(ECO_DO_AGENTE.source, 'gi'), ' ')) !== null
     const lev = /\b(levantamento|lev)s?\.?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
     if (lev) return { tipo: 'levantamento', numero: Number(lev[2]), ...(pedeOrcamento ? { calcular: true as const } : {}) }
+    // 0134: "complemento 39", "complemento ao 39", "adicional ao 39": os itens vão para o levantamento 39 que já existe, nunca para um novo
+    const complemento = numeroDoComplemento(texto)
+    if (complemento !== null) return { tipo: 'levantamento', numero: complemento, ...(pedeOrcamento ? { calcular: true as const } : {}) }
     const sigla = numeroDaSigla(texto)
     if (sigla !== null) return { tipo: 'levantamento', numero: sigla, calcular: true }
     // o número tem de estar na MESMA linha da palavra e ser o fim do pedido ("orçamento 34", "orçamento 34 por favor"): "quero orçamento\n1 Porta…" e "orçamento 3 janelas" são conteúdo, não referência
