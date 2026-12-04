@@ -381,8 +381,8 @@ describe('(6) sem a migração, e os métodos', () => {
 
 describe('(7) a tela: a busca e o corpo da alteração', () => {
     const lista: import('@/pages/atendimentos-ia/orcamentos-ia/index').LinhaDoOrcamento[] = [
-        { id: 'a', numero: 1, origem: 'agente' as const, nome: 'Antônio Rock', itens: 2, editado_manualmente_em: null, criado_em: '' },
-        { id: 'b', numero: 12, origem: 'manual' as const, nome: 'Maria', itens: 0, editado_manualmente_em: null, criado_em: '' },
+        { id: 'a', numero: 1, origem: 'agente' as const, nome: 'Antônio Rock', itens: 2, editado_manualmente_em: null, atualizado_em: null, criado_em: '' },
+        { id: 'b', numero: 12, origem: 'manual' as const, nome: 'Maria', itens: 0, editado_manualmente_em: null, atualizado_em: null, criado_em: '' },
     ]
     it('busca pelo nome sem caixa nem acento, e pelo número inteiro', () => {
         expect(TELA().filtrarOrcamentos(lista, 'antonio').map((o) => o.id)).toEqual(['a'])

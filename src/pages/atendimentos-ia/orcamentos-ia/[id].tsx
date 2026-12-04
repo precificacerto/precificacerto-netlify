@@ -50,6 +50,7 @@ type Orcamento = {
     nome: string
     obs: string | null
     editado_manualmente_em: string | null
+    atualizado_em?: string | null
     criado_em: string
     /** 0106: 'pedido_total' = barra inteira; o resto = aproveitamento */
     aproveitamento_origem?: string | null
@@ -317,6 +318,7 @@ function OrcamentoIA() {
                                 <Input.TextArea value={obs ?? ''} onChange={(e) => setObs(e.target.value === '' ? null : e.target.value)} maxLength={1000} rows={2} placeholder="Observação" aria-label="Observação" />
                                 <Typography.Text type="secondary" data-marca={estado.orcamento.editado_manualmente_em ? 'sim' : 'nao'}>
                                     Criado em {quando(estado.orcamento.criado_em)}
+                                    {estado.orcamento.atualizado_em ? ` · editado em ${quando(estado.orcamento.atualizado_em)}` : ''}
                                     {estado.orcamento.editado_manualmente_em
                                         ? ` · editado à mão em ${quando(estado.orcamento.editado_manualmente_em)}: o agente não sobrescreve sem perguntar`
                                         : ''}

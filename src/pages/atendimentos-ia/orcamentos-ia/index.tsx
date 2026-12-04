@@ -27,6 +27,8 @@ export type LinhaDoOrcamento = {
     nome: string
     itens: number
     editado_manualmente_em: string | null
+    /** 0129: a ÚLTIMA atualização, qualquer origem (à mão, agente, recálculo) */
+    atualizado_em: string | null
     criado_em: string
 }
 type Estado =
@@ -155,7 +157,7 @@ function OrcamentosIA() {
         },
         { title: 'Itens', dataIndex: 'itens', key: 'itens', width: 80, align: 'center' },
         {
-            title: 'Editado à mão', dataIndex: 'editado_manualmente_em', key: 'editado', width: 160,
+            title: 'Editado', dataIndex: 'atualizado_em', key: 'editado', width: 160,
             render: (v: string | null) => (v ? <span data-editado="">{quando(v)}</span> : '—'),
         },
         { title: 'Criado em', dataIndex: 'criado_em', key: 'criado_em', width: 160, render: (v: string) => quando(v) },
