@@ -20,7 +20,7 @@
  *     aproveitamento, os minutos nem o "o que este preço cobre".
  */
 import { lerPoliticaDaEmpresa } from './politica-da-empresa-servidor'
-import { frasesDasVariaveis } from '@/lib/atendimentos-ia/obs-do-item'
+import { frasesDasVariaveis, VARIAVEIS_DA_OBS } from '@/lib/atendimentos-ia/obs-do-item'
 import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { descricaoParaOVendedor, valoresDosModulos } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import { createHash, randomUUID } from 'crypto'
@@ -91,7 +91,9 @@ export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], e
     const acionamento: Record<string, number> = {}
     for (const k of ['AE', 'LA', 'LR', 'MD']) if (doCalculo[k] !== undefined) acionamento[k] = doCalculo[k]
     const naMedidaDoVao = arremateNaMedidaDoVaoDaPolitica(politica)
-    return escolhasDescritas(semPadrao, { ...daPolitica, ...acionamento, ...escolhas }, Object.fromEntries(Object.keys(escolhas).map((k) => [k, 'vendedor'])), larguraMm).map((e) =>
+    return escolhasDescritas(semPadrao, { ...daPolitica, ...acionamento, ...escolhas }, Object.fromEntries(Object.keys(escolhas).map((k) => [k, 'vendedor'])), larguraMm)
+        // 0126: a persiana, a tela e a abertura são da linha OBS do item, uma vez, em texto curto — nunca repetidas aqui com o rótulo da variável
+        .filter((e) => !VARIAVEIS_DA_OBS.includes(e.variavel)).map((e) =>
         // 0049: o texto diz o que o cálculo faz (a medida do vão, sem o acréscimo), não o rótulo da opção
         (naMedidaDoVao ? medidaDoArremateNaMedidaDoVao(e.variavel, e.descricao, e.rotulo) : null) ??
         `${e.descricao}: ${e.rotulo ?? (naoUsa.has(e.variavel) ? 'não usa' : ARREMATE_NAO_DEFINIDO)}${e.doVendedor ? (daPolitica[e.variavel] !== undefined ? ' (política da empresa)' : '') : naoUsa.has(e.variavel) ? ' (política da empresa)' : ''}`)

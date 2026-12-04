@@ -58,6 +58,8 @@ export type EsquadriaDoOrientativo = {
     origem?: string
     ordem: number; tipologia: string | null; descricao: string | null; largura_mm: number | null; altura_mm: number | null; quantidade: number
     cor_perfil: string | null
+    /** A linha OBS do item, a MESMA do orçamento (0126): "—" quando não há nada; "a definir" aparece (pendência antes de produzir). */
+    obs: string
     desenho: ImagemDoOrientativo | null
     /** Por que não há desenho (o catálogo não tem, a variável sem valor…). Nulo quando há. */
     semDesenho: string | null
@@ -119,6 +121,8 @@ export function diferencasDasPecas(recalculadas: readonly PecaDaEsquadria[], gra
 export type EntradaDaEsquadria = {
     ordem: number; tipologia: string | null; descricao: string | null; largura_mm: number | null; altura_mm: number | null; quantidade: number
     cor_perfil: string | null; vidro: string | null
+    /** A linha OBS do item, a mesma do orçamento (0126). */
+    obs?: string
     desenho: ImagemDoOrientativo | null; semDesenho: string | null
     gravadas: PecaGravada[]
     materiais: MaterialGravadoDaMontagem[]
@@ -190,7 +194,7 @@ export function montarEsquadria(e: EntradaDaEsquadria, pesos: ReadonlyMap<string
 
     return {
         ordem: e.ordem, tipologia: e.tipologia, descricao: e.descricao, largura_mm: e.largura_mm, altura_mm: e.altura_mm, quantidade: e.quantidade,
-        cor_perfil: e.cor_perfil, desenho: e.desenho, semDesenho: e.desenho === null ? (e.semDesenho ?? AVISO_SEM_DESENHO) : null,
+        cor_perfil: e.cor_perfil, obs: e.obs ?? '—', desenho: e.desenho, semDesenho: e.desenho === null ? (e.semDesenho ?? AVISO_SEM_DESENHO) : null,
         fonte: confere ? 'recalculado' : 'gravado', aviso,
         perfis: { ...blocoDePerfis(linhasDePerfil), peso_acumulado_kg: null },
         acessorios,

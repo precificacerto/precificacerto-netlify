@@ -281,6 +281,11 @@ function topoDaEsquadria(f: Folha, e: EsquadriaDoOrientativo) {
     d.setFont('helvetica', 'normal'); d.setFontSize(8.5)
     const medida = d.splitTextToSize(medidaDaEsquadria(e), larguraDoTexto) as string[]
     medida.forEach((l, k) => d.text(l, A4.margem, y0 + 5 + titulo.length * 4.6 + k * 4))
+    // a MESMA OBS do orçamento (0126): "a definir" é a pendência a resolver antes de produzir
+    const obs = d.splitTextToSize(`OBS: ${e.obs ?? '—'}`, larguraDoTexto) as string[]
+    d.setFont('helvetica', 'bold')
+    obs.forEach((l, k) => d.text(l, A4.margem, y0 + 5 + titulo.length * 4.6 + medida.length * 4 + 1 + k * 4))
+    d.setFont('helvetica', 'normal')
     const caixa = { x: A4.margem + LARGURA - CAIXA_DO_DESENHO.w, y: y0, w: CAIXA_DO_DESENHO.w, h: CAIXA_DO_DESENHO.h }
     d.setDrawColor(200); d.setLineWidth(0.2); d.rect(caixa.x, caixa.y, caixa.w, caixa.h)
     if (e.desenho) desenharFiguraProporcional(d, e.desenho, caixa)
@@ -290,7 +295,7 @@ function topoDaEsquadria(f: Folha, e: EsquadriaDoOrientativo) {
         falta.slice(0, 6).forEach((l, k) => d.text(l, caixa.x + 2, caixa.y + 5 + k * 3.2))
         d.setTextColor(0)
     }
-    f.y = y0 + CAIXA_DO_DESENHO.h + 4
+    f.y = Math.max(y0 + CAIXA_DO_DESENHO.h, y0 + 5 + titulo.length * 4.6 + medida.length * 4 + 1 + obs.length * 4) + 4
 }
 
 /**

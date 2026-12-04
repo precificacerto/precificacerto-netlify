@@ -6,6 +6,8 @@ import { opcoesDaVariavel } from '@/lib/atendimentos-ia/avaliador-de-formulas'
  * "(vista interna)". A fonte é a escolha gravada no item, lida pelo dicionário da tipologia (a opção por extenso). Sem nada, "—".
  */
 export const OBS_VAZIA = '—'
+/** As variáveis que a linha OBS já diz (persiana, tela, abertura): fora das definições. */
+export const VARIAVEIS_DA_OBS: readonly string[] = ['AE', 'LA', 'LR', 'MD', 'LF', 'LT']
 export const VISTA_INTERNA = '(vista interna)'
 
 type VariavelDoDicionario = { variavel: string; descricao?: string | null; opcoes?: string | null; padrao?: string | null }
@@ -64,8 +66,9 @@ export function frasesDasVariaveis(escolhas: Escolhas | null, variaveis: readonl
             const quem = motor ? 'motor' : 'recolhedor'
             let t = motor ? 'persiana motorizada' : 'persiana manual'
             // 0125: a largura decide — com divisão, dois recolhedores (um de cada lado) ou o acionamento dos dois lados; sem ela, 1 recolhedor/motor e o lado
-            if (ambosOsLados) t += motor ? ', acionamento dos dois lados' : ', divisão ao centro, 2 recolhedores (um de cada lado)'
-            else if (lado && lado !== 'a_definir') t += `, ${motor ? 'motor' : '1 recolhedor'} ${emDois(lado)} ${VISTA_INTERNA}`
+            const sobrepor = /SOBREPOR/.test(forma(rAe))
+            if (ambosOsLados) t += motor ? ', acionamento dos dois lados' : `, divisão ao centro, 2 recolhedores ${sobrepor ? 'de sobrepor' : 'embutidos'}`
+            else if (lado && lado !== 'a_definir') t += `, ${quem} ${emDois(lado)} ${VISTA_INTERNA}`
             else if (tem('LR') || motor) t += `, a definir: lado do ${quem}`
             frases.push(t)
         }
@@ -91,13 +94,26 @@ export function trechosDaObsLivre(obsLivre: string | null | undefined): string[]
 /** Pivotante sem o kit dito: a dúvida fica no item, nunca um padrão. */
 export const KIT_A_DEFINIR = 'a definir: fechadura simples ou puxador com rolete'
 
+/** A ordem dos assuntos na linha: persiana, tela, pivotante (kit), abertura, dúvida, e o resto. */
+function posto(t: string): number {
+    if (/^persiana/i.test(t)) return 0
+    if (/^tela/i.test(t)) return 1
+    if (/^abre/i.test(t)) return 3
+    if (/^a definir/i.test(t)) return 4
+    if (/fechadura|puxador|rolete|ma[cç]aneta/i.test(t)) return 2
+    return 5
+}
+
 /**
- * O texto da linha OBS: as frases das escolhas e os trechos do kit/dúvida do texto livre, separados por "; "; "—" quando não há nada.
- * `pivotante` sem nenhum trecho do kit na observação ganha a dúvida "a definir: fechadura simples ou puxador com rolete".
+ * O texto da linha OBS, UMA função para todos os documentos (0126): um trecho por assunto, cada um UMA vez, separados por " · ", sem rótulo de variável;
+ * "(vista interna)" uma vez só, no fim, quando algum trecho fala de lado; "—" quando não há nada. `pivotante` sem o kit dito ganha a dúvida "a definir".
  */
 export function textoDaObs(frases: readonly string[], obsLivre: string | null | undefined, pivotante = false): string {
     const trechos = trechosDaObsLivre(obsLivre)
     const kit = pivotante && !trechos.some((t) => /fechadura|puxador/i.test(t)) ? [KIT_A_DEFINIR] : []
-    const partes = [...frases, ...trechos, ...kit]
-    return partes.length ? partes.join('; ') : OBS_VAZIA
+    const todos = [...frases, ...trechos, ...kit]
+    const comLado = todos.some((t) => t.includes(VISTA_INTERNA))
+    const limpos = todos.map((t) => t.replace(` ${VISTA_INTERNA}`, '').trim()).filter((t) => t !== '')
+    const unicos = [...new Set(limpos)].map((t, k) => ({ t, k })).sort((a, b) => posto(a.t) - posto(b.t) || a.k - b.k).map((x) => x.t)
+    return unicos.length ? `${unicos.join(' · ')}${comLado ? ` ${VISTA_INTERNA}` : ''}` : OBS_VAZIA
 }
