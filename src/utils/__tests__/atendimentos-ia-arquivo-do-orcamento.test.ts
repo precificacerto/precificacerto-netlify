@@ -53,7 +53,7 @@ describe('a estrutura, de cima para baixo', () => {
         const t = textoDoPdf(gerar().pdf)
         const ordem = ['ESQUADRIAS DE PAULA LTDA', 'ORÇAMENTO', 'Número:', 'Emissão:', 'Vendedor:', 'Contato:', 'CLIENTE:', 'TEL. FIXO:', 'CELULAR:',
             'TEL2/Fax:', 'ENDEREÇO:', 'IE/RG:', 'CNPJ/CPF:', 'ITEM 1', '*LOCAL/AMBIENTE:', 'TIPO:', 'PORTA DE CORRER 2 FOLHAS | EUROPA 60', '*COR PERFIL:', '*COR ACESSÓRIO:',
-            'LINHA:', ...COLUNAS_DO_ITEM.map((c) => c.titulo), 'OBSERVAÇÕES DESTE ITEM', 'OBSERVAÇÕES GERAIS', 'Atenciosamente,', 'Dt.Venda:', 'Impresso em:', 'Aceite do Cliente']
+            'LINHA:', ...COLUNAS_DO_ITEM.map((c) => c.titulo), 'OBS: —', 'OBSERVAÇÕES GERAIS', 'Atenciosamente,', 'Dt.Venda:', 'Impresso em:', 'Aceite do Cliente']
         let k = -1
         for (const rotulo of ordem) {
             const achado = t.findIndex((x, j) => j > k && x === rotulo)
@@ -137,9 +137,14 @@ describe('vazio é vazio, a observação em vermelho, a data de entrega', () => 
         // o rótulo do telefone 2 está lá, e o que vem depois dele é o próximo rótulo (o valor não foi escrito)
         expect(t[t.indexOf('Telefone 2:') + 1]).toBe('CNPJ:')
     })
-    it('a observação do item em VERMELHO, logo depois da faixa', () => {
-        const pdf = cru(gerar().pdf)
-        expect(pdf).toMatch(/0\.784 0\.118 0\.118 rg[\s\S]{0,80}\(instalar com cuidado no vão de gesso\) Tj/)
+    it('a linha OBS: está SEMPRE no item (0124): o texto do item numa, o travessão nas outras', () => {
+        const t = textoDoPdf(gerar().pdf)
+        expect(t).toContain('OBS: instalar com cuidado no vão de gesso')
+        expect(t.filter((x) => x === 'OBS: —')).toHaveLength(2)
+    })
+    it('a linha OBS: traz as variáveis do item em texto legível, antes do texto livre (0124)', () => {
+        const t = textoDoPdf(gerar(dados({ itens: ITENS.map((i) => (i.ordem === 3 ? { ...i, frasesDaObs: ['Abertura: lado esquerdo (visto de dentro)', 'Fechadura multiponto'] } : i)) })).pdf)
+        expect(t).toContain('OBS: Abertura: lado esquerdo (visto de dentro); Fechadura multiponto; instalar com cuidado no vão de gesso')
     })
     it('a data de entrega em dd/mm/aaaa, UMA VEZ, nas OBSERVAÇÕES; sem ela, nenhuma linha (o " / / " saiu)', () => {
         expect(dataDeEntrega('2026-12-01')).toBe('01/12/2026')
@@ -196,7 +201,7 @@ describe('a figura do catálogo no lugar do esquema de traços', () => {
     it('a observação DO VENDEDOR e a falta da figura CABEM JUNTAS: nenhuma das duas apaga a outra', () => {
         const falta = 'o desenho da tipologia DP-02 não está no catálogo de desenhos: o item sai sem figura'
         const t = textoDoPdf(gerar(com(3, { semFigura: falta })).pdf)
-        expect(t).toContain('instalar com cuidado no vão de gesso')
+        expect(t).toContain('OBS: instalar com cuidado no vão de gesso')
         expect(t).toContain(falta)
     })
 })

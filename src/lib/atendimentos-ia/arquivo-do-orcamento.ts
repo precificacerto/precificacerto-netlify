@@ -28,6 +28,7 @@
  *   - O DESENHO: o acervo não tem imagem de tipologia; o que existe é o ESQUEMA que a folha do levantamento já desenha (`desenhoDaTipologia`:
  *     o contorno na proporção real e as divisões que a descrição do motor e as variáveis dizem). Sem medida, o bloco fecha sem desenho.
  */
+import { textoDaObs } from '@/lib/atendimentos-ia/obs-do-item'
 import { separarComuns } from '@/lib/atendimentos-ia/escolhas-comuns'
 import { jsPDF } from 'jspdf'
 import { separarBloco } from './bloco-da-falta'
@@ -85,6 +86,8 @@ export type ItemDoArquivo = {
     /** As variáveis ditas, por extenso ("ARREMATE INTERNO: 65 mm") — a faixa da tela as mostra; o arquivo não as imprime. */
     variaveis: string[]
     obs: string | null
+    /** As frases das variáveis individuais do item (lado de abertura, fechadura, persiana, tela) para a linha "OBS:" (0124). */
+    frasesDaObs?: readonly string[]
     desenho: DesenhoDaTipologia | null
     /**
      * A FIGURA DO CATÁLOGO (dono do produto, 11/11/2026; ligada em 16/11/2026): o desenho importado da tipologia,
@@ -283,6 +286,8 @@ function blocoDoCliente(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): numb
     return y + linha * 3 + 4
 }
 
+const obsDoItem = (i: ItemDoArquivo) => textoDaObs(i.frasesDaObs ?? [], i.obs)
+
 /** As linhas de texto do item, já quebradas, e a altura do bloco inteiro — a paginação mede antes de desenhar. */
 function medidaDoItem(doc: Doc, i: ItemDoArquivo) {
     fonte(doc, 'bold', 8)
@@ -291,12 +296,14 @@ function medidaDoItem(doc: Doc, i: ItemDoArquivo) {
     // A FALTA DA FIGURA É DITA (11/11/2026): "quando a condição não puder ser resolvida [...] não se desenha nada, e a
     // folha diz por quê, nomeado". Ela entra na faixa de observações do item, junto da observação que houver.
     const daFigura = texto(i.semFigura) === '' ? [] : [texto(i.semFigura)]
-    const linhasDaObs = [...(texto(i.obs) === '' ? [] : [texto(i.obs)]), ...daFigura]
-    const obs = linhasDaObs.length === 0 ? [] : linhasDaObs.flatMap((l) => quebrar(doc, l, LARGURA - 4))
+    const obs = daFigura.flatMap((l) => quebrar(doc, l, LARGURA - 4))
+    // A LINHA "OBS:" (0124): SEMPRE presente, logo abaixo da tabela; "—" quando o item não tem variável nem texto
+    const linhaObs = quebrar(doc, `OBS: ${obsDoItem(i)}`, LARGURA - 4)
+    const alturaDaLinhaObs = 1.5 + linhaObs.length * 3.4 + 1
     const corpoTexto = descricao.length * 3.6 + 3 * 4.6 + 2 * 5.2 + 1
     const corpo = Math.max(30, corpoTexto)
     const alturaDaObs = obs.length ? 5 + obs.length * 3.4 + 1.5 : 0
-    return { descricao, obs, corpo, total: 6 + corpo + alturaDaObs }
+    return { descricao, obs, linhaObs, alturaDaLinhaObs, corpo, total: 6 + corpo + alturaDaLinhaObs + alturaDaObs }
 }
 
 /** O rótulo do item na faixa, antes do ambiente: "ITEM 2". */
@@ -348,9 +355,13 @@ function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number): num
         textoQueCabe(doc, valores[k], xt, ty + 8.8, c.w - 2.4, c.alinha)
         cx += c.w
     })
-    // a observação do item, em vermelho
+    // a linha OBS: do item, sempre
+    doc.setDrawColor(0); doc.setLineWidth(0.2); doc.rect(A4.margem, y0 + m.corpo, LARGURA, m.alturaDaLinhaObs)
+    fonte(doc, 'normal', 7.5)
+    m.linhaObs.forEach((l, k) => doc.text(l, A4.margem + 2, y0 + m.corpo + 1.5 + 2.6 + k * 3.4))
+    // a falta da figura, em vermelho
     if (m.obs.length) {
-        const yo = y0 + m.corpo
+        const yo = y0 + m.corpo + m.alturaDaLinhaObs
         doc.setFillColor(232, 232, 232); doc.setDrawColor(0); doc.rect(A4.margem, yo, LARGURA, 5, 'FD')
         fonte(doc, 'bold', 7.5); doc.text('OBSERVAÇÕES DESTE ITEM', A4.margem + 2, yo + 3.6)
         fonte(doc, 'normal', 7.5); doc.setTextColor(...VERMELHO)
