@@ -11,9 +11,18 @@ export type ComplementoFiscal = {
     indIEDest?: 1 | 2 | 9; cMun?: string; consumidorFinal?: boolean; construtora?: boolean; emails?: string
     apelidos?: string[]; obras?: Obra[]
 }
+/** CRT da NF-e: 1 Simples Nacional, 2 Simples com excesso de sublimite, 3 Regime normal, 4 MEI. */
+export type Crt = 1 | 2 | 3 | 4
+export type CertificadoDaEmpresa = { cnpj: string; razaoSocial: string; validoDe: string; validoAte: string; emissor: string; arquivo: string; lidoEm: string }
 export type EmpresaEmitente = {
-    chave: 'esquadrias' | 'comercio'; nome: string; cnpj: string; ie: string; uf: string; crt: 1 | 3; serie: number; proximoNumero: number
+    chave: string; nome: string; cnpj: string; ie: string; uf: string; crt: Crt; serie: number; proximoNumero: number
     csosn?: string; certificadoValidade: string; familiasQueVende: string
+    // Onboarding em Configurações › Notas fiscais (04/12/2026). Opcionais: as empresas antigas da demonstração não os têm.
+    razaoSocial?: string; nomeFantasia?: string; im?: string; cnae?: string
+    cep?: string; logradouro?: string; numero?: string; complemento?: string; bairro?: string; xMun?: string; cMun?: string
+    telefone?: string; email?: string
+    ultimoNumero?: number; ambiente?: 'homologacao' | 'producao'; recebimentoAtivo?: boolean
+    certificado?: CertificadoDaEmpresa
 }
 export type EstadoFiscal = {
     regras: RegraTributaria[]
@@ -23,10 +32,12 @@ export type EstadoFiscal = {
     autXML: string[]
 }
 
-/** As duas empresas das notas reais (DANFEs Kumer, 03/12/2026). Série e regime das notas; IE e próxima numeração a preencher. */
+/** As duas empresas das notas reais (DANFEs Kumer, 03/12/2026): série, regime, IE e endereço lidos das notas; numeração e código IBGE a preencher. */
 export const EMPRESAS_INICIAIS: EmpresaEmitente[] = [
-    { chave: 'esquadrias', nome: 'Esquadrias De Paula', cnpj: '94.328.960/0001-29', ie: '', uf: 'RS', crt: 3, serie: 1, proximoNumero: 0, certificadoValidade: '2027-07-22', familiasQueVende: 'PVC, ALUMINIO (produção própria, CFOP 5101)' },
-    { chave: 'comercio', nome: 'De Paula Comércio e Serviço', cnpj: '53.854.800/0001-36', ie: '', uf: 'RS', crt: 1, serie: 2, proximoNumero: 0, csosn: '103', certificadoValidade: '', familiasQueVende: 'PORTA (revenda das portas de giro, CFOP 5102)' },
+    { chave: 'esquadrias', nome: 'Esquadrias De Paula', cnpj: '94.328.960/0001-29', ie: '128/0031015', uf: 'RS', crt: 3, serie: 1, proximoNumero: 0, certificadoValidade: '2027-07-22', familiasQueVende: 'PVC, ALUMINIO (produção própria, CFOP 5101)',
+      razaoSocial: 'ESQUADRIAS DE PAULA LTDA', logradouro: 'ESTRADA DA BARRA', numero: '290', bairro: 'LAJEADINHO', xMun: 'SAO SEBASTIAO DO CAI', cep: '95760-000', ambiente: 'homologacao' },
+    { chave: 'comercio', nome: 'De Paula Comércio e Serviço', cnpj: '53.854.800/0001-36', ie: '128/0063294', uf: 'RS', crt: 1, serie: 2, proximoNumero: 0, csosn: '103', certificadoValidade: '', familiasQueVende: 'PORTA (revenda das portas de giro, CFOP 5102)',
+      razaoSocial: 'DE PAULA COMERCIO E SERVICO LTDA', logradouro: 'RUA DOS PINHEIROS', numero: '80', bairro: 'BARRA DO CADEIA', xMun: 'SAO SEBASTIAO DO CAI', cep: '95760-000', ambiente: 'homologacao' },
 ]
 
 const CHAVE = 'pc-demonstracao-fiscal-v1'

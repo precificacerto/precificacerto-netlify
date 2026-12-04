@@ -132,7 +132,6 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'fiscal-notas', label: 'Notas fiscais', href: ROUTES.FISCAL_NOTAS, icon: <FileTextOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-creditos', label: 'Créditos', href: ROUTES.FISCAL_CREDITOS, icon: <BarChartOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-sped', label: 'SPED e arquivos', href: ROUTES.FISCAL_SPED, icon: <DatabaseOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
-    { key: 'fiscal-configuracao', label: 'Configuração fiscal', href: ROUTES.FISCAL_CONFIGURACAO, icon: <SettingOutlined />, section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
 
     // Agendamentos — seção própria, PO 05/10/2026. Aqui o agrupamento é por RÓTULO, não por
     // chave como no desktop: são dois vocabulários para a mesma seção.

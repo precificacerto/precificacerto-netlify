@@ -11,7 +11,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, Form, Input, InputNumber, Row, Select, Space, Steps, Switch, Table, Tabs, Tag, Tooltip, Typography, Upload } from 'antd'
-import { ExperimentOutlined, InboxOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import { ExperimentOutlined, InboxOutlined } from '@ant-design/icons'
 import type { EsquadriaOrcada, MaterialDaConta } from '@/lib/atendimentos-ia/estoque-da-conta'
 import { pedidosDaProducao, type PedidoDaProducao } from '@/page-parts/estoque/catalogo-da-conta.component'
 import {
@@ -592,67 +592,7 @@ export const CFOPS_DO_WVETRO: Array<{ bloco: string; cfops: string }> = [
 ]
 export const PROVEDORES = ['Focus NFe', 'NFE.io', 'PlugNotas (TecnoSpeed)', 'Nuvem Fiscal']
 
-const mudaEmpresa = (chave: EmpresaEmitente['chave'], campo: keyof EmpresaEmitente, valor: string | number) =>
-    gravarFiscal((e) => ({ ...e, empresas: e.empresas.map((x) => (x.chave === chave ? { ...x, [campo]: valor } : x)) }))
-
-function Empresas() {
-    const { empresas } = useEstadoFiscal()
-    return (
-        <>
-            <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Várias empresas no mesmo grupo"
-                description="Cada empresa emite com o próprio CNPJ, certificado, série e regime. Um pedido pode gerar uma nota por empresa: a regra de qual empresa vende cada produto fica aqui (família → empresa) e pode ser trocada item a item na nota. O regime é da empresa, não da tipologia." />
-            <Row gutter={12}>
-                {empresas.map((e) => (
-                    <Col key={e.chave} xs={24} md={12}>
-                        <Card size="small" title={e.nome} extra={<Tag>{e.crt === 1 ? 'Simples Nacional' : 'Regime normal'}</Tag>} style={{ marginBottom: 12 }}>
-                            <Form layout="vertical">
-                                <Row gutter={8}>
-                                    <Col span={12}><Form.Item label="CNPJ"><Input value={e.cnpj} onChange={(v) => mudaEmpresa(e.chave, 'cnpj', v.target.value)} /></Form.Item></Col>
-                                    <Col span={12}><Form.Item label="Inscrição estadual"><Input value={e.ie} onChange={(v) => mudaEmpresa(e.chave, 'ie', v.target.value)} placeholder="a preencher" /></Form.Item></Col>
-                                    <Col span={6}><Form.Item label="UF"><Input value={e.uf} onChange={(v) => mudaEmpresa(e.chave, 'uf', v.target.value.toUpperCase())} /></Form.Item></Col>
-                                    <Col span={6}><Form.Item label="Série"><InputNumber min={1} value={e.serie} onChange={(v) => mudaEmpresa(e.chave, 'serie', Number(v) || 1)} /></Form.Item></Col>
-                                    <Col span={12}><Form.Item label="Próximo número"><InputNumber min={0} value={e.proximoNumero} onChange={(v) => mudaEmpresa(e.chave, 'proximoNumero', Number(v) || 0)} /></Form.Item></Col>
-                                    {e.crt === 1 && <Col span={12}><Form.Item label="CSOSN padrão"><Input value={e.csosn ?? ''} onChange={(v) => mudaEmpresa(e.chave, 'csosn', v.target.value)} /></Form.Item></Col>}
-                                    <Col span={24}><Form.Item label="O que esta empresa vende (família → empresa)" style={{ marginBottom: 0 }}><Input value={e.familiasQueVende} onChange={(v) => mudaEmpresa(e.chave, 'familiasQueVende', v.target.value)} /></Form.Item></Col>
-                                </Row>
-                            </Form>
-                        </Card>
-                    </Col>
-                ))}
-            </Row>
-            <Alert type="warning" showIcon message="A confirmar com o contador" description="CSOSN 103 (isenção por faixa de receita) na De Paula Comércio — o comum seria 102. No WVetro a Esquadrias (Lucro Real) ainda tem CFOPs com CSOSN herdados do Simples." />
-        </>
-    )
-}
-
-function Certificado() {
-    const { empresas } = useEstadoFiscal()
-    const [arquivos, setArquivos] = useState<Record<string, string>>({})
-    const hoje = new Date().toISOString().slice(0, 10)
-    const dias = (d: string) => Math.round((new Date(`${d}T12:00:00Z`).getTime() - new Date(`${hoje}T12:00:00Z`).getTime()) / 86400000)
-    return (
-        <>
-            <Alert type="info" showIcon icon={<SafetyCertificateOutlined />} style={{ marginBottom: 12 }} message="Certificado digital e-CNPJ tipo A1 (arquivo .pfx, validade de 1 ano) — um por empresa emitente"
-                description="O A3 (token ou cartão) não funciona num sistema na nuvem. O arquivo e a senha vão para o provedor de emissão (cada empresa cadastrada como emitente na mesma conta da software house); a senha nunca fica em texto aberto, e o sistema avisa 30 dias antes do vencimento." />
-            <Row gutter={12}>
-                {empresas.map((e) => (
-                    <Col key={e.chave} xs={24} md={12}>
-                        <Card size="small" title={e.nome} style={{ marginBottom: 12 }} extra={e.certificadoValidade ? (dias(e.certificadoValidade) < 30 ? <Tag color="red">vence em {dias(e.certificadoValidade)} dias</Tag> : <Tag color="green">válido até {e.certificadoValidade.split('-').reverse().join('/')}</Tag>) : <Tag color="orange">sem certificado</Tag>}>
-                            <Upload.Dragger accept=".pfx,.p12" multiple={false} showUploadList={false} beforeUpload={(f) => { setArquivos((a) => ({ ...a, [e.chave]: f.name })); return false }}>
-                                <p className="ant-upload-drag-icon"><SafetyCertificateOutlined /></p>
-                                <p>{arquivos[e.chave] ? `Selecionado: ${arquivos[e.chave]} (não foi enviado — demonstração)` : 'Arraste o certificado A1 (.pfx)'}</p>
-                            </Upload.Dragger>
-                            <Form layout="vertical" disabled style={{ marginTop: 8 }}><Form.Item label="Senha do certificado" style={{ marginBottom: 0 }}><Input.Password /></Form.Item></Form>
-                        </Card>
-                    </Col>
-                ))}
-            </Row>
-            <Text type="secondary">Referência: no WVetro, o certificado da Esquadrias De Paula está válido até 22/07/2027 (lido em 02/12/2026).</Text>
-        </>
-    )
-}
-
-function Provedor() {
+export function Provedor() {
     return (
         <Form layout="vertical" disabled>
             <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Sistema neutro, provedor plugável — um contrato só para todas as empresas"
@@ -668,7 +608,7 @@ function Provedor() {
     )
 }
 
-function ResponsavelTecnico() {
+export function ResponsavelTecnico() {
     const { respTec, autXML } = useEstadoFiscal()
     const muda = (campo: keyof typeof respTec, v: string) => gravarFiscal((e) => ({ ...e, respTec: { ...e.respTec, [campo]: v } }))
     return (
@@ -687,26 +627,7 @@ function ResponsavelTecnico() {
     )
 }
 
-function SituacaoNaReceita() {
-    const { empresas } = useEstadoFiscal()
-    return (
-        <>
-            <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Situação na Receita e na SEFAZ — consultada pelo provedor"
-                description="Antes de emitir: o serviço da SEFAZ da UF está no ar (ou em contingência), o certificado está válido, o CNPJ do emitente está ativo e a IE habilitada; e o destinatário tem CNPJ ativo e IE coerente com o indicador. A consulta de cadastro também preenche os dados do cliente pelo CNPJ." />
-            <Table size="small" tableLayout="fixed" pagination={false} rowKey="chave" dataSource={empresas} columns={[
-                { title: 'Empresa', dataIndex: 'nome' },
-                { title: 'CNPJ', dataIndex: 'cnpj', width: 170 },
-                { title: 'Serviço SEFAZ', width: 140, render: (_, e) => <Tag>{e.uf}: a consultar</Tag> },
-                { title: 'Situação do CNPJ', width: 150, render: () => <Tag>a consultar</Tag> },
-                { title: 'IE', width: 150, render: (_, e) => (e.ie ? <Tag>a consultar</Tag> : <Tag color="orange">IE a preencher</Tag>) },
-                { title: 'Certificado', width: 150, render: (_, e) => (e.certificadoValidade ? <Tag color="green">até {e.certificadoValidade.split('-').reverse().join('/')}</Tag> : <Tag color="orange">sem certificado</Tag>) },
-            ]} />
-            <Space style={{ marginTop: 12 }}><Button disabled>Consultar agora</Button><Button disabled>Consultar cadastro de um CNPJ</Button></Space>
-        </>
-    )
-}
-
-function RegrasEditaveis() {
+export function RegrasEditaveis() {
     const { regras } = useEstadoFiscal()
     const muda = (id: string, campo: keyof RegraTributaria, v: string | number) => gravarFiscal((e) => ({ ...e, regras: e.regras.map((r) => (r.id === id ? { ...r, [campo]: v } : r)) }))
     const num = (r: RegraTributaria, campo: keyof RegraTributaria) => <InputNumber size="small" style={{ width: '100%' }} value={r[campo] as number} step={0.01} onChange={(v) => muda(r.id, campo, Number(v) || 0)} />
@@ -752,7 +673,7 @@ function RegrasEditaveis() {
     )
 }
 
-function ClientesFiscais() {
+export function ClientesFiscais() {
     const fiscal = useEstadoFiscal()
     const { data } = useCustomers()
     const lista = (data ?? []) as Customer[]
@@ -813,7 +734,7 @@ function ClientesFiscais() {
     )
 }
 
-function Contador() {
+export function Contador() {
     return (
         <Form layout="vertical" disabled>
             <Row gutter={12}>
@@ -821,23 +742,5 @@ function Contador() {
             </Row>
             <Text type="secondary">O contador recebe os XMLs do período e os TXT do SPED, e devolve o recibo de transmissão. O CPF/CNPJ dele entra nos autorizados a baixar o XML (aba Responsável técnico).</Text>
         </Form>
-    )
-}
-
-export function ConfiguracaoFiscalDemonstracao() {
-    return (
-        <>
-            <FaixaDoFiscal />
-            <Tabs tabBarStyle={{ paddingInline: 16 }} items={[
-                { key: 'empresas', label: 'Empresas emitentes', children: <Empresas /> },
-                { key: 'certificado', label: 'Certificados digitais', children: <Certificado /> },
-                { key: 'receita', label: 'Situação na Receita/SEFAZ', children: <SituacaoNaReceita /> },
-                { key: 'clientes', label: 'Clientes fiscais e obras', children: <ClientesFiscais /> },
-                { key: 'regras', label: 'Regras tributárias e CFOP', children: <RegrasEditaveis /> },
-                { key: 'provedor', label: 'Provedor de emissão', children: <Provedor /> },
-                { key: 'resptec', label: 'Responsável técnico', children: <ResponsavelTecnico /> },
-                { key: 'contador', label: 'Contador', children: <Contador /> },
-            ]} />
-        </>
     )
 }

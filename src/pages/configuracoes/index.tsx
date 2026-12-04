@@ -15,7 +15,9 @@ import {
     SaveOutlined,
     LockOutlined,
     SettingOutlined,
+    FileTextOutlined,
 } from '@ant-design/icons'
+import { NotasFiscaisNasConfiguracoes } from '@/page-parts/fiscal/notas-fiscais-nas-configuracoes.component'
 import { DicionarioDoAgente } from '@/page-parts/atendimentos-ia/dicionario.component'
 import { useAuth } from '@/hooks/use-auth.hook'
 import { useRequireAccountAdmin } from '@/hooks/use-require-account-admin.hook'
@@ -25,7 +27,7 @@ import { UNIT_MEASURE_ENUM } from '@/shared/enums/unit-measure-type'
 import { CurrencyInput } from '@/components/currency-input.component'
 import { formatPercentWithDigits } from '@/utils/formatters'
 
-const VALID_SETTINGS_TABS = ['business', 'tax', 'team', 'calc']
+const VALID_SETTINGS_TABS = ['business', 'tax', 'notas-fiscais', 'team', 'dicionario', 'calc']
 
 // Alíquotas de presunção padrão por tipo de atividade LP (espelho de lucro_presumido_rates)
 // Usadas como sugestão ao selecionar atividade; o tenant pode sobrescrever manualmente.
@@ -1128,6 +1130,13 @@ function Settings() {
                             forceRender: true,
                             label: (<span><BankOutlined style={{ marginRight: 6 }} />Fiscal / Tributário</span>),
                             children: <TaxTabContent taxForm={taxForm} brazilianStates={brazilianStates} tenantSettings={tenantSettings} loading={loading} onSave={handleSaveTax} />,
+                        },
+                        {
+                            // 04/12/2026 (dono do produto): a configuração fiscal da empresa mora aqui — certificado, dados, numeração, regras.
+                            // O menu Fiscal fica só com a operação (notas, créditos, SPED).
+                            key: 'notas-fiscais',
+                            label: (<span><FileTextOutlined style={{ marginRight: 6 }} />Notas fiscais</span>),
+                            children: <NotasFiscaisNasConfiguracoes regimeDaConta={tenantSettings?.tax_regime ?? null} cnpjDaConta={tenant?.cnpj_cpf ?? null} nomeDaConta={tenant?.name ?? null} superAdmin={!!currentUser?.is_super_admin} />,
                         },
                         {
                             key: 'team',

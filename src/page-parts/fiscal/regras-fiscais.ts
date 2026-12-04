@@ -107,7 +107,7 @@ export function gerarDuplicatas(total: number, parcelas: number, primeiroVencime
 
 // ── A nota no leiaute ────────────────────────────────────────────────────────────────────
 
-export type EmitenteDaNota = { cnpj: string; nome: string; ie: string; crt: 1 | 3; uf: string; serie: number }
+export type EmitenteDaNota = { cnpj: string; nome: string; ie: string; crt: 1 | 2 | 3 | 4; uf: string; serie: number }
 export type DestinatarioDaNota = {
     cpfCnpj: string; nome: string; indIEDest: 1 | 2 | 9; ie: string | null; email: string | null
     xLgr: string; nro: string; xBairro: string; cMun: string | null; xMun: string; uf: string; cep: string

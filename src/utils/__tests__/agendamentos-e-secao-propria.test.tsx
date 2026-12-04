@@ -172,7 +172,9 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     // Decisão do dono do produto de 03/12/2026 ("Agendamentos a gente vai ocultar do menu"). Até essa data este caso afirmava
     // Agenda e Relatório Agenda sob "Agendamentos" (05/10/2026): não era defeito, a regra mudou (`decisao-sob-regra-da-epoca.md`).
     expect(secoes['Agendamentos']).toBeUndefined()
-    expect(secoes['Fiscal']).toEqual(['Notas fiscais', 'Créditos', 'SPED e arquivos', 'Configuração fiscal'])
+    // 04/12/2026 (dono do produto): "Configuração fiscal" saiu do menu Fiscal e foi para Configurações › Notas fiscais;
+    // o Fiscal fica só com a operação. Até essa data a lista terminava em 'Configuração fiscal' (`decisao-sob-regra-da-epoca.md`).
+    expect(secoes['Fiscal']).toEqual(['Notas fiscais', 'Créditos', 'SPED e arquivos'])
   })
 
   it('>>> e SAÍRAM de "Operacional", que fica com Conectividade e Usuários <<<', () => {
@@ -299,7 +301,9 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
   it('>>> com as três telas do Fiscal dentro, e Relatório Agenda em lugar nenhum <<<', () => {
     const { porTitulo } = blocos(r.container)
     expect(porTitulo['Fiscal'].join()).toContain('Notas fiscais')
-    expect(porTitulo['Fiscal'].join()).toContain('Configuração fiscal')
+    // 04/12/2026: a configuração fiscal foi para Configurações › Notas fiscais (não está mais no Fiscal).
+    expect(porTitulo['Fiscal'].join()).not.toContain('Configuração fiscal')
+    expect(porTitulo['Fiscal'].join()).toContain('SPED e arquivos')
     expect(Object.values(porTitulo).join()).not.toContain('Relatório Agenda')
     expect(porTitulo['Operacional']).toBeUndefined()
     expect(Object.values(porTitulo).join()).not.toContain('Usuários')
