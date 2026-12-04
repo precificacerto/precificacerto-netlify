@@ -14,6 +14,7 @@ import { Alert, Button, Card, Checkbox, Col, Descriptions, Drawer, Form, Input, 
 import { CheckCircleFilled, ClockCircleOutlined, ExclamationCircleFilled, PlusOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons'
 import { gravarFiscal, useEstadoFiscal, type Crt, type EmpresaEmitente } from './estado-fiscal'
 import { apenasDigitos, crtDoRegime, diasAteVencer, dadosDaConsultaDeCep, dadosDaConsultaDeCnpj, mascaraCnpj, preencherVazios, ROTULO_DO_CRT, situacaoDaEmpresa, type RespostaCep, type RespostaCnpj } from './onboarding-fiscal'
+import { ProvedorDeAssinaturaConfig } from '@/page-parts/contratos/contratos-dos-clientes.component'
 import { ClientesFiscais, Contador, Provedor, RegrasEditaveis, ResponsavelTecnico } from './demonstracao-fiscal.component'
 
 const { Text } = Typography
@@ -336,6 +337,7 @@ export function NotasFiscaisNasConfiguracoes(props: Props) {
             base.push(
                 { key: 'provedor', label: 'Provedor (super admin)', children: <Provedor /> },
                 { key: 'resptec', label: 'Responsável técnico (super admin)', children: <ResponsavelTecnico /> },
+                { key: 'assinatura', label: 'Assinatura eletrônica (super admin)', children: <ProvedorDeAssinaturaConfig /> },
             )
         }
         return base

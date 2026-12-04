@@ -8,7 +8,8 @@ import {
     type CarimboDeTempo,
     type DocumentLifecycle,
 } from '@/utils/customer-history-status'
-import { Button, Dropdown, Input, Modal, Space, Table, Tag, message, Popconfirm, Spin, Tooltip } from 'antd'
+import { Button, Dropdown, Input, Modal, Space, Table, Tabs, Tag, message, Popconfirm, Spin, Tooltip } from 'antd'
+import { ContratosDosClientes } from '@/page-parts/contratos/contratos-dos-clientes.component'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { Layout } from '@/components/layout/layout.component'
@@ -89,6 +90,7 @@ function Clients() {
     const [messageApi, contextHolder] = message.useMessage()
 
     const router = useRouter()
+    const secao = router.query.secao === 'contratos' ? 'contratos' : 'clientes'
 
     /**
      * O link da ficha, LEVANDO O ENDEREÇO DE VOLTA.
@@ -345,6 +347,15 @@ function Clients() {
         <Layout title={PAGE_TITLES.CLIENTS} subtitle="Gerenciamento de clientes e contatos">
             {contextHolder}
 
+            <Tabs
+                activeKey={secao}
+                onChange={(k) => { void router.replace({ pathname: router.pathname, query: k === 'contratos' ? { secao: 'contratos' } : {} }, undefined, { shallow: true }) }}
+                items={[
+                    {
+                        key: 'clientes',
+                        label: 'Clientes',
+                        children: (
+                            <>
             {/* KPIs */}
             <div className="kpi-grid">
                 <CardKPI title="Total de Clientes" value={totalClients} icon={<TeamOutlined />} variant="blue" />
@@ -493,9 +504,13 @@ function Clients() {
                     />
                 )}
             </div>
-
-
-
+                            </>
+                        ),
+                    },
+                    // Contratos de venda por empresa emitente (PO, 04/12/2026): modelo da empresa, envio do link e assinatura.
+                    { key: 'contratos', label: 'Contratos', children: <ContratosDosClientes /> },
+                ]}
+            />
         </Layout>
     )
 }

@@ -38,6 +38,7 @@
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
     "jszip": "^3.10.1",
+    "mammoth": "^1.13.0",
     "next": "^15.1.6",
     "node-forge": "^1.4.4",
     "nodemailer": "^6.9.16",
