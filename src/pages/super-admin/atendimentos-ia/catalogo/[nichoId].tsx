@@ -44,6 +44,7 @@ import { chamarRota, gravarTabelaNova } from '@/page-parts/atendimentos-ia/api'
 import { FornecedorModal, TITULO_FORNECEDOR_NAO_CREDENCIADO, type DadosDoFornecedor, type ErroDoFornecedor } from '@/page-parts/atendimentos-ia/fornecedor-modal.component'
 import { FamiliasCard, type DadosDaFamilia } from '@/page-parts/atendimentos-ia/familias.component'
 import { MotoresDoCatalogo } from '@/page-parts/atendimentos-ia/motores-do-catalogo.component'
+import { AgentesDoCatalogo } from '@/page-parts/atendimentos-ia/agentes-do-catalogo.component'
 import { EtapasDoCatalogo } from '@/page-parts/atendimentos-ia/etapas-do-catalogo.component'
 import { DesenhosDoCatalogo } from '@/page-parts/atendimentos-ia/desenhos-do-catalogo.component'
 import { CategoriasDoCatalogo } from '@/page-parts/atendimentos-ia/categorias-do-catalogo.component'
@@ -195,6 +196,7 @@ export default function NichoDoCatalogo() {
             <div data-aba-motores><MotoresDoCatalogo fornecedores={fornecedores} categorias={categorias} familias={familias} /></div>
         ),
         etapas: <div data-aba-etapas><EtapasDoCatalogo /></div>,
+        agentes: <div data-aba-agentes><AgentesDoCatalogo /></div>,
         desenhos: <div data-aba-desenhos><DesenhosDoCatalogo /></div>,
         dicionario: <div data-aba-dicionario><DicionarioDoAgente escopo="geral" /></div>,
     }

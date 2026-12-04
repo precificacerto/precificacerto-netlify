@@ -41,7 +41,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { abasDaDP02NoBanco } from './fixtures/abas-da-DP-02-no-banco'
-import { CATALOGO_DE_ETAPAS, ITEM_DO_CALCULO, ITEM_DO_LEVANTAMENTO, etapa, etapasPadrao } from './fixtures/etapas-da-familia'
+import { CATALOGO_DE_ETAPAS, ITEM_DO_CALCULO, ITEM_DO_LEVANTAMENTO, etapa, etapasPadrao, INSTRUCAO_DO_CATALOGO, INSTRUCOES_DO_CATALOGO } from './fixtures/etapas-da-familia'
 
 type Linha = Record<string, unknown>
 
@@ -274,6 +274,7 @@ function montar() {
         orcamentista_materia_prima: [{ id: 'mp-pvc', tenant_id: TENANT, nome: 'Esquadrias de PVC', familia: 'PVC', formato: 'FABRICACAO' }],
         orcamentista_familia_etapa: etapasPadrao(TENANT, 'mp-pvc', MOTOR),
         orcamentista_etapa_catalogo: CATALOGO_DE_ETAPAS.map((c) => ({ ...c })),
+        orcamentista_familia_instrucao_catalogo: INSTRUCOES_DO_CATALOGO.map((x) => ({ ...x })),
         orcamentista_motor: [{ id: MOTOR, nome: 'Motor_Wolf_PVC', fornecedor_id: 'f-wolff', arquivado_em: null }],
         // as tabelas de PREÇO da empresa são DERIVADAS (26/10/2026): a base de conhecimento vincula a Wolff no PERFIL
         // e o VIDRO (12/11/2026, o comando único): a Estrela, fornecedora PRINCIPAL da categoria VIDRO — o custo do vidro sai da tabela dela
@@ -760,7 +761,7 @@ beforeEach(() => {
         }
         if (url.endsWith('/chat/send/text') && estado.envioPendura) return pendurar()
         // 0073: o pedido da 3ª CAMADA (a referência pelo modelo): o sistema é a instrução da referência; responde o JSON do estado (ou null)
-        if (url === ANTHROPIC && !corpo.tools && corpo.system === require('@/lib/atendimentos-ia/referencia-pelo-modelo').INSTRUCAO_DA_REFERENCIA) {
+        if (url === ANTHROPIC && !corpo.tools && corpo.system === require('@/utils/__tests__/fixtures/agentes-do-catalogo').INSTRUCAO_DA_REFERENCIA) {
             estado.pedidosDeReferencia += 1
             const ref = estado.referenciaDoModelo
             return { ok: true, status: 200, json: async () => ({ id: 'msg_ref', type: 'message', role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ referencia: ref }) }], usage: { input_tokens: 1, output_tokens: 1 } }) }
@@ -2579,7 +2580,7 @@ describe('(20) o CONTEXTO DO ATENDIMENTO: o prompt manda em quando e em que form
  */
 describe('(21) o PROMPT BASE abre o sistema de toda empresa, e o contexto da empresa vem depois', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PROMPT_BASE } = require('@/utils/atendimentos-ia-prompt-base') as typeof import('@/utils/atendimentos-ia-prompt-base')
+    const { PROMPT_BASE } = require('@/utils/__tests__/fixtures/agentes-do-catalogo') as typeof import('@/utils/__tests__/fixtures/agentes-do-catalogo')
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { blocoDoContexto } = require('@/lib/atendimentos-ia/contexto-do-atendimento') as typeof import('@/lib/atendimentos-ia/contexto-do-atendimento')
     const sistemaDe = (i = 0) => textoDoSistema(estado.chamadasDaLlm[i].corpo.system)
@@ -3291,7 +3292,7 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
 
     it('o PROMPT BASE (0062): a quantidade 1 fica; porta × janela e os limites saíram do prompt (o código os garante) e a seção de IDENTIFICAÇÃO entra', () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { PROMPT_BASE } = require('@/utils/atendimentos-ia-prompt-base') as typeof import('@/utils/atendimentos-ia-prompt-base')
+        const { PROMPT_BASE } = require('@/utils/__tests__/fixtures/agentes-do-catalogo') as typeof import('@/utils/__tests__/fixtures/agentes-do-catalogo')
         expect(PROMPT_BASE).toContain('Quantidade não dita é 1: assuma e não pergunte quantas.')
         for (const regra of ['NUNCA troque porta por janela', 'NUNCA escolha tipologia em que a medida dita não cabe']) expect(PROMPT_BASE).not.toContain(regra)
         expect(PROMPT_BASE).toContain('IDENTIFICAÇÃO — REGRAS INVIOLÁVEIS')
@@ -3798,7 +3799,7 @@ describe('(28) as frases do modelo: a redação validada, o rascunho quando não
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const R = () => require('@/lib/atendimentos-ia/redacao-da-resposta') as typeof import('@/lib/atendimentos-ia/redacao-da-resposta')
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PROMPT_BASE } = require('@/utils/atendimentos-ia-prompt-base') as typeof import('@/utils/atendimentos-ia-prompt-base')
+    const { PROMPT_BASE } = require('@/utils/__tests__/fixtures/agentes-do-catalogo') as typeof import('@/utils/__tests__/fixtures/agentes-do-catalogo')
 
     it('a redação válida é o que o vendedor recebe; o pedido é SEM ferramenta, com o prompt base e a tarefa no sistema, o histórico e o rascunho por último', async () => {
         estado.redacao = () => 'De quem é essa obra? Me diga o nome do cliente.'
@@ -3809,7 +3810,7 @@ describe('(28) as frases do modelo: a redação validada, o rascunho quando não
         const [{ rascunho, corpo }] = estado.redacoes
         expect(rascunho).toBe(conversa.FRASE_SEM_NOME)
         expect(corpo.tools).toBeUndefined()
-        expect(textoDoSistema(corpo.system).startsWith(`${PROMPT_BASE}\n\n${R().INSTRUCAO_DA_REDACAO}`)).toBe(true)
+        expect(textoDoSistema(corpo.system).startsWith(`${PROMPT_BASE}\n\n${require('@/utils/__tests__/fixtures/agentes-do-catalogo').INSTRUCAO_DA_REDACAO}`)).toBe(true)
         expect(corpo.max_tokens).toBe(400)
         expect(corpo.messages).toEqual([{ role: 'user', content: `MENSAGEM DO VENDEDOR:\noi\n\nRASCUNHO:\n${conversa.FRASE_SEM_NOME}` }])
         expect(R().pedidoDaRedacao('oi', 'x')).toBe('MENSAGEM DO VENDEDOR:\noi\n\nRASCUNHO:\nx')
@@ -3833,7 +3834,7 @@ describe('(28) as frases do modelo: a redação validada, o rascunho quando não
         // pura: com e sem caixa; o rascunho com "Item N" passa
         expect(R().redacaoValida('Qual o vidro da Esquadria 2?', 'Item 2: Qual o vidro?', null).motivo).toBe('esquadria')
         expect(R().redacaoValida('Qual o vidro do item 2?', 'Item 2: Qual o vidro?', null)).toEqual({ texto: 'Qual o vidro do item 2?', motivo: 'usada' })
-        expect(R().INSTRUCAO_DA_REDACAO).toContain('Cada peça do levantamento é um ITEM')
+        expect(require('@/utils/__tests__/fixtures/agentes-do-catalogo').INSTRUCAO_DA_REDACAO).toContain('Cada peça do levantamento é um ITEM')
     })
 
     it('com o contexto da empresa: o bloco dela vai no FIM do sistema da redação; o histórico vai antes do rascunho', async () => {
@@ -4229,18 +4230,20 @@ describe('(30) as etapas declaradas na conversa: a ação manda, a falta é nome
         await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, temperado 5mm')
         const sistema = textoDoSistema(estado.chamadasDaLlm[0].corpo.system)
         expect(sistema).not.toContain('Some dez por cento')
-        expect(sistema).not.toContain(CABECALHO_DA_INSTRUCAO_DA_ETAPA)
-        expect(linhaIa()[0]).toContain(' instrucao_etapa=0 ')
+        // a seção que existe é só a do levantamento (a do catálogo, 0135): a do cálculo não entra
+        expect(sistema).toContain(INSTRUCAO_DO_CATALOGO)
+        expect(linhaIa()[0]).toContain(' instrucao_etapa=1 ')
         expect(linhaIa()[0]).toContain(' instrucao_sem_efeito=2:CALCULAR_BARRAS:39 ')
     })
 
-    it('sem instrução preenchida (a De Paula hoje): nenhuma seção, nenhuma anotação — o sistema é o de sempre', async () => {
+    it('empresa que não alterou a instrução (a De Paula hoje): vale a do CATÁLOGO, identificada pela etapa, e nenhuma anotação de "sem efeito" (0135, 04/12/2026)', async () => {
         llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }] })
         await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, temperado 5mm')
         const sistema = textoDoSistema(estado.chamadasDaLlm[0].corpo.system)
-        expect(sistema).not.toContain('[Etapa ')
-        expect(sistema).not.toContain(CABECALHO_DA_INSTRUCAO_DA_ETAPA)
-        expect(linhaIa()[0]).toContain(' instrucao_etapa=0 ')
+        expect(sistema).toContain('[Etapa 1 — Apanhado e levantamento de esquadrias]')
+        expect(sistema).toContain(CABECALHO_DA_INSTRUCAO_DA_ETAPA)
+        expect(sistema).toContain(INSTRUCAO_DO_CATALOGO)
+        expect(linhaIa()[0]).toContain(' instrucao_etapa=1 ')
         expect(linhaIa()[0]).not.toContain('instrucao_sem_efeito')
     })
 
@@ -4488,7 +4491,7 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
         ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
             // os textos da empresa por família e fornecedor (20261121000003), na primeira onda: nada escrito, uma leitura só
             'orcamentista_texto_do_caminho'],
-        ['orcamentista_familia_catalogo', 'orcamentista_familia_catalogo', 'orcamentista_familia_etapa', 'orcamentista_fornecedor', 'orcamentista_tabela'],
+        ['orcamentista_familia_catalogo', 'orcamentista_familia_catalogo', 'orcamentista_familia_etapa', 'orcamentista_familia_instrucao_catalogo', 'orcamentista_fornecedor', 'orcamentista_tabela'],
         ['orcamentista_etapa_catalogo', 'orcamentista_motor'],
         ['orcamentista_fornecedor', 'orcamentista_motor_tipologia_detalhe'],
         ['orcamentista_motor_tipologia_detalhe'],
@@ -4765,7 +4768,7 @@ describe('(34) o sistema em dois blocos: o estável marcado para o cache, o vol�
     type Bloco = { type: string; text: string; cache_control?: { type: string } }
     const blocos = (k: number) => estado.chamadasDaLlm[k].corpo.system as Bloco[]
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PROMPT_BASE } = require('@/utils/atendimentos-ia-prompt-base') as typeof import('@/utils/atendimentos-ia-prompt-base')
+    const { PROMPT_BASE } = require('@/utils/__tests__/fixtures/agentes-do-catalogo') as typeof import('@/utils/__tests__/fixtures/agentes-do-catalogo')
 
     it('dois blocos: o primeiro com cache_control ephemeral e tudo o que é da conta; o segundo sem marca, começando na montagem', async () => {
         llmResponde({})

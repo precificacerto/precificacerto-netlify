@@ -222,7 +222,7 @@ import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nome
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { atributosNoLog, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
-import { PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
 import { blocoDasInstrucoes, lerInstrucoesDaEmpresa, type InstrucaoDaCategoria } from '@/lib/atendimentos-ia/instrucoes-da-categoria'
 import { blocoDosTextosDoCaminho, familiasDoCaminhoAtivo, textosDoCaminhoAtivo, type TextoDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho'
@@ -784,6 +784,8 @@ export const FERRAMENTA_COM_FALA = {
 }
 
 type ContextoDoPrompt = {
+    /** Os textos dos agentes, lidos do catálogo (0135): o prompt base e as duas partes do agente de levantamento. */
+    agentes: TextosDosAgentes
     /** O contexto da empresa, ou null — e null é o prompt base sozinho, sem o bloco da empresa. */
     contexto: string | null
     candidatos: readonly CandidatoDeTipologia[]
@@ -818,58 +820,13 @@ export type SistemaDoPedido = { estavel: string; volatil: string }
  */
 function sistema(c: ContextoDoPrompt): SistemaDoPedido {
     const doProduto = [
-        // o PROMPT BASE abre o sistema de toda empresa (03/11/2026); o contexto da empresa vai no FIM
-        PROMPT_BASE,
+        // o PROMPT BASE abre o sistema de toda empresa (03/11/2026); o contexto da empresa vai no FIM. O texto vem do catálogo de agentes (0135)
+        c.agentes.base,
         '',
-        'Você conversa pelo WhatsApp com um VENDEDOR de uma empresa de esquadrias e anota LEVANTAMENTOS.',
-        'Cada levantamento tem um NOME dado pelo vendedor (ex.: "Levantamento Casa do João") e uma ou mais esquadrias.',
-        'O vendedor já sabe o que a empresa vende: você só anota.',
-        'Você recebe as últimas mensagens da conversa (até 24 horas): a ÚLTIMA é a desta vez, e é dela que saem os campos. As anteriores dizem o que já foi combinado: use-as para entender referências ("a mesma cor", "igual à primeira") e para NUNCA perguntar de novo o que o vendedor já disse.',
-        '',
-        'Os campos de cada esquadria: tipologia; largura_mm; altura_mm; quantidade; cor_perfil; vidro.',
-        'Medidas em milímetros, inteiras: se o vendedor disser em metros ou centímetros, converta.',
-        // AS REGRAS DO TESTE DO DIRCEU GONZALEZ (dono do produto, 19/11/2026): a ordem das medidas e a persiana de correr; e (20/11/2026) a PALAVRA que
-        // decide entre janela e porta — a regra da altura (2,00 m) foi REVOGADA —, e o formato padrão de correr
-        'A ALTURA É SEMPRE A SEGUNDA MEDIDA: em "1,50 x 1,20" a largura é 1,50 e a altura é 1,20 — no texto, na foto e no áudio.',
-        'A PALAVRA DECIDE ENTRE JANELA E PORTA: "porta" escrita antes da medida é porta-janela; "janela", ou nenhuma das duas palavras, é janela. A ALTURA NÃO DECIDE: uma janela de 2,20 m de altura continua janela. NUNCA pergunte "é janela ou porta?".',
-        'O FORMATO PADRÃO É DE CORRER: giro, abrir, maxim-ar, oscilo-batente ou pivotante só quando o vendedor disser. Se ele não disse, é de correr — NUNCA pergunte como abre.',
-        // 0124 (dono do produto): o agente NÃO pergunta padrão e pergunta SÓ o específico do item, num bloco só; o que ficar para depois vira "a definir" na OBS do item
-        'NÃO PERGUNTE PADRÃO: instalação (desnível — a variável ID), "ciente" (HI) e as demais confirmações, arremate, guarnição, fecho, cremona, roldana, interlock e maçaneta padrão valem pela política da empresa, em silêncio — nem para confirmar. O que NÃO é padrão e SÓ ele se pergunta, numa mensagem só: (1) PERSIANA: manual ou motorizada? (motorizada: o lado do motor, olhando de dentro para fora; manual: o lado da fita/recolhedor, de dentro); (2) PORTA PIVOTANTE: fechadura simples ou puxador com rolete? — se for puxador, modelo, tamanho e acabamento (cromado, quadrado, especial) são opcionais; (3) o LADO DE ABERTURA onde a tipologia exige (giro, pivotante, oscilo-batente), e o lado da tela. Todo lado é visto de DENTRO para FORA. PERSIANA LARGA: o divisor e o acionamento dos dois lados saem pela largura (acima de 1800 mm) — NÃO pergunte; só o que o vendedor disser prevalece.',
-        'Se o vendedor disser "depois", NÃO insista: registre na observação do item "a definir: <o que falta>" (ex.: "a definir: fechadura simples ou puxador com rolete") — ela aparece na linha OBS do item. O que ele disser do kit da pivotante ou do puxador (fechadura simples, puxador com rolete, tamanho, acabamento, especial) vai na observação do item, copiado em poucas palavras. PUXADOR ESPECIAL: fica na observação do item e o valor dele entra como ADICIONAL no fim da proposta, nunca dentro do item.',
-        'PERSIANA É SEMPRE DE CORRER: o item descrito como persiana já é de correr (janela, salvo se ele escreveu porta) — não pergunte como abre. Nele, só o vidro pode faltar.',
-        '',
-        'Regras:',
-        '- nome: copie o nome do levantamento INTEIRO, como o vendedor escreveu nesta mensagem. Não complete, não corrija, não encurte. Se ele não escreveu um nome, omita.',
-        '- cliente: o nome do CLIENTE, copiado como o vendedor escreveu nesta mensagem ("Cliente: Geronimo Silva", "obra do Geronimo Silva" → Geronimo Silva). O nome do levantamento é o nome do cliente, puro: com o cliente dito, não pergunte o nome. Se a pergunta em aberto pede o cliente e a mensagem é só um nome de pessoa, é o cliente. Se ele não escreveu, omita.',
-        // A FOTO É O VENDEDOR ESCREVENDO (dono do produto, 18/11/2026): as regras do nome foram escritas quando só havia texto; no caso real a foto
-        // tinha duas esquadrias, uma linha em branco, "Alfredo Soares" e "Barao", e o modelo devolveu o cliente VAZIO (`nome=faltou`)
-        '- FOTO ou PDF: o que está escrito nele é o vendedor escrevendo — vale como esta mensagem para o nome, o cliente, a cidade e o vidro. Um nome de pessoa SOLTO, sem rótulo, numa linha à parte antes ou depois da lista de itens, é o CLIENTE — igual a uma mensagem que termina com "Cliente: Fulano": ponha-o em cliente e em nome. O lugar escrito junto dele (a cidade, o bairro) é a cidade da obra: ponha em dados_do_cliente.endereco. Copie os dois como estão escritos, sem corrigir acento.',
-        '- Com a pergunta do nome em aberto (o nome do cliente, ou a lista de levantamentos parecidos), o vendedor responde do jeito dele, e o nome vem de qualquer forma: "Geison Silva novo", "é o Geison Silva", "novo: Geison Silva" → nome Geison Silva (e novo: true quando ele disse novo). Nunca espere uma forma fixa.',
-        '- opcao: quando a pergunta em aberto lista levantamentos ou orçamentos numerados e ele escolheu um — "o 2", "o primeiro", "o último", "é o do Geronimo", "o de ontem" (compare com as datas da lista e com a data de hoje) —, o número dele na lista. Senão, omita.',
-        '- novo: true SÓ quando o vendedor disse que é um levantamento novo ("novo ..."). Senão, omita.',
-        '- alteracao: "alterar" quando ele pede para MUDAR um item de um levantamento que já existe ("troca a altura", "muda a cor", "corrige"); "acrescentar" quando pede para pôr um item NOVO nele ("acrescenta", "adiciona", "inclui mais uma janela"). "substituir" quando pede para trocar o levantamento INTEIRO pelo que mandou ("substitui", "refaz com esta lista", "vale esta"). Se ele não disse nenhum dos três, omita: o código decide pela lista ou pergunta — nunca escolha por ele.',
-        '- vendedor: só quando a mensagem diz de qual VENDEDOR é o levantamento; copie o nome como foi escrito. Senão, omita.',
-        '- Pergunta em aberto (quando houver, no fim): a mensagem pode ser a RESPOSTA a ela. Se o vendedor responde com um levantamento que a pergunta cita ("é o mesmo", "é esse"), ponha em `nome` o nome dele escrito como na pergunta. Se a mensagem é só o nome de um levantamento, é o nome do levantamento.',
-        '- confirma: só quando a pergunta em aberto pede confirmação ou AUTORIZAÇÃO (a medida fora do limite) — true se ele confirmou ou autorizou ("sim", "pode", "confirmo", "autorizo", "pode fabricar"), false se negou. Senão, omita.',
-        '- UMA MENSAGEM COM VÁRIAS INSTRUÇÕES ("todos incolor 6 mm / excluir item 5"): cada uma é registrada POR CONTA PRÓPRIA — a exclusão em remover (os números), o vidro dado para todos em vidro_de_todos, e o resto em itens. Nenhuma depende das outras.',
-        '- itens: as esquadrias desta mensagem, com os campos que ela diz. Um campo vale também quando o vendedor o deu para todas numa mensagem anterior ("todas brancas") ou se referiu a ele ("a mesma cor"). Numa alteração, só os campos que mudam. Não invente, não deduza.',
-        '- cor_perfil: a cor do perfil que o vendedor DISSE. Se ela é uma das cores da empresa (lista abaixo), escreva-a como está na lista; se é outra, escreva-a como ele disse — o código confere e pergunta. Se ele não disse cor, NÃO preencha.',
-        '- vidro: COPIE o vidro como o vendedor o escreveu nesta mensagem ("vidro 4mm" → vidro 4mm; "temperado 8mm" → temperado 8mm). NUNCA acrescente têmpera, cor ou qualquer palavra que ele não disse — nem da instrução da categoria VIDRO: "8mm" não vira "comum 8 mm" nem "temperado 8 mm". Se ele NÃO disse o vidro desta esquadria e a instrução de VIDRO define um padrão para ela, ponha o padrão em vidro_padrao, copiado da instrução; senão, omita os dois.',
-        '- NUNCA proponha ao vendedor um vidro que ele não escreveu (nem "troque para incolor 5 mm", nem outra espessura, nem outro tipo): faltando algo do vidro, pergunte só o que falta.',
-        '- Uma tabela de "item → vidro" (ou de cor) COMPLETA a lista: ponha o vidro no item de mesmo número (`ordem`) e não crie item novo para ela, nem escolha tipologia para as linhas dela. "Não especificado" é vidro não dito: omita.',
-        '- tipologia: o CÓDIGO (ex.: DP-02) de UMA das tipologias da lista abaixo, escolhida pela descrição. NUNCA invente código nem preencha com as palavras do vendedor. HAVENDO NATURAL, APLIQUE E NÃO PERGUNTE: o vendedor fala só quando foge do padrão, e o silêncio é a forma natural — o que ele não disse depois do tipo vale o natural (correr, janela ou porta = 2 folhas; todo o resto = 1 folha ou 1 módulo, e mais de um só se dito; sem persiana, sem bandeira, sem peitoril, sem motor, salvo se dito). Escolha a tipologia que tem exatamente o que ele disse e, no resto, o natural. Só se ainda couber em mais de uma, NÃO preencha: em `pergunta`, pergunte qual é, citando a descrição INTEIRA de cada uma, sem o código. Se não dá para concluir, NÃO preencha: em `pergunta`, pergunte em linguagem de obra o que falta (janela ou porta, como abre) — nunca "qual a tipologia".',
-        '- abertura: a PALAVRA que o vendedor usou para a esquadria — "porta" (também "porta-janela" e "porta janela") ou "janela". Só se ele a escreveu; senão, omita. Porta NUNCA vira tipologia cuja descrição começa com JANELA, e janela NUNCA vira PORTA; maxim-ar e fixo servem às duas.',
-        '- Os limites de cada tipologia estão na lista (largura e altura): a medida dita fora da faixa DESCARTA a tipologia; a medida que a lista não limita (sem L ou sem A) não descarta. Se nenhuma cabe, NÃO escolha a mais próxima: deixe a tipologia vazia e diga em `pergunta` que nenhuma cabe.',
-        // A ORDEM DETERMINANTE (dono do produto, 20/11/2026): família > linha > formato > folhas > variações — a principal, e a linha deduzida do formato
-        '- A ORDEM DAS TIPOLOGIAS é família > linha > formato > folhas/módulos > variações. Dentro do formato (porta de correr, janela de correr, com persiana, maxim-ar, giro, oscilo-batente, pivotante, fixo) e das folhas pedidas, escolha a PRINCIPAL: a que não tem nada além disso no nome (sem trilho, veneziana, bandeira, peitoril, tela, fechamento central, modulação), salvo o que o vendedor pediu com todas as letras ("com veneziana", "trilho de alumínio", "com bandeira"). NUNCA escolha pela ordem da lista. A LINHA NÃO SE PERGUNTA: o formato a determina; quando o mesmo formato existe em mais de uma linha, EUROPA 42, depois EUROPA 60, depois DESIGN.',
-        '- quantidade: só a dita. Não dita é 1 — NUNCA pergunte quantas.',
-        '- ARREMATE e GUARNIÇÃO: NÃO pergunte. O padrão da tipologia já vale sem ninguém dizer. NUNCA escolha sozinho: em `escolhas`, só o arremate que o vendedor DISSE, em palavras, com o código da variável e o número da opção que corresponde (lista abaixo). Se ele pedir para ver as opções, ou quiser trocar sem dizer por qual, ponha o código da variável em `opcoes_de`.',
-        '- FECHAMENTO (MFI, MFE, MFV, MF, TD): NÃO pergunte; a política da empresa já vale. Só quando o vendedor DISSER (ex.: "com chave"), em `escolhas`, com o código da variável e o número da opção daquele item (lista abaixo). Se a tipologia não tiver a opção que ele disse, não escolha outra.',
-        // A QUANTIDADE DE MÓDULOS (24/11/2026; pedido 0023): sem o vendedor dizer, é um módulo — gravado pelo código, não pelo modelo
-        '- MÓDULOS (maxim-ar e fixo): NÃO pergunte quantos módulos. Sem o vendedor dizer, é UM módulo, e você NÃO manda nada. Só quando ele DISSER quantos ("2 módulos", "3 módulos na horizontal", "2 na vertical"), em `escolhas`: `variavel` N para os horizontais ou V para os verticais e, em `opcao`, a QUANTIDADE dita. Um módulo dito também vai (N com 1). Quando a quantidade está escrita NA LINHA de um item ("Fixo com 01 módulo horizontal e 05 módulos verticais"), ponha-a NESSE ITEM, em `modulos_horizontais` e `modulos_verticais` — é assim que cada item de uma lista leva os seus.',
+        // O TEXTO DO AGENTE mora no catálogo (aba Agentes, 0135): o código só lê. A parte de antes da linha da família e a de depois
+        c.agentes.levantamentoAntes,
         ...(c.variasFamilias ? ['- familia e fornecedor: a mesma tipologia pode estar no motor de mais de uma família da empresa. SÓ o que o vendedor disse — a família, o fornecedor, ou os dois —, escrito EXATAMENTE como está na lista. NUNCA escolha sozinho.'] : []),
-        '- Os códigos das variáveis (ex.: ARI), os números das opções e os códigos de fornecedor (ex.: BZ0010) são INTERNOS: nunca os escreva em `pergunta`.',
-        '- NUNCA pergunte nada sobre os padrões da empresa.',
+        c.agentes.levantamentoDepois,
         `- fala: uma frase sua para abrir a resposta, no tom da empresa (o contexto dela, quando houver), até ${LIMITE_DA_FALA} caracteres. SEM número nenhum — nem em algarismo, nem por extenso, nem valor em reais. NÃO fale de valor, preço, cálculo ou orçamento, nem explique como o sistema funciona. Se não tiver o que dizer, omita.`,
         `- Responda SEMPRE chamando a ferramenta ${NOME_DA_FERRAMENTA}, uma vez.`,
         '',
@@ -1958,8 +1915,14 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const resto = entregue ? [sim.aviso] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
             return await responder([cabeca, ...resto].filter(Boolean).join('\n\n'), 'referencia-por-numero', `referencia=${referencia.tipo}:${referencia.numero} so_arquivo=${entregue ? 'sim' : 'nao'}`, false)
         }
+        // os textos dos agentes vêm do catálogo; sem eles, falta de configuração NOMEADA (nunca um prompt pela metade)
+        let agentes: TextosDosAgentes
+        try { agentes = await lerTextosDosAgentes() } catch (e) {
+            if (e instanceof FaltaDeConfiguracao) return await responder(e.frase, 'sem-tipologias', 'motivo=AGENTE')
+            throw e
+        }
         const resposta = await chamarLlm(chave, c.texto, {
-            contexto: contexto.texto, instrucoes: instrucoes.instrucoes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
+            agentes, contexto: contexto.texto, instrucoes: instrucoes.instrucoes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
             candidatos: candidatosDoPrompt, variasFamilias, cores, escolhasPorTipologia, variaveisSemPadraoPorTipologia,
             montagem: emMontagem ? { nome: emMontagem.nome, itens: itensDaMontagem.map(camposParaOPrompt) } : null,
             perguntaEmAberto: pendenciaAberta ? [...pedidosDaMontagem, perguntaDasPendencias(pendenciasAbertas, itensDaMontagem.length, null, filtro.jaDito)].join('\n')

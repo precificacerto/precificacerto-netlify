@@ -21,7 +21,7 @@
  *   - os dois totais de material, a DIFERENÇA entre eles, e os dois totais com a mão de obra.
  */
 import { abasDaDP02NoBanco } from './fixtures/abas-da-DP-02-no-banco'
-import { CATALOGO_DE_ETAPAS, ITEM_DO_CALCULO, ITEM_DO_LEVANTAMENTO, etapa, etapasPadrao } from './fixtures/etapas-da-familia'
+import { CATALOGO_DE_ETAPAS, ITEM_DO_CALCULO, ITEM_DO_LEVANTAMENTO, etapa, etapasPadrao, INSTRUCAO_DO_CATALOGO, INSTRUCOES_DO_CATALOGO } from './fixtures/etapas-da-familia'
 
 type Linha = Record<string, unknown>
 
@@ -146,6 +146,8 @@ function montar() {
         // as ETAPAS DECLARADAS (04/11/2026): 1 levantamento (GERAR_LEVANTAMENTO) e 2 cálculo (CALCULAR_BARRAS), o mesmo motor — a De Paula
         orcamentista_familia_etapa: etapasPadrao(TENANT, 'mp-pvc', MOTOR),
         orcamentista_etapa_catalogo: CATALOGO_DE_ETAPAS.map((c) => ({ ...c })),
+        // a instrução da etapa de levantamento mora no CATÁLOGO por família (0135, 04/12/2026); a empresa que não alterou lê esta
+        orcamentista_familia_instrucao_catalogo: INSTRUCOES_DO_CATALOGO.map((x) => ({ ...x })),
         orcamentista_motor: [{ id: MOTOR, nome: 'Motor_Wolf_PVC', fornecedor_id: 'f-wolff', arquivado_em: null }],
         // as tabelas de PREÇO da empresa são DERIVADAS (26/10/2026): a base de conhecimento vincula a Wolff no PERFIL
         orcamentista_mp_categoria_fornecedor: [{ tenant_id: TENANT, mp_categoria_id: 'c-perfil', fornecedor_id: 'f-wolff' }],
@@ -232,10 +234,10 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
         familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis',
         // as etapas declaradas, na ordem, cada uma com o papel (o executor) que a AÇÃO dá (04/11/2026)
         etapas: [
-            { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', acao: 'GERAR_LEVANTAMENTO', executor: 'levantamento', instrucao: '', motor: WOLF },
+            { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', acao: 'GERAR_LEVANTAMENTO', executor: 'levantamento', instrucao: 'Instrução do catálogo para o levantamento.', motor: WOLF },
             { numero: 2, rotulo: 'Relação de barras, materiais e tempo', acao: 'CALCULAR_BARRAS', executor: 'calculo', instrucao: '', motor: WOLF },
         ],
-        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: null as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', ordem: 1, tabelasDePreco: [TABELA],
+        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', texto: 'Instrução do catálogo para o levantamento.', familia: 'PVC' } as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', ordem: 1, tabelasDePreco: [TABELA],
     }
 
     it('DE PAULA — 1 família: é ela, sem perguntar; a lista vem do motor da etapa 1, POR motor_id, em ordem de código', async () => {
@@ -680,9 +682,40 @@ describe('(1f) as etapas declaradas: a ação decide o papel, e toda falta é no
             expect(t.familias[0].instrucoesSemEfeito).toEqual([{ numero: 2, rotulo: 'Relação de barras, materiais e tempo', acao: 'CALCULAR_BARRAS', caracteres: 18 }])
         })
 
-        it('sem instrução preenchida (a De Paula hoje): nulo e vazio — nenhuma seção, nenhuma anotação', async () => {
+        it('empresa que não alterou (instrução vazia): vale a do CATÁLOGO, e nenhuma anotação de "sem efeito" (0135, 04/12/2026)', async () => {
             const t = await lida()
-            expect([t.familias[0].instrucaoDoLevantamento, t.familias[0].instrucoesSemEfeito]).toEqual([null, []])
+            expect([t.familias[0].instrucaoDoLevantamento?.texto, t.familias[0].instrucoesSemEfeito]).toEqual([INSTRUCAO_DO_CATALOGO, []])
+        })
+
+        it('a instrução do catálogo é POR FAMÍLIA: a da outra família (mesma etapa) nunca vale para esta', async () => {
+            banco.db.orcamentista_familia_instrucao_catalogo = [
+                { familia: 'ALUMINIO', etapa_catalogo_id: ITEM_DO_LEVANTAMENTO, instrucao: 'Texto do alumínio.', versao: 1, atualizado_em: '2026-12-04T00:00:00Z' },
+                { familia: 'PVC', etapa_catalogo_id: ITEM_DO_LEVANTAMENTO, instrucao: 'Texto do PVC.', versao: 1, atualizado_em: '2026-12-04T00:00:00Z' },
+            ]
+            const t = await lida()
+            expect(t.familias[0].instrucaoDoLevantamento?.texto).toBe('Texto do PVC.')
+        })
+
+        it('a empresa que ALTEROU (origem EMPRESA) mantém a dela, e o catálogo novo não a sobrescreve (A6)', async () => {
+            const e = banco.db.orcamentista_familia_etapa.find((x) => x.etapa_catalogo_id === ITEM_DO_LEVANTAMENTO)!
+            e.instrucao = 'Texto da empresa.'
+            e.instrucao_origem = 'EMPRESA'
+            banco.db.orcamentista_familia_instrucao_catalogo[0].instrucao = 'Catálogo mudou.'
+            expect((await lida()).familias[0].instrucaoDoLevantamento?.texto).toBe('Texto da empresa.')
+        })
+
+        it('a empresa marcada CATALOGO lê o catálogo, ainda que a cópia dela tenha outro texto (A6: vale na hora)', async () => {
+            const e = banco.db.orcamentista_familia_etapa.find((x) => x.etapa_catalogo_id === ITEM_DO_LEVANTAMENTO)!
+            e.instrucao = 'Cópia velha.'
+            e.instrucao_origem = 'CATALOGO'
+            expect((await lida()).familias[0].instrucaoDoLevantamento?.texto).toBe(INSTRUCAO_DO_CATALOGO)
+        })
+
+        it('sem instrução na empresa NEM no catálogo: falta nomeada SEM_INSTRUCAO, nunca a etapa calada', async () => {
+            banco.db.orcamentista_familia_instrucao_catalogo = []
+            const t = await M().lerFamiliasDaEmpresa(TENANT)
+            if ('candidatos' in t) throw new Error('era para recusar')
+            expect(t.frase).toContain('verifique o catálogo em Agentes')
         })
     })
 })

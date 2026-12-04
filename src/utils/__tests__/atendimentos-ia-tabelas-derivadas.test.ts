@@ -29,7 +29,7 @@
 import fs from 'fs'
 import path from 'path'
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { CATALOGO_DE_ETAPAS, etapasPadrao } from './fixtures/etapas-da-familia'
+import { CATALOGO_DE_ETAPAS, etapasPadrao, INSTRUCOES_DO_CATALOGO } from './fixtures/etapas-da-familia'
 
 type Linha = Record<string, any>
 
@@ -96,6 +96,7 @@ function montar() {
         orcamentista_materia_prima: [{ id: 'mp-4eb9', tenant_id: PAULA, nome: 'Esquadrias de PVC', familia: 'PVC' }],
         orcamentista_familia_etapa: etapasPadrao(PAULA, 'mp-4eb9', M_WOLFF),
         orcamentista_etapa_catalogo: CATALOGO_DE_ETAPAS.map((c) => ({ ...c })),
+        orcamentista_familia_instrucao_catalogo: INSTRUCOES_DO_CATALOGO.map((x) => ({ ...x })),
         orcamentista_motor: [{ id: M_WOLFF, nome: 'Motor_Wolf_PVC', fornecedor_id: F_WOLFF, arquivado_em: null }],
         orcamentista_mp_categoria: [
             categoria('c-perfil', PAULA, 'PERFIL'), categoria('c-vidro', PAULA, 'VIDRO'), categoria('c-ferragem', PAULA, 'FERRAGENS'),

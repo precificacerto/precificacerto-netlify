@@ -1,8 +1,8 @@
 /**
  * 0073 — a 3ª camada: o modelo PROPÕE a referência, o código CONFERE (existe na lista e é única). E a regra da composição de tipologia no prompt.
  */
-import { validarReferenciaProposta, pedidoDaReferencia, INSTRUCAO_DA_REFERENCIA } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
-import { PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { validarReferenciaProposta, pedidoDaReferencia } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
+import { PROMPT_BASE, INSTRUCAO_DA_REFERENCIA } from '@/utils/__tests__/fixtures/agentes-do-catalogo'
 
 const LISTA = [{ referencia: 'VTIN06', descricao: 'VIDRO TEMPERADO INCOLOR 06MM' }, { referencia: 'VFIN06', descricao: 'VIDRO FLOAT INCOLOR 06MM' }]
 
