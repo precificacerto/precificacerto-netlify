@@ -13,7 +13,7 @@
  * vive só nesta aba do navegador (sessionStorage). A versão de verdade pede tabela própria por empresa (migração, nível 3) e espera o "vai".
  */
 import React, { useSyncExternalStore } from 'react'
-import { Alert, Button, Card, Input, Select, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Input, Space, Tag, Typography } from 'antd'
 
 import { SETORES_DOS_AGENTES } from '@/page-parts/fluxo-da-venda/demonstracao.component'
 
@@ -106,9 +106,17 @@ function useCopia(): CopiaDaEmpresa {
 }
 
 const Lista = ({ setor, campo, valor, rotulo }: { setor: string; campo: CampoDoSetor; valor: string[]; rotulo: string }) => (
-    <Input.TextArea aria-label={`${rotulo} — ${setor}`} data-campo={campo} autoSize={{ minRows: 2, maxRows: 10 }} value={valor.join('\n')}
+    <Input.TextArea aria-label={`${rotulo} — ${setor}`} data-campo={campo} autoSize={{ minRows: 5, maxRows: 30 }} value={valor.join('\n')}
         onChange={(e) => gravarSetores((c) => alterarCampo(c, setor, campo, e.target.value.split('\n')))}
         onBlur={(e) => gravarSetores((c) => alterarCampo(c, setor, campo, linhas(e.target.value)))} />
+)
+
+const Assunto = ({ titulo, ajuda, children }: { titulo: string; ajuda: string; children: React.ReactNode }) => (
+    <div data-assunto={titulo} style={{ width: '100%' }}>
+        <Typography.Text strong>{titulo}</Typography.Text>{' '}
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>{ajuda}</Typography.Text>
+        <div style={{ marginTop: 4 }}>{children}</div>
+    </div>
 )
 
 export function SetoresDosAgentesDaEmpresa() {
@@ -137,25 +145,22 @@ export function SetoresDosAgentesDaEmpresa() {
                                         onClick={() => gravarSetores((c) => copiarDoSuperAdmin(c, setor))}>Copiar do super admin</Button>
                                 </Space>
                             )}>
-                            <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 18rem), 1fr))' }}>
-                                <div><Typography.Text strong>Atribuições</Typography.Text><Lista setor={setor} campo="atribuicoes" valor={s.atribuicoes} rotulo="Atribuições" /></div>
-                                <div>
-                                    <Typography.Text strong>Gatilhos</Typography.Text>
-                                    <Select mode="tags" aria-label={`Gatilhos — ${setor}`} data-campo="gatilhos" style={{ width: '100%' }} value={s.gatilhos} open={false}
-                                        tokenSeparators={[',']} onChange={(v: string[]) => gravarSetores((c) => alterarCampo(c, setor, 'gatilhos', v))} />
-                                    <div style={{ marginTop: 8 }}><Typography.Text strong>Quem fala com ele</Typography.Text></div>
-                                    <Input aria-label={`Quem fala com ele — ${setor}`} data-campo="quem" value={s.quem}
+                            {/* 03/12/2026, noite (dono do produto): cada assunto um embaixo do outro, na largura toda, com espaço de escrita —
+                                é o prompt de atendimento e as instruções. Vale para todos os setores. */}
+                            <Space direction="vertical" size={16} style={{ width: '100%' }} data-assuntos-empilhados="">
+                                <Assunto titulo="Prompt de atendimento" ajuda="Como o agente deste setor se apresenta e conduz o atendimento.">
+                                    <Input.TextArea aria-label={`Prompt de atendimento — ${setor}`} data-campo="prompt" autoSize={{ minRows: 8, maxRows: 40 }} value={s.prompt}
+                                        onChange={(e) => gravarSetores((c) => alterarCampo(c, setor, 'prompt', e.target.value))} />
+                                </Assunto>
+                                <Assunto titulo="Atribuições" ajuda="Uma por linha."><Lista setor={setor} campo="atribuicoes" valor={s.atribuicoes} rotulo="Atribuições" /></Assunto>
+                                <Assunto titulo="Gatilhos" ajuda="Uma expressão por linha: o que, dito na conversa, chama este setor."><Lista setor={setor} campo="gatilhos" valor={s.gatilhos} rotulo="Gatilhos" /></Assunto>
+                                <Assunto titulo="Quem fala com ele" ajuda="As pessoas de cada setor se escolhem em Conexão do orquestrador.">
+                                    <Input.TextArea aria-label={`Quem fala com ele — ${setor}`} data-campo="quem" autoSize={{ minRows: 3, maxRows: 12 }} value={s.quem}
                                         onChange={(e) => gravarSetores((c) => alterarCampo(c, setor, 'quem', e.target.value))} />
-                                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>As pessoas de cada setor se escolhem em Conexão do orquestrador.</Typography.Text>
-                                </div>
-                                <div><Typography.Text strong>Pode</Typography.Text><Lista setor={setor} campo="pode" valor={s.pode} rotulo="Pode" /></div>
-                                <div><Typography.Text strong>Não pode</Typography.Text><Lista setor={setor} campo="naoPode" valor={s.naoPode} rotulo="Não pode" /></div>
-                            </div>
-                            <div style={{ marginTop: 12 }}>
-                                <Typography.Text strong>Prompt de atendimento</Typography.Text>
-                                <Input.TextArea aria-label={`Prompt de atendimento — ${setor}`} data-campo="prompt" autoSize={{ minRows: 4, maxRows: 20 }} value={s.prompt}
-                                    onChange={(e) => gravarSetores((c) => alterarCampo(c, setor, 'prompt', e.target.value))} />
-                            </div>
+                                </Assunto>
+                                <Assunto titulo="Pode" ajuda="Uma instrução por linha."><Lista setor={setor} campo="pode" valor={s.pode} rotulo="Pode" /></Assunto>
+                                <Assunto titulo="Não pode" ajuda="Uma trava por linha."><Lista setor={setor} campo="naoPode" valor={s.naoPode} rotulo="Não pode" /></Assunto>
+                            </Space>
                         </Card>
                     )
                 })}

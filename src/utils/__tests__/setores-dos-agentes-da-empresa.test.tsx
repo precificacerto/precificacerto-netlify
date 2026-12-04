@@ -77,6 +77,13 @@ describe('a tela', () => {
         const cartoes = Array.from(host.querySelectorAll('[data-setor-da-empresa]'))
         expect(cartoes.map((c) => c.getAttribute('data-setor-da-empresa'))).toEqual(SETORES_DOS_AGENTES.map((s) => s.setor))
         const fiscal = host.querySelector(`[data-setor-da-empresa="${FISCAL}"]`) as HTMLElement
+        // 03/12/2026, noite: um assunto embaixo do outro, cada um com área de escrita — em TODOS os setores, sem grade de colunas
+        for (const c of cartoes) {
+            expect(Array.from(c.querySelectorAll('[data-assunto]')).map((a) => a.getAttribute('data-assunto')))
+                .toEqual(['Prompt de atendimento', 'Atribuições', 'Gatilhos', 'Quem fala com ele', 'Pode', 'Não pode'])
+            expect(Array.from(c.querySelectorAll('[data-assunto]')).every((a) => a.querySelector('textarea') !== null)).toBe(true)
+            expect(c.querySelector('[style*="grid-template-columns"]')).toBeNull()
+        }
         const prompt = fiscal.querySelector('textarea[data-campo="prompt"]') as HTMLTextAreaElement
         expect(prompt.value).toBe(PADRAO_DO_SUPER_ADMIN[2].prompt)
         expect(fiscal.querySelector('[data-situacao]')?.getAttribute('data-situacao')).toBe('igual')
