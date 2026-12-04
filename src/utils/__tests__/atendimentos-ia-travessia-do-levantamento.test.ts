@@ -300,7 +300,7 @@ describe('(1b) a REGRA DO ZERO: levantamento, senão a pré-definição do vende
     })
     it('pelo servidor: a pré-definição é a do VENDEDOR DO LEVANTAMENTO, na empresa do chamador', async () => {
         semear({ comissao_percentual: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null })
-        // decisao-sob-regra-da-epoca: até 04/12/2026 o perfil era UM por vendedor; desde a 20261204000700 é por vendedor × família (o do PVC aqui)
+        // decisao-sob-regra-da-epoca: até 04/12/2026 o perfil era UM por vendedor; desde a 20261204001200 é por vendedor × família (o do PVC aqui)
         estado.db.orcamentista_vendedor_perfil_familia = [
             { tenant_id: OUTRO, employee_id: 'emp-1', familia: 'PVC', comissao_percentual: 50, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 50, lucro_projetado_percentual: 50 },
             { tenant_id: T, employee_id: 'emp-2', familia: 'PVC', comissao_percentual: 40, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 40, lucro_projetado_percentual: 40 },
@@ -957,7 +957,7 @@ describe('0117 — atualizar refaz a cadeia e a resposta diz o que mudou (percen
     })
 })
 
-describe('(P) o PERFIL DO VENDEDOR POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204000700)', () => {
+describe('(P) o PERFIL DO VENDEDOR POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204001200)', () => {
     const perfil = (familia: string, comissao: number | null, modo: string | null, lucro: number | null): Record<string, unknown> =>
         ({ tenant_id: T, employee_id: 'emp-1', familia, comissao_percentual: comissao, comissao_modo: modo, reserva_tecnica_percentual: null, lucro_projetado_percentual: lucro })
     it('duas famílias no mesmo levantamento: cada orçamento leva a comissão, o modo e o lucro do vendedor NAQUELA família', async () => {

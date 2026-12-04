@@ -1,6 +1,6 @@
 /**
  * /api/employees/[id]/perfil-por-familia — o PERFIL DO VENDEDOR EM CADA FAMÍLIA, na tela de Funcionários (dono do produto, 04/12/2026; migração
- * 20261204000700). GET: as famílias da empresa (as das matérias-primas dela, na ordem do catálogo) com o perfil do funcionário em cada uma. PUT: uma
+ * 20261204001200). GET: as famílias da empresa (as das matérias-primas dela, na ordem do catálogo) com o perfil do funcionário em cada uma. PUT: uma
  * família por vez, pela função `orcamentista_gravar_perfil_do_vendedor` (log com o autor da sessão). Sempre no tenant do chamador, nunca o da query.
  * Permissão: o módulo `employees` — 'ver' para ler, 'editar' para gravar (a mesma de salvar o funcionário).
  */

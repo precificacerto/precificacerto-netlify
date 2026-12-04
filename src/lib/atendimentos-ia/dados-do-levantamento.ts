@@ -172,7 +172,7 @@ export type CondicoesDoLevantamento = {
 export type PerfilDoVendedor = {
     comissao_percentual: number | null; comissao_modo: ModoDaComissao | null; reserva_tecnica_percentual: number | null; lucro_projetado_percentual: number | null
     /**
-     * O PERFIL POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204000700): os campos que TODAS as famílias do levantamento têm, mas com
+     * O PERFIL POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204001200): os campos que TODAS as famílias do levantamento têm, mas com
      * valores diferentes — ou todos, enquanto a família de algum item não se sabe (a pergunta da família vem antes). Não faltam (não se pergunta)
      * e não se congelam no levantamento: cada orçamento da família os resolve na travessia.
      */

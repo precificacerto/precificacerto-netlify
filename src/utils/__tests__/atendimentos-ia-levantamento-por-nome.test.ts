@@ -257,7 +257,7 @@ function montar() {
         users: [],
         // a EMPRESA (o nome vai ao cabeçalho do arquivo) e o CADASTRO dos vendedores (o padrão dos percentuais, 06/11/2026), como em produção
         tenants: [{ id: TENANT, name: 'Esquadrias De Teste Ltda' }],
-        // decisao-sob-regra-da-epoca: até 04/12/2026 o cadastro era UM perfil por vendedor (`orcamentista_vendedor_perfil`); desde a 20261204000700 é
+        // decisao-sob-regra-da-epoca: até 04/12/2026 o cadastro era UM perfil por vendedor (`orcamentista_vendedor_perfil`); desde a 20261204001200 é
         // um por vendedor × FAMÍLIA, e o único não é lido. Os valores são os de antes, repetidos em cada família que os testes usam
         orcamentista_vendedor_perfil_familia: (['PVC', 'ALUMINIO'] as const).flatMap((familia) => [
             { tenant_id: TENANT, employee_id: 'e-cristiano', familia, comissao_percentual: 5, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 1, lucro_projetado_percentual: 10 },

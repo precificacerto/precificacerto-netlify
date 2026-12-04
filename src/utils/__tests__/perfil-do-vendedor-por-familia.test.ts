@@ -1,5 +1,5 @@
 /**
- * O leitor do PERFIL DO VENDEDOR POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204000700): lê vendedor × família no tenant do chamador; a
+ * O leitor do PERFIL DO VENDEDOR POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204001200): lê vendedor × família no tenant do chamador; a
  * família sem linha fica fora do mapa; sem a tabela nova (a janela entre o merge e a aplicação), vale o perfil único de antes, para todas as famílias.
  */
 type Linha = Record<string, unknown>

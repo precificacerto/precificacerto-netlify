@@ -128,7 +128,7 @@ const COLUNAS_DO_PERFIL = 'comissao_percentual, comissao_modo, reserva_tecnica_p
 const semATabela = (e: { code?: string } | null) => e?.code === '42P01' || e?.code === 'PGRST205'
 
 /**
- * O PERFIL DO VENDEDOR EM CADA FAMÍLIA (dono do produto, 04/12/2026; migração 20261204000700): o padrão dos percentuais e do modo da comissão vem de
+ * O PERFIL DO VENDEDOR EM CADA FAMÍLIA (dono do produto, 04/12/2026; migração 20261204001200): o padrão dos percentuais e do modo da comissão vem de
  * `orcamentista_vendedor_perfil_familia`, do vendedor naquela família. A família sem linha fica fora do mapa (não é a de outra família).
  * Sem a tabela (a janela entre o merge e a aplicação da migração), vale o perfil ÚNICO de antes, o mesmo para todas as famílias.
  */

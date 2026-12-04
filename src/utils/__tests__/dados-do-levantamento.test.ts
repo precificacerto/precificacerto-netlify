@@ -222,7 +222,7 @@ describe('A INTENÇÃO EXPLÍCITA sobre o vendedor: o nome só é vendedor logo 
     })
 })
 
-describe('o perfil do vendedor no levantamento, a partir do perfil de cada família (04/12/2026; migração 20261204000700)', () => {
+describe('o perfil do vendedor no levantamento, a partir do perfil de cada família (04/12/2026; migração 20261204001200)', () => {
     const p = (c: number | null, m: 'PROPORCIONAL' | 'CONGELADA' | null, l: number | null): PerfilDoVendedor =>
         ({ comissao_percentual: c, comissao_modo: m, reserva_tecnica_percentual: null, lucro_projetado_percentual: l })
     const perfis = new Map<string, PerfilDoVendedor>([['PVC', p(5, 'PROPORCIONAL', 10)], ['ALUMINIO', p(5, 'CONGELADA', 20)]])

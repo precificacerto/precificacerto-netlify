@@ -1,5 +1,5 @@
 /**
- * O PERFIL DO VENDEDOR POR FAMÍLIA em Funcionários (dono do produto, 04/12/2026; migração 20261204000700): a rota lê e grava no tenant da SESSÃO,
+ * O PERFIL DO VENDEDOR POR FAMÍLIA em Funcionários (dono do produto, 04/12/2026; migração 20261204001200): a rota lê e grava no tenant da SESSÃO,
  * com a permissão do módulo de funcionários; a tela mostra um contêiner por família da empresa, na ordem do catálogo, e salva só o que mudou.
  */
 import React from 'react'

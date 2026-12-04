@@ -2,7 +2,7 @@
  * O PERFIL DO VENDEDOR POR FAMÍLIA na tela de Funcionários (dono do produto, 04/12/2026): "lá nos funcionários [...] tem que ter uma opção de famílias
  * [...] da família vai aparecer o formato que ele trabalha, se é congelado, se é proporcional [...] PVC, alumínio, [...] as portas, que é revenda.
  * Uma seção para cada um, container para cada um." O perfil único saiu (decisão do mesmo dia): é um por família, em
- * `orcamentista_vendedor_perfil_familia` (migração 20261204000700), gravado por `orcamentista_gravar_perfil_do_vendedor`.
+ * `orcamentista_vendedor_perfil_familia` (migração 20261204001200), gravado por `orcamentista_gravar_perfil_do_vendedor`.
  *
  * Puro: o que a tela mostra e o que a rota aceita. Percentual de 0 a 100 ou vazio (null); o modo da lista ou vazio. Vazio não é zero
  * (`ausente-vs-falso.md`): o percentual vazio cai no zero só na travessia, nomeado como "zero por ausência".
@@ -26,7 +26,7 @@ export type ValoresDoPerfil = { comissao_modo: ModoDoPerfil | null; comissao_per
 export type FamiliaDoPerfil = { familia: string; rotulo: string; valores: ValoresDoPerfil | null }
 export type PerfilPorFamiliaLido = { pendente: true } | { pendente: false; familias: FamiliaDoPerfil[] }
 
-export const FRASE_SEM_A_MIGRACAO = 'O perfil do vendedor por família entra quando a migração 20261204000700 for aplicada.'
+export const FRASE_SEM_A_MIGRACAO = 'O perfil do vendedor por família entra quando a migração 20261204001200 for aplicada.'
 export const FRASE_SEM_FAMILIA = 'Esta empresa ainda não tem família. Cadastre as famílias na base de conhecimento para definir o perfil do vendedor em cada uma.'
 
 const ehPercentual = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100

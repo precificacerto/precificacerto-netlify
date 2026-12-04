@@ -338,7 +338,7 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
         </Card>
     )
 
-    // O PERFIL ÚNICO SAIU (dono do produto, 04/12/2026; migração 20261204000700): o perfil do vendedor é por FAMÍLIA e mora no cadastro do funcionário
+    // O PERFIL ÚNICO SAIU (dono do produto, 04/12/2026; migração 20261204001200): o perfil do vendedor é por FAMÍLIA e mora no cadastro do funcionário
     // da empresa (Cadastros › Funcionários). Este bloco não grava mais nada: a lista de vendedores fica como veio, e o salvar não a manda
     const blocoDosVendedores = (
         <Card key="vendedores" data-bloco="vendedores" title="Vendedores" style={{ marginBottom: 16 }}>

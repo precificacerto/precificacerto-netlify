@@ -338,7 +338,7 @@ describe('(f) a mensagem da ROTA aparece como veio', () => {
 
 describe('(g) vendedores e ambientes: a lista é o estado, e dentro do item só o tocado', () => {
     it('o PERFIL DO VENDEDOR saiu desta tela (04/12/2026): o bloco só diz onde ele mora agora, e nada do vendedor é lido nem gravado', async () => {
-        // decisao-sob-regra-da-epoca: até 04/12/2026 este bloco editava o perfil ÚNICO do vendedor; desde a 20261204000700 o perfil é por família,
+        // decisao-sob-regra-da-epoca: até 04/12/2026 este bloco editava o perfil ÚNICO do vendedor; desde a 20261204001200 o perfil é por família,
         // no cadastro do funcionário (Cadastros › Funcionários), e o único não é lido por ninguém
         const host = await montar()
         const texto = bloco(host, 'vendedores').textContent ?? ''

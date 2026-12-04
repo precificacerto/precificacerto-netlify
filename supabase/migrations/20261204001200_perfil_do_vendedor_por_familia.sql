@@ -1,4 +1,4 @@
--- 20261204000700_perfil_do_vendedor_por_familia.sql
+-- 20261204001200_perfil_do_vendedor_por_familia.sql
 --
 -- O PERFIL DO VENDEDOR POR FAMILIA (dono do produto, 04/12/2026): "cada familia tem, em tese, a sua comissao, a sua margem de lucro. E cada
 -- vendedor pode ter o seu formato de comissao e a sua margem de lucro [...] Quando ja sabe qual e o vendedor, vai criar sobre o levantamento e
@@ -165,7 +165,7 @@ WITH semeadas AS (
 ), logadas AS (
   INSERT INTO public.superadmin_alteracao_log (tenant_id, tabela, chave, antes, depois, por)
   SELECT s.tenant_id, 'orcamentista_vendedor_perfil_familia', s.employee_id::text || '/' || s.familia, NULL,
-         (to_jsonb(s) - 'tenant_id') || jsonb_build_object('origem', 'semeio 20261204000700: copia do perfil unico'), NULL
+         (to_jsonb(s) - 'tenant_id') || jsonb_build_object('origem', 'semeio 20261204001200: copia do perfil unico'), NULL
     FROM semeadas s
   RETURNING 1
 )
@@ -202,7 +202,7 @@ BEGIN
          IS DISTINCT FROM (p.comissao_percentual, p.comissao_modo, p.reserva_tecnica_percentual, p.lucro_projetado_percentual);
   IF v_n > 0 THEN RAISE EXCEPTION 'verificacao 7: % linha(s) semeada(s) com valores diferentes do perfil unico.', v_n; END IF;
   SELECT count(*) INTO v_n FROM _semeio_000700;
-  IF v_n <> (SELECT count(*) FROM public.superadmin_alteracao_log l WHERE l.tabela = 'orcamentista_vendedor_perfil_familia' AND l.depois ->> 'origem' = 'semeio 20261204000700: copia do perfil unico'
+  IF v_n <> (SELECT count(*) FROM public.superadmin_alteracao_log l WHERE l.tabela = 'orcamentista_vendedor_perfil_familia' AND l.depois ->> 'origem' = 'semeio 20261204001200: copia do perfil unico'
                 AND EXISTS (SELECT 1 FROM _semeio_000700 s WHERE l.chave = s.employee_id::text || '/' || s.familia AND l.tenant_id = s.tenant_id)) THEN
     RAISE EXCEPTION 'verificacao 8: as linhas semeadas e as do log nao fecham.';
   END IF;
