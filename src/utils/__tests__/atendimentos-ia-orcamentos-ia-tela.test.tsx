@@ -61,8 +61,8 @@ async function montar(no: React.ReactElement) {
 const botoes = (host: ParentNode) => Array.from(host.querySelectorAll('button:not(.ant-input-clear-icon)')).map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim())
 
 const LISTA = [
-    { id: 'a', numero: 2, origem: 'manual', nome: 'Cliente na loja', itens: 0, editado_manualmente_em: null, criado_em: '2026-11-09T10:00:00Z' },
-    { id: 'b', numero: 1, origem: 'agente', nome: 'Antonio Rock', itens: 3, editado_manualmente_em: '2026-11-09T11:00:00Z', criado_em: '2026-11-08T21:00:00Z' },
+    { id: 'a', numero: 2, origem: 'manual', nome: 'Cliente na loja', itens: 0, editado_manualmente_em: null, atualizado_em: '2026-11-09T12:00:00Z', criado_em: '2026-11-09T10:00:00Z' },
+    { id: 'b', numero: 1, origem: 'agente', nome: 'Antonio Rock', itens: 3, editado_manualmente_em: '2026-11-09T11:00:00Z', atualizado_em: '2026-11-09T11:00:00Z', criado_em: '2026-11-08T21:00:00Z' },
 ]
 
 describe('a lista', () => {
@@ -76,7 +76,8 @@ describe('a lista', () => {
         expect(t).toContain('Antonio Rock')
         expect(t).toContain('Cliente na loja')
         expect(Array.from(host.querySelectorAll('[data-origem]')).map((e) => [e.getAttribute('data-origem'), e.textContent])).toEqual([['manual', 'Manual'], ['agente', 'Agente I.A.']])
-        expect(host.querySelectorAll('[data-editado]')).toHaveLength(1)
+        // 0129: "Editado" é a última atualização de QUALQUER origem: os dois (o de edição só do agente também)
+        expect(host.querySelectorAll('[data-editado]')).toHaveLength(2)
         expect(botoes(host)).toEqual(['Atravessar levantamento', 'Criar orçamento', 'Editar o orçamento 2', 'Editar o orçamento 1'])
         // das ações de Produtos, nenhuma das que não cabem no orçamento
         for (const fora of ['Excluir', 'estoque', 'Criar Tabela', 'Criar Seção', 'Atualizar', 'Tabela de preços']) expect(t).not.toContain(fora)
