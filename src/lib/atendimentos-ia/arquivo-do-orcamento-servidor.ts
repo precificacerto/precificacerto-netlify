@@ -115,7 +115,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
             .eq('tenant_id', tenantId).in('id', ids))) ?? []) as Linha[]
         for (const l of doLev) familias.set(String(l.id), texto(l.familia))
     }
-    const contexto = await contextoDaFolhaDaEmpresa(tenantId)
+    const [contexto, politica] = await Promise.all([contextoDaFolhaDaEmpresa(tenantId), lerPoliticaDaEmpresa(tenantId)])
     if ('recusa' in contexto) return { recusa: contexto.recusa }
     const paraODesenho: ItemParaODesenho[] = []
     const itens = linhas.map((l): ItemDoArquivo => {
@@ -127,6 +127,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
         const d = tipologia ? contexto.detalhe(tipologia, familia) : null
         // as definições de instalação e arremate (4.2): a efetiva de cada variável capturada, e "(padrão)" na que o vendedor não disse
         const def = tipologia ? contexto.definicao(base) : null
+        const definicoes = def ? definicoesDoItem(def, escolhas ?? {}, politica, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) : []
         const largura = numero(l.largura_mm)
         const altura = numero(l.altura_mm)
         const ambientes = Array.isArray(l.ambientes) && l.ambientes.length ? linhaDosAmbientes({ ambientes: l.ambientes as AmbienteDaFolha[] }) : null
