@@ -24,7 +24,11 @@ describe('linha OBS do item (0124): só o específico, de dentro para fora', () 
         expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), 'PIVO 01 Hall; puxador com rolete, 40 cm, cromado', true)).toBe('abre à direita (vista interna); puxador com rolete, 40 cm, cromado')
     })
     it('persiana manual: o lado do recolhedor, de dentro; a tela vista de fora é espelhada para dentro', () => {
-        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 2, LR: 2, LT: 1 }, PERSIANA), null)).toBe('persiana manual, recolhedor à direita (vista interna); tela à direita (vista interna)')
+        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 2, LR: 2, LT: 1 }, PERSIANA), null)).toBe('persiana manual, 1 recolhedor à direita (vista interna); tela à direita (vista interna)')
+    })
+    it('0125: persiana larga — divisão ao centro, 2 recolhedores (um de cada lado); motorizada, acionamento dos dois lados', () => {
+        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 3, MD: 1 }, PERSIANA), null)).toBe('persiana manual, divisão ao centro, 2 recolhedores (um de cada lado)')
+        expect(textoDaObs(frasesDasVariaveis({ AE: 4, LA: 3, MD: 1 }, PERSIANA), null)).toBe('persiana motorizada, acionamento dos dois lados')
     })
     it('persiana motorizada: o motor e o lado', () => {
         expect(textoDaObs(frasesDasVariaveis({ AE: 4, LA: 2, LR: 1 }, PERSIANA), null)).toBe('persiana motorizada, motor à esquerda (vista interna)')
@@ -40,5 +44,19 @@ describe('linha OBS do item (0124): só o específico, de dentro para fora', () 
         expect(ladoVistoDeDentro('VISTA EXTERNA: À ESQUERDA')).toBe('direita')
         expect(ladoVistoDeDentro('VISTO DE DENTRO: LADO ESQUERDO')).toBe('esquerda')
         expect(ladoVistoDeDentro('A DEFINIR')).toBe('a_definir')
+    })
+})
+
+describe('0125: ID e HI nunca aparecem no PDF', () => {
+    it('escolhasDescritas não traz a instalação com desnível (ID) nem o "ciente" (HI)', () => {
+        const { escolhasDescritas, VARIAVEIS_FORA_DO_PDF } = jest.requireActual('@/lib/atendimentos-ia/escolhas-da-tipologia') as typeof import('@/lib/atendimentos-ia/escolhas-da-tipologia')
+        const def = { variaveis: [
+            { variavel: 'ID', descricao: 'A INSTALAÇÃO SERÁ REALIZADA COM DESNÍVEL?', padrao: '1', opcoes: '1 = SIM; 2 = NÃO', condicao: null },
+            { variavel: 'ARI', descricao: 'ARREMATE INTERNO', padrao: '1', opcoes: '1 = BZ0006 - ARREMATE 65MM; 2 = SEM ARREMATE INTERNO', condicao: null },
+        ] } as unknown as Parameters<typeof escolhasDescritas>[0]
+        expect(VARIAVEIS_FORA_DO_PDF).toEqual(expect.arrayContaining(['ID', 'HI']))
+        const v = escolhasDescritas(def, { ID: 1, ARI: 1 }).map((e) => e.variavel)
+        expect(v).toContain('ARI')
+        expect(v).not.toContain('ID')
     })
 })

@@ -514,8 +514,8 @@ describe('PEDIDO 0041 — o divisor central da persiana só com a largura nomina
     const MD = '1 = SIM [18,00]; 2 = NÃO'
     const comDivisor = (): Tipologia => ({ ...dp02(), variaveis: [{ variavel: 'MD', descricao: 'USA MANCAL DIVISOR?', padrao: '1', condicao: 'sempre', opcoes: MD, condicao_opcoes: null }], perfis: [], vidros: [], insumos: [] })
     const politicaSim = { porVariavel: { MD: { natureza: 'POLITICA' as const, opcao: 'SIM' } } }
-    it('abaixo de 1800: NÃO (lâmina inteira), pela largura; de 1800 em diante: a política (SIM)', () => {
-        for (const [largura, md, origem] of [[1200, 2, 'pela_largura'], [1799, 2, 'pela_largura'], [1800, 1, 'politica'], [2300, 1, 'politica']] as const) {
+    it('até 1800 (inclusive): NÃO (lâmina inteira), pela largura; acima de 1800: a política (SIM) — 0125', () => {
+        for (const [largura, md, origem] of [[1200, 2, 'pela_largura'], [1800, 2, 'pela_largura'], [1801, 1, 'politica'], [2300, 1, 'politica']] as const) {
             const r = F().escolhasDoCalculo(comDivisor(), {}, politicaSim, null, null, largura)
             expect([largura, r.escolhas.MD, r.origem.MD]).toEqual([largura, md, origem])
         }

@@ -20,6 +20,7 @@
  *
  * Portão: `src/utils/__tests__/arquivo-do-levantamento.test.ts` e o bloco (42) de `atendimentos-ia-levantamento-por-nome.test.ts`.
  */
+import { acionamentoDecidido } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
 import { frasesDasVariaveis } from '@/lib/atendimentos-ia/obs-do-item'
 import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { oQueAEsquadriaE, panosDaNatureza } from './tipologia-padrao'
@@ -261,7 +262,7 @@ export function montarDadosDaFolha(a: {
             vidro: i.vidro ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
             ambientes: i.ambientes && i.ambientes.length ? i.ambientes : null,
             obs: i.obs ?? null,
-            frasesDaObs: frasesDasVariaveis(i.escolhas ?? null, a.definicao(i)?.variaveis ?? null),
+            frasesDaObs: ((def) => frasesDasVariaveis(def ? { ...(i.escolhas ?? {}), ...acionamentoDecidido(def, (i.escolhas ?? {}) as Record<string, number>, a.politica ?? {}, i.tipologia ?? '', i.largura_mm ?? null, i.cor_perfil ?? null) } : i.escolhas ?? null, def?.variaveis ?? null))(a.definicao(i)),
             pivotante: /pivotante/i.test(d?.descricao ?? ''),
             // a figura do catálogo entra depois, em `gerarArquivoDoLevantamento` (lê banco e Storage): esta montagem é pura,
             // e é ela que o RESUMO da conversa lê — a figura não entra no resumo, para não mexer no "sim" já dado
