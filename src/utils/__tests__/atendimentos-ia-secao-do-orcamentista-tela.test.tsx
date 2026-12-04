@@ -128,16 +128,19 @@ const ordemDasSecoes = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[
 const perguntouASecao = () => servidor.chamadas.some((c) => c.url.endsWith('/orcamentista/secao'))
 const drawer = () => document.querySelector('.pc-mobile-more-drawer-content') as ParentNode
 // 03/12/2026 (dono do produto): os três itens I.A. da conta são os ÚLTIMOS de COMERCIAL; a seção Agentes I.A. fica para os setores dos agentes.
-const IA_DA_CONTA = [ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.ATENDIMENTOS_IA_RELATORIOS]
-const ultimosDeComercial = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key="comercial"] a[href]')).map((a) => a.getAttribute('href')).slice(-3)
+const deComercial = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key="comercial"] a[href]')).map((a) => a.getAttribute('href'))
+// 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de Comissões —
+// e Relatórios I.A. logo depois; Recorrência oculta. Até essa data os três itens I.A. eram os ÚLTIMOS (`decisao-sob-regra-da-epoca.md`).
+const COMISSOES = '/relatorio-vendas?tab=COMMISSIONS'
 
 describe('(1)(2)(3) o menu desktop', () => {
     // 09/11/2026 (dono do produto): o item "Orçamentista" passa a chamar-se "Conectividade I.A.", e "Orçamentos I.A." entra logo depois
     // 11/11/2026 (dono do produto): Agentes I.A. tem EXATAMENTE três seções da conta — Levantamentos, Orçamentos e Relatórios I.A., nesta ordem —
     // e a Conectividade I.A. foi para OPERACIONAL
-    it('seção ligada: Levantamentos, Precificação e Relatórios I.A. são os três últimos de COMERCIAL; a Conectividade I.A. em OPERACIONAL', async () => {
+    it('seção ligada: Comercial na ordem do dono do produto (04/12/2026), sem Recorrência; a Conectividade I.A. em OPERACIONAL', async () => {
         const host = await montar(<Nav />)
-        expect(ultimosDeComercial(host)).toEqual(IA_DA_CONTA)
+        expect(deComercial(host)).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.BUDGETS, ROUTES.SALES, ROUTES.SALES_REPORT, COMISSOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
+        expect(host.querySelector(`a[href="${ROUTES.RECURRENCE}"]`)).toBeNull()
         const c = '[data-section-key="comercial"]'
         expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
         expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.')
@@ -178,9 +181,10 @@ describe('(1)(2)(3) o menu desktop', () => {
 })
 
 describe('(1)(2)(3) o drawer mobile', () => {
-    it('seção ligada: os três itens I.A. são os últimos de Comercial, como no desktop, e a Conectividade I.A. em Operacional', async () => {
+    it('seção ligada: Comercial na mesma ordem do desktop (Orçamentos e Vendas ficam na barra inferior), sem Recorrência', async () => {
         await montar(<MobileMoreDrawer open onClose={() => {}} />)
-        expect(ultimosDeComercial(drawer())).toEqual(IA_DA_CONTA)
+        expect(deComercial(drawer())).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.SALES_REPORT, COMISSOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
+        expect(drawer().querySelector(`a[href="${ROUTES.RECURRENCE}"]`)).toBeNull()
         expect(destinos(drawer())).toEqual([])
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
         expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não

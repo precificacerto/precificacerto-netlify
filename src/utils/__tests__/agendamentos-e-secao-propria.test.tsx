@@ -217,7 +217,8 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
       // 03/12/2026 (dono do produto): Cadastros, Clientes, Comercial, Estoque, Compras, Financeiro…
       // …e 03/12/2026 de novo: Fiscal depois de Financeiro; Agendamentos oculto.
       // …e 03/12/2026, noite: Usuários saiu do menu; sem a seção I.A. ligada, Operacional fica vazia e não aparece.
-      'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Fiscal',
+      // 04/12/2026: ordem alfabética (Compras antes de Estoque)
+      'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Estoque', 'Financeiro', 'Fiscal',
     ])
   })
 

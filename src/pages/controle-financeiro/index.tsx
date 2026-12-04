@@ -1,3 +1,4 @@
+import { ABAS_DO_CONTROLE_FINANCEIRO } from '@/constants/abas-do-controle-financeiro'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
     Button, Table, Tag, DatePicker, Space, message, Tabs,
@@ -1212,7 +1213,7 @@ export default function ControleFinanceiro() {
                     },
                     // 03/12/2026 (dono do produto): a aba Créditos SAIU daqui e foi para Fiscal › Créditos (`/fiscal/creditos`), com o mesmo
                     // componente (`CreditosTab`). O Hub continua mostrando o custo já líquido.
-                ]}
+                ].filter((aba) => ABAS_DO_CONTROLE_FINANCEIRO.includes(aba.key))}
             />
 
             {/* Modal: Nova Despesa Recorrente */}

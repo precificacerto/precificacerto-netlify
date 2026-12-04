@@ -110,15 +110,15 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // 03/12/2026: Pedidos em Compras, como no menu lateral.
     { key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: <ShoppingOutlined />, section: 'Compras', sectionKey: 'compras', module: MODULES.ORDERS },
     { key: 'compras-registro', label: 'Compras', href: ROUTES.COMPRAS_REGISTRO, icon: <ShoppingOutlined />, section: 'Compras', sectionKey: 'compras', module: MODULES.STOCK },
+    // 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de
+    // Comissões (e Relatórios I.A. logo depois). Recorrência fica OCULTA (rota e permissão mantidas).
+    { key: 'levantamentos-ia', label: 'Levantamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, icon: <FileTextOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'orcamentos-ia', label: 'Precificação I.A.', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: <FileTextOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'sales-report', label: 'Relatório de Vendas', href: ROUTES.SALES_REPORT, icon: <BarChartOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.SALES_REPORT },
     // Correções de Menu V9 (item 2): "Relatório de Comissões" usa módulo próprio (restringível).
     { key: 'commissions-report', label: 'Relatório de Comissões', href: '/relatorio-vendas?tab=COMMISSIONS', icon: <IdcardOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.COMMISSIONS_REPORT },
-    { key: 'recurrence', label: 'Recorrência', href: ROUTES.RECURRENCE, icon: <CalendarOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.RECURRENCE },
-    // 03/12/2026 (dono do produto): Levantamentos, Precificação e Relatórios I.A. são os três últimos de COMERCIAL. Agentes I.A. passa a ser
-    // o lugar dos setores que cada agente comanda (por desenhar); para a conta, hoje, a seção fica vazia e não aparece.
-    { key: 'levantamentos-ia', label: 'Levantamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, icon: <FileTextOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'orcamentos-ia', label: 'Precificação I.A.', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: <FileTextOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'relatorios-ia', label: 'Relatórios I.A.', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: <BarChartOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'recurrence', label: 'Recorrência', href: ROUTES.RECURRENCE, icon: <CalendarOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.RECURRENCE, hidden: true },
 
     // Financeiro
     { key: 'financial', label: 'Controle Financeiro', href: ROUTES.FINANCIAL_CONTROL, icon: <ShoppingOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.CASH_FLOW },
@@ -200,7 +200,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Estoque', 'Compras', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Agentes I.A.', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Estoque', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Agentes I.A.', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)
