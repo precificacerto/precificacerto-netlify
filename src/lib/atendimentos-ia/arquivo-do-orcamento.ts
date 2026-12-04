@@ -290,6 +290,14 @@ function blocoDoCliente(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): numb
     return y + linha * 3 + 4
 }
 
+/** As definições: o que é de TODOS os itens vai às gerais; o que é só de um item, à OBS dele (`definicoesDoItem`). */
+export function comDefinicoesDoItem<T extends Pick<ItemDoArquivo, 'definicoes'>>(itens: readonly T[]): Array<T & { definicoesDoItem: string[] }> {
+    const { doItem } = separarComuns(itens.map((i) => i.definicoes ?? []))
+    return itens.map((i, k) => ({ ...i, definicoesDoItem: doItem[k] }))
+}
+/** O TEXTO da OBS de cada item, por ordem — o MESMO do arquivo do orçamento, para os relatórios de produção e montagem (0126). */
+export const obsPorOrdem = (itens: readonly ItemDoArquivo[]): Map<number, string> => new Map(comDefinicoesDoItem(itens).map((i) => [i.ordem, obsDoItem(i)]))
+
 // A seção do item é a OBS (dono do produto): as variáveis específicas, as definições SÓ deste item, a falta da figura (dita, nomeada) e a dúvida do item
 const obsDoItem = (i: ItemDoArquivo) => textoDaObs([...(i.frasesDaObs ?? []), ...(i.definicoesDoItem ?? []), ...(texto(i.semFigura) === '' ? [] : [texto(i.semFigura)])], i.obs, i.pivotante === true)
 
@@ -499,8 +507,7 @@ export function gerarArquivoDoOrcamento(d: DadosDoArquivoDoOrcamento): ArquivoGe
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
     // as definições: o que é de TODOS os itens vai UMA vez às observações gerais; o que é de um item vai à OBS dele
     const ordenados = [...d.itens].sort((a, b) => a.ordem - b.ordem)
-    const { doItem } = separarComuns(ordenados.map((i) => i.definicoes))
-    const itens = ordenados.map((i, k) => ({ ...i, definicoesDoItem: doItem[k] }))
+    const itens = comDefinicoesDoItem(ordenados)
     const doRateio = new Map(d.rateio.map((r) => [r.ordem, r]))
     let y = cabecalho(doc, d)
     y = blocoDoCliente(doc, d, y)

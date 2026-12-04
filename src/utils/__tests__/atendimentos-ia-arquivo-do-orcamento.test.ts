@@ -144,7 +144,7 @@ describe('vazio é vazio, a observação em vermelho, a data de entrega', () => 
     })
     it('a linha OBS: traz as variáveis do item em texto legível, antes do texto livre (0124)', () => {
         const t = textoDoPdf(gerar(dados({ itens: ITENS.map((i) => (i.ordem === 3 ? { ...i, frasesDaObs: ['abre à esquerda (vista interna)'] } : i)) })).pdf)
-        expect(t).toContain('OBS: abre à esquerda (vista interna); a definir: instalar com cuidado no vão de gesso')
+        expect(t).toContain('OBS: abre à esquerda · a definir: instalar com cuidado no vão de gesso (vista interna)')
     })
     it('a data de entrega em dd/mm/aaaa, UMA VEZ, nas OBSERVAÇÕES; sem ela, nenhuma linha (o " / / " saiu)', () => {
         expect(dataDeEntrega('2026-12-01')).toBe('01/12/2026')

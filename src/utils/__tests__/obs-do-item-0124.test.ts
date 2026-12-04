@@ -20,14 +20,14 @@ describe('linha OBS do item (0124): só o específico, de dentro para fora', () 
         expect(t).not.toMatch(/multiponto|fechadura/i)
     })
     it('pivotante sem o kit dito: "a definir"; com o kit dito na observação, o que ele disse', () => {
-        expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), null, true)).toBe(`abre à direita (vista interna); ${KIT_A_DEFINIR}`)
-        expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), 'PIVO 01 Hall; puxador com rolete, 40 cm, cromado', true)).toBe('abre à direita (vista interna); puxador com rolete, 40 cm, cromado')
+        expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), null, true)).toBe(`abre à direita · ${KIT_A_DEFINIR} (vista interna)`)
+        expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), 'PIVO 01 Hall; puxador com rolete, 40 cm, cromado', true)).toBe('puxador com rolete, 40 cm, cromado · abre à direita (vista interna)')
     })
     it('persiana manual: o lado do recolhedor, de dentro; a tela vista de fora é espelhada para dentro', () => {
-        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 2, LR: 2, LT: 1 }, PERSIANA), null)).toBe('persiana manual, 1 recolhedor à direita (vista interna); tela à direita (vista interna)')
+        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 2, LR: 2, LT: 1 }, PERSIANA), null)).toBe('persiana manual, recolhedor à direita · tela à direita (vista interna)')
     })
     it('0125: persiana larga — divisão ao centro, 2 recolhedores (um de cada lado); motorizada, acionamento dos dois lados', () => {
-        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 3, MD: 1 }, PERSIANA), null)).toBe('persiana manual, divisão ao centro, 2 recolhedores (um de cada lado)')
+        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 3, MD: 1 }, PERSIANA), null)).toBe('persiana manual, divisão ao centro, 2 recolhedores embutidos')
         expect(textoDaObs(frasesDasVariaveis({ AE: 4, LA: 3, MD: 1 }, PERSIANA), null)).toBe('persiana motorizada, acionamento dos dois lados')
     })
     it('persiana motorizada: o motor e o lado', () => {
@@ -58,5 +58,23 @@ describe('0125: ID e HI nunca aparecem no PDF', () => {
         const v = escolhasDescritas(def, { ID: 1, ARI: 1 }).map((e) => e.variavel)
         expect(v).toContain('ARI')
         expect(v).not.toContain('ID')
+    })
+})
+
+describe('0126: os modelos exatos, um trecho por assunto, "(vista interna)" uma vez no fim', () => {
+    it('persiana larga manual + tela', () => {
+        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 3, MD: 1, LT: 1 }, PERSIANA), null)).toBe('persiana manual, divisão ao centro, 2 recolhedores embutidos · tela à direita (vista interna)')
+    })
+    it('persiana motorizada com o lado do motor + abertura', () => {
+        expect(textoDaObs(frasesDasVariaveis({ AE: 4, LA: 2, LR: 1, LF: 2 }, [...PERSIANA, ...DP169.slice(0, 1)]), null)).toBe('persiana motorizada, motor à esquerda · abre à direita (vista interna)')
+    })
+    it('persiana manual de um pano: o recolhedor e o lado', () => {
+        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 2, LR: 1 }, PERSIANA), null)).toBe('persiana manual, recolhedor à esquerda (vista interna)')
+    })
+    it('pivotante: o kit e a abertura; nunca o rótulo de variável nem a frase repetida', () => {
+        const t = textoDaObs(frasesDasVariaveis({ LF: 1 }, DP169), 'puxador com rolete', true)
+        expect(t).toBe('puxador com rolete · abre à esquerda (vista interna)')
+        expect(t).not.toMatch(/acionamento da persiana:|lado do recolhedor:/i)
+        expect(textoDaObs(['persiana manual', 'persiana manual'], null)).toBe('persiana manual')
     })
 })
