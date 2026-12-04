@@ -1,5 +1,5 @@
 /**
- * O TEXTO DO FIM DA PROPOSTA por família e por tipologia (dono do produto, 04/12/2026; migração `20261204000200`): "as observações gerais que vão no
+ * O TEXTO DO FIM DA PROPOSTA por família e por tipologia (dono do produto, 04/12/2026; migração `20261204000500`): "as observações gerais que vão no
  * final da proposta [...] tem que estar dentro da família e, por último, nas tipologias". E: o texto do super admin é o PADRÃO COPIADO.
  *
  * Puro. A montagem: o texto da FAMÍLIA do orçamento (a linha dela; sem linha, o padrão do super admin; a linha com texto nulo é a empresa que limpou,

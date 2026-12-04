@@ -39,7 +39,7 @@ export function TextoDaProposta({ familia, tipologia = null }: { familia: string
         } catch { setErro('O texto não foi gravado.') } finally { setSalvando(false) }
     }
 
-    if (lido?.pendente) return <Alert type="info" showIcon message="O texto da proposta por família entra quando a migração 20261204000200 for aplicada. Até lá, vale o texto do super admin." />
+    if (lido?.pendente) return <Alert type="info" showIcon message="O texto da proposta por família entra quando a migração 20261204000500 for aplicada. Até lá, vale o texto do super admin." />
     const tamanho = texto.trim().length
     return (
         <Space direction="vertical" size={6} style={{ width: '100%' }} data-texto-da-proposta={tipologia ?? familia}>
