@@ -384,16 +384,26 @@ export function linhasDoRodape(itens: readonly Pick<ItemDoArquivo, 'ordem' | 'de
     const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem).filter((i) => i.definicoes.length > 0)
     const { comuns } = separarComuns(ordenados.map((i) => i.definicoes))
     // o que é só de um item sai na OBS dele (`definicoesDoItem`), nunca aqui
-    const linhas = comuns.length ? [`DEFINIÇÕES (TODOS OS ITENS): ${comuns.join(' · ')}`] : []
+    const linhas = comuns.length ? [`**DEFINIÇÕES (TODOS OS ITENS)**`, ...comuns.map((c) => `- ${c}`)] : []
     const entrega = dataDeEntrega(dataEntrega)
     if (entrega.trim() !== '/ /') linhas.push(`DATA DE ENTREGA: ${entrega}`)
     return linhas
 }
-/** As linhas do bloco OBSERVAÇÕES, já quebradas: as do rodapé primeiro, depois o texto da empresa. */
-const linhasDasObservacoes = (doc: Doc, d: DadosDoArquivoDoOrcamento) => {
-    fonte(doc, 'normal', 7.5)
-    const doRodape = linhasDoRodape(d.itens, d.dataEntrega).flatMap((l) => quebrar(doc, l, LARGURA - 4))
-    return [...doRodape, ...(texto(d.observacoesGerais) === '' ? [] : quebrar(doc, texto(d.observacoesGerais), LARGURA - 4))]
+/**
+ * 0127: as linhas do bloco OBSERVAÇÕES com estilo. `**Título**` (a linha inteira) sai em negrito; `- item` sai com marcador e recuo; o resto, como era.
+ * As do rodapé primeiro, depois o texto da empresa.
+ */
+type LinhaDoBloco = { t: string; negrito: boolean; recuo: number }
+const linhasDasObservacoes = (doc: Doc, d: DadosDoArquivoDoOrcamento): LinhaDoBloco[] => {
+    const fontes = [...linhasDoRodape(d.itens, d.dataEntrega), ...(texto(d.observacoesGerais) === '' ? [] : texto(d.observacoesGerais).split('\n'))]
+    return fontes.flatMap((l): LinhaDoBloco[] => {
+        const titulo = /^\*\*(.+)\*\*$/.exec(l.trim())
+        if (titulo) { fonte(doc, 'bold', 7.5); return quebrar(doc, titulo[1], LARGURA - 4).map((t) => ({ t, negrito: true, recuo: 0 })) }
+        fonte(doc, 'normal', 7.5)
+        const item = /^\s*[-•]\s+(.*)$/.exec(l)
+        if (item) return quebrar(doc, item[1], LARGURA - 8).map((t, k) => ({ t: k === 0 ? `• ${t}` : t, negrito: false, recuo: k === 0 ? 2 : 4 }))
+        return quebrar(doc, l, LARGURA - 4).map((t) => ({ t, negrito: false, recuo: 0 }))
+    })
 }
 
 function blocoDasObservacoes(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): number {
@@ -402,7 +412,7 @@ function blocoDasObservacoes(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number):
     doc.setDrawColor(0); doc.rect(A4.margem, y, LARGURA, h)
     // OBSERVAÇÕES GERAIS (dono do produto, 17/11/2026): o bloco vale para o orçamento inteiro; a do item é "OBSERVAÇÕES DESTE ITEM"
     fonte(doc, 'bold', 8); doc.text(TITULO_DAS_OBSERVACOES, A4.margem + 2, y + 4.2)
-    fonte(doc, 'normal', 7.5); linhas.forEach((l, k) => doc.text(l, A4.margem + 2, y + 8 + k * 3.4))
+    linhas.forEach((l, k) => { fonte(doc, l.negrito ? 'bold' : 'normal', 7.5); doc.text(l.t, A4.margem + 2 + l.recuo, y + 8 + k * 3.4) })
     return y + h + 3
 }
 const alturaDasObservacoes = (doc: Doc, d: DadosDoArquivoDoOrcamento) => {

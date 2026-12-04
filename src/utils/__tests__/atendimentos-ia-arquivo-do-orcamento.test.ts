@@ -370,15 +370,17 @@ describe('O ARQUIVO VAI AO VENDEDOR (12/11/2026, o comando único)', () => {
         const defs = ['ARREMATE INTERNO: 65 mm', 'ARREMATE EXTERNO: sem (padrão)']
         const itens = [item(1, { definicoes: defs }), { ...ITENS[1], definicoes: defs }, { ...ITENS[2], definicoes: defs }]
         const t = textoDoPdf(gerar(dados({ itens })).pdf)
-        const linha = 'DEFINIÇÕES (TODOS OS ITENS): ARREMATE INTERNO: 65 mm · ARREMATE EXTERNO: sem (padrão)'
+        const linha = 'DEFINIÇÕES (TODOS OS ITENS)'
         expect(t.filter((x) => x.startsWith('DEFINIÇÕES'))).toEqual([linha])
+        expect(t).toContain('• ARREMATE INTERNO: 65 mm')
+        expect(t).toContain('• ARREMATE EXTERNO: sem (padrão)')
         expect(t.indexOf(linha)).toBeGreaterThan(t.lastIndexOf('*LOCAL/AMBIENTE:'))
         expect(t.indexOf(linha)).toBeGreaterThan(t.indexOf('OBSERVAÇÕES GERAIS'))
     })
     it('linhasDoRodape: definições iguais numa linha; diferentes, uma por conjunto com os itens; item sem definição não entra', () => {
         const a = ['ARREMATE INTERNO: 65 mm'], b = ['ARREMATE INTERNO: sem']
         expect(linhasDoRodape([{ ordem: 2, definicoes: a }, { ordem: 1, definicoes: a }, { ordem: 3, definicoes: [] }], null))
-            .toEqual(['DEFINIÇÕES (TODOS OS ITENS): ARREMATE INTERNO: 65 mm'])
+            .toEqual(['**DEFINIÇÕES (TODOS OS ITENS)**', '- ARREMATE INTERNO: 65 mm'])
         // o que difere de item para item NÃO vai às gerais: vai à OBS de cada item
         expect(linhasDoRodape([{ ordem: 1, definicoes: a }, { ordem: 2, definicoes: b }, { ordem: 3, definicoes: a }], '2026-12-01'))
             .toEqual(['DATA DE ENTREGA: 01/12/2026'])
@@ -387,9 +389,9 @@ describe('O ARQUIVO VAI AO VENDEDOR (12/11/2026, o comando único)', () => {
     it('0049 — linhasDoRodape: o que é igual em todos sai UMA vez; cada conjunto diz só o que difere, nomeando os itens', () => {
         const ext = 'ARREMATE EXTERNO: 20 mm'
         expect(linhasDoRodape([{ ordem: 1, definicoes: ['ARREMATE INTERNO: 65 mm', ext] }, { ordem: 2, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }, { ordem: 3, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }], null))
-            .toEqual([`DEFINIÇÕES (TODOS OS ITENS): ${ext}`])
+            .toEqual(['**DEFINIÇÕES (TODOS OS ITENS)**', `- ${ext}`])
         // o item que não tem a variável não desfaz o comum
-        expect(linhasDoRodape([{ ordem: 1, definicoes: [ext] }, { ordem: 2, definicoes: [] }, { ordem: 3, definicoes: [ext] }], null)).toEqual([`DEFINIÇÕES (TODOS OS ITENS): ${ext}`])
+        expect(linhasDoRodape([{ ordem: 1, definicoes: [ext] }, { ordem: 2, definicoes: [] }, { ordem: 3, definicoes: [ext] }], null)).toEqual(['**DEFINIÇÕES (TODOS OS ITENS)**', `- ${ext}`])
         // e o que é só do item vai à OBS dele
         const t = textoDoPdf(gerar(dados({ itens: [item(1, { definicoes: ['ARREMATE INTERNO: 65 mm', ext] }), { ...ITENS[1], definicoes: ['ARREMATE INTERNO: 70 mm', ext] }, { ...ITENS[2], definicoes: [ext] }] })).pdf)
         expect(t).toContain('OBS: ARREMATE INTERNO: 65 mm')

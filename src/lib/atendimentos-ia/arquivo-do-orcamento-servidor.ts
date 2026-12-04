@@ -117,7 +117,10 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
             .eq('tenant_id', tenantId).in('id', ids))) ?? []) as Linha[]
         for (const l of doLev) familias.set(String(l.id), texto(l.familia))
     }
-    const [contexto, politica] = await Promise.all([contextoDaFolhaDaEmpresa(tenantId), lerPoliticaDaEmpresa(tenantId)])
+    const [contexto, politicaSemFamilia] = await Promise.all([contextoDaFolhaDaEmpresa(tenantId), lerPoliticaDaEmpresa(tenantId)])
+    // 0127: com mais de uma família na natureza, a leitura sem família é vazia ("não definido" no PDF); cada item lê a política da SUA família
+    const politicaPorFamilia = new Map<string, PoliticaDaEmpresa>()
+    for (const f of new Set([...familias.values()].filter((x): x is string => x !== null))) politicaPorFamilia.set(f, await lerPoliticaDaEmpresa(tenantId, f))
     if ('recusa' in contexto) return { recusa: contexto.recusa }
     const paraODesenho: ItemParaODesenho[] = []
     const itens = linhas.map((l): ItemDoArquivo => {
@@ -129,7 +132,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
         const d = tipologia ? contexto.detalhe(tipologia, familia) : null
         // as definições de instalação e arremate (4.2): a efetiva de cada variável capturada, e "(padrão)" na que o vendedor não disse
         const def = tipologia ? contexto.definicao(base) : null
-        const definicoes = def ? definicoesDoItem(def, escolhas ?? {}, politica, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) : []
+        const definicoes = def ? definicoesDoItem(def, escolhas ?? {}, (familia ? politicaPorFamilia.get(familia) : undefined) ?? politicaSemFamilia, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) : []
         const largura = numero(l.largura_mm)
         const altura = numero(l.altura_mm)
         const ambientes = Array.isArray(l.ambientes) && l.ambientes.length ? linhaDosAmbientes({ ambientes: l.ambientes as AmbienteDaFolha[] }) : null
@@ -145,7 +148,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
                 'a_definir', trilhosParaADescricao(d?.marcos, escolhas)),
             tipo: d?.tipo ?? null, fornecedor: d?.fornecedor ?? null, linha: d?.linha ?? null,
             ambientes, corPerfil: texto(l.cor_perfil), corAcessorio: tipologia ? texto(corDoAcessorio(base, contexto.definicao)) : null, vidro: texto(l.vidro) ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
-            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), frasesDaObs: frasesDasVariaveis(def ? { ...(escolhas ?? {}), ...acionamentoDecidido(def, escolhas ?? {}, politica, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) } : escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
+            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), frasesDaObs: frasesDasVariaveis(def ? { ...(escolhas ?? {}), ...acionamentoDecidido(def, escolhas ?? {}, (familia ? politicaPorFamilia.get(familia) : undefined) ?? politicaSemFamilia, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) } : escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
             definicoes,
             desenho: largura && altura && largura > 0 && altura > 0 ? desenhoDaTipologia({ descricao: d?.descricao ?? '', largura_mm: largura, altura_mm: altura, variaveis }) : null,
             // a figura e a falta entram em `comOsDesenhos`: a escolha é do catálogo, e é UMA SÓ para os três lugares
@@ -272,7 +275,7 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
             itens: await comOsDesenhos(itens.itens, itens.paraODesenho),
             // O BLOCO É MONTADO das variáveis, e o texto livre vai por último (16/11/2026, o modelo 1154). As parcelas
             // do pagamento saem do VALOR DE VENDA deste orçamento, nunca de um valor gravado
-            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre: daEmpresa.observacoes }).join('\n') || null,
+            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre: daEmpresa.observacoes, familias: texto(orc.familia) ? [texto(orc.familia) as string] : [] }).join('\n') || null,
             condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm, calculadoEm,
             faltas, aproximados,
         },

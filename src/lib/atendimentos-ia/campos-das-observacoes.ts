@@ -83,7 +83,26 @@ export function valoresDasParcelas(totalEmCentavos: number, parcelas: readonly P
  * Os prazos saem TODOS, agrupados, como no modelo: a folha não escolhe por cor — quem lê é o cliente, e o modelo
  * mostra a tabela inteira.
  */
-export function linhasDasObservacoes(c: CamposDasObservacoes, a: { textoLivre: string | null }): string[] {
+export const MARCA_DOS_PRAZOS = '{{PRAZOS}}'
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim()
+/** 0127: os prazos DA FAMÍLIA do orçamento (grupo do prazo = chave da família, sem acento e sem caixa), em lista: cada grupo e os acabamentos com marcador. Sem família conhecida, todos. */
+export function linhasDosPrazosDaFamilia(c: CamposDasObservacoes, familias: readonly string[]): string[] {
+    const alvo = new Set(familias.map(semAcento))
+    const deles = alvo.size === 0 ? c.prazos : c.prazos.filter((p) => alvo.has(semAcento(p.grupo)))
+    const linhas: string[] = []
+    let aberto: string | null = null
+    for (const p of deles) {
+        const g = p.grupo.trim()
+        if (g !== '' && g !== aberto) { linhas.push(`**${g}**`); aberto = g }
+        linhas.push(`- ${p.acabamento.trim()}: ${p.dias} ${p.dias === 1 ? 'dia' : 'dias'}`)
+    }
+    return linhas
+}
+export function linhasDasObservacoes(c: CamposDasObservacoes, a: { textoLivre: string | null; familias?: readonly string[] }): string[] {
+    // 0127: o texto da empresa traz a ordem do bloco e a marca dos prazos; com a marca, ele é o bloco inteiro (os prazos saem só os da família)
+    if ((a.textoLivre ?? '').includes(MARCA_DOS_PRAZOS)) {
+        return (a.textoLivre ?? '').split('\n').map((l) => l.trimEnd()).flatMap((l) => (l.trim() === MARCA_DOS_PRAZOS ? linhasDosPrazosDaFamilia(c, a.familias ?? []) : [l]))
+    }
     const linhas: string[] = []
 
     const abertura = (c.prazosAbertura ?? '').trim()
