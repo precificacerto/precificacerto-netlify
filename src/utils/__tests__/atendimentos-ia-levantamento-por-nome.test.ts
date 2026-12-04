@@ -853,6 +853,8 @@ describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respon
         expect(enviados()).toHaveLength(1)
         // o arremate que o vendedor não disse está NO ARQUIVO pela POLÍTICA DA EMPRESA (20/11/2026: antes, "(padrão)" — o do motor) (4.2)
         const pdf = textoDoOrcamentoEnviado()
+        // 0124: o que é igual em todos os itens vai às observações gerais; o que é de um item, à OBS dele
+        expect(pdf).toContain('DEFINIÇÕES (TODOS OS ITENS)')
         expect(pdf).toContain('ARREMATE 65MM (política da empresa)')
         expect(pdf).toContain('ARREMATE 20MM (política da empresa)')
         expect(pdf).not.toContain('(padrão)')
@@ -4476,6 +4478,8 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
 
     /** As cinco primeiras ondas de toda mensagem: a conta e a conversa; o catálogo da família; os itens e os motores das etapas; a contagem e o fornecedor; a lista de tipologias. */
     // + uma leitura de orcamentista_mensagem na PRIMEIRA onda (18/11/2026): o contexto do turno (o levantamento da última saída) — nenhuma onda a mais
+    /** O RESPIRO (0121): a leitura do lote — a primeira ida ao banco de TODA mensagem, texto ou mídia. */
+    const RESPIRO = ['orcamentista_mensagem']
     const ONDAS_DA_FAMILIA = [
         // 0076: a lista canônica de cor (o fornecedor) vai na primeira onda, junto das outras leituras da conta
         ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
@@ -4498,7 +4502,7 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
         // a lista inteira, onda a onda: a conta, a conversa, as instruções e o PREÇO (tabelas-da-conta) vão com a primeira leitura do motor;
         // a última onda é a das Variáveis com a pergunta em aberto. Paralelo não é pular: são as mesmas 20 leituras de antes
         // (25/11/2026: os marcos de correr, da aba Perfis, vão na MESMA onda das Variáveis — nenhuma ida em série a mais)
-        expect(ondas).toEqual([...ONDAS_DA_FAMILIA, ['orcamentista_motor_perfil', 'orcamentista_motor_variavel', 'orcamentista_pergunta_em_aberto']])
+        expect(ondas).toEqual([RESPIRO, ...ONDAS_DA_FAMILIA, ['orcamentista_motor_perfil', 'orcamentista_motor_variavel', 'orcamentista_pergunta_em_aberto']])
     })
 
     it('com instrução de categoria preenchida: o catálogo de categorias e as matérias-primas das instruções vão juntos, na segunda onda', async () => {
@@ -4509,8 +4513,8 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
         const ondas = await ondasAte(() => estado.chamadasDaLlm.length > 0)
         await turno
         expect(estado.chamadasDaLlm).toHaveLength(1)
-        expect(ondas).toHaveLength(6)
-        expect(ondas[1]).toEqual([...ONDAS_DA_FAMILIA[1], 'orcamentista_categoria_catalogo', 'orcamentista_materia_prima'].sort())
+        expect(ondas).toHaveLength(7)
+        expect(ondas[2]).toEqual([...ONDAS_DA_FAMILIA[1], 'orcamentista_categoria_catalogo', 'orcamentista_materia_prima'].sort())
     })
 
     it('a mensagem seguinte, com a montagem aberta: os itens da montagem vão na última onda com as Variáveis — e a pergunta em aberto também é lida (05/11/2026: a mensagem pode sair da montagem)', async () => {
@@ -4523,7 +4527,7 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
         await turno
         expect(estado.chamadasDaLlm).toHaveLength(1)
         // REVISTO em 18/11/2026: o pedido de autorização da medida fora do limite, gravado no item, é lido na MESMA onda dos itens (uma ida a mais à tabela, não uma onda)
-        expect(ondas).toEqual([...ONDAS_DA_FAMILIA, ['orcamentista_levantamento_item', 'orcamentista_levantamento_item', 'orcamentista_motor_perfil', 'orcamentista_motor_variavel', 'orcamentista_pergunta_em_aberto']])
+        expect(ondas).toEqual([RESPIRO, ...ONDAS_DA_FAMILIA, ['orcamentista_levantamento_item', 'orcamentista_levantamento_item', 'orcamentista_motor_perfil', 'orcamentista_motor_variavel', 'orcamentista_pergunta_em_aberto']])
     })
 
     it('a aba de Variáveis com mais de 1.000 linhas: a primeira página dá a contagem e as demais vão JUNTAS, e nenhuma linha se perde nem se repete', async () => {
@@ -7894,7 +7898,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
                 expect(ultima).not.toContain('rajada=')
                 expect(ultima).not.toContain('desfecho=rajada-seguidora')
             })
-            it('a foto e uma mensagem de TEXTO no mesmo segundo: o texto não faz a foto virar seguidora — cada uma é respondida', async () => {
+            it('o RESPIRO (0121): a foto e uma mensagem de TEXTO no mesmo lote viram UM contexto e UMA resposta — o texto não responde sozinho', async () => {
                 await dozeGravados()
                 Object.assign(G().RAJADA, { gapMs: 60_000, esperaMs: 40 })
                 estado.download = { bytes: FOTO }
@@ -7902,8 +7906,49 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
                 llmResponde({ nome: 'Marcelo e Rita' })
                 const antes = enviados().length
                 await Promise.all([chamarComMidia(foto({ caption: undefined })), chamar('marcelo e rita')])
-                expect(enviados().length - antes).toBe(2)
-                expect(linhaIa().join('\n')).not.toContain('rajada-seguidora')
+                expect(enviados().length - antes).toBe(1)
+                expect(linhaIa().join('\n')).toContain('rajada-seguidora')
+            })
+            it('o RESPIRO (0121): a tabela sem o nome e, logo depois, o nome do cliente = UM levantamento desse cliente, com os itens da tabela, e UMA resposta — o levantamento aberto de outro cliente não é tocado', async () => {
+                await dozeGravados()
+                Object.assign(G().RAJADA, { gapMs: 60_000, esperaMs: 120 })
+                const TABELA_SEM_NOME = 'Item Tipologia Largura Altura Qtd\n1 DP-02 1200 x 1000 qtde 1\n2 DP-69 2300 x 2350 qtde 1'
+                llmResponde({ nome: 'Cassiano José Steffen', escolhas: ESCOLHAS_QUE_FECHAM, itens: [
+                    { ordem: 1, tipologia: 'DP-02', largura_mm: 1200, altura_mm: 1000, quantidade: 1, cor_perfil: 'BRANCO', vidro: 'temperado 5mm' },
+                    { ordem: 2, tipologia: 'DP-69', largura_mm: 2300, altura_mm: 2350, quantidade: 1, cor_perfil: 'BRANCO', vidro: 'temperado 5mm' },
+                ] })
+                const antes = enviados().length
+                const primeira = chamar(TABELA_SEM_NOME)
+                await new Promise<void>((r) => setTimeout(r, 25))
+                const segunda = chamar('Cassiano José Steffen')
+                await Promise.all([primeira, segunda])
+                expect(enviados().length - antes).toBe(1)
+                expect(linhaIa().join('\n')).toContain('desfecho=rajada-seguidora')
+                const doCassiano = levantamentos().find((l) => String(l.nome).toLowerCase().includes('cassiano'))
+                expect(doCassiano).toBeDefined()
+                expect(itensDe((doCassiano as Linha).id).map((i) => [i.ordem, i.tipologia, i.largura_mm, i.altura_mm])).toEqual([[1, 'DP-02', 1200, 1000], [2, 'DP-69', 2300, 2350]])
+                const marcelo = levantamentos().find((l) => String(l.nome).toLowerCase().includes('marcelo'))
+                expect(itensDe((marcelo as Linha).id)).toHaveLength(12)
+            })
+            it('o ÁUDIO nunca refaz o levantamento descartando o que já foi informado (0121, o 39): o item reapresentado com as mesmas medidas guarda a tipologia e o vidro gravados', async () => {
+                await dozeGravados()
+                const urlAntes = process.env.NEXT_PUBLIC_SUPABASE_URL
+                const chaveAntes = process.env.SUPABASE_SERVICE_ROLE_KEY
+                process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://projeto-de-teste.supabase.co'
+                process.env.SUPABASE_SERVICE_ROLE_KEY = 'chave-do-servidor-de-teste'
+                try {
+                    const gravados = itensDe(levantamentos()[0].id).map((i) => [i.ordem, i.tipologia, i.vidro])
+                    expect(new Set(gravados.map((g) => g[1]))).toEqual(new Set(['DP-02']))
+                    estado.transcricao = { status: 200, corpo: { ok: true, texto: 'Levantamento Marcelo e Rita, são doze janelas, de mil a dois mil e cem por mil, branco', provider: 'groq', segundos: 14, uso: 'ok' } }
+                    estado.download = { bytes: new Uint8Array(Buffer.from('OggS-audio')) }
+                    // o modelo, pela descrição ouvida, propõe OUTRA tipologia (DP-69) e nenhum vidro, para as mesmas 12 medidas
+                    llmResponde({ nome: 'Marcelo e Rita', escolhas: ESCOLHAS_QUE_FECHAM, itens: Array.from({ length: 12 }, (_, k) => ({ ordem: k + 1, tipologia: 'DP-69', largura_mm: 1000 + k * 100, altura_mm: 1000, quantidade: 1, cor_perfil: 'BRANCO' })) })
+                    await chamarComMidia({ audioMessage: { ...META, mimetype: 'audio/ogg; codecs=opus', fileLength: 9000, seconds: 14, ptt: true } })
+                    const depois = itensDe(levantamentos()[0].id).map((i) => [i.ordem, i.tipologia, i.vidro])
+                    expect(depois).toEqual(gravados)
+                } finally {
+                    process.env.NEXT_PUBLIC_SUPABASE_URL = urlAntes; process.env.SUPABASE_SERVICE_ROLE_KEY = chaveAntes
+                }
             })
             it('SEM A MIGRAÇÃO (a coluna `midia` ausente): cada foto segue sozinha, como antes — a entrada é gravada sem a mídia', async () => {
                 await dozeGravados()

@@ -120,8 +120,12 @@ export const JANELA_DA_RAJADA_MS = 30_000
  * dois mandaram um arquivo). As entradas do mesmo vendedor que chegam a menos de `gapMs` uma da outra são UMA entrada: a da mídia espera
  * `esperaMs` a rajada fechar; a que tem outra MAIS NOVA na rajada não grava nem responde; a última junta o texto e a mídia de todas e conduz
  * uma vez. Os números são mutáveis só para o teste encurtar a espera.
+ *
+ * O RESPIRO (dono do produto, 03/12/2026, 0121; `docs/regras-do-agente/REGRA_Respiro_do_Agente_Mensagens_em_Lote.md`): vale para TODA mensagem — texto,
+ * foto, PDF, áudio —, não só para a mídia. 20 s sem mensagem nova do mesmo remetente fecham o lote (cada nova reinicia a contagem); o teto é de 2 min
+ * desde a primeira do lote. O lote é UM contexto, lido na ordem, com UMA resposta. O caso: a tabela do 1225 chegou 13 s antes do nome do cliente.
  */
-export const RAJADA = { gapMs: 2500, esperaMs: 3200 }
+export const RAJADA = { gapMs: 20_000, esperaMs: 20_000, tetoMs: 120_000 }
 
 export type EntradaDaRajada = { id: string; texto: string; midia: unknown }
 
@@ -131,7 +135,7 @@ export type EntradaDaRajada = { id: string; texto: string; midia: unknown }
  */
 export async function lerRajada(tenantId: string, conversaId: string, entrada: Pick<Entrada, 'id' | 'criadoEm'>): Promise<{ seguidora: true } | { seguidora: false; anteriores: EntradaDaRajada[] } | 'sem_migracao'> {
     const minha = new Date(entrada.criadoEm).getTime()
-    const desde = new Date(minha - 60_000).toISOString()
+    const desde = new Date(minha - RAJADA.tetoMs - 60_000).toISOString()
     const { data, error } = await supabaseAdmin.from('orcamentista_mensagem').select('id, texto, midia, criado_em')
         .eq('tenant_id', tenantId).eq('conversa_id', conversaId).eq('direcao', 'entrada').gte('criado_em', desde)
         .order('criado_em', { ascending: true }).limit(50)
@@ -139,16 +143,21 @@ export async function lerRajada(tenantId: string, conversaId: string, entrada: P
         if (colunaAusente(error)) return 'sem_migracao'
         throw new Error(`orcamentista_mensagem: ${error.message}`)
     }
-    // só as entradas com MÍDIA fazem rajada: o texto segue sozinho, como sempre (e sem uma ida ao banco a mais)
-    const linhas = ((data ?? []) as Array<{ id: string; texto: string | null; midia: unknown; criado_em: string }>).filter((l) => l.id === entrada.id || !!l.midia)
+    // o RESPIRO (0121): toda entrada faz lote, texto ou mídia
+    const linhas = ((data ?? []) as Array<{ id: string; texto: string | null; midia: unknown; criado_em: string }>)
         .map((l) => ({ ...l, t: new Date(l.criado_em).getTime() }))
     const k = linhas.findIndex((l) => l.id === entrada.id)
     if (k < 0) return { seguidora: false, anteriores: [] }
-    if (k + 1 < linhas.length && linhas[k + 1].t - linhas[k].t <= RAJADA.gapMs) return { seguidora: true }
+    if (k + 1 < linhas.length && linhas[k + 1].t - linhas[k].t <= RAJADA.gapMs) {
+        // o TETO: o lote que já passou de `tetoMs` desde a primeira mensagem fecha aqui, e esta conduz com o que tem
+        let inicio = k
+        while (inicio > 0 && linhas[inicio].t - linhas[inicio - 1].t <= RAJADA.gapMs) inicio--
+        if (linhas[k + 1].t - linhas[inicio].t < RAJADA.tetoMs) return { seguidora: true }
+    }
     // as anteriores, de trás para frente, enquanto a distância cabe no gap; a primeira JÁ RESPONDIDA fecha a rajada de antes (as que vieram antes
     // dela foram juntadas por ela); das que ficam, entram as que trazem mídia
     const cadeia: typeof linhas = []
-    for (let i = k - 1; i >= 0 && linhas[i + 1].t - linhas[i].t <= RAJADA.gapMs; i--) cadeia.push(linhas[i])
+    for (let i = k - 1; i >= 0 && linhas[i + 1].t - linhas[i].t <= RAJADA.gapMs && linhas[k].t - linhas[i].t <= RAJADA.tetoMs; i--) cadeia.push(linhas[i])
     if (cadeia.length === 0) return { seguidora: false, anteriores: [] }
     const { data: saidas, error: erroSaidas } = await supabaseAdmin.from('orcamentista_mensagem').select('responde_a')
         .eq('tenant_id', tenantId).eq('direcao', 'saida').in('responde_a', cadeia.map((l) => l.id))

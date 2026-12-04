@@ -80,6 +80,7 @@ export enum ROUTES {
   /** A página de UM nicho do Catálogo: `${SUPER_ADMIN_IA_CATALOGO}/[nichoId]?aba=…` (dono do produto, 29/10/2026: o nicho é o container). */
   SUPER_ADMIN_IA_CATALOGO = '/super-admin/atendimentos-ia/catalogo',
   SUPER_ADMIN_IA_CONTAS = '/super-admin/atendimentos-ia/contas',
+  SUPER_ADMIN_IA_VALORES_APROXIMADOS = '/super-admin/atendimentos-ia/valores-aproximados',
   /** A ROTA ANTIGA da Conectividade I.A. (até 11/11/2026, em Agentes I.A.): só existe para redirecionar o link salvo (`next.config.js`). */
   ATENDIMENTOS_IA_ORCAMENTISTA = '/atendimentos-ia/orcamentista',
   /** A Conectividade I.A., em OPERACIONAL desde 11/11/2026 (dono do produto). */

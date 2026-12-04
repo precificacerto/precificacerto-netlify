@@ -19,6 +19,8 @@
  *   - PARA O VENDEDOR: o bloco SAIU em 16/11/2026, por decisão do dono do produto — o arquivo não traz mais as barras por código, o
  *     aproveitamento, os minutos nem o "o que este preço cobre".
  */
+import { lerPoliticaDaEmpresa } from './politica-da-empresa-servidor'
+import { frasesDasVariaveis, VARIAVEIS_DA_OBS } from '@/lib/atendimentos-ia/obs-do-item'
 import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { descricaoParaOVendedor, valoresDosModulos } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import { createHash, randomUUID } from 'crypto'
@@ -30,17 +32,16 @@ import { desenhoDaTipologia, linhaDosAmbientes, variavelNaFolha } from './folha-
 import { arremateNaMedidaDoVaoDaPolitica } from './politica-da-empresa'
 import { medidaDoArremateNaMedidaDoVao } from './escolhas-comuns'
 import { escolhasDescritas, lerEscolhasDoItem, paraOAgente } from './escolhas-da-tipologia'
-import { escolhasDoCalculo, tipologiaSoComVariaveis } from './fronteira-das-escolhas'
+import { acionamentoDecidido, escolhasDoCalculo, tipologiaSoComVariaveis } from './fronteira-das-escolhas'
 import { ARREMATE_NAO_DEFINIDO } from './apanhado'
 import { traduzirPolitica, type PoliticaDaEmpresa } from './politica-da-empresa'
-import { lerPoliticaDaEmpresa } from './politica-da-empresa-servidor'
 import { textoLivreDaProposta, type LinhaDoTextoDaProposta } from './texto-da-proposta'
 import { valoresDoDesenho } from './desenho-do-catalogo'
 import { lerCamposDasObservacoes, linhasDasCondicoesComerciais, linhasDasObservacoes, SEM_CAMPOS, type CamposDasObservacoes } from './campos-das-observacoes'
 import { comAsFiguras, type CatalogoDeDesenhos, type ItemComDesenho } from './desenho-do-catalogo-servidor'
 import {
     gerarArquivoDoOrcamento, VERSAO_DO_ARQUIVO,
-    type ClienteDoArquivo, type DadosDoArquivoDoOrcamento, type EmpresaDoArquivo, type FaltaDoArquivo, type ItemDoArquivo,
+    type ClienteDoArquivo, type DadosDoArquivoDoOrcamento, type EmpresaDoArquivo, type AproximadoDoArquivo, type FaltaDoArquivo, type ItemDoArquivo,
 } from './arquivo-do-orcamento'
 import type { ItemRateado } from './rateio-do-orcamento'
 import type { AmbienteDaFolha } from './folha-do-levantamento'
@@ -97,14 +98,16 @@ export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], e
     const acionamento: Record<string, number> = {}
     for (const k of ['AE', 'LA', 'LR', 'MD']) if (doCalculo[k] !== undefined) acionamento[k] = doCalculo[k]
     const naMedidaDoVao = arremateNaMedidaDoVaoDaPolitica(politica)
-    return escolhasDescritas(semPadrao, { ...daPolitica, ...acionamento, ...escolhas }, Object.fromEntries(Object.keys(escolhas).map((k) => [k, 'vendedor'])), larguraMm).map((e) =>
+    return escolhasDescritas(semPadrao, { ...daPolitica, ...acionamento, ...escolhas }, Object.fromEntries(Object.keys(escolhas).map((k) => [k, 'vendedor'])), larguraMm)
+        // 0126: a persiana, a tela e a abertura são da linha OBS do item, uma vez, em texto curto — nunca repetidas aqui com o rótulo da variável
+        .filter((e) => !VARIAVEIS_DA_OBS.includes(e.variavel)).map((e) =>
         // 0049: o texto diz o que o cálculo faz (a medida do vão, sem o acréscimo), não o rótulo da opção
         (naMedidaDoVao ? medidaDoArremateNaMedidaDoVao(e.variavel, e.descricao, e.rotulo) : null) ??
         `${NOME_DO_ARREMATE[e.variavel] ?? e.descricao}: ${e.rotulo ?? (naoUsa.has(e.variavel) ? 'não usa' : ARREMATE_NAO_DEFINIDO)}${e.doVendedor ? (daPolitica[e.variavel] !== undefined ? ' (política da empresa)' : '') : naoUsa.has(e.variavel) ? ' (política da empresa)' : ''}`)
 }
 
 // ── OS ITENS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs, ambientes, escolhas, calculo_id, custo_liquido_total, tempo_fabricacao_min'
+const COLUNAS_DO_ITEM = 'id, ordem, levantamento_item_id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs, ambientes, escolhas, calculo_id, calculado_em, custo_liquido_total, tempo_fabricacao_min'
 
 /** Os itens do orçamento como o arquivo (e a faixa da tela) os mostra. A família vem do item do levantamento de origem; o manual não tem. */
 /** O que a escolha do desenho precisa de cada item: o mesmo contrato do módulo do catálogo, sem cópia. */
@@ -121,7 +124,10 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
             .eq('tenant_id', tenantId).in('id', ids))) ?? []) as Linha[]
         for (const l of doLev) familias.set(String(l.id), texto(l.familia))
     }
-    const [contexto, politica] = await Promise.all([contextoDaFolhaDaEmpresa(tenantId), lerPoliticaDaEmpresa(tenantId)])
+    const [contexto, politicaSemFamilia] = await Promise.all([contextoDaFolhaDaEmpresa(tenantId), lerPoliticaDaEmpresa(tenantId)])
+    // 0127: com mais de uma família na natureza, a leitura sem família é vazia ("não definido" no PDF); cada item lê a política da SUA família
+    const politicaPorFamilia = new Map<string, PoliticaDaEmpresa>()
+    for (const f of new Set([...familias.values()].filter((x): x is string => x !== null))) politicaPorFamilia.set(f, await lerPoliticaDaEmpresa(tenantId, f))
     if ('recusa' in contexto) return { recusa: contexto.recusa }
     const paraODesenho: ItemParaODesenho[] = []
     const itens = linhas.map((l): ItemDoArquivo => {
@@ -133,7 +139,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
         const d = tipologia ? contexto.detalhe(tipologia, familia) : null
         // as definições de instalação e arremate (4.2): a efetiva de cada variável capturada, e "(padrão)" na que o vendedor não disse
         const def = tipologia ? contexto.definicao(base) : null
-        const definicoes = def ? definicoesDoItem(def, escolhas ?? {}, politica, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) : []
+        const definicoes = def ? definicoesDoItem(def, escolhas ?? {}, (familia ? politicaPorFamilia.get(familia) : undefined) ?? politicaSemFamilia, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) : []
         const largura = numero(l.largura_mm)
         const altura = numero(l.altura_mm)
         const ambientes = Array.isArray(l.ambientes) && l.ambientes.length ? linhaDosAmbientes({ ambientes: l.ambientes as AmbienteDaFolha[] }) : null
@@ -149,7 +155,8 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
                 'a_definir', trilhosParaADescricao(d?.marcos, escolhas)),
             tipo: d?.tipo ?? null, fornecedor: d?.fornecedor ?? null, linha: d?.linha ?? null,
             ambientes, corPerfil: texto(l.cor_perfil), corAcessorio: tipologia ? texto(corDoAcessorio(base, contexto.definicao)) : null, vidro: texto(l.vidro) ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
-            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), definicoes,
+            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), frasesDaObs: frasesDasVariaveis(def ? { ...(escolhas ?? {}), ...acionamentoDecidido(def, escolhas ?? {}, (familia ? politicaPorFamilia.get(familia) : undefined) ?? politicaSemFamilia, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) } : escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
+            definicoes,
             desenho: largura && altura && largura > 0 && altura > 0 ? desenhoDaTipologia({ descricao: d?.descricao ?? '', largura_mm: largura, altura_mm: altura, variaveis }) : null,
             // a figura e a falta entram em `comOsDesenhos`: a escolha é do catálogo, e é UMA SÓ para os três lugares
             figura: null, semFigura: null,
@@ -267,6 +274,9 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
     const textoLivre = textoLivreDaProposta(daEmpresa.observacoes, textosDaProposta, texto(orc.familia), itens.itens.map((i) => i.tipologia))
     const calculos = [...new Set(itens.linhas.map((l) => texto(l.calculo_id)))]
     const faltas = await lerFaltasDoArquivo(tenantId, itens.linhas)
+    const aproximados = await lerAproximadosDoArquivo(tenantId, itens.linhas)
+    const instantes = itens.linhas.map((l) => Date.parse(texto(l.calculado_em))).filter((t) => Number.isFinite(t))
+    const calculadoEm = instantes.length ? new Date(Math.max(...instantes)) : null
     return {
         calculoId: calculos.length === 1 ? calculos[0] : null,
         dados: {
@@ -274,9 +284,9 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
             itens: await comOsDesenhos(itens.itens, itens.paraODesenho),
             // O BLOCO É MONTADO das variáveis, e o texto livre vai por último (16/11/2026, o modelo 1154). As parcelas
             // do pagamento saem do VALOR DE VENDA deste orçamento, nunca de um valor gravado
-            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre }).join('\n') || null,
-            condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm,
-            faltas,
+            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre, familias: texto(orc.familia) ? [texto(orc.familia) as string] : [] }).join('\n') || null,
+            condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm, calculadoEm,
+            faltas, aproximados,
         },
     }
 }
@@ -314,6 +324,26 @@ export async function lerFaltasDoArquivo(tenantId: string, linhas: readonly Linh
     return [...porCodigo.values()].map((x) => ({ ...x, itens: [...x.itens].sort((a, b) => a - b) }))
 }
 
+/** Os valores APROXIMADOS do cálculo vigente (0116), um por código, com os itens (pela ordem). Sem a tabela, nenhum. */
+export async function lerAproximadosDoArquivo(tenantId: string, linhas: readonly Linha[]): Promise<AproximadoDoArquivo[]> {
+    const v = vigentes(linhas)
+    if (v.length === 0) return []
+    const { data, error } = await db().from('orcamentista_orcamento_valor_aproximado').select('orcamento_item_id, calculo_id, ordem, codigo_do_motor, frase')
+        .eq('tenant_id', tenantId).in('orcamento_item_id', v.map((x) => x.id)).order('ordem', { ascending: true })
+    if (error && semMigracao(error)) return []
+    if (error) throw new Error(`orcamentista_orcamento_valor_aproximado: ${error.message}`)
+    const doItem = new Map(v.map((x) => [x.id, x]))
+    const porCodigo = new Map<string, AproximadoDoArquivo>()
+    for (const f of (data ?? []) as Linha[]) {
+        const it = doItem.get(String(f.orcamento_item_id))
+        if (!it || String(f.calculo_id) !== it.calculo) continue
+        const codigo = String(f.codigo_do_motor)
+        const x = porCodigo.get(codigo) ?? { codigo, frase: String(f.frase), itens: [] }
+        if (!x.itens.includes(it.ordem)) x.itens.push(it.ordem)
+        porCodigo.set(codigo, x)
+    }
+    return [...porCodigo.values()].map((x) => ({ ...x, itens: [...x.itens].sort((a, b) => a - b) }))
+}
 
 export type ArquivoGravado = { id: string; caminho: string; sha256: string; tamanho_bytes: number; paginas: number; nomeDoArquivo: string }
 

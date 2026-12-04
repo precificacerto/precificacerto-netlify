@@ -158,6 +158,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // as três seções da conta, nesta ordem (dono do produto, 11/11/2026)
     { key: 'super-ia-contas', label: 'Contas ligadas', href: ROUTES.SUPER_ADMIN_IA_CONTAS, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
+    { key: 'super-ia-valores-aproximados', label: 'Valores aproximados', href: ROUTES.SUPER_ADMIN_IA_VALORES_APROXIMADOS, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-admin', label: 'Painel Super Admin', href: ROUTES.SUPER_ADMIN_PANEL, icon: <SafetyCertificateOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
     { key: 'super-notifications', label: 'Notificações', href: ROUTES.SUPER_ADMIN_NOTIFICATIONS, icon: <BellOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
     { key: 'super-tenants', label: 'Tenants', href: ROUTES.SUPER_ADMIN_TENANTS, icon: <TeamOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },

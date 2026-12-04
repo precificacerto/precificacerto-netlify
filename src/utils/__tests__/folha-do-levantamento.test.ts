@@ -434,7 +434,7 @@ describe('(III-b) A DENSIDADE DO MOCKUP (dono do produto, 07/11/2026): 794 px = 
     })
 
     it('o texto do VENDEDOR nunca é cortado: a OBS de várias linhas faz a linha crescer 4,2 mm por linha, só naquele item', () => {
-        const obs = 'Conferir o prumo da parede, o nível do piso acabado, a posição da tomada ao lado do vão e o recorte do rodapé antes da medição final; o cliente pediu soleira de granito.'
+        const obs = 'a definir: conferir o prumo da parede, o nível do piso acabado, a posição da tomada ao lado do vão e o recorte do rodapé antes da medição final, o cliente pediu soleira de granito.'
         const p = plano([sem, item({ variaveis: [], ambientes: null, obs })])
         const extra = p.alturas.itens[1] - p.alturas.itens[0]
         expect(extra).toBeGreaterThan(ALTURA_DA_LINHA_DO_ITEM - 1e-9)
@@ -452,7 +452,7 @@ describe('(III-b) A DENSIDADE DO MOCKUP (dono do produto, 07/11/2026): 794 px = 
         const antes = plano(itens)
         const k = antes.paginas[0].itens.length
         expect(k).toBeGreaterThan(1)
-        const longa = Array.from({ length: 12 }, (_, n) => `observação da obra número ${n + 1} que o vendedor ditou`).join('; ')
+        const longa = Array.from({ length: 12 }, (_, n) => `a definir: observação da obra número ${n + 1} que o vendedor ditou`).join('; ')
         itens[k - 1] = { ...itens[k - 1], obs: longa }
         const depois = plano(itens)
         expect(depois.paginas[0].itens).toEqual(antes.paginas[0].itens.slice(0, k - 1))

@@ -31,6 +31,8 @@ export type MaterialGravado = {
     /** O custo do material no item, como o cálculo gravou (R$); null = não gravado. */
     custo_bruto_material: number | null
     custo_liquido_material: number | null
+    /** O relatório AGRUPADO (0111): de qual orçamento veio a linha ("nº / cliente"). Ausente no relatório de um orçamento só. */
+    origem?: string
 }
 export type MaterialDoRelatorio = {
     /**
@@ -43,6 +45,8 @@ export type MaterialDoRelatorio = {
     /** A soma do custo das linhas do código; null quando alguma linha não tem o custo gravado. */
     custo_bruto: number | null
     custo_liquido: number | null
+    /** O relatório AGRUPADO (0111): os orçamentos de onde a linha somada veio ("nº / cliente", separados por "; "). Ausente no de um orçamento só. */
+    origem?: string
 }
 /** O total de um grupo: null quando algum código do grupo não tem o custo (nomeados em `codigosSemCusto`). */
 export type TotalDoGrupo = { custo_bruto: number | null; custo_liquido: number | null; codigosSemCusto: string[] }
@@ -115,6 +119,7 @@ export function montarRelatorioDeMateriais(
 ): RelatorioDeMateriais {
     const somados = new Map<string, MaterialDoRelatorio>()
     const referencias = new Map<string, Set<string>>()
+    const origens = new Map<string, Set<string>>()
     for (const m of materiais) {
         const unidade = unidadeDoConsumo(m)
         const chave = `${m.codigo_na_tabela}\u0000${unidade}`
@@ -123,6 +128,7 @@ export function montarRelatorioDeMateriais(
         const liquido = valorOuNulo(m.custo_liquido_material)
         const referencia = referenciaDoMaterial(m)
         if (referencia !== null) referencias.set(chave, (referencias.get(chave) ?? new Set<string>()).add(referencia))
+        if (m.origem) origens.set(chave, (origens.get(chave) ?? new Set<string>()).add(m.origem))
         if (atual) {
             atual.quantidade += m.consumo_item
             atual.custo_bruto = somaOuNulo(atual.custo_bruto, bruto)
@@ -130,7 +136,10 @@ export function montarRelatorioDeMateriais(
         } else somados.set(chave, { referencia: null, codigo: m.codigo_na_tabela, descricao: m.descricao, unidade, quantidade: m.consumo_item, custo_bruto: bruto, custo_liquido: liquido })
     }
     // a referência de cada linha somada: as distintas, em ordem (a soma continua por código do fornecedor + unidade, como sempre)
-    for (const [chave, m] of somados) { const rs = referencias.get(chave); if (rs) m.referencia = [...rs].sort().join(', ') }
+    for (const [chave, m] of somados) {
+        const rs = referencias.get(chave); if (rs) m.referencia = [...rs].sort().join(', ')
+        const os = origens.get(chave); if (os) m.origem = [...os].join('; ')
+    }
     const porCodigo = (a: MaterialDoRelatorio, b: MaterialDoRelatorio) => (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0)
     const g = agruparPorCategoria([...somados.values()].sort(porCodigo), (m) => m.codigo, categoriasDoCodigo, ordem, rotulos)
     const motivo = (codigo: string) => motivos.get(codigo) ?? 'sem tabela de preço com categoria'

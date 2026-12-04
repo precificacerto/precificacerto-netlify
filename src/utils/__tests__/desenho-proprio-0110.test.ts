@@ -1,6 +1,6 @@
 /**
  * 0110 (02/12/2026) — o desenho próprio das esquadrias: a migração aponta 1.231 linhas do catálogo de desenhos para os 498 PNG gravados em
- * tipologias/proprio/{aluminio|pvc}/, e guarda o caminho WVetro de cada uma. Nada é apagado.
+ * tipologias/proprio-{aluminio|pvc}/, e guarda o caminho WVetro de cada uma. Nada é apagado.
  */
 import fs from 'fs'
 import path from 'path'
@@ -9,9 +9,14 @@ import { escolherDesenho, type DesenhoDoCatalogo } from '@/lib/atendimentos-ia/d
 
 const ARQUIVO = '20261202000190_desenho_proprio_das_esquadrias.sql'
 const SQL = fs.readFileSync(path.join(__dirname, '../../../supabase/migrations', ARQUIVO), 'utf8')
-const MAPA = [...SQL.matchAll(/\('([0-9a-f-]{36})'::uuid, '([^']*)', '([^']*)'\)/g)].map((m) => ({ id: m[1], antigo: m[2], novo: m[3] }))
+const MAPA = [...SQL.matchAll(/\('([0-9a-f-]{36})'::uuid, (NULL|'[^']*'), '([^']*)'\)/g)].map((m) => ({ id: m[1], antigo: m[2] === 'NULL' ? null : m[2].slice(1, -1), novo: m[3] }))
 
 describe('a migração', () => {
+    it('o caminho novo cabe na CHECK do banco (orcamentista_tipologia_desenho_caminho_forma): uma pasta depois de tipologias/', () => {
+        const FORMA = /^tipologias\/[a-z0-9]+(-[a-z0-9]+)*\/[^/]+$/
+        expect(MAPA.filter((m) => !FORMA.test(m.novo))).toEqual([])
+        expect(FORMA.test('tipologias/proprio/pvc/x.png')).toBe(false)
+    })
     it('passa no portão, sem DROP/DELETE; guarda, verificação e a tabela da volta', () => {
         expect(avaliarMigracao(ARQUIVO, SQL)).toEqual([])
         expect(SQL.replace(/--.*$/gm, '')).not.toMatch(/\b(DROP|DELETE|TRUNCATE)\b/i)
@@ -19,12 +24,15 @@ describe('a migração', () => {
         expect(SQL).toMatch(/REVOKE ALL ON public\.orcamentista_tipologia_desenho_wvetro FROM PUBLIC, anon, authenticated/)
         expect(SQL).toMatch(/nao estao no bucket atendimentos-ia/)
     })
-    it('1.231 linhas, ids únicos, 498 desenhos próprios em tipologias/proprio/{aluminio|pvc}/*.png; o antigo nunca é próprio', () => {
+    it('1.231 linhas, ids únicos, 498 desenhos próprios em tipologias/proprio-{aluminio|pvc}/*.png; o antigo nunca é próprio', () => {
         expect(MAPA.length).toBe(1231)
         expect(new Set(MAPA.map((m) => m.id)).size).toBe(1231)
         expect(new Set(MAPA.map((m) => m.novo)).size).toBe(498)
-        expect(MAPA.every((m) => /^tipologias\/proprio\/(aluminio|pvc)\/[^/]+\.png$/.test(m.novo))).toBe(true)
-        expect(MAPA.some((m) => m.antigo.startsWith('tipologias/proprio/'))).toBe(false)
+        expect(MAPA.every((m) => /^tipologias\/proprio-(aluminio|pvc)\/[^/]+\.png$/.test(m.novo))).toBe(true)
+        expect(MAPA.some((m) => (m.antigo ?? '').startsWith('tipologias/proprio-'))).toBe(false)
+        // as 18 linhas por_variavel sem desenho no WVetro: caminho NULL no banco, NULL no mapa (nunca '')
+        expect(MAPA.filter((m) => m.antigo === null).length).toBe(18)
+        expect(MAPA.some((m) => m.antigo === '')).toBe(false)
     })
 })
 
@@ -41,9 +49,9 @@ describe('o 36-ALU com o desenho próprio', () => {
         ]
         const de = (t: string) => { const e = escolherDesenho({ tipologia: t, descricao: null, familia: 'ALUMINIO', valores: {} }, cat); return 'caminho' in e ? e.caminho : e.frase }
         expect([de('RO60-JC200'), de('L30-PG100ST'), de('MAXL-30-001')]).toEqual([
-            'tipologias/proprio/aluminio/BL65-JC200__padrao__5a10fc6b93.png',
-            'tipologias/proprio/aluminio/L30-PG100ST__padrao__fa023d5284.png',
-            'tipologias/proprio/aluminio/BELMAX-001__padrao__e975464bcd.png',
+            'tipologias/proprio-aluminio/BL65-JC200__padrao__5a10fc6b93.png',
+            'tipologias/proprio-aluminio/L30-PG100ST__padrao__fa023d5284.png',
+            'tipologias/proprio-aluminio/BELMAX-001__padrao__e975464bcd.png',
         ])
     })
 })

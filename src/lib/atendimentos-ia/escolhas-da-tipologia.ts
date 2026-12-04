@@ -472,6 +472,8 @@ export function descreverArremate(tipologia: VariaveisDaTipologia, explicitas: E
     return partes.length ? partes.join('; ') : null
 }
 
+/** As variáveis de confirmação/padrão que não aparecem em lugar nenhum do PDF (0125). */
+export const VARIAVEIS_FORA_DO_PDF: readonly string[] = ['ID', 'HI']
 export type EscolhaDescrita = { variavel: string; descricao: string; rotulo: string | null; doVendedor: boolean }
 
 /**
@@ -483,6 +485,8 @@ export function escolhasDescritas(tipologia: VariaveisDaTipologia, explicitas: E
     const efetivas = escolhasComPadrao(tipologia, explicitas)
     const descritas: EscolhaDescrita[] = []
     for (const v of tipologia.variaveis) {
+        // 0125 (dono do produto): ID (instalação com desnível) e HI (ciente) são padrão/confirmação — NUNCA aparecem no PDF; o cálculo segue o padrão
+        if (VARIAVEIS_FORA_DO_PDF.includes(v.variavel)) continue
         if (!capturada(v.variavel) || !condicaoPede(v.condicao, efetivas)) continue
         const valor = efetivas[v.variavel]
         const rotulo = valor === undefined ? null : opcoesDaVariavel(v.opcoes)?.find((o) => o.valor === valor)?.rotulo ?? null

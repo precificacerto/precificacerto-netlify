@@ -37,11 +37,11 @@ describe('as definições do item com ACIONAMENTO da persiana (DP-17 e DP-69, os
         expect(def.variaveis.some((v) => v.variavel === 'AE')).toBe(true)
         const d = S().definicoesDoItem(def, { AE: 4 }, politica, codigo, 1200, 'Preto Liso')
         expect(Array.isArray(d)).toBe(true)
-        expect(d.some((x: string) => /acionamento da persiana/i.test(x))).toBe(true)
+        expect(d.some((x: string) => /acionamento da persiana/i.test(x))).toBe(false) // 0126: a persiana vai à linha OBS do item, uma vez
     })
     it('sem o AE dito, a política/regra decide e a linha do acionamento sai igual — o item do orçamento 13 (DP-17, preto liso)', () => {
         const d = S().definicoesDoItem(soAsVariaveis('DP-17'), {}, politica, 'DP-17', 1200, 'Preto Liso')
-        expect(d.some((x: string) => /acionamento da persiana/i.test(x))).toBe(true)
+        expect(d.some((x: string) => /acionamento da persiana/i.test(x))).toBe(false) // 0126: a persiana vai à linha OBS do item, uma vez
     })
     it('a tipologia sem AE segue o caminho de sempre (não chama o cálculo)', () => {
         const d = S().definicoesDoItem(soAsVariaveis('DP-144'), {}, politica, 'DP-144', 1600, 'Preto Liso')

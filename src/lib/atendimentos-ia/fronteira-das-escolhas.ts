@@ -134,9 +134,10 @@ export function corDosAcessoriosQueACorImpoe(v: { variavel: string; opcoes: stri
  * A política diz SIM e vale para as largas; para as estreitas a LARGURA decide (a opção "NÃO" achada pelo RÓTULO); null quando a largura não decide.
  */
 export const VARIAVEL_DO_DIVISOR_DA_PERSIANA = 'MD'
+/** 0125 (dono do produto): o LIMITE de um pano, 1800 mm por padrão — ACIMA dele (largura > limite) há divisor e acionamento dos dois lados; até ele (inclusive), não. É recomendação: o que o vendedor disser prevalece. */
 export const LARGURA_MINIMA_DO_DIVISOR_MM = 1800
 export function opcaoQueALarguraImpoe(v: { variavel: string; opcoes: string | null }, larguraMm: number | null | undefined): number | null {
-    if (larguraMm === null || larguraMm === undefined || !(larguraMm > 0) || v.variavel !== VARIAVEL_DO_DIVISOR_DA_PERSIANA || larguraMm >= LARGURA_MINIMA_DO_DIVISOR_MM) return null
+    if (larguraMm === null || larguraMm === undefined || !(larguraMm > 0) || v.variavel !== VARIAVEL_DO_DIVISOR_DA_PERSIANA || larguraMm > LARGURA_MINIMA_DO_DIVISOR_MM) return null
     const achadas = (opcoesDaVariavel(v.opcoes) ?? []).filter((o) => semAcento(o.rotulo).toUpperCase().trim().startsWith('NAO'))
     return achadas.length === 1 ? achadas[0].valor : null
 }
@@ -294,9 +295,8 @@ export function escolhasDoCalculo(tipologia: Tipologia, ditas: Readonly<Record<s
             escolhas[la.variavel] = dividida ? ambos : unico
             origem[la.variavel] = 'pelo_acionamento'
         } else if (aeRotulo.startsWith('MOTOR') && unico !== undefined && ambos !== undefined) {
-            if (!dividida) { escolhas[la.variavel] = unico; origem[la.variavel] = 'pelo_acionamento' }
-            else voltas.push({ variavel: la.variavel, descricao: la.descricao ?? la.variavel,
-                frase: `o acionamento da persiana da tipologia ${tipologia.codigo} é a motor e o item tem divisória (1800 mm ou mais): o motor é simultâneo (1 motor para os 2 panos) ou individual (1 motor por pano)? Diga qual.` })
+            // 0125 (dono do produto): a regra RESOLVE, o agente não pergunta — com divisão, acionamento dos dois lados; o que o vendedor disser prevalece (acima, escolhas[LA] definido)
+            escolhas[la.variavel] = dividida ? ambos : unico; origem[la.variavel] = 'pelo_acionamento'
         }
     }
     // 6b. o TUBO da persiana pelo acionamento (pedido 0043): Ø60MM com motor; sem motor, o que a política diz (Ø40MM) ou o padrão do motor
@@ -314,4 +314,17 @@ export function escolhasDoCalculo(tipologia: Tipologia, ditas: Readonly<Record<s
         }
     }
     return { escolhas, origem, voltas, ajustes, equivalencias, pelaTipologia }
+}
+
+/**
+ * O ACIONAMENTO DA PERSIANA COMO O CÁLCULO O DECIDE (0125): AE, LA, LR e MD — o que o vendedor disse vale; o resto, a regra da largura (acima do limite,
+ * divisor e acionamento dos dois lados; até ele, sem divisor e acionamento único). É o que a OBS do item e o material leem: um número só.
+ */
+export function acionamentoDecidido(def: Pick<Tipologia, 'variaveis'>, ditas: Readonly<Record<string, number>>, politica: PoliticaDaEmpresa, codigo: string,
+    larguraMm: number | null, cor: string | null): Record<string, number> {
+    if (!def.variaveis.some((v) => v.variavel === VARIAVEL_DO_ACIONAMENTO)) return {}
+    const decididas = escolhasDoCalculo(tipologiaSoComVariaveis(def, codigo), { ...ditas }, politica, null, cor, larguraMm).escolhas
+    const r: Record<string, number> = {}
+    for (const k of ['AE', 'LA', 'LR', 'MD']) if (decididas[k] !== undefined) r[k] = decididas[k]
+    return r
 }

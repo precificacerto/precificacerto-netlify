@@ -20,6 +20,8 @@
  *
  * Portão: `src/utils/__tests__/arquivo-do-levantamento.test.ts` e o bloco (42) de `atendimentos-ia-levantamento-por-nome.test.ts`.
  */
+import { acionamentoDecidido } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
+import { frasesDasVariaveis } from '@/lib/atendimentos-ia/obs-do-item'
 import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { oQueAEsquadriaE, panosDaNatureza } from './tipologia-padrao'
 import { supabaseAdmin } from '@/supabase/admin'
@@ -260,6 +262,8 @@ export function montarDadosDaFolha(a: {
             vidro: i.vidro ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
             ambientes: i.ambientes && i.ambientes.length ? i.ambientes : null,
             obs: i.obs ?? null,
+            frasesDaObs: ((def) => frasesDasVariaveis(def ? { ...(i.escolhas ?? {}), ...acionamentoDecidido(def, (i.escolhas ?? {}) as Record<string, number>, a.politica ?? {}, i.tipologia ?? '', i.largura_mm ?? null, i.cor_perfil ?? null) } : i.escolhas ?? null, def?.variaveis ?? null))(a.definicao(i)),
+            pivotante: /pivotante/i.test(d?.descricao ?? ''),
             // a figura do catálogo entra depois, em `gerarArquivoDoLevantamento` (lê banco e Storage): esta montagem é pura,
             // e é ela que o RESUMO da conversa lê — a figura não entra no resumo, para não mexer no "sim" já dado
             figura: null, semFigura: null,
@@ -346,7 +350,7 @@ export async function gerarArquivoDoLevantamento(a: {
 }): Promise<{ dados: DadosDaFolha | null; folha: FolhaGerada | FolhaRecusada }> {
     const [levantamento, empresa] = await Promise.all([lerLevantamentoDoArquivo(a.tenantId, a.levantamentoId), lerNomeDaEmpresa(a.tenantId)])
     if (!levantamento) return { dados: null, folha: { ok: false, recusas: [FRASE_DO_LEVANTAMENTO_NAO_ACHADO] } }
-    const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(a.tenantId, levantamento.vendedor_employee_id), lerPoliticaDaEmpresa(a.tenantId)])
+    const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(a.tenantId, levantamento.vendedor_employee_id), lerPoliticaDaEmpresa(a.tenantId, (() => { const f = [...new Set(a.itens.map((i) => (i as { familia?: string | null }).familia ?? null))]; return f.length === 1 ? f[0] : null })())])
     const dados = montarDadosDaFolha({ empresa: empresa ?? '', levantamento, itens: a.itens, definicao: a.definicao, detalhe: a.detalhe, geradoEm: a.geradoEm ?? new Date(), doVendedor, vidroPadrao: a.vidroPadrao, politica })
     // a pendência dos trilhos fica no log (25/11/2026): a folha sai sem trilho nesses itens, e nunca com um presumido
     for (const pendencia of trilhosIndeterminados(a.itens, a.detalhe)) console.error(`[TRILHOS] indeterminado levantamento=${a.levantamentoId} ${pendencia}`)

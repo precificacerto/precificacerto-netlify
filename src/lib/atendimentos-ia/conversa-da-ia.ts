@@ -173,15 +173,15 @@ import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import { conferirMidiaBaixada, fraseDaMidiaRecusadaPelaIa, fraseDaRecusa, instrucaoDaRajada, leituraDaMidia, marcaNoLog, type AnexoParaOModelo } from '@/lib/atendimentos-ia/midia-da-mensagem'
 import { baixarMidia } from '@/lib/atendimentos-ia/midia-do-wuzapi'
 import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
-import { atravessarNoSim, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
-import { calcularOrcamento, ErroDoCalculo } from './orcamento-calculado'
+import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
+import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
 import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
 import { comOTextoDaImagem, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
-import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
+import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
 export const SAIDA_SO_O_ARQUIVO = '[o arquivo do orçamento foi enviado, sem texto]'
 /**
@@ -831,6 +831,9 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         'A ALTURA É SEMPRE A SEGUNDA MEDIDA: em "1,50 x 1,20" a largura é 1,50 e a altura é 1,20 — no texto, na foto e no áudio.',
         'A PALAVRA DECIDE ENTRE JANELA E PORTA: "porta" escrita antes da medida é porta-janela; "janela", ou nenhuma das duas palavras, é janela. A ALTURA NÃO DECIDE: uma janela de 2,20 m de altura continua janela. NUNCA pergunte "é janela ou porta?".',
         'O FORMATO PADRÃO É DE CORRER: giro, abrir, maxim-ar, oscilo-batente ou pivotante só quando o vendedor disser. Se ele não disse, é de correr — NUNCA pergunte como abre.',
+        // 0124 (dono do produto): o agente NÃO pergunta padrão e pergunta SÓ o específico do item, num bloco só; o que ficar para depois vira "a definir" na OBS do item
+        'NÃO PERGUNTE PADRÃO: instalação (desnível — a variável ID), "ciente" (HI) e as demais confirmações, arremate, guarnição, fecho, cremona, roldana, interlock e maçaneta padrão valem pela política da empresa, em silêncio — nem para confirmar. O que NÃO é padrão e SÓ ele se pergunta, numa mensagem só: (1) PERSIANA: manual ou motorizada? (motorizada: o lado do motor, olhando de dentro para fora; manual: o lado da fita/recolhedor, de dentro); (2) PORTA PIVOTANTE: fechadura simples ou puxador com rolete? — se for puxador, modelo, tamanho e acabamento (cromado, quadrado, especial) são opcionais; (3) o LADO DE ABERTURA onde a tipologia exige (giro, pivotante, oscilo-batente), e o lado da tela. Todo lado é visto de DENTRO para FORA. PERSIANA LARGA: o divisor e o acionamento dos dois lados saem pela largura (acima de 1800 mm) — NÃO pergunte; só o que o vendedor disser prevalece.',
+        'Se o vendedor disser "depois", NÃO insista: registre na observação do item "a definir: <o que falta>" (ex.: "a definir: fechadura simples ou puxador com rolete") — ela aparece na linha OBS do item. O que ele disser do kit da pivotante ou do puxador (fechadura simples, puxador com rolete, tamanho, acabamento, especial) vai na observação do item, copiado em poucas palavras. PUXADOR ESPECIAL: fica na observação do item e o valor dele entra como ADICIONAL no fim da proposta, nunca dentro do item.',
         'PERSIANA É SEMPRE DE CORRER: o item descrito como persiana já é de correr (janela, salvo se ele escreveu porta) — não pergunte como abre. Nele, só o vidro pode faltar.',
         '',
         'Regras:',
@@ -1485,7 +1488,7 @@ async function refazerPergunta(
 async function dadosDaFolhaGravada(tenantId: string, levantamentoId: string, definicao: DefinicaoDaTipologia, detalhe: DetalheDaTipologia) {
     const [doArquivo, empresa, itens] = await Promise.all([lerLevantamentoDoArquivo(tenantId, levantamentoId), lerNomeDaEmpresa(tenantId), lerItens(tenantId, levantamentoId)])
     if (!doArquivo) return null
-    const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(tenantId, doArquivo.vendedor_employee_id), lerPoliticaDaEmpresa(tenantId)])
+    const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(tenantId, doArquivo.vendedor_employee_id), lerPoliticaDaEmpresa(tenantId, (() => { const f = [...new Set(itens.map((i) => (i as { familia?: string | null }).familia ?? null))]; return f.length === 1 ? f[0] : null })())])
     return montarDadosDaFolha({ empresa: empresa ?? '', levantamento: doArquivo, itens, definicao, detalhe, geradoEm: new Date(0), doVendedor, politica })
 }
 
@@ -1613,8 +1616,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // conduz UMA vez. O texto sem mídia segue sozinho, como sempre. Sem a coluna `midia` (a migração 20261125000001 pendente), cada entrada segue
         // sozinha, como antes
         let midiasDaRajada: MidiaDaMensagem[] = []
-        if (!c.entrada.repetida && c.midia && c.entrada.midiaGravada === true) {
-            if (c.midia && RAJADA.esperaMs > 0) await new Promise<void>((r) => setTimeout(r, RAJADA.esperaMs))
+        // O RESPIRO (0121): vale para toda entrada, texto ou mídia — espera `RAJADA.esperaMs` desde que a rota a entregou à conversa (a entrada chega aqui no instante em que é gravada)
+        if (!c.entrada.repetida && (!c.midia || c.entrada.midiaGravada === true)) {
+            if (RAJADA.esperaMs > 0) await new Promise<void>((r) => setTimeout(r, RAJADA.esperaMs))
             const rajada = await lerRajada(c.tenantId, c.conversaId, c.entrada).catch((): 'sem_migracao' => 'sem_migracao')
             if (rajada !== 'sem_migracao') {
                 if (!('anteriores' in rajada)) return fim('rajada-seguidora')
@@ -2297,17 +2301,29 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 enviarAoPrimeiroQueAceitar(destinosDoWhatsApp(telefone, c.telefone), (destino) => enviarDocumento(c.wuzapiToken, destino, nomeDoArquivo, pdf)))
             const avisos: string[] = []
             const rastros: string[] = []
+            // 0117: ATUALIZAR refaz a cadeia inteira; o orçamento PARCIAL também (a falta pode já ter preço) — nunca o PDF de um cálculo velho. Só o
+            // COMPLETO pedido sem a palavra "atualizar" é a fotografia que se reenvia
+            const atualizar = pedidoDeAtualizar(c.texto)
+            const enviarOuAtualizar = async (x: { id: string; numero: number; nome: string }): Promise<Awaited<ReturnType<typeof reenviarOArquivo>> & { questionamentos?: string }> => {
+                const parcial = atualizar ? true : await faltaDoParcial(c.tenantId, x.id).then((f) => f.parcial, () => false)
+                if (!parcial) return await reenviarOArquivo(c.tenantId, x, deps)
+                const n = await numeroExibidoDoOrcamento(c.tenantId, x.id).catch(() => String(x.numero))
+                return await atualizarPeloPedido(c.tenantId, x, (id) => etapaDoPreco(c.tenantId, id, deps), n)
+            }
             for (const a of antes) {
-                const ra = await reenviarOArquivo(c.tenantId, { id: a.orcamentoId, numero: a.numero, nome: a.nome }, deps)
+                const ra = await enviarOuAtualizar({ id: a.orcamentoId, numero: a.numero, nome: a.nome })
+                if (ra.questionamentos) avisos.push(ra.questionamentos)
                 rastros.push(`orcamento=${a.numero} ${ra.rastro}`)
                 if (ra.semArquivo) avisos.push(fraseDoOrcamentoSemArquivo(a.numeroExibido, a.nome))
                 else if (!(ra.enviadoPara && telefonesCasam(ra.enviadoPara, c.telefone))) avisos.push(ra.paraOVendedor ?? fraseDoOrcamentoSemArquivo(a.numeroExibido, a.nome))
             }
-            const r = await reenviarOArquivo(c.tenantId, { id: o.orcamentoId, numero: o.numero, nome: o.nome }, deps)
+            const r = await enviarOuAtualizar({ id: o.orcamentoId, numero: o.numero, nome: o.nome })
             rastro.etapas.calcular = [...rastros, `orcamento=${o.numero} ${r.rastro}`].join(' | ')
             const comAvisos = (t: string | null) => [...avisos, ...(t ? [t] : [])].join('\n\n')
             if (r.semArquivo) return await falar(comAvisos(fraseDoOrcamentoSemArquivo(o.numeroExibido, o.nome)), 'orcamento-sem-arquivo')
             if (r.enviadoPara && telefonesCasam(r.enviadoPara, c.telefone)) {
+                // 0117: o arquivo com falta ou valor aproximado NUNCA vai calado — a resposta traz o que mudou, as faltas e os aproximados
+                if (r.questionamentos) return await responder(comAvisos(r.questionamentos), 'orcamento-reenviado', alteracaoPendente ? 'alteracao_pendente=sim' : '', false)
                 if (alteracaoPendente) return await responder(comAvisos(FRASE_ALTERACAO_FORA_DO_ORCAMENTO), 'orcamento-reenviado', 'alteracao_pendente=sim', false)
                 if (avisos.length) return await responder(comAvisos(null), 'orcamento-reenviado', '')
                 await gravar(SAIDA_SO_O_ARQUIVO, r.idDoEnvio ?? SEM_ID_DO_ARQUIVO)
@@ -2614,6 +2630,21 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 return typeof e.tipologia === 'string' && e.tipologia !== '' && doItem?.tipologia && e.tipologia !== doItem.tipologia && e.largura_mm === doItem.largura_mm && e.altura_mm === doItem.altura_mm && !escrito.includes(e.tipologia.toUpperCase().replace(/\s+/g, ''))
             }
             for (const raw of juncao.itens) if (raw && typeof raw === 'object' && naoEscrita(raw as Record<string, unknown>)) delete (raw as Record<string, unknown>).tipologia
+        }
+        // O ÁUDIO NUNCA REFAZ O LEVANTAMENTO DESCARTANDO O QUE JÁ FOI INFORMADO (0121 — o 39: o áudio das 20:06 refez o levantamento pela descrição, trocou DP-169→168,
+        // DP-88→72, DP-12→09… e pôs o vidro padrão). O item que o áudio reapresenta com a MESMA ordem e as MESMAS medidas de um item gravado guarda a tipologia e o
+        // vidro gravados, salvo código escrito no que foi dito; um vidro dito vale
+        if (alvo !== null && !porNumero && alvo.itens.length > 0 && (c.midia?.tipo === 'audio' || midiasDaRajada.some((m) => m.tipo === 'audio'))) {
+            const escritoNoAudio = c.texto.toUpperCase().replace(/\s+/g, '')
+            for (const raw of juncao.itens) {
+                if (!raw || typeof raw !== 'object') continue
+                const r = raw as Record<string, unknown>
+                const n = numeroDoItem(r)
+                const doItem = n === null ? undefined : alvo.itens.find((i) => i.ordem === n)
+                if (!doItem || r.largura_mm !== doItem.largura_mm || r.altura_mm !== doItem.altura_mm) continue
+                if (doItem.tipologia && !(typeof r.tipologia === 'string' && escritoNoAudio.includes(r.tipologia.toUpperCase().replace(/\s+/g, '')))) { r.tipologia = doItem.tipologia; r.tipologia_dita = true }
+                if (doItem.vidro && (r.vidro === undefined || r.vidro === null)) r.vidro = doItem.vidro
+            }
         }
         const reformulacao = !porNumero && ((intencao === null && listaCompleta) || (intencao === 'alterar' && alvo !== null && (inteirasDaLista >= 3 || inteirasDaLista >= alvo.itens.length)))
         if (alvo !== null && rastro.rota !== 'MONTAGEM' && alvo.itens.length > 0 && reformulacao && ehListaInteira(emEspera)) intencao = 'substituir'

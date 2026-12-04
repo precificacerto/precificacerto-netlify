@@ -28,6 +28,7 @@
  *   - O DESENHO: o acervo não tem imagem de tipologia; o que existe é o ESQUEMA que a folha do levantamento já desenha (`desenhoDaTipologia`:
  *     o contorno na proporção real e as divisões que a descrição do motor e as variáveis dizem). Sem medida, o bloco fecha sem desenho.
  */
+import { textoDaObs } from '@/lib/atendimentos-ia/obs-do-item'
 import { separarComuns } from '@/lib/atendimentos-ia/escolhas-comuns'
 import { jsPDF } from 'jspdf'
 import { separarBloco } from './bloco-da-falta'
@@ -85,6 +86,12 @@ export type ItemDoArquivo = {
     /** As variáveis ditas, por extenso ("ARREMATE INTERNO: 65 mm") — a faixa da tela as mostra; o arquivo não as imprime. */
     variaveis: string[]
     obs: string | null
+    /** As frases das variáveis individuais do item (lado de abertura, fechadura, persiana, tela) para a linha "OBS:" (0124). */
+    frasesDaObs?: readonly string[]
+    /** Porta pivotante: sem o kit dito, a OBS diz "a definir" (0124). */
+    pivotante?: boolean
+    /** As definições que são SÓ deste item (as comuns a todos vão uma vez às observações gerais): entram na linha OBS do item. */
+    definicoesDoItem?: readonly string[]
     desenho: DesenhoDaTipologia | null
     /**
      * A FIGURA DO CATÁLOGO (dono do produto, 11/11/2026; ligada em 16/11/2026): o desenho importado da tipologia,
@@ -99,6 +106,8 @@ export type ItemDoArquivo = {
 }
 /** Uma falta de preço, como o arquivo a lista: o código, o que falta e as esquadrias (pela ORDEM do item). */
 export type FaltaDoArquivo = { codigo: string; frase: string; itens: number[] }
+/** Um valor aproximado (pedido 0116), como o arquivo o lista: o código do motor, a marca com o usado e o preço, e os itens (pela ORDEM do item). */
+export type AproximadoDoArquivo = { codigo: string; frase: string; itens: number[] }
 export type DadosDoArquivoDoOrcamento = {
     empresa: EmpresaDoArquivo
     numero: number
@@ -127,8 +136,12 @@ export type DadosDoArquivoDoOrcamento = {
     /** 0071: o valor de cada item só por dentro (Σ = a operação interna). Ausente = não há por fora: vale o `rateio`. */
     rateioInterno?: readonly ItemRateado[]
     geradoEm: Date
+    /** 0117: quando o cálculo que deu estes números rodou (o mais recente dos itens). Ausente = não lido. O arquivo mostra "Calculado em". */
+    calculadoEm?: Date | null
     /** As faltas de preço do cálculo vigente; vazia = o orçamento está completo. */
     faltas: FaltaDoArquivo[]
+    /** Os valores aproximados do cálculo vigente (0116); vazia = nenhum. Eles ENTRAM no total — o orçamento sai completo, com o aviso. */
+    aproximados: AproximadoDoArquivo[]
 }
 export type ArquivoGerado = { ok: true; pdf: Uint8Array; paginas: number; nomeDoArquivo: string }
 export type ArquivoRecusado = { ok: false; recusas: string[] }
@@ -277,29 +290,37 @@ function blocoDoCliente(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): numb
     return y + linha * 3 + 4
 }
 
+/** As definições: o que é de TODOS os itens vai às gerais; o que é só de um item, à OBS dele (`definicoesDoItem`). */
+export function comDefinicoesDoItem<T extends Pick<ItemDoArquivo, 'definicoes'>>(itens: readonly T[]): Array<T & { definicoesDoItem: string[] }> {
+    const { doItem } = separarComuns(itens.map((i) => i.definicoes ?? []))
+    return itens.map((i, k) => ({ ...i, definicoesDoItem: doItem[k] }))
+}
+/** O TEXTO da OBS de cada item, por ordem — o MESMO do arquivo do orçamento, para os relatórios de produção e montagem (0126). */
+export const obsPorOrdem = (itens: readonly ItemDoArquivo[]): Map<number, string> => new Map(comDefinicoesDoItem(itens).map((i) => [i.ordem, obsDoItem(i)]))
+
+// A seção do item é a OBS (dono do produto): as variáveis específicas, as definições SÓ deste item, a falta da figura (dita, nomeada) e a dúvida do item
+const obsDoItem = (i: ItemDoArquivo) => textoDaObs([...(i.frasesDaObs ?? []), ...(i.definicoesDoItem ?? []), ...(texto(i.semFigura) === '' ? [] : [texto(i.semFigura)])], i.obs, i.pivotante === true)
+
 /** As linhas de texto do item, já quebradas, e a altura do bloco inteiro — a paginação mede antes de desenhar. */
-function medidaDoItem(doc: Doc, i: ItemDoArquivo, proprias: readonly string[] = []) {
+function medidaDoItem(doc: Doc, i: ItemDoArquivo) {
     fonte(doc, 'bold', 8)
     const descricao = quebrar(doc, texto(i.descricao).toLocaleUpperCase('pt-BR'), LARGURA_DO_TEXTO).slice(0, 3)
     fonte(doc, 'normal', 7.5)
     // A FALTA DA FIGURA É DITA (11/11/2026): "quando a condição não puder ser resolvida [...] não se desenha nada, e a
     // folha diz por quê, nomeado". Ela entra na faixa de observações do item, junto da observação que houver.
-    const daFigura = texto(i.semFigura) === '' ? [] : [texto(i.semFigura)]
-    // 04/12/2026 (dono do produto): a definição que é SÓ deste item vai no item; a que vale para todos vai nas observações gerais
-    const doItem = proprias.length ? [`DEFINIÇÕES DESTE ITEM: ${proprias.join(' · ')}`] : []
-    const linhasDaObs = [...doItem, ...(texto(i.obs) === '' ? [] : [texto(i.obs)]), ...daFigura]
-    const obs = linhasDaObs.length === 0 ? [] : linhasDaObs.flatMap((l) => quebrar(doc, l, LARGURA - 4))
+    // A LINHA "OBS:" (0124): SEMPRE presente, logo abaixo da tabela; "—" quando o item não tem variável nem texto
+    const linhaObs = quebrar(doc, `OBS: ${obsDoItem(i)}`, LARGURA - 4)
+    const alturaDaLinhaObs = 1.5 + linhaObs.length * 3.4 + 1
     const corpoTexto = descricao.length * 3.6 + 3 * 4.6 + 2 * 5.2 + 1
     const corpo = Math.max(30, corpoTexto)
-    const alturaDaObs = obs.length ? 5 + obs.length * 3.4 + 1.5 : 0
-    return { descricao, obs, corpo, total: 6 + corpo + alturaDaObs }
+    return { descricao, linhaObs, alturaDaLinhaObs, corpo, total: 6 + corpo + alturaDaLinhaObs }
 }
 
 /** O rótulo do item na faixa, antes do ambiente: "ITEM 2". */
 export const rotuloDoItemNaFaixa = (ordem: number) => `ITEM ${ordem}`
 
-function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number, proprias: readonly string[] = []): number {
-    const m = medidaDoItem(doc, i, proprias)
+function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number): number {
+    const m = medidaDoItem(doc, i)
     doc.setDrawColor(0); doc.setLineWidth(0.3)
     doc.rect(A4.margem, y, LARGURA, m.total)
     // a faixa: "ITEM N" e o ambiente na MESMA linha, o item antes (dono do produto, 16/11/2026: "é item 2, ou item 3,
@@ -344,47 +365,45 @@ function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number, prop
         textoQueCabe(doc, valores[k], xt, ty + 8.8, c.w - 2.4, c.alinha)
         cx += c.w
     })
-    // a observação do item, em vermelho
-    if (m.obs.length) {
-        const yo = y0 + m.corpo
-        doc.setFillColor(232, 232, 232); doc.setDrawColor(0); doc.rect(A4.margem, yo, LARGURA, 5, 'FD')
-        fonte(doc, 'bold', 7.5); doc.text('OBSERVAÇÕES DESTE ITEM', A4.margem + 2, yo + 3.6)
-        fonte(doc, 'normal', 7.5); doc.setTextColor(...VERMELHO)
-        m.obs.forEach((l, k) => doc.text(l, A4.margem + 2, yo + 5 + 3.2 + k * 3.4))
-        doc.setTextColor(0)
-    }
+    // a linha OBS: do item, sempre
+    doc.setDrawColor(0); doc.setLineWidth(0.2); doc.rect(A4.margem, y0 + m.corpo, LARGURA, m.alturaDaLinhaObs)
+    fonte(doc, 'normal', 7.5)
+    m.linhaObs.forEach((l, k) => doc.text(l, A4.margem + 2, y0 + m.corpo + 1.5 + 2.6 + k * 3.4))
     return y + m.total + 3
 }
 
 /**
  * O QUE VAI UMA VEZ SÓ NAS OBSERVAÇÕES (dono do produto, 16/11/2026): "Nós vamos remover do container de cada item as
  * definições, colocando somente lá nas observações, que vai servir para todos" e "a data de entrega vai ter uma vez só no
- * final do orçamento". A data de entrega sai só quando existe (`ausente-vs-falso`): o " / / " em branco saiu.
- *
- * 04/12/2026 (dono do produto): "Quando é para todos da família, ele deve ir lá no apanhado geral, que é nas observações gerais. Quando é
- * individual daquele item, aí tem que ir no item." O que é igual em TODOS os itens que têm definições sai aqui, uma vez; o que é só de um
- * item (ou de alguns) sai no próprio item, em "DEFINIÇÕES DESTE ITEM" (`definicoesProprias`). Até esta data, o que diferia saía aqui
- * também, nomeando os itens ("DEFINIÇÕES (ITEM 2): ...") — não era defeito, a regra mudou.
+ * final do orçamento". As definições iguais em todos os itens que as têm saem numa linha só; quando diferem, uma linha por
+ * conjunto, nomeando os itens — nunca se escolhe a de um item para valer pelos outros. A data de entrega sai só quando
+ * existe (`ausente-vs-falso`): o " / / " em branco saiu.
  */
 export function linhasDoRodape(itens: readonly Pick<ItemDoArquivo, 'ordem' | 'definicoes'>[], dataEntrega: string | null): string[] {
+    // 0049: o que é igual em todos os itens que têm definições sai UMA vez; cada conjunto que difere diz só o que é dele, nomeando os itens
     const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem).filter((i) => i.definicoes.length > 0)
     const { comuns } = separarComuns(ordenados.map((i) => i.definicoes))
-    const linhas = comuns.length ? [`DEFINIÇÕES (TODOS OS ITENS): ${comuns.join(' · ')}`] : []
+    // o que é só de um item sai na OBS dele (`definicoesDoItem`), nunca aqui
+    const linhas = comuns.length ? [`**DEFINIÇÕES (TODOS OS ITENS)**`, ...comuns.map((c) => `- ${c}`)] : []
     const entrega = dataDeEntrega(dataEntrega)
     if (entrega.trim() !== '/ /') linhas.push(`DATA DE ENTREGA: ${entrega}`)
     return linhas
 }
-/** O que é só de cada item (o que não é igual em todos): por ordem, só os itens que têm algo próprio. */
-export function definicoesProprias(itens: readonly Pick<ItemDoArquivo, 'ordem' | 'definicoes'>[]): Map<number, string[]> {
-    const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem).filter((i) => i.definicoes.length > 0)
-    const { doItem } = separarComuns(ordenados.map((i) => i.definicoes))
-    return new Map(ordenados.map((i, k) => [i.ordem, doItem[k]] as const).filter(([, d]) => d.length > 0))
-}
-/** As linhas do bloco OBSERVAÇÕES, já quebradas: as do rodapé primeiro, depois o texto da empresa. */
-const linhasDasObservacoes = (doc: Doc, d: DadosDoArquivoDoOrcamento) => {
-    fonte(doc, 'normal', 7.5)
-    const doRodape = linhasDoRodape(d.itens, d.dataEntrega).flatMap((l) => quebrar(doc, l, LARGURA - 4))
-    return [...doRodape, ...(texto(d.observacoesGerais) === '' ? [] : quebrar(doc, texto(d.observacoesGerais), LARGURA - 4))]
+/**
+ * 0127: as linhas do bloco OBSERVAÇÕES com estilo. `**Título**` (a linha inteira) sai em negrito; `- item` sai com marcador e recuo; o resto, como era.
+ * As do rodapé primeiro, depois o texto da empresa.
+ */
+type LinhaDoBloco = { t: string; negrito: boolean; recuo: number }
+const linhasDasObservacoes = (doc: Doc, d: DadosDoArquivoDoOrcamento): LinhaDoBloco[] => {
+    const fontes = [...linhasDoRodape(d.itens, d.dataEntrega), ...(texto(d.observacoesGerais) === '' ? [] : texto(d.observacoesGerais).split('\n'))]
+    return fontes.flatMap((l): LinhaDoBloco[] => {
+        const titulo = /^\*\*(.+)\*\*$/.exec(l.trim())
+        if (titulo) { fonte(doc, 'bold', 7.5); return quebrar(doc, titulo[1], LARGURA - 4).map((t) => ({ t, negrito: true, recuo: 0 })) }
+        fonte(doc, 'normal', 7.5)
+        const item = /^\s*[-•]\s+(.*)$/.exec(l)
+        if (item) return quebrar(doc, item[1], LARGURA - 8).map((t, k) => ({ t: k === 0 ? `• ${t}` : t, negrito: false, recuo: k === 0 ? 2 : 4 }))
+        return quebrar(doc, l, LARGURA - 4).map((t) => ({ t, negrito: false, recuo: 0 }))
+    })
 }
 
 function blocoDasObservacoes(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): number {
@@ -393,7 +412,7 @@ function blocoDasObservacoes(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number):
     doc.setDrawColor(0); doc.rect(A4.margem, y, LARGURA, h)
     // OBSERVAÇÕES GERAIS (dono do produto, 17/11/2026): o bloco vale para o orçamento inteiro; a do item é "OBSERVAÇÕES DESTE ITEM"
     fonte(doc, 'bold', 8); doc.text(TITULO_DAS_OBSERVACOES, A4.margem + 2, y + 4.2)
-    fonte(doc, 'normal', 7.5); linhas.forEach((l, k) => doc.text(l, A4.margem + 2, y + 8 + k * 3.4))
+    linhas.forEach((l, k) => { fonte(doc, l.negrito ? 'bold' : 'normal', 7.5); doc.text(l.t, A4.margem + 2 + l.recuo, y + 8 + k * 3.4) })
     return y + h + 3
 }
 const alturaDasObservacoes = (doc: Doc, d: DadosDoArquivoDoOrcamento) => {
@@ -439,13 +458,19 @@ const ALTURA_DO_FECHO = 40
  * catálogo e o bloco OBSERVAÇÕES com texto livre); `observacoes-por-variaveis-2026-11-16` é esta — o bloco passou a
  * ser MONTADO das variáveis da base de conhecimento (prazos, validade, exclusões, parcelas do pagamento).
  */
-export const VERSAO_DO_ARQUIVO = 'observacoes-gerais-e-condicoes-comerciais-2026-11-17'
+export const VERSAO_DO_ARQUIVO = 'valores-aproximados-2026-12-03'
 
 /** As linhas das faltas (1.5): uma por código, com os itens. */
 export function linhasDasFaltasDoArquivo(faltas: readonly FaltaDoArquivo[]): string[] {
     // o bloco da falta (pedido 0032) vai no começo da linha, antes do código
     return faltas.map((f) => { const { bloco, resto } = separarBloco(f.frase); return `• ${bloco}${f.codigo} (${f.itens.length > 1 ? 'itens' : 'item'} ${f.itens.join(', ')}): ${resto.replace(/\.$/, '')}.` })
 }
+/** As linhas dos valores aproximados (0116): uma por código, com a marca "VALOR APROXIMADO — usado: …" e os itens. */
+export function linhasDosAproximadosDoArquivo(aproximados: readonly AproximadoDoArquivo[]): string[] {
+    return aproximados.map((a) => `• ${a.codigo} (${a.itens.length > 1 ? 'itens' : 'item'} ${a.itens.join(', ')}): ${a.frase}.`)
+}
+/** O título do bloco: o aviso do orçamento. */
+export const tituloDosAproximados = (n: number) => `ORÇAMENTO COM VALORES APROXIMADOS — contém valores aproximados (${n === 1 ? '1 componente' : `${n} componentes`}, dentro do total)`
 /** Um bloco de texto com título, em caixa: mede (sem `desenhar`) ou desenha. Devolve a altura. */
 function blocoDeTexto(doc: Doc, titulo: string, linhas: readonly string[], y: number, desenhar: boolean, cor: [number, number, number] | null = null): number {
     fonte(doc, 'normal', 7.5)
@@ -476,6 +501,7 @@ function fecho(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number) {
     fonte(doc, 'bold', 8.5); doc.text(texto(d.vendedor), A4.margem, y + 16.5)
     campo(doc, 'Dt.Venda:', ' / / ', A4.margem, y + 22, 8)
     campo(doc, 'Impresso em:', `${dataBR(d.geradoEm)} ${horaBR(d.geradoEm)}`, A4.margem + 50, y + 22, 8)
+    if (d.calculadoEm) campo(doc, 'Calculado em:', `${dataBR(d.calculadoEm)} ${horaBR(d.calculadoEm)}`, A4.margem + 105, y + 22, 8)
     doc.setDrawColor(0); doc.line(A4.margem + LARGURA - 80, y + 30, A4.margem + LARGURA, y + 30)
     fonte(doc, 'normal', 8); doc.text('Aceite do Cliente', A4.margem + LARGURA - 40, y + 34, { align: 'center' })
     fonte(doc, 'bold', 8); doc.text(d.empresa.razaoSocial, A4.margem, y + 34)
@@ -489,19 +515,21 @@ export function gerarArquivoDoOrcamento(d: DadosDoArquivoDoOrcamento): ArquivoGe
     const recusas = conferirArquivoDoOrcamento(d)
     if (recusas.length) return { ok: false, recusas }
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
-    const itens = [...d.itens].sort((a, b) => a.ordem - b.ordem)
+    // as definições: o que é de TODOS os itens vai UMA vez às observações gerais; o que é de um item vai à OBS dele
+    const ordenados = [...d.itens].sort((a, b) => a.ordem - b.ordem)
+    const itens = comDefinicoesDoItem(ordenados)
     const doRateio = new Map(d.rateio.map((r) => [r.ordem, r]))
     let y = cabecalho(doc, d)
     y = blocoDoCliente(doc, d, y)
-    const proprias = definicoesProprias(itens)
     for (const i of itens) {
-        const h = medidaDoItem(doc, i, proprias.get(i.ordem)).total
+        const h = medidaDoItem(doc, i).total
         if (y + h > FIM) { doc.addPage('a4', 'portrait'); y = A4.margem }
-        y = blocoDoItem(doc, i, doRateio.get(i.ordem) as ItemRateado, y, proprias.get(i.ordem))
+        y = blocoDoItem(doc, i, doRateio.get(i.ordem) as ItemRateado, y)
     }
     // as faltas, depois dos itens, na página em que cabem (o bloco PARA O VENDEDOR saiu em 16/11/2026, por decisão do dono do produto)
     const blocos: Array<[string, string[], [number, number, number] | null]> = []
     if (d.faltas.length) blocos.push([`FALTAS DE PREÇO — ${carimboDoParcial(d.faltas.length)} (fora do total)`, linhasDasFaltasDoArquivo(d.faltas), VERMELHO])
+    if (d.aproximados.length) blocos.push([tituloDosAproximados(d.aproximados.length), linhasDosAproximadosDoArquivo(d.aproximados), null])
     for (const [titulo, linhas, cor] of blocos) {
         if (y + blocoDeTexto(doc, titulo, linhas, y, false) > FIM) { doc.addPage('a4', 'portrait'); y = A4.margem }
         y += blocoDeTexto(doc, titulo, linhas, y, true, cor)

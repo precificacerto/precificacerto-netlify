@@ -537,7 +537,7 @@ async function simDaFamilia(
     try {
         const c = await calcularOrcamento(tenantId, r.orcamento.id, undefined, undefined, escolha)
         doCalculo = `${travessia} calculo=ok liquido=${c.valor_total_liquido.toFixed(2)}${c.parcial ? ` parcial=sim faltas_de_preco=${c.faltas.length}` : ''}`
-        questionamentos = fraseDosQuestionamentos(n, c.faltas)
+        questionamentos = [fraseDosQuestionamentos(n, c.faltas), fraseDosAproximados(n, c.aproximados ?? [])].filter(Boolean).join('\n\n') || null
         faltasDePreco = resumoDasFaltas(c.faltas)
         // a resposta diz o modo, em uma linha, quando não é o padrão (0034-B)
         if (escolha?.modo === 'pedido_total') questionamentos = [fraseDoPedidoTotal(n), questionamentos].filter(Boolean).join('\n\n')
@@ -563,20 +563,68 @@ async function simDaFamilia(
         return comAviso({ rastro: `${doCalculo} precificacao=falhou parou=precificacao motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('a precificação', n)) })
     }
 }
-/** 0077: custo e preço de venda gravados no orçamento (nulos = ainda não havia). */
-export type FotoDoOrcamento = { custo: number | null; venda: number | null }
+/**
+ * 0117 (dono do produto, 03/12/2026): "ATUALIZAR ORÇAMENTO" PELO PEDIDO DO ARQUIVO refaz a cadeia inteira, como o "sim": recalcula os materiais (tabelas
+ * vigentes + o valor mais próximo), refaz a precificação com os percentuais de hoje e regera o arquivo (a etapa do preço). A resposta diz o que mudou
+ * contra a versão anterior (custo, percentuais, preço de venda), as FALTAS e os VALORES APROXIMADOS. A versão anterior fica guardada (os cálculos e os
+ * arquivos não se apagam). Nunca só reenviar o PDF de um cálculo velho.
+ */
+export async function atualizarPeloPedido(
+    tenantId: string, orcamento: { id: string; numero: number; nome: string }, etapaDoPreco: EtapaDoPrecoNoSim, n: string,
+): Promise<ResultadoDoSim & { calculoOk: boolean }> {
+    const antes = await fotoDoOrcamento(tenantId, orcamento.id)
+    let doCalculo: string
+    let questionamentos: string | null
+    let faltasDePreco: ResultadoDoSim['faltasDePreco']
+    try {
+        const c = await calcularOrcamento(tenantId, orcamento.id)
+        doCalculo = `orcamento=${orcamento.numero} atualizacao=pedido calculo=ok liquido=${c.valor_total_liquido.toFixed(2)}${c.parcial ? ` parcial=sim faltas_de_preco=${c.faltas.length}` : ''}${c.aproximados?.length ? ` aproximados=${c.aproximados.length}` : ''}`
+        questionamentos = [fraseDosQuestionamentos(n, c.faltas), fraseDosAproximados(n, c.aproximados ?? [])].filter(Boolean).join('\n\n') || null
+        faltasDePreco = resumoDasFaltas(c.faltas)
+    } catch (e) {
+        if (e instanceof ErroDoCalculo) return { calculoOk: false, rastro: `orcamento=${orcamento.numero} atualizacao=pedido calculo=recusou recusas=${e.recusas.length} parou=calculo motivo="${e.recusas.join(' | ').slice(0, 120)}"`, paraOVendedor: naoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}`) }
+        return { calculoOk: false, rastro: `orcamento=${orcamento.numero} atualizacao=pedido calculo=falhou parou=calculo motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('o cálculo', n)) }
+    }
+    try {
+        const etapa = await etapaDoPreco(orcamento.id)
+        const depois = antes ? await fotoDoOrcamento(tenantId, orcamento.id) : null
+        const mudou = antes && depois ? fraseDoQueMudou(n, antes, depois) : null
+        const texto = [mudou, questionamentos].filter(Boolean).join('\n\n') || null
+        return {
+            calculoOk: true, rastro: `${doCalculo} ${etapa.rastro}`, paraOVendedor: etapa.paraOVendedor,
+            ...(etapa.enviadoPara ? { enviadoPara: etapa.enviadoPara, idDoEnvio: etapa.idDoEnvio ?? null } : {}), ...(texto ? { questionamentos: texto } : {}), ...(faltasDePreco ? { faltasDePreco } : {}),
+        }
+    } catch (e) {
+        return { calculoOk: false, rastro: `${doCalculo} precificacao=falhou parou=precificacao motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('a precificação', n)) }
+    }
+}
+/** 0077: custo e preço de venda gravados no orçamento (nulos = ainda não havia). 0117: e os percentuais vigentes (comissão, reserva técnica, lucro), quando lidos. */
+export type FotoDoOrcamento = { custo: number | null; venda: number | null; comissao?: number | null; reserva?: number | null; lucro?: number | null }
 export async function fotoDoOrcamento(tenantId: string, orcamentoId: string): Promise<FotoDoOrcamento | null> {
-    const { data, error } = await db().from(TABELA_DO_ORCAMENTO).select('valor_total_liquido, valor_venda').eq('tenant_id', tenantId).eq('id', orcamentoId).maybeSingle()
+    const { data, error } = await db().from(TABELA_DO_ORCAMENTO).select('valor_total_liquido, valor_venda, comissao_percentual, reserva_tecnica_percentual, lucro_projetado_percentual').eq('tenant_id', tenantId).eq('id', orcamentoId).maybeSingle()
     if (error || !data) return null
     const n = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
-    return { custo: n((data as Record<string, unknown>).valor_total_liquido), venda: n((data as Record<string, unknown>).valor_venda) }
+    const d = data as Record<string, unknown>
+    return { custo: n(d.valor_total_liquido), venda: n(d.valor_venda), comissao: n(d.comissao_percentual), reserva: n(d.reserva_tecnica_percentual), lucro: n(d.lucro_projetado_percentual) }
 }
 const reaisDoQueMudou = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-/** 0077: "Atualizei o orçamento N com os dados de hoje: custo R$ A → R$ B; preço de venda R$ C → R$ D." Sem número anterior (nunca calculado), nada a comparar. */
+const pctDoQueMudou = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
+/**
+ * 0077: "Atualizei o orçamento N com os dados de hoje: custo R$ A → R$ B; preço de venda R$ C → R$ D." Sem número anterior (nunca calculado), nada a comparar.
+ * 0117: os percentuais (comissão, reserva técnica, lucro) entram quando MUDARAM — igual não se repete.
+ */
 export function fraseDoQueMudou(n: string, antes: FotoDoOrcamento, depois: FotoDoOrcamento): string | null {
     const par = (rotulo: string, a: number | null, b: number | null) => (a === null || b === null ? null : a === b ? `${rotulo} ${reaisDoQueMudou(b)} (igual)` : `${rotulo} ${reaisDoQueMudou(a)} → ${reaisDoQueMudou(b)}`)
-    const partes = [par('custo', antes.custo, depois.custo), par('preço de venda', antes.venda, depois.venda)].filter((x): x is string => x !== null)
+    const pct = (rotulo: string, a: number | null | undefined, b: number | null | undefined) => (a == null || b == null || a === b ? null : `${rotulo} ${pctDoQueMudou(a)} → ${pctDoQueMudou(b)}`)
+    const partes = [par('custo', antes.custo, depois.custo), par('preço de venda', antes.venda, depois.venda),
+        pct('comissão', antes.comissao, depois.comissao), pct('reserva técnica', antes.reserva, depois.reserva), pct('lucro', antes.lucro, depois.lucro)].filter((x): x is string => x !== null)
     return partes.length === 0 ? null : `Atualizei o orçamento ${n} com os dados de hoje: ${partes.join('; ')}.`
+}
+/** 0117: os VALORES APROXIMADOS do cálculo, uma linha por código; sem nenhum, nulo. A resposta de toda atualização os diz. */
+export function fraseDosAproximados(numero: number | string, aproximados: ReadonlyArray<{ codigo_do_motor: string; frase: string; esquadria: number }>): string | null {
+    if (aproximados.length === 0) return null
+    const { codigos, linhas } = linhasDasFaltas(aproximados)
+    return [`O orçamento ${numero} contém valores aproximados (${codigos} ${codigos > 1 ? 'códigos' : 'código'}), a atualizar quando o preço real entrar:`, ...linhas].join('\n')
 }
 /** Pedido 0034-B: a linha que diz ao vendedor o modo usado, quando é o pedido total. */
 export const fraseDoPedidoTotal = (n: string) => `O orçamento ${n} foi calculado PELA BARRA INTEIRA: ${EXPLICACAO_DO_MODO[PELA_BARRA_INTEIRA].toLowerCase()}`

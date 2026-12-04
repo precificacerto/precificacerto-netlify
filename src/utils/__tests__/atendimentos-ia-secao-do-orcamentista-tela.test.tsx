@@ -175,7 +175,7 @@ describe('(1)(2)(3) o menu desktop', () => {
     it('super admin: a MESMA seção, só com os dois itens dele — e o Orçamentista não se desenha nem se pergunta', async () => {
         usuario = SUPER_ADMIN as typeof DONO
         const host = await montar(<Nav />)
-        expect(destinos(host)).toEqual([ROUTES.SUPER_ADMIN_IA_CONTAS, ROUTES.SUPER_ADMIN_IA_FORNECEDORES])
+        expect(destinos(host)).toEqual([ROUTES.SUPER_ADMIN_IA_CONTAS, ROUTES.SUPER_ADMIN_IA_FORNECEDORES, ROUTES.SUPER_ADMIN_IA_VALORES_APROXIMADOS])
         expect(perguntouASecao()).toBe(false)
     })
 })
@@ -202,7 +202,7 @@ describe('(1)(2)(3) o drawer mobile', () => {
     it('super admin: só os dois itens dele', async () => {
         usuario = SUPER_ADMIN as typeof DONO
         await montar(<MobileMoreDrawer open onClose={() => {}} />)
-        expect(destinos(drawer())).toEqual([ROUTES.SUPER_ADMIN_IA_CONTAS, ROUTES.SUPER_ADMIN_IA_FORNECEDORES])
+        expect(destinos(drawer())).toEqual([ROUTES.SUPER_ADMIN_IA_CONTAS, ROUTES.SUPER_ADMIN_IA_FORNECEDORES, ROUTES.SUPER_ADMIN_IA_VALORES_APROXIMADOS])
     })
 })
 

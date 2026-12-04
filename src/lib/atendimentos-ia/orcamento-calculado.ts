@@ -36,11 +36,13 @@ import { lerOrcamento, ErroSemMigracao, TABELA_DO_ITEM, TABELA_DO_ORCAMENTO, tab
 import { custoDoLevantamento } from './custo-do-orcamento-servidor'
 import { lerFamiliasDaEmpresa, type EsquadriaGravada } from './levantamento-da-conversa'
 import { MODO_DO_FALLBACK, ORIGEM_DO_FALLBACK, MOTIVO_DO_FALLBACK, MODO_DO_PEDIDO_TOTAL, ORIGEM_DO_PEDIDO_TOTAL, MOTIVO_DO_PEDIDO_TOTAL, VERSAO_DO_CALCULO, PERCENTUAIS, type Aproveitamento, type CustoDoItem } from './custo-do-orcamento'
-import type { FaltaDoOrcamento } from './custo-do-orcamento-servidor'
+import type { AproximadoDoOrcamento, FaltaDoOrcamento } from './custo-do-orcamento-servidor'
 import { avisosDeDivergencia, type LinhaDaTabelaCongelada } from './divergencia-da-tabela'
 
 export const TABELA_DO_MATERIAL = 'orcamentista_orcamento_item_material'
 export const TABELA_DA_FALTA = 'orcamentista_orcamento_falta'
+/** Os VALORES APROXIMADOS do cálculo (pedido 0116, migração 20261203000500): o componente sem preço que entrou com o do mais próximo. */
+export const TABELA_DO_APROXIMADO = 'orcamentista_orcamento_valor_aproximado'
 /** As PEÇAS do cálculo (migração 20261117000001): o relatório de corte. */
 export const TABELA_DA_PECA = 'orcamentista_orcamento_item_peca'
 /** As colunas da fotografia da resolução e do caminho do custo (migração 20261112000006). */
@@ -87,6 +89,8 @@ export type ResultadoDoCalculo = {
     faltas: Array<FaltaDoOrcamento & { orcamento_item_id: string; ordem: number }>
     /** Algum item ficou com falta: o orçamento é PARCIAL. */
     parcial: boolean
+    /** Os valores aproximados deste cálculo (0116), gravados em `orcamentista_orcamento_valor_aproximado`; vazia = nenhum. NÃO tornam o orçamento parcial. */
+    aproximados: Array<AproximadoDoOrcamento & { orcamento_item_id: string; ordem: number }>
     /**
      * AS PEÇAS DO CORTE (16/11/2026, migração 20261117000001): `gravadas` quando o cálculo guardou as peças de perfil de cada esquadria;
      * `sem_migracao` quando a tabela ainda não existe — o cálculo vale do mesmo jeito, e o relatório de corte deste cálculo fica sem peças.
@@ -159,7 +163,10 @@ export async function custoDeAgora(tenantId: string, id: string, aproveitamento:
         }
     })
     const fonte = await lerFamiliasDaEmpresa(tenantId)
-    const custo = await custoDoLevantamento(tenantId, fonte, { nome: orc.nome, itens: esquadrias }, aproveitamento)
+    // A REGRA DO VALOR APROXIMADO (0116) SÓ LIGA com onde gravá-la: sem a tabela (a migração pendente), o componente sem preço é falta, como antes
+    const sondaDoAproximado = await db().from(TABELA_DO_APROXIMADO).select('id').limit(1)
+    if (sondaDoAproximado.error && !tabelaAusente(sondaDoAproximado.error)) falhou(TABELA_DO_APROXIMADO, sondaDoAproximado.error)
+    const custo = await custoDoLevantamento(tenantId, fonte, { nome: orc.nome, itens: esquadrias }, aproveitamento, { aproximar: !sondaDoAproximado.error })
     return { orc, doLevantamento, fonte, custo }
 }
 
@@ -178,6 +185,13 @@ async function gravarOCalculo(tenantId: string, id: string, orc: Lido['orc'], do
         const ordem = (ordemNoItem.get(f.item) ?? 0) + 1
         ordemNoItem.set(f.item, ordem)
         return { ...f, orcamento_item_id: orc.itens[f.item].id, ordem }
+    })
+
+    const ordemDoAproximado = new Map<number, number>()
+    const aproximados = custo.aproximados.map((a) => {
+        const ordem = (ordemDoAproximado.get(a.item) ?? 0) + 1
+        ordemDoAproximado.set(a.item, ordem)
+        return { ...a, orcamento_item_id: orc.itens[a.item].id, ordem }
     })
 
     const calculo_id = novoId()
@@ -244,6 +258,17 @@ async function gravarOCalculo(tenantId: string, id: string, orc: Lido['orc'], do
         })))
         if (error) falhou(TABELA_DA_FALTA, error)
     }
+    // 1c. os valores aproximados, com o mesmo cálculo (0116): o que entrou com o preço do mais próximo, nomeado — nunca em silêncio
+    if (aproximados.length) {
+        const { error } = await db().from(TABELA_DO_APROXIMADO).insert(aproximados.map((a) => ({
+            tenant_id: tenantId, orcamento_item_id: a.orcamento_item_id, calculo_id, ordem: a.ordem, caminho: a.caminho,
+            codigo_do_motor: cabe(a.codigo_do_motor, 60), descricao_do_motor: a.descricao_do_motor === null ? null : cabe(a.descricao_do_motor, 300),
+            cor: a.cor === null ? null : cabe(a.cor, 80), tipologia: cabe(a.tipologia || '(sem tipologia)', 60), esquadria: a.esquadria,
+            regra: a.regra, codigo_usado: cabe(a.codigo_usado, 60), descricao_usada: a.descricao_usada === null ? null : cabe(a.descricao_usada, 300),
+            valor_usado: a.valor_usado, frase: cabe(a.frase, 1000),
+        })))
+        if (error) falhou(TABELA_DO_APROXIMADO, error)
+    }
     // 2. cada item aponta o cálculo e guarda os valores — conferido pela contagem atingida
     const itens = custo.itens.map((c, k) => {
         const { materiais: _materiais, ...valores } = c
@@ -285,7 +310,7 @@ async function gravarOCalculo(tenantId: string, id: string, orc: Lido['orc'], do
     }
     if (error) falhou(TABELA_DO_ORCAMENTO, error)
     if (!data || data.length !== 1) throw new Error(`${TABELA_DO_ORCAMENTO}: o orçamento ${id} não foi atualizado (os itens já apontam o cálculo ${calculo_id})`)
-    return { calculo_id, calculado_em, itens, valor_total_bruto, valor_total_liquido, avisos, fotografia_da_resolucao, faltas, parcial: faltas.length > 0, pecas_do_corte }
+    return { calculo_id, calculado_em, itens, valor_total_bruto, valor_total_liquido, avisos, fotografia_da_resolucao, faltas, parcial: faltas.length > 0, aproximados, pecas_do_corte }
 }
 
 /** O código do vidro ESCOLHIDO de cada item (20261112000006); sem a coluna, nenhum foi escolhido e o vidro vai pelo texto. */

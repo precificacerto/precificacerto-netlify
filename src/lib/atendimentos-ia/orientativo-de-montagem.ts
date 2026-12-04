@@ -54,8 +54,12 @@ export type LinhaDeVidro = {
 export type ImagemDoOrientativo = { dados: string; formato: 'PNG' | 'JPEG' }
 
 export type EsquadriaDoOrientativo = {
+    /** O relatório AGRUPADO (0111): o orçamento de onde a esquadria veio ("nº / cliente"). Ausente no orientativo de um orçamento só. */
+    origem?: string
     ordem: number; tipologia: string | null; descricao: string | null; largura_mm: number | null; altura_mm: number | null; quantidade: number
     cor_perfil: string | null
+    /** A linha OBS do item, a MESMA do orçamento (0126): "—" quando não há nada; "a definir" aparece (pendência antes de produzir). */
+    obs: string
     desenho: ImagemDoOrientativo | null
     /** Por que não há desenho (o catálogo não tem, a variável sem valor…). Nulo quando há. */
     semDesenho: string | null
@@ -77,7 +81,9 @@ export type EsquadriaDoOrientativo = {
     /** As lacunas desta esquadria, nomeadas: o campo e por que não veio. */
     lacunas: string[]
 }
-export type OrientativoDeMontagem = { esquadrias: EsquadriaDoOrientativo[]; itensSemCalculo: number[]; avisosDoRodape: readonly string[] }
+export type OrientativoDeMontagem = { esquadrias: EsquadriaDoOrientativo[]; itensSemCalculo: number[]; avisosDoRodape: readonly string[]
+    /** Agrupado (0111): os itens sem cálculo, nomeados por orçamento (no lugar de `itensSemCalculo`, que é de um orçamento só). */
+    avisosDoAgrupado?: readonly string[] }
 
 // ── as frases ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const FALTA_DOS_SERVICOS = 'Serviços: o dado não veio — a origem dos serviços ainda não foi definida.'
@@ -115,6 +121,8 @@ export function diferencasDasPecas(recalculadas: readonly PecaDaEsquadria[], gra
 export type EntradaDaEsquadria = {
     ordem: number; tipologia: string | null; descricao: string | null; largura_mm: number | null; altura_mm: number | null; quantidade: number
     cor_perfil: string | null; vidro: string | null
+    /** A linha OBS do item, a mesma do orçamento (0126). */
+    obs?: string
     desenho: ImagemDoOrientativo | null; semDesenho: string | null
     gravadas: PecaGravada[]
     materiais: MaterialGravadoDaMontagem[]
@@ -186,7 +194,7 @@ export function montarEsquadria(e: EntradaDaEsquadria, pesos: ReadonlyMap<string
 
     return {
         ordem: e.ordem, tipologia: e.tipologia, descricao: e.descricao, largura_mm: e.largura_mm, altura_mm: e.altura_mm, quantidade: e.quantidade,
-        cor_perfil: e.cor_perfil, desenho: e.desenho, semDesenho: e.desenho === null ? (e.semDesenho ?? AVISO_SEM_DESENHO) : null,
+        cor_perfil: e.cor_perfil, obs: e.obs ?? '—', desenho: e.desenho, semDesenho: e.desenho === null ? (e.semDesenho ?? AVISO_SEM_DESENHO) : null,
         fonte: confere ? 'recalculado' : 'gravado', aviso,
         perfis: { ...blocoDePerfis(linhasDePerfil), peso_acumulado_kg: null },
         acessorios,
@@ -228,8 +236,8 @@ export const celulasDoVidro = (v: LinhaDeVidro): string[] =>
     [v.descricao ?? '—', '', '', v.fixacao ?? '', String(v.quantidade), mmNoOrientativo(v.largura_mm), mmNoOrientativo(v.altura_mm), m2NoOrientativo(v.m2)]
 export const COLUNAS_DOS_SERVICOS = ['Descrição', 'Quantidade'] as const
 
-export const tituloDaEsquadria = (e: Pick<EsquadriaDoOrientativo, 'ordem' | 'tipologia' | 'descricao'>) =>
-    `Item ${e.ordem}${e.tipologia ? ` — ${e.tipologia}` : ''}${e.descricao && e.descricao !== e.tipologia ? ` · ${e.descricao}` : ''}`
+export const tituloDaEsquadria = (e: Pick<EsquadriaDoOrientativo, 'ordem' | 'tipologia' | 'descricao'> & { origem?: string }) =>
+    `${e.origem ? `Orçamento ${e.origem} — ` : ''}Item ${e.ordem}${e.tipologia ? ` — ${e.tipologia}` : ''}${e.descricao && e.descricao !== e.tipologia ? ` · ${e.descricao}` : ''}`
 export const medidaDaEsquadria = (e: Pick<EsquadriaDoOrientativo, 'largura_mm' | 'altura_mm' | 'quantidade' | 'cor_perfil'>) =>
     `Largura ${mmNoOrientativo(e.largura_mm)} × Altura ${mmNoOrientativo(e.altura_mm)} mm · Quantidade ${e.quantidade}${e.cor_perfil ? ` · Cor ${e.cor_perfil}` : ''}`
 /** O fim do bloco de perfis: os pedaços, o peso da esquadria e o peso acumulado da obra (ou por que não saem). */

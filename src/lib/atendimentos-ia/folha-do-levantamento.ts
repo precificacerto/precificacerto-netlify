@@ -50,6 +50,7 @@
  * Portão: `src/utils/__tests__/folha-do-levantamento.test.ts`.
  */
 import { jsPDF } from 'jspdf'
+import { textoDaObs } from '@/lib/atendimentos-ia/obs-do-item'
 import { variavelEhMedida } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 
 // ── O CONTRATO ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -86,6 +87,10 @@ export type ItemDaFolha = {
     /** Nulo = não informados: a linha AMBIENTES sai em branco (nunca um ambiente padrão). */
     ambientes: readonly AmbienteDaFolha[] | null
     obs: string | null
+    /** As frases das variáveis individuais do item para a linha OBS (0124). */
+    frasesDaObs?: readonly string[]
+    /** Porta pivotante: sem o kit dito, a OBS diz "a definir" (0124). */
+    pivotante?: boolean
     /**
      * A FIGURA do catálogo de desenhos (16/11/2026), escolhida por `desenho-do-catalogo.ts`: a imagem que o vendedor
      * escolheu na importação, não um esquema gerado por código. Nula = não resolveu, e então `semFigura` diz por quê.
@@ -235,7 +240,7 @@ function textosDaFolha(d: DadosDaFolha): Array<[string, string | null]> {
     for (const i of d.itens) {
         const n = nomeDoItem(i)
         textos.push([`${n}, a tipologia`, i.tipologia], [`${n}, o nome`, i.nome], [`${n}, o perfil e acessório`, i.perfilEAcessorio],
-            [`${n}, o vidro`, i.vidro], [`${n}, a obs`, i.obs], ...(i.ambientes ?? []).map((a): [string, string] => [`${n}, o ambiente`, a.ambiente]),
+            [`${n}, o vidro`, i.vidro], [`${n}, a obs`, i.obs], [`${n}, a linha OBS`, textoDaObs(i.frasesDaObs ?? [], i.obs, i.pivotante === true)], ...(i.ambientes ?? []).map((a): [string, string] => [`${n}, o ambiente`, a.ambiente]),
             ...i.variaveis.map((v): [string, string] => [`${n}, a variável`, v.descricao]))
     }
     return textos
@@ -463,7 +468,7 @@ function linhasDoItem(i: ItemDaFolha): Array<{ tipo: 'uma'; rotulo: string; text
         ...(variaveis !== null ? [{ tipo: 'uma' as const, rotulo: 'VARIÁVEIS', texto: variaveis }] : []),
         { tipo: 'duas' as const, esquerda: [ROTULO_DO_PERFIL, i.perfilEAcessorio ?? ''], direita: [ROTULO_DO_VIDRO, i.vidro ?? ''] },
         { tipo: 'uma' as const, rotulo: 'AMBIENTES', texto: linhaDosAmbientes(i) },
-        { tipo: 'uma' as const, rotulo: 'OBS', texto: i.obs ?? '' },
+        { tipo: 'uma' as const, rotulo: 'OBS', texto: textoDaObs(i.frasesDaObs ?? [], i.obs, i.pivotante === true) },
         // a falta da figura é DITA (11/11/2026): "não se desenha nada, e a folha diz por quê, nomeado"
         ...(i.semFigura ? [{ tipo: 'uma' as const, rotulo: 'SEM FIGURA', texto: i.semFigura }] : []),
     ]

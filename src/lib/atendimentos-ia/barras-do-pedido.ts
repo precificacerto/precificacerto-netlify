@@ -47,10 +47,12 @@ export type PecaDoPedido = {
     tipologia: string | null
     /** A cor do perfil do item; nula quando o item não a tem. */
     cor: string | null
+    /** O relatório AGRUPADO (0111): de qual orçamento veio a peça ("nº / cliente"). Ausente no relatório de um orçamento só. */
+    origem?: string
 }
 
 /** Um pedaço cortado de uma barra, com a origem. */
-export type FracaoDaBarra = { comprimento_mm: number; corte: string | null; posicao: string | null; item: number; tipologia: string | null }
+export type FracaoDaBarra = { comprimento_mm: number; corte: string | null; posicao: string | null; item: number; tipologia: string | null; /** Agrupado (0111): o orçamento de origem. */ origem?: string }
 /** Uma barra do plano: as frações, o material das frações e da serra, e a sobra (a barra útil menos esse material). */
 export type BarraDoPedido = { fracoes: FracaoDaBarra[]; serra_mm: number; usado_mm: number; sobra_mm: number }
 
@@ -123,16 +125,17 @@ export function planoDoPerfil(pecas: readonly PecaDoPedido[], peso_kg_m: number 
     // os cortes, um a um, do maior para o menor; desempate pelo item, pelo corte e pela posição (determinístico)
     const cortes: Array<FracaoDaBarra & { um: number }> = []
     for (const p of pecas) for (let i = 0; i < p.quantidade; i++) {
-        cortes.push({ comprimento_mm: p.comprimento_mm, corte: p.corte, posicao: p.posicao, item: p.item, tipologia: p.tipologia, um: paraUm(p.comprimento_mm) })
+        cortes.push({ comprimento_mm: p.comprimento_mm, corte: p.corte, posicao: p.posicao, item: p.item, tipologia: p.tipologia, um: paraUm(p.comprimento_mm), ...(p.origem ? { origem: p.origem } : {}) })
     }
-    cortes.sort((a, b) => b.um - a.um || a.item - b.item || porTexto(a.corte ?? '', b.corte ?? '') || porTexto(a.posicao ?? '', b.posicao ?? ''))
+    // (0111) no agrupado, o orçamento de origem desempata antes do item: o plano é o mesmo para a mesma entrada, na ordem dos orçamentos escolhidos
+    cortes.sort((a, b) => b.um - a.um || porTexto(a.origem ?? '', b.origem ?? '') || a.item - b.item || porTexto(a.corte ?? '', b.corte ?? '') || porTexto(a.posicao ?? '', b.posicao ?? ''))
     const maior = cortes.find((c) => c.um + serraUm > utilUm)
     if (maior) return { ...base, motivo: fraseDaPecaQueNaoCabe(p0.codigo, maior.comprimento_mm, paraMm(utilUm), serra_mm) }
 
     // FFD best-fit: a barra aberta com a MENOR sobra que comporte a peça e o corte dela; nenhuma, barra nova (`empacotar`, o núcleo único)
     const abertas = empacotar(cortes, utilUm, serraUm).map((b) => ({
         ocupadoUm: b.ocupadoUm,
-        fracoes: b.pecas.map((c): FracaoDaBarra => ({ comprimento_mm: c.comprimento_mm, corte: c.corte, posicao: c.posicao, item: c.item, tipologia: c.tipologia })),
+        fracoes: b.pecas.map((c): FracaoDaBarra => ({ comprimento_mm: c.comprimento_mm, corte: c.corte, posicao: c.posicao, item: c.item, tipologia: c.tipologia, ...(c.origem ? { origem: c.origem } : {}) })),
     }))
 
     const pecasUm = cortes.reduce((s, c) => s + c.um, 0)

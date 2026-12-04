@@ -17,6 +17,7 @@ import { TABELA_DAS_PECAS } from './relatorio-de-corte-servidor'
 import { pesosNasTabelasQueValem } from './barras-do-pedido-servidor'
 import { custoDeAgora, ErroDoCalculo } from './orcamento-calculado'
 import { itensDoArquivo } from './arquivo-do-orcamento-servidor'
+import { obsPorOrdem } from './arquivo-do-orcamento'
 import { desenhosDosItens, lerCatalogoDeDesenhos } from './desenho-do-catalogo-servidor'
 import type { MontagemDoItem } from './custo-do-orcamento-servidor'
 import {
@@ -71,11 +72,13 @@ export async function lerOrientativoDeMontagem(tenantId: string, orcamentoId: st
     // o cabeçalho (a descrição da tipologia) e o desenho: a MESMA escolha do arquivo do orçamento, por ordem
     const arquivo = await itensDoArquivo(tenantId, orcamentoId)
     const descricaoDa = new Map<number, string | null>()
+    let obsDa = new Map<number, string>()
     const desenhoDa = new Map<number, { desenho: ImagemDoOrientativo | null; semDesenho: string | null }>()
     if ('recusa' in arquivo) {
         for (const i of calculados) desenhoDa.set(i.ordem, { desenho: null, semDesenho: `Sem desenho: ${arquivo.recusa.replace(/\.$/, '')}.` })
     } else {
         arquivo.itens.forEach((x) => descricaoDa.set(x.ordem, x.descricao))
+        obsDa = obsPorOrdem(arquivo.itens)
         const alvos = arquivo.paraODesenho.map((d, k) => ({ d, ordem: arquivo.itens[k].ordem })).filter((x) => x.d.tipologia !== '')
         const desenhos = alvos.length ? await desenhosDosItens(alvos.map((x) => x.d), await lerCatalogoDeDesenhos()) : []
         alvos.forEach((x, k) => {
@@ -100,7 +103,7 @@ export async function lerOrientativoDeMontagem(tenantId: string, orcamentoId: st
         return {
             ordem: i.ordem, tipologia: textoOuNulo(x.tipologia), descricao: descricaoDa.get(i.ordem) ?? null,
             largura_mm: numero(x.largura_mm), altura_mm: numero(x.altura_mm), quantidade: numero(x.quantidade) ?? 0,
-            cor_perfil: textoOuNulo(x.cor_perfil), vidro: textoOuNulo(x.vidro), desenho: d.desenho, semDesenho: d.semDesenho,
+            cor_perfil: textoOuNulo(x.cor_perfil), vidro: textoOuNulo(x.vidro), obs: obsDa.get(i.ordem) ?? '—', desenho: d.desenho, semDesenho: d.semDesenho,
             gravadas, materiais: doMaterial,
             recalculo: recalculo instanceof Map ? (r ?? { naoRodou: 'o item não voltou no recálculo' }) : recalculo,
         }
