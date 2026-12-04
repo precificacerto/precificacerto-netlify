@@ -88,6 +88,8 @@ export type ItemDoArquivo = {
     obs: string | null
     /** As frases das variáveis individuais do item (lado de abertura, fechadura, persiana, tela) para a linha "OBS:" (0124). */
     frasesDaObs?: readonly string[]
+    /** Porta pivotante: sem o kit dito, a OBS diz "a definir" (0124). */
+    pivotante?: boolean
     desenho: DesenhoDaTipologia | null
     /**
      * A FIGURA DO CATÁLOGO (dono do produto, 11/11/2026; ligada em 16/11/2026): o desenho importado da tipologia,
@@ -286,7 +288,7 @@ function blocoDoCliente(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): numb
     return y + linha * 3 + 4
 }
 
-const obsDoItem = (i: ItemDoArquivo) => textoDaObs(i.frasesDaObs ?? [], i.obs)
+const obsDoItem = (i: ItemDoArquivo) => textoDaObs(i.frasesDaObs ?? [], i.obs, i.pivotante === true)
 
 /** As linhas de texto do item, já quebradas, e a altura do bloco inteiro — a paginação mede antes de desenhar. */
 function medidaDoItem(doc: Doc, i: ItemDoArquivo) {

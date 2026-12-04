@@ -31,7 +31,7 @@ const item = (ordem: number, extra: Partial<ItemDoArquivo> = {}): ItemDoArquivo 
 })
 // o Geraldo Huck: 3 itens, quantidades 1, 1 e 2, e os custos líquidos totais gravados em produção como pesos
 const ITENS = [item(1), item(2, { tipologia: 'DP-01', descricao: 'Maxim-ar', largura_mm: 600, altura_mm: 600, vidro: 'mini boreal', ambientes: null }),
-    item(3, { tipologia: 'DP-02', descricao: 'Janela de correr', largura_mm: 1600, altura_mm: 1200, quantidade: 2, vidro: 'incolor 4 mm comum', obs: 'instalar com cuidado no vão de gesso' })]
+    item(3, { tipologia: 'DP-02', descricao: 'Janela de correr', largura_mm: 1600, altura_mm: 1200, quantidade: 2, vidro: 'incolor 4 mm comum', obs: 'a definir: instalar com cuidado no vão de gesso' })]
 const INTERNA = 7488.37
 const rateio = () => {
     const r = ratearOperacaoInterna(INTERNA, [{ ordem: 1, quantidade: 1, peso: 2594.146 }, { ordem: 2, quantidade: 1, peso: 421.209 }, { ordem: 3, quantidade: 2, peso: 2225.04 }])
@@ -139,12 +139,12 @@ describe('vazio é vazio, a observação em vermelho, a data de entrega', () => 
     })
     it('a linha OBS: está SEMPRE no item (0124): o texto do item numa, o travessão nas outras', () => {
         const t = textoDoPdf(gerar().pdf)
-        expect(t).toContain('OBS: instalar com cuidado no vão de gesso')
+        expect(t).toContain('OBS: a definir: instalar com cuidado no vão de gesso')
         expect(t.filter((x) => x === 'OBS: —')).toHaveLength(2)
     })
     it('a linha OBS: traz as variáveis do item em texto legível, antes do texto livre (0124)', () => {
-        const t = textoDoPdf(gerar(dados({ itens: ITENS.map((i) => (i.ordem === 3 ? { ...i, frasesDaObs: ['Abertura: lado esquerdo (visto de dentro)', 'Fechadura multiponto'] } : i)) })).pdf)
-        expect(t).toContain('OBS: Abertura: lado esquerdo (visto de dentro); Fechadura multiponto; instalar com cuidado no vão de gesso')
+        const t = textoDoPdf(gerar(dados({ itens: ITENS.map((i) => (i.ordem === 3 ? { ...i, frasesDaObs: ['abre à esquerda (vista interna)'] } : i)) })).pdf)
+        expect(t).toContain('OBS: abre à esquerda (vista interna); a definir: instalar com cuidado no vão de gesso')
     })
     it('a data de entrega em dd/mm/aaaa, UMA VEZ, nas OBSERVAÇÕES; sem ela, nenhuma linha (o " / / " saiu)', () => {
         expect(dataDeEntrega('2026-12-01')).toBe('01/12/2026')
@@ -201,7 +201,7 @@ describe('a figura do catálogo no lugar do esquema de traços', () => {
     it('a observação DO VENDEDOR e a falta da figura CABEM JUNTAS: nenhuma das duas apaga a outra', () => {
         const falta = 'o desenho da tipologia DP-02 não está no catálogo de desenhos: o item sai sem figura'
         const t = textoDoPdf(gerar(com(3, { semFigura: falta })).pdf)
-        expect(t).toContain('OBS: instalar com cuidado no vão de gesso')
+        expect(t).toContain('OBS: a definir: instalar com cuidado no vão de gesso')
         expect(t).toContain(falta)
     })
 })

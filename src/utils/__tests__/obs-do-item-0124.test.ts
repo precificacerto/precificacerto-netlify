@@ -1,28 +1,44 @@
-import { frasesDasVariaveis, textoDaObs, OBS_VAZIA } from '@/lib/atendimentos-ia/obs-do-item'
+import { frasesDasVariaveis, ladoVistoDeDentro, textoDaObs, KIT_A_DEFINIR } from '@/lib/atendimentos-ia/obs-do-item'
 
-// DP-169 (pivotante), como está no motor da Wolff
+// como estão no motor da Wolff (aba Variáveis)
 const DP169 = [
     { variavel: 'LF', descricao: 'LADO DA FECHADURA', opcoes: '1 = VISTO DE DENTRO: LADO ESQUERDO; 2 = VISTO DE DENTRO: LADO DIREITO' },
     { variavel: 'MF', descricao: 'MODO DE FECHAMENTO', opcoes: '1 = FECHADURA MONOPONTO; 2 = FECHADURA MULTIPONTO; 3 = SEM FECHADURA' },
 ]
+const PERSIANA = [
+    { variavel: 'AE', descricao: 'ACIONAMENTO DA ESTEIRA', padrao: '1', opcoes: '1 = RECOLHEDOR EMBUTIDO; 2 = RECOLHEDOR DE SOBREPOR; 3 = MOTOR 110V - CONTROLE REMOTO; 4 = MOTOR 220V - CONTROLE REMOTO' },
+    { variavel: 'LA', descricao: 'TIPO DE ACIONAMENTO', padrao: '2', opcoes: '2 = ACIONAMENTO ÚNICO; 3 = ACIONAMENTO AMBOS OS LADOS' },
+    { variavel: 'LR', descricao: 'LADO DO RECOLHEDOR', padrao: '1', opcoes: '1 = LADO ESQUERDO; 2 = LADO DIREITO' },
+    { variavel: 'LT', descricao: 'LADO DA TELA', padrao: '1', opcoes: '1 = VISTA EXTERNA: À ESQUERDA; 2 = VISTA EXTERNA: À DIREITA' },
+    { variavel: 'MFV', descricao: 'MODO DE FECHAMENTO FOLHA DE TELA', padrao: '1', opcoes: '1 = CREMONA COM MAÇANETA SEM CHAVE' },
+]
 
-describe('linha OBS do item (0124)', () => {
-    it('DP-169 com LF=1 e MF=2 diz o lado de abertura e a fechadura multiponto, sem códigos', () => {
+describe('linha OBS do item (0124): só o específico, de dentro para fora', () => {
+    it('DP-169: lado de abertura "(vista interna)"; o fecho (MF) é padrão e nunca entra', () => {
         const t = textoDaObs(frasesDasVariaveis({ LF: 1, MF: 2 }, DP169), null)
-        expect(t).toBe('Abertura: lado esquerdo (visto de dentro); Fechadura multiponto')
-        expect(t).not.toMatch(/\bLF\b|\bMF\b/)
+        expect(t).toBe('abre à esquerda (vista interna)')
+        expect(t).not.toMatch(/multiponto|fechadura/i)
     })
-    it('o lado direito aparece como direito', () => {
-        expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), null)).toBe('Abertura: lado direito (visto de dentro)')
+    it('pivotante sem o kit dito: "a definir"; com o kit dito na observação, o que ele disse', () => {
+        expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), null, true)).toBe(`abre à direita (vista interna); ${KIT_A_DEFINIR}`)
+        expect(textoDaObs(frasesDasVariaveis({ LF: 2 }, DP169), 'PIVO 01 Hall; puxador com rolete, 40 cm, cromado', true)).toBe('abre à direita (vista interna); puxador com rolete, 40 cm, cromado')
     })
-    it('item sem variáveis e sem texto: "OBS" vazia é o travessão', () => {
-        expect(textoDaObs(frasesDasVariaveis({}, DP169), null)).toBe(OBS_VAZIA)
-        expect(textoDaObs(frasesDasVariaveis(null, null), '  ')).toBe('—')
+    it('persiana manual: o lado do recolhedor, de dentro; a tela vista de fora é espelhada para dentro', () => {
+        expect(textoDaObs(frasesDasVariaveis({ AE: 1, LA: 2, LR: 2, LT: 1 }, PERSIANA), null)).toBe('persiana manual, recolhedor à direita (vista interna); tela à direita (vista interna)')
     })
-    it('o texto livre do item vem junto, depois das variáveis', () => {
-        expect(textoDaObs(frasesDasVariaveis({ MF: 2 }, DP169), 'puxador cromado quadrado')).toBe('Fechadura multiponto; puxador cromado quadrado')
+    it('persiana motorizada: o motor e o lado', () => {
+        expect(textoDaObs(frasesDasVariaveis({ AE: 4, LA: 2, LR: 1 }, PERSIANA), null)).toBe('persiana motorizada, motor à esquerda (vista interna)')
     })
-    it('valor sem opção no dicionário não vira texto inventado', () => {
-        expect(frasesDasVariaveis({ MF: 9 }, DP169)).toEqual([])
+    it('o padrão nunca entra (cremona/maçaneta): sem escolha individual, "—"; o nome do ambiente do texto livre também não', () => {
+        expect(textoDaObs(frasesDasVariaveis({ MFV: 1 }, PERSIANA.slice(4)), 'FIXO 01 Lareira')).toBe('—')
+        expect(textoDaObs(frasesDasVariaveis(null, null), null)).toBe('—')
+    })
+    it('dúvida do item: "a definir: …" na observação do próprio item aparece', () => {
+        expect(textoDaObs([], 'a definir: lado da persiana')).toBe('a definir: lado da persiana')
+    })
+    it('o lado visto de fora é o espelho do de dentro; "a definir" fica a definir', () => {
+        expect(ladoVistoDeDentro('VISTA EXTERNA: À ESQUERDA')).toBe('direita')
+        expect(ladoVistoDeDentro('VISTO DE DENTRO: LADO ESQUERDO')).toBe('esquerda')
+        expect(ladoVistoDeDentro('A DEFINIR')).toBe('a_definir')
     })
 })
