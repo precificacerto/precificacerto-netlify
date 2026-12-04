@@ -264,6 +264,8 @@ export const FRASE_DO_VIDRO_PADRAO_QUE_NAO_FOI_LIDO = 'Falta: o vidro padrão da
 export const NOME_DA_FERRAMENTA = 'registrar_levantamento'
 const EM_MONTAGEM = 'EM_MONTAGEM'
 const COMPLETO = 'COMPLETO'
+/** 0134: o levantamento cancelado nunca é usado pelo agente (nem por número, nem por nome). */
+const CANCELADO = 'CANCELADO'
 const wuzapi = () => (process.env.WUZAPI_BASE_URL || 'https://usapi.adabtech.shop').replace(/\/$/, '')
 
 /** Os desfechos cuja resposta diz que NADA foi gravado: a `fala` do modelo ("Ajustes lançados") não os abre (0046). */
@@ -1121,7 +1123,7 @@ async function comDesempate<L extends { id: string }>(tenantId: string, ls: read
 /** Os levantamentos do remetente — só dele, no tenant dele (decisão 2). */
 async function lerLevantamentos(tenantId: string, remetenteId: string, soEmMontagem: boolean): Promise<Levantamento[]> {
     let q = supabaseAdmin.from('orcamentista_levantamento').select('id, nome, nome_normalizado, estado, criado_em, atualizado_em, endereco')
-        .eq('tenant_id', tenantId).eq('remetente_id', remetenteId)
+        .eq('tenant_id', tenantId).eq('remetente_id', remetenteId).neq('estado', CANCELADO)
     if (soEmMontagem) q = q.eq('estado', EM_MONTAGEM)
     const { data, error } = await q.order('criado_em', { ascending: true })
     if (error) throw new Error(`orcamentista_levantamento: ${error.message}`)
@@ -1136,7 +1138,7 @@ const formasGravadasDoNome = (nome: string) => [formaComparavel(nome), `levantam
 /** Os levantamentos da empresa com ESTE nome (com ou sem o prefixo de antes), de qualquer vendedor — só para o admin. */
 async function lerLevantamentosDaEmpresaPeloNome(tenantId: string, nome: string): Promise<LevantamentoDaEmpresa[]> {
     const { data, error } = await supabaseAdmin.from('orcamentista_levantamento').select('id, nome, nome_normalizado, estado, remetente_id, criado_em')
-        .eq('tenant_id', tenantId).in('nome_normalizado', formasGravadasDoNome(nome)).order('criado_em', { ascending: true })
+        .eq('tenant_id', tenantId).neq('estado', CANCELADO).in('nome_normalizado', formasGravadasDoNome(nome)).order('criado_em', { ascending: true })
     if (error) throw new Error(`orcamentista_levantamento: ${error.message}`)
     return (data ?? []) as LevantamentoDaEmpresa[]
 }

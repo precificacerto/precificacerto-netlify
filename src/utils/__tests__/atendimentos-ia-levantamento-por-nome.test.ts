@@ -425,6 +425,8 @@ jest.mock('@/supabase/admin', () => ({
                 return q
             }
             q.in = (c: string, vs: unknown[]) => { predicados.push((l) => vs.includes(l[c])); return q }
+            // `.neq(c, v)` do PostgREST: a coluna diferente de v (0134: o levantamento CANCELADO nunca entra)
+            q.neq = (c: string, v: unknown) => { predicados.push((l) => l[c] !== v); return q }
             // o `ilike` do PostgREST com o padrão "PREFIXO%" (a leitura dos marcos de correr, 25/11/2026): sem diferença de caixa
             q.ilike = (c: string, padrao: string) => { estado.ilikes.push({ tabela, coluna: c, padrao }); predicados.push((l) => typeof l[c] === 'string' && (l[c] as string).toLowerCase().startsWith(padrao.replace(/%$/, '').toLowerCase())); return q }
             // `.not(c, 'is', null)`, como o PostgREST: só as linhas com a coluna preenchida (a coluna ausente da fixture é null)
@@ -9802,6 +9804,15 @@ describe('(51) a identificação é do código, antes do modelo (pedido 0062, re
         await prepara()
         await chamar(`${ECO.replace('13', '99')}`)
         expect(ultimoEnviado()).toContain('Não existe o levantamento 99')
+        expect(levantamentos()).toHaveLength(1)
+    })
+
+    it('0134: o levantamento CANCELADO nunca é usado pelo número — o agente não grava nele nem abre outro', async () => {
+        await prepara()
+        lev('Marinez Flores').estado = 'CANCELADO'
+        llmResponde({ itens: [{ ordem: 1, largura_mm: 1500 }] })
+        await chamar('no levantamento 13 troca a largura do item 1 para 1500')
+        expect(itensDe(lev('Marinez Flores').id)[0].largura_mm).not.toBe(1500)
         expect(levantamentos()).toHaveLength(1)
     })
 })
