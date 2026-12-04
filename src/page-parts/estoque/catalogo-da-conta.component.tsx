@@ -15,6 +15,7 @@ import { EditOutlined, SearchOutlined } from '@ant-design/icons'
 import { Select } from '@/components/ui/app-select.component'
 import { larguraDoPainel } from '@/utils/largura-do-painel'
 import { formatBRL, formatPercentWithDigits } from '@/utils/formatters'
+import { creditoDoComponente, pesoDaBarra } from '@/utils/credito-do-componente'
 import type { MaterialDaConta, MateriaisDaConta, ProdutoDaConta, ProdutosDaConta, ComposicaoDaTipologia, EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
 
 const NADA = '—'
@@ -62,6 +63,33 @@ export const itensDaFamilia = <T extends { familia: string | null }>(itens: T[],
     itens.filter((i) => i.familia === familia || i.familia === null)
 
 /**
+ * A FAMÍLIA VEM ACIMA DAS CATEGORIAS (dono do produto, 04/12/2026: "a gente escolhe a família e define as categorias"): as famílias do catálogo
+ * que têm item na conta, na ORDEM DO CATÁLOGO (a ordem em que foram criadas). O item "qualquer linha" (sem família) não cria aba: aparece em todas.
+ * Devolve `null` quando nenhum item tem família (não há divisão).
+ */
+export function familiasDosComponentes<T extends { familia: string | null }>(itens: T[], catalogo: Array<{ chave: string; rotulo: string }>): Array<{ chave: string; rotulo: string }> | null {
+    const com = new Set(itens.map((i) => i.familia).filter((f): f is string => f !== null))
+    if (com.size === 0) return null
+    const doCatalogo = catalogo.filter((f) => com.has(f.chave))
+    const fora = [...com].filter((f) => !catalogo.some((c) => c.chave === f)).sort().map((f) => ({ chave: f, rotulo: f }))
+    return [...doCatalogo, ...fora]
+}
+
+const CALCULADO = 'Calculado pela cascata (ICMS sobre o bruto, PIS/COFINS sobre o saldo, IPI creditável), como o orçamento calcula: a tabela não trouxe o resultado.'
+function ValorDoCredito({ m, campo }: { m: MaterialDaConta; campo: 'pct' | 'liquido' }) {
+    const c = creditoDoComponente(m)
+    if (c.fonte === 'sem_dado') return <Tooltip title={c.motivo}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip>
+    const v = campo === 'pct' ? pct(c.creditoPct) : brl(c.custoLiquido)
+    const texto = campo === 'liquido' ? <strong>{v}</strong> : <>{v}</>
+    if (c.fonte === 'arquivo') return texto
+    return (
+        <Tooltip title={c.naoApurado ? `${CALCULADO} ${c.naoApurado}` : CALCULADO}>
+            <span data-calculado="">{texto}<Typography.Text type="secondary" style={{ fontSize: 11 }}> calc.</Typography.Text></span>
+        </Tooltip>
+    )
+}
+
+/**
  * Componentes (dono do produto, 03/12/2026): TODAS as categorias do catálogo em abas; dentro de uma categoria com itens de mais de
  * uma família, uma aba por família (o item "qualquer linha" aparece em todas); dentro, blocos por COR. As colunas seguem o motor:
  * código do sistema, descrição, código do fornecedor, fornecedor; depois bruto, créditos, não creditáveis, custo líquido e, por
@@ -80,22 +108,20 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
         const doFornecedor = fornecedor ? materiais.filter((m) => m.fornecedorId === fornecedor) : materiais
         return q === '' ? doFornecedor : doFornecedor.filter((m) => [m.referencia, m.codigoFornecedor, m.descricao].some((v) => v !== null && semAcento(v).includes(q)))
     }, [materiais, fornecedor, busca])
-    // Todas as categorias do catálogo (também as vazias); a contagem é a dos filtros de cima.
+    // A família primeiro (04/12/2026): as abas de família ficam ACIMA das categorias, e as categorias contam só o que é da família escolhida.
+    const familias = useMemo(() => familiasDosComponentes(materiais, dados?.familias ?? []), [materiais, dados])
+    const familiaAtiva = familias === null ? null : familia !== undefined && familias.some((f) => f.chave === familia) ? familia : familias[0].chave
+    const daFamilia = useMemo(() => (familiaAtiva === null ? filtrados : itensDaFamilia(filtrados, familiaAtiva)), [filtrados, familiaAtiva])
+    // Todas as categorias do catálogo (também as vazias); a contagem é a dos filtros de cima, dentro da família.
     const categorias = useMemo(() => {
         const conta = new Map<string, number>()
-        for (const m of filtrados) conta.set(m.categoria ?? '', (conta.get(m.categoria ?? '') ?? 0) + 1)
+        for (const m of daFamilia) conta.set(m.categoria ?? '', (conta.get(m.categoria ?? '') ?? 0) + 1)
         return (dados?.categorias ?? [])
             .filter((c) => c.chave !== '' || (conta.get('') ?? 0) > 0)
             .map((c) => ({ chave: c.chave, rotulo: c.chave === '' ? 'Sem categoria' : c.rotulo, itens: conta.get(c.chave) ?? 0 }))
-    }, [filtrados, dados])
+    }, [daFamilia, dados])
     const ativa = categoria !== undefined && categorias.some((c) => c.chave === categoria) ? categoria : categorias[0]?.chave
-    const daCategoria = useMemo(() => filtrados.filter((m) => (m.categoria ?? '') === ativa), [filtrados, ativa])
-    const familias = useMemo(() => familiasDaCategoria(daCategoria), [daCategoria])
-    const rotuloDaFamilia = useMemo(() => new Map((dados?.familias ?? []).map((f) => [f.chave, f.rotulo])), [dados])
-    const ordemDaFamilia = useMemo(() => new Map((dados?.familias ?? []).map((f, i) => [f.chave, i])), [dados])
-    const familiasOrdenadas = useMemo(() => (familias === null ? null : [...familias].sort((a, b) => (ordemDaFamilia.get(a) ?? 99) - (ordemDaFamilia.get(b) ?? 99))), [familias, ordemDaFamilia])
-    const familiaAtiva = familiasOrdenadas === null ? null : familia !== undefined && familiasOrdenadas.includes(familia) ? familia : familiasOrdenadas[0]
-    const visiveis = useMemo(() => (familiaAtiva === null ? daCategoria : itensDaFamilia(daCategoria, familiaAtiva)), [daCategoria, familiaAtiva])
+    const visiveis = useMemo(() => daFamilia.filter((m) => (m.categoria ?? '') === ativa), [daFamilia, ativa])
     const porCor = useMemo(() => {
         const g = new Map<string, MaterialDaConta[]>()
         for (const m of visiveis) {
@@ -112,9 +138,9 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
         { title: 'Fornecedor', dataIndex: 'fornecedor', key: 'fornecedor', width: 120 },
         { title: 'Un.', key: 'un', width: 55, render: (_, m) => m.vendidoPor ?? m.unidade ?? NADA },
         { title: 'Valor bruto', dataIndex: 'custoBruto', key: 'custoBruto', width: 100, align: 'right', render: brl },
-        { title: 'Créditos', dataIndex: 'creditoPct', key: 'creditoPct', width: 80, align: 'right', render: pct },
+        { title: 'Créditos', key: 'creditoPct', width: 95, align: 'right', render: (_, m) => <ValorDoCredito m={m} campo="pct" /> },
         { title: 'Não creditáveis', key: 'nc', width: 95, align: 'right', render: (_, m) => pct(naoCreditaveisPct(m)) },
-        { title: 'Custo líquido', dataIndex: 'custoLiquido', key: 'custoLiquido', width: 110, align: 'right', render: (v: number | null) => <strong>{brl(v)}</strong> },
+        { title: 'Custo líquido', key: 'custoLiquido', width: 125, align: 'right', render: (_, m) => <ValorDoCredito m={m} campo="liquido" /> },
         { title: 'Quantidade', key: 'estoque', width: 90, align: 'right', render: () => <Tooltip title={SALDO_NAO_LANCADO}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> },
         {
             title: '', key: 'acoes', width: 48,
@@ -142,15 +168,15 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
                 {dados && dados.tabelasForaDeUso > 0 ? <Typography.Text type="secondary">{dados.tabelasForaDeUso} tabela(s) não vigente(s) fora da lista</Typography.Text> : null}
             </Space>
             {carregando && !dados ? <Spin /> : null}
+            {familias !== null && familiaAtiva !== null ? (
+                <Tabs data-familias-dos-componentes="" type="card" activeKey={familiaAtiva} onChange={(f) => { setFamilia(f); setCategoria(undefined) }}
+                    items={familias.map((f) => ({ key: f.chave, label: `${f.rotulo} (${itensDaFamilia(filtrados, f.chave).length.toLocaleString('pt-BR')})` }))} />
+            ) : null}
             {categorias.length > 0 ? (
                 // botões que QUEBRAM a linha: toda categoria fica à vista, sem o menu "…" das abas
-                <Radio.Group optionType="button" buttonStyle="solid" value={ativa} onChange={(e) => { setCategoria(e.target.value); setFamilia(undefined) }}
+                <Radio.Group optionType="button" buttonStyle="solid" value={ativa} onChange={(e) => setCategoria(e.target.value)}
                     style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}
                     options={categorias.map((c) => ({ value: c.chave, label: `${c.rotulo} (${c.itens.toLocaleString('pt-BR')})` }))} />
-            ) : null}
-            {familiasOrdenadas !== null && familiaAtiva !== null ? (
-                <Tabs size="small" type="card" activeKey={familiaAtiva} onChange={setFamilia}
-                    items={familiasOrdenadas.map((f) => ({ key: f, label: `${rotuloDaFamilia.get(f) ?? f} (${itensDaFamilia(daCategoria, f).length.toLocaleString('pt-BR')})` }))} />
             ) : null}
             {dados && porCor.length === 0 ? <Empty description="Nenhum componente nesta categoria" /> : null}
             {porCor.length > 0 ? (
@@ -194,7 +220,8 @@ function FichaDoMaterial({ m }: { m: MaterialDaConta }) {
             <Descriptions size="small" column={1} bordered title="Unidade e medida">
                 <Descriptions.Item label="Vendido por">{m.vendidoPor ?? m.unidade ?? NADA}</Descriptions.Item>
                 <Descriptions.Item label="Barra (m)">{num(m.medidaBarraM)}</Descriptions.Item>
-                <Descriptions.Item label="Peso (kg/m)">{num(m.pesoKgM)}</Descriptions.Item>
+                {/* 04/12/2026 (dono do produto): o que se informa é o peso da BARRA — o kg/m da tabela × a medida da barra */}
+                <Descriptions.Item label="Peso da barra (kg)">{num(pesoDaBarra(m.pesoKgM, m.medidaBarraM))}</Descriptions.Item>
             </Descriptions>
             <Descriptions size="small" column={1} bordered title="Custo">
                 <Descriptions.Item label="Preço bruto">{brl(m.custoBruto)}</Descriptions.Item>
@@ -203,10 +230,12 @@ function FichaDoMaterial({ m }: { m: MaterialDaConta }) {
                 <Descriptions.Item label="Crédito de ICMS">{pct(m.credIcmsPct)}</Descriptions.Item>
                 <Descriptions.Item label="Crédito de PIS/COFINS">{pct(m.credPisCofinsPct)}</Descriptions.Item>
                 <Descriptions.Item label="Crédito de IPI">{pct(m.credIpiPct)}</Descriptions.Item>
-                <Descriptions.Item label="Crédito de IBS / CBS">{pct(m.credIbsPct)} / {pct(m.credCbsPct)}</Descriptions.Item>
+                {/* 04/12/2026 (dono do produto): IBS e CBS são impostos diferentes, cada um na sua linha — como o ICMS e o PIS/COFINS */}
+                <Descriptions.Item label="Crédito de IBS">{pct(m.credIbsPct)}</Descriptions.Item>
+                <Descriptions.Item label="Crédito de CBS">{pct(m.credCbsPct)}</Descriptions.Item>
                 <Descriptions.Item label="Não recuperável: IPI / ICMS-ST / DIFAL">{pct(m.ncIpiPct)} / {pct(m.ncIcmsStPct)} / {pct(m.ncDifalPct)}</Descriptions.Item>
-                <Descriptions.Item label="Crédito efetivo">{pct(m.creditoPct)} ({brl(m.creditoValor)})</Descriptions.Item>
-                <Descriptions.Item label="Custo líquido"><strong>{brl(m.custoLiquido)}</strong></Descriptions.Item>
+                <Descriptions.Item label="Crédito efetivo"><ValorDoCredito m={m} campo="pct" /></Descriptions.Item>
+                <Descriptions.Item label="Custo líquido"><ValorDoCredito m={m} campo="liquido" /></Descriptions.Item>
             </Descriptions>
             <Descriptions size="small" column={1} bordered title="Estoque">
                 <Descriptions.Item label="Quantidade atual">{SALDO_NAO_LANCADO}</Descriptions.Item>

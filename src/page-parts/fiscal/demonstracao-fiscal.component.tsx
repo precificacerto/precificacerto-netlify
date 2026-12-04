@@ -339,7 +339,9 @@ function NotaDeSaida() {
                                 { title: 'CFOP', dataIndex: 'cfop', width: 60 },
                                 { title: 'Valor', width: 110, align: 'right', render: (_, i) => brl(i.vProd) },
                                 { title: n.simples ? 'Tributação' : 'ICMS · PIS · COFINS', width: 200, align: 'right', render: (_, i) => (n.simples ? <Text type="secondary">CSOSN {n.emp.csosn ?? '—'}</Text> : i.regra ? `${brl(i.impostos.vICMS)} · ${brl(i.impostos.vPIS)} · ${brl(i.impostos.vCOFINS)}` : <Tag color="red">sem regra</Tag>) },
-                                { title: 'CBS · IBS', width: 140, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : `${brl(i.impostos.vCBS)} · ${brl(i.impostos.vIBSUF)}`) },
+                                // 04/12/2026 (dono do produto): IBS e CBS são impostos diferentes, cada um na sua coluna — como o ICMS e o PIS/COFINS
+                                { title: 'CBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vCBS)) },
+                                { title: 'IBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vIBSUF)) },
                                 { title: 'DIFAL', width: 90, align: 'right', render: (_, i) => (i.impostos.vICMSUFDest ? brl(i.impostos.vICMSUFDest) : '—') },
                             ]} />
                             <Descriptions size="small" column={{ xs: 1, md: 3 }} style={{ marginTop: 8 }} items={[

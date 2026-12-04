@@ -18,3 +18,12 @@ describe('Controle Financeiro: só Extrato, Despesas Recorrentes e Hub', () => {
         for (const k of ['extrato', 'recorrentes', 'hub', 'graficos', 'salarios', 'antecipacao']) expect(pagina).toContain(`key: '${k}',`)
     })
 })
+
+describe('IBS e CBS cada um na sua linha', () => {
+    it('a nota de saída da demonstração fiscal tem uma coluna para a CBS e outra para o IBS, com o valor de cada um', () => {
+        const fonte = ler('src/page-parts/fiscal/demonstracao-fiscal.component.tsx')
+        expect(fonte).toContain("{ title: 'CBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vCBS)) }")
+        expect(fonte).toContain("{ title: 'IBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vIBSUF)) }")
+        expect(fonte).not.toContain('`${brl(i.impostos.vCBS)} · ${brl(i.impostos.vIBSUF)}`')
+    })
+})
