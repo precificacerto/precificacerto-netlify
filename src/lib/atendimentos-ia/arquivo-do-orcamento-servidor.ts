@@ -73,6 +73,12 @@ export function tipoDoTelefone(telefone: string): 'celular' | 'fixo' {
  * As definições de instalação e arremate de um item (4.2): a efetiva de cada variável capturada — a do vendedor ou, sem ela, a da POLÍTICA DA
  * EMPRESA, com "(política da empresa)" (20/11/2026: o padrão do motor nunca é o que se diz que vale; a que ninguém definiu sai como não definida).
  */
+/**
+ * O NOME DO ARREMATE na proposta (dono do produto, 04/12/2026): "que fique claro que são as guarnições para arremate interno e arremate chato para
+ * externo". A descrição da variável no motor ("ARREMATE INTERNO") não diz a peça; a proposta diz as duas. Só ARI e ARE: as outras variáveis saem
+ * com a descrição do motor, como antes.
+ */
+export const NOME_DO_ARREMATE: Readonly<Record<string, string>> = { ARI: 'GUARNIÇÃO (ARREMATE INTERNO)', ARE: 'ARREMATE CHATO (ARREMATE EXTERNO)' }
 export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], escolhas: Parameters<typeof escolhasDescritas>[1], politica: PoliticaDaEmpresa = {}, codigo = '',
     larguraMm: number | null = null, cor: string | null = null): string[] {
     const semPadrao = paraOAgente(def)
@@ -93,7 +99,7 @@ export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], e
     return escolhasDescritas(semPadrao, { ...daPolitica, ...acionamento, ...escolhas }, Object.fromEntries(Object.keys(escolhas).map((k) => [k, 'vendedor'])), larguraMm).map((e) =>
         // 0049: o texto diz o que o cálculo faz (a medida do vão, sem o acréscimo), não o rótulo da opção
         (naMedidaDoVao ? medidaDoArremateNaMedidaDoVao(e.variavel, e.descricao, e.rotulo) : null) ??
-        `${e.descricao}: ${e.rotulo ?? (naoUsa.has(e.variavel) ? 'não usa' : ARREMATE_NAO_DEFINIDO)}${e.doVendedor ? (daPolitica[e.variavel] !== undefined ? ' (política da empresa)' : '') : naoUsa.has(e.variavel) ? ' (política da empresa)' : ''}`)
+        `${NOME_DO_ARREMATE[e.variavel] ?? e.descricao}: ${e.rotulo ?? (naoUsa.has(e.variavel) ? 'não usa' : ARREMATE_NAO_DEFINIDO)}${e.doVendedor ? (daPolitica[e.variavel] !== undefined ? ' (política da empresa)' : '') : naoUsa.has(e.variavel) ? ' (política da empresa)' : ''}`)
 }
 
 // ── OS ITENS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
