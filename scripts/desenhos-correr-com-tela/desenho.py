@@ -422,15 +422,18 @@ def celula(g, c, x, y, w, h):
         if t in ('giro', 'oscilo') and lado in (1, 2):
             dobr_x = X1 if lado == 1 else X0
             out_x = X0 if lado == 1 else X1
-            g.poly([(out_x, Y0), (dobr_x, (Y0 + Y1) / 2), (out_x, Y1)], sw=1.0, dash=dash)
+            # convenção do PO (04/12/2026): dobradiças na parte ABERTA do "V"; junção das retas no lado da maçaneta/fecho
+            g.poly([(dobr_x, Y0), (out_x, (Y0 + Y1) / 2), (dobr_x, Y1)], sw=1.0, dash=dash)
             if not c.get('sem_mac'): macaneta(g, out_x, Y0, out_x == X1, c.get('porta'), Y1 - Y0)
         elif t in ('giro', 'oscilo'):
             # lado a definir: sem triângulo de lado, marca de interrogação discreta
             g.el.append(f'<text x="{(X0+X1)/2:.1f}" y="{(Y0+Y1)/2+8:.1f}" font-family="Arial" font-size="22" text-anchor="middle" fill="{LINHA}">?</text>')
         if t == 'oscilo':
-            g.poly([(X0, Y0), ((X0 + X1) / 2, Y1), (X1, Y0)], sw=1.0, dash='3,4')
+            # convenção do PO (04/12/2026): no oscilante as dobradiças ficam embaixo = parte ABERTA do "V" embaixo, junção em cima
+            g.poly([(X0, Y1), ((X0 + X1) / 2, Y0), (X1, Y1)], sw=1.0, dash='3,4')
         if t == 'maxim':
-            g.poly([(X0, Y1), ((X0 + X1) / 2, Y0), (X1, Y1)], sw=1.0, dash=dash)
+            # convenção do PO (04/12/2026): as dobradiças ficam na parte ABERTA do "V" (em cima) e o fecho na junção das retas (embaixo)
+            g.poly([(X0, Y0), ((X0 + X1) / 2, Y1), (X1, Y0)], sw=1.0, dash=dash)
             g.rect((X0 + X1) / 2 - 11, Y1 - PERF - 1, 22, 5, LINHA, 0.5)
         if t == 'basculante_vert':
             xm = (X0 + X1) / 2
