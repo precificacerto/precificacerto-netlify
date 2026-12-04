@@ -1227,7 +1227,7 @@ async function lerItens(tenantId: string, levantamentoId: string): Promise<ItemG
     }))
 }
 
-const camposDoItem = (i: ItemDoLevantamento) => ({
+export const camposDoItem = (i: ItemDoLevantamento) => ({
     ordem: i.ordem, tipologia: i.tipologia, largura_mm: i.largura_mm, altura_mm: i.altura_mm, quantidade: i.quantidade,
     cor_perfil: i.cor_perfil, vidro: i.vidro, escolhas: i.escolhas,
     // a família e o motor que a calcula (PR D, dono do produto, 02/11/2026); a exigida acompanha o motor, pelas CHECKs da tabela

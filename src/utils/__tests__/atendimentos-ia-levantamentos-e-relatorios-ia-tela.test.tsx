@@ -79,6 +79,27 @@ describe('os Levantamentos I.A.', () => {
     })
 })
 
+describe('os Levantamentos I.A. — o manual e o "Calcular e precificar" (dono do produto, 04/12/2026)', () => {
+    it('o botão do levantamento manual está na lista; só o COMPLETO tem "Calcular e precificar", e ele chama a travessia daquele levantamento', async () => {
+        servidor.corpo = { levantamentos: [
+            { id: 'l-2', numero: 2, nome: 'Geraldo Huck', estado: 'COMPLETO', vendedor_nome: 'Cristiano', criado_em: '2026-11-08T10:00:00Z' },
+            { id: 'l-1', numero: 1, nome: 'Antonio Rock', estado: 'EM_MONTAGEM', vendedor_nome: null, criado_em: '2026-11-01T10:00:00Z' },
+        ] }
+        const host = await montar(<Levantamentos />)
+        expect(host.querySelector('[data-novo-levantamento-manual]')).not.toBeNull()
+        expect(Array.from(host.querySelectorAll('[data-precificar]')).map((b) => b.getAttribute('data-precificar'))).toEqual(['l-2'])
+        const pedidos: Array<{ url: string; corpo: unknown }> = []
+        ;(globalThis.fetch as jest.Mock).mockImplementationOnce(async (url: string, init?: { body?: string }) => {
+            pedidos.push({ url, corpo: init?.body ? JSON.parse(init.body) : null })
+            return { ok: true, status: 201, json: async () => ({ orcamentos: [{ orcamento: { numero_exibido: '2-PVC' } }] }) }
+        })
+        await act(async () => { (host.querySelector('[data-precificar="l-2"]') as HTMLButtonElement).click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(pedidos).toEqual([{ url: '/api/atendimentos-ia/orcamentos/atravessar', corpo: { levantamento_id: 'l-2' } }])
+        expect(host.querySelector('[data-aviso-dos-levantamentos]')?.textContent).toContain('2-PVC')
+    })
+})
+
 describe('os Relatórios I.A.', () => {
     it('por cliente orçado: sem escolha, a tela pede o cliente e não mostra aba nenhuma', async () => {
         servidor.corpo = { orcamentos: [{ id: 'o-1', numero: 1, nome: 'Geraldo Huck', criado_em: '2026-11-17T12:00:00Z', itens: 3 }] }
