@@ -64,9 +64,9 @@ describe('acionamento da persiana — o vendedor não pediu motor: manual por fi
         const dez = calcular(10)
         expect(dez.insumo('4799')).toBe(4) // 2 esquadrias × 2
     })
-    it('a largura decide a divisória e o número de recolhedores: 1799 mm = 1, 1800 mm = 2', () => {
-        expect(calcular(9, {}, 1799).insumo('4799')).toBe(1)
-        expect(calcular(9, {}, 1800).insumo('4799')).toBe(2)
+    it('a largura decide a divisória e o número de recolhedores: até 1800 mm = 1 (inclusive), acima = 2 (0125)', () => {
+        expect(calcular(9, {}, 1800).insumo('4799')).toBe(1)
+        expect(calcular(9, {}, 1801).insumo('4799')).toBe(2)
     })
 })
 
@@ -85,10 +85,10 @@ describe('acionamento da persiana — o vendedor pediu motor', () => {
     it('individual (1 motor por pano): com divisória, 2 motores por esquadria', () => {
         expect(calcular(9, { AE: MOTOR_220_CR, LA: 3 }).insumo('1904')).toBe(2)
     })
-    it('com divisória e sem ele dizer simultâneo ou individual: a pergunta volta ao agente; sem divisória, 1 motor sem perguntar', () => {
+    it('0125: com divisória e sem ele dizer, a regra resolve — acionamento dos dois lados, sem pergunta; sem divisória, 1 motor', () => {
         const com = calcular(9, { AE: MOTOR_220_CR })
-        expect(com.e.voltas.filter((v) => v.variavel === 'LA')).toHaveLength(1)
-        expect(com.e.voltas.find((v) => v.variavel === 'LA')!.frase).toContain('simultâneo')
+        expect(com.e.voltas.filter((v) => v.variavel === 'LA')).toEqual([])
+        expect(com.e.escolhas.LA).toBe(3)
         expect(calcular(2, { AE: MOTOR_220_CR }).e.voltas.filter((v) => v.variavel === 'LA')).toEqual([])
     })
 })

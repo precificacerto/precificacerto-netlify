@@ -63,8 +63,9 @@ export function frasesDasVariaveis(escolhas: Escolhas | null, variaveis: readonl
             const lado = rLr === null ? null : ladoVistoDeDentro(rLr)
             const quem = motor ? 'motor' : 'recolhedor'
             let t = motor ? 'persiana motorizada' : 'persiana manual'
-            if (ambosOsLados) t += motor ? ', um motor por pano' : ', um recolhedor por pano'
-            else if (lado && lado !== 'a_definir') t += `, ${quem} ${emDois(lado)} ${VISTA_INTERNA}`
+            // 0125: a largura decide — com divisão, dois recolhedores (um de cada lado) ou o acionamento dos dois lados; sem ela, 1 recolhedor/motor e o lado
+            if (ambosOsLados) t += motor ? ', acionamento dos dois lados' : ', divisão ao centro, 2 recolhedores (um de cada lado)'
+            else if (lado && lado !== 'a_definir') t += `, ${motor ? 'motor' : '1 recolhedor'} ${emDois(lado)} ${VISTA_INTERNA}`
             else if (tem('LR') || motor) t += `, a definir: lado do ${quem}`
             frases.push(t)
         }

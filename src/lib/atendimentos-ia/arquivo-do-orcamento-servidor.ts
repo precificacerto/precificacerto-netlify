@@ -32,7 +32,7 @@ import { desenhoDaTipologia, linhaDosAmbientes, variavelNaFolha } from './folha-
 import { arremateNaMedidaDoVaoDaPolitica } from './politica-da-empresa'
 import { medidaDoArremateNaMedidaDoVao } from './escolhas-comuns'
 import { escolhasDescritas, lerEscolhasDoItem, paraOAgente } from './escolhas-da-tipologia'
-import { escolhasDoCalculo, tipologiaSoComVariaveis } from './fronteira-das-escolhas'
+import { acionamentoDecidido, escolhasDoCalculo, tipologiaSoComVariaveis } from './fronteira-das-escolhas'
 import { ARREMATE_NAO_DEFINIDO } from './apanhado'
 import { traduzirPolitica, type PoliticaDaEmpresa } from './politica-da-empresa'
 import { valoresDoDesenho } from './desenho-do-catalogo'
@@ -143,7 +143,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
                 'a_definir', trilhosParaADescricao(d?.marcos, escolhas)),
             tipo: d?.tipo ?? null, fornecedor: d?.fornecedor ?? null, linha: d?.linha ?? null,
             ambientes, corPerfil: texto(l.cor_perfil), corAcessorio: tipologia ? texto(corDoAcessorio(base, contexto.definicao)) : null, vidro: texto(l.vidro) ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
-            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), frasesDaObs: frasesDasVariaveis(escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
+            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), frasesDaObs: frasesDasVariaveis(def ? { ...(escolhas ?? {}), ...acionamentoDecidido(def, escolhas ?? {}, politica, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) } : escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
             definicoes,
             desenho: largura && altura && largura > 0 && altura > 0 ? desenhoDaTipologia({ descricao: d?.descricao ?? '', largura_mm: largura, altura_mm: altura, variaveis }) : null,
             // a figura e a falta entram em `comOsDesenhos`: a escolha é do catálogo, e é UMA SÓ para os três lugares
