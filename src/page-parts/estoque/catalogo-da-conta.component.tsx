@@ -17,6 +17,7 @@ import { larguraDoPainel } from '@/utils/largura-do-painel'
 import { formatBRL, formatPercentWithDigits } from '@/utils/formatters'
 import { creditoDoComponente, pesoDaBarra } from '@/utils/credito-do-componente'
 import { NaturezaDaVariavel } from '@/page-parts/atendimentos-ia/natureza/natureza-da-variavel.component'
+import { TextoDaProposta } from '@/page-parts/estoque/texto-da-proposta.component'
 import type { MaterialDaConta, MateriaisDaConta, ProdutoDaConta, ProdutosDaConta, ComposicaoDaTipologia, EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
 
 const NADA = '—'
@@ -328,7 +329,10 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
                 a EMPRESA as altera aqui, dentro da família — a mesma tela e a mesma função do super admin, no tenant de quem está logado */}
             {ativa ? (
                 <Collapse style={{ marginBottom: 12 }} data-politica-da-familia={ativa} destroyInactivePanel
-                    items={[{ key: 'p', label: <strong>Política e instruções da família (arremates, guarnição, instalação)</strong>, children: <NaturezaDaVariavel tenantId={null} familia={ativa} /> }]} />
+                    items={[
+                        { key: 't', label: <strong>Observações da proposta (padrão da família)</strong>, children: <TextoDaProposta familia={ativa} /> },
+                        { key: 'p', label: <strong>Política e instruções da família (arremates, guarnição, instalação)</strong>, children: <NaturezaDaVariavel tenantId={null} familia={ativa} /> },
+                    ]} />
             ) : null}
             {blocos.length === 0 && dados ? <Empty description="Nenhuma tipologia com esse filtro" /> : null}
             <Collapse destroyInactivePanel
@@ -346,7 +350,13 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
             />
             <Drawer open={aberto !== null} onClose={() => setAberto(null)} width={larguraDoPainel()} destroyOnClose
                 title={aberto ? `${aberto.tipologia} — ${aberto.descricao ?? ''}` : ''}>
-                {aberto ? <ComposicaoDoProduto produto={aberto} materiais={materiais} /> : null}
+                {aberto ? (
+                    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                        {/* 04/12/2026 (dono do produto): por último, as observações da proposta desta tipologia */}
+                        {aberto.familia ? <TextoDaProposta familia={aberto.familia} tipologia={aberto.tipologia} /> : null}
+                        <ComposicaoDoProduto produto={aberto} materiais={materiais} />
+                    </Space>
+                ) : null}
             </Drawer>
         </div>
     )

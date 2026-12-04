@@ -13,11 +13,11 @@ function consulta(tabela: string) {
     const reg = { tabela, op: 'select', valor: undefined as unknown, filtros: [] as Array<[string, unknown]> }
     const q: Record<string, unknown> = {}
     const resultado = () => {
-        if (tabela === 'orcamentista_remetente_autorizado') return { data: [{ id: 'r2', nome: 'Germano', employee_id: 'e2' }, { id: 'r1', nome: 'Ana', employee_id: 'e1' }], error: null }
-        if (tabela === 'orcamentista_levantamento' && reg.op === 'insert') return erroDoLevantamento ? { data: null, error: erroDoLevantamento } : { data: { id: 'lev1', numero: 42 }, error: null }
+        if (tabela === 'orcamentista_remetente_autorizado') return { data: [{ id: 'r2', nome: 'Germano', employee_id: 'e2' }, { id: 'r1', nome: 'Ana', employee_id: 'e1' }], error: null as unknown }
+        if (tabela === 'orcamentista_levantamento' && reg.op === 'insert') return erroDoLevantamento ? { data: null, error: erroDoLevantamento } : { data: { id: 'lev1', numero: 42 }, error: null as unknown }
         if (tabela === 'orcamentista_levantamento_item' && reg.op === 'insert') {
             const n = itensGravadosA ?? (reg.valor as unknown[]).length
-            return { data: Array.from({ length: n }, (_, i) => ({ id: `i${i}` })), error: null }
+            return { data: Array.from({ length: n }, (_, i) => ({ id: `i${i}` })), error: null as unknown }
         }
         return { data: null, error: null }
     }
@@ -31,7 +31,8 @@ function consulta(tabela: string) {
     return q
 }
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: { from: (t: string) => consulta(t) } }))
-const CANDIDATOS = [
+type Candidato = { tipologia: string; descricao: string; tipo: string | null; familia: string; rotulo: string; fornecedor: string; linha: string | null; larg_min_mm: number | null; larg_max_mm: number | null; alt_min_mm: number | null; alt_max_mm: number | null; n_vidros: number }
+const CANDIDATOS: Candidato[] = [
     { tipologia: 'DP-02', descricao: 'JANELA DE CORRER 2 FOLHAS', tipo: null, familia: 'PVC', rotulo: 'PVC Wolf', fornecedor: 'Wolf', linha: null, larg_min_mm: null, larg_max_mm: null, alt_min_mm: 388, alt_max_mm: 2439, n_vidros: 2 },
     { tipologia: 'L60', descricao: 'PORTA', tipo: null, familia: 'ALUMINIO', rotulo: 'Alumínio VEZA', fornecedor: 'VEZA', linha: null, larg_min_mm: 600, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null, n_vidros: 0 },
 ]
@@ -39,7 +40,7 @@ jest.mock('@/lib/atendimentos-ia/levantamento-da-conversa', () => ({
     lerFamiliasDaEmpresa: async () => ({ ok: true, candidatos: CANDIDATOS, familias: [
         { familia: 'PVC', levantamento: { id: 'mPVC' }, calculo: { id: 'cPVC' } }, { familia: 'ALUMINIO', levantamento: { id: 'mALU' }, calculo: { id: 'cALU' } },
     ] }),
-    lerVariaveisDasTipologias: async (motor: string) => (motor === 'mPVC'
+    lerVariaveisDasTipologias: async (motor: string): Promise<Record<string, unknown>> => (motor === 'mPVC'
         ? { 'DP-02': { variaveis: [{ variavel: 'ARI', descricao: 'Arremate interno', padrao: null, condicao: null, opcoes: '1 = BZ0006 - ARREMATE 65MM; 4 = SEM ARREMATE INTERNO' }] } }
         : {}),
     lerPerfilDaEmpresa: async () => ({ cores: ['BRANCO', 'PRETO'], corPredominante: 'BRANCO' }),

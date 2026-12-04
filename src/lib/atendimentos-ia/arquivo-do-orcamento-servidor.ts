@@ -34,6 +34,7 @@ import { escolhasDoCalculo, tipologiaSoComVariaveis } from './fronteira-das-esco
 import { ARREMATE_NAO_DEFINIDO } from './apanhado'
 import { traduzirPolitica, type PoliticaDaEmpresa } from './politica-da-empresa'
 import { lerPoliticaDaEmpresa } from './politica-da-empresa-servidor'
+import { textoLivreDaProposta, type LinhaDoTextoDaProposta } from './texto-da-proposta'
 import { valoresDoDesenho } from './desenho-do-catalogo'
 import { lerCamposDasObservacoes, linhasDasCondicoesComerciais, linhasDasObservacoes, SEM_CAMPOS, type CamposDasObservacoes } from './campos-das-observacoes'
 import { comAsFiguras, type CatalogoDeDesenhos, type ItemComDesenho } from './desenho-do-catalogo-servidor'
@@ -261,7 +262,9 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
     const exibido = (await numerosExibidos(tenantId, [{ id: String(orc.id ?? orcamentoId), numero: Number(orc.numero), levantamento_id: texto(orc.levantamento_id), familia: texto(orc.familia) }])).get(String(orc.id ?? orcamentoId)) ?? String(orc.numero)
     const itens = await itensDoArquivo(tenantId, orcamentoId)
     if ('recusa' in itens) return itens
-    const [daEmpresa, cv] = await Promise.all([lerEmpresa(tenantId), lerClienteEVendedor(tenantId, texto(orc.levantamento_id), String(orc.nome ?? ''))])
+    const [daEmpresa, cv, textosDaProposta] = await Promise.all([lerEmpresa(tenantId), lerClienteEVendedor(tenantId, texto(orc.levantamento_id), String(orc.nome ?? '')), lerTextosDaProposta(tenantId, texto(orc.familia))])
+    // o texto do fim da proposta (04/12/2026): o da família do orçamento (ou o padrão do super admin) e o de cada tipologia que tem o seu
+    const textoLivre = textoLivreDaProposta(daEmpresa.observacoes, textosDaProposta, texto(orc.familia), itens.itens.map((i) => i.tipologia))
     const calculos = [...new Set(itens.linhas.map((l) => texto(l.calculo_id)))]
     const faltas = await lerFaltasDoArquivo(tenantId, itens.linhas)
     return {
@@ -271,7 +274,7 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
             itens: await comOsDesenhos(itens.itens, itens.paraODesenho),
             // O BLOCO É MONTADO das variáveis, e o texto livre vai por último (16/11/2026, o modelo 1154). As parcelas
             // do pagamento saem do VALOR DE VENDA deste orçamento, nunca de um valor gravado
-            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre: daEmpresa.observacoes }).join('\n') || null,
+            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre }).join('\n') || null,
             condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm,
             faltas,
         },
@@ -279,6 +282,13 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
 }
 
 /** Tabela ou coluna ausente (a 20261112000006 pendente): 42P01/PGRST205 e 42703/PGRST204. */
+/** Os textos da proposta da família (`orcamentista_texto_da_proposta`); sem a tabela (a migração pendente), null — vale o padrão. */
+async function lerTextosDaProposta(tenantId: string, familia: string | null): Promise<LinhaDoTextoDaProposta[] | null> {
+    if (familia === null) return null
+    const r = await db().from('orcamentista_texto_da_proposta').select('familia, tipologia, texto').eq('tenant_id', tenantId).eq('familia', familia)
+    if (r.error) { if (semMigracao(r.error)) return null; throw new Error(`orcamentista_texto_da_proposta: ${r.error.message ?? 'erro'}`) }
+    return (r.data ?? []) as LinhaDoTextoDaProposta[]
+}
 const semMigracao = (e: { code?: string } | null | undefined) => ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(e?.code ?? '')
 /** O cálculo VIGENTE de cada item: o `calculo_id` gravado nele. Item sem cálculo não tem falta nem material. */
 const vigentes = (linhas: readonly Linha[]) => linhas.flatMap((l) => (texto(l.id) && texto(l.calculo_id) ? [{ id: String(l.id), calculo: String(l.calculo_id), ordem: Number(l.ordem) }] : []))

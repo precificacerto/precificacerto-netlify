@@ -19,8 +19,8 @@ jest.mock('@/lib/atendimentos-ia/base-de-conhecimento-servidor', () => ({
     metodoNaoPermitido: (res: { status: (n: number) => { json: (b: unknown) => unknown } }) => res.status(405).json({}),
 }))
 jest.mock('@/lib/atendimentos-ia/tela-da-natureza-servidor', () => ({
-    lerTelaDaNatureza: async (t: string) => ({ ok: true, lido: t, familias: [] }),
-    recusaDoVidroDaLinha: async () => null,
+    lerTelaDaNatureza: async (t: string): Promise<Record<string, unknown>> => ({ ok: true, lido: t, familias: [] }),
+    recusaDoVidroDaLinha: async (): Promise<string | null> => null,
 }))
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -62,7 +62,7 @@ describe('a tela, dentro da família', () => {
     })
     it('sem tenant, lê pela rota da empresa e mostra só a família da aba', async () => {
         const urls: string[] = []
-        const familia = (f: string, r: string) => ({ familia: f, rotulo: r, motor: { id: 'm', nome: 'Motor' }, formatos: [], textos: null, vidros: [], variaveis: [], linhas: [] })
+        const familia = (f: string, r: string) => ({ familia: f, rotulo: r, motor: { id: 'm', nome: 'Motor' }, formatos: [] as string[], textos: null as unknown, vidros: [] as unknown[], variaveis: [] as unknown[], linhas: [] as unknown[] })
         ;(globalThis as { fetch: unknown }).fetch = jest.fn(async (url: string) => { urls.push(url); return { ok: true, status: 200, json: async () => ({ ok: true, familias: [familia('PVC', 'PVC Wolf'), familia('ALUMINIO', 'Alumínio VEZA')] }) } })
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { NaturezaDaVariavel, ROTA_DA_NATUREZA_DA_EMPRESA } = require('@/page-parts/atendimentos-ia/natureza/natureza-da-variavel.component')

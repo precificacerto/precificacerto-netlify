@@ -340,6 +340,21 @@ describe('as observações da empresa chegam ao arquivo', () => {
         (estado.db.tenant_settings as Linha[])[0].orcamento_observacoes = OBS
         expect((await lerDados()).observacoesGerais).toBe(OBS)
     })
+    it('04/12/2026 — o texto da FAMÍLIA do orçamento vence o padrão do super admin, e o de cada tipologia dele vem depois (só desta empresa)', async () => {
+        (estado.db.tenant_settings as Linha[])[0].orcamento_observacoes = 'Padrão do super admin.'
+        ;(estado.db.orcamentista_orcamento as Linha[])[0].familia = 'PVC'
+        estado.db.orcamentista_texto_da_proposta = [
+            { tenant_id: OUTRO, familia: 'PVC', tipologia: null, texto: 'De OUTRA empresa.' },
+            { tenant_id: T, familia: 'PVC', tipologia: null, texto: 'Guarnição é o arremate interno; arremate chato, o externo.' },
+            { tenant_id: T, familia: 'PVC', tipologia: 'DP-02', texto: 'A DP-02 vai com trilho embutido.' },
+            { tenant_id: T, familia: 'PVC', tipologia: 'DP-99', texto: 'Fora deste orçamento.' },
+            { tenant_id: T, familia: 'ALUMINIO', tipologia: null, texto: 'Da outra família.' },
+        ]
+        expect((await lerDados()).observacoesGerais).toBe('Guarnição é o arremate interno; arremate chato, o externo.\nA DP-02 vai com trilho embutido.')
+        // sem a linha da família, o padrão do super admin, e a tipologia depois
+        estado.db.orcamentista_texto_da_proposta = estado.db.orcamentista_texto_da_proposta.filter((l) => !(l.familia === 'PVC' && l.tipologia === null))
+        expect((await lerDados()).observacoesGerais).toBe('Padrão do super admin.\nA DP-02 vai com trilho embutido.')
+    })
     it('sem texto gravado, NULO — e o bloco do PDF sai vazio, como saía antes', async () => {
         expect((await lerDados()).observacoesGerais).toBeNull()
         ;(estado.db.tenant_settings as Linha[])[0].orcamento_observacoes = '   '
