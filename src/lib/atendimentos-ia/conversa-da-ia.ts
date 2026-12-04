@@ -831,6 +831,8 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         'A ALTURA É SEMPRE A SEGUNDA MEDIDA: em "1,50 x 1,20" a largura é 1,50 e a altura é 1,20 — no texto, na foto e no áudio.',
         'A PALAVRA DECIDE ENTRE JANELA E PORTA: "porta" escrita antes da medida é porta-janela; "janela", ou nenhuma das duas palavras, é janela. A ALTURA NÃO DECIDE: uma janela de 2,20 m de altura continua janela. NUNCA pergunte "é janela ou porta?".',
         'O FORMATO PADRÃO É DE CORRER: giro, abrir, maxim-ar, oscilo-batente ou pivotante só quando o vendedor disser. Se ele não disse, é de correr — NUNCA pergunte como abre.',
+        // 0124 (dono do produto): a PORTA PIVOTANTE tem uma pergunta OBRIGATÓRIA — o kit —, e o puxador especial vai na OBS, com o valor à parte
+        'PORTA PIVOTANTE: a pergunta "fechadura + puxador ou fechadura + maçaneta?" é OBRIGATÓRIA (define o kit) e não se fecha o item sem a resposta; registre-a na observação do item ("fechadura + puxador" ou "fechadura + maçaneta"). Modelo, tamanho e acabamento do puxador (cromado, quadrado, especial, com rolete) são pergunta OPCIONAL: pode ficar para depois — o que o vendedor disser vai na observação do item, copiado. PUXADOR ESPECIAL: registre-o na observação do item e diga ao vendedor que o valor dele entra como ADICIONAL no fim da proposta, nunca dentro do item.',
         'PERSIANA É SEMPRE DE CORRER: o item descrito como persiana já é de correr (janela, salvo se ele escreveu porta) — não pergunte como abre. Nele, só o vidro pode faltar.',
         '',
         'Regras:',
