@@ -13,7 +13,7 @@
  *  - o estoque entra pelo código do fornecedor (nota) e sai pelo código do sistema + cor (baixa), a custo médio.
  */
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Alert, Button, Card, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Steps, Table, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Card, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Steps, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { ExperimentOutlined } from '@ant-design/icons'
@@ -809,7 +809,6 @@ export function PedidosDemonstracao() {
 export function ComprasDemonstracao({ materiais }: { materiais: Array<{ referencia: string | null; descricao: string | null; codigoFornecedor: string; unidade: string | null; vendidoPor: string | null }> }) {
     const fluxo = useFluxoDosPedidos()
     const recebido = useMemo(() => recebimentoDasCompras(fluxo.compras, fluxo.movimentos), [fluxo.compras, fluxo.movimentos])
-    const [avulsa, setAvulsa] = useState(false)
     const [form] = Form.useForm()
     const [erro, setErro] = useState<string | null>(null)
     const porCodigo = useMemo(() => new Map(materiais.map((m) => [m.codigoFornecedor.trim().toUpperCase(), m])), [materiais])
@@ -819,43 +818,64 @@ export function ComprasDemonstracao({ materiais }: { materiais: Array<{ referenc
         const m = porCodigo.get(String(v.codigo).trim().toUpperCase())
         if (!m) { setErro(`O código do fornecedor "${v.codigo}" não está em nenhuma tabela da conta.`); return }
         gravar({ ...estado, compras: [...estado.compras, { id: novoId(), em: new Date().toISOString(), pedidoIds: [], itens: [{ codigo: m.codigoFornecedor, referencia: m.referencia, descricao: m.descricao, unidade: m.vendidoPor ?? m.unidade ?? '', quantidade: Number(v.quantidade) }] }] })
-        setErro(null); form.resetFields(); setAvulsa(false)
+        setErro(null); form.resetFields()
     }
     const linhas = [...fluxo.compras].sort((a, b) => b.em.localeCompare(a.em))
+    const dosPedidos = linhas.filter((c) => c.pedidoIds.length > 0)
+    const avulsas = linhas.filter((c) => c.pedidoIds.length === 0)
+    const cartao = (c: (typeof linhas)[number]) => {
+        const rec = recebido.get(c.id) ?? new Map<string, number>()
+        const aberto = c.itens.reduce((a, i) => a + Math.max(0, i.quantidade - (rec.get(i.codigo) ?? 0)), 0)
+        return (
+            <Card key={c.id} size="small" style={{ marginBottom: 12 }} data-compra={c.id}
+                title={<span>Compra de {dataBR(c.em)} {aberto > 0 ? <Tag color="orange">em aberto</Tag> : <Tag color="green">recebida</Tag>}</span>}
+                extra={<Space wrap size={4}>{rotuloDosPedidos(c.pedidoIds)}</Space>}>
+                <Table<ItemDaCompra> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={c.itens} columns={[
+                    { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
+                    { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
+                    { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
+                    { title: 'Comprado', key: 'q', width: 110, align: 'right', render: (_, i) => qtd(i.quantidade, i.unidade) },
+                    { title: 'Recebido', key: 'rc', width: 110, align: 'right', render: (_, i) => qtd(rec.get(i.codigo) ?? 0, i.unidade) },
+                    { title: 'Em aberto', key: 'a', width: 110, align: 'right', render: (_, i) => { const v = r2(i.quantidade - (rec.get(i.codigo) ?? 0)); return v > 0 ? <Typography.Text type="warning" strong>{qtd(v, i.unidade)}</Typography.Text> : NADA } },
+                ]} />
+            </Card>
+        )
+    }
+    // 04/12/2026 (dono do produto): duas abas — a primeira gera a compra a partir dos pedidos, a segunda é a compra avulsa para o estoque.
     return (
         <div>
             <FaixaDeDemonstracao />
-            <Space style={{ marginBottom: 12 }} wrap>
-                <Button type="primary" onClick={() => setAvulsa(true)}>Compra avulsa (para o estoque)</Button>
-                <Link href={ROUTES.COMPRAS}><Button>Gerar compra a partir dos pedidos</Button></Link>
-                <Typography.Text type="secondary">A compra pode juntar vários pedidos, ou ser avulsa. A nota que chega abate a compra em aberto mais antiga do mesmo código.</Typography.Text>
-            </Space>
-            {linhas.length === 0 ? <Empty description="Nenhuma compra ainda." /> : linhas.map((c) => {
-                const rec = recebido.get(c.id) ?? new Map<string, number>()
-                const aberto = c.itens.reduce((a, i) => a + Math.max(0, i.quantidade - (rec.get(i.codigo) ?? 0)), 0)
-                return (
-                    <Card key={c.id} size="small" style={{ marginBottom: 12 }}
-                        title={<span>Compra de {dataBR(c.em)} {aberto > 0 ? <Tag color="orange">em aberto</Tag> : <Tag color="green">recebida</Tag>}</span>}
-                        extra={<Space wrap size={4}>{rotuloDosPedidos(c.pedidoIds)}</Space>}>
-                        <Table<ItemDaCompra> rowKey="codigo" size="small" pagination={false} tableLayout="fixed" dataSource={c.itens} columns={[
-                            { title: 'Cód. sistema', dataIndex: 'referencia', key: 'r', width: 110, render: (v) => <strong>{v ?? NADA}</strong> },
-                            { title: 'Descrição', dataIndex: 'descricao', key: 'd', render: (v) => v ?? NADA },
-                            { title: 'Cód. fornecedor', dataIndex: 'codigo', key: 'c', width: 130 },
-                            { title: 'Comprado', key: 'q', width: 110, align: 'right', render: (_, i) => qtd(i.quantidade, i.unidade) },
-                            { title: 'Recebido', key: 'rc', width: 110, align: 'right', render: (_, i) => qtd(rec.get(i.codigo) ?? 0, i.unidade) },
-                            { title: 'Em aberto', key: 'a', width: 110, align: 'right', render: (_, i) => { const v = r2(i.quantidade - (rec.get(i.codigo) ?? 0)); return v > 0 ? <Typography.Text type="warning" strong>{qtd(v, i.unidade)}</Typography.Text> : NADA } },
-                        ]} />
-                    </Card>
-                )
-            })}
-            <Modal open={avulsa} title="Compra avulsa (sem pedido: vai para o estoque)" okText="Registrar compra (demonstração)" onOk={lancarAvulsa} onCancel={() => setAvulsa(false)}>
-                <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Quando um pedido chegar, ele é capturado deste estoque: algumas coisas terá, outras não." />
-                {erro ? <Alert type="error" showIcon style={{ marginBottom: 12 }} message={erro} /> : null}
-                <Form form={form} layout="vertical">
-                    <Form.Item name="codigo" label="Código do fornecedor" rules={[{ required: true }]}><Input placeholder="ex.: 25-001 BRANCO" /></Form.Item>
-                    <Form.Item name="quantidade" label="Quantidade" rules={[{ required: true }]}><InputNumber min={0} decimalSeparator="," /></Form.Item>
-                </Form>
-            </Modal>
+            <Tabs data-abas-de-compras="" items={[
+                {
+                    key: 'pedidos', label: 'Gerar compra a partir dos pedidos',
+                    children: (
+                        <div data-aba="pedidos">
+                            <Space style={{ marginBottom: 12 }} wrap>
+                                <Link href={ROUTES.COMPRAS}><Button type="primary">Gerar compra a partir dos pedidos</Button></Link>
+                                <Typography.Text type="secondary">A compra pode juntar vários pedidos. A nota que chega abate a compra em aberto mais antiga do mesmo código.</Typography.Text>
+                            </Space>
+                            {dosPedidos.length === 0 ? <Empty description="Nenhuma compra de pedido ainda." /> : dosPedidos.map(cartao)}
+                        </div>
+                    ),
+                },
+                {
+                    key: 'avulsa', label: 'Compra avulsa para o estoque',
+                    children: (
+                        <div data-aba="avulsa">
+                            <Card size="small" title="Nova compra avulsa (sem pedido: vai para o estoque)" style={{ marginBottom: 12 }}>
+                                <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Quando um pedido chegar, ele é capturado deste estoque: algumas coisas terá, outras não." />
+                                {erro ? <Alert type="error" showIcon style={{ marginBottom: 12 }} message={erro} /> : null}
+                                <Form form={form} layout="inline" style={{ rowGap: 8 }}>
+                                    <Form.Item name="codigo" label="Código do fornecedor" rules={[{ required: true }]}><Input placeholder="ex.: 25-001 BRANCO" /></Form.Item>
+                                    <Form.Item name="quantidade" label="Quantidade" rules={[{ required: true }]}><InputNumber min={0} decimalSeparator="," /></Form.Item>
+                                    <Form.Item><Button type="primary" onClick={() => { void lancarAvulsa() }}>Registrar compra (demonstração)</Button></Form.Item>
+                                </Form>
+                            </Card>
+                            {avulsas.length === 0 ? <Empty description="Nenhuma compra avulsa ainda." /> : avulsas.map(cartao)}
+                        </div>
+                    ),
+                },
+            ]} />
         </div>
     )
 }
