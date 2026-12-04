@@ -1,52 +1,102 @@
 import { opcoesDaVariavel } from '@/lib/atendimentos-ia/avaliador-de-formulas'
-import { rotuloSemCodigo } from './apanhado'
 
 /**
- * A LINHA "OBS:" de cada item (pedido 0124, dono do produto): as variáveis INDIVIDUAIS do item em texto curto e legível
- * (nunca o código), mais o texto livre da observação do item. Sem nada definido, "—". A fonte é a escolha gravada no item
- * lida pelo dicionário da tipologia (a opção por extenso), nunca uma tradução escrita à mão do valor.
+ * A LINHA "OBS:" de cada item (pedido 0124, dono do produto): SÓ as escolhas individuais que mudam de um item para outro — nunca o padrão
+ * (fecho, cremona, roldana, interlock, maçaneta padrão, instalação, arremate). Todo "lado" é olhando de DENTRO para FORA, e o texto diz
+ * "(vista interna)". A fonte é a escolha gravada no item, lida pelo dicionário da tipologia (a opção por extenso). Sem nada, "—".
  */
 export const OBS_VAZIA = '—'
+export const VISTA_INTERNA = '(vista interna)'
 
-/** O que cada variável individual é para o leitor: o prefixo da frase (vazio = a opção já diz tudo, "fechadura multiponto"). */
-const VARIAVEIS_DA_OBS: ReadonlyArray<readonly [string, string]> = [
-    ['LF', 'abertura'], ['MF', ''], ['MFI', 'fecho interno'], ['MFE', 'fecho externo'], ['MFV', 'fecho'], ['MODM', 'maçaneta'],
-    ['MD', 'motor'], ['AE', 'acionamento'], ['LA', 'lado do recolhedor'], ['LR', 'lado da fita'], ['PP', 'persiana'], ['TB', 'persiana'],
-    ['LT', 'lado da tela'], ['MT', 'tela'],
-]
+type VariavelDoDicionario = { variavel: string; descricao?: string | null; opcoes?: string | null; padrao?: string | null }
+type Escolhas = Readonly<Record<string, number | null>>
 
-type VariavelDoDicionario = { variavel: string; descricao?: string | null; opcoes?: string | null }
+const forma = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim()
 
-const minuscula = (t: string) => t.toLocaleLowerCase('pt-BR')
-const maiuscula1 = (t: string) => (t ? t[0].toLocaleUpperCase('pt-BR') + t.slice(1) : t)
-
-/** "VISTO DE DENTRO: LADO ESQUERDO" → "lado esquerdo (visto de dentro)". */
-function limparOpcao(rotulo: string): string {
-    const t = minuscula(rotuloSemCodigo(rotulo, '')).replace(/\s+/g, ' ').trim()
-    const m = /^visto de (dentro|fora)\s*:\s*(.+)$/.exec(t)
-    return m ? `${m[2]} (visto de ${m[1]})` : t
+/** O rótulo da opção escolhida (o valor da escolha, ou nenhum). */
+function rotuloEscolhido(variaveis: readonly VariavelDoDicionario[], codigo: string, valor: number | null | undefined): string | null {
+    if (typeof valor !== 'number') return null
+    const v = variaveis.find((x) => x.variavel === codigo)
+    return v ? opcoesDaVariavel(v.opcoes ?? null)?.find((o) => o.valor === valor)?.rotulo ?? null : null
 }
 
-/** As frases das variáveis do item: só as do conjunto acima, na ordem dele, com a opção por extenso. */
-export function frasesDasVariaveis(escolhas: Readonly<Record<string, number | null>> | null, variaveis: readonly VariavelDoDicionario[] | null): string[] {
-    if (!escolhas || !variaveis) return []
+/**
+ * O lado da opção, olhando de DENTRO: "VISTO DE DENTRO: LADO ESQUERDO" → esquerda; "VISTA EXTERNA: À ESQUERDA" → direita (a vista de fora é o espelho);
+ * "LADO ESQUERDO" sem vista → esquerda (a regra do dono do produto: todo lado é visto de dentro). "A DEFINIR" ou sem lado → 'a_definir'.
+ */
+export function ladoVistoDeDentro(rotulo: string): 'esquerda' | 'direita' | 'a_definir' {
+    const t = forma(rotulo)
+    const lado = /\bESQUERD/.test(t) ? 'esquerda' : /\bDIREIT/.test(t) ? 'direita' : null
+    if (!lado || /A DEFINIR/.test(t)) return 'a_definir'
+    const deFora = /VISTA EXTERNA|VISTO DE FORA|VISTA DE FORA|\bEXTERNA?:/.test(t)
+    return deFora ? (lado === 'esquerda' ? 'direita' : 'esquerda') : lado
+}
+
+const emDois = (lado: 'esquerda' | 'direita') => `à ${lado}`
+
+/** As frases das escolhas individuais do item, na ordem: abertura, persiana, tela, kit da pivotante. */
+export function frasesDasVariaveis(escolhas: Escolhas | null, variaveis: readonly VariavelDoDicionario[] | null): string[] {
+    if (!variaveis) return []
+    const e = escolhas ?? {}
+    const tem = (c: string) => variaveis.some((v) => v.variavel === c)
     const frases: string[] = []
-    for (const [codigo, prefixo] of VARIAVEIS_DA_OBS) {
-        const valor = escolhas[codigo]
-        const v = variaveis.find((x) => x.variavel === codigo)
-        if (typeof valor !== 'number' || !Number.isInteger(valor) || valor <= 0 || !v) continue
-        const opcao = opcoesDaVariavel(v.opcoes ?? null)?.find((o) => o.valor === valor)
-        if (!opcao) continue
-        const texto = limparOpcao(opcao.rotulo)
-        if (!texto) continue
-        frases.push(maiuscula1(prefixo ? `${prefixo}: ${texto}` : texto))
+
+    // lado de abertura (giro, pivotante, oscilo-batente): a variável LF, "lado da fechadura" = lado em que a folha abre
+    if (tem('LF')) {
+        const r = rotuloEscolhido(variaveis, 'LF', e.LF)
+        if (r !== null) {
+            const lado = ladoVistoDeDentro(r)
+            frases.push(lado === 'a_definir' ? 'a definir: lado de abertura' : `abre ${emDois(lado)} ${VISTA_INTERNA}`)
+        }
+    }
+
+    // persiana: manual (recolhedor/fita) ou motorizada (motor), pelo ACIONAMENTO escolhido
+    if (tem('AE')) {
+        const ae = variaveis.find((v) => v.variavel === 'AE')
+        const valorAe = typeof e.AE === 'number' ? e.AE : Number(ae?.padrao)
+        const rAe = rotuloEscolhido(variaveis, 'AE', Number.isFinite(valorAe) ? valorAe : undefined)
+        if (rAe !== null) {
+            const motor = /^MOTOR/.test(forma(rAe))
+            const rLa = rotuloEscolhido(variaveis, 'LA', typeof e.LA === 'number' ? e.LA : Number(variaveis.find((v) => v.variavel === 'LA')?.padrao))
+            const ambosOsLados = rLa !== null && /AMBOS/.test(forma(rLa))
+            const rLr = rotuloEscolhido(variaveis, 'LR', e.LR)
+            const lado = rLr === null ? null : ladoVistoDeDentro(rLr)
+            const quem = motor ? 'motor' : 'recolhedor'
+            let t = motor ? 'persiana motorizada' : 'persiana manual'
+            if (ambosOsLados) t += motor ? ', um motor por pano' : ', um recolhedor por pano'
+            else if (lado && lado !== 'a_definir') t += `, ${quem} ${emDois(lado)} ${VISTA_INTERNA}`
+            else if (tem('LR') || motor) t += `, a definir: lado do ${quem}`
+            frases.push(t)
+        }
+    }
+
+    // tela: o lado, olhando de dentro
+    if (tem('LT')) {
+        const r = rotuloEscolhido(variaveis, 'LT', e.LT)
+        if (r !== null) {
+            const lado = ladoVistoDeDentro(r)
+            frases.push(lado === 'a_definir' ? 'a definir: lado da tela' : `tela ${emDois(lado)} ${VISTA_INTERNA}`)
+        }
     }
     return frases
 }
 
-/** O texto da linha OBS: as frases das variáveis e o texto livre, separados por "; "; "—" quando não há nada. */
-export function textoDaObs(frases: readonly string[], obsLivre: string | null | undefined): string {
-    const livre = (obsLivre ?? '').replace(/\s+/g, ' ').trim()
-    const partes = [...frases, ...(livre ? [livre] : [])]
+/** O trecho do texto livre do item que é do kit da pivotante (a pergunta do agente) ou uma dúvida "a definir: …". O resto da observação (nome do ambiente etc.) não entra. */
+const TRECHO_DA_OBS = /fechadura|puxador|rolete|ma[cç]aneta|a definir/i
+export function trechosDaObsLivre(obsLivre: string | null | undefined): string[] {
+    return (obsLivre ?? '').split(/\s*[;\n|]+\s*/).map((t) => t.replace(/\s+/g, ' ').trim()).filter((t) => t !== '' && TRECHO_DA_OBS.test(t))
+}
+
+/** Pivotante sem o kit dito: a dúvida fica no item, nunca um padrão. */
+export const KIT_A_DEFINIR = 'a definir: fechadura simples ou puxador com rolete'
+
+/**
+ * O texto da linha OBS: as frases das escolhas e os trechos do kit/dúvida do texto livre, separados por "; "; "—" quando não há nada.
+ * `pivotante` sem nenhum trecho do kit na observação ganha a dúvida "a definir: fechadura simples ou puxador com rolete".
+ */
+export function textoDaObs(frases: readonly string[], obsLivre: string | null | undefined, pivotante = false): string {
+    const trechos = trechosDaObsLivre(obsLivre)
+    const kit = pivotante && !trechos.some((t) => /fechadura|puxador/i.test(t)) ? [KIT_A_DEFINIR] : []
+    const partes = [...frases, ...trechos, ...kit]
     return partes.length ? partes.join('; ') : OBS_VAZIA
 }

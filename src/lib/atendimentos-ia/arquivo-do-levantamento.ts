@@ -262,6 +262,7 @@ export function montarDadosDaFolha(a: {
             ambientes: i.ambientes && i.ambientes.length ? i.ambientes : null,
             obs: i.obs ?? null,
             frasesDaObs: frasesDasVariaveis(i.escolhas ?? null, a.definicao(i)?.variaveis ?? null),
+            pivotante: /pivotante/i.test(d?.descricao ?? ''),
             // a figura do catálogo entra depois, em `gerarArquivoDoLevantamento` (lê banco e Storage): esta montagem é pura,
             // e é ela que o RESUMO da conversa lê — a figura não entra no resumo, para não mexer no "sim" já dado
             figura: null, semFigura: null,
