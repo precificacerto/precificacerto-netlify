@@ -853,9 +853,8 @@ describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respon
         expect(enviados()).toHaveLength(1)
         // o arremate que o vendedor não disse está NO ARQUIVO pela POLÍTICA DA EMPRESA (20/11/2026: antes, "(padrão)" — o do motor) (4.2)
         const pdf = textoDoOrcamentoEnviado()
-        // 0124 (dono do produto): a definição de item SAI das observações gerais — o padrão não aparece item a item; o cálculo segue a política
-        expect(pdf).not.toContain('DEFINIÇÕES')
-        expect(pdf).not.toContain('(política da empresa)')
+        expect(pdf).toContain('ARREMATE 65MM (política da empresa)')
+        expect(pdf).toContain('ARREMATE 20MM (política da empresa)')
         expect(pdf).not.toContain('(padrão)')
         // o bloco PARA O VENDEDOR saiu do arquivo em 16/11/2026: as barras não vão mais nele
         expect(pdf).not.toContain('Barras por código:')
@@ -2103,8 +2102,7 @@ describe('(17) O ARQUIVO no lugar da mensagem-resumo (dono do produto, 06/11/202
         }
         expect(doOrcamento).toContain('R$')
         expect(arquivo).not.toContain('R$')
-        // 0124: sem as definições de arremate nas observações gerais, o código de fornecedor deixou de aparecer no arquivo do orçamento
-        expect(doOrcamento).not.toContain('DEFINIÇÕES')
+        expect(CODIGOS.some((c) => doOrcamento.includes(c))).toBe(true)
         for (const c of [...CODIGOS, 'BZ0006', 'BZ0010', 'BZ1770']) expect(arquivo.includes(c)).toBe(false)
         expect(arquivo).not.toMatch(VOCABULARIO_INTERNO)
         expect(estado.documentos).toHaveLength(1)

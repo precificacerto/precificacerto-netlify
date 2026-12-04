@@ -90,6 +90,8 @@ export type ItemDoArquivo = {
     frasesDaObs?: readonly string[]
     /** Porta pivotante: sem o kit dito, a OBS diz "a definir" (0124). */
     pivotante?: boolean
+    /** As definições que são SÓ deste item (as comuns a todos vão uma vez às observações gerais): entram na linha OBS do item. */
+    definicoesDoItem?: readonly string[]
     desenho: DesenhoDaTipologia | null
     /**
      * A FIGURA DO CATÁLOGO (dono do produto, 11/11/2026; ligada em 16/11/2026): o desenho importado da tipologia,
@@ -288,7 +290,8 @@ function blocoDoCliente(doc: Doc, d: DadosDoArquivoDoOrcamento, y: number): numb
     return y + linha * 3 + 4
 }
 
-const obsDoItem = (i: ItemDoArquivo) => textoDaObs(i.frasesDaObs ?? [], i.obs, i.pivotante === true)
+// A seção do item é a OBS (dono do produto): as variáveis específicas, as definições SÓ deste item, a falta da figura (dita, nomeada) e a dúvida do item
+const obsDoItem = (i: ItemDoArquivo) => textoDaObs([...(i.frasesDaObs ?? []), ...(i.definicoesDoItem ?? []), ...(texto(i.semFigura) === '' ? [] : [texto(i.semFigura)])], i.obs, i.pivotante === true)
 
 /** As linhas de texto do item, já quebradas, e a altura do bloco inteiro — a paginação mede antes de desenhar. */
 function medidaDoItem(doc: Doc, i: ItemDoArquivo) {
@@ -297,15 +300,12 @@ function medidaDoItem(doc: Doc, i: ItemDoArquivo) {
     fonte(doc, 'normal', 7.5)
     // A FALTA DA FIGURA É DITA (11/11/2026): "quando a condição não puder ser resolvida [...] não se desenha nada, e a
     // folha diz por quê, nomeado". Ela entra na faixa de observações do item, junto da observação que houver.
-    const daFigura = texto(i.semFigura) === '' ? [] : [texto(i.semFigura)]
-    const obs = daFigura.flatMap((l) => quebrar(doc, l, LARGURA - 4))
     // A LINHA "OBS:" (0124): SEMPRE presente, logo abaixo da tabela; "—" quando o item não tem variável nem texto
     const linhaObs = quebrar(doc, `OBS: ${obsDoItem(i)}`, LARGURA - 4)
     const alturaDaLinhaObs = 1.5 + linhaObs.length * 3.4 + 1
     const corpoTexto = descricao.length * 3.6 + 3 * 4.6 + 2 * 5.2 + 1
     const corpo = Math.max(30, corpoTexto)
-    const alturaDaObs = obs.length ? 5 + obs.length * 3.4 + 1.5 : 0
-    return { descricao, obs, linhaObs, alturaDaLinhaObs, corpo, total: 6 + corpo + alturaDaLinhaObs + alturaDaObs }
+    return { descricao, linhaObs, alturaDaLinhaObs, corpo, total: 6 + corpo + alturaDaLinhaObs }
 }
 
 /** O rótulo do item na faixa, antes do ambiente: "ITEM 2". */
@@ -361,15 +361,6 @@ function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number): num
     doc.setDrawColor(0); doc.setLineWidth(0.2); doc.rect(A4.margem, y0 + m.corpo, LARGURA, m.alturaDaLinhaObs)
     fonte(doc, 'normal', 7.5)
     m.linhaObs.forEach((l, k) => doc.text(l, A4.margem + 2, y0 + m.corpo + 1.5 + 2.6 + k * 3.4))
-    // a falta da figura, em vermelho
-    if (m.obs.length) {
-        const yo = y0 + m.corpo + m.alturaDaLinhaObs
-        doc.setFillColor(232, 232, 232); doc.setDrawColor(0); doc.rect(A4.margem, yo, LARGURA, 5, 'FD')
-        fonte(doc, 'bold', 7.5); doc.text('OBSERVAÇÕES DESTE ITEM', A4.margem + 2, yo + 3.6)
-        fonte(doc, 'normal', 7.5); doc.setTextColor(...VERMELHO)
-        m.obs.forEach((l, k) => doc.text(l, A4.margem + 2, yo + 5 + 3.2 + k * 3.4))
-        doc.setTextColor(0)
-    }
     return y + m.total + 3
 }
 
@@ -383,17 +374,9 @@ function blocoDoItem(doc: Doc, i: ItemDoArquivo, r: ItemRateado, y: number): num
 export function linhasDoRodape(itens: readonly Pick<ItemDoArquivo, 'ordem' | 'definicoes'>[], dataEntrega: string | null): string[] {
     // 0049: o que é igual em todos os itens que têm definições sai UMA vez; cada conjunto que difere diz só o que é dele, nomeando os itens
     const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem).filter((i) => i.definicoes.length > 0)
-    const { comuns, doItem } = separarComuns(ordenados.map((i) => i.definicoes))
-    const porConjunto = new Map<string, number[]>()
-    ordenados.forEach((i, k) => {
-        if (!doItem[k].length) return
-        const chave = doItem[k].join(' · ')
-        porConjunto.set(chave, [...(porConjunto.get(chave) ?? []), i.ordem])
-    })
-    const linhas = [
-        ...(comuns.length ? [`DEFINIÇÕES: ${comuns.join(' · ')}`] : []),
-        ...[...porConjunto].map(([chave, ordens]) => `DEFINIÇÕES (${ordens.length > 1 ? 'ITENS' : 'ITEM'} ${ordens.join(', ')}): ${chave}`),
-    ]
+    const { comuns } = separarComuns(ordenados.map((i) => i.definicoes))
+    // o que é só de um item sai na OBS dele (`definicoesDoItem`), nunca aqui
+    const linhas = comuns.length ? [`DEFINIÇÕES (TODOS OS ITENS): ${comuns.join(' · ')}`] : []
     const entrega = dataDeEntrega(dataEntrega)
     if (entrega.trim() !== '/ /') linhas.push(`DATA DE ENTREGA: ${entrega}`)
     return linhas
@@ -514,7 +497,10 @@ export function gerarArquivoDoOrcamento(d: DadosDoArquivoDoOrcamento): ArquivoGe
     const recusas = conferirArquivoDoOrcamento(d)
     if (recusas.length) return { ok: false, recusas }
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
-    const itens = [...d.itens].sort((a, b) => a.ordem - b.ordem)
+    // as definições: o que é de TODOS os itens vai UMA vez às observações gerais; o que é de um item vai à OBS dele
+    const ordenados = [...d.itens].sort((a, b) => a.ordem - b.ordem)
+    const { doItem } = separarComuns(ordenados.map((i) => i.definicoes))
+    const itens = ordenados.map((i, k) => ({ ...i, definicoesDoItem: doItem[k] }))
     const doRateio = new Map(d.rateio.map((r) => [r.ordem, r]))
     let y = cabecalho(doc, d)
     y = blocoDoCliente(doc, d, y)
