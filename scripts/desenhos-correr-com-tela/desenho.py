@@ -445,7 +445,8 @@ def celula(g, c, x, y, w, h):
             g.line(ex, Y0 - 6, ex, Y1 + 6, 1.0, dash='14,4,3,4')
             g.circle(ex, Y0, 4); g.circle(ex, Y1, 4)
             far = X0 if lado == 1 else X1
-            g.poly([(far, Y0), (ex, (Y0 + Y1) / 2), (far, Y1)], sw=1.0, dash=dash)
+            # convenção do PO (04/12/2026): V aberto no eixo (pivô = dobradiça), junção no lado da fechadura/puxador
+            g.poly([(ex, Y0), (far, (Y0 + Y1) / 2), (ex, Y1)], sw=1.0, dash=dash)
             g.rect(far + (5 if lado == 1 else -10), Y0 + (Y1 - Y0) * 0.35, 5, (Y1 - Y0) * 0.3, LINHA, 0.5)
         return
     if t == 'sanfona':
