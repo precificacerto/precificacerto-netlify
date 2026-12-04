@@ -235,7 +235,7 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
             { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', acao: 'GERAR_LEVANTAMENTO', executor: 'levantamento', instrucao: '', motor: WOLF },
             { numero: 2, rotulo: 'Relação de barras, materiais e tempo', acao: 'CALCULAR_BARRAS', executor: 'calculo', instrucao: '', motor: WOLF },
         ],
-        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: null as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', tabelasDePreco: [TABELA],
+        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: null as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', ordem: 1, tabelasDePreco: [TABELA],
     }
 
     it('DE PAULA — 1 família: é ela, sem perguntar; a lista vem do motor da etapa 1, POR motor_id, em ordem de código', async () => {
@@ -246,7 +246,7 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
         // desde 03/11/2026 a linha leva os limites do motor; desde 05/11/2026 ENXUTA: a linha de produto sai da descrição (a Detalhe a traz) e o limite é compacto
         expect(t.candidatos[1].linha).toBe('PVC WOLFF EUROPA 42')
         expect(M().linhaDoCandidato(t.candidatos[1], false)).toBe('DP-02 | JANELA DE CORRER 02 FOLHAS MÓVEIS | Correr | A 388-2439')
-        expect(M().familiasDoCodigo(t)('DP-02')).toEqual([{ familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis', motorId: MOTOR }])
+        expect(M().familiasDoCodigo(t)('DP-02')).toEqual([{ familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis', motorId: MOTOR, formato: 'FABRICACAO', ordem: 1 }])
     })
 
     it('o conteúdo do motor gravado por tabela_id NÃO é lido: nem como lista, nem como reserva', async () => {
@@ -399,7 +399,7 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
         expect(M().linhaDoCandidato(t.candidatos[1], true)).toBe('DP-02 | JANELA DE CORRER 02 FOLHAS | LINHA SUL | Correr | família: Alumínio | fornecedor: Perfis Sul')
         expect(M().linhaDoCandidato(t.candidatos[1], false)).toBe('DP-02 | JANELA DE CORRER 02 FOLHAS | LINHA SUL | Correr')
         expect(M().familiasDoCodigo(t)('DP-02')).toEqual([
-            { familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'Perfis Sul', motorId: MOTOR_SUL }, { familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis', motorId: MOTOR },
+            { familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'Perfis Sul', motorId: MOTOR_SUL, formato: 'FABRICACAO', ordem: 2 }, { familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis', motorId: MOTOR, formato: 'FABRICACAO', ordem: 1 },
         ])
         expect(M().familiasDoCodigo(t)('SU-07').map((f) => f.familia)).toEqual(['ALUMINIO'])
     })
@@ -612,7 +612,7 @@ describe('(1f) as etapas declaradas: a ação decide o papel, e toda falta é no
             const t = await lida()
             expect(t.candidatos.map((c) => c.tipologia)).toEqual(['DP-01', 'DP-02'])
             expect([t.familias[0].levantamento.id, t.familias[0].calculo]).toEqual([MOTOR, null])
-            expect(M().familiasDoCodigo(t)('DP-02')).toEqual([{ familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis', motorId: null }])
+            expect(M().familiasDoCodigo(t)('DP-02')).toEqual([{ familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis', motorId: null, formato: 'FABRICACAO', ordem: 1 }])
         })
 
         it('a mensagem final traz as esquadrias como gravadas e diz que não há cálculo — nenhum número de barra, mão de obra ou preço', async () => {
