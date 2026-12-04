@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { Button, Drawer, Dropdown, Form, Input, Space, Table, Tag, message, Popconfirm, InputNumber, Tooltip, Radio, Checkbox, Divider, Modal, Spin } from 'antd'
+import { Button, Drawer, Dropdown, Form, Input, Space, Table, Tag, message, Popconfirm, InputNumber, Tooltip, Radio, Checkbox, Divider, Modal, Spin, Typography } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { Layout } from '@/components/layout/layout.component'
@@ -31,6 +31,7 @@ import { formatBRL } from '@/utils/formatters'
 import { PAGE_SIZE } from '@/constants/pagination'
 import { useDevice } from '@/contexts/device.context'
 import { moduleVisibleForSegment } from '@/utils/segment-visibility'
+import { PerfilPorFamilia } from '@/page-parts/funcionarios/perfil-por-familia.component'
 
 const formatCurrency = formatBRL
 
@@ -754,6 +755,11 @@ function Employees() {
                             <Radio value="INSTALLMENT">Conforme parcelamento do cliente</Radio>
                         </Radio.Group>
                     </Form.Item>
+
+                    {/* O PERFIL DO VENDEDOR POR FAMÍLIA (04/12/2026): só no funcionário já gravado — o perfil é dele, e grava família a família */}
+                    {editingId
+                        ? <PerfilPorFamilia employeeId={editingId} />
+                        : <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 16 }}>Salve o funcionário para definir como ele trabalha em cada família.</Typography.Text>}
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16 }}>
                         <Form.Item name="status" label="Status">

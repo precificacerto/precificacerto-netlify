@@ -26,7 +26,7 @@ import { ObservacoesDoOrcamento } from './observacoes-do-orcamento.component'
 import { ErroDaRota, chamarRota } from '@/page-parts/atendimentos-ia/api'
 import type { ErroNomeado } from '@/lib/atendimentos-ia/base-de-conhecimento'
 import {
-    ADICIONAIS, BASES, CAMPOS_DO_AMBIENTE, CAMPOS_DO_VENDEDOR, MODOS, MODOS_DA_COMISSAO, ORDEM_DOS_BLOCOS,
+    ADICIONAIS, BASES, CAMPOS_DO_AMBIENTE, CAMPOS_DO_VENDEDOR, MODOS, ORDEM_DOS_BLOCOS,
     ROTAS_DA_BASE, ROTULO_DO_CAMPO, ROTULO_DO_MODO, mesmoValor, trocarOModo, usaNoModo,
     TITULO_DO_BLOCO, fraseDasPendencias, planoDoSalvar, type Chamada,
     type ChaveDoBloco, type LinhaDaLista, type Modo,
@@ -45,7 +45,6 @@ export interface BaseDaEmpresa {
     ambientes: Linha[]
     vendedores: Linha[]
 }
-type Funcionario = { id: string; nome: string }
 type Linhas = Array<LinhaDaLista & { id: string; nome?: string }>
 /** O que um bloco tem a dizer depois de tentar salvar: a recusa da rota, ou o que segurou na tela. */
 type Aviso = { rota: ErroDaRota | Error } | { locais: ErroNomeado[] }
@@ -99,15 +98,12 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
     const router = useRouter()
     const [base, setBase] = useState<BaseDaEmpresa | null>(null)
     const [erroAoLer, setErroAoLer] = useState<string | null>(null)
-    const [funcionarios, setFuncionarios] = useState<Funcionario[] | null>(null)
-    const [erroDosFuncionarios, setErroDosFuncionarios] = useState<string | null>(null)
     const [arvore, setArvore] = useState<ArvoreLida | null>(null)
     const [erroDaArvore, setErroDaArvore] = useState<string | null>(null)
     const [formArvore, setFormArvore] = useState<EstadoDaArvore>({ materias: [], removidas: [] })
     const [adicionais, setAdicionais] = useState<Linha>({})
     const [ambientes, setAmbientes] = useState<Linhas>([])
     const [vendedores, setVendedores] = useState<Linhas>([])
-    const [vendedorNovo, setVendedorNovo] = useState<string | undefined>(undefined)
     const [avisos, setAvisos] = useState<Partial<Record<ChaveDoBloco, Aviso | null>>>({})
     const [salvando, setSalvando] = useState(false)
     const [resultado, setResultado] = useState<Resultado | null>(null)
@@ -131,9 +127,6 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
         chamarRota<ArvoreLida>(ROTAS_DA_BASE.arvore(tenantId))
             .then((a) => { if (vivo) { setArvore(a); setFormArvore(formularioDaArvore(a)); setErroDaArvore(null) } })
             .catch((e) => { if (vivo) setErroDaArvore((e as Error).message) })
-        chamarRota<{ funcionarios: Funcionario[] }>(ROTAS_DA_BASE.funcionarios(tenantId))
-            .then((r) => { if (vivo) setFuncionarios(r.funcionarios) })
-            .catch((e) => { if (vivo) setErroDosFuncionarios((e as Error).message) })
         return () => { vivo = false }
     }, [tenantId, ler])
 
@@ -345,53 +338,13 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
         </Card>
     )
 
-    const comPerfil = new Set(vendedores.map((v) => v.chave))
-    const nomeDoFuncionario = (l: Linhas[number]) => l.nome ?? funcionarios?.find((f) => f.id === l.chave)?.nome ?? l.chave
+    // O PERFIL ÚNICO SAIU (dono do produto, 04/12/2026; migração 20261204000700): o perfil do vendedor é por FAMÍLIA e mora no cadastro do funcionário
+    // da empresa (Cadastros › Funcionários). Este bloco não grava mais nada: a lista de vendedores fica como veio, e o salvar não a manda
     const blocoDosVendedores = (
         <Card key="vendedores" data-bloco="vendedores" title="Vendedores" style={{ marginBottom: 16 }}>
-            <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
-                A lista é o estado: o vendedor removido aqui perde o perfil ao salvar. O funcionário vem do cadastro desta empresa.
-            </Typography.Paragraph>
-            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-                {vendedores.length === 0 && <Typography.Text type="secondary">Nenhum vendedor com perfil.</Typography.Text>}
-                {vendedores.map((l) => (
-                    <div key={l.id} data-campo={`vendedor:${l.chave}`}>
-                        <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>{nomeDoFuncionario(l)}</Typography.Text>
-                        <Space wrap align="end">
-                            {CAMPOS_DO_VENDEDOR.map((c) => (
-                                <div key={c} data-campo={`vendedor:${l.chave}:${c}`} style={{ minWidth: 150 }}>
-                                    <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>{rotulo(c)}</Typography.Text>
-                                    {c === 'comissao_modo'
-                                        ? <Select allowClear aria-label={rotulo(c)} style={{ width: 150 }} value={(l.valores[c] as string | null) ?? undefined}
-                                            onChange={(v) => mudarLinha(setVendedores, l.id, { valor: [c, v ?? null] })}
-                                            options={MODOS_DA_COMISSAO.map((m) => ({ value: m.valor, label: m.rotulo }))} />
-                                        : <InputNumber aria-label={rotulo(c)} min={0} max={100} style={{ width: 150 }} value={typeof l.valores[c] === 'number' ? (l.valores[c] as number) : null}
-                                            onChange={(n) => mudarLinha(setVendedores, l.id, { valor: [c, typeof n === 'number' ? n : null] })} />}
-                                </div>
-                            ))}
-                            <Button onClick={() => setVendedores((ls) => ls.filter((x) => x.id !== l.id))}>Remover</Button>
-                        </Space>
-                    </div>
-                ))}
-                {erroDosFuncionarios
-                    ? <Alert type="error" showIcon message="Não foi possível ler os funcionários da empresa." description={erroDosFuncionarios} />
-                    : (
-                        <Space wrap>
-                            <div data-campo="vendedor-novo">
-                                <Select aria-label="Funcionário" placeholder="Escolha o funcionário" style={{ width: 260 }} value={vendedorNovo} onChange={setVendedorNovo}
-                                    loading={funcionarios === null}
-                                    options={(funcionarios ?? []).filter((f) => !comPerfil.has(f.id)).map((f) => ({ value: f.id, label: f.nome }))} />
-                            </div>
-                            <Button disabled={!vendedorNovo} onClick={() => {
-                                if (!vendedorNovo) return
-                                const f = funcionarios?.find((x) => x.id === vendedorNovo)
-                                setVendedores((ls) => [...ls, { id: novoId(), chave: vendedorNovo, nome: f?.nome, valores: Object.fromEntries(CAMPOS_DO_VENDEDOR.map((c): [string, null] => [c, null])) }])
-                                setVendedorNovo(undefined)
-                            }}>Acrescentar</Button>
-                        </Space>
-                    )}
-            </Space>
-            {rodape('vendedores')}
+            <Alert type="info" showIcon data-perfil-mudou-de-lugar=""
+                message="O perfil do vendedor agora é por família"
+                description="Formato da comissão, comissão, lucro projetado e reserva técnica de cada vendedor, em cada família (PVC, alumínio, porta…), ficam no cadastro do funcionário da empresa: Cadastros › Funcionários." />
         </Card>
     )
 

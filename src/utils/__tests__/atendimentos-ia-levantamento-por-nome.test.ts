@@ -257,10 +257,12 @@ function montar() {
         users: [],
         // a EMPRESA (o nome vai ao cabeçalho do arquivo) e o CADASTRO dos vendedores (o padrão dos percentuais, 06/11/2026), como em produção
         tenants: [{ id: TENANT, name: 'Esquadrias De Teste Ltda' }],
-        orcamentista_vendedor_perfil: [
-            { tenant_id: TENANT, employee_id: 'e-cristiano', comissao_percentual: 5, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 1, lucro_projetado_percentual: 10 },
-            { tenant_id: TENANT, employee_id: 'e-beltrana', comissao_percentual: 4, comissao_modo: 'CONGELADA', reserva_tecnica_percentual: 2, lucro_projetado_percentual: 12 },
-        ],
+        // decisao-sob-regra-da-epoca: até 04/12/2026 o cadastro era UM perfil por vendedor (`orcamentista_vendedor_perfil`); desde a 20261204000700 é
+        // um por vendedor × FAMÍLIA, e o único não é lido. Os valores são os de antes, repetidos em cada família que os testes usam
+        orcamentista_vendedor_perfil_familia: (['PVC', 'ALUMINIO'] as const).flatMap((familia) => [
+            { tenant_id: TENANT, employee_id: 'e-cristiano', familia, comissao_percentual: 5, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 1, lucro_projetado_percentual: 10 },
+            { tenant_id: TENANT, employee_id: 'e-beltrana', familia, comissao_percentual: 4, comissao_modo: 'CONGELADA', reserva_tecnica_percentual: 2, lucro_projetado_percentual: 12 },
+        ]) as Array<Record<string, unknown>>,
         orcamentista_tentativa_desconhecida: [],
         orcamentista_conversa: [],
         orcamentista_mensagem: [],
@@ -2124,7 +2126,7 @@ describe('(17) O ARQUIVO no lugar da mensagem-resumo (dono do produto, 06/11/202
         expect(l).toEqual(expect.objectContaining({ numero: 1, vendedor_nome: 'Cristiano Fernandes', vendedor_employee_id: 'e-cristiano', comissao_modo: 'PROPORCIONAL' }))
         for (const k of ['comissao_percentual', 'reserva_tecnica_percentual', 'lucro_projetado_percentual']) expect(l[k] ?? null).toBeNull()
         // a base é a REFERÊNCIA até a travessia: a pré-definição muda, e o arquivo de novo (a alteração) a relê
-        estado.db.orcamentista_vendedor_perfil[0].comissao_percentual = 9
+        for (const p of estado.db.orcamentista_vendedor_perfil_familia) if (p.employee_id === 'e-cristiano') p.comissao_percentual = 9
         llmResponde({ itens: [{ largura_mm: 1500 }] })
         await chamar('a largura é 1500')
         expect(textoDoArquivo()).toContain('9%')

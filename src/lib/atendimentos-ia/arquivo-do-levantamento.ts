@@ -35,7 +35,7 @@ import { gerarFolhaDoLevantamento, type DadosDaFolha, type FolhaGerada, type Fol
 import { valoresDoDesenho } from '@/lib/atendimentos-ia/desenho-do-catalogo'
 import { comAsFiguras, type ItemComDesenho } from '@/lib/atendimentos-ia/desenho-do-catalogo-servidor'
 import type { DefinicaoDaTipologia, ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
-import { nomeCasa, type CondicoesDoLevantamento, type ModoDaComissao, type PerfilDoVendedor } from '@/lib/atendimentos-ia/dados-do-levantamento'
+import { nomeCasa, type CondicoesDoLevantamento, type ModoDaComissao, type PerfilDoVendedor, perfilComum } from '@/lib/atendimentos-ia/dados-do-levantamento'
 import { descricaoParaOVendedor, valoresDosModulos } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import { trilhosDoItem, type MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { resolverPercentual } from '@/lib/atendimentos-ia/travessia-do-levantamento-plano'
@@ -118,16 +118,41 @@ export async function funcionariosPeloNome(tenantId: string, nome: string, norma
     return { ativos: achados.filter((f) => f.ativo), inativos: achados.filter((f) => !f.ativo) }
 }
 
-/** O cadastro do vendedor (o padrão dos percentuais). Sem funcionário, sem cadastro. */
-export async function lerPerfilDoVendedor(tenantId: string, employeeId: string | null): Promise<PerfilDoVendedor | null> {
+const perfilDaLinha = (p: Record<string, unknown>): PerfilDoVendedor => ({
+    comissao_percentual: numeroOuNulo(p.comissao_percentual),
+    comissao_modo: p.comissao_modo === 'PROPORCIONAL' || p.comissao_modo === 'CONGELADA' ? (p.comissao_modo as ModoDaComissao) : null,
+    reserva_tecnica_percentual: numeroOuNulo(p.reserva_tecnica_percentual), lucro_projetado_percentual: numeroOuNulo(p.lucro_projetado_percentual),
+})
+const COLUNAS_DO_PERFIL = 'comissao_percentual, comissao_modo, reserva_tecnica_percentual, lucro_projetado_percentual'
+/** A tabela que não existe no banco (a migração ainda não aplicada). */
+const semATabela = (e: { code?: string } | null) => e?.code === '42P01' || e?.code === 'PGRST205'
+
+/**
+ * O PERFIL DO VENDEDOR EM CADA FAMÍLIA (dono do produto, 04/12/2026; migração 20261204000700): o padrão dos percentuais e do modo da comissão vem de
+ * `orcamentista_vendedor_perfil_familia`, do vendedor naquela família. A família sem linha fica fora do mapa (não é a de outra família).
+ * Sem a tabela (a janela entre o merge e a aplicação da migração), vale o perfil ÚNICO de antes, o mesmo para todas as famílias.
+ */
+export async function lerPerfisDoVendedor(tenantId: string, employeeId: string | null, familias: readonly (string | null)[]): Promise<Map<string, PerfilDoVendedor>> {
+    const chaves = [...new Set(familias.filter((f): f is string => typeof f === 'string' && f !== ''))]
+    const mapa = new Map<string, PerfilDoVendedor>()
+    if (!employeeId || chaves.length === 0) return mapa
+    const r = await supabaseAdmin.from('orcamentista_vendedor_perfil_familia').select(`familia, ${COLUNAS_DO_PERFIL}`)
+        .eq('tenant_id', tenantId).eq('employee_id', employeeId).in('familia', chaves)
+    if (r.error && semATabela(r.error)) {
+        const unico = await supabaseAdmin.from('orcamentista_vendedor_perfil').select(COLUNAS_DO_PERFIL).eq('tenant_id', tenantId).eq('employee_id', employeeId).maybeSingle()
+        if (unico.error) throw new Error(`orcamentista_vendedor_perfil: ${unico.error.message}`)
+        if (unico.data) for (const f of chaves) mapa.set(f, perfilDaLinha(unico.data as Record<string, unknown>))
+        return mapa
+    }
+    if (r.error) throw new Error(`orcamentista_vendedor_perfil_familia: ${r.error.message}`)
+    for (const linha of (r.data ?? []) as Array<Record<string, unknown>>) mapa.set(String(linha.familia), perfilDaLinha(linha))
+    return mapa
+}
+
+/** O cadastro do vendedor no levantamento: o comum às famílias dele (`perfilComum`). Sem funcionário ou sem família, sem cadastro. */
+export async function lerPerfilDoVendedor(tenantId: string, employeeId: string | null, familias: readonly (string | null)[]): Promise<PerfilDoVendedor | null> {
     if (!employeeId) return null
-    const { data, error } = await supabaseAdmin.from('orcamentista_vendedor_perfil')
-        .select('comissao_percentual, comissao_modo, reserva_tecnica_percentual, lucro_projetado_percentual').eq('tenant_id', tenantId).eq('employee_id', employeeId).maybeSingle()
-    if (error) throw new Error(`orcamentista_vendedor_perfil: ${error.message}`)
-    if (!data) return null
-    const p = data as Record<string, unknown>
-    const modo = p.comissao_modo === 'PROPORCIONAL' || p.comissao_modo === 'CONGELADA' ? (p.comissao_modo as ModoDaComissao) : null
-    return { comissao_percentual: numeroOuNulo(p.comissao_percentual), comissao_modo: modo, reserva_tecnica_percentual: numeroOuNulo(p.reserva_tecnica_percentual), lucro_projetado_percentual: numeroOuNulo(p.lucro_projetado_percentual) }
+    return perfilComum(await lerPerfisDoVendedor(tenantId, employeeId, familias), familias)
 }
 
 
@@ -350,7 +375,7 @@ export async function gerarArquivoDoLevantamento(a: {
 }): Promise<{ dados: DadosDaFolha | null; folha: FolhaGerada | FolhaRecusada }> {
     const [levantamento, empresa] = await Promise.all([lerLevantamentoDoArquivo(a.tenantId, a.levantamentoId), lerNomeDaEmpresa(a.tenantId)])
     if (!levantamento) return { dados: null, folha: { ok: false, recusas: [FRASE_DO_LEVANTAMENTO_NAO_ACHADO] } }
-    const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(a.tenantId, levantamento.vendedor_employee_id), lerPoliticaDaEmpresa(a.tenantId, (() => { const f = [...new Set(a.itens.map((i) => (i as { familia?: string | null }).familia ?? null))]; return f.length === 1 ? f[0] : null })())])
+    const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(a.tenantId, levantamento.vendedor_employee_id, a.itens.map((i) => (i as { familia?: string | null }).familia ?? null)), lerPoliticaDaEmpresa(a.tenantId, (() => { const f = [...new Set(a.itens.map((i) => (i as { familia?: string | null }).familia ?? null))]; return f.length === 1 ? f[0] : null })())])
     const dados = montarDadosDaFolha({ empresa: empresa ?? '', levantamento, itens: a.itens, definicao: a.definicao, detalhe: a.detalhe, geradoEm: a.geradoEm ?? new Date(), doVendedor, vidroPadrao: a.vidroPadrao, politica })
     // a pendência dos trilhos fica no log (25/11/2026): a folha sai sem trilho nesses itens, e nunca com um presumido
     for (const pendencia of trilhosIndeterminados(a.itens, a.detalhe)) console.error(`[TRILHOS] indeterminado levantamento=${a.levantamentoId} ${pendencia}`)

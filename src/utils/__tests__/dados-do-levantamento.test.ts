@@ -5,7 +5,7 @@
  */
 import {
     ambientesDitos, condicoesComOCadastro, dataDita, descricaoDoHomonimo, emailDito, fraseDoVendedorInativo, fraseDosHomonimos, fraseDosHomonimosIndistinguiveis, homonimosDistinguiveis, nomeCasa, vendedorComIntencao, lerDadosDaMensagem, modoDito, percentualDito, perguntaDasCondicoes, telefoneDito, textoDito,
-    type CondicoesDoLevantamento,
+    CAMPOS_DO_PERFIL, perfilComum, type CondicoesDoLevantamento, type PerfilDoVendedor,
 } from '@/lib/atendimentos-ia/dados-do-levantamento'
 import { agruparIguais, itemVazio, type ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
@@ -219,5 +219,35 @@ describe('A INTENÇÃO EXPLÍCITA sobre o vendedor: o nome só é vendedor logo 
         expect(solto.vendedor).toBeNull()
         expect([solto.propostos, solto.descartados]).toEqual([1, 1])
         expect(lerDadosDaMensagem({ vendedor_do_levantamento: 'João' }, 'levantamento X: DP-02, é do João').vendedor).toBe('João')
+    })
+})
+
+describe('o perfil do vendedor no levantamento, a partir do perfil de cada família (04/12/2026; migração 20261204000700)', () => {
+    const p = (c: number | null, m: 'PROPORCIONAL' | 'CONGELADA' | null, l: number | null): PerfilDoVendedor =>
+        ({ comissao_percentual: c, comissao_modo: m, reserva_tecnica_percentual: null, lucro_projetado_percentual: l })
+    const perfis = new Map<string, PerfilDoVendedor>([['PVC', p(5, 'PROPORCIONAL', 10)], ['ALUMINIO', p(5, 'CONGELADA', 20)]])
+    it('uma família: o perfil dela, sem nada que varie', () => {
+        expect(perfilComum(perfis, ['PVC', 'PVC'])).toEqual(p(5, 'PROPORCIONAL', 10))
+    })
+    it('duas famílias: o mesmo valor vale; o diferente vai a `variam` (e fica nulo)', () => {
+        expect(perfilComum(perfis, ['PVC', 'ALUMINIO'])).toEqual({ ...p(5, null, null), variam: ['comissao_modo', 'lucro_projetado_percentual'] })
+    })
+    it('a família sem perfil faz o campo FALTAR — nunca o valor da outra', () => {
+        expect(perfilComum(perfis, ['PVC', 'PORTA_INTERNA_MJ'])).toEqual(p(null, null, null))
+    })
+    it('a família de algum item ainda não se sabe: tudo adiado (nada se pergunta nem se congela)', () => {
+        expect(perfilComum(perfis, ['PVC', null])?.variam).toEqual(CAMPOS_DO_PERFIL)
+        expect(perfilComum(perfis, [null])?.variam).toEqual(CAMPOS_DO_PERFIL)
+    })
+    it('sem item nenhum, sem perfil', () => {
+        expect(perfilComum(perfis, [])).toBeNull()
+    })
+    it('o que varia não é perguntado nem congelado no levantamento; o que falta é', () => {
+        const vazio: CondicoesDoLevantamento = { comissao_percentual: null, comissao_modo: null, reserva_tecnica_percentual: null, reserva_tecnica_responsavel: null, lucro_projetado_percentual: null }
+        const varia = condicoesComOCadastro(vazio, perfilComum(perfis, ['PVC', 'ALUMINIO']))
+        expect(varia.faltam).toEqual([])
+        expect(varia.doCadastro).toEqual({})
+        expect(condicoesComOCadastro(vazio, perfilComum(perfis, ['PVC', 'PORTA_INTERNA_MJ'])).faltam).toHaveLength(1)
+        expect(condicoesComOCadastro(vazio, perfilComum(perfis, ['PVC'])).doCadastro).toEqual({ comissao_modo: 'PROPORCIONAL' })
     })
 })

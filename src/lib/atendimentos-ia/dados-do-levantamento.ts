@@ -171,6 +171,37 @@ export type CondicoesDoLevantamento = {
 }
 export type PerfilDoVendedor = {
     comissao_percentual: number | null; comissao_modo: ModoDaComissao | null; reserva_tecnica_percentual: number | null; lucro_projetado_percentual: number | null
+    /**
+     * O PERFIL POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204000700): os campos que TODAS as famílias do levantamento têm, mas com
+     * valores diferentes — ou todos, enquanto a família de algum item não se sabe (a pergunta da família vem antes). Não faltam (não se pergunta)
+     * e não se congelam no levantamento: cada orçamento da família os resolve na travessia.
+     */
+    variam?: readonly CampoDoPerfil[]
+}
+export const CAMPOS_DO_PERFIL = ['comissao_percentual', 'comissao_modo', 'reserva_tecnica_percentual', 'lucro_projetado_percentual'] as const
+export type CampoDoPerfil = (typeof CAMPOS_DO_PERFIL)[number]
+
+/**
+ * O perfil do vendedor no LEVANTAMENTO, a partir do perfil de cada família dele (puro). Por campo: o mesmo valor em todas as famílias vale; valores
+ * diferentes vão a `variam` (o campo fica nulo aqui); a família sem perfil, ou sem o campo, faz o campo FALTAR (nulo, fora de `variam`) — nunca o
+ * valor de outra família. Sem família nenhuma, não há perfil.
+ */
+export function perfilComum(perfis: ReadonlyMap<string, PerfilDoVendedor>, familias: readonly (string | null)[]): PerfilDoVendedor | null {
+    const chaves = [...new Set(familias.filter((f): f is string => typeof f === 'string' && f !== ''))]
+    if (familias.length === 0) return null
+    // a família de algum item ainda não se sabe: o perfil dele também não — nada se pergunta nem se congela agora
+    if (chaves.length < new Set(familias).size || chaves.length === 0) {
+        return { comissao_percentual: null, comissao_modo: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null, variam: CAMPOS_DO_PERFIL }
+    }
+    const variam: CampoDoPerfil[] = []
+    const perfil: PerfilDoVendedor = { comissao_percentual: null, comissao_modo: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null }
+    for (const campo of CAMPOS_DO_PERFIL) {
+        const valores = chaves.map((f) => perfis.get(f)?.[campo] ?? null)
+        if (valores.some((v) => v === null)) continue
+        if (valores.every((v) => v === valores[0])) (perfil as Record<string, unknown>)[campo] = valores[0]
+        else variam.push(campo)
+    }
+    return variam.length ? { ...perfil, variam } : perfil
 }
 /**
  * A BASE DE CONHECIMENTO É A REFERÊNCIA DOS PERCENTUAIS (dono do produto, 11/11/2026): "comissão e lucro projetado vêm da pré-definição do
@@ -198,6 +229,8 @@ export function condicoesComOCadastro(gravadas: CondicoesDoLevantamento, perfil:
     const faltam: string[] = []
     for (const campo of CAMPOS_DO_CADASTRO) {
         if (condicoes[campo] !== null) continue
+        // varia de uma família para outra: quem resolve é o orçamento de cada família (não se pergunta nem se congela aqui)
+        if (perfil?.variam?.includes(campo)) continue
         const v = perfil ? perfil[campo] : null
         if (v !== null && v !== undefined) { (condicoes as Record<string, unknown>)[campo] = v; (doCadastro as Record<string, unknown>)[campo] = v }
         else faltam.push(NOME_DO_CAMPO[campo])
