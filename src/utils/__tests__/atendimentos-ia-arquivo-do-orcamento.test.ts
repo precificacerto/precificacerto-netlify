@@ -191,9 +191,9 @@ describe('a figura do catálogo no lugar do esquema de traços', () => {
     it('o item SEM figura resolvida sai com a FRASE DA FALTA nas observações, e NÃO desenha nada (nunca a mais parecida)', () => {
         const falta = 'o desenho da tipologia DP-01 não está no catálogo de desenhos: o item sai sem figura'
         const r = gerar(com(1, { semFigura: falta }))
-        expect(textoDoPdf(r.pdf)).toContain(falta)
-        // a faixa das observações do item é a que carrega a frase
-        expect(textoDoPdf(r.pdf)).toContain('OBSERVAÇÕES DESTE ITEM')
+        // a seção do item é a OBS: ela carrega a frase da falta, e a faixa vermelha "OBSERVAÇÕES DESTE ITEM" não existe mais
+        expect(textoDoPdf(r.pdf)).toContain(`OBS: ${falta}`)
+        expect(textoDoPdf(r.pdf)).not.toContain('OBSERVAÇÕES DESTE ITEM')
         // e NADA é desenhado no lugar: nem figura, nem o esquema de traços daquele item (os outros dois seguem com o seu)
         expect(cru(r.pdf)).not.toMatch(/\/Subtype \/Image/)
         expect(esquemas(r.pdf)).toBe(2)
@@ -201,8 +201,9 @@ describe('a figura do catálogo no lugar do esquema de traços', () => {
     it('a observação DO VENDEDOR e a falta da figura CABEM JUNTAS: nenhuma das duas apaga a outra', () => {
         const falta = 'o desenho da tipologia DP-02 não está no catálogo de desenhos: o item sai sem figura'
         const t = textoDoPdf(gerar(com(3, { semFigura: falta })).pdf)
-        expect(t).toContain('OBS: a definir: instalar com cuidado no vão de gesso')
-        expect(t).toContain(falta)
+        const junto = t.join(' ')
+        expect(junto).toContain('a definir: instalar com cuidado no vão de gesso')
+        expect(junto).toContain(falta)
     })
 })
 
@@ -369,7 +370,7 @@ describe('O ARQUIVO VAI AO VENDEDOR (12/11/2026, o comando único)', () => {
         const defs = ['ARREMATE INTERNO: 65 mm', 'ARREMATE EXTERNO: sem (padrão)']
         const itens = [item(1, { definicoes: defs }), { ...ITENS[1], definicoes: defs }, { ...ITENS[2], definicoes: defs }]
         const t = textoDoPdf(gerar(dados({ itens })).pdf)
-        const linha = 'DEFINIÇÕES: ARREMATE INTERNO: 65 mm · ARREMATE EXTERNO: sem (padrão)'
+        const linha = 'DEFINIÇÕES (TODOS OS ITENS): ARREMATE INTERNO: 65 mm · ARREMATE EXTERNO: sem (padrão)'
         expect(t.filter((x) => x.startsWith('DEFINIÇÕES'))).toEqual([linha])
         expect(t.indexOf(linha)).toBeGreaterThan(t.lastIndexOf('*LOCAL/AMBIENTE:'))
         expect(t.indexOf(linha)).toBeGreaterThan(t.indexOf('OBSERVAÇÕES GERAIS'))
@@ -377,17 +378,22 @@ describe('O ARQUIVO VAI AO VENDEDOR (12/11/2026, o comando único)', () => {
     it('linhasDoRodape: definições iguais numa linha; diferentes, uma por conjunto com os itens; item sem definição não entra', () => {
         const a = ['ARREMATE INTERNO: 65 mm'], b = ['ARREMATE INTERNO: sem']
         expect(linhasDoRodape([{ ordem: 2, definicoes: a }, { ordem: 1, definicoes: a }, { ordem: 3, definicoes: [] }], null))
-            .toEqual(['DEFINIÇÕES: ARREMATE INTERNO: 65 mm'])
+            .toEqual(['DEFINIÇÕES (TODOS OS ITENS): ARREMATE INTERNO: 65 mm'])
+        // o que difere de item para item NÃO vai às gerais: vai à OBS de cada item
         expect(linhasDoRodape([{ ordem: 1, definicoes: a }, { ordem: 2, definicoes: b }, { ordem: 3, definicoes: a }], '2026-12-01'))
-            .toEqual(['DEFINIÇÕES (ITENS 1, 3): ARREMATE INTERNO: 65 mm', 'DEFINIÇÕES (ITEM 2): ARREMATE INTERNO: sem', 'DATA DE ENTREGA: 01/12/2026'])
+            .toEqual(['DATA DE ENTREGA: 01/12/2026'])
         expect(linhasDoRodape([{ ordem: 1, definicoes: [] }], null)).toEqual([])
     })
     it('0049 — linhasDoRodape: o que é igual em todos sai UMA vez; cada conjunto diz só o que difere, nomeando os itens', () => {
         const ext = 'ARREMATE EXTERNO: 20 mm'
         expect(linhasDoRodape([{ ordem: 1, definicoes: ['ARREMATE INTERNO: 65 mm', ext] }, { ordem: 2, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }, { ordem: 3, definicoes: ['ARREMATE INTERNO: 70 mm', ext] }], null))
-            .toEqual([`DEFINIÇÕES: ${ext}`, 'DEFINIÇÕES (ITEM 1): ARREMATE INTERNO: 65 mm', 'DEFINIÇÕES (ITENS 2, 3): ARREMATE INTERNO: 70 mm'])
+            .toEqual([`DEFINIÇÕES (TODOS OS ITENS): ${ext}`])
         // o item que não tem a variável não desfaz o comum
-        expect(linhasDoRodape([{ ordem: 1, definicoes: [ext] }, { ordem: 2, definicoes: [] }, { ordem: 3, definicoes: [ext] }], null)).toEqual([`DEFINIÇÕES: ${ext}`])
+        expect(linhasDoRodape([{ ordem: 1, definicoes: [ext] }, { ordem: 2, definicoes: [] }, { ordem: 3, definicoes: [ext] }], null)).toEqual([`DEFINIÇÕES (TODOS OS ITENS): ${ext}`])
+        // e o que é só do item vai à OBS dele
+        const t = textoDoPdf(gerar(dados({ itens: [item(1, { definicoes: ['ARREMATE INTERNO: 65 mm', ext] }), { ...ITENS[1], definicoes: ['ARREMATE INTERNO: 70 mm', ext] }, { ...ITENS[2], definicoes: [ext] }] })).pdf)
+        expect(t).toContain('OBS: ARREMATE INTERNO: 65 mm')
+        expect(t).toContain('OBS: ARREMATE INTERNO: 70 mm')
     })
     it('4.1 — o RODAPÉ no PÉ da página, sempre: as observações e o fecho encostados no fim, com poucos itens também', () => {
         const pdf = gerar().pdf

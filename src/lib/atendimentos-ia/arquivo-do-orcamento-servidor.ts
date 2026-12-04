@@ -19,6 +19,7 @@
  *   - PARA O VENDEDOR: o bloco SAIU em 16/11/2026, por decisão do dono do produto — o arquivo não traz mais as barras por código, o
  *     aproveitamento, os minutos nem o "o que este preço cobre".
  */
+import { lerPoliticaDaEmpresa } from './politica-da-empresa-servidor'
 import { frasesDasVariaveis } from '@/lib/atendimentos-ia/obs-do-item'
 import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { descricaoParaOVendedor, valoresDosModulos } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
@@ -114,7 +115,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
             .eq('tenant_id', tenantId).in('id', ids))) ?? []) as Linha[]
         for (const l of doLev) familias.set(String(l.id), texto(l.familia))
     }
-    const contexto = await contextoDaFolhaDaEmpresa(tenantId)
+    const [contexto, politica] = await Promise.all([contextoDaFolhaDaEmpresa(tenantId), lerPoliticaDaEmpresa(tenantId)])
     if ('recusa' in contexto) return { recusa: contexto.recusa }
     const paraODesenho: ItemParaODesenho[] = []
     const itens = linhas.map((l): ItemDoArquivo => {
@@ -126,6 +127,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
         const d = tipologia ? contexto.detalhe(tipologia, familia) : null
         // as definições de instalação e arremate (4.2): a efetiva de cada variável capturada, e "(padrão)" na que o vendedor não disse
         const def = tipologia ? contexto.definicao(base) : null
+        const definicoes = def ? definicoesDoItem(def, escolhas ?? {}, politica, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) : []
         const largura = numero(l.largura_mm)
         const altura = numero(l.altura_mm)
         const ambientes = Array.isArray(l.ambientes) && l.ambientes.length ? linhaDosAmbientes({ ambientes: l.ambientes as AmbienteDaFolha[] }) : null
@@ -142,8 +144,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
             tipo: d?.tipo ?? null, fornecedor: d?.fornecedor ?? null, linha: d?.linha ?? null,
             ambientes, corPerfil: texto(l.cor_perfil), corAcessorio: tipologia ? texto(corDoAcessorio(base, contexto.definicao)) : null, vidro: texto(l.vidro) ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
             variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), frasesDaObs: frasesDasVariaveis(escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
-            // 0124: as definições de item e o padrão saem das observações gerais — o que é do item vai para a OBS dele; o cálculo segue a política
-            definicoes: [],
+            definicoes,
             desenho: largura && altura && largura > 0 && altura > 0 ? desenhoDaTipologia({ descricao: d?.descricao ?? '', largura_mm: largura, altura_mm: altura, variaveis }) : null,
             // a figura e a falta entram em `comOsDesenhos`: a escolha é do catálogo, e é UMA SÓ para os três lugares
             figura: null, semFigura: null,
