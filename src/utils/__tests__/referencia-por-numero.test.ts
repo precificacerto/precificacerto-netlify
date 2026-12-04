@@ -167,3 +167,21 @@ describe('0080 — o número que o vendedor diz é SEMPRE o do levantamento (o n
         expect(referenciaPorNumero(t)).toEqual({ tipo: 'levantamento', numero: n, calcular: true })
     })
 })
+
+describe('0134 — o complemento aponta o levantamento existente', () => {
+    const { numeroDoComplemento } = jest.requireActual('@/lib/atendimentos-ia/referencia-por-numero') as typeof import('@/lib/atendimentos-ia/referencia-por-numero')
+    const CASO = '4 portas internas com marco de normal, padrão, branca, e 2 portas padrão preto. Cliente Cassiano José steffen - complemento 39 - portas internas'
+    it('o caso real: "complemento 39" é o levantamento 39', () => {
+        expect(numeroDoComplemento(CASO)).toBe(39)
+        expect(numeroCitado(CASO)).toEqual({ tipo: 'levantamento', numero: 39 })
+    })
+    it('as formas: complemento ao 39, complemento do levantamento 39, adicional ao 39, complemento nº 7', () => {
+        for (const [t, n] of [['complemento ao 39', 39], ['Complemento do levantamento 39', 39], ['adicional ao 39: 2 portas', 39], ['complemento nº 7', 7], ['no levantamento 12, 2 portas', null]] as const) {
+            expect(numeroDoComplemento(t)).toBe(n)
+        }
+        expect(numeroCitado('no levantamento 12, 2 portas')).toEqual({ tipo: 'levantamento', numero: 12 })
+    })
+    it('não é complemento: adicional da porta, complemento sem número, número solto', () => {
+        for (const t of ['porta com adicional bicolor', 'adicional laca 2 unidades', 'complemento da obra', '2 portas 39 unidades']) expect(numeroDoComplemento(t)).toBeNull()
+    })
+})
