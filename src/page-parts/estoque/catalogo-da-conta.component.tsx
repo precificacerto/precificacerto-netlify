@@ -16,6 +16,7 @@ import { Select } from '@/components/ui/app-select.component'
 import { larguraDoPainel } from '@/utils/largura-do-painel'
 import { formatBRL, formatPercentWithDigits } from '@/utils/formatters'
 import { creditoDoComponente, pesoDaBarra } from '@/utils/credito-do-componente'
+import { NaturezaDaVariavel } from '@/page-parts/atendimentos-ia/natureza/natureza-da-variavel.component'
 import type { MaterialDaConta, MateriaisDaConta, ProdutoDaConta, ProdutosDaConta, ComposicaoDaTipologia, EsquadriaOrcada } from '@/lib/atendimentos-ia/estoque-da-conta'
 
 const NADA = '—'
@@ -323,6 +324,12 @@ export function ProdutosDaContaTab({ dados, carregando, erro, materiais }: { dad
                 <Tabs size="small" activeKey={ativa} onChange={setFamilia}
                     items={familias.map((f) => ({ key: f.chave, label: `${f.rotulo} (${f.tipologias})` }))} />
             ) : dados ? <Empty description="A conta não tem família com tipologias" /> : null}
+            {/* 04/12/2026 (dono do produto): a política da família (arremate, guarnição, instalação) e as instruções vêm copiadas do super admin e
+                a EMPRESA as altera aqui, dentro da família — a mesma tela e a mesma função do super admin, no tenant de quem está logado */}
+            {ativa ? (
+                <Collapse style={{ marginBottom: 12 }} data-politica-da-familia={ativa} destroyInactivePanel
+                    items={[{ key: 'p', label: <strong>Política e instruções da família (arremates, guarnição, instalação)</strong>, children: <NaturezaDaVariavel tenantId={null} familia={ativa} /> }]} />
+            ) : null}
             {blocos.length === 0 && dados ? <Empty description="Nenhuma tipologia com esse filtro" /> : null}
             <Collapse destroyInactivePanel
                 items={blocos.map(([bloco, itens]) => ({
