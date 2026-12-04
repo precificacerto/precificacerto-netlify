@@ -90,7 +90,7 @@ const CANDIDATAS = [
         larg_min_mm: null as number | null, larg_max_mm: null as number | null, alt_min_mm: 1736, alt_max_mm: 3036 },
 ]
 import { fraseDoEnvioQueFalhou, fraseDoOrcamentoEnviado } from '@/lib/atendimentos-ia/cadeia-do-sim'
-import { fraseDaEdicaoManualSubstituida, fraseDoOrcamentoArquivado, fraseDoOrcamentoJaAtualizado } from '@/lib/atendimentos-ia/travessia-do-levantamento'
+import { fraseDosPercentuaisMantidos, fraseDoOrcamentoArquivado, fraseDoOrcamentoJaAtualizado } from '@/lib/atendimentos-ia/travessia-do-levantamento'
 import { FALTA_DA_REFERENCIA_DO_TENANT } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 import { carimboDoParcial } from '@/lib/atendimentos-ia/arquivo-do-orcamento'
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -7220,12 +7220,12 @@ describe('(42) O ORÇAMENTO ATUALIZADO COM O MESMO NÚMERO, na conversa (dono do
         await chamar('casa do joao, trocar a altura para 1200')
         return confirmarApanhado()
     }
-    it('a EDIÇÃO MANUAL mais nova que a última atualização: o orçamento 1 é atualizado, o arquivo chega, e o texto AVISA — a data e o autor dela ficam', async () => {
+    it('a EDIÇÃO MANUAL: o orçamento 1 é atualizado, o arquivo chega, e o texto AVISA que os percentuais foram mantidos — a data e o autor dela ficam', async () => {
         await fecharDp02('Casa do João')
         const [o] = estado.db.orcamentista_orcamento
         Object.assign(o, { atualizado_em: '2026-11-01T10:00:00.000Z', editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' })
         // 0077: depois do aviso da edição manual, a linha do que mudou (custo e preço de venda)
-        expect(await alterarParaAltura1200()).toMatch(new RegExp(`^${fraseDaEdicaoManualSubstituida(1)}\\n\\nAtualizei o orçamento 1 com os dados de hoje: custo R\\$ [\\d.,]+ → R\\$ [\\d.,]+; preço de venda R\\$ [\\d.,]+ → R\\$ [\\d.,]+\\.$`))
+        expect(await alterarParaAltura1200()).toMatch(new RegExp(`^${fraseDosPercentuaisMantidos(1, '2026-11-02T10:00:00.000Z').replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\n\\nAtualizei o orçamento 1 com os dados de hoje: custo R\\$ [\\d.,]+ → R\\$ [\\d.,]+; preço de venda R\\$ [\\d.,]+ → R\\$ [\\d.,]+\\.$`))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()[0].altura_mm).toBe(1200)
         expect(o).toEqual(expect.objectContaining({ editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' }))
@@ -7236,7 +7236,7 @@ describe('(42) O ORÇAMENTO ATUALIZADO COM O MESMO NÚMERO, na conversa (dono do
         const [o] = estado.db.orcamentista_orcamento
         Object.assign(o, { atualizado_em: '2026-11-01T10:00:00.000Z', editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' })
         formalPorTexto()
-        expect(await alterarParaAltura1200()).toBe(`${fraseDoEnvioQueFalhou(1, 'Casa do João')}\n\n${fraseDaEdicaoManualSubstituida(1)}`)
+        expect(await alterarParaAltura1200()).toBe(`${fraseDoEnvioQueFalhou(1, 'Casa do João')}\n\n${fraseDosPercentuaisMantidos(1, '2026-11-02T10:00:00.000Z')}`)
     })
     it('o orçamento ARQUIVADO: a falta nomeada, o item do orçamento como estava, e nenhum arquivo novo', async () => {
         await fecharDp02('Casa do João')
