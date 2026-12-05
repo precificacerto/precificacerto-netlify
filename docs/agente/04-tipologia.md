@@ -44,9 +44,6 @@ Catálogo de tipologias da empresa e instrução da família.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / O que já está definido
-- BASE / O que você nunca faz
-- LEVANTAMENTO / Campos, medidas, janela e porta
-- LEVANTAMENTO / Persiana
-- LEVANTAMENTO / Campos da ferramenta: tipologia, abertura, limites, ordem
+- BASE / Passo 4: tipologia
+- LEVANTAMENTO / Passo 4: tipologia (campos)
 - `docs/regras-do-agente/REGRA_Codigo_da_Tipologia_Informado_Prevalece.md`

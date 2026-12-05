@@ -37,6 +37,6 @@ Tom da empresa.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / Papel
+- BASE / Núcleo: papel e limites
 - REDACAO / Tarefa da redação
 - `src/lib/atendimentos-ia/redacao-da-resposta.ts`

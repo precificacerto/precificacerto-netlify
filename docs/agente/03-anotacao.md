@@ -41,10 +41,8 @@ Lista de cores, tipologias e políticas da empresa.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / Como ler a conversa
-- BASE / O que você nunca faz
+- BASE / Passo 3: anotação dos itens
 - LEVANTAMENTO / Papel do agente de levantamento
-- LEVANTAMENTO / Campos, medidas, janela e porta
-- LEVANTAMENTO / Campos da ferramenta: itens, quantidade
-- LEVANTAMENTO / Códigos internos
+- LEVANTAMENTO / Passo 3: anotação dos itens (campos)
+- LEVANTAMENTO (depois da lista) / Códigos internos
 - `src/lib/atendimentos-ia/levantamento-em-montagem.ts`

@@ -42,7 +42,5 @@ Nome da empresa e tom. Em conflito, nas regras de NUNCA vale o núcleo; no resto
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
 - BASE / Cabeçalho
-- BASE / Papel
-- BASE / Consultar antes de dizer que não tem
-- BASE / Identificação, regra 7
-- BASE / O que você nunca faz
+- BASE / Núcleo: papel e limites
+- BASE / Núcleo: as duas etapas

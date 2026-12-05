@@ -38,7 +38,7 @@ Limites de medida da empresa.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / Identificação, regras 5 e 5b
-- BASE / As duas etapas
+- BASE / Passos 8 e 9: conferência, orçamento e resposta
+- BASE / Núcleo: as duas etapas
 - `src/lib/atendimentos-ia/cadeia-do-sim.ts`
 - `src/lib/atendimentos-ia/autorizacao-do-limite.ts`

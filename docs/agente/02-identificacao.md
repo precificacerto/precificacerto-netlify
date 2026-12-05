@@ -41,6 +41,5 @@ Os levantamentos e clientes da própria empresa.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / Identificação, regras 1 a 6
-- BASE / Como ler a conversa, 2º parágrafo
-- LEVANTAMENTO / Campos da ferramenta: nome, cliente, opcao, novo, vendedor
+- BASE / Passo 2: identificação do levantamento
+- LEVANTAMENTO / Passo 2: identificação (campos)

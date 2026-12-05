@@ -39,6 +39,5 @@ A IA classifica o pedido; o código aplica.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / Identificação, regra 10
-- BASE / O que perguntar e como: confirme pouco
-- LEVANTAMENTO / Campos da ferramenta: alteracao, várias instruções
+- BASE / Passo 7: alteração de levantamento
+- LEVANTAMENTO / Passo 7: alteração (campo)

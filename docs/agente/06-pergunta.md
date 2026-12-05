@@ -39,7 +39,6 @@ Políticas da empresa (o que não se pergunta).
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / O que perguntar e como
-- LEVANTAMENTO / Não perguntar padrão
-- LEVANTAMENTO / Padrões da empresa: não perguntar
-- LEVANTAMENTO / Campos da ferramenta: pergunta em aberto, confirma
+- BASE / Passo 6: o que perguntar e como
+- LEVANTAMENTO / Passo 6: o que perguntar (padrões)
+- LEVANTAMENTO (depois da lista) / Padrões da empresa: não perguntar

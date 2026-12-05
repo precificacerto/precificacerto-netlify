@@ -39,7 +39,7 @@ Tabelas de preço, margens, comissão e validade da empresa.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / Identificação, regras 5 e 9
+- BASE / Passos 8 e 9: conferência, orçamento e resposta
 - Etapa de catálogo CALCULAR_BARRAS
 - `src/lib/atendimentos-ia/travessia-do-levantamento.ts`
 - `src/lib/atendimentos-ia/preco-do-orcamento.ts`

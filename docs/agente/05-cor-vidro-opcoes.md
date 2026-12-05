@@ -42,11 +42,7 @@ Dicionário, cores, vidros e políticas de variável da empresa.
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
-- BASE / Consultar antes de dizer que não tem
-- BASE / Identificação, regra 8
-- BASE / O que já está definido: sem vidro; vidro e tipologia
-- LEVANTAMENTO / Não perguntar padrão
-- LEVANTAMENTO / Arremate, fechamento e módulos
-- LEVANTAMENTO / Campos da ferramenta: cor_perfil, vidro
-- REFERENCIA / Tarefa
+- BASE / Passo 5: cor, vidro e opções
+- LEVANTAMENTO / Passo 5: cor, vidro e opções (campos)
+- REFERENCIA / Tarefa do resolvedor de referência
 - `src/lib/atendimentos-ia/referencia-pelo-modelo.ts`

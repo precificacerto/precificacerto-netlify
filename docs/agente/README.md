@@ -32,9 +32,7 @@ Princípio fixo: **a IA propõe; o código confere e grava.** A IA nunca escolhe
 
 ## Contradições e pendências encontradas nos textos atuais
 
-- BASE, regra 9, diz que o vendedor nunca lê "orçamento 13-PVC"; a regra 5 manda começar por "Orçamento N-PVC (Cliente)". As duas se contradizem.
-- A descrição do agente REFERENCIA no catálogo diz "descobre a qual levantamento"; o texto dele resolve palavra → referência do catálogo.
-- A seção "Campos da ferramenta" (6.540 caracteres) mistura as etapas 2 a 7 num bloco só.
+- Resolvidas na migração 20261205000300 (valem depois do merge): a regra 9 contra a 5 (vale mostrar "Orçamento 13-PVC"), a descrição do REFERENCIA e o bloco único de 6.540 caracteres, agora um por passo.
 - docs/regras-do-agente/ não está no teste de paridade das regras.
 
 ## Como mudar
