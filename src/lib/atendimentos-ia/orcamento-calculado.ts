@@ -293,7 +293,7 @@ async function gravarOCalculo(tenantId: string, id: string, orc: Lido['orc'], do
         if (!data || data.length !== 1) throw new Error(`${TABELA_DO_ITEM}: o item ${idDoItem} não foi atualizado (o cálculo ${calculo_id} ficou gravado no material)`)
     }
     // 3. o orçamento: o modo do pedido e os totais (o bruto é o dos materiais mais a fabricação; o líquido, a soma dos totais dos itens)
-    const valor_total_bruto = custo.itens.reduce((t, c) => t + c.custo_bruto_materiais + c.custo_fabricacao, 0)
+    const valor_total_bruto = custo.itens.reduce((t, c) => t + c.custo_bruto_materiais + (c.custo_fabricacao ?? 0), 0)
     const valor_total_liquido = custo.itens.reduce((t, c) => t + c.custo_liquido_total, 0)
     const doOrcamento = {
         ...aproveitamento,

@@ -133,6 +133,12 @@ describe('(1) o estado do cálculo gravado', () => {
     it('completo: todos os itens calculados e os totais gravados', () => {
         expect(estadoDoCalculo({ ...totais, itens: [item(1), item(2)] })).toBe('completo')
     })
+    it('0141: o item de REVENDA (tempo, valor do minuto e fabricação nulos juntos) é completo; a fabricação pela metade é incompleta', () => {
+        const revenda = (n: number) => ({ ...item(n), tempo_fabricacao_min: null as number | null, valor_minuto: null as number | null, custo_fabricacao: null as number | null })
+        expect(estadoDoCalculo({ ...totais, itens: [revenda(1), revenda(2)] })).toBe('completo')
+        expect(estadoDoCalculo({ ...totais, itens: [{ ...item(1), tempo_fabricacao_min: null }] })).toBe('incompleto')
+        expect(estadoDoCalculo({ ...totais, itens: [{ ...item(1), custo_fabricacao: null }] })).toBe('incompleto')
+    })
     it('INCOMPLETO: item com cálculo e o orçamento sem os totais (o passo zero parou no meio)', () => {
         expect(estadoDoCalculo({ valor_total_bruto: null, valor_total_liquido: null, itens: [item(1)] })).toBe('incompleto')
         expect(estadoDoCalculo({ valor_total_bruto: 845, valor_total_liquido: null, itens: [item(1)] })).toBe('incompleto')

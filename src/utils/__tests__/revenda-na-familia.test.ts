@@ -26,13 +26,13 @@ const entrada = (itens: EntradaDoCusto['itens'], valor_minuto: number | null): E
 const peca = [{ codigo: 'A', comprimento_mm: 1500, quantidade: 2 }]
 
 describe('(1) o custo do item de revenda', () => {
-    it('sem tempo e SEM valor do minuto: fecha, com fabricação 0, tempo 0 e valor do minuto nulo — o total é só o material', () => {
+    it('sem tempo e SEM valor do minuto: fecha, com tempo, valor do minuto e fabricação AUSENTES (nulos, nunca 0) — o total é só o material', () => {
         const r = custoDoOrcamento(entrada([{ referencia: 'item 1 (DP-02)', minutos: null, pecas: peca, revenda: true }], null))
         if ('recusas' in r) throw new Error(r.recusas.join(' | '))
         const [i] = r.itens
-        expect(i.tempo_fabricacao_min).toBe(0)
+        expect(i.tempo_fabricacao_min).toBeNull()
         expect(i.valor_minuto).toBeNull()
-        expect(i.custo_fabricacao).toBe(0)
+        expect(i.custo_fabricacao).toBeNull()
         expect(i.custo_liquido_total).toBeCloseTo(i.custo_liquido_materiais, 12)
         expect(i.custo_liquido_materiais).toBeGreaterThan(0)
         expect(entradaDaPrecificacao(r.itens).productWorkloadMinutes).toBe(0)
@@ -40,7 +40,7 @@ describe('(1) o custo do item de revenda', () => {
     it('os minutos que viessem num item de revenda são IGNORADOS (não fabrica), mesmo com valor do minuto', () => {
         const r = custoDoOrcamento(entrada([{ referencia: 'item 1', minutos: 240, pecas: peca, revenda: true }], MINUTO))
         if ('recusas' in r) throw new Error(r.recusas.join(' | '))
-        expect(r.itens[0]).toMatchObject({ tempo_fabricacao_min: 0, custo_fabricacao: 0, valor_minuto: null })
+        expect(r.itens[0]).toMatchObject({ tempo_fabricacao_min: null, custo_fabricacao: null, valor_minuto: null })
     })
     it('CONTRASTE: o mesmo item FABRICADO sem tempo recusa pelo tempo, e sem valor do minuto recusa pelo valor', () => {
         const semTempo = custoDoOrcamento(entrada([{ referencia: 'item 1 (DP-02)', minutos: null, pecas: peca }], MINUTO))
@@ -53,7 +53,7 @@ describe('(1) o custo do item de revenda', () => {
         expect('recusas' in custoDoOrcamento(entrada(itens, null))).toBe(true)
         const r = custoDoOrcamento(entrada(itens, MINUTO))
         if ('recusas' in r) throw new Error(r.recusas.join(' | '))
-        expect(r.itens.map((i) => i.custo_fabricacao)).toEqual([60 * MINUTO, 0])
+        expect(r.itens.map((i) => i.custo_fabricacao)).toEqual([60 * MINUTO, null])
         expect(r.itens.map((i) => i.valor_minuto)).toEqual([MINUTO, null])
     })
 })
@@ -85,6 +85,31 @@ describe('(2) o formato do orçamento, pelas famílias dos itens', () => {
     })
     it('sem item: a recusa própria', () => {
         expect(formatoDoOrcamento([], new Map())).toEqual({ recusa: FRASE_ORCAMENTO_SEM_ITEM_PARA_O_FORMATO })
+    })
+})
+
+describe('(2b) 0141 (05/12/2026): o item de revenda que o cálculo grava passa na CHECK de produção', () => {
+    // o 39-PMJ (portas internas, revenda) recusava ao gravar: tempo 0 e custo de fabricação 0 com valor do minuto nulo violam
+    // `orcamentista_orcamento_item_fabricacao_derivada` (custo de fabricação só com tempo E valor do minuto)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const RETRATO = require('./fixtures/checks-do-orcamento-em-producao.json') as { checks: Array<[string, string, string]> }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { avaliar, lerChecks } = require('./fixtures/avaliador-de-check') as typeof import('./fixtures/avaliador-de-check')
+    const CHECK = lerChecks(RETRATO.checks).find((c) => c.nome === 'orcamentista_orcamento_item_fabricacao_derivada')!.arvore
+    it('revenda: tempo, valor do minuto e custo de fabricação nulos — a CHECK aceita', () => {
+        const r = custoDoOrcamento(entrada([{ referencia: 'item 1', minutos: null, pecas: peca, revenda: true }], null))
+        if ('recusas' in r) throw new Error(r.recusas.join(' | '))
+        const { tempo_fabricacao_min, valor_minuto, custo_fabricacao } = r.itens[0]
+        expect(avaliar(CHECK, { tempo_fabricacao_min, valor_minuto, custo_fabricacao })).toBe(true)
+    })
+    it('CONTRASTE: o que o código gravava antes (tempo 0, custo 0, valor do minuto nulo) a CHECK RECUSA', () => {
+        expect(avaliar(CHECK, { tempo_fabricacao_min: 0, valor_minuto: null, custo_fabricacao: 0 })).toBe(false)
+    })
+    it('o item fabricado, com tempo e valor do minuto, continua passando', () => {
+        const r = custoDoOrcamento(entrada([{ referencia: 'item 1', minutos: 60, pecas: peca }], MINUTO))
+        if ('recusas' in r) throw new Error(r.recusas.join(' | '))
+        const { tempo_fabricacao_min, valor_minuto, custo_fabricacao } = r.itens[0]
+        expect(avaliar(CHECK, { tempo_fabricacao_min, valor_minuto, custo_fabricacao })).toBe(true)
     })
 })
 

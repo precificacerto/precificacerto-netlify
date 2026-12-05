@@ -1917,14 +1917,14 @@ describe('(RV) a família de REVENDA (dono do produto, 23/11/2026): espelha a fa
         expect(r.texto).toContain('o tempo de fabricação de DP-02')
     })
 
-    it('o custo do orçamento da revenda: sem mão de obra da empresa (nem configurada), cada item com fabricação 0 e valor do minuto nulo', async () => {
+    it('o custo do orçamento da revenda: sem mão de obra da empresa (nem configurada), cada item com tempo, fabricação e valor do minuto AUSENTES (nulos)', async () => {
         revenda()
         banco.db.orcamentista_motor_tipologia_tempo = []
         banco.db.tenant_settings[0].monthly_workload = 0
         const r = await S().custoDoLevantamento(TENANT, await M().lerFamiliasDaEmpresa(TENANT), lev(FECHA), 'consumo')
         if ('recusas' in r) throw new Error('recusou: ' + r.recusas.join(' | '))
         expect(r.maoDeObra).toBeNull()
-        expect(r.itens.map((i) => [i.tempo_fabricacao_min, i.custo_fabricacao, i.valor_minuto])).toEqual([[0, 0, null]])
+        expect(r.itens.map((i) => [i.tempo_fabricacao_min, i.custo_fabricacao, i.valor_minuto])).toEqual([[null, null, null]])
         expect(r.itens[0].custo_liquido_total).toBeCloseTo(r.itens[0].custo_liquido_materiais, 12)
     })
 

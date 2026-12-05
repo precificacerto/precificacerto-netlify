@@ -141,7 +141,10 @@ export function estadoDoCalculo(orc: Pick<OrcamentoNaPrecificacao, 'valor_total_
     const semTotais = orc.valor_total_bruto === null || orc.valor_total_liquido === null
     if (calculados.length === 0) return 'sem_calculo'
     if (semTotais || calculados.length < orc.itens.length) return 'incompleto'
-    if (orc.itens.some((i) => i.custo_liquido_materiais === null || i.tempo_fabricacao_min === null || i.custo_liquido_total === null)) return 'incompleto'
+    // o item de REVENDA não fabrica: tempo, valor do minuto e custo de fabricação são nulos JUNTOS (a CHECK do banco liga os três) — nulo ali não é falta.
+    // Fabricação pela metade (custo sem tempo, ou tempo sem custo) é incompleto
+    const fabricacaoPelaMetade = (i: ItemNaPrecificacao) => (i.tempo_fabricacao_min === null) !== (i.custo_fabricacao === null)
+    if (orc.itens.some((i) => i.custo_liquido_materiais === null || i.custo_liquido_total === null || fabricacaoPelaMetade(i))) return 'incompleto'
     if (orc.itens.some((i) => i.calculado_em !== null && i.atualizado_em !== null && Date.parse(i.atualizado_em) > Date.parse(i.calculado_em))) return 'desatualizado'
     return 'completo'
 }
