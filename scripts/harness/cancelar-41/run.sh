@@ -1,6 +1,6 @@
 #!/bin/bash
-# HARNESS da migração 20261205000300 (cancelar o levantamento 41 criado por engano). NÃO TOCA PRODUÇÃO.
-S=$(cd "$(dirname "$0")" && pwd); R=$(cd "$S/../../.." && pwd); MIG=${1:-$R/supabase/migrations/20261205000300_cancelar_levantamento_41_criado_por_engano.sql}
+# HARNESS da migração 20261205000400 (cancelar o levantamento 41 criado por engano). NÃO TOCA PRODUÇÃO.
+S=$(cd "$(dirname "$0")" && pwd); R=$(cd "$S/../../.." && pwd); MIG=${1:-$R/supabase/migrations/20261205000400_cancelar_levantamento_41_criado_por_engano.sql}
 D=/tmp/harness-pg-39; export PGHOST=$D PGPORT=54339
 if ! pg_isready -q 2>/dev/null; then rm -rf $D; mkdir -p $D; chown postgres $D 2>/dev/null; su postgres -c "/usr/lib/postgresql/16/bin/initdb -D $D/data -A trust >/dev/null && /usr/lib/postgresql/16/bin/pg_ctl -D $D/data -o '-k $D -p 54339 -c listen_addresses=' -l $D/log start >/dev/null"; sleep 2; fi
 P="psql -U postgres -q -X -v ON_ERROR_STOP=1"; ok=0; mal=0

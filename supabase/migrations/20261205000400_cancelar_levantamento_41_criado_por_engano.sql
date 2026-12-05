@@ -22,13 +22,13 @@ BEGIN
   UPDATE public.orcamentista_levantamento SET estado = 'CANCELADO', atualizado_em = now() WHERE id = '2213cbe5-8357-459d-9ff9-5988a136c3e3' AND estado = 'EM_MONTAGEM';
   INSERT INTO public.superadmin_alteracao_log (tenant_id, tabela, chave, antes, depois, por)
   VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'orcamentista_levantamento', '2213cbe5-8357-459d-9ff9-5988a136c3e3',
-          jsonb_build_object('estado', 'EM_MONTAGEM', 'origem', '20261205000300'), jsonb_build_object('estado', 'CANCELADO', 'origem', '20261205000300'), v_por);
+          jsonb_build_object('estado', 'EM_MONTAGEM', 'origem', '20261205000400'), jsonb_build_object('estado', 'CANCELADO', 'origem', '20261205000400'), v_por);
 END
 $carga$;
 DO $verifica$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.orcamentista_levantamento WHERE id = '2213cbe5-8357-459d-9ff9-5988a136c3e3' AND estado = 'CANCELADO') THEN RAISE EXCEPTION '0140 verifica: o 41 nao ficou CANCELADO.'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.superadmin_alteracao_log WHERE depois->>'origem' = '20261205000300') THEN RAISE EXCEPTION '0140 verifica: falta a linha de log.'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.superadmin_alteracao_log WHERE depois->>'origem' = '20261205000400') THEN RAISE EXCEPTION '0140 verifica: falta a linha de log.'; END IF;
 END
 $verifica$;
 COMMIT;
