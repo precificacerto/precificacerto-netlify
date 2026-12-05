@@ -180,10 +180,11 @@ export type CustoDoItem = Percentuais & {
     materiais: LinhaDeMaterial[]
     custo_bruto_materiais: number
     custo_liquido_materiais: number
-    tempo_fabricacao_min: number
+    /** null só na REVENDA: o item que não fabrica não tem tempo (a CHECK `fabricacao_derivada` do banco exige tempo e valor do minuto quando há custo de fabricação). */
+    tempo_fabricacao_min: number | null
     /** null só na REVENDA: o item que não fabrica não tem valor do minuto (23/11/2026). */
     valor_minuto: number | null
-    custo_fabricacao: number
+    custo_fabricacao: number | null
     custo_liquido_total: number
 }
 /** O que ficou fora do custo por falta de preço: o item (índice em `itens`), o caminho, o código e a frase. */
@@ -398,13 +399,15 @@ export function custoDoOrcamento(e: EntradaDoCusto): CustoDoOrcamento {
         })
         const bruto = materiais.reduce((t, l) => t + l.custo_bruto_material, 0)
         const liquido = materiais.reduce((t, l) => t + l.custo_liquido_material, 0)
-        const minutos = it.revenda ? 0 : (it.minutos as number)
-        const fabricacao = it.revenda ? 0 : minutos * (e.valor_minuto as number)
+        // REVENDA não fabrica: tempo, valor do minuto e custo de fabricação ficam AUSENTES (nulos), nunca zero — a CHECK do banco
+        // (`orcamentista_orcamento_item_fabricacao_derivada`) só aceita custo de fabricação com tempo e valor do minuto, e zero diria "fabricou de graça"
+        const minutos = it.revenda ? null : (it.minutos as number)
+        const fabricacao = it.revenda ? null : (minutos as number) * (e.valor_minuto as number)
         return {
             materiais, ...efetivosDoItem(materiais, bruto),
             custo_bruto_materiais: bruto, custo_liquido_materiais: liquido,
             tempo_fabricacao_min: minutos, valor_minuto: it.revenda ? null : (e.valor_minuto as number),
-            custo_fabricacao: fabricacao, custo_liquido_total: liquido + fabricacao,
+            custo_fabricacao: fabricacao, custo_liquido_total: liquido + (fabricacao ?? 0),
         }
     })
     if (e.aproveitamento === 'pedido_total') return { ok: true, modo: MODO_DO_PEDIDO_TOTAL, origem: ORIGEM_DO_PEDIDO_TOTAL, motivo: MOTIVO_DO_PEDIDO_TOTAL, itens, faltas }
