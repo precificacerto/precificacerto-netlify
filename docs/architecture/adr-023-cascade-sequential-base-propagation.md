@@ -1,4 +1,6 @@
-# ADR-010 — Cascade Sequential Base Propagation (V9)
+# ADR-023 — Cascade Sequential Base Propagation (V9)
+
+> **Renumerado em 05/12/2026:** antes ADR-010, número que o ADR-010 de exibição (display-vs-fiscal-snapshot) já usava.
 
 **Status:** ACCEPTED (Founder Hyago aprovou em 2026-05-25)
 **Date:** 2026-05-25
@@ -114,4 +116,4 @@ Ver `docs/architecture/ARCH-EPIC-MRM-V9.md` §3.1 para detalhes do diff em `buil
 
 ---
 
-**Aria (Architect)** — ADR-010 v1.0, 2026-05-25.
+**Aria (Architect)** — ADR-023 v1.0, 2026-05-25.

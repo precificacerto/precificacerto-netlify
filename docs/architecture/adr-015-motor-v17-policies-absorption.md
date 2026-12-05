@@ -5,7 +5,7 @@
 **Revisão:** 2026-05-28 (Founder esclareceu contexto pré-lançamento — estratégia simplificada)
 **Stakeholders:** Founder, @architect (Aria), @qa (Quinn), @pm (Morgan), @dev (Dex)
 **Supersedes:** —
-**Related:** ADR-003 (snapshot imutabilidade), ADR-010 (V9 cascade sequencial), ADR-011 (V10 children), ADR-013 (V12 PIS/COFINS base), V16.3 patch
+**Related:** ADR-003 (snapshot imutabilidade), ADR-023 (V9 cascade sequencial; antes ADR-010), ADR-024 (V10 children; antes ADR-011), ADR-013 (V12 PIS/COFINS base), V16.3 patch
 
 ---
 

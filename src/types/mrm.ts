@@ -31,12 +31,12 @@
  *           sem discount_mode lidos como PROPORTIONAL. Invariante tributária
  *           bit-exact preservada (Etapas 1-8 invariantes nos 3 modos).
  * - 2.4.0: cascade_trace sequencial + alinhamento Motor RR ↔ DRE Consolidada V8.8
- *           — V9 (Epic MRM-V9, ADR-010). Steps 6-11 propagam base etapa-a-etapa
+ *           — V9 (Epic MRM-V9, ADR-023). Steps 6-11 propagam base etapa-a-etapa
  *           (base[N] = base[N-1] − abs(amount[N-1])). MOD=0 invariante (V9 D1)
  *           alinhada com V8.8. RRO matemático inalterado — apenas visualização e
  *           contrato de cp (CMV canônico = cost_total + productive_labor_unit)
  *           mudam. Snapshots V5/V6 (2.2.0/2.3.0) preservados via ADR-003.
- * - 2.5.0: cascade granular com sub-itens (children) — V10 (Epic MRM-V10, ADR-011).
+ * - 2.5.0: cascade granular com sub-itens (children) — V10 (Epic MRM-V10, ADR-024).
  *           CascadeStep ganha `children?: CascadeStep[]` + `peso?: number | null`.
  *           Steps 10/12/13 emitem sub-itens (4 buckets despesa / 4 redistribuição /
  *           N tributos por fora). Fix V10 D1: buildMotorInput remove mod_pct do
@@ -243,14 +243,14 @@ export interface CascadeStep {
   /** Origem do dado (e.g. "INPUT", "ETAPA_2", "PRODUTO", "SNAPSHOT"). */
   source: string
   /**
-   * V10 (ADR-011): sub-itens que detalham o step pai.
+   * V10 (ADR-024): sub-itens que detalham o step pai.
    * Steps complexos (10 Despesas, 12 Redistribuição, 13 Imp. por fora) emitem children.
    * Soma de children.amount ≈ parent.amount (±R$ 0,01). Invariante V10-I1/I2/I4.
    * Snapshots V5/V6/V9 sem este campo renderizam normalmente (retrocompat).
    */
   children?: CascadeStep[]
   /**
-   * V10 (ADR-011): peso decimal usado em redistribuição proporcional.
+   * V10 (ADR-024): peso decimal usado em redistribuição proporcional.
    * Populado apenas em sub-itens do step 12 (Comissão/Lucro/IRPJ/CSLL).
    * Soma dos pesos dos 4 children do step 12 ≈ 1 (quando rateio > 0). Invariante V10-I3.
    */
@@ -611,7 +611,7 @@ export interface ReapurationInput {
   effective_date: string
   use_snapshot_rates: boolean
   /**
-   * V10 (ADR-011): breakdown opcional dos 4 buckets de DOP para popular
+   * V10 (ADR-024): breakdown opcional dos 4 buckets de DOP para popular
    * `cascade_trace[10].children` (MO Admin, Fixa, Variável, Financeira).
    *
    * Quando ausente, step 10 fica sem children (degradação graceful).

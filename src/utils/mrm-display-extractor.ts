@@ -81,7 +81,7 @@ function aggregateCascadeTraces(traces: CascadeStep[][]): CascadeStep[] | null {
     const aggregatedBase = sumField('base', idx)
     const aggregatedAmount = sumField('amount', idx) ?? 0
 
-    // V10 (ADR-011) + V15.3: agrega children (base + amount).
+    // V10 (ADR-024) + V15.3: agrega children (base + amount).
     let aggregatedChildren: CascadeStep[] | undefined
     if (Array.isArray(step.children) && step.children.length > 0) {
       aggregatedChildren = step.children.map((tplChild, childIdx) => ({

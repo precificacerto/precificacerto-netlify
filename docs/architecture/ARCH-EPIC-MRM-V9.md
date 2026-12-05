@@ -17,7 +17,7 @@
 | **ADR-004 (Motor puro)** | Motor RR continua puro. Resolução de `cp` canônico via `resolveProductCostTotal()` fica no orchestrator (`buildMotorInput`), não no motor. |
 | **ADR-006 (Cascade JSONB)** | `cascade_trace` continua em JSONB. Base sequencial é cálculo runtime — não muda schema. |
 | **ADR-008 (PIS/COFINS 9,25%)** | Reforçado via alíquotas DB, não via fórmula. Motor preserva `(Âncora − ICMS − ISS) × Σrate`. |
-| **NOVO: ADR-010 (Cascade sequencial)** | Steps 6-11 propagam base = base_anterior − abs(amount_anterior). Visual + auditoria, sem afetar RRO matemático final. |
+| **NOVO: ADR-023 (Cascade sequencial)** | Steps 6-11 propagam base = base_anterior − abs(amount_anterior). Visual + auditoria, sem afetar RRO matemático final. |
 
 ## 2. Diagrama de fluxo (V9)
 
@@ -59,7 +59,7 @@
 | Função | Antes | Depois |
 |---|---|---|
 | `calculateMarginReapuration` | Assinatura: `cp, mod, dop` separados | **Inalterada** — recebe `mod=0` do helper |
-| `buildCascadeTrace` | Steps 6-11 com base independente | Steps 6-11 propagam `base = base_anterior − abs(amount_anterior)` (ADR-010) |
+| `buildCascadeTrace` | Steps 6-11 com base independente | Steps 6-11 propagam `base = base_anterior − abs(amount_anterior)` (ADR-023) |
 | Step 9 (Custos) | `base: null, amount: -cp` | `base: prev_base − abs(prev_amount), amount: -cp` |
 | Step 10 (Despesas) | `base: null, amount: -(mod+dop)` | `base: step9.base − abs(step9.amount), amount: -dop` (label muda para "Redução de despesas (DOP)") |
 | Step 11 (RRO) | `amount: args.rro` (fórmula global) | `amount: step10.base − abs(step10.amount)` (≡ rro matematicamente) |
@@ -168,7 +168,7 @@ return calculateMarginReapuration(input)
 | V9-I4 | `motorInput.mod === 0` sempre (V8.8) | Test build-motor-input |
 | V9-I5 | `motorInput.cp === resolveProductCostTotal(item) × qty` | Test build-motor-input |
 
-## 6. ADR-010 (resumo — doc completo em `adr-010-cascade-sequential-base-propagation.md`)
+## 6. ADR-023 (resumo — doc completo em `adr-023-cascade-sequential-base-propagation.md`)
 
 **Decisão:** Steps 6-11 do `cascade_trace` propagam base sequencialmente.
 
@@ -193,7 +193,7 @@ return calculateMarginReapuration(input)
 ✅ **APPROVED WITH CONDITIONS**
 
 **Condições para liberar @dev:**
-1. ADR-010 ACCEPTED pelo Founder (confirma cascade sequencial é apresentação, não matemática)
+1. ADR-023 ACCEPTED pelo Founder (confirma cascade sequencial é apresentação, não matemática)
 2. Quinn (QA) confirma 5 invariantes V9-I1..V9-I5 testáveis
 3. Shadow mode 7 dias obrigatório antes do promote para default (R1 do PRD)
 

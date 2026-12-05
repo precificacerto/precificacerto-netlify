@@ -1,16 +1,18 @@
-# ADR-011 — Cascade granular com sub-itens (children)
+# ADR-024 — Cascade granular com sub-itens (children)
+
+> **Renumerado em 05/12/2026:** antes ADR-011, número que o ADR-011 de custo do produto (product-cost-resolution-chain) já usava.
 
 **Status:** ACCEPTED (Founder Hyago confirmou via planilha 2026-05-25)
 **Date:** 2026-05-25
 **Author:** Aria (Architect)
-**Related:** ADR-003, ADR-006, ADR-010
+**Related:** ADR-003, ADR-006, ADR-023
 **Engine version:** 2.5.0
 
 ---
 
 ## Context
 
-Após implementação V9 (ADR-010 — cascade sequencial), Founder Hyago enviou print da planilha oficial (`Motor de descontos do resultado residual operacional.xlsx`) mostrando memória cascata com **~20 linhas estruturadas** (Custos + 4 buckets despesa, 4 componentes redistribuição, 6 tributos por fora, 3 resultados parciais). V9 colapsa em 13 steps — usuário não consegue auditar individualmente.
+Após implementação V9 (ADR-023 — cascade sequencial), Founder Hyago enviou print da planilha oficial (`Motor de descontos do resultado residual operacional.xlsx`) mostrando memória cascata com **~20 linhas estruturadas** (Custos + 4 buckets despesa, 4 componentes redistribuição, 6 tributos por fora, 3 resultados parciais). V9 colapsa em 13 steps — usuário não consegue auditar individualmente.
 
 ## Decision
 
@@ -25,8 +27,8 @@ export interface CascadeStep {
   amount: number
   formula: string
   source: string
-  children?: CascadeStep[]  // V10 ADR-011
-  peso?: number | null      // V10 ADR-011 — usado em redistribuição
+  children?: CascadeStep[]  // V10 ADR-024
+  peso?: number | null      // V10 ADR-024 — usado em redistribuição
 }
 ```
 
@@ -74,4 +76,4 @@ Ver `docs/architecture/ARCH-EPIC-MRM-V10.md` §3.3 para detalhes de implementaç
 
 ---
 
-**Aria (Architect)** — ADR-011 v1.0, 2026-05-25.
+**Aria (Architect)** — ADR-024 v1.0, 2026-05-25.
