@@ -35,7 +35,7 @@ Banco e entrega: atravessa todas (migração, portões, push).
 | Motor do fornecedor | `construcao-motor-do-fornecedor` | tipologia, perfil, vidro, barras, corte, tabela de fornecedor |
 | Banco e entrega | `construcao-banco-e-entrega` | migração, portões, commit, push, PR |
 
-Visão completa e inventário: `docs/mapa-do-sistema.md`.
+Visão completa e inventário: `docs/mapa-do-sistema.md`. Mapa mental das skills: `docs/mapa-das-skills.html`.
 
 ## Princípios que valem em toda etapa
 
