@@ -58,6 +58,8 @@ type Item = {
   adminOnly?: boolean
   superAdminOnly?: boolean
   hideForRepresentative?: boolean
+  /** Fora do menu, como no desktop (`nav.component.tsx`). A rota continua existindo. */
+  hidden?: boolean
   hideForSuperAdmin?: boolean
   module?: ModuleKey
   /** Só se desenha com a seção Atendimentos I.A. confirmada LIGADA pelo servidor. */
@@ -106,7 +108,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'sales-report', label: 'Relatório de Vendas', href: ROUTES.SALES_REPORT, icon: <BarChartOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.SALES_REPORT },
     // Correções de Menu V9 (item 2): "Relatório de Comissões" usa módulo próprio (restringível).
     { key: 'commissions-report', label: 'Relatório de Comissões', href: '/relatorio-vendas?tab=COMMISSIONS', icon: <IdcardOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.COMMISSIONS_REPORT },
-    { key: 'recurrence', label: 'Recorrência', href: ROUTES.RECURRENCE, icon: <CalendarOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.RECURRENCE },
+    { key: 'recurrence', label: 'Recorrência', href: ROUTES.RECURRENCE, icon: <CalendarOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.RECURRENCE, hidden: true }, // oculta: decisão do dono do produto, 05/12/2026
 
     // Financeiro
     { key: 'financial', label: 'Controle Financeiro', href: ROUTES.FINANCIAL_CONTROL, icon: <ShoppingOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.CASH_FLOW },
@@ -160,6 +162,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   }, [currentUser])
 
   const visibleItems = items.filter((item) => {
+    if (item.hidden) return false
     if (item.adminOnly && !isAdmin) return false
     if (item.superAdminOnly && !isSuperAdmin) return false
     if (item.hideForRepresentative && isRepresentative) return false

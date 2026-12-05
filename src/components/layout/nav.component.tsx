@@ -128,7 +128,7 @@ const Nav = () => {
     // Doc 29/07 (item 3.3): "Relatório de Comissões" vira sessão própria no menu COMERCIAL.
     // Correções de Menu V9 (item 2): usa módulo próprio para ser restringível por funcionário.
     { key: 'commissions-report', label: 'Relatório de Comissões', icon: 'idcard', href: '/relatorio-vendas?tab=COMMISSIONS', section: 'comercial', module: MODULES.COMMISSIONS_REPORT },
-    { key: 'recurrence', label: 'Recorrência', icon: 'calendar', href: ROUTES.RECURRENCE, section: 'comercial', module: MODULES.RECURRENCE },
+    { key: 'recurrence', label: 'Recorrência', icon: 'calendar', href: ROUTES.RECURRENCE, section: 'comercial', module: MODULES.RECURRENCE, hidden: true }, // oculta: decisão do dono do produto, 05/12/2026
 
     { key: 'cashflow-overview', label: 'Fluxo de Caixa', icon: 'fund', href: ROUTES.CASH_FLOW, section: 'financeiro', hideForRepresentative: true, module: MODULES.CASH_FLOW },
     {
