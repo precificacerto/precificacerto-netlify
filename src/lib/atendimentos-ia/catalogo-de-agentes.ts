@@ -16,9 +16,10 @@
  * `instrucao_origem = 'EMPRESA'`) → o do CATÁLOGO → falta nomeada. A leitura da etapa da empresa está em `motor-da-familia.ts`; aqui moram a
  * montagem do texto e a leitura do catálogo de instruções.
  */
-// o cliente de serviço entra na PRIMEIRA leitura, não na carga do módulo: os testes e as telas que só usam as frases e a montagem pura não exigem as chaves do Supabase
-// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports
-const db = () => (require('@/supabase/admin') as typeof import('@/supabase/admin')).supabaseAdmin as any
+import { supabaseAdmin } from '@/supabase/admin'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = () => supabaseAdmin as any
 
 import {
     juntarSecoes, LIMITE_DA_INSTRUCAO_DA_FAMILIA, LIMITE_DA_SECAO, ROTULO_DO_TIPO_DE_SECAO, TIPOS_DE_SECAO,
