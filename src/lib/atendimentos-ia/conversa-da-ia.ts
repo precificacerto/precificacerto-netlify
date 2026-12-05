@@ -286,6 +286,8 @@ export type DesfechoDaIa =
     /** a lista lida não virou o mesmo número de itens e de unidades: nada gravado (25/11/2026, pedido 0026) */
     | 'contagem-nao-fecha'
     | 'nao-avancou' | 'confirmar-acrescimo' | 'confirmar-resgate' | 'nao-acrescentou' | 'nao-confirmou'
+    /** 0137: o que o vendedor pediu para ACRESCENTAR já está no levantamento (mesma tipologia, medidas, cor e quantidade): nada novo é gravado */
+    | 'ja-no-levantamento'
     /** O ARQUIVO do levantamento enviado para conferir (06/11/2026); recusado pelo gerador; não enviado; o vendedor dito que não está no cadastro. */
     | 'arquivo' | 'arquivo-recusado' | 'arquivo-nao-enviado' | 'vendedor-nao-achado'
     | 'perguntou' | 'sem-cores' | 'sem-linha' | 'padrao-nomeado' | 'levantou' | 'recusou' | 'envio-falhou' | 'erro' | 'nenhuma-cabe'
@@ -429,6 +431,8 @@ type Rastro = {
     vidrosPadrao: number
     vidrosSemCodigo: number
     itensRemovidos: number
+    /** 0137: quantos itens pedidos para acrescentar já estavam no levantamento (e foram descartados) */
+    jaEstavam: number
     vidrosDeTodos: number
     /** A conferência da lista (25/11/2026): "lidas:N/itens:K unidades:A/B"; '-' quando a mensagem não é a lista inteira do levantamento. */
     contagem: string
@@ -500,7 +504,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.instrucoesSemEfeito === '' ? '' : ` instrucao_sem_efeito=${r.instrucoesSemEfeito}`)
         + (r.fundidos > 0 ? ` agrupados=${r.fundidos}` : '') + (r.caminhos.length > 0 ? ` caminhos=${r.caminhos.join(',')}` : '') + (r.reenviadas > 0 ? ` reenviadas=${r.reenviadas}` : '')
         + (r.historico === '-' ? '' : ` historico=${r.historico}`) + (r.gravacao === '-' ? '' : ` gravacao=${r.gravacao}`) + (r.redacao === '-' ? '' : ` redacao=${r.redacao}`)
-        + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.itensRemovidos > 0 ? ` itens_removidos=${r.itensRemovidos}` : '') + (r.vidrosDeTodos > 0 ? ` vidro_de_todos=${r.vidrosDeTodos}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`) + (r.semModelo === '' ? '' : ` sem_modelo=${r.semModelo.replace(/[\s]+/g, '_')}`)
+        + (r.jaEstavam > 0 ? ` ja_estavam=${r.jaEstavam}` : '') + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.itensRemovidos > 0 ? ` itens_removidos=${r.itensRemovidos}` : '') + (r.vidrosDeTodos > 0 ? ` vidro_de_todos=${r.vidrosDeTodos}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`) + (r.semModelo === '' ? '' : ` sem_modelo=${r.semModelo.replace(/[\s]+/g, '_')}`)
         // a lista pelo acumulado e os itens vazios (05/11/2026): só números
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
@@ -649,6 +653,24 @@ export const fraseDeConfirmarAcrescimoEmOutrasPalavras = (nome: string) =>
 /** O "não" ao apanhado: nada de preço, e a conversa pede o que muda. A pergunta continua em aberto. */
 export const fraseDoApanhadoNaoConfirmado = (nome: string) =>
     `Certo, o levantamento “${nome}” não foi confirmado. Diga o que muda — medida, vidro ou quantidade — e eu refaço o apanhado.`
+/**
+ * 0137: o item proposto é IGUAL a um que já está gravado (tipologia, medidas, quantidade e cor; a família quando dita) — e cada gravado casa uma vez só (`livres` perde o casado).
+ */
+export function igualAUmGravado(raw: unknown, livres: ItemDoLevantamento[]): boolean {
+    if (typeof raw !== 'object' || raw === null) return false
+    const r = raw as Record<string, unknown>
+    if (typeof r.tipologia !== 'string' || typeof r.largura_mm !== 'number' || typeof r.altura_mm !== 'number' || typeof r.quantidade !== 'number' || typeof r.cor_perfil !== 'string') return false
+    const k = livres.findIndex((i) => i.tipologia === r.tipologia && i.largura_mm === r.largura_mm && i.altura_mm === r.altura_mm && i.quantidade === r.quantidade
+        && i.cor_perfil !== null && normalizarExpressao(i.cor_perfil) === normalizarExpressao(String(r.cor_perfil))
+        && (typeof r.familia !== 'string' || i.familia === null || i.familia === r.familia))
+    if (k < 0) return false
+    livres.splice(k, 1)
+    return true
+}
+
+/** 0137: o que foi pedido para acrescentar já está no levantamento — nada foi gravado. */
+export const fraseDoQueJaEstaNoLevantamento = (nome: string, quantos: number): string =>
+    `${quantos === 1 ? 'Esse item já está' : 'Esses itens já estão'} no levantamento “${nome}”: não acrescentei nada. Se for para ter mais, me diga quantas unidades a mais.`
 export const fraseDoAcrescimoRecusado = (nome: string) =>
     `Não acrescentei nada ao levantamento “${nome}”. De qual levantamento é o item? Diga o nome dele.`
 /** DEFEITO 3: o remetente autorizado sempre recebe resposta, e ela diz o que falhou. */
@@ -1494,7 +1516,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -1755,6 +1777,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // da tipologia proposta continua contra a lista inteira (`tipologias-candidatas.ts`)
         const acumulado = [...lido.mensagens.filter((m) => m.role === 'user').map((m) => m.content), c.texto]
         let filtro = filtrarPeloAcumulado(tabela.candidatos, acumulado)
+        // 0137: quem fala de porta interna SEMPRE recebe as tipologias das famílias de porta interna habilitadas (o filtro por palavra não pode deixá-las de fora)
+        const falaDePortaInterna = acumulado.some((t) => /\bportas?\s+internas?\b/.test(normalizarExpressao(t)))
+        const dasPortasInternas = falaDePortaInterna ? tabela.candidatos.filter((x) => x.familia.startsWith('PORTA_INTERNA') && !filtro.candidatos.includes(x)) : []
+        if (dasPortasInternas.length > 0) filtro = { ...filtro, candidatos: [...filtro.candidatos, ...dasPortasInternas] }
         const candidatosDoPrompt = filtro.candidatos
         rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length}`
         rastro.trechos = filtro.trechos
@@ -1902,11 +1928,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
             } else {
                 // "levantamento N": carrega, mostra o resumo e calcula com as regras e preços de agora — o mesmo caminho do "sim", sem reenviar o arquivo velho
-                sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
+                // 0137: com a família dita ("as portas internas do 39"), só o orçamento dela
+                sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps), undefined, null,
+                    referencia.familia === 'PORTA_INTERNA' ? (f) => f.startsWith('PORTA_INTERNA') : undefined)
             }
             rastro.etapas.calcular = `referencia=${referencia.tipo}:${referencia.numero} ${sim.rastro}`
             const orcamentos = ordemDoOrcamento(await lerOrcamentosDosLevantamentos(c.tenantId, [{ id: lev.id, nome: lev.nome }]))
-            const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero) : orcamentos
+            // 0137: com a família dita, só os orçamentos dela entram no resumo
+            const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero)
+                : referencia.familia === 'PORTA_INTERNA' ? orcamentos.filter((o) => o.familias.length > 0 && o.familias.every((f) => /porta\s+interna/i.test(f))) : orcamentos
             const quais = feitos.length ? feitos.map((o) => nomeDoOrcamento(o)).join(' e ') : achado.achou === 'orcamento' ? `orçamento “${achado.orc.nome}”` : null
             const entregue = sim.enviadoPara !== undefined && telefonesCasam(sim.enviadoPara, c.telefone)
             // o resumo do 0061: só o orçamento pelo NOME, o estado (completo ou PARCIAL com o que falta) e o arquivo; nada de quantidade de itens nem cor.
@@ -2514,7 +2544,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     return await perguntar({ pergunta: 'SEM_NOME', nome: null, levantamentos: [], itens: emEspera }, FRASE_SEM_NOME, 'sem-nome')
                 }
                 const comparacao = compararNome(lido, doRemetente ?? await lerLevantamentos(c.tenantId, c.remetenteId, false))
-                const novo = proposta.novo === true
+                // 0137: "complemento N" que acha o levantamento N decide o levantamento — o `novo` do modelo não vale e nunca cai em NOME_EXISTE
+                const novo = proposta.novo === true && !(citado !== null && numeroDoComplemento(c.texto) !== null)
                 if ('existente' in comparacao) {
                     rastro.levantamento = comparacao.existente.id
                     if (novo) { rastro.rota = 'NOME_EXISTE'; return await falar(fraseDoNomeQueJaExiste(comparacao.existente.nome), 'nome-existe') }
@@ -2633,6 +2664,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 if (doItem.vidro && (r.vidro === undefined || r.vidro === null)) r.vidro = doItem.vidro
             }
         }
+        // 0137: a lista que só repete itens que JÁ ESTÃO no levantamento (e não é o levantamento inteiro de novo) não substitui nem acrescenta: o que está fora dela fica, e nada é gravado
+        if (alvo !== null && intencao === null && !porNumero && alvo.itens.length > emEspera.length && emEspera.length > 0 && !confirmouAcrescimo && !daPergunta) {
+            const livres = [...alvo.itens]
+            if (emEspera.every((e) => igualAUmGravado(e, livres))) { rastro.jaEstavam = emEspera.length; return await falar(fraseDoQueJaEstaNoLevantamento(alvo.nome, emEspera.length), 'ja-no-levantamento') }
+        }
         const reformulacao = !porNumero && ((intencao === null && listaCompleta) || (intencao === 'alterar' && alvo !== null && (inteirasDaLista >= 3 || inteirasDaLista >= alvo.itens.length)))
         if (alvo !== null && rastro.rota !== 'MONTAGEM' && alvo.itens.length > 0 && reformulacao && ehListaInteira(emEspera)) intencao = 'substituir'
         // em MONTAGEM, a mensagem completa a esquadria que está sendo montada (a regra de sempre); a esquadria RETIDA, que esperava o levantamento,
@@ -2745,7 +2781,20 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             delete semTipologia.tipologia
             return semTipologia
         })
-        const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: semTrocaPeloModelo }, {
+        // 0137 (PO, 05/12/2026): "complemento 39 — 4 portas brancas e 2 pretas" quando o 39 JÁ TEM exatamente essas portas não acrescenta nada: o item igual (tipologia,
+        // família quando dita, medidas, cor e quantidade) a um que já existe é descartado, e a resposta diz que já está. Cada item existente casa uma vez só
+        let itensDaProposta: unknown[] = semTrocaPeloModelo
+        if (acrescentar && alvo !== null) {
+            const livres = [...alvo.itens]
+            const novos = semTrocaPeloModelo.filter((raw) => !igualAUmGravado(raw, livres))
+            const jaEstavam = semTrocaPeloModelo.length - novos.length
+            if (jaEstavam > 0) {
+                rastro.jaEstavam = jaEstavam
+                if (esquadriasDaProposta({ itens: novos }).length === 0) return await falar(fraseDoQueJaEstaNoLevantamento(alvo.nome, jaEstavam), 'ja-no-levantamento')
+                itensDaProposta = novos
+            }
+        }
+        const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: itensDaProposta }, {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
             limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i),
         })

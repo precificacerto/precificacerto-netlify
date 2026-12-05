@@ -9830,3 +9830,191 @@ describe('(51) a identificação é do código, antes do modelo (pedido 0062, re
         expect(levantamentos()).toHaveLength(1)
     })
 })
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// 0137 (PO, 05/12/2026) — a conversa real do levantamento 39 (Cassiano José Steffen), pelo inbound, com as famílias de PORTA INTERNA MJ e NV (REVENDA).
+// Roteamento REAL; só a resposta do modelo é gravada. O conteúdo do motor e a tabela de preço vêm da MESMA migração que foi a produção (0112).
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('0137 — portas internas: o número do levantamento na frase, o complemento antes do nome existente, a lista com as PI-*', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { readFileSync } = require('node:fs') as typeof import('node:fs')
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { DIR_DAS_MIGRACOES } = require('./fixtures/motor-veza/payload-da-migracao') as { DIR_DAS_MIGRACOES: string }
+    const sql = readFileSync(join(DIR_DAS_MIGRACOES, '20261202000200_portas_internas_mj_nv_0112.sql'), 'utf8')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const motores = [...sql.matchAll(/\$motor\$(\{[\s\S]*?\})\$motor\$::jsonb/g)].map((m) => JSON.parse(m[1]) as Record<string, any[]>)
+    const MOTOR_MJ = 'motor-pi-mj'
+    const MOTOR_NV = 'motor-pi-nv'
+    const F_MJ = 'fa7d7b77-de5e-4583-99fc-ee1c66e138f4'
+    const F_NV = '5b0a3c1e-7d4f-4e21-9a6b-0112c0ffee01'
+    type Tab = { id: string; fornecedor: string; familia: string; categoria: string; itens: Linha[] }
+    const tabelasDaMigracao = (): Tab[] => sql.split('INSERT INTO public.orcamentista_tabela (').slice(1).flatMap((bloco, k) => {
+        const cab = /^[^)]*\) VALUES \('([0-9a-f-]+)', '[^']*', '([^']*)', '[^']*', '(PORTA_INTERNA_(?:MJ|NV))', true, '([A-Z]+)'/.exec(bloco)
+        if (!cab) return []
+        const id = `tab-pi-${k}`
+        const itens = bloco.split('\n').flatMap((l): Linha[] => {
+            const m = l.match(/^\s*\(v_tab, '([^']+)', '((?:[^']|'')*)', '([^']+)', (NULL|'[^']+'), ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+), (NULL|[\d.]+), ([\d.]+), ([\d.]+), ([\d.]+), '([^']*)', '([^']*)'/)
+            if (!m) return []
+            return [{ tabela_id: id, codigo: m[1], descricao: m[2].replace(/''/g, "'"), referencia_perfil: m[3], cor: m[4] === 'NULL' ? null : m[4].slice(1, -1), custo: Number(m[5]), custo_liquido: Number(m[6]), credito_pct: Number(m[7]), credito_valor: Number(m[8]),
+                cred_icms_pct: Number(m[9]), cred_pis_cofins_pct: Number(m[10]), cred_ibs_pct: Number(m[11]), cred_cbs_pct: Number(m[12]), cred_ipi_pct: Number(m[13]), nc_ipi_pct: m[14] === 'NULL' ? null : Number(m[14]),
+                nc_icms_st_pct: Number(m[15]), nc_difal_pct: Number(m[16]), nc_is_pct: Number(m[17]), unidade: m[18], vendido_por: m[19] }]
+        })
+        return [{ id, fornecedor: cab[1], familia: cab[3], categoria: cab[4], itens }]
+    })
+    /** As famílias de PORTA INTERNA MJ e NV (REVENDA) da empresa, como a migração 0112 e a 0134 as deixaram: LM padrão 185 em giro e correr. */
+    const comPortaInterna = () => {
+        const db = estado.db
+        const linhaDoMotor = (motor: Record<string, any[]>, id: string, chave: string) => (motor[chave] ?? []).map((r) => ({ ...r, tabela_id: null as string | null, motor_id: id })) // eslint-disable-line @typescript-eslint/no-explicit-any
+        for (const [motor, id] of [[motores[0], MOTOR_MJ], [motores[1], MOTOR_NV]] as const) {
+            ;(db.orcamentista_motor_tipologia_detalhe as Linha[]).push(...linhaDoMotor(motor, id, 'detalhes'))
+            ;(db.orcamentista_motor_formula ??= []).push(...linhaDoMotor(motor, id, 'formulas_da_tipologia'))
+            ;(db.orcamentista_motor_insumo ??= []).push(...linhaDoMotor(motor, id, 'insumos'))
+            ;(db.orcamentista_motor_variavel ??= []).push(...linhaDoMotor(motor, id, 'variaveis_da_tipologia').map((v) => ({ ...v, padrao: v.variavel === 'LM' && ['PI-GIRO', 'PI-CORRER'].includes(String(v.tipologia)) ? '185' : v.padrao })))
+        }
+        ;(db.orcamentista_motor as Linha[]).push({ id: MOTOR_MJ, nome: 'Motor Porta Interna MJ v1', fornecedor_id: F_MJ, arquivado_em: null }, { id: MOTOR_NV, nome: 'Motor Porta Interna NV v1', fornecedor_id: F_NV, arquivado_em: null })
+        db.orcamentista_familia_catalogo.push({ chave: 'PORTA_INTERNA_MJ', rotulo: 'Porta Interna MJ', sigla: 'PMJ', ordem: 3 }, { chave: 'PORTA_INTERNA_NV', rotulo: 'Porta Interna NV', sigla: 'PNV', ordem: 4 })
+        db.orcamentista_materia_prima.push(
+            { id: 'mp-mj', tenant_id: TENANT, nome: 'Portas Internas MJ', familia: 'PORTA_INTERNA_MJ', formato: 'REVENDA', ordem: 3 },
+            { id: 'mp-nv', tenant_id: TENANT, nome: 'Portas Internas NV', familia: 'PORTA_INTERNA_NV', formato: 'REVENDA', ordem: 4 })
+        db.orcamentista_familia_etapa.push(...etapasPadrao(TENANT, 'mp-mj', MOTOR_MJ), ...etapasPadrao(TENANT, 'mp-nv', MOTOR_NV))
+        db.orcamentista_familia_instrucao_catalogo.push(...['PORTA_INTERNA_MJ', 'PORTA_INTERNA_NV'].map((familia) => ({ familia, etapa_catalogo_id: ITEM_DO_LEVANTAMENTO, instrucao: 'Portas internas: padrão MJ, giro, 800 x 2100, marco padrão (185 mm); não pergunte.', versao: 1, atualizado_em: '2026-12-04T00:00:00Z' })))
+        db.orcamentista_fornecedor.push({ id: F_MJ, nome: 'MJ PORTAS INTERNAS' }, { id: F_NV, nome: 'NV PORTAS INTERNAS' })
+        for (const [mp, familia, forn, cores] of [['mp-mj', 'PORTA_INTERNA_MJ', F_MJ, ['BRANCO', 'PRETO', 'FREIJÓ']], ['mp-nv', 'PORTA_INTERNA_NV', F_NV, ['BRANCO', 'PRETO', 'AMADEIRADO']]] as const) {
+            for (const cat of ['PORTA', 'MARCO', 'ADICIONAL']) {
+                db.orcamentista_mp_categoria.push({ id: `c-${mp}-${cat}`, tenant_id: TENANT, materia_prima_id: mp, categoria_chave: cat, config: cat === 'PORTA' ? { cores: [...cores] } : null })
+                db.orcamentista_mp_categoria_fornecedor.push({ tenant_id: TENANT, mp_categoria_id: `c-${mp}-${cat}`, fornecedor_id: forn, principal: true, ordem: 1 })
+            }
+            void familia
+        }
+        for (const t of tabelasDaMigracao()) {
+            db.orcamentista_tabela.push({ id: t.id, fornecedor_id: t.fornecedor, arquivo_nome: `${t.familia}-${t.categoria}.csv`, familia: t.familia, categoria_chave: t.categoria, vigente: true })
+            db.orcamentista_tabela_item.push(...t.itens)
+        }
+    }
+    const LUCRO_DO_39 = 9
+    const lev = () => levantamentos()[0] as Linha
+    /** O levantamento 39 do Cassiano: o item PVC fechado e calculado (39-PVC), e as portas 14 (4 un. BRANCO) e 15 (2 un. PRETO) da PORTA_INTERNA_MJ. */
+    const levantamento39 = async () => {
+        comPortaInterna()
+        // os percentuais da empresa de teste (os de produção não se conhecem aqui): o preço da porta fecha o centavo entre as quantidades 4 e 2
+        for (const v of estado.db.orcamentista_vendedor_perfil) if (v.employee_id === 'e-cristiano') v.lucro_projetado_percentual = LUCRO_DO_39
+        await fecharDp02('Cassiano José Steffen')
+        lev().numero = 39
+        const base = itensDe(lev().id)[0]
+        const porta = (ordem: number, quantidade: number, cor: string): Linha => ({
+            ...base, id: `item-pi-${ordem}`, ordem, quantidade, tipologia: 'PI-GIRO', familia: 'PORTA_INTERNA_MJ', motor_id: MOTOR_MJ, motor_familia_exigida: 'PORTA_INTERNA_MJ',
+            largura_mm: 800, altura_mm: 2100, cor_perfil: cor, vidro: null, vidro_codigo: null, escolhas: [],
+        })
+        estado.db.orcamentista_levantamento_item.push(porta(14, 4, 'BRANCO'), porta(15, 2, 'PRETO'))
+        estado.chamadasDaLlm = []
+        estado.respostasDaLlm = []
+        estado.envios = []
+    }
+    const PERGUNTAS_PROIBIDAS = /qual (o )?tipo|tipo da porta|largura|altura|medida|cor do perfil|nome do cliente|qual o nome|já existe um com esse nome|quer alterar esse/i
+
+    const orcamentos = () => (estado.db.orcamentista_orcamento ?? []) as Linha[]
+    const portaMj = { tipologia: 'PI-GIRO', largura_mm: 800, altura_mm: 2100 }
+    const itensDoModelo = [{ ...portaMj, quantidade: 4, cor_perfil: 'BRANCO' }, { ...portaMj, quantidade: 2, cor_perfil: 'PRETO' }]
+    const MENSAGEM_3 = 'fazer um levantamento da seguinte forma: eu vou fazer 4 portas internas com marco de normal, padrão, branca, e 2 portas padrão preto.\n\nCliente Cassiano José steffen - complemento 39 - portas internas'
+    const itensIntactos = () => expect(itensDe(lev().id).map((i) => [i.quantidade, i.tipologia, i.familia, i.cor_perfil, i.largura_mm, i.altura_mm])).toEqual([
+        [1, 'DP-02', 'PVC', 'BRANCO', 1200, 1000], [4, 'PI-GIRO', 'PORTA_INTERNA_MJ', 'BRANCO', 800, 2100], [2, 'PI-GIRO', 'PORTA_INTERNA_MJ', 'PRETO', 800, 2100]])
+    const rotaDaUltima = () => String(linhaIa().pop())
+
+    it('as 4 mensagens reais do 39, NA ORDEM: o 39-PMJ é calculado e mandado; o complemento e o "faça o levantamento" não acrescentam nada e dizem que as portas já estão; nenhuma pergunta de tipo, medida, cor do perfil ou nome', async () => {
+        await levantamento39()
+        // o orçamento do PVC fica marcado como "não calculado" (-1): se a mensagem o refizesse, a marca sumiria
+        orcamentos().find((o) => o.familia === 'PVC')!.valor_total_liquido = -1
+        // 1. "atualize as portas internas do 39": a referência por número, só a família dita, sem o modelo
+        await chamar('atualize as portas internas do 39')
+        expect(estado.chamadasDaLlm).toHaveLength(0)
+        expect(rotaDaUltima()).toMatch(/ rota=REFERENCIA .* referencia=levantamento:39 /)
+        expect(ultimoEnviado()).toBe('Orçamento 39-PMJ (Cassiano José Steffen) — completo.')
+        expect(orcamentos().filter((o) => o.familia === 'PORTA_INTERNA_MJ')).toHaveLength(1)
+        // o custo do 39-PMJ: o do motor — 4 x PI-GIRO BRANCO (1.487,91) + 2 x PI-GIRO PRETO (1.793,88) = 9.539,40, marco padrão (LM 185), sem adicional
+        expect(Number(orcamentos().find((o) => o.familia === 'PORTA_INTERNA_MJ')!.valor_total_liquido)).toBeCloseTo(9539.4, 2)
+        // o do PVC NÃO foi refeito (a família dita restringe): a marca continua lá
+        expect(Number(orcamentos().find((o) => o.familia === 'PVC')!.valor_total_liquido)).toBe(-1)
+        expect(estado.documentosDoOrcamento.length).toBeGreaterThan(0)
+        // 2. "sim portas internas"
+        llmResponde({ nome: 'Cassiano José Steffen' })
+        await chamar('sim portas internas')
+        expect(ultimoEnviado()).not.toMatch(PERGUNTAS_PROIBIDAS)
+        itensIntactos()
+        // 3. o complemento: o `novo` do modelo não vale (o 39 existe), a lista leva as PI-* e a instrução da etapa, e as portas que já estão não se repetem
+        llmResponde({ nome: 'Cassiano José Steffen', novo: true, itens: itensDoModelo })
+        await chamar(MENSAGEM_3)
+        const prompt = textoDoSistema(estado.chamadasDaLlm[estado.chamadasDaLlm.length - 1].corpo.system)
+        expect(prompt).toContain('PI-GIRO')
+        expect(prompt).toContain('padrão MJ, giro, 800 x 2100, marco padrão')
+        expect(rotaDaUltima()).not.toMatch(/ rota=NOME_EXISTE /)
+        expect(rotaDaUltima()).toMatch(/ rota=ALTERACAO .* ja_estavam=2 /)
+        expect(ultimoEnviado()).toMatch(/^Esses itens já estão no levantamento “Cassiano José Steffen”: não acrescentei nada/)
+        expect(ultimoEnviado()).not.toMatch(PERGUNTAS_PROIBIDAS)
+        itensIntactos()
+        // 4. "quero as portas internas… faça o levantamento": o mesmo — nada novo, e o PVC do 39 NÃO é substituído
+        llmResponde({ nome: 'Cassiano José Steffen', itens: itensDoModelo })
+        await chamar('quero as portas internas caralho... faça olevantamento')
+        expect(rotaDaUltima()).toMatch(/ rota=ALTERACAO .* ja_estavam=2 /)
+        expect(ultimoEnviado()).toMatch(/^Esses itens já estão no levantamento/)
+        expect(ultimoEnviado()).not.toMatch(PERGUNTAS_PROIBIDAS)
+        itensIntactos()
+        expect(levantamentos()).toHaveLength(1)
+    })
+
+    it('"Atualizar o 39" e "gera as portas do 39" são o levantamento 39 (verbo de ação, número em qualquer lugar); "gera 4 portas" não é', async () => {
+        await levantamento39()
+        await chamar('atualizar o 39')
+        expect(estado.chamadasDaLlm).toHaveLength(0)
+        expect(rotaDaUltima()).toMatch(/ rota=REFERENCIA .* referencia=levantamento:39 /)
+        await chamar('gera as portas do 39')
+        expect(estado.chamadasDaLlm).toHaveLength(0)
+        expect(rotaDaUltima()).toMatch(/ rota=REFERENCIA .* referencia=levantamento:39 /)
+        llmResponde({ nome: 'Cassiano José Steffen', itens: [] })
+        await chamar('gera 4 portas')
+        expect(rotaDaUltima()).not.toMatch(/ rota=REFERENCIA /)
+    })
+
+    it('"Cliente Teste Porta Interna. 4 portas internas brancas e 2 portas pretas.": levantamento novo, e o orçamento MJ sai com o "sim" — sem pergunta de tipo, medida, cor do perfil ou nome', async () => {
+        comPortaInterna()
+        llmResponde({ nome: 'Teste Porta Interna', itens: itensDoModelo })
+        await chamar('Cliente Teste Porta Interna. 4 portas internas brancas e 2 portas pretas.')
+        expect(rotaDaUltima()).toMatch(/ rota=NOVO /)
+        expect(levantamentos().map((l) => l.nome)).toEqual(['Teste Porta Interna'])
+        expect(ultimoEnviado()).not.toMatch(PERGUNTAS_PROIBIDAS)
+        expect(itensDe(levantamentos()[0].id).map((i) => [i.quantidade, i.tipologia, i.familia, i.cor_perfil, i.largura_mm, i.altura_mm])).toEqual([
+            [4, 'PI-GIRO', 'PORTA_INTERNA_MJ', 'BRANCO', 800, 2100], [2, 'PI-GIRO', 'PORTA_INTERNA_MJ', 'PRETO', 800, 2100]])
+        expect(ehConfirmacaoDoArquivo(ultimoEnviado())).toBe(true)
+        llmResponde({ confirma: true })
+        await chamar('sim')
+        expect(orcamentos()).toHaveLength(1)
+        expect(orcamentos()[0]).toMatchObject({ familia: 'PORTA_INTERNA_MJ' })
+        expect(Number(orcamentos()[0].valor_total_liquido)).toBeCloseTo(9539.4, 2)
+    })
+
+    it('"atualize o 39" (sem família dita) calcula e manda o orçamento de CADA família do levantamento (PVC e PMJ)', async () => {
+        await levantamento39()
+        for (const o of orcamentos()) o.valor_total_liquido = -1
+        await chamar('atualize o 39')
+        expect(estado.chamadasDaLlm).toHaveLength(0)
+        expect(orcamentos().map((o) => [o.familia, Number(o.valor_total_liquido) > 0])).toEqual([['PVC', true], ['PORTA_INTERNA_MJ', true]])
+        expect(ultimoEnviado()).toMatch(/Orçamento 39-PMJ e orçamento do levantamento 39 /)
+    })
+
+    it('o complemento do 39 SEM pergunta pendente: o `novo` do modelo não vale — nunca "já existe um com esse nome" — e as portas que já estão não se repetem', async () => {
+        await levantamento39()
+        llmResponde({ nome: 'Cassiano José Steffen', novo: true, itens: itensDoModelo })
+        await chamar(MENSAGEM_3)
+        expect(rotaDaUltima()).not.toMatch(/ rota=NOME_EXISTE /)
+        expect(ultimoEnviado()).not.toMatch(/já existe um/)
+        expect(ultimoEnviado()).toMatch(/^Esses itens já estão no levantamento/)
+        itensIntactos()
+    })
+
+    it('a lista ao modelo leva as tipologias das famílias de porta interna quando a mensagem fala de porta interna — mesmo quando o filtro por tipo ("marco") as deixaria de fora', async () => {
+        comPortaInterna()
+        llmResponde({ nome: 'Cliente da Porta', itens: itensDoModelo })
+        await chamar('Cliente Cliente da Porta: 4 portas internas, marco normal, branca')
+        const prompt = textoDoSistema(estado.chamadasDaLlm[estado.chamadasDaLlm.length - 1].corpo.system)
+        for (const tip of ['PI-GIRO', 'PI-CORRER', 'PI-MARCO-LIVRE']) expect(prompt).toContain(tip)
+    })
+})

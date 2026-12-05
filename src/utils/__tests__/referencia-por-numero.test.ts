@@ -185,3 +185,16 @@ describe('0134 — o complemento aponta o levantamento existente', () => {
         for (const t of ['porta com adicional bicolor', 'adicional laca 2 unidades', 'complemento da obra', '2 portas 39 unidades']) expect(numeroDoComplemento(t)).toBeNull()
     })
 })
+
+describe('0137 — o número do levantamento em qualquer posição da frase, com verbo de ação (conversa real de 05/12/2026)', () => {
+    it('"atualize as portas internas do 39" é o levantamento 39, da família porta interna, calculando', () => {
+        expect(referenciaPorNumero('atualize as portas internas do 39', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 39, calcular: true, familia: 'PORTA_INTERNA' })
+    })
+    it('"atualizar o 39" e "gera as portas do 39": levantamento 39 (a segunda, só a porta interna não — "portas" sozinho não restringe)', () => {
+        expect(referenciaPorNumero('atualizar o 39', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 39, calcular: true })
+        expect(referenciaPorNumero('gera as portas do 39', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 39, calcular: true })
+    })
+    it('quantidade NÃO é levantamento: "gera 4 portas", "gera duas portas de 800 por 2100", "atualizar 2 janelas"', () => {
+        for (const t of ['gera 4 portas', 'gera duas portas de 800 por 2100', 'atualizar 2 janelas', 'gera 4 portas internas 800 por 2100']) expect(referenciaPorNumero(t, { numeroNu: false })).toBeNull()
+    })
+})

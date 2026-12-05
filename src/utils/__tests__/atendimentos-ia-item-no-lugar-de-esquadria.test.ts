@@ -45,6 +45,8 @@ const SOBRAS: readonly Sobra[] = [
     { arquivo: 'src/lib/atendimentos-ia/orientativo-de-montagem-servidor.ts', contem: 'quantidade_por_esquadria', razao: 'nome de COLUNA no select das peças do orientativo de montagem (orcamentista_orcamento_item_peca): o vendedor não o vê — a tela diz "Qtd"' },
     { arquivo: 'src/lib/atendimentos-ia/relatorio-de-corte-servidor.ts', contem: 'quantidade_por_esquadria', razao: 'nome de COLUNA no select das peças do corte (orcamentista_orcamento_item_peca): o vendedor não o vê — a tela diz "Quantidade"' },
     { arquivo: 'src/lib/atendimentos-ia/conversa-da-ia.ts', exato: 'qual-esquadria', razao: CHAVE },
+    { arquivo: 'src/lib/atendimentos-ia/referencia-por-numero.ts', exato: 'esquadria', razao: 'palavra que o VENDEDOR ESCREVE e o código RECONHECE (0137, "gera as esquadrias do 39"): nunca é frase que ele vê' },
+    { arquivo: 'src/lib/atendimentos-ia/referencia-por-numero.ts', exato: 'esquadrias', razao: 'palavra que o VENDEDOR ESCREVE e o código RECONHECE (0137): nunca é frase que ele vê' },
     { arquivo: 'src/lib/atendimentos-ia/conversa-da-ia.ts', contem: 'As esquadrias ditas NESTA mensagem', razao: PROMPT },
     { arquivo: 'src/lib/atendimentos-ia/conversa-da-ia.ts', contem: 'O número da esquadria, SÓ quando', razao: PROMPT },
     { arquivo: 'src/lib/atendimentos-ia/conversa-da-ia.ts', contem: 'o vidro desta esquadria e a instrução da categoria VIDRO', razao: PROMPT },
