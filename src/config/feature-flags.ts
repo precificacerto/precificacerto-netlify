@@ -47,6 +47,18 @@ export interface FeatureFlags {
    * Q4: 30 dias mínimo de coleta antes de HTTP 299 deprecation header.
    */
   'mrm.shadow_mode_enabled': boolean
+  /**
+   * Recorrência por WhatsApp — se a tela e os blocos de configuração aparecem.
+   *
+   * `false` (decisão do dono do produto, 05/12/2026): a Recorrência fica OCULTA.
+   * Some o bloco de configuração do cadastro de produto, de serviço e da ficha do
+   * cliente. O item de menu sai por `hidden` (nav e gaveta mobile). NÃO apaga nem
+   * altera o dado gravado, e as vendas e a agenda CONTINUAM gravando a fila
+   * (`recurrence_dispatch_queue`) — decisão do mesmo dia. A rota `/recorrencia`
+   * continua abrindo pelo endereço. Muda para `true` quando o dono do produto
+   * decidir reabrir a Recorrência.
+   */
+  'recorrencia.visivel': boolean
 }
 
 export const FEATURE_FLAGS: FeatureFlags = {
@@ -55,6 +67,7 @@ export const FEATURE_FLAGS: FeatureFlags = {
   // mas o novo fluxo do orchestrator persiste o modo escolhido sem coerção.
   'mrm.legacy_modes_visible': true,
   'mrm.shadow_mode_enabled': false,
+  'recorrencia.visivel': false,
 }
 
 /**

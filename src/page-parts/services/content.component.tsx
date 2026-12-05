@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import {
     Button, Form, Input, InputNumber, Space, Table, Tag,
@@ -973,6 +974,8 @@ export function ServiceContent({ isEditing, serviceData, items, expenseConfig, t
                     <Form.Item name="description" label="Descrição">
                         <Input.TextArea rows={2} placeholder="Descrição do serviço (opcional)" />
                     </Form.Item>
+                    {/* Recorrência — oculta enquanto `recorrencia.visivel` for false (feature-flags.ts) */}
+                    {isFeatureEnabled('recorrencia.visivel') && (
                     <Form.Item
                         label={
                             <span>
@@ -1005,6 +1008,7 @@ export function ServiceContent({ isEditing, serviceData, items, expenseConfig, t
                             )}
                         </div>
                     </Form.Item>
+                    )}
 
                     <div style={{ marginBottom: 16 }}>
                         <label style={{ fontSize: 13, fontWeight: 500, display: 'block', marginBottom: 6 }}>

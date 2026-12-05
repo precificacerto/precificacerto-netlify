@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags'
 import { ChangeEvent, FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AutoComplete, Button, Card, Form, Input, InputNumber, Popconfirm, Space, Alert, Radio, Divider, Tooltip, Spin, Switch, Modal, Tag, Segmented } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
@@ -2267,7 +2268,8 @@ export const Content: FC<ContentProps> = ({
             </Form.Item>
           </div>
 
-          {/* Linha 3: Ativar Recorrência */}
+          {/* Linha 3: Ativar Recorrência — oculta enquanto `recorrencia.visivel` for false (feature-flags.ts) */}
+          {isFeatureEnabled('recorrencia.visivel') && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
             <Form.Item
               label={
@@ -2302,6 +2304,7 @@ export const Content: FC<ContentProps> = ({
               </div>
             </Form.Item>
           </div>
+          )}
 
           <Form.Item
             name="commission_table_id"
