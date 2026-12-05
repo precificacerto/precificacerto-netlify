@@ -72,7 +72,7 @@ describe('0074 — o padrão de vidro da empresa só se aplica a tipologia que T
 import { itemVazio, pendenciasDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { montarDadosDaFolha } from '@/lib/atendimentos-ia/arquivo-do-levantamento'
 import { linhaDoCandidato } from '@/lib/atendimentos-ia/levantamento-da-conversa'
-import { PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { PROMPT_BASE } from '@/utils/__tests__/fixtures/agentes-do-catalogo'
 
 describe('0074 — pendências, folha e lista', () => {
     const completo = (ordem: number, tipologia: string) => ({ ...itemVazio(ordem), tipologia, largura_mm: 900, altura_mm: 2100, quantidade: 1, cor_perfil: 'BRANCO', familia: 'PVC' })

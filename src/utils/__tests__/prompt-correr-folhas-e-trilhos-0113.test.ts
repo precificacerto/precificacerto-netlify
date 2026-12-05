@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 /** 0113 (03/12/2026) — correr: folhas × trilhos sempre definidos; independentes fora do catálogo se montam por ACOPLE, nunca recusa nem troca de material. */
-import { PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { PROMPT_BASE } from '@/utils/__tests__/fixtures/agentes-do-catalogo'
 
 describe('0113 — o prompt base de correr', () => {
     it('manda perguntar folhas × trilhos com o exemplo do PO, e não pergunta com "independentes"', () => {

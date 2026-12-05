@@ -30,3 +30,7 @@ export const etapa = (tenant: string, materiaPrima: string, numero: number, item
 /** As duas etapas da De Paula: 1 levantamento, 2 cálculo, o mesmo motor nas duas. */
 export const etapasPadrao = (tenant: string, materiaPrima: string, motor: string): Etapa[] =>
     [etapa(tenant, materiaPrima, 1, ITEM_DO_LEVANTAMENTO, motor), etapa(tenant, materiaPrima, 2, ITEM_DO_CALCULO, motor)]
+
+/** A instrução do catálogo (0135, 04/12/2026) da etapa de levantamento, por família: a empresa que não alterou a lê. */
+export const INSTRUCAO_DO_CATALOGO = 'Instrução do catálogo para o levantamento.'
+export const INSTRUCOES_DO_CATALOGO = ['PVC', 'ALUMINIO'].map((familia) => ({ familia, etapa_catalogo_id: ITEM_DO_LEVANTAMENTO, instrucao: INSTRUCAO_DO_CATALOGO, versao: 1, atualizado_em: '2026-12-04T00:00:00Z' }))
