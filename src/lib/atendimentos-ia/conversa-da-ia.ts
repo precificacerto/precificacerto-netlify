@@ -2552,7 +2552,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // FALTA"): a ALTERAÇÃO sem nome, logo depois de a conversa ter tratado um levantamento do remetente (a última saída o gravou — o
                 // contexto do turno, 20261118000005), é sobre ELE. O cliente não se pergunta de novo; só o "novo" (outro cliente) ou um nome dito mudam
                 // o alvo. O contexto vale só para o levantamento do PRÓPRIO remetente, e nunca acha um que a conversa não tratou (o caso Alfredo × Daiane)
-                if (lido === null && (intencao !== null || esquadriasDaProposta(proposta).length === 0) && proposta.novo !== true && contextoDoTurno !== null) {
+                if (lido === null && (intencao !== null || (esquadriasDaProposta(proposta).length === 0 && !(typeof proposta.nome === 'string' && proposta.nome.trim() !== ''))) && proposta.novo !== true && contextoDoTurno !== null) {
                     const doContexto = (doRemetente ?? await lerLevantamentos(c.tenantId, c.remetenteId, false)).find((l) => l.id === contextoDoTurno)
                     if (doContexto) { lido = doContexto.nome; rastro.nome = 'do_contexto' }
                 }
