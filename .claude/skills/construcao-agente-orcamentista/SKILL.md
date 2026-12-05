@@ -27,6 +27,12 @@ description: Etapa "Agente orçamentista" (Atendimentos I.A.) do Precifica Certo
   - Texto do agente vale para todas as empresas.
   - Campo novo na ferramenta exige validação.
 
+## Skills do agente (comportamento no atendimento)
+
+O que o agente faz em cada etapa do atendimento (papel, quem executa, regras, ordem, instruções) está em
+`docs/agente/` (índice em `docs/agente/README.md`, mapa em `docs/mapa-do-agente.png`). Ao mudar um texto do agente no
+banco, mude a skill da etapa junto.
+
 ## Conceito (macro)
 
 O cliente da empresa conversa pelo WhatsApp; o agente monta o **levantamento** das esquadrias, confere, recebe o
