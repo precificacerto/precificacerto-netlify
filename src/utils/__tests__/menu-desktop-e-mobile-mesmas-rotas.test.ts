@@ -8,7 +8,7 @@ import { join } from 'path'
  */
 const lerLayout = (arquivo: string) => readFileSync(join(process.cwd(), 'src/components/layout', arquivo), 'utf8')
 const rotas = (texto: string, semOcultas: boolean) =>
-    new Set(texto.split('\n').filter((l) => !(semOcultas && /hidden:\s*true/.test(l))).flatMap((l) => l.match(/ROUTES\.[A-Z_]+/g) ?? []))
+    new Set(texto.split('\n').filter((l) => !(semOcultas && /hidden:\s*true/.test(l))).flatMap((l): string[] => l.match(/ROUTES\.[A-Z_]+/g) ?? []))
 
 describe('menu: desktop e mobile oferecem as mesmas rotas', () => {
     const desktop = rotas(lerLayout('nav.component.tsx'), true)
