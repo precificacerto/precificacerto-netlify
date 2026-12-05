@@ -29,7 +29,7 @@ import type { CascadeStep } from '@/types/mrm'
 // ─────────────── Cascata (Story MRM-V5-005 AC1+AC2 — preservada intacta) ───────────────
 
 /**
- * V10 (ADR-011): renderiza row de step (pai ou child). Indent + cor diferenciam children.
+ * V10 (ADR-024): renderiza row de step (pai ou child). Indent + cor diferenciam children.
  * Peso opcional aparece apenas em sub-itens do step 12 (redistribuição).
  */
 function CascadeRow({
@@ -515,7 +515,7 @@ function CascadeExpander({ trace: traceBruto, marginTop = 8, pdfMeta, decomposit
             </div>
           ))}
           <div style={{ fontWeight: 700, color: '#c7d2fe', textAlign: 'right' }}>Total (R$)</div>
-          {/* V10 (ADR-011): os children viram linhas próprias, indentadas — e da etapa 12 em
+          {/* V10 (ADR-024): os children viram linhas próprias, indentadas — e da etapa 12 em
               diante as linhas são as da R19, uma por dedução. `buildCascadeView` decide. */}
           {view.map((row) => (
             <React.Fragment key={row.key}>

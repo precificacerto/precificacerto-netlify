@@ -6,7 +6,7 @@
 **Criado:** 2026-05-25
 **PRD:** `docs/prd/EPIC-MRM-V9-MOTOR-ALIGN.md`
 **ARCH:** `docs/architecture/ARCH-EPIC-MRM-V9.md`
-**ADR:** `docs/architecture/adr-010-cascade-sequential-base-propagation.md`
+**ADR:** `docs/architecture/adr-023-cascade-sequential-base-propagation.md`
 
 ---
 
@@ -22,11 +22,11 @@
 | Snapshots V5 preservados (ADR-003) | ✅ PASS |
 | Shadow mode obrigatório | ✅ PASS |
 | Cobertura tests ≥ baseline + 20 novos | ⏳ A confirmar em S1-S3 |
-| ADR-010 PROPOSED | ⏳ Gate Founder |
+| ADR-023 PROPOSED | ⏳ Gate Founder |
 
 **Verdict:** ✅ **APPROVED WITH CONDITIONS** — liberado para @sm fatiar stories e @dev implementar S1.
 
-**Condição bloqueante:** ADR-010 ACCEPTED pelo Founder antes de @devops promover V9 para default.
+**Condição bloqueante:** ADR-023 ACCEPTED pelo Founder antes de @devops promover V9 para default.
 
 ---
 
@@ -214,10 +214,10 @@ expect(input.cp).toBeCloseTo(35 * 2, 2)    // usa CMV, não cost_total
 
 **Liberado para:**
 - @sm River fatiar STORY-V9-001, V9-002, V9-003
-- @dev Dex iniciar S1 (paralelo à aprovação ADR-010)
+- @dev Dex iniciar S1 (paralelo à aprovação ADR-023)
 
 **Condições para deploy produção:**
-1. Founder aprova ADR-010 (gate único bloqueante)
+1. Founder aprova ADR-023 (gate único bloqueante)
 2. 6/6 golden tests verdes (GT-V9-001 a GT-V9-006)
 3. Shadow mode 7 dias sem alerta (R1 PRD + QR1 deste doc)
 4. Hyago smoke-test reproducível (cenário 2026-05-25 fecha RRO=13.924,06)

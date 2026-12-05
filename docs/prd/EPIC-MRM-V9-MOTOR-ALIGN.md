@@ -70,7 +70,7 @@ Orçamento com `RB=141.106,60`, desconto 10%, ICMS=17%, ISS=0, regime LR:
 - `src/pages/orcamentos/index.tsx` — caller `motorResultsByItem` (linhas 564-606).
 - `src/pages/vendas/index.tsx` — 3 callers `calculateMarginReapuration` (linhas 1027-1054, 1180-1206, 1235-1263).
 - Tests novos: `buildMotorInput.test.ts`, `margin-reapuration-v9-cascade-sequential.test.ts`, golden test do cenário Hyago 2026-05-25.
-- Documentação: ADR-010 (cascade sequencial — Aria), update em `docs/motor-reapuracao-margem.md`.
+- Documentação: ADR-023 (cascade sequencial — Aria), update em `docs/motor-reapuracao-margem.md`.
 
 ### 3.2. OUT-OF-SCOPE (V9)
 
@@ -144,7 +144,7 @@ Orçamento com `RB=141.106,60`, desconto 10%, ICMS=17%, ISS=0, regime LR:
 ## 7. Gates de aprovação
 
 1. ✅ PRD revisado e approved (Morgan + Founder)
-2. ⏳ ARCH approved (Aria) + ADR-010 PROPOSED
+2. ⏳ ARCH approved (Aria) + ADR-023 PROPOSED
 3. ⏳ QA-VAL approved (Quinn) — gate "APPROVED" ou "APPROVED WITH CONDITIONS"
 4. ⏳ Founder confirma D1 + D2 explicitamente (este PRD)
 5. ⏳ Shadow mode 7 dias pós-deploy obrigatório (regressão de tenants reais)
@@ -153,7 +153,7 @@ Orçamento com `RB=141.106,60`, desconto 10%, ICMS=17%, ISS=0, regime LR:
 
 ## 8. Próximos handoffs
 
-→ **@architect Aria**: criar `docs/architecture/ARCH-EPIC-MRM-V9.md` + `docs/architecture/adr-010-cascade-sequential-base-propagation.md`
+→ **@architect Aria**: criar `docs/architecture/ARCH-EPIC-MRM-V9.md` + `docs/architecture/adr-023-cascade-sequential-base-propagation.md`
 → **@qa Quinn**: criar `docs/qa/QA-VALIDATION-EPIC-MRM-V9.md` com cenários golden + checklist
 → **@sm River**: fatiar STORY-V9-001 / 002 / 003 em sprint operacional
 → **@dev Dex**: implementar S1 (estimativa 10-12h)

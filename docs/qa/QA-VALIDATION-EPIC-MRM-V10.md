@@ -11,7 +11,7 @@
 | # | Critério | Resultado |
 |---|---|---|
 | 1 | PRD claro, causa raiz documentada | ✅ |
-| 2 | ADR-011 (children) retrocompat | ✅ ACCEPTED |
+| 2 | ADR-024 (children) retrocompat | ✅ ACCEPTED |
 | 3 | Fix V10 D1 testável (DOP = 30,78% × RV) | ✅ |
 | 4 | 6 invariantes V10-I1..I6 mensuráveis | ✅ |
 | 5 | Zero migrations | ✅ |
