@@ -1,6 +1,11 @@
 # Fonte única do resumo: escreve nas skills e desenha o mapa.
 FAMILIAS = [
  ('1. Fundação','#2563eb',[
+  ('construcao-repositorios-e-integracoes','Repositórios e integrações',
+   'Organizar onde o código mora e como o sistema fala com os serviços',
+   ['Chave só no servidor, nunca no repositório','Claude lê e propõe; o dono configura e faz merge','Empresa vem da conexão, nunca do texto'],
+   ['Ler as regras do projeto e o branch','Conferir na fonte o estado externo','Chave nova: nome no .env.example, valor com o dono','Rota com autenticação e falha fechada','Teste sem sair para a rede'],
+   ['Deploy é na Vercel, apesar do nome','Não aplicar SQL de escrita em produção']),
   ('construcao-conta-e-configuracao','Conta e configuração',
    'Garantir que cada empresa nasça e se configure certo',
    ['Campo sem dado fica vazio, nunca valor padrão','Regime e segmento decidem os impostos','Só o admin da conta configura'],
@@ -59,4 +64,4 @@ FAMILIAS = [
    ['Texto do agente vale para todas as empresas','Campo novo na ferramenta exige validação']),
  ]),
 ]
-HOJE = ['10 etapas, cada uma com a sua skill','Cada skill: papel, regras, ordem e instruções','Agente dividido em 9 etapas + núcleo e voz (docs/agente)','Texto do agente no banco organizado pelos mesmos passos']
+HOJE = ['11 etapas, cada uma com a sua skill','Cada skill: papel, regras, ordem e instruções','Agente dividido em 9 etapas + núcleo e voz (docs/agente)','Texto do agente no banco organizado pelos mesmos passos']

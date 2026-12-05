@@ -1,6 +1,6 @@
 ---
 name: construcao-mapa
-description: Ponto de entrada das skills de construção do Precifica Certo. Use ANTES de qualquer mudança no sistema para descobrir em que etapa ela cai (conta, acesso, cadastros, preço, comercial, financeiro, agenda, agente, motor do fornecedor, banco e entrega) e qual skill de etapa carregar. Também define a ficha padrão que toda skill de construção segue.
+description: Ponto de entrada das skills de construção do Precifica Certo. Use ANTES de qualquer mudança no sistema para descobrir em que etapa ela cai (repositórios e integrações, conta, acesso, cadastros, preço, comercial, financeiro, agenda, agente, motor do fornecedor, banco e entrega) e qual skill de etapa carregar. Também define a ficha padrão que toda skill de construção segue.
 ---
 
 # Mapa da construção
@@ -19,6 +19,7 @@ Conta e configuração ─► Acesso e menu ─► Cadastros ─► Formação d
                                    ▲
                      Agenda (também gera venda e caixa)
 
+Repositórios e integrações: a base de tudo (onde mora o código, chaves, serviços externos).
 Banco e entrega: atravessa todas (migração, portões, push).
 ```
 
@@ -33,6 +34,7 @@ Banco e entrega: atravessa todas (migração, portões, push).
 | Agenda | `construcao-agenda` | agenda, agendamento público, lembretes do agendamento |
 | Agente orçamentista | `construcao-agente-orcamentista` | conversa no WhatsApp, prompts, ferramenta da IA, levantamento |
 | Motor do fornecedor | `construcao-motor-do-fornecedor` | tipologia, perfil, vidro, barras, corte, tabela de fornecedor |
+| Repositórios e integrações | `construcao-repositorios-e-integracoes` | os dois repositórios, bridge, Vercel, crons, variáveis, Supabase, Stripe, WhatsApp, Anthropic, SMTP, Eduzz, conectores do Claude |
 | Banco e entrega | `construcao-banco-e-entrega` | migração, portões, commit, push, PR |
 
 Visão completa e inventário: `docs/mapa-do-sistema.md`. Mapa mental das skills: `docs/mapa-das-skills.html`.
