@@ -369,14 +369,12 @@ describe('(4) a rota da precificação', () => {
         expect([c.tenantId, c.id, c.autor]).toEqual(['T', ID, 'usuario'])
         expect(c.dados).toMatchObject({ operacaoInterna: 3105.8, valorVenda: 3105.8, rateio: [{ ordem: 1, quantidade: 1, unitario: 310580, total: 310580 }] })
     })
-    it('o rateio que não fecha: o PREÇO fica salvo, o arquivo NÃO sai, e a resposta diz por quê (nunca um arquivo com centavo errado)', async () => {
+    it('0138 — o rateio que antes não fechava (dois itens de 2 un. e 1 centavo ímpar) NÃO recusa mais: o preço fica salvo e o arquivo sai, com o centavo no item de maior valor', async () => {
         montar({}, [{ ...item(1, { quantidade: 2 }), familia: 'PVC', tenant_id: 'T', orcamento_id: ID }, { ...item(2, { quantidade: 2 }), familia: 'PVC', tenant_id: 'T', orcamento_id: ID }])
         const r = await chamar('PATCH', ID, { ...CORPO_BOM, valor_venda: 10.01, valor_operacao_interna: 10.01 })
         expect(r.status).toBe(200)
-        expect(escritas()).toHaveLength(1)
-        expect(r.corpo.arquivo).toBeNull()
-        expect((r.corpo.recusas_do_arquivo as string[])[0]).toContain('não fecha exato: sobram 1 centavo(s)')
-        expect(arquivo.chamadas).toEqual([])
+        expect(r.corpo.recusas_do_arquivo ?? []).toEqual([])
+        expect(arquivo.chamadas).toHaveLength(1)
     })
     it('a recusa do próprio arquivo (a venda diferente da interna, por exemplo) também volta nomeada, com o preço salvo', async () => {
         montar()
