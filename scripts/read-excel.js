@@ -1,7 +1,7 @@
 const XLSX = require('xlsx');
 const path = require('path');
 
-const filePath = path.join(__dirname, '..', 'docs', 'Precificação Lucro Real Industrialização.xlsx.xlsx');
+const filePath = path.join(__dirname, '..', 'docs', 'referencias', 'planilhas', 'Precificação Lucro Real Industrialização.xlsx');
 
 const wb = XLSX.readFile(filePath, { cellFormula: true, cellStyles: true });
 

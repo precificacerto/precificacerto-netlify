@@ -167,13 +167,11 @@ Regras de produto em `docs/regras-do-agente/` — **fora** do teste de paridade.
 `paths:`), `docs/regras/` (25 classes), teste `paridade-regras-e-indice`.
 
 **Contradiz o que vale:**
-- AIOS instalado em 8 lugares (`.aios-core`, `.claude/commands/AIOS`, `.github/agents`, `.codex`, `.cursor`,
-  `.gemini`, `.antigravity`, `.agent`) e `AGENTS.md` manda usá-lo — o CLAUDE.md diz que não é usado.
+- ~~AIOS instalado em 8 lugares e `AGENTS.md` mandando usá-lo~~ — removido em 05/12/2026 (`docs/regras/arquivo/AGENTS-aios.md`).
 - Merge: CLAUDE.md "do dono do produto"; `AGENTS.md` e bridge `AUTORIZACOES.md`/`executor.yml` "o executor faz";
   bridge `README.md` "sempre do Cristiano".
 - Migração: três versões no bridge (PO aplica / chat aplica / pipeline aplica).
-- `.claude/settings.json` só tem `language`; hooks em `.claude/hooks` mortos; o README deles descreve scripts `.py`
-  que não existem.
+- `.claude/settings.json` só tem `language`; os hooks mortos de `.claude/hooks` saíram em 05/12/2026.
 - Lint e typecheck no CI com `continue-on-error: true`.
 
 **Bridge:** chat grava pedido no Drive → Apps Script copia para `canal/` → `executor.yml` (claude-code-action)
@@ -181,8 +179,8 @@ executa uma tarefa, abre PR, faz merge com portões verdes → respostas voltam 
 passou por ele (o netlify está na 0137, feita fora do bridge); `ESTADO.md` acumula "rodada sem novidade"; numeração
 com buracos e duplicatas; SQL espalhado entre `respostas/` e `propostas/`.
 
-**Documentos:** ~95 arquivos soltos na raiz (specs RRO em docx/pdf/xlsx sem versão canônica, relatórios datados,
-imagens de WhatsApp, `_tmp_*`, `jest_out.txt`, `tsc_out.txt`, duplicatas exatas); ADRs com número repetido
+**Documentos:** os ~95 arquivos soltos na raiz foram organizados em `docs/referencias/<tema>/` em 05/12/2026
+(índice em `docs/referencias/README.md`); temporários e duplicatas saíram. Seguem: ADRs com número repetido
 (010, 011); `docs/motor-reapuracao-margem.md` descreve o V5; `docs/migrations/*.sql` fora de `supabase/migrations`;
 prefixos de migração duplicados (`20260310000003`, `20260327000001`, `20260419000002`).
 

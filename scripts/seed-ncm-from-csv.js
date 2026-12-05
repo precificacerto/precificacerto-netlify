@@ -1,7 +1,7 @@
 /**
  * Seed ncm_codes no Supabase a partir de um CSV (ex.: exportado da Tabela NCM em PDF).
  * Uso: node scripts/seed-ncm-from-csv.js
- *      NCM_CSV_PATH="Tabela NCM/Tabela_ncm_completa.csv" node scripts/seed-ncm-from-csv.js
+ *      NCM_CSV_PATH="docs/referencias/planilhas/Tabela NCM/Tabela_ncm_completa.csv" node scripts/seed-ncm-from-csv.js
  *
  * CSV: colunas code/codigo/código e description/descricao/descrição; separador , ou ;
  */
@@ -15,7 +15,7 @@ const { createClient } = require('@supabase/supabase-js');
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const defaultCsvPath = path.join(__dirname, '..', 'Tabela NCM', 'Tabela_ncm_completa.csv');
+const defaultCsvPath = path.join(__dirname, '..', 'docs', 'referencias', 'planilhas', 'Tabela NCM', 'Tabela_ncm_completa.csv');
 const csvPath = process.env.NCM_CSV_PATH || defaultCsvPath;
 
 function normalizeCode(raw) {
@@ -72,7 +72,7 @@ async function main() {
   }
   if (!fs.existsSync(csvPath)) {
     console.error('CSV não encontrado:', csvPath);
-    console.error('Coloque o arquivo em Tabela NCM/Tabela_ncm_completa.csv ou defina NCM_CSV_PATH');
+    console.error('Coloque o arquivo em docs/referencias/planilhas/Tabela NCM/Tabela_ncm_completa.csv ou defina NCM_CSV_PATH');
     process.exit(1);
   }
 

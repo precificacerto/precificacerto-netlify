@@ -81,7 +81,7 @@ Rótulo: nível 1. Qualquer coisa de valor, desconto, snapshot, conversão ou ex
 - Dois motores MRM vivos (V17 exibe, V16 grava).
 - `scripts/check-no-legacy-discount-modes.js` reprova hoje, não está no CI e contradiz o ADR-009.
 - `docs/motor-reapuracao-margem.md` descreve o V5; a fonte é o código V17 e as ADRs em `docs/architecture/`.
-- Especificações do RRO espalhadas em docx/pdf na raiz, sem versão canônica: cite a que usou no PR.
+- Especificações do RRO em `docs/referencias/motor-rro/`, várias versões sem uma canônica: cite a que usou no PR.
 
 ## Não fazer
 
