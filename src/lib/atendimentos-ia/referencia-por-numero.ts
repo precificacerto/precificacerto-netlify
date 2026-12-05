@@ -11,7 +11,7 @@
  * ("levantamento 13: janela 1200 x 1000"), a mensagem é alteração — e segue o caminho de sempre.
  */
 /** `calcular` (0063): o vendedor PEDIU o orçamento ('orçamento 13-PVC', 'gerar orçamento do levantamento 13'): calcula direto. Sem ele, 'levantamento N' mostra o levantamento e pergunta se gera o orçamento. */
-export type ReferenciaPorNumero = { tipo: 'levantamento' | 'orcamento'; numero: number; calcular?: true }
+export type ReferenciaPorNumero = { tipo: 'levantamento' | 'orcamento'; numero: number; calcular?: true; /** 0137: a família dita na frase ("as portas internas do 39"): só os orçamentos dela. */ familia?: 'PORTA_INTERNA' }
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -123,6 +123,31 @@ export function numeroComVerbo(texto: string, aceitaNu: boolean): ReferenciaPorN
 }
 
 /**
+ * O NÚMERO NA FRASE, COM VERBO DE AÇÃO (0137, PO 05/12/2026): "atualize as portas internas do 39", "atualizar o 39", "gera as portas do 39" são o levantamento 39 — o verbo
+ * de ação e o número, com a família no meio. Só vale quando TODAS as outras palavras são verbo, enchimento ou o nome de uma família/produto (porta interna, PVC, PMJ…):
+ * com qualquer outra ("gera duas portas de 800 por 2100"), é conteúdo de esquadria e segue o caminho de sempre. A família dita, quando é a porta interna, restringe o
+ * orçamento a ela.
+ */
+const PALAVRAS_DE_FAMILIA = new Set(['porta', 'portas', 'interna', 'internas', 'janela', 'janelas', 'esquadria', 'esquadrias', 'pvc', 'pmj', 'pnv', 'mj', 'nv', 'aluminio', 'persiana', 'persianas'])
+const PALAVRAS_DE_PORTA_INTERNA = new Set(['pmj', 'pnv', 'mj', 'nv'])
+export function numeroNaFrase(texto: string): ReferenciaPorNumero | null {
+    const palavras = semAcento(texto).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+    const numeros = palavras.filter((p) => /^\d{1,7}$/.test(p))
+    if (numeros.length !== 1) return null
+    const demais = palavras.filter((p) => !/^\d{1,7}$/.test(p))
+    if (demais.some((p) => !ENCHIMENTO.has(p) && !PALAVRAS_DE_FAMILIA.has(p))) return null
+    if (!demais.some((p) => ACAO_QUE_CALCULA.has(p) || ACAO_QUE_MOSTRA.has(p))) return null
+    // o número é o do levantamento quando vem depois de "do/da/de/ao/no/o/n" — nunca no início do enchimento solto de uma medida
+    const i = palavras.indexOf(numeros[0])
+    if (i === 0 || !['do', 'da', 'de', 'ao', 'no', 'na', 'o', 'a', 'n', 'numero', 'nr', 'num', 'levantamento', 'lev', 'orcamento'].includes(palavras[i - 1]) && !ACAO_QUE_CALCULA.has(palavras[i - 1]) && !ACAO_QUE_MOSTRA.has(palavras[i - 1])) return null
+    // a família logo DEPOIS do número é a quantidade ('atualizar 2 janelas', 'gera 4 portas'), nunca o levantamento
+    if (PALAVRAS_DE_FAMILIA.has(palavras[i + 1] ?? '')) return null
+    const calcula = demais.some((p) => ACAO_QUE_CALCULA.has(p))
+    const portaInterna = palavras.some((p, k) => (p === 'interna' || p === 'internas') && /^portas?$/.test(palavras[k - 1] ?? '')) || demais.some((p) => PALAVRAS_DE_PORTA_INTERNA.has(p))
+    return { tipo: 'levantamento', numero: Number(numeros[0]), ...(calcula ? { calcular: true as const } : {}), ...(portaInterna ? { familia: 'PORTA_INTERNA' as const } : {}) }
+}
+
+/**
  * A TRAVA DE COERÊNCIA (0078): a resposta que abre por "Levantamento N (Cliente)" ou "Orçamento N-PVC (Cliente)" JÁ identificou o registro — é PROIBIDO conter
  * pergunta do nome do cliente ou de "qual levantamento". A trava descarta essa pergunta (o parágrafo ou a frase) e deixa o resto.
  */
@@ -151,7 +176,7 @@ export function referenciaPorNumero(textoOriginal: string, opcoes: { numeroNu?: 
     const texto = corrigirAsPalavras(textoOriginal)
     const citado = numeroCitado(texto)
     // 0078: o número sozinho (com verbo de ação) já é a mensagem inteira: não sobra palavra a conferir
-    if (!citado) return numeroComVerbo(texto, opcoes.numeroNu === true)
+    if (!citado) return numeroComVerbo(texto, opcoes.numeroNu === true) ?? numeroNaFrase(texto)
     // o que sobra, tirados o cabeçalho do agente, a sigla e a referência: só verbo e enchimento
     const resto = semAcento(texto.replace(new RegExp(ECO_DO_ORCAMENTO.source, 'gi'), ' ')).replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
         .replace(/\b(?:orcamento\s*)?\d{1,7}-[a-z]{3}\b/g, ' ')

@@ -435,12 +435,19 @@ export function fraseDoParcialQueContinua(numero: number | string, faltas: Reado
  * escolheu, e o "sim sem mudança" não reenvia o arquivo de antes: recalcula. Nulo: o consumo, o padrão.
  */
 export async function atravessarNoSim(tenantId: string, levantamentoId: string, etapaDoPreco: EtapaDoPrecoNoSim, reenviar?: ReenvioNoSim,
-    escolha: EscolhaDoAproveitamento | null = null): Promise<ResultadoDoSim> {
+    escolha: EscolhaDoAproveitamento | null = null, soAFamilia?: (familia: string) => boolean): Promise<ResultadoDoSim> {
     let lido: Awaited<ReturnType<typeof familiasDoLevantamento>>
     try {
         lido = await familiasDoLevantamento(tenantId, levantamentoId)
     } catch (e) {
         return recusaDaTravessia(e)
+    }
+    // 0137: "as portas internas do 39" calcula só a família dita; sem item dela, a resposta diz isso — nunca um cabeçalho solto
+    const todasAsFamilias = lido.grupos.map((x) => x.familia)
+    if (soAFamilia) {
+        const grupos = lido.grupos.filter((g) => soAFamilia(g.familia))
+        if (grupos.length === 0) return { rastro: `familia_dita=sem_item familias=${todasAsFamilias.join(',')}`, paraOVendedor: 'Esse levantamento não tem item dessa família: não há orçamento a atualizar.' }
+        lido = { ...lido, grupos }
     }
     // a sigla de cada família, para o NÚMERO EXIBIDO nos textos (23/11/2026); sem ela, vale o número próprio do orçamento
     let siglas: Map<string, string>
@@ -453,7 +460,7 @@ export async function atravessarNoSim(tenantId: string, levantamentoId: string, 
     for (const g of lido.grupos) {
         const familiaDoOrcamento = (g.existente ? g.existente.familia : null) ?? g.familia
         const exibido = (numero: number) => numeroExibido({ numero, levantamentoNumero: lido.lev.numero, sigla: familiaDoOrcamento ? siglas.get(familiaDoOrcamento) ?? null : null })
-        resultados.push({ familia: g.familia, r: await simDaFamilia(tenantId, levantamentoId, lido.lev, g, lido.grupos.map((x) => x.familia), etapaDoPreco, exibido, reenviar, escolha) })
+        resultados.push({ familia: g.familia, r: await simDaFamilia(tenantId, levantamentoId, lido.lev, g, todasAsFamilias, etapaDoPreco, exibido, reenviar, escolha) })
     }
     return juntarResultados(resultados)
 }

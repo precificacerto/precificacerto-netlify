@@ -1755,6 +1755,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // da tipologia proposta continua contra a lista inteira (`tipologias-candidatas.ts`)
         const acumulado = [...lido.mensagens.filter((m) => m.role === 'user').map((m) => m.content), c.texto]
         let filtro = filtrarPeloAcumulado(tabela.candidatos, acumulado)
+        // 0137: quem fala de porta interna SEMPRE recebe as tipologias das famílias de porta interna habilitadas (o filtro por palavra não pode deixá-las de fora)
+        const falaDePortaInterna = acumulado.some((t) => /\bportas?\s+internas?\b/.test(normalizarExpressao(t)))
+        const dasPortasInternas = falaDePortaInterna ? tabela.candidatos.filter((x) => x.familia.startsWith('PORTA_INTERNA') && !filtro.candidatos.includes(x)) : []
+        if (dasPortasInternas.length > 0) filtro = { ...filtro, candidatos: [...filtro.candidatos, ...dasPortasInternas] }
         const candidatosDoPrompt = filtro.candidatos
         rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length}`
         rastro.trechos = filtro.trechos
@@ -1902,11 +1906,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
             } else {
                 // "levantamento N": carrega, mostra o resumo e calcula com as regras e preços de agora — o mesmo caminho do "sim", sem reenviar o arquivo velho
-                sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
+                // 0137: com a família dita ("as portas internas do 39"), só o orçamento dela
+                sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps), undefined, null,
+                    referencia.familia === 'PORTA_INTERNA' ? (f) => f.startsWith('PORTA_INTERNA') : undefined)
             }
             rastro.etapas.calcular = `referencia=${referencia.tipo}:${referencia.numero} ${sim.rastro}`
             const orcamentos = ordemDoOrcamento(await lerOrcamentosDosLevantamentos(c.tenantId, [{ id: lev.id, nome: lev.nome }]))
-            const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero) : orcamentos
+            // 0137: com a família dita, só os orçamentos dela entram no resumo
+            const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero)
+                : referencia.familia === 'PORTA_INTERNA' ? orcamentos.filter((o) => o.familias.length > 0 && o.familias.every((f) => /porta\s+interna/i.test(f))) : orcamentos
             const quais = feitos.length ? feitos.map((o) => nomeDoOrcamento(o)).join(' e ') : achado.achou === 'orcamento' ? `orçamento “${achado.orc.nome}”` : null
             const entregue = sim.enviadoPara !== undefined && telefonesCasam(sim.enviadoPara, c.telefone)
             // o resumo do 0061: só o orçamento pelo NOME, o estado (completo ou PARCIAL com o que falta) e o arquivo; nada de quantidade de itens nem cor.
@@ -2514,7 +2522,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     return await perguntar({ pergunta: 'SEM_NOME', nome: null, levantamentos: [], itens: emEspera }, FRASE_SEM_NOME, 'sem-nome')
                 }
                 const comparacao = compararNome(lido, doRemetente ?? await lerLevantamentos(c.tenantId, c.remetenteId, false))
-                const novo = proposta.novo === true
+                // 0137: "complemento N" que acha o levantamento N decide o levantamento — o `novo` do modelo não vale e nunca cai em NOME_EXISTE
+                const novo = proposta.novo === true && !(citado !== null && numeroDoComplemento(c.texto) !== null)
                 if ('existente' in comparacao) {
                     rastro.levantamento = comparacao.existente.id
                     if (novo) { rastro.rota = 'NOME_EXISTE'; return await falar(fraseDoNomeQueJaExiste(comparacao.existente.nome), 'nome-existe') }
