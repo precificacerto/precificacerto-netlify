@@ -183,3 +183,29 @@ describe('0105 — a mesma regra de desenho em toda família: o código da tipol
         expect(escolher(item('T-1', 'ZZZ'), [L('T-1', 'A | B', null)])).toMatchObject({ motivo: 'SEM_ARQUIVO' })
     })
 })
+
+// ══ A COR DO ITEM ESCOLHE A FIGURA (0141, PO 05/12/2026: "a figura tem que ser coerente com a cor") ══
+describe('a figura da porta interna segue a cor', () => {
+    const catalogo: DesenhoDoCatalogo[] = [
+        { fonte: 'principal', grupo: 'Porta interna', codigo: 'PI-GIRO', descricao: 'PORTA INTERNA DE GIRO', condicao: null, caminho_no_storage: 'tipologias/proprio-porta-interna/3d3af412c8.png' },
+        { fonte: 'por_variavel', grupo: 'Porta interna', codigo: 'PI-GIRO', descricao: null, condicao: '(COR_BRANCO=1)', caminho_no_storage: 'tipologias/proprio-porta-interna/PI-GIRO-BRANCO.png' },
+        { fonte: 'por_variavel', grupo: 'Porta interna', codigo: 'PI-GIRO', descricao: null, condicao: '(COR_PRETO=1)', caminho_no_storage: 'tipologias/proprio-porta-interna/PI-GIRO-PRETO.png' },
+    ]
+    const item = (cor: string | null) => ({ tipologia: 'PI-GIRO', descricao: 'PORTA INTERNA DE GIRO', valores: valoresDoDesenho(null, {}, cor) })
+    it('BRANCO e PRETO (com ou sem acento e caixa) levam cada um a sua figura', () => {
+        expect(escolherDesenho(item('BRANCO'), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/PI-GIRO-BRANCO.png', degrau: 'por_variavel' })
+        expect(escolherDesenho(item(' Preto '), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/PI-GIRO-PRETO.png', degrau: 'por_variavel' })
+    })
+    it('cor sem figura própria (amadeirado): a figura sem condição serve — nunca a branca nem a preta', () => {
+        expect(valoresDoDesenho(null, {}, 'AMADEIRADO')).toEqual({ COR_BRANCO: 0, COR_PRETO: 0 })
+        expect(escolherDesenho(item('AMADEIRADO'), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/3d3af412c8.png', degrau: 'principal' })
+    })
+    it('cor ausente: nenhum valor entra, e a falta sai NOMEADA em vez de virar "não é branca"', () => {
+        expect(valoresDoDesenho(null, {}, null)).toEqual({})
+        expect(escolherDesenho(item(null), catalogo)).toMatchObject({ motivo: 'VARIAVEL_SEM_VALOR' })
+    })
+    it('a tipologia sem condição de cor não muda com a cor', () => {
+        const so = [catalogo[0]]
+        expect(escolherDesenho(item('PRETO'), so)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/3d3af412c8.png' })
+    })
+})
