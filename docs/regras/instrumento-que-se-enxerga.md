@@ -99,7 +99,7 @@ examinam um conjunto em que podem estar.
 
 | onde | o que faz | por que não é aparição |
 |---|---|---|
-| `scripts/check-no-legacy-discount-modes.js` | procura `PROFIT_REDUCTION`/`SELLER_REDUCTION` no código | **põe a si mesmo na whitelist** ("este próprio arquivo"). É o remédio já praticado |
+| `scripts/check-no-legacy-discount-modes.js` (removido em 05/12/2026) | procura `PROFIT_REDUCTION`/`SELLER_REDUCTION` no código | **põe a si mesmo na whitelist** ("este próprio arquivo"). É o remédio já praticado |
 | `uma-fonte-de-rotulos-de-modulo.test.ts` | procura quem importa `navigationItems` | tira `__tests__` da varredura: *"este arquivo cita o nome para poder proibi-lo, e incluí-lo faria o portão acusar a si mesmo"* |
 | `atendimentos-ia-vocabulario.test.ts` | procura a palavra proibida na área | exclui `ESTE_ARQUIVO`, e **afirma** a exclusão num caso próprio |
 | `entrada-de-imposto.test.ts` | procura quem importa `baseDoTributo` | não desce em `__tests__` |

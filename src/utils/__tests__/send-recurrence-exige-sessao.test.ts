@@ -11,17 +11,18 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 const chamadas = { fila: 0, envio: 0 }
 const sessao: { usuario: string | null } = { usuario: 'u-1' }
 
+type Retorno = { data: unknown; error: { message: string } | null }
 const consulta = () => {
     const q: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'order', 'lte', 'limit', 'update']) q[m] = () => q
-    q.maybeSingle = async () => ({ data: null, error: null })
-    q.single = async () => ({ data: { tenant_id: 't-a', role: 'admin', is_super_admin: false }, error: null })
-    q.then = (ok: (v: unknown) => unknown) => ok({ data: [], error: null })
+    q.maybeSingle = async (): Promise<Retorno> => ({ data: null, error: null })
+    q.single = async (): Promise<Retorno> => ({ data: { tenant_id: 't-a', role: 'admin', is_super_admin: false }, error: null })
+    q.then = (ok: (v: Retorno) => unknown) => ok({ data: [], error: null })
     return q
 }
 const cliente = {
     auth: {
-        getUser: async () => (sessao.usuario
+        getUser: async (): Promise<{ data: { user: { id: string } | null }; error: { message: string } | null }> => (sessao.usuario
             ? { data: { user: { id: sessao.usuario } }, error: null }
             : { data: { user: null }, error: { message: 'sem sessão' } }),
     },

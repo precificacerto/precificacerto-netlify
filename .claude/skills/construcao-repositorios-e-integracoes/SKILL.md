@@ -54,7 +54,7 @@ Ciclo do bridge (`README.md` do bridge):
 | Aplicação de migração | `.github/workflows/migrar.yml` + `scripts/migracoes/` (secret `SUPABASE_ACCESS_TOKEN`) |
 | Banco de produção | Supabase, projeto `jvthwpkwzpangnwhuyvj` (PrecificaCerto-Adabtech). O outro projeto da organização (`DAMA-Consultoria`) **não** é deste sistema |
 | Edge functions | `supabase/functions/calc-tax-engine` (espelho gerado), `supabase/functions/transcribe-audio` |
-| Variáveis | `.env.example` (só nomes; o modelo ainda é o do AIOS e lista chaves que o sistema não usa) |
+| Variáveis | `.env.example` (só nomes, por integração, conferidos com o código) |
 
 ## Integrações
 
@@ -118,9 +118,8 @@ Ciclo do bridge (`README.md` do bridge):
 ## Armadilhas conhecidas
 
 - O nome do repositório diz "netlify", mas o deploy é na **Vercel** (`vercel.json`, `VERCEL_ENV`).
-- `.env.example` ainda é o modelo do AIOS (DeepSeek, OpenRouter, Exa…) e não lista Stripe, WuzAPI nem SMTP.
-- `src/pages/api/whatsapp/send-recurrence.ts` não exige login.
-- Há scripts antigos que aplicam SQL direto (`scripts/run-migration*.js`): o caminho válido é o pipeline `migrar.yml`.
+- Migração só pelo pipeline `migrar.yml`: os scripts que aplicavam SQL direto (`scripts/run-migration*.js` e afins) saíram em 05/12/2026.
+- Transcrição de áudio: `GROQ_API_KEY` e `OPENAI_API_KEY` são secrets da edge no Supabase, não da Vercel.
 
 ## Não fazer
 

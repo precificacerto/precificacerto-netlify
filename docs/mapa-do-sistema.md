@@ -87,7 +87,7 @@ número de usuários (`api/employees/send-invite.ts:41`). Nenhuma funcionalidade
 `shadow_mode_enabled = false`); `orcamentista_config` (liga a seção I.A. por conta, no banco); `calc_type` (segmento).
 
 **Riscos a tratar primeiro**
-1. `api/whatsapp/send-recurrence.ts` **sem autenticação** e com `supabaseAdmin` (conferido): qualquer POST dispara a fila.
+1. ~~`api/whatsapp/send-recurrence.ts` sem autenticação~~ — exige sessão desde 05/12/2026 (`send-recurrence-exige-sessao.test.ts`).
 2. `stripe/confirm-checkout-session` aceita só `sessionId`; `orcamentos/preview-pdf` e `auth/session` sem checagem.
 3. Admin convidado nunca é restringido por módulo (comentário em `auth.context.tsx:300` diz o contrário).
 4. Barra inferior do mobile sem permissão.
@@ -132,7 +132,7 @@ em `src/utils/__oraculos__/`.
 `index.ts` remonta a entrada do motor por conta própria (segunda cópia).
 
 **Desconto:** lógica espalhada (`calculate-discount.ts` se diz canônica, mas a produção calcula inline). O portão
-`test:legacy-guard` reprova hoje, não está no CI e contradiz o ADR-009.
+`test:legacy-guard` reprovava, não estava no CI e contradizia o ADR-009: removido em 05/12/2026.
 
 **Fornecedor (esquadrias):** `avaliador-de-formulas.ts` (BigInt racional, sem `eval`), barras, corte, vidro,
 tipologia; catálogo em `src/utils/atendimentos-ia-catalogo-de-motores.ts`; dados Wolff em
@@ -212,13 +212,13 @@ podem ser subidas como skills da organização no claude.ai.
 
 ## 9. Arrumação sugerida, por prioridade
 
-1. **Segurança:** autenticar `send-recurrence`; revisar `confirm-checkout-session`, `preview-pdf`, `auth/session`;
+1. **Segurança:** ~~autenticar `send-recurrence`~~ (feito em 05/12/2026); revisar `confirm-checkout-session`, `preview-pdf`, `auth/session`;
    barra inferior do mobile com `canView`; decidir se admin convidado respeita módulo; política de `customers`;
    conferir no banco real as funções/tabelas sem migração.
 2. **Uma fonte de verdade por regra:** remover AIOS e `AGENTS.md` (ou reescrevê-lo apontando para o CLAUDE.md);
    uma única regra de merge e de migração, igual no netlify e no bridge; ligar ou apagar os hooks.
 3. **Uma fonte de verdade por estrutura:** um só arquivo de menu (desktop e mobile leem dele); um só motor MRM gravando;
-   aposentar `calc-tax-engine` ou eliminar a segunda montagem; desconto num lugar; apagar ou ajustar `test:legacy-guard`.
+   aposentar `calc-tax-engine` ou eliminar a segunda montagem; desconto num lugar.
 4. **Documentos:** mover a raiz para `docs/referencias/<tema>/` com uma versão canônica por spec; renumerar ADRs;
    atualizar `logica-permissoes-users.md` e `motor-reapuracao-margem.md`; apagar resíduos (`_tmp_*`, `*_out.txt`, `pip`).
 5. **Bridge:** decidir se continua; se sim, `ESTADO.md` só com mudança real e uma pasta só para SQL.

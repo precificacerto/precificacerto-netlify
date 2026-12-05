@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { sendWuzapiText } from '@/lib/wuzapi-send'
+import { getCallerContext } from '@/lib/get-caller-tenant'
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -30,6 +31,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed' })
     }
+
+    // Só quem tem sessão dispara (a página /recorrencia manda o cookie `token`); sem ela, 401.
+    if (!(await getCallerContext(req, res))) return
 
     if (!isWithinDispatchWindow()) {
         return res.status(200).json({ message: 'Outside dispatch window (09:00-17:00 BRT)', dispatched: 0 })
