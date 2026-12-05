@@ -42,7 +42,8 @@ Levantamento de 05/12/2026, feito só por leitura nos repositórios `precificace
 | Clientes | Clientes → `/clientes` | `customers` | |
 | Agentes I.A. | Levantamentos, Orçamentos e Relatórios I.A. → `/atendimentos-ia/*` | `orcamentista` | seção ligada; some p/ super admin |
 | | Contas ligadas, Catálogo, Valores aproximados | — | superAdminOnly |
-| Comercial | Orçamentos, Pedidos, Vendas, Recorrência | vários | |
+| Comercial | Orçamentos, Pedidos, Vendas | vários | |
+| | Recorrência → `/recorrencia` | `recurrence` | `hidden` (oculta em 05/12/2026) |
 | | Relatório de Vendas / de Comissões → `/relatorio-vendas[?tab=COMMISSIONS]` | `sales_report` / `commissions_report` | |
 | Financeiro | Fluxo de Caixa, Caixa | `cash_flow`, `cashier` | hideForRepresentative (morto) |
 | | Controle Financeiro (`cash_flow`), Análise Financeira (`/dfc`), Comissão de Vendedor, RT Comissões | | |

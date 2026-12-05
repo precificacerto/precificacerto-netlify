@@ -8,10 +8,8 @@
  * passar por menu vazio.
  */
 import React from 'react'
-import React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MODULES } from '@/hooks/use-permissions.hook'
 import { PERMISSIONS } from '@/shared/enums/permissions'
 import { ROUTES } from '@/constants/routes'
 import { Nav } from '@/components/layout/nav.component'
@@ -94,11 +92,11 @@ jest.mock('@/supabase/client', () => {
   return { supabase: { from: () => chain, auth: { getUser: () => Promise.resolve(vazio) } } }
 })
 
-;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: (q: string) => ({
-    matches: false, media: q, onchange: null as any,
+    matches: false, media: q, onchange: null as ((e: unknown) => void) | null,
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   }),
@@ -108,6 +106,8 @@ function renderIn(node: React.ReactElement) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
+  // createRoot do React 18 exige act para o render terminar; não é util da Testing Library.
+  // eslint-disable-next-line testing-library/no-unnecessary-act
   act(() => { root.render(node) })
   return { container, unmount: () => { act(() => root.unmount()); container.remove() } }
 }
@@ -120,18 +120,18 @@ describe('Recorrência oculta', () => {
   afterEach(() => { document.body.innerHTML = '' })
 
   it('menu desktop: sem link para a Recorrência, com Orçamentos presente', () => {
-    const r = renderIn(<Nav />)
-    expect(hrefs(r.container)).toContain(ROUTES.BUDGETS)
-    expect(hrefs(r.container)).not.toContain(ROUTES.RECURRENCE)
-    r.unmount()
+    const view = renderIn(<Nav />)
+    expect(hrefs(view.container)).toContain(ROUTES.BUDGETS)
+    expect(hrefs(view.container)).not.toContain(ROUTES.RECURRENCE)
+    view.unmount()
   })
 
   it('gaveta mobile: sem o item Recorrência, com Pedidos presente (Orçamentos mora na barra inferior)', () => {
-    const r = renderIn(<MobileMoreDrawer open onClose={() => {}} />)
+    const view = renderIn(<MobileMoreDrawer open onClose={() => {}} />)
     // A gaveta abre num portal: o texto mora no body, não no container.
     const texto = document.body.textContent || ''
     expect(texto).toContain('Pedidos')
     expect(texto).not.toContain('Recorrência')
-    r.unmount()
+    view.unmount()
   })
 })

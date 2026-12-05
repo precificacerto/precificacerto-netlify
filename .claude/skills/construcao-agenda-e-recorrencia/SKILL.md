@@ -10,6 +10,11 @@ description: Etapa "Agenda e recorrência" do Precifica Certo. Use ao mexer na A
 A agenda organiza atendimentos por profissional e, ao concluir, **gera venda, caixa e baixa de estoque**. O cliente
 final pode agendar por link público. Lembretes e mensagens de recorrência saem por WhatsApp em fila.
 
+> **Recorrência está oculta** (decisão do dono do produto, 05/12/2026): fora do menu desktop e da gaveta
+> mobile (`hidden: true`; teste `src/utils/__tests__/recorrencia-oculta-no-menu.test.tsx`). A rota `/recorrencia`,
+> a API de envio e a gravação da fila pelas vendas e pela agenda **continuam existindo**. O envio só acontece com
+> a tela aberta; com ela oculta, a fila acumula e dispara de uma vez se alguém abrir a rota direto.
+
 ## Onde mora (micro)
 
 | Peça | Arquivo | Tabelas |
