@@ -27,7 +27,14 @@ import {
     type BudgetItemForSale,
     type SaleItemRow,
 } from '@/utils/budget-item-to-sale-item'
-import { hydrateItemSnapshot, type TenantSnapshotContext } from '@/lib/items-snapshot'
+import type { TenantSnapshotContext } from '@/lib/items-snapshot'
+
+/** O oráculo da cópia removida: o hidratador V16 devolvia o snapshot anterior quando válido (o motor V16 foi aposentado em 05/12/2026). */
+function hydrateItemSnapshot(item: { commission_pct: number; profit_pct: number; prev_breakdown: any; [k: string]: unknown }, ctx: { use_snapshot_rates: boolean }) {
+    if (!ctx.use_snapshot_rates) return { tax_breakdown: null, commission_pct: item.commission_pct, profit_pct: item.profit_pct }
+    if (!item.prev_breakdown || !item.prev_breakdown.valid) throw new Error('oráculo: o caso exige snapshot anterior válido')
+    return { tax_breakdown: item.prev_breakdown, commission_pct: item.commission_pct, profit_pct: item.profit_pct }
+}
 import { resolveInheritedRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
 import type { TaxBreakdown } from '@/types/mrm'
 

@@ -196,6 +196,13 @@ describe('a figura da porta interna segue a cor', () => {
         expect(escolherDesenho(item('BRANCO'), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/PI-GIRO-BRANCO.png', degrau: 'por_variavel' })
         expect(escolherDesenho(item(' Preto '), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/PI-GIRO-PRETO.png', degrau: 'por_variavel' })
     })
+    it('a cor do perfil que traz a palavra PRETO (liso, texturado, fosco) leva a figura preta', () => {
+        for (const c of ['PRETO LISO', 'PRETO TEXTURADO', 'PINTURA PRETO FOSCO']) {
+            expect(escolherDesenho(item(c), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/PI-GIRO-PRETO.png' })
+        }
+        expect(escolherDesenho(item('BRANCO BRILHANTE'), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/PI-GIRO-BRANCO.png' })
+        expect(valoresDoDesenho(null, {}, 'PRETO BRANCO')).toEqual({ COR_BRANCO: 0, COR_PRETO: 0 })
+    })
     it('cor sem figura própria (amadeirado): a figura sem condição serve — nunca a branca nem a preta', () => {
         expect(valoresDoDesenho(null, {}, 'AMADEIRADO')).toEqual({ COR_BRANCO: 0, COR_PRETO: 0 })
         expect(escolherDesenho(item('AMADEIRADO'), catalogo)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/3d3af412c8.png', degrau: 'principal' })
