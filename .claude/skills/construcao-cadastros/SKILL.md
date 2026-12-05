@@ -5,6 +5,24 @@ description: Etapa "Cadastros" do Precifica Certo. Use ao mexer em Custos Itens 
 
 # Cadastros
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Manter correta a matéria-prima do preço.
+- **Regras:**
+  - Custo na unidade de compra, dividido pela medida.
+  - Orçamento emitido não muda com cadastro novo.
+  - O código do item não se altera.
+- **Ordem de construção:**
+  1. Ver se o campo mexe no custo.
+  2. Se mexe, tratar como preço (nível 3).
+  3. Excluir sempre pelo servidor.
+  4. Conferir as outras telas que usam o item.
+- **Instruções:**
+  - Regra de cálculo sai da tela para função testada.
+  - Não presumir que o vendedor só vê os seus clientes.
+
 ## Conceito (macro)
 
 Os cadastros são a matéria-prima do preço: **itens de custo** compõem **produtos** e **serviços**; o **estoque**
@@ -38,7 +56,7 @@ Preço do produto: a tela chama o motor (`src/utils/motor-do-produto.ts`) e a ed
 
 - `itens/index.tsx` também lê e grava `products`, `services`, `product_items`, `service_items`, `stock`: mudança no
   modelo do item atravessa essas telas.
-- Agenda também movimenta `stock` e `stock_movements` (ver `construcao-agenda-e-recorrencia`).
+- Agenda também movimenta `stock` e `stock_movements` (ver `construcao-agenda`).
 - Mapeamentos de produto para orçamento: procure a segunda cópia (`docs/regras/copia-divergente.md`).
 
 ## Regras que valem

@@ -5,6 +5,25 @@ description: Etapa "Formação de preço" do Precifica Certo. Use ao mexer no mo
 
 # Formação de preço
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Formar o preço certo para cada regime e segmento.
+- **Regras:**
+  - Preço calculado "por dentro".
+  - A tabela de impostos decide se o imposto existe.
+  - Falta de alíquota é recusa, não zero.
+- **Ordem de construção:**
+  1. Ler as regras da cascata.
+  2. Teste com o número esperado.
+  3. Mudar o motor ou a tabela de impostos.
+  4. Copiar o motor para o servidor.
+  5. Rodar os conferidores do motor.
+- **Instruções:**
+  - Nunca arredondar para o teste passar.
+  - Não editar a cópia do servidor à mão.
+
 ## Conceito (macro)
 
 O preço é construído **"por dentro"**: `coef = 1 − Σ%efetivada` e `%efet = %orig/(1−c)`. Quem decide se um tributo

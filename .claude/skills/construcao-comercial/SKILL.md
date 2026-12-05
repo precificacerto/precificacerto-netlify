@@ -5,6 +5,24 @@ description: Etapa "Comercial" do Precifica Certo. Use ao mexer em orçamentos, 
 
 # Comercial
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Levar do orçamento à venda sem perder margem.
+- **Regras:**
+  - Documento emitido congela o retrato.
+  - Desconto acima do limite exige autorização.
+  - Custos não encolhem com o desconto.
+- **Ordem de construção:**
+  1. Mudar a regra numa função, não na tela.
+  2. Conferir orçamento, pedido e venda.
+  3. Conferir o que é gravado.
+  4. Testar falha no meio da conversão.
+- **Instruções:**
+  - Não criar outro caminho de desconto.
+  - Citar a especificação do RRO usada.
+
 ## Conceito (macro)
 
 O ciclo de venda é **orçamento → pedido → venda**. Cada passo congela um retrato (snapshot) dos itens com preço,

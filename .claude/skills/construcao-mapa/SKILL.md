@@ -17,7 +17,7 @@ Conta e configuração ─► Acesso e menu ─► Cadastros ─► Formação d
                                                           ▼
                      Comercial (orçamento → pedido → venda) ─► Financeiro
                                    ▲
-                     Agenda e recorrência (também gera venda e caixa)
+                     Agenda (também gera venda e caixa)
 
 Banco e entrega: atravessa todas (migração, portões, push).
 ```
@@ -30,7 +30,7 @@ Banco e entrega: atravessa todas (migração, portões, push).
 | Formação de preço | `construcao-formacao-de-preco` | `pricing-engine`, matriz fiscal, tributo, despesas, edge `calc-tax-engine` |
 | Comercial | `construcao-comercial` | orçamento, pedido, venda, desconto, RRO/MRM, decomposição, comissão |
 | Financeiro | `construcao-financeiro` | fluxo de caixa, caixa, controle financeiro, DFC, comissões a pagar |
-| Agenda e recorrência | `construcao-agenda-e-recorrencia` | agenda, agendamento público, lembretes, recorrência por WhatsApp |
+| Agenda | `construcao-agenda` | agenda, agendamento público, lembretes do agendamento |
 | Agente orçamentista | `construcao-agente-orcamentista` | conversa no WhatsApp, prompts, ferramenta da IA, levantamento |
 | Motor do fornecedor | `construcao-motor-do-fornecedor` | tipologia, perfil, vidro, barras, corte, tabela de fornecedor |
 | Banco e entrega | `construcao-banco-e-entrega` | migração, portões, commit, push, PR |

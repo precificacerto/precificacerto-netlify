@@ -5,6 +5,24 @@ description: Etapa "Motor do fornecedor" (esquadrias) do Precifica Certo. Use ao
 
 # Motor do fornecedor
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Calcular quanto material cada esquadria consome.
+- **Regras:**
+  - Vidro tem preço por m².
+  - A cor vem do código do perfil.
+  - O código do item é a identidade.
+- **Ordem de construção:**
+  1. Achar o gabarito do fornecedor.
+  2. Teste com o caso do gabarito.
+  3. Mudar o motor.
+  4. Tabela nova: copiar o motor antes.
+- **Instruções:**
+  - Sem conta aproximada nas fórmulas.
+  - Não "ajustar" a fórmula só para bater.
+
 ## Conceito (macro)
 
 Para esquadrias, o preço depende de **quanto material** cada peça consome. O motor do fornecedor lê as abas da

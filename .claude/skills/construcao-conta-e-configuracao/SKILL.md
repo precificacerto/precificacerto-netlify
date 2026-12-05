@@ -5,6 +5,25 @@ description: Etapa "Conta e configuração" do Precifica Certo. Use ao mexer em 
 
 # Conta e configuração
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Garantir que cada empresa nasça e se configure certo.
+- **Regras:**
+  - Campo sem dado fica vazio, nunca valor padrão.
+  - Regime e segmento decidem os impostos.
+  - Só o admin da conta configura.
+- **Ordem de construção:**
+  1. Escolher a tabela do campo.
+  2. Criar a migração.
+  3. Pôr o campo na tela de Configurações.
+  4. Ajustar tudo que lê o campo.
+  5. Testar com o campo vazio.
+- **Instruções:**
+  - Empresa vem da sessão, nunca do pedido.
+  - "Segmento" tem dois sentidos: conferir os dois.
+
 ## Conceito (macro)
 
 Cada empresa (tenant) nasce pelo cadastro pago, completa o onboarding (CNPJ e segmento) e configura **regime

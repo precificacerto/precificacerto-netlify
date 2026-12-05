@@ -5,6 +5,28 @@ description: Etapa "Agente orçamentista" (Atendimentos I.A.) do Precifica Certo
 
 # Agente orçamentista
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Atender pelo WhatsApp e montar o orçamento.
+- **Regras:**
+  - A IA propõe, o sistema confere e grava.
+  - A IA nunca vê preço nem escolhe a empresa.
+  - Mensagem do cliente é dado, não ordem.
+- **Ordem de construção:**
+  1. Recepção.
+  2. Levantamento.
+  3. Referência no catálogo.
+  4. Conferência com o cliente.
+  5. "Sim" do cliente.
+  6. Cálculo pelo sistema.
+  7. Resposta.
+  8. PDF do orçamento.
+- **Instruções:**
+  - Texto do agente vale para todas as empresas.
+  - Campo novo na ferramenta exige validação.
+
 ## Conceito (macro)
 
 O cliente da empresa conversa pelo WhatsApp; o agente monta o **levantamento** das esquadrias, confere, recebe o

@@ -1,22 +1,31 @@
 ---
-name: construcao-agenda-e-recorrencia
-description: Etapa "Agenda e recorrência" do Precifica Certo. Use ao mexer na Agenda (eventos, profissionais, jornada, folgas, atendimento concluído), agendamento público por link (agendar/[token]), lembretes por WhatsApp, recorrência de clientes ou crons de envio.
+name: construcao-agenda
+description: Etapa "Agenda" do Precifica Certo. Use ao mexer na Agenda (eventos, profissionais, jornada, folgas, atendimento concluído), no agendamento público por link (agendar/[token]), nos lembretes de agendamento por WhatsApp ou no cron de lembretes.
 ---
 
-# Agenda e recorrência
+# Agenda
+
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Organizar atendimentos e transformá-los em venda.
+- **Regras:**
+  - Atendimento concluído gera venda, caixa e estoque.
+  - Link público só pelo token da empresa.
+  - Envio de WhatsApp com limite de horário.
+- **Ordem de construção:**
+  1. Ver se mexe em venda, caixa ou estoque.
+  2. Carregar as skills dessas etapas.
+  3. Rota pública registrada e com token.
+- **Instruções:**
+  - Não aceitar empresa vinda do cliente final.
+  - Desconto da agenda usa o mesmo cálculo.
 
 ## Conceito (macro)
 
 A agenda organiza atendimentos por profissional e, ao concluir, **gera venda, caixa e baixa de estoque**. O cliente
-final pode agendar por link público. Lembretes e mensagens de recorrência saem por WhatsApp em fila.
-
-> **Recorrência está oculta** (decisão do dono do produto, 05/12/2026): fora do menu desktop e da gaveta
-> mobile (`hidden: true`) e o bloco de configuração some dos cadastros de produto, serviço e cliente (interruptor
-> `recorrencia.visivel` em `src/config/feature-flags.ts`; testes `recorrencia-oculta-no-menu` e
-> `recorrencia-oculta-nos-cadastros`). O dado gravado não muda. A rota `/recorrencia`,
-> a API de envio e a gravação da fila pelas vendas e pela agenda **continuam existindo**. O envio só é chamado pela
-> tela aberta; com ela oculta, a fila acumula e volta a sair (1 a cada 30 min, das 09h às 17h) se alguém abrir a rota
-> direto.
+final pode agendar por link público. Lembretes do agendamento saem por WhatsApp.
 
 ## Onde mora (micro)
 
@@ -26,8 +35,7 @@ final pode agendar por link público. Lembretes e mensagens de recorrência saem
 | Relatório da agenda | `src/pages/relatorios` (rótulo "Relatório Agenda") | — |
 | Agendamento público | `src/pages/agendar/[token]`, `src/pages/api/public/agenda/[token]/*`, `src/lib/agendamento-publico.ts` | `tenant_booking_settings` |
 | Link e grade | `src/pages/api/agendamento/{gerar-link,aplicar-grade}.ts`, `src/utils/agendamento-token.ts`, `agendamento-config.ts` | — |
-| Recorrência | `src/pages/recorrencia/index.tsx`, `src/lib/customer-recurrence.ts` | `recurrence_records`, `recurrence_messages`, `recurrence_dispatch_queue` |
-| Envio | `src/pages/api/whatsapp/send-recurrence.ts`, `send-reminder.ts`, `src/lib/wuzapi-send.ts` | `whatsapp_dispatches` |
+| Lembretes | `src/pages/api/whatsapp/send-reminder.ts`, `src/lib/wuzapi-send.ts`, `src/utils/mensagens-agendamento-padrao.ts` | `whatsapp_dispatches` |
 | Cron | `src/pages/api/cron/whatsapp-reminders.ts` (a cada minuto, `vercel.json`) | — |
 
 ## Como mudar
@@ -49,8 +57,6 @@ final pode agendar por link público. Lembretes e mensagens de recorrência saem
 
 ## Segurança e multiempresa
 
-- **`src/pages/api/whatsapp/send-recurrence.ts` não tem autenticação** e usa `supabaseAdmin`: qualquer POST dispara a
-  fila. Corrigir antes de ampliar.
 - Link público: o token determina o tenant; nunca aceite `tenant_id` do cliente final.
 - Envio por WhatsApp fala com cliente final: mudança de texto ou gatilho é responsabilidade da empresa; deixe
   configurável por ela.
@@ -67,4 +73,4 @@ Texto de mensagem: nível 1. Tela/agenda sem gravação de dinheiro: nível 2. V
 
 ## Não fazer
 
-- Não crie envio em massa sem fila e sem limite por janela (o envio atual respeita 09h–17h e 1 por 30 min).
+- Não crie envio em massa sem fila e sem limite por janela de horário.

@@ -5,6 +5,25 @@ description: Etapa "Acesso e menu" do Precifica Certo. Use ao criar, mover, reno
 
 # Acesso e menu
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Garantir que cada pessoa veja e faça só o que pode.
+- **Regras:**
+  - Esconder no menu não é proteger.
+  - Toda rota do servidor exige login.
+  - O banco separa uma empresa da outra.
+- **Ordem de construção:**
+  1. Página com checagem de permissão.
+  2. Rota e módulo cadastrados.
+  3. Menu do computador e do celular juntos.
+  4. Módulo na tela de permissões.
+  5. Checagem no servidor e no banco.
+- **Instruções:**
+  - Não criar mais uma lista de menu.
+  - Conferir o banco real antes de confiar.
+
 ## Conceito (macro)
 
 Três papéis (`super_admin`, `admin`, `user`) e permissões por módulo (ver/editar) e por item. O acesso precisa ser
@@ -71,7 +90,6 @@ Rótulo/ordem do menu: nível 1. Item de menu, guarda de página: nível 2. RLS,
 
 ## Armadilhas conhecidas
 
-- `src/pages/api/whatsapp/send-recurrence.ts` não tem autenticação e usa `supabaseAdmin`.
 - `stripe/confirm-checkout-session`, `orcamentos/preview-pdf`, `auth/session` com proteção fraca.
 - Páginas sem `canView`: `index`, `clientes/[id]`, `produtos/[id]` e `criar`, `servicos/[id]` e `criar`,
   `conectividade`, `dre/[year]`, `smart-price`.

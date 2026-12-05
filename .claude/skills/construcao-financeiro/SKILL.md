@@ -5,6 +5,23 @@ description: Etapa "Financeiro" do Precifica Certo. Use ao mexer em Fluxo de Cai
 
 # Financeiro
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Registrar e analisar o dinheiro da empresa.
+- **Regras:**
+  - Toda venda e despesa vira lançamento.
+  - Comissão passada não muda com tabela nova.
+  - Permissão checada no servidor.
+- **Ordem de construção:**
+  1. Regra do valor em função testada.
+  2. Gravar pelas rotas do servidor.
+  3. Conferir comercial e agenda, que também lançam.
+- **Instruções:**
+  - Não criar relatório repetido.
+  - Apagar em lote só com autorização.
+
 ## Conceito (macro)
 
 Toda venda e despesa vira **lançamento de caixa** (`cash_entries`). O financeiro projeta, dá baixa, fecha o caixa do

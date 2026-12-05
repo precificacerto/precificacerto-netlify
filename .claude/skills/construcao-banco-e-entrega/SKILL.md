@@ -5,6 +5,25 @@ description: Etapa transversal "Banco e entrega" do Precifica Certo. Use ao cria
 
 # Banco e entrega
 
+## Resumo: papel, regras, ordem e instruções
+
+> Mesmo conteúdo do ramo desta etapa em `docs/mapa-das-skills.png`.
+
+- **Papel da skill:** Levar a mudança até a produção com segurança.
+- **Regras:**
+  - Produção é só leitura para o assistente.
+  - Apagar dado exige autorização escrita do dono.
+  - PR e merge são do dono do produto.
+- **Ordem de construção:**
+  1. Classificar o nível (1, 2 ou 3).
+  2. Escrever o teste que falha.
+  3. Fazer a correção.
+  4. Rodar os testes do nível.
+  5. Enviar e abrir o PR com nível e migração.
+- **Instruções:**
+  - Não pular teste; se não rodou, dizer.
+  - Nunca enviar direto na versão principal.
+
 ## Conceito (macro)
 
 Toda mudança termina aqui. O banco de produção é **só leitura** para o assistente; schema entra por **migração no
