@@ -35,3 +35,15 @@ export function resolverCorCanonica(dito: string | null | undefined, canonicas: 
     if (candidatas.length > 1) return { ok: false, motivo: 'AMBIGUA', candidatas: [...candidatas].sort() }
     return { ok: false, motivo: 'NENHUMA', candidatas: [] }
 }
+
+/**
+ * A cor dita para PORTA INTERNA (revenda: MJ = BRANCO, PRETO, FREIJÓ; NV = BRANCO, PRETO, AMADEIRADO). O "liso" do vendedor ("preto liso") não distingue nada
+ * numa lista onde só existe um preto: a palavra sai e a cor se resolve como as demais. PRETO LISO e PRETO TEXTURADO são do PVC (REGRA 0134, item 11).
+ */
+export function resolverCorDaPorta(dito: string | null | undefined, lista: readonly string[]): CorCanonica {
+    const r = resolverCorCanonica(dito, lista)
+    if (r.ok) return r
+    const ditas = palavrasDaCor(dito ?? '')
+    const sem = ditas.filter((p) => p !== 'LISO')
+    return sem.length > 0 && sem.length < ditas.length ? resolverCorCanonica(sem.join(' '), lista) : r
+}

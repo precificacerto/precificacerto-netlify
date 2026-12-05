@@ -247,7 +247,8 @@ import {
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { aprenderNoDicionario, lerCoresCanonicas, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
-import { palavrasDaCor, resolverCorCanonica } from '@/lib/atendimentos-ia/cor-canonica'
+import { MEDIDA_PADRAO_DA_PORTA_INTERNA } from '@/lib/atendimentos-ia/porta-interna-padrao'
+import { palavrasDaCor, resolverCorCanonica, resolverCorDaPorta } from '@/lib/atendimentos-ia/cor-canonica'
 import { FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
 import { pedidoDeSeparacao } from '@/lib/atendimentos-ia/separacao-na-conversa'
 import { separarPelaConversa } from '@/lib/atendimentos-ia/separar-item-do-orcamento'
@@ -2201,6 +2202,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             for (const [campo, tipoDoDicionario] of [['cor_perfil', 'COR'], ['tipologia', 'TIPOLOGIA']] as const) {
                 const dito = item[campo]
                 if (typeof dito !== 'string' || dito.trim() === '') continue
+                // 0134: a cor da PORTA INTERNA é a da lista da família dela, e vem ANTES do dicionário do PVC ("preto liso" é PRETO; o "preto" do dicionário
+                // do PVC não vale para porta)
+                if (campo === 'cor_perfil') {
+                    const listaDaPorta = listaDaCorDoItem(item)
+                    if (listaDaPorta !== coresCanonicas) {
+                        const daPorta = resolverCorDaPorta(dito, listaDaPorta)
+                        if (daPorta.ok) { if (daPorta.cor !== dito) entendidos.push(fraseDoQueEntendi(dito, daPorta.cor)); item.cor_perfil = daPorta.cor; continue }
+                    }
+                }
                 const achado = procurarNoDicionario(tipoDoDicionario, dito, linhasDoDicionario, c.tenantId)
                 if (achado !== null && achado.referencia !== dito) { entendidos.push(fraseDoQueEntendi(dito, achado.referencia)); item[campo] = achado.referencia }
                 // 0076: a cor que o dicionário não resolveu passa pelo LEITOR (as palavras ditas num nome canônico só) e pelo MODELO conferido; texto livre de cor nunca é gravado
@@ -2941,6 +2951,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 item.cor_perfil = corPredominante; rastro.coresPadrao += 1
                 assumir(item.ordem, [{ atributo: 'cor', valor: corPredominante, origem: 'base_de_conhecimento' }])
             }
+        }
+        // PORTA INTERNA TEM MEDIDA PADRÃO (REGRA INVIOLÁVEL, dono do produto, 04/12/2026, reafirmada em 05/12/2026): 800 x 2100, marco padrão, sem adicional, gravada com a
+        // obs "medida padrão (confirmar na medição)". NUNCA se pergunta a medida da porta interna; o que o vendedor disse vale, e só o lado que falta recebe o padrão
+        for (const item of proposta_.itens) {
+            if (item.tipologia === null || !item.tipologia.startsWith('PI-') || (item.largura_mm !== null && item.altura_mm !== null)) continue
+            const donas = doCodigo(item.tipologia)
+            const dona = typeof item.familia === 'string' ? donas.filter((o) => o.familia === item.familia) : donas
+            if (dona.length === 0 || !dona.every((o) => o.formato === 'REVENDA')) continue
+            if (item.largura_mm === null) { item.largura_mm = MEDIDA_PADRAO_DA_PORTA_INTERNA.largura_mm; assumir(item.ordem, [{ atributo: 'largura_mm', valor: String(item.largura_mm), origem: 'padrao_da_tipologia' }]) }
+            if (item.altura_mm === null) { item.altura_mm = MEDIDA_PADRAO_DA_PORTA_INTERNA.altura_mm; assumir(item.ordem, [{ atributo: 'altura_mm', valor: String(item.altura_mm), origem: 'padrao_da_tipologia' }]) }
+            item.obs = [item.obs, MEDIDA_PADRAO_DA_PORTA_INTERNA.obs].filter((x): x is string => typeof x === 'string' && x.trim() !== '' && !x.includes(MEDIDA_PADRAO_DA_PORTA_INTERNA.obs)).concat(MEDIDA_PADRAO_DA_PORTA_INTERNA.obs).join(' · ')
         }
         // O VIDRO PADRÃO POR GRUPO DE TIPOLOGIA (dono do produto, 13/11/2026; `vidro-padrao.ts`): a esquadria COM tipologia e SEM vidro dito recebe o
         // CÓDIGO da base de conhecimento (a exceção da tipologia, senão o grupo — o par exato); sem padrão, fica sem vidro, e a conversa pergunta.
