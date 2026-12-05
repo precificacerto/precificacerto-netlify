@@ -408,6 +408,8 @@ type Rastro = {
     instrucoesSemEfeito: string
     /** A intenção sobre o levantamento que já existe (21/11/2026): alterar, acrescentar, ou a pergunta feita por não ter sido dita. */
     intencao: IntencaoNoLevantamento | 'perguntou' | '-' | `distinguiu:${string}`
+    /** 0139: o estado do levantamento foi recalculado pelos itens e voltou a COMPLETO */
+    estadoRecalculado: 'COMPLETO' | '-'
     /** Quantos itens iguais se fundiram nesta mensagem (03/11/2026). */
     fundidos: number
     /**
@@ -500,7 +502,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
     // o contexto e a fala: o ESTADO, nunca o texto
     const contexto = (r.contexto === '-' ? '' : ` contexto=${r.contexto}${r.fala === '-' ? '' : ` fala=${FALA_NO_LOG[r.fala]}`}`)
         + (r.instrucoes === '-' ? '' : ` instrucoes=${r.instrucoes}`) + (r.instrucoesDasEtapas === '-' ? '' : ` instrucao_etapa=${r.instrucoesDasEtapas}`)
-        + (r.descricoesDasEtapas === '-' ? '' : ` descricao_etapa=${r.descricoesDasEtapas}`) + (r.intencao === '-' ? '' : ` intencao=${r.intencao}`) + (r.textosDoCaminho === '-' ? '' : ` textos_caminho=${r.textosDoCaminho}`)
+        + (r.descricoesDasEtapas === '-' ? '' : ` descricao_etapa=${r.descricoesDasEtapas}`) + (r.intencao === '-' ? '' : ` intencao=${r.intencao}`) + (r.estadoRecalculado === '-' ? '' : ` estado_recalculado=${r.estadoRecalculado}`) + (r.textosDoCaminho === '-' ? '' : ` textos_caminho=${r.textosDoCaminho}`)
         + (r.instrucoesSemEfeito === '' ? '' : ` instrucao_sem_efeito=${r.instrucoesSemEfeito}`)
         + (r.fundidos > 0 ? ` agrupados=${r.fundidos}` : '') + (r.caminhos.length > 0 ? ` caminhos=${r.caminhos.join(',')}` : '') + (r.reenviadas > 0 ? ` reenviadas=${r.reenviadas}` : '')
         + (r.historico === '-' ? '' : ` historico=${r.historico}`) + (r.gravacao === '-' ? '' : ` gravacao=${r.gravacao}`) + (r.redacao === '-' ? '' : ` redacao=${r.redacao}`)
@@ -1516,7 +1518,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -1925,6 +1927,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const itens = await lerItens(c.tenantId, lev.id)
                 const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
                 if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
+                // 0139 (PO, 05/12/2026): o estado gravado nunca recusa sozinho — a completude é RECALCULADA pelos itens; sem item incompleto, o levantamento
+                // volta a COMPLETO (a limpeza de itens vazios não devolvia o estado) e segue. Só recusa nomeando o que falta (acima)
+                const { data: promovido, error: erroDoEstado } = await supabaseAdmin.from('orcamentista_levantamento').update({ estado: COMPLETO, atualizado_em: new Date().toISOString() })
+                    .eq('id', lev.id).eq('tenant_id', c.tenantId).eq('estado', EM_MONTAGEM).select('id')
+                if (erroDoEstado || (promovido ?? []).length > 1) throw new ErroAoGravar(`orcamentista_levantamento: não consegui recalcular o estado (${erroDoEstado?.message ?? 'linhas atingidas: ' + (promovido ?? []).length})`)
+                rastro.estadoRecalculado = (promovido ?? []).length === 1 ? 'COMPLETO' : '-'
                 sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
             } else {
                 // "levantamento N": carrega, mostra o resumo e calcula com as regras e preços de agora — o mesmo caminho do "sim", sem reenviar o arquivo velho

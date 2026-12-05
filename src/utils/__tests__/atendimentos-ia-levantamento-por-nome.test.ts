@@ -9355,6 +9355,36 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         expect(ultimoEnviado()).toMatch(new RegExp(`^Orçamento ${n}-PVC \\(.*\\) — `))
     })
 
+    it('0139 — levantamento completo → item incompleto entra → o item sai (a limpeza não devolveu o estado) → "Atualize orçamento N" calcula sem pedir nada; com o item incompleto, recusa NOMEANDO o que falta', async () => {
+        await fecharDp02('Casa do João')
+        for (const fam of (estado.db.orcamentista_familia_catalogo ?? []) as Linha[]) if (fam.chave === 'PVC') fam.sigla = 'PVC'
+        orc('Casa do João').familia = 'PVC'
+        const n = Number(lev('Casa do João').numero)
+        const levantamento = lev('Casa do João')
+        const base = itensDe(levantamento.id)[0]
+        // um item vazio entra (como os 16 e 17 do 39) e o levantamento fica EM_MONTAGEM
+        estado.db.orcamentista_levantamento_item.push({ ...base, id: 'item-vazio', ordem: 2, tipologia: null, familia: null, motor_id: null, largura_mm: null, altura_mm: null })
+        levantamento.estado = 'EM_MONTAGEM'
+        orc('Casa do João').valor_total_liquido = -1
+        estado.chamadasDaLlm = []
+        await chamar(`Atualize orçamento ${n}`)
+        semModelo()
+        expect(ultimoEnviado()).toMatch(/ainda está em montagem/i)
+        expect(ultimoEnviado()).toMatch(/Item 2: .*largura/)
+        expect(Number(orc('Casa do João').valor_total_liquido)).toBe(-1)
+        expect(levantamento.estado).toBe('EM_MONTAGEM')
+        // o item sai (limpeza): o estado gravado continua EM_MONTAGEM, mas a completude é recalculada pelos itens
+        estado.db.orcamentista_levantamento_item = estado.db.orcamentista_levantamento_item.filter((i) => i.id !== 'item-vazio')
+        expect(levantamento.estado).toBe('EM_MONTAGEM')
+        estado.chamadasDaLlm = []
+        await chamar(`Atualize orçamento ${n}`)
+        semModelo()
+        expect(ultimoEnviado()).not.toMatch(/em montagem|só o completo/i)
+        expect(levantamento.estado).toBe('COMPLETO')
+        expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
+        expect(linhaIa().pop()).toContain('estado_recalculado=COMPLETO')
+    })
+
     it('0058 (28/11/2026): "orçamento N" cujo cálculo recusa fala o NOME do orçamento (o número exibido), nunca o número interno', async () => {
         await fecharDp02('Casa do João')
         const numero = String(Number(orc('Casa do João').numero))
