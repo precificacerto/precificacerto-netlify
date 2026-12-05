@@ -98,7 +98,10 @@ export function valoresDoDesenho(
     // Cor dita que não é uma das duas: as duas valem 0, e a figura sem condição (`principal`) é a que serve. Cor ausente: nenhuma entra
     // (`ausente-vs-falso.md`), e a condição que a lê recusa NOMEADA, em vez de fingir que a cor não era branca.
     const cor = corComparavel(corDoPerfil)
-    if (cor !== '') { valores[VARIAVEL_COR_BRANCO] = cor === 'BRANCO' ? 1 : 0; valores[VARIAVEL_COR_PRETO] = cor === 'PRETO' ? 1 : 0 }
+    if (cor !== '') { // a palavra, não a cor inteira: "PRETO LISO", "PRETO TEXTURADO" e "PINTURA PRETO FOSCO" são pretos na figura; "PRETO" sozinho também
+        const palavras = cor.split(/[^A-Z0-9]+/)
+        valores[VARIAVEL_COR_BRANCO] = palavras.includes('BRANCO') && !palavras.includes('PRETO') ? 1 : 0
+        valores[VARIAVEL_COR_PRETO] = palavras.includes('PRETO') && !palavras.includes('BRANCO') ? 1 : 0 }
     return valores
 }
 export const VARIAVEL_COR_BRANCO = 'COR_BRANCO'

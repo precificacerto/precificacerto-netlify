@@ -188,8 +188,12 @@ export function corDaLista(v: unknown, cores: readonly string[]): string | null 
 }
 
 /** A pergunta da cor DITA que a empresa não tem (dono do produto, 08/11/2026): nomeia a cor e a lista — nunca a troca pela predominante. */
-export const fraseDaCorForaDaLista = (cor: string, cores: readonly string[]) =>
-    `A empresa não trabalha com ${cor} no perfil; as cores são ${cores.join(', ')}. Qual delas?`
+export const fraseDaCorForaDaLista = (cor: string, cores: readonly string[]) => {
+    // a cor EXISTE, escrita de mais de um jeito na lista (só a caixa difere): dizer que a empresa "não trabalha" com ela seria falso
+    const grafias = [...new Set(cores.filter((c) => c.toUpperCase() === cor.toUpperCase()))]
+    if (grafias.length > 1) return `A lista de cores da empresa traz ${cor} escrita de mais de um jeito (${grafias.join(', ')}), e não sei qual vale. Diga a cor completa (por exemplo, ${cores.filter((c) => c.toUpperCase().startsWith(cor.toUpperCase() + ' ')).slice(0, 2).join(' ou ') || cores.slice(0, 2).join(' ou ')}). Qual delas?`
+    return `A empresa não trabalha com ${cor} no perfil; as cores são ${cores.join(', ')}. Qual delas?`
+}
 
 export function valorValido(campo: CampoDaPreDefinicao, v: unknown, tipologias: readonly string[], cores: readonly string[]): unknown {
     switch (campo) {
