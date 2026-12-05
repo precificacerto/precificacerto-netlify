@@ -14,6 +14,7 @@
  * cliente já salvo, porque `recalcCustomerRecurrenceOnEdit` precisa do id.
  */
 
+import { isFeatureEnabled } from '@/config/feature-flags'
 import React, { useEffect, useState } from 'react'
 import { Button, Form, Input, InputNumber, Modal, Switch, message } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
@@ -305,7 +306,8 @@ export function FormularioDoCliente({ cliente, employees, aoSalvar, aoCancelar }
                         <Input.TextArea rows={3} placeholder="Notas sobre o cliente..." />
                     </Form.Item>
 
-                    {emEdicaoDe && (
+                    {/* Recorrência — oculta enquanto `recorrencia.visivel` for false (feature-flags.ts) */}
+                    {emEdicaoDe && isFeatureEnabled('recorrencia.visivel') && (
                         <div style={{ background: 'linear-gradient(135deg, rgba(122,90,248,0.08), rgba(122,90,248,0.02))', border: '1px solid rgba(122,90,248,0.18)', padding: 12, borderRadius: 8, marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                             <div>
                                 <div style={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
