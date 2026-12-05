@@ -85,6 +85,7 @@ export const fraseSemArquivo = () =>
 export function valoresDoDesenho(
     def: { variaveis: ReadonlyArray<{ variavel: string; padrao: string | null }> } | null,
     escolhas: Readonly<Record<string, number>>,
+    corDoPerfil?: string | null,
 ): Record<string, number> {
     const valores: Record<string, number> = {}
     for (const v of def?.variaveis ?? []) {
@@ -93,8 +94,16 @@ export function valoresDoDesenho(
     }
     // a escolha do vendedor vence o padrão, sempre
     for (const [nome, valor] of Object.entries(escolhas)) if (Number.isFinite(valor)) valores[nome] = valor
+    // A COR do item (0141, PO 05/12/2026: "a figura tem que ser coerente com a cor"): a condição do catálogo lê COR_BRANCO e COR_PRETO (1 ou 0).
+    // Cor dita que não é uma das duas: as duas valem 0, e a figura sem condição (`principal`) é a que serve. Cor ausente: nenhuma entra
+    // (`ausente-vs-falso.md`), e a condição que a lê recusa NOMEADA, em vez de fingir que a cor não era branca.
+    const cor = corComparavel(corDoPerfil)
+    if (cor !== '') { valores[VARIAVEL_COR_BRANCO] = cor === 'BRANCO' ? 1 : 0; valores[VARIAVEL_COR_PRETO] = cor === 'PRETO' ? 1 : 0 }
     return valores
 }
+export const VARIAVEL_COR_BRANCO = 'COR_BRANCO'
+export const VARIAVEL_COR_PRETO = 'COR_PRETO'
+const corComparavel = (c: string | null | undefined) => (c ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
 
 /** Os caminhos das candidatas cujo GRUPO é a família do item. Sem família, nenhuma (o desempate não acontece). */
 function familiaDoGrupo(candidatas: readonly DesenhoDoCatalogo[], familia: string | null | undefined): string[] {
