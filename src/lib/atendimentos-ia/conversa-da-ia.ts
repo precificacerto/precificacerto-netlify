@@ -176,7 +176,7 @@ import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, pedidoSemNumero, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
@@ -1862,6 +1862,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             referenciaDaCopia = { tipo: 'levantamento', numero: feita.novo.numero }
         }
         let referencia: ReferenciaPorNumero | null = referenciaDaCopia ?? referenciaPorNumero(c.texto, { numeroNu: valida === null })
+        // 0140: "então pode me atualizar o arquivo do levantamento?" (sem número) é o levantamento do CONTEXTO do turno — nunca um levantamento novo
+        if (!referencia && contextoDoTurno !== null && valida === null) {
+            const semNumero = pedidoSemNumero(c.texto)
+            if (semNumero) {
+                const adminDoContexto = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true
+                const numeroDoContexto = (await levantamentosParaIdentificar(c.tenantId, c.remetenteId, adminDoContexto, contextoDoTurno))[0]?.numero ?? null
+                if (numeroDoContexto !== null) { referencia = { tipo: 'levantamento', numero: numeroDoContexto, ...(semNumero.calcular ? { calcular: true as const } : {}) }; rastro.identificacao = `contexto=${numeroDoContexto}` }
+            }
+        }
         let citado: { numero: number; nome: string } | null = null
         // O "SIM" AO LEVANTAMENTO MOSTRADO (0063, regras 2 e 4): a pergunta "Confirma para gerar o orçamento?" fica esperando; o "sim" a ELA calcula o orçamento
         // com as regras e os preços de hoje (o mesmo do pedido explícito do orçamento). Qualquer outro comando a cancela (a referência apaga a pergunta)
@@ -2543,7 +2552,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // FALTA"): a ALTERAÇÃO sem nome, logo depois de a conversa ter tratado um levantamento do remetente (a última saída o gravou — o
                 // contexto do turno, 20261118000005), é sobre ELE. O cliente não se pergunta de novo; só o "novo" (outro cliente) ou um nome dito mudam
                 // o alvo. O contexto vale só para o levantamento do PRÓPRIO remetente, e nunca acha um que a conversa não tratou (o caso Alfredo × Daiane)
-                if (lido === null && intencao !== null && proposta.novo !== true && contextoDoTurno !== null) {
+                if (lido === null && (intencao !== null || esquadriasDaProposta(proposta).length === 0) && proposta.novo !== true && contextoDoTurno !== null) {
                     const doContexto = (doRemetente ?? await lerLevantamentos(c.tenantId, c.remetenteId, false)).find((l) => l.id === contextoDoTurno)
                     if (doContexto) { lido = doContexto.nome; rastro.nome = 'do_contexto' }
                 }

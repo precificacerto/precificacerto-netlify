@@ -1,4 +1,4 @@
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero, numeroCitado } from '@/lib/atendimentos-ia/referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero, numeroCitado, pedidoSemNumero } from '@/lib/atendimentos-ia/referencia-por-numero'
 
 describe('0050 — reconhecer a referência por número', () => {
     it.each([
@@ -196,5 +196,13 @@ describe('0137 — o número do levantamento em qualquer posição da frase, com
     })
     it('quantidade NÃO é levantamento: "gera 4 portas", "gera duas portas de 800 por 2100", "atualizar 2 janelas"', () => {
         for (const t of ['gera 4 portas', 'gera duas portas de 800 por 2100', 'atualizar 2 janelas', 'gera 4 portas internas 800 por 2100']) expect(referenciaPorNumero(t, { numeroNu: false })).toBeNull()
+    })
+})
+
+describe('0140 — o pedido SEM número (o levantamento é o do contexto)', () => {
+    it('"então pode me atualizar o arquivo do levantamento?" e "manda o pdf do orçamento" valem; com número, esquadria ou sem verbo, não', () => {
+        expect(pedidoSemNumero('então pode me atualizar o arquivo do levantamento?')).toEqual({ calcular: true })
+        expect(pedidoSemNumero('manda o pdf do orçamento')).toEqual({ calcular: false })
+        for (const t of ['atualizar o levantamento 39', 'atualiza as janelas do levantamento', 'o arquivo do levantamento', 'quero uma janela de correr']) expect(pedidoSemNumero(t)).toBeNull()
     })
 })

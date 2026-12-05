@@ -9385,6 +9385,27 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         expect(linhaIa().pop()).toContain('estado_recalculado=COMPLETO')
     })
 
+    it('0140 — "então pode me atualizar o arquivo do levantamento?" (sem número) é o levantamento do CONTEXTO: calcula, sem criar levantamento novo nem pedir tipo ou cor do perfil', async () => {
+        await fecharDp02('Casa do João')
+        for (const fam of (estado.db.orcamentista_familia_catalogo ?? []) as Linha[]) if (fam.chave === 'PVC') fam.sigla = 'PVC'
+        orc('Casa do João').familia = 'PVC'
+        orc('Casa do João').valor_total_liquido = -1
+        const antes = levantamentos().length
+        estado.chamadasDaLlm = []
+        await chamar('então pode me atualizar o arquivo do levantamento?')
+        semModelo()
+        expect(levantamentos()).toHaveLength(antes)
+        expect(ultimoEnviado()).not.toMatch(/tipo deste item|cor do perfil/i)
+        expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
+    })
+    it('0140 — "Sim portas internas" sem esquadria proposta, logo depois de um levantamento tratado, NÃO pergunta o nome do cliente: é o levantamento do contexto', async () => {
+        await fecharDp02('Casa do João')
+        llmResponde({ itens: [] })
+        await chamar('Sim portas internas')
+        expect(ultimoEnviado()).not.toMatch(/nome do cliente|Cliente Maria Souza/i)
+        expect(levantamentos()).toHaveLength(1)
+    })
+
     it('0058 (28/11/2026): "orçamento N" cujo cálculo recusa fala o NOME do orçamento (o número exibido), nunca o número interno', async () => {
         await fecharDp02('Casa do João')
         const numero = String(Number(orc('Casa do João').numero))

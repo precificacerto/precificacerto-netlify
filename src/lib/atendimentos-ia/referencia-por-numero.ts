@@ -235,3 +235,20 @@ export const nomeDoOrcamento = (o: { numero: number; numeroExibido?: string; lev
     if ((exibido === null || exibido === String(o.numero)) && typeof o.levantamentoNumero === 'number') return `orçamento do levantamento ${o.levantamentoNumero}`
     return `orçamento ${exibido ?? o.numero}`
 }
+
+/**
+ * O PEDIDO SEM NÚMERO (0140, PO 05/12/2026): "então pode me atualizar o arquivo do levantamento?" — verbo de ação, a palavra levantamento/orçamento/arquivo/pdf e
+ * mais nada que seja conteúdo. Sem número, o levantamento é o do CONTEXTO do turno (o que a última resposta tratou); quem chama resolve o número. Nunca vale
+ * com dígito na frase (aí é numeroComVerbo/numeroNaFrase) nem com palavra de esquadria.
+ */
+const ALVO_DO_PEDIDO_SEM_NUMERO = new Set(['levantamento', 'levantamentos', 'lev', 'orcamento', 'orcamentos', 'arquivo', 'pdf'])
+const ENCHIMENTO_DO_PEDIDO_SEM_NUMERO = new Set(['entao', 'agora', 'tambem', 'ja', 'la', 'isso', 'esse', 'essa', 'dele', 'desse', 'dessa'])
+export function pedidoSemNumero(texto: string): { calcular: boolean } | null {
+    const palavras = semAcento(texto).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+    if (palavras.some((p) => /\d/.test(p))) return null
+    if (palavras.some((p) => !ENCHIMENTO.has(p) && !ENCHIMENTO_DO_PEDIDO_SEM_NUMERO.has(p))) return null
+    if (!palavras.some((p) => ALVO_DO_PEDIDO_SEM_NUMERO.has(p))) return null
+    const calcula = palavras.some((p) => ACAO_QUE_CALCULA.has(p))
+    if (!calcula && !palavras.some((p) => ACAO_QUE_MOSTRA.has(p))) return null
+    return { calcular: calcula }
+}
