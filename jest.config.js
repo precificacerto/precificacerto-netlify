@@ -8,12 +8,9 @@ const createJestConfig = nextJest({
 // Add any custom config to be passed to Jest
 const customJestConfig = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
-  // Fora do app Next: framework AIOS (.aios-core/, .cursor/) e cópia legada (web-app/)
-  // trazem suítes próprias que não pertencem a esta aplicação e quebram o run de CI.
+  // Fora do app Next: a cópia legada (web-app/), quando existir numa máquina, traz suítes que não são desta aplicação.
   testPathIgnorePatterns: [
     '<rootDir>/node_modules/',
-    '<rootDir>/.aios-core/',
-    '<rootDir>/.cursor/',
     '<rootDir>/web-app/',
     // módulos de dados que os testes importam — não são suítes
     '/__tests__/fixtures/',

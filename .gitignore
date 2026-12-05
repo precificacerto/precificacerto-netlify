@@ -155,15 +155,13 @@ dist/
 build/
 logs/
 
-# IDE & OS (AIOS)
+# IDE & OS
 Thumbs.db
 .idea/
 *.swp
 
-# AIOS Local (AIOS)
-.aios-core/local/
+# Local
 .claude/settings.local.json
-.aios/install-log.txt
 .vercel
 .env*
 

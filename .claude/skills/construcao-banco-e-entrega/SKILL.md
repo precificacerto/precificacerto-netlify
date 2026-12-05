@@ -80,7 +80,7 @@ Esta skill **define** os portões.
 
 - Lint e typecheck do CI rodam com `continue-on-error: true`; o portão real de tipos é `check-tsc` (linha de base).
 - `docs/migrations/*.sql` estão fora de `supabase/migrations` e não são aplicados.
-- `AGENTS.md` (AIOS) contradiz o CLAUDE.md sobre merge e scripts: vale o CLAUDE.md.
+- O AIOS foi removido em 05/12/2026; o `AGENTS.md` antigo está em `docs/regras/arquivo/AGENTS-aios.md`. Vale o CLAUDE.md.
 
 ## Não fazer
 
