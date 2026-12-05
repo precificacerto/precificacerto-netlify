@@ -58,7 +58,7 @@ export function ItensPrecificados({ itens, recusaDosItens, pesos, interna, preco
                         </div>
                         <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }} data-valor-do-item="">
                             {r ? <>
-                                <div style={{ fontSize: 12 }}>{reais(r.unitario)} × {r.quantidade}</div><Typography.Text strong>{reais(r.total)}</Typography.Text></> : '—'}
+                                <div style={{ fontSize: 12 }}>{reais(r.unitario)} × {r.quantidade}{r.ajuste ? ` + ${reais(r.ajuste / 100)} de ajuste` : ''}</div><Typography.Text strong>{reais(r.total)}</Typography.Text></> : '—'}
                         </div>
                     </div>
                 )

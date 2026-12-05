@@ -5,7 +5,7 @@
  * de cada item é unitário × quantidade, o maior resto com desempate pela ordem, e a recusa nomeada quando nenhuma partilha em centavos fecha.
  */
 import {
-    FRASE_DA_INTERNA_NAO_POSITIVA, FRASE_SEM_ITENS, fraseDaInternaForaDoCentavo, fraseDaQuantidade, fraseDaSobra, fraseDoPeso, ratearOperacaoInterna, reais,
+    FRASE_DA_INTERNA_NAO_POSITIVA, FRASE_SEM_ITENS, fraseDaInternaForaDoCentavo, fraseDaQuantidade, fraseDoPeso, ratearOperacaoInterna, reais,
 } from '@/lib/atendimentos-ia/rateio-do-orcamento'
 
 const ok = (r: ReturnType<typeof ratearOperacaoInterna>) => { if ('recusa' in r) throw new Error(r.recusa); return r }
@@ -58,9 +58,12 @@ describe('o maior resto, com desempate determinístico', () => {
 })
 
 describe('as recusas, nomeadas — nunca aproxima', () => {
-    it('todas as quantidades pares e um centavo ímpar: recusa, com a sobra e o divisor', () => {
-        const r = ratearOperacaoInterna(10.01, [{ ordem: 1, quantidade: 2, peso: 1 }, { ordem: 2, quantidade: 4, peso: 1 }])
-        expect(r).toEqual({ ok: false, recusa: fraseDaSobra(1, [2, 4], 2) })
+    it('0138 — todas as quantidades pares e um centavo ímpar NÃO recusa: o centavo vai ao item de maior valor, e a soma bate', () => {
+        const r = ok(ratearOperacaoInterna(10.01, [{ ordem: 1, quantidade: 2, peso: 1 }, { ordem: 2, quantidade: 4, peso: 3 }]))
+        expect(soma(r)).toBe(1001)
+        const ajustados = r.itens.filter((i) => i.ajuste !== undefined)
+        expect(ajustados).toHaveLength(1)
+        expect(ajustados[0].total).toBe(ajustados[0].unitario * ajustados[0].quantidade + (ajustados[0].ajuste as number))
     })
     it('a interna fora do centavo, zero ou negativa; sem itens; quantidade e peso inválidos', () => {
         expect(ratearOperacaoInterna(10.005, [{ ordem: 1, quantidade: 1, peso: 1 }])).toEqual({ ok: false, recusa: fraseDaInternaForaDoCentavo(10.005) })
@@ -74,5 +77,31 @@ describe('as recusas, nomeadas — nunca aproxima', () => {
     it('reais no formato brasileiro', () => {
         expect(reais(219826)).toBe('R$ 2.198,26')
         expect(reais(5)).toBe('R$ 0,05')
+    })
+})
+
+
+describe('0138 — o mesmo orçamento com lucro 8, 9, 10, 11, 12 e 13 nunca recusa, e a soma dos itens = o total ao centavo', () => {
+    // o interno = custo × (1 + lucro): a varredura do pedido, sobre os orçamentos de quantidades 4 e 2 (39-PMJ), os do 39-PVC (várias quantidades) e pares/ímpares
+    const casos: Array<[string, Array<{ quantidade: number; peso: number }>, number]> = [
+        ['39-PMJ (4 e 2 un.)', [{ quantidade: 4, peso: 3820.4 }, { quantidade: 2, peso: 1809.3 }], 9539.4],
+        ['39-PVC (13 itens, quantidades mistas)', [2, 1, 3, 1, 2, 1, 4, 1, 2, 1, 1, 2, 1].map((quantidade, i) => ({ quantidade, peso: 1000 + i * 137.37 })), 31000.31],
+        ['só quantidades pares', [{ quantidade: 2, peso: 700.01 }, { quantidade: 4, peso: 1300.77 }, { quantidade: 6, peso: 90.5 }], 5000],
+    ]
+    for (const [nome, itens, custo] of casos) {
+        for (const lucro of [8, 9, 10, 11, 12, 13]) {
+            it(`${nome}, lucro ${lucro}%`, () => {
+                const interna = Math.round(custo * (1 + lucro / 100) * 100) / 100
+                const r = ok(ratearOperacaoInterna(interna, itens.map((x, i) => ({ ordem: i + 1, ...x }))))
+                expect(soma(r)).toBe(Math.round(interna * 100))
+                expect(r.itens.reduce((s, i) => s + (i.ajuste ?? 0), 0)).toBeLessThan(Math.max(...itens.map((x) => x.quantidade)))
+            })
+        }
+    }
+    it('varredura: 3000 totais seguidos em centavos × quantidades pares e mistas: nunca recusa, sempre fecha', () => {
+        for (let c = 100000; c < 103000; c++) for (const qs of [[2, 4], [4, 2], [2, 2, 2], [4, 2, 1], [6, 4, 2]]) {
+            const r = ok(ratearOperacaoInterna(c / 100, qs.map((quantidade, i) => ({ ordem: i + 1, quantidade, peso: 100 + i * 31.7 }))))
+            if (soma(r) !== c) throw new Error(`não fecha: ${c} ${qs}`)
+        }
     })
 })
