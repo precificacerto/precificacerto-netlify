@@ -965,3 +965,27 @@ describe('0117 — atualizar refaz a cadeia e a resposta diz o que mudou (percen
         expect(pedidoDeAtualizar('atualiza o levantamento')).toBe(false)
     })
 })
+
+describe('juntarResultados: a falha de uma família não some quando a outra enviou o arquivo (PO, 06/12/2026)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { juntarResultados } = require('@/lib/atendimentos-ia/travessia-do-levantamento')
+    it('a família que não chegou entra no aviso, ao lado do aviso da que chegou', () => {
+        const r = juntarResultados([
+            { familia: 'PVC', r: { rastro: 'a', paraOVendedor: 'Atualizei o orçamento 39-PVC.', aviso: 'Percentuais mantidos.', enviadoPara: '5547', idDoEnvio: 'x' } },
+            { familia: 'PORTA_INTERNA_MJ', r: { rastro: 'b', paraOVendedor: 'O orçamento 39-PMJ não chegou: o cálculo falhou.' } },
+        ])
+        expect(r.aviso).toContain('Percentuais mantidos.')
+        expect(r.aviso).toContain('O orçamento 39-PMJ não chegou')
+    })
+    it('sem arquivo enviado por ninguém, nada é duplicado no aviso (o paraOVendedor já mostra tudo)', () => {
+        const r = juntarResultados([
+            { familia: 'PVC', r: { rastro: 'a', paraOVendedor: 'falhou 1' } },
+            { familia: 'PI', r: { rastro: 'b', paraOVendedor: 'falhou 2' } },
+        ])
+        expect(r.aviso).toBeUndefined()
+    })
+    it('uma família só: o resultado volta intacto', () => {
+        const x = { rastro: 'a', paraOVendedor: 'ok', aviso: 'av' }
+        expect(juntarResultados([{ familia: 'PVC', r: x }])).toBe(x)
+    })
+})
