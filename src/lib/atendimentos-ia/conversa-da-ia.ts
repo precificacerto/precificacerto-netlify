@@ -247,7 +247,7 @@ import {
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { aprenderNoDicionario, lerCoresCanonicas, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
-import { MEDIDA_PADRAO_DA_PORTA_INTERNA } from '@/lib/atendimentos-ia/porta-interna-padrao'
+import { MEDIDA_PADRAO_DA_PORTA_INTERNA, medidaPadraoDoItemGravado } from '@/lib/atendimentos-ia/porta-interna-padrao'
 import { palavrasDaCor, resolverCorCanonica, resolverCorDaPorta } from '@/lib/atendimentos-ia/cor-canonica'
 import { FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
 import { pedidoDeSeparacao } from '@/lib/atendimentos-ia/separacao-na-conversa'
@@ -1935,6 +1935,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             } else if (lev.estado !== COMPLETO) {
                 // o levantamento ainda em montagem: carregado como o contexto da conversa; a pergunta é só a escolha que falta, item a item
                 const itens = await lerItens(c.tenantId, lev.id)
+                // REGRA INVIOLÁVEL da porta interna (PO, 06/12/2026): o "Atualize" relê os itens JÁ gravados; porta interna sem medida recebe 800 x 2100 e segue, nunca pergunta
+                for (const it of itens) {
+                    const padrao = medidaPadraoDoItemGravado(it, doCodigo)
+                    if (padrao === null) continue
+                    const { error: erroDaMedida } = await supabaseAdmin.from('orcamentista_levantamento_item')
+                        .update({ largura_mm: padrao.largura_mm, altura_mm: padrao.altura_mm, obs: padrao.obs }).eq('id', it.id).eq('tenant_id', c.tenantId)
+                    if (erroDaMedida) throw new ErroAoGravar(`orcamentista_levantamento_item: não consegui gravar a medida padrão da porta interna (${erroDaMedida.message})`)
+                    it.largura_mm = padrao.largura_mm; it.altura_mm = padrao.altura_mm; it.obs = padrao.obs
+                }
                 const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
                 if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
                 // 0139 (PO, 05/12/2026): o estado gravado nunca recusa sozinho — a completude é RECALCULADA pelos itens; sem item incompleto, o levantamento
