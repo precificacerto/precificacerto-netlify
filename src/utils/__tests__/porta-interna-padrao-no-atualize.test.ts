@@ -2,7 +2,7 @@ import { readFileSync } from 'fs'
 import { medidaPadraoDoItemGravado } from '@/lib/atendimentos-ia/porta-interna-padrao'
 
 const revenda = () => [{ familia: 'PORTA_INTERNA_MJ', formato: 'REVENDA' }]
-const item = (o: Partial<{ tipologia: string | null; largura_mm: number | null; altura_mm: number | null; obs: string | null; familia: string | null }> = {}) =>
+const item = (o: Partial<{ tipologia: string | null; largura_mm: number | null; altura_mm: number | null; obs: string | null; familia: string | null }> = {}): { tipologia: string | null; largura_mm: number | null; altura_mm: number | null; obs: string | null; familia: string | null } =>
     ({ tipologia: 'PI-GIRO', largura_mm: null, altura_mm: null, obs: null, familia: 'PORTA_INTERNA_MJ', ...o })
 
 describe('medida padrão da porta interna num item já gravado ("Atualize o levantamento N")', () => {

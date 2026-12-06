@@ -5,8 +5,8 @@
  */
 export const MEDIDA_PADRAO_DA_PORTA_INTERNA = { largura_mm: 800, altura_mm: 2100, obs: 'medida padrão (confirmar na medição)' } as const
 
-type DonaDaTipologia = { familia: string; formato: string }
-type ItemComPortaInterna = { tipologia: string | null; largura_mm: number | null; altura_mm: number | null; obs: string | null; familia?: string | null }
+type DonaDaTipologia = { familia: string; formato?: string | null }
+type ItemComPortaInterna = { tipologia: string | null; largura_mm: number | null; altura_mm: number | null; obs?: string | null; familia?: string | null }
 
 /**
  * A MEDIDA PADRÃO DA PORTA INTERNA NUM ITEM JÁ GRAVADO (regra inviolável, PO, 05/12/2026): o "Atualize o levantamento N" relê os itens que já estão no
