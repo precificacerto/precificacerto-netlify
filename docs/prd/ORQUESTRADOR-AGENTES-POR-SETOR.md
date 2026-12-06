@@ -386,6 +386,30 @@ Regras de humanização, cada uma com o seu motivo:
 4. **pausa** o agente para aquele remetente e assunto até a pessoa liberar, ou por 2 h, para não disputar a conversa com o
    humano.
 
+### 6.2.1 O responsável do setor, pelo WhatsApp
+
+- **Cadastro:** na Conectividade I.A., seção Orquestrador, cada setor tem um **responsável**: um funcionário com telefone no
+  cadastro, mais um substituto opcional. Setor sem responsável usa o administrador da empresa.
+- **Disparo:** o orquestrador manda a mensagem pela mesma instância WUZAPI do orquestrador, para o telefone do responsável, e
+  grava o envio em `admin_notifications`.
+- **Quando dispara.** Falta de informação **não** dispara de cara: primeiro o agente pergunta ao remetente, uma vez, tudo junto.
+  Dispara quando:
+  1. o agente não entendeu depois dessa pergunta: a resposta não resolveu, ou o classificador ficou abaixo de 0,4;
+  2. qualquer gatilho de 6.2: pedido de pessoa, irritação, laço, 2 falhas, fora de todo setor ou setor sem agente.
+- **Mensagem ao responsável**, curta, com o que ele precisa para agir sem abrir o sistema:
+  > Atendimento I.A. — preciso de você. **Quem:** Vendedor X. **Assunto:** levantamento 39 (Cliente Y). **Pediu:** "portas
+  > internas do 39". **Já fiz:** arquivo do levantamento. **Travou em:** não sei se é complemento ou alteração. **Responda aqui
+  > ou fale com ele.**
+- **Contra o excesso de mensagens:** no máximo uma mensagem por assunto a cada 2 h; o que acontecer depois disso entra na mesma
+  ocorrência. O agente pausa aquele assunto até o responsável responder ou até passarem as 2 h.
+- **A resposta do responsável:** se ele responde no WhatsApp do orquestrador, a mensagem é de um remetente autorizado e volta para
+  o mesmo assunto. O que ele disser vale como dado para o agente, nunca como regra nova (6.1, item 4).
+- **Ao remetente:** "Isso precisa de uma pessoa. Já avisei {responsável}, e a resposta vem por aqui."
+
+Modelo de dados: `orquestrador_setor_empresa` ganha `responsavel_employee_id` e `substituto_employee_id`, e o registro da
+passagem fica em `orquestrador_passagem(id, tenant_id, setor, remetente_id, assunto, motivo, enviado_para, enviado_em,
+resolvido_em)`.
+
 ### 6.3 Recusa por permissão (não é passagem)
 
 > "Nota fiscal não está liberada para o seu número. Quem libera é o administrador, na Conectividade I.A."
