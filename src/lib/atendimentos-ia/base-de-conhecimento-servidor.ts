@@ -16,6 +16,7 @@
  * O LOG: uma linha `[BASE-DE-CONHECIMENTO]` em `console.error` (o log da Vercel deste projeto só
  * exibe stderr), com a função e o código do erro — nunca o corpo do pedido.
  */
+import { FalhaDosCnpjs, lerCnpjsDaConta } from '@/lib/cnpjs-da-conta-servidor'
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { supabaseAdmin } from '@/supabase/admin'
 import { NICHO_DAS_ESQUADRIAS, UUID, ehNichoDasEsquadrias, type ErroNomeado } from '@/lib/atendimentos-ia/base-de-conhecimento'
@@ -323,12 +324,10 @@ export function categoriasDasTabelas(tabelas: ReadonlyArray<{ categoria_chave?: 
  * pendente: 42P01/PGRST205); qualquer outra falha é falha de leitura. A alíquota nula segue nula: nunca zero.
  */
 async function lerCnpjsDaEmpresa(tenantId: string): Promise<Linha[] | undefined> {
-    const { data, error } = await db().from('orcamentista_empresa_cnpj').select('id, cnpj, nome, regime_tributario, das_aliquota_pct').eq('tenant_id', tenantId)
-    if (error) {
-        if (['42P01', 'PGRST205'].includes((error as { code?: string }).code ?? '')) return undefined
-        throw new FalhaDeLeitura('orcamentista_empresa_cnpj', (error as { code?: string }).code)
+    try { return await lerCnpjsDaConta(tenantId) as unknown as Linha[] | undefined } catch (e) {
+        if (e instanceof FalhaDosCnpjs) throw new FalhaDeLeitura(e.onde, e.codigo)
+        throw e
     }
-    return ((data ?? []) as Linha[]).sort((a, b) => porTexto('regime_tributario')(a, b) || porTexto('cnpj')(a, b))
 }
 
 /**

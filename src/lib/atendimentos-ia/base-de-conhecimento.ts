@@ -492,43 +492,6 @@ export function errosDosCamposForaDaTelaNaArvore(arvore: unknown): ErroNomeado[]
 }
 
 // ── O CNPJ DA EMPRESA E O VÍNCULO DA FAMÍLIA (dono do produto, 06/12/2026) ─────────────────────────────────────────────────
-export const REGIMES_DO_CNPJ = ['LUCRO_REAL', 'SIMPLES_NACIONAL'] as const
-export type RegimeDoCnpj = (typeof REGIMES_DO_CNPJ)[number]
-
-/**
- * O corpo do PUT /cnpj-da-empresa: `{ cnpj, nome?, regime, das? }`. O CNPJ chega com ou sem máscara e segue só com os 14 dígitos. O DAS é a
- * alíquota em % (aceita vírgula): vazio ou nulo = NÃO INFORMADO (nunca zero), e só vale no Simples, entre 0 e 100 (exclusive). Zero, texto e
- * fora da faixa são recusa nomeada: `ausente-vs-falso`.
- */
-export function lerCorpoDoCnpjDaEmpresa(corpo: unknown): { cnpj: string; nome: string | null; regime: RegimeDoCnpj | null; das: number | null; erros: ErroNomeado[] } {
-    const vazio = { cnpj: '', nome: null as string | null, regime: null as RegimeDoCnpj | null, das: null as number | null }
-    const b = corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? (corpo as Record<string, unknown>) : null
-    if (!b) return { ...vazio, erros: [{ campo: 'corpo', mensagem: 'o corpo é { cnpj, nome, regime, das }' }] }
-    const erros: ErroNomeado[] = Object.keys(b).filter((k) => !['cnpj', 'nome', 'regime', 'das'].includes(k)).map((k) => (k === 'por'
-        ? { campo: 'por', mensagem: 'o autor é o usuário da sessão: `por` no corpo não é aceito' }
-        : { campo: k, mensagem: 'campo desconhecido (só cnpj, nome, regime e das)' }))
-    const cnpj = typeof b.cnpj === 'string' ? b.cnpj.replace(/\D/g, '') : ''
-    if (!/^[0-9]{14}$/.test(cnpj)) erros.push({ campo: 'cnpj', mensagem: 'obrigatório: o CNPJ, com 14 dígitos' })
-    const regime = typeof b.regime === 'string' ? b.regime.trim().toUpperCase() : ''
-    const regimeValido = (REGIMES_DO_CNPJ as readonly string[]).includes(regime) ? (regime as RegimeDoCnpj) : null
-    if (!regimeValido) erros.push({ campo: 'regime', mensagem: 'obrigatório: LUCRO_REAL ou SIMPLES_NACIONAL' })
-    let nome: string | null = null
-    if (b.nome !== undefined && b.nome !== null && b.nome !== '') {
-        if (typeof b.nome !== 'string') erros.push({ campo: 'nome', mensagem: 'tem de ser texto' })
-        else if (b.nome.trim().length > 120) erros.push({ campo: 'nome', mensagem: 'no máximo 120 caracteres' })
-        else nome = b.nome.trim() === '' ? null : b.nome.trim()
-    }
-    let das: number | null = null
-    const bruto = b.das
-    if (bruto !== undefined && bruto !== null && !(typeof bruto === 'string' && bruto.trim() === '')) {
-        const n = typeof bruto === 'number' ? bruto : typeof bruto === 'string' && /^[0-9]+([.,][0-9]+)?$/.test(bruto.trim()) ? Number(bruto.trim().replace(',', '.')) : NaN
-        if (!Number.isFinite(n) || n <= 0 || n >= 100) erros.push({ campo: 'das', mensagem: 'a alíquota do DAS é um número maior que 0 e menor que 100 (em %); vazio = não informada' })
-        else if (regimeValido !== 'SIMPLES_NACIONAL') erros.push({ campo: 'das', mensagem: 'a alíquota do DAS é só do Simples Nacional' })
-        else das = n
-    }
-    return { cnpj, nome, regime: regimeValido, das, erros }
-}
-
 /** O corpo do PUT /cnpj-da-materia-prima: `{ materia_prima: uuid, cnpj_id: uuid | null }`. Nulo desvincula (volta ao regime da empresa). */
 export function lerCorpoDoCnpjDaMateriaPrima(corpo: unknown): { materia_prima: string; cnpj_id: string | null; erros: ErroNomeado[] } {
     const b = corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? (corpo as Record<string, unknown>) : null

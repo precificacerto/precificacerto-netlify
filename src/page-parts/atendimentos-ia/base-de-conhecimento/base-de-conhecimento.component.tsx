@@ -34,7 +34,7 @@ import {
 import {
     arvoreDoDepois, formularioDaArvore, planoDaArvore, type ArvoreLida, type EstadoDaArvore,
 } from '@/page-parts/atendimentos-ia/base-de-conhecimento/arvore'
-import { CnpjDaFamilia, CnpjsDaEmpresa, type RegimeDoCnpjNaTela } from './cnpjs-da-empresa.component'
+import { CnpjDaFamilia, CnpjsDaEmpresa } from './cnpjs-da-empresa.component'
 import { MateriasPrimas } from '@/page-parts/atendimentos-ia/base-de-conhecimento/materias-primas.component'
 import { EtapasDaFamilia } from '@/page-parts/atendimentos-ia/etapas-da-familia.component'
 
@@ -200,12 +200,6 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
         const nova = await chamarRota<ArvoreLida>(ROTAS_DA_BASE.arvore(tenantId))
         setArvore(nova)
         setFormArvore(formularioDaArvore(nova))
-    }
-    /** O CNPJ da empresa (regime e DAS) grava na hora, por rota própria, e relê a árvore. A recusa volta à linha que a pediu. */
-    async function gravarCnpj(c: { cnpj: string; nome: string; regime: RegimeDoCnpjNaTela; das: string }) {
-        await chamarRota(ROTAS_DA_BASE.cnpjDaEmpresa(tenantId), 'PUT', { cnpj: c.cnpj, nome: c.nome, regime: c.regime, das: c.das })
-        await relerAArvore()
-        message.success('CNPJ salvo')
     }
     /** O CNPJ da família grava na hora, por rota própria, e relê a árvore — só sem alteração pendente. */
     async function vincularCnpj(materiaPrimaId: string, cnpjId: string | null) {
@@ -471,8 +465,8 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
             {/* A marca e as observações gravam sozinhas, fora do "Salvar alterações": cada uma é a ação inteira (16/11/2026) */}
             <MarcaDaEmpresa tenantId={tenantId} />
             <ObservacoesDoOrcamento tenantId={tenantId} />
-            {/* Os CNPJs da empresa (06/12/2026) gravam sozinhos, como a marca; só aparecem com a migração aplicada */}
-            {arvore?.cnpjs_da_empresa && <CnpjsDaEmpresa cnpjs={arvore.cnpjs_da_empresa} aoGravar={gravarCnpj} />}
+            {/* Os CNPJs da empresa (06/12/2026) são cadastrados pela PRÓPRIA conta, em Configurações; aqui só se leem. Só aparecem com a migração aplicada */}
+            {arvore?.cnpjs_da_empresa && <CnpjsDaEmpresa cnpjs={arvore.cnpjs_da_empresa} />}
             {ORDEM_DOS_BLOCOS.map((b) => (b === 'ambientes' ? blocoDosAmbientes
                 : b === 'vendedores' ? blocoDosVendedores
                     : b === 'adicionais' ? blocoDosAdicionais
