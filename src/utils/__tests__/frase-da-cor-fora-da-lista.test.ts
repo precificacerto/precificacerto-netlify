@@ -11,3 +11,17 @@ describe('fraseDaCorForaDaLista', () => {
         expect(f).toContain('PRETO LISO')
     })
 })
+
+import { resolverCorDaPorta } from '@/lib/atendimentos-ia/cor-canonica'
+describe('resolverCorDaPorta', () => {
+    const MJ = ['BRANCO', 'PRETO', 'FREIJÓ']
+    it('"preto liso" na lista da porta é PRETO; "preto" e "branca" também', () => {
+        expect(resolverCorDaPorta('preto liso', MJ)).toEqual({ ok: true, cor: 'PRETO' })
+        expect(resolverCorDaPorta('Preto', MJ)).toEqual({ ok: true, cor: 'PRETO' })
+        expect(resolverCorDaPorta('branca', MJ)).toEqual({ ok: true, cor: 'BRANCO' })
+    })
+    it('cor que a porta não tem continua sem resolver (preto texturado, roxo)', () => {
+        expect(resolverCorDaPorta('preto texturado', MJ).ok).toBe(false)
+        expect(resolverCorDaPorta('roxo liso', MJ).ok).toBe(false)
+    })
+})

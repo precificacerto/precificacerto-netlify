@@ -10042,6 +10042,16 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
         expect(Number(orcamentos()[0].valor_total_liquido)).toBeCloseTo(9539.4, 2)
     })
 
+    it('REGRA INVIOLÁVEL: porta interna SEM medida ganha 800 x 2100 com a obs, "preto liso" é PRETO, e nada de medida na pergunta', async () => {
+        comPortaInterna()
+        llmResponde({ nome: 'Teste Padrao', itens: [{ tipologia: 'PI-GIRO', quantidade: 2, cor_perfil: 'preto liso' }] })
+        await chamar('Cliente Teste Padrao. Acrescente 2 portas internas de abrir preto liso')
+        expect(ultimoEnviado()).not.toMatch(/largura|altura|medida|cor da porta|n[aã]o trabalha/i)
+        const itens = itensDe(levantamentos()[0].id)
+        expect(itens.map((i) => [i.quantidade, i.tipologia, i.cor_perfil, i.largura_mm, i.altura_mm])).toEqual([[2, 'PI-GIRO', 'PRETO', 800, 2100]])
+        expect(String(itens[0].obs)).toContain('medida padrão (confirmar na medição)')
+    })
+
     it('"atualize o 39" (sem família dita) calcula e manda o orçamento de CADA família do levantamento (PVC e PMJ)', async () => {
         await levantamento39()
         for (const o of orcamentos()) o.valor_total_liquido = -1
