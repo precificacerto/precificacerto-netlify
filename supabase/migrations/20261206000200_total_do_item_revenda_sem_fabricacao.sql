@@ -5,7 +5,7 @@
 -- só aceita fabricação com tempo e minuto) e o total = materiais. O item de revenda nunca conseguia gravar o total, e o orçamento da família ficava sem preço.
 -- A mudança: o total só exige os materiais (`custo_liquido_total IS NULL OR custo_liquido_materiais IS NOT NULL`). A fabricação continua opcional e, quando
 -- existe, continua amarrada ao tempo e ao minuto pela outra CHECK. Relaxar não invalida nenhuma linha existente.
--- AUTORIZADO-PO: pendente — a linha com a data e o motivo é escrita pelo dono do produto (ALTER ... DROP CONSTRAINT).
+-- AUTORIZADO-PO: 2026-12-06 o dono do produto autorizou, nesta conversa, o assistente a escrever esta linha: relaxar a CHECK total_derivado para o item de revenda (porta interna) calcular sem custo de fabricação
 BEGIN;
 
 DO $guarda$
