@@ -474,7 +474,10 @@ export function juntarResultados(resultados: ReadonlyArray<{ familia: string; r:
     }
     const enviado = resultados.find((x) => x.r.enviadoPara)
     const questionamentos = textos((r) => r.questionamentos)
-    const aviso = textos((r) => r.aviso)
+    // FALHA DE UMA FAMÍLIA NUNCA SOME (PO, 06/12/2026): quando uma família enviou o arquivo e outra não, o texto da que não chegou vai junto no aviso —
+    // quem mostra só o aviso (o arquivo já foi entregue) não pode deixar o vendedor achar que o orçamento da outra família saiu
+    const quemNaoChegou = enviado ? resultados.filter((x) => !x.r.enviadoPara).map((x) => x.r.paraOVendedor).filter((s): s is string => typeof s === 'string' && s.trim() !== '') : []
+    const aviso = [textos((r) => r.aviso), ...quemNaoChegou].filter(Boolean).join('\n\n') || null
     const todasAsFaltas = resultados.flatMap((x) => x.r.faltasDePreco?.codigos ?? [])
     const faltasDePreco = todasAsFaltas.length ? { total: new Set(todasAsFaltas).size, codigos: [...new Set(todasAsFaltas)] } : null
     return {
