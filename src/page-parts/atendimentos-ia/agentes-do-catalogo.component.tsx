@@ -10,7 +10,7 @@
  * Tudo pelas rotas (`chamarRota`); a falha de leitura é ERRO, nunca uma lista vazia. A recusa da gravação aparece abaixo do campo.
  */
 import React, { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Collapse, Input, Space, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Input, Space, Tag, Typography, message } from 'antd'
 import { chamarRota } from '@/page-parts/atendimentos-ia/api'
 import {
     AVISO_DA_INSTRUCAO_DA_FAMILIA, AVISO_DO_AGENTE_GLOBAL, LIMITE_DA_INSTRUCAO_DA_FAMILIA, LIMITE_DA_SECAO, ROTULO_DO_TIPO_DE_SECAO,
@@ -43,16 +43,6 @@ function CampoDeTexto({ inicial, limite, rotulo, onSalvar }: { inicial: string; 
             </Space>
             {erro && <Alert type="error" showIcon message={erro} data-erro-do-campo />}
         </Space>
-    )
-}
-
-function SecaoDoAgenteNaTela({ secao, depois }: { secao: SecaoDoAgente; depois: () => Promise<void> }) {
-    return (
-        <Card size="small" data-secao-do-agente={secao.id} title={<Space wrap><Tag>{ROTULO_DO_TIPO_DE_SECAO[secao.tipo]}</Tag>{secao.titulo}</Space>}
-            extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>versão {secao.versao} · {quando(secao.atualizadoEm)}</Typography.Text>} style={{ marginBottom: 8 }}>
-            <CampoDeTexto inicial={secao.texto} limite={LIMITE_DA_SECAO} rotulo={`Seção ${secao.titulo}`}
-                onSalvar={async (texto) => { await chamarRota(rotaDaSecaoDoAgente(secao.id), 'PATCH', { texto }); await depois() }} />
-        </Card>
     )
 }
 
