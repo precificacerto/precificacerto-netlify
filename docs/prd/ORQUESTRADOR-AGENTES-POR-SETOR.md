@@ -277,7 +277,42 @@ O resultado volta ao modelo como `tool_result`, e a redação escreve a resposta
 - `preparar_*`: "use quando a pessoa pedir a mudança e todos os campos estiverem ditos; se faltar um, pergunte e não use";
 - nenhuma ferramenta para cumprimento, pergunta sobre o assistente ou conversa sem pedido.
 
-### 4.5 Modelos recomendados
+### 4.5 A cascata: setor → ação → ferramenta → momento
+
+Toda ação de um setor é **uma** requisição de ferramenta. O agente não procura o que fazer: segue a cascata. O orquestrador
+escolhe o **setor**; o agente reconhece a **ação** na lista fechada do setor; a ação diz a **ferramenta**, a **pré-condição** (o
+que precisa estar dito) e o **próximo passo**. Uma ação fora da lista não existe: o agente devolve `fora_do_assunto` e o
+orquestrador decide. A lista fica por setor, na cópia da empresa (`orquestrador_setor_empresa`), e entra no prompt do setor como
+tabela.
+
+| Setor | Ação (o que a pessoa quer) | Ferramenta | Pré-condição (sem ela, pergunta) | Próximo passo |
+|---|---|---|---|---|
+| COMERCIAL | Levantamento novo | `registrar_levantamento` | cliente e ao menos um item com medida | arquivo para conferir → "sim" → `preparar_orcamento` |
+| COMERCIAL | Alterar ou excluir item | `registrar_levantamento` (alteração) | levantamento e item | arquivo para conferir |
+| COMERCIAL | Ver situação ou "atualizar" | `consultar_levantamento` | levantamento | sem mudança: reenvia o arquivo; com mudança: `preparar_orcamento` |
+| COMERCIAL | Gerar ou recalcular orçamento | `preparar_orcamento` | levantamento completo | "sim" → cálculo e PDF |
+| COMERCIAL | Cópia em outra cor | `preparar_copia` | levantamento e cor | "sim" → cópia |
+| COMERCIAL | Complemento ("portas internas do 39") | `preparar_complemento` | levantamento de origem e itens | arquivo para conferir |
+| PRODUCAO | Ver o pedido | `consultar_pedido` | pedido | — |
+| PRODUCAO | Medição final | `preparar_medicao_final` | pedido, item, largura e altura | "sim" → grava a medida de fabricação |
+| PRODUCAO | O que comprar / tem em estoque | `consultar_necessidade_de_compra` | pedido | — |
+| PRODUCAO | Relatório de corte | `consultar_corte` | pedido (e item, se for um só) | — |
+| PRODUCAO | Material fora da proposta | nenhuma: pergunta "é acréscimo?" | — | sim → orquestrador leva ao COMERCIAL (acréscimo) |
+| FISCAL | Emitir nota | `preparar_nfe` | pedido efetivado | faltas → `corrigir_rascunho_nfe`; completo → "confirmo" → `transmitir_nfe` |
+| FISCAL | Corrigir campo da nota | `corrigir_rascunho_nfe` | rascunho, campo e valor | resumo de novo |
+| FISCAL | Situação da nota | `consultar_nota` | pedido ou chave | — |
+| FINANCEIRO | Caixa do período | `consultar_fluxo_de_caixa` | período (sem dito: mês corrente, dito na resposta) | — |
+| FINANCEIRO | A receber / vencidos | `consultar_a_receber` | — | — |
+| FINANCEIRO | Comissão | `consultar_comissao` | vendedor e período | — |
+| FINANCEIRO | Impostos do mês | `consultar_impostos_do_periodo` | mês | — |
+| FINANCEIRO | Lançar ou pagar | nenhuma: diz a tela do sistema | — | — |
+
+**Por que a cascata:** o modelo decide entre poucas ações conhecidas, e não entre tudo o que poderia fazer. Isso tira a
+dificuldade de "encontrar" o que responder. Cada passo fica registrado (setor, ação, ferramenta), então o erro aparece no log
+pelo nome. E a empresa ajusta a cascata do setor dela sem mexer em código: acrescentar uma ação é acrescentar uma linha que
+aponta para uma ferramenta que já existe.
+
+### 4.6 Modelos recomendados
 
 | Peça | Modelo | Por quê |
 |---|---|---|
