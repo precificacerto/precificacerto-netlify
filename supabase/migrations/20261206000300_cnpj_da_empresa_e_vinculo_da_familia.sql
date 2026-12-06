@@ -65,16 +65,12 @@ COMMENT ON TABLE public.orcamentista_empresa_cnpj IS 'Os CNPJs da empresa, cada 
 COMMENT ON COLUMN public.orcamentista_empresa_cnpj.das_aliquota_pct IS 'Aliquota unica do DAS (%), do onboarding. So no Simples Nacional. NULO = nao informado: o preco da familia nao se forma. Zero nao existe.';
 
 ALTER TABLE public.orcamentista_empresa_cnpj ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS orcamentista_empresa_cnpj_select_super_admin ON public.orcamentista_empresa_cnpj;
-DROP POLICY IF EXISTS orcamentista_empresa_cnpj_insert_super_admin ON public.orcamentista_empresa_cnpj;
-DROP POLICY IF EXISTS orcamentista_empresa_cnpj_update_super_admin ON public.orcamentista_empresa_cnpj;
-DROP POLICY IF EXISTS orcamentista_empresa_cnpj_delete_super_admin ON public.orcamentista_empresa_cnpj;
-CREATE POLICY orcamentista_empresa_cnpj_select_super_admin ON public.orcamentista_empresa_cnpj FOR SELECT USING (is_super_admin());
-CREATE POLICY orcamentista_empresa_cnpj_insert_super_admin ON public.orcamentista_empresa_cnpj FOR INSERT WITH CHECK (is_super_admin());
-CREATE POLICY orcamentista_empresa_cnpj_update_super_admin ON public.orcamentista_empresa_cnpj FOR UPDATE USING (is_super_admin()) WITH CHECK (is_super_admin());
-CREATE POLICY orcamentista_empresa_cnpj_delete_super_admin ON public.orcamentista_empresa_cnpj FOR DELETE USING (is_super_admin());
+DO $p$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'orcamentista_empresa_cnpj' AND policyname = 'orcamentista_empresa_cnpj_select_super_admin') THEN CREATE POLICY orcamentista_empresa_cnpj_select_super_admin ON public.orcamentista_empresa_cnpj FOR SELECT USING (is_super_admin()); END IF; END $p$;
+DO $p$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'orcamentista_empresa_cnpj' AND policyname = 'orcamentista_empresa_cnpj_insert_super_admin') THEN CREATE POLICY orcamentista_empresa_cnpj_insert_super_admin ON public.orcamentista_empresa_cnpj FOR INSERT WITH CHECK (is_super_admin()); END IF; END $p$;
+DO $p$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'orcamentista_empresa_cnpj' AND policyname = 'orcamentista_empresa_cnpj_update_super_admin') THEN CREATE POLICY orcamentista_empresa_cnpj_update_super_admin ON public.orcamentista_empresa_cnpj FOR UPDATE USING (is_super_admin()) WITH CHECK (is_super_admin()); END IF; END $p$;
+DO $p$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'orcamentista_empresa_cnpj' AND policyname = 'orcamentista_empresa_cnpj_delete_super_admin') THEN CREATE POLICY orcamentista_empresa_cnpj_delete_super_admin ON public.orcamentista_empresa_cnpj FOR DELETE USING (is_super_admin()); END IF; END $p$;
 REVOKE ALL ON public.orcamentista_empresa_cnpj FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.orcamentista_empresa_cnpj TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES, TRIGGER ON public.orcamentista_empresa_cnpj TO service_role;
 
 -- ── o vínculo da família ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ALTER TABLE public.orcamentista_materia_prima ADD COLUMN IF NOT EXISTS cnpj_id uuid;
