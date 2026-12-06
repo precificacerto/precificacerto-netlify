@@ -30,6 +30,7 @@ fazendo, **leia o texto antes de agir**.
 - `cor-afirmada-pelo-codigo`: ao decidir a cor de um item achado pelo nome técnico. Sufixo do código na tabela de cores decide; senão a palavra; senão recusa.
 - `vidro-por-metro-quadrado`: ao custear ou ler item da categoria VIDRO. O `custo` é R$/m², e `unidade`/`vendido_por` mentem.
 - `dito-que-confere-com-a-tipologia`: ao decidir o padrão de uma esquadria com um dito que o motor não representa ("1 pano"). Confere com a tipologia: absorve e escreve; contradiz: pergunta.
+- `seguranca-da-arquitetura`: ao criar rota de API, política RLS, função SQL, migração, variável de ambiente, cabeçalho HTTP, dependência, upload ou integração externa. OWASP + Vercel + Supabase; acesso por tenant, segredo, entrada validada, e a fila do estado medido.
 
 ## Texto em `.claude/rules/<nome>.md`, carregado ao editar o código do domínio
 
