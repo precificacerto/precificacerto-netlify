@@ -1899,6 +1899,36 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const resumo = fraseDoResumoDoLevantamento(lev)
             const deps = dependenciasDoServidor((telefone, nomeDoArquivo, pdf) =>
                 enviarAoPrimeiroQueAceitar(destinosDoWhatsApp(telefone, c.telefone), (destino) => enviarDocumento(c.wuzapiToken, destino, nomeDoArquivo, pdf)))
+            // O levantamento em montagem que o "Atualize"/"levantamento N" relê: porta interna sem medida recebe o padrão, pendência de verdade é perguntada
+            // (junta), e sem pendência o estado volta a COMPLETO. Devolve a resposta quando pergunta; null quando o levantamento ficou completo
+            const completarEmMontagem = async () => {
+        const itens = await lerItens(c.tenantId, lev.id)
+        // REGRA INVIOLÁVEL da porta interna (PO, 06/12/2026): o "Atualize" relê os itens JÁ gravados; porta interna sem medida recebe 800 x 2100 e segue, nunca pergunta
+        for (const it of itens) {
+            const padrao = medidaPadraoDoItemGravado(it, doCodigo)
+            if (padrao === null) continue
+            const { error: erroDaMedida } = await supabaseAdmin.from('orcamentista_levantamento_item')
+                .update({ largura_mm: padrao.largura_mm, altura_mm: padrao.altura_mm, obs: padrao.obs }).eq('id', it.id).eq('tenant_id', c.tenantId)
+            if (erroDaMedida) throw new ErroAoGravar(`orcamentista_levantamento_item: não consegui gravar a medida padrão da porta interna (${erroDaMedida.message})`)
+            it.largura_mm = padrao.largura_mm; it.altura_mm = padrao.altura_mm; it.obs = padrao.obs
+        }
+        const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
+        if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
+        // 0139 (PO, 05/12/2026): o estado gravado nunca recusa sozinho — a completude é RECALCULADA pelos itens; sem item incompleto, o levantamento
+        // volta a COMPLETO (a limpeza de itens vazios não devolvia o estado) e segue. Só recusa nomeando o que falta (acima)
+        const { data: promovido, error: erroDoEstado } = await supabaseAdmin.from('orcamentista_levantamento').update({ estado: COMPLETO, atualizado_em: new Date().toISOString() })
+            .eq('id', lev.id).eq('tenant_id', c.tenantId).eq('estado', EM_MONTAGEM).select('id')
+        if (erroDoEstado || (promovido ?? []).length > 1) throw new ErroAoGravar(`orcamentista_levantamento: não consegui recalcular o estado (${erroDoEstado?.message ?? 'linhas atingidas: ' + (promovido ?? []).length})`)
+        rastro.estadoRecalculado = (promovido ?? []).length === 1 ? 'COMPLETO' : '-'
+                return null
+            }
+            // "levantamento N"/"Atualize o levantamento N" (sem pedir o orçamento) em montagem: completa (padrões, pendências) e MOSTRA o levantamento;
+            // o orçamento só sai no "sim" ou no pedido explícito (REGRA INVIOLÁVEL, PO, 06/12/2026: levantamento é uma etapa, orçamento é outra)
+            if (achado.achou === 'levantamento' && referencia.calcular !== true && lev.estado !== COMPLETO) {
+                const pergunta = await completarEmMontagem()
+                if (pergunta !== null) return pergunta
+                lev.estado = COMPLETO
+            }
             // O LEVANTAMENTO E O ORÇAMENTO SÃO ETAPAS SEPARADAS (0063, correção da regra 2 da 0050): "levantamento N" mostra o LEVANTAMENTO de hoje e pergunta
             // se gera o orçamento — NÃO calcula. O "sim" depois dele calcula (a pergunta CONFIRMAR_APANHADO fica esperando); o pedido explícito do orçamento
             // ("orçamento 13-PVC", "gerar orçamento do levantamento 13") calcula direto
@@ -1934,24 +1964,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 }
             } else if (lev.estado !== COMPLETO) {
                 // o levantamento ainda em montagem: carregado como o contexto da conversa; a pergunta é só a escolha que falta, item a item
-                const itens = await lerItens(c.tenantId, lev.id)
-                // REGRA INVIOLÁVEL da porta interna (PO, 06/12/2026): o "Atualize" relê os itens JÁ gravados; porta interna sem medida recebe 800 x 2100 e segue, nunca pergunta
-                for (const it of itens) {
-                    const padrao = medidaPadraoDoItemGravado(it, doCodigo)
-                    if (padrao === null) continue
-                    const { error: erroDaMedida } = await supabaseAdmin.from('orcamentista_levantamento_item')
-                        .update({ largura_mm: padrao.largura_mm, altura_mm: padrao.altura_mm, obs: padrao.obs }).eq('id', it.id).eq('tenant_id', c.tenantId)
-                    if (erroDaMedida) throw new ErroAoGravar(`orcamentista_levantamento_item: não consegui gravar a medida padrão da porta interna (${erroDaMedida.message})`)
-                    it.largura_mm = padrao.largura_mm; it.altura_mm = padrao.altura_mm; it.obs = padrao.obs
-                }
-                const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
-                if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
-                // 0139 (PO, 05/12/2026): o estado gravado nunca recusa sozinho — a completude é RECALCULADA pelos itens; sem item incompleto, o levantamento
-                // volta a COMPLETO (a limpeza de itens vazios não devolvia o estado) e segue. Só recusa nomeando o que falta (acima)
-                const { data: promovido, error: erroDoEstado } = await supabaseAdmin.from('orcamentista_levantamento').update({ estado: COMPLETO, atualizado_em: new Date().toISOString() })
-                    .eq('id', lev.id).eq('tenant_id', c.tenantId).eq('estado', EM_MONTAGEM).select('id')
-                if (erroDoEstado || (promovido ?? []).length > 1) throw new ErroAoGravar(`orcamentista_levantamento: não consegui recalcular o estado (${erroDoEstado?.message ?? 'linhas atingidas: ' + (promovido ?? []).length})`)
-                rastro.estadoRecalculado = (promovido ?? []).length === 1 ? 'COMPLETO' : '-'
+                const pergunta = await completarEmMontagem()
+                if (pergunta !== null) return pergunta
                 sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
             } else {
                 // "levantamento N": carrega, mostra o resumo e calcula com as regras e preços de agora — o mesmo caminho do "sim", sem reenviar o arquivo velho
