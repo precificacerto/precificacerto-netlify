@@ -63,12 +63,42 @@ export async function lerEmpresaDoPreco(tenantId: string): Promise<EmpresaDoPrec
     }
 }
 
+/** Sem a migração aplicada a tabela/coluna não existe (42P01/42703, ou PGRST205/PGRST204 pelo PostgREST): o preço segue como sempre, sem CNPJ vinculado. */
+const aindaNaoAplicada = (e: { code?: string } | null): boolean => ['42P01', '42703', 'PGRST205', 'PGRST204'].includes(e?.code ?? '')
+
+/**
+ * O CNPJ a que a(s) família(s) do orçamento pertence(m) (dono do produto, 06/12/2026), lido da base de conhecimento DESTA empresa. Nenhuma família
+ * vinculada: `null` (vale o regime da empresa, como sempre). Famílias do mesmo orçamento em CNPJs diferentes (ou parte vinculada, parte não): recusa
+ * nomeada — um orçamento tem um regime só, e a média entre dois nunca é o preço de nenhum.
+ */
+export async function lerCnpjDasFamilias(tenantId: string, familias: string[]): Promise<{ cnpj: EmpresaDoPreco['cnpjDaFamilia'] } | { recusa: string }> {
+    const chaves = [...new Set(familias.filter((f) => f !== ''))]
+    if (chaves.length === 0) return { cnpj: null }
+    const { data, error } = await db().from('orcamentista_materia_prima').select('familia, cnpj_id').eq('tenant_id', tenantId).in('familia', chaves)
+    if (error) {
+        if (aindaNaoAplicada(error)) return { cnpj: null }
+        throw new Error(`orcamentista_materia_prima: ${error.message}`)
+    }
+    const ids = new Set(((data ?? []) as Array<{ cnpj_id: string | null }>).map((m) => m.cnpj_id ?? ''))
+    if (ids.size > 1) return { recusa: `as famílias deste orçamento (${chaves.join(', ')}) pertencem a CNPJs diferentes (ou parte delas a nenhum): um orçamento tem um regime só` }
+    const [id] = [...ids]
+    if (!id) return { cnpj: null }
+    const { data: c, error: e2 } = await db().from('orcamentista_empresa_cnpj').select('regime_tributario, das_aliquota_pct').eq('tenant_id', tenantId).eq('id', id).maybeSingle()
+    if (e2) throw new Error(`orcamentista_empresa_cnpj: ${e2.message}`)
+    if (!c) return { recusa: `o CNPJ vinculado à família ${chaves.join(', ')} não está cadastrado na empresa` }
+    const regime = (c as { regime_tributario: string }).regime_tributario
+    if (regime !== 'LUCRO_REAL' && regime !== 'SIMPLES_NACIONAL') return { recusa: `o regime do CNPJ da família ${chaves.join(', ')} (${regime}) não é conhecido` }
+    return { cnpj: { regime, dasPct: numeroOuNulo((c as { das_aliquota_pct?: unknown }).das_aliquota_pct) } }
+}
+
 export type PrecificacaoDoAgente = { gravado: ResultadoDaGravacao } | { faltas: string[]; orcamento: { numero: number; nome: string } }
 
 /** Forma e grava o preço do orçamento como o agente; sem preço formado, devolve as faltas e não grava nada. */
 export async function precificarComoAgente(tenantId: string, orcamentoId: string, agora: Date = new Date()): Promise<PrecificacaoDoAgente> {
     const [orcamento, empresa] = await Promise.all([lerOrcamentoParaPrecificar(tenantId, orcamentoId), lerEmpresaDoPreco(tenantId)])
-    const r = formarPrecoDoOrcamento(orcamento, empresa)
+    const vinculo = await lerCnpjDasFamilias(tenantId, orcamento.itens.map((i) => String((i as { familia?: unknown }).familia ?? '')))
+    if ('recusa' in vinculo) return { faltas: [vinculo.recusa], orcamento: { numero: orcamento.numero, nome: orcamento.nome } }
+    const r = formarPrecoDoOrcamento(orcamento, { ...empresa, cnpjDaFamilia: vinculo.cnpj })
     if ('faltas' in r) return { faltas: r.faltas, orcamento: { numero: orcamento.numero, nome: orcamento.nome } }
     return { gravado: await gravarPrecificacao(tenantId, orcamentoId, { ...r.preco }, null, agora) }
 }
