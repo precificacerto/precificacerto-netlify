@@ -221,6 +221,71 @@ Cada passo só roda se o anterior não decidiu. A ordem vem da medição: as reg
 | FISCAL | pedido, cadastros fiscais (`cst_ibs_cbs`, `cclass_trib`, `ncm_codes`), `purchase_invoices` | montar o rascunho da NF-e; transmitir só depois do "confirmo" de quem pode emitir | **não**: não há emissor de NF-e na main |
 | FINANCEIRO | `cash_entries`, `pending_receivables`, `commission_tables`, apuração de impostos | nenhuma: o setor é só de consulta | só as tabelas e as telas |
 
+### 4.4 Ferramentas: o modelo aciona, o código calcula
+
+**Motor e ferramenta são coisas diferentes.** O motor é a base de cálculo: as fórmulas, as tabelas e as regras
+(`orcamentista_motor_*`, MRM). A ferramenta é a função que o modelo pede, com parâmetros. Quem a executa é o código: ele confere
+a permissão, resolve a referência, chama o motor ou a consulta e devolve um resultado estruturado. O modelo nunca calcula e
+nunca toca no motor. Ele só decide **qual** ferramenta, **quando** e **com quais dados**. É o modelo que já funciona no
+Comercial: `registrar_levantamento` anota, e a `cadeia-do-sim.ts` calcula.
+
+**Dois tipos de ferramenta:**
+
+| Tipo | Quando o modelo aciona | O que o código faz |
+|---|---|---|
+| **Leitura** (`consultar_*`) | na hora, sempre que a resposta depende de um número ou de um estado. Nunca responde de memória | lê, devolve os dados e a falta nomeada (se faltar dado); não grava nada |
+| **Ação em duas fases** (`preparar_*`) | quando a pessoa pede uma mudança e todos os campos obrigatórios estão ditos. Se falta campo, pergunta antes, sem acionar | fase 1: valida, monta o resumo, grava a pergunta em aberto e devolve "Confirma?". Fase 2: o "sim" chega pelo R1, e **o código** executa a ação guardada. O modelo não tem ferramenta de execução, por isso nunca executa o irreversível sozinho |
+
+**Regras de acionamento, iguais em todos os setores:**
+1. Uma ferramenta por turno. Se precisar de duas (consultar e depois preparar), a segunda vem no turno seguinte, com o resultado
+   da primeira no contexto.
+2. A referência (pedido, levantamento, nota) vem do orquestrador já resolvida. O modelo não pergunta "qual pedido?" quando o
+   contexto tem um.
+3. Campo obrigatório que não foi dito não se inventa nem se preenche com padrão: a ferramenta não é acionada e a pergunta é feita.
+4. A ferramenta só existe para o modelo se a pessoa tem o nível. Quem tem CONSULTAR não enxerga `preparar_*`.
+5. Se a ferramenta falha: "não consegui ler X agora; nada foi alterado". Duas falhas no mesmo pedido levam à passagem para uma
+   pessoa (6.2).
+
+**O catálogo de ferramentas por setor** (o código executa; o motor ou a tabela entra entre parênteses):
+
+| Setor | Ferramenta | Tipo e nível | Entrada | Saída | Existe? |
+|---|---|---|---|---|---|
+| COMERCIAL | `registrar_levantamento` | ação (fase 1 = conferência do arquivo) · PREPARAR | itens, cliente, alteração | levantamento e faltas | sim |
+| COMERCIAL | `consultar_levantamento` | leitura · CONSULTAR | número ou nome | estado, itens, faltas e se mudou desde o último cálculo | parcial (o "nada mudou" existe) |
+| COMERCIAL | `preparar_orcamento` | ação · PREPARAR (motor do fornecedor + MRM) | levantamento | resumo; no "sim", calcula e envia o PDF | sim (`cadeia-do-sim.ts`) |
+| COMERCIAL | `preparar_copia` | ação · PREPARAR | levantamento, cor nova | resumo da cópia | sim (`copia-do-levantamento`) |
+| COMERCIAL | `preparar_complemento` | ação · PREPARAR | levantamento de origem, itens | levantamento novo ligado ao de origem | **não**: é o caso do 39 |
+| PRODUCAO | `consultar_pedido` | leitura · CONSULTAR | pedido | itens, medidas de venda e de fabricação, estado | não |
+| PRODUCAO | `consultar_necessidade_de_compra` | leitura · CONSULTAR (`orcamento_item_material` − `stock`) | pedido | o que comprar e o que já há, por código | não |
+| PRODUCAO | `consultar_corte` | leitura · CONSULTAR (`orcamento_item_peca`) | pedido, item | peças, barras e sobras | dados sim, ferramenta não |
+| PRODUCAO | `preparar_medicao_final` | ação · PREPARAR (motor recalcula as peças, **sem** tocar no preço) | pedido, item, largura, altura | diferença de peças e de material; no "sim", grava a medida de fabricação | não |
+| FISCAL | `preparar_nfe` | ação · PREPARAR (regras tributárias da empresa) | pedido | rascunho e faltas (NCM, CFOP); grava o rascunho, não transmite | não |
+| FISCAL | `corrigir_rascunho_nfe` | ação · PREPARAR | rascunho, campo, valor | rascunho com a alteração manual em destaque | não |
+| FISCAL | `transmitir_nfe` | ação · **EXECUTAR**; a fase 2 exige "confirmo" de quem tem EXECUTAR | rascunho | chave, DANFE e XML | não (falta o emissor) |
+| FISCAL | `consultar_nota` | leitura · CONSULTAR | pedido ou chave | estado e retorno da SEFAZ | não |
+| FINANCEIRO | `consultar_fluxo_de_caixa` | leitura · CONSULTAR (`cash_entries`) | período | entradas, saídas e saldo | dados sim, ferramenta não |
+| FINANCEIRO | `consultar_a_receber` | leitura · CONSULTAR (`pending_receivables`) | período, cliente (opcional) | parcelas em aberto e vencidas | dados sim, ferramenta não |
+| FINANCEIRO | `consultar_comissao` | leitura · CONSULTAR (`commission_tables`) | vendedor, período | comissão por venda e total | dados sim, ferramenta não |
+| FINANCEIRO | `consultar_impostos_do_periodo` | leitura · CONSULTAR (apuração) | mês | tributo, base e valor | dados sim, ferramenta não |
+
+O formato de cada ferramenta é o mesmo de `registrar_levantamento`: um JSON Schema com campos curtos e enumerações onde há lista
+fechada, sem `strict` (o motivo está anotado em `conversa-da-ia.ts`), com `tool_choice: auto` e o campo `fala` para a redação.
+O resultado volta ao modelo como `tool_result`, e a redação escreve a resposta.
+
+**O momento certo, no prompt de cada setor.** Cada ferramenta leva no prompt uma linha "use quando…":
+- `consultar_*`: "use antes de responder qualquer número, estado ou prazo, mesmo que pareça que você já sabe";
+- `preparar_*`: "use quando a pessoa pedir a mudança e todos os campos estiverem ditos; se faltar um, pergunte e não use";
+- nenhuma ferramenta para cumprimento, pergunta sobre o assistente ou conversa sem pedido.
+
+### 4.5 Modelos recomendados
+
+| Peça | Modelo | Por quê |
+|---|---|---|
+| Classificador do orquestrador (R5) | `claude-haiku-5-5` | decisão curta e estruturada; roda em parte das mensagens e precisa ser rápido (11 falhas reais foram por demora) |
+| Agentes dos setores (escolher ferramenta e preencher campos) | `claude-sonnet-5-5`, o que já roda no Comercial | o acionamento certo depende de ler o contexto e a semântica da obra; é onde o erro custa caro |
+| Redação | `claude-haiku-5-5` (a medir) | só reescreve um rascunho já validado; trocar o modelo reduz o tempo. A troca entra no modo sombra e só fica se o código continuar aprovando as redações |
+| Cálculo | nenhum | é o motor, no código |
+
 Preço, custo, imposto, prazo e estoque vêm **sempre** da ferramenta ou do motor. Nenhum prompt contém fórmula. A chave da
 Anthropic, os tokens do WUZAPI e o certificado digital ficam fora dos prompts.
 
