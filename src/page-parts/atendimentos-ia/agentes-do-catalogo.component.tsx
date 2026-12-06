@@ -17,6 +17,7 @@ import {
     rotaDaInstrucaoDaFamilia, rotaDaSecaoDoAgente, rotaDosAgentes,
     type InstrucaoDaFamiliaNoPainel, type PainelDosAgentes, type SecaoDoAgente,
 } from '@/utils/atendimentos-ia-agentes'
+import { montarCaixaUnica, separarCaixaUnica } from '@/utils/atendimentos-ia-diretrizes-em-uma-caixa'
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const contar = (t: string) => [...t.trim()].length
@@ -81,6 +82,40 @@ function InstrucaoDaFamilia({ item, depois }: { item: InstrucaoDaFamiliaNoPainel
     )
 }
 
+/** UMA caixa só com as diretrizes de atendimento, por etapas (PO, 06/12/2026). Cada etapa grava na sua seção; a conversa lê o mesmo texto de antes. */
+function DiretrizesEmUmaCaixa({ secoes, depois }: { secoes: SecaoDoAgente[]; depois: () => Promise<void> }) {
+    const caixa = montarCaixaUnica(secoes)
+    const [texto, setTexto] = useState(caixa)
+    const [erro, setErro] = useState<string | null>(null)
+    const [salvando, setSalvando] = useState(false)
+    useEffect(() => { setTexto(caixa) }, [caixa])
+    const mudou = texto.trim() !== caixa.trim()
+    async function salvar() {
+        setErro(null)
+        const r = separarCaixaUnica(texto, secoes)
+        if (r.ok === false) { setErro(r.recusa); return }
+        setSalvando(true)
+        try {
+            for (const m of r.mudadas) await chamarRota(rotaDaSecaoDoAgente(m.id), 'PATCH', { texto: m.texto })
+            message.success(r.mudadas.length === 0 ? 'Nada mudou' : 'Diretrizes salvas')
+            await depois()
+        } catch (e) { setErro((e as Error).message); await depois() } finally { setSalvando(false) }
+    }
+    return (
+        <Space direction="vertical" size={4} style={{ width: '100%' }} data-diretrizes-em-uma-caixa>
+            <Typography.Paragraph type="secondary" style={{ fontSize: 13, marginBottom: 4 }}>
+                Escreva dentro de cada etapa. Não apague nem repita as linhas <code>=== Etapa N · Título ===</code>: elas dizem onde cada etapa começa.
+            </Typography.Paragraph>
+            <Input.TextArea value={texto} onChange={(e) => setTexto(e.target.value)} autoSize={{ minRows: 20, maxRows: 60 }} aria-label="Diretrizes de atendimento" />
+            <Space wrap>
+                <Button type="primary" disabled={!mudou} loading={salvando} onClick={salvar} data-salvar-diretrizes>Salvar</Button>
+                <Button disabled={!mudou} onClick={() => { setTexto(caixa); setErro(null) }}>Desfazer</Button>
+            </Space>
+            {erro && <Alert type="error" showIcon message={erro} data-erro-do-campo />}
+        </Space>
+    )
+}
+
 export function AgentesDoCatalogo() {
     const [painel, setPainel] = useState<PainelDosAgentes | null>(null)
     const [erroAoLer, setErroAoLer] = useState<string | null>(null)
@@ -93,11 +128,9 @@ export function AgentesDoCatalogo() {
     return (
         <div data-aba-agentes-conteudo>
             <Alert type="info" showIcon message={AVISO_DO_AGENTE_GLOBAL} style={{ marginBottom: 12 }} />
-            <Collapse items={painel.agentes.map((a) => ({
-                key: a.chave, label: <Space wrap><strong>{a.nome}</strong><Typography.Text type="secondary" style={{ fontSize: 12 }}>{a.descricao}</Typography.Text></Space>,
-                children: a.secoes.map((s) => <SecaoDoAgenteNaTela key={s.id} secao={s} depois={carregar} />),
-            }))} />
-            <Typography.Title level={5} style={{ marginTop: 20 }}>Instrução da etapa de levantamento, por família</Typography.Title>
+            <Typography.Title level={5}>Diretrizes de atendimento</Typography.Title>
+            <DiretrizesEmUmaCaixa secoes={painel.agentes.flatMap((a) => a.secoes)} depois={carregar} />
+            <Typography.Title level={5} style={{ marginTop: 20 }}>Produtos: instrução do levantamento, por família</Typography.Title>
             <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>{AVISO_DA_INSTRUCAO_DA_FAMILIA}</Typography.Paragraph>
             {painel.familias.map((f) => <InstrucaoDaFamilia key={`${f.familia}:${f.etapaCatalogoId}`} item={f} depois={carregar} />)}
         </div>
