@@ -76,7 +76,7 @@ describe('(3) a tela da família', () => {
     })
 
     async function montar(props: Partial<React.ComponentProps<typeof CnpjDaFamilia>>) {
-        const aoVincular = jest.fn(async () => undefined)
+        const aoVincular = jest.fn(async (_id: string | null): Promise<void> => undefined)
         const el = document.createElement('div'); document.body.appendChild(el)
         const raiz = createRoot(el)
         // eslint-disable-next-line testing-library/no-unnecessary-act -- é createRoot do React, não util da Testing Library
