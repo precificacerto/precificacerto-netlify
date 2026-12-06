@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Card, Input, Space, Tag, Typography, message } from 'antd'
 import { chamarRota } from '@/page-parts/atendimentos-ia/api'
 import {
-    AVISO_DA_INSTRUCAO_DA_FAMILIA, AVISO_DO_AGENTE_GLOBAL, LIMITE_DA_INSTRUCAO_DA_FAMILIA, LIMITE_DA_SECAO, ROTULO_DO_TIPO_DE_SECAO,
+    AVISO_DA_INSTRUCAO_DA_FAMILIA, AVISO_DO_AGENTE_GLOBAL, LIMITE_DA_INSTRUCAO_DA_FAMILIA,
     rotaDaInstrucaoDaFamilia, rotaDaSecaoDoAgente, rotaDosAgentes,
     type InstrucaoDaFamiliaNoPainel, type PainelDosAgentes, type SecaoDoAgente,
 } from '@/utils/atendimentos-ia-agentes'
