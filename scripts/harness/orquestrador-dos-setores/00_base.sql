@@ -1,4 +1,4 @@
--- BASE do harness da 20261206000300 (orquestrador dos setores). NÃO TOCA PRODUÇÃO.
+-- BASE do harness da 20261207000200 (orquestrador dos setores). NÃO TOCA PRODUÇÃO.
 -- Só o mínimo em volta das FKs, com as constraints que a migração exige MEDIDAS em produção em 06/12/2026:
 -- employees UNIQUE (id, tenant_id) e orcamentista_remetente_autorizado UNIQUE (id, tenant_id); a mensagem com PK só em id.
 -- Os papéis anon e authenticated existem para provar que a migração não lhes dá acesso.

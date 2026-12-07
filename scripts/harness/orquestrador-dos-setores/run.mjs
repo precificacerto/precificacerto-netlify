@@ -1,4 +1,4 @@
-// HARNESS da migração 20261206000300 (orquestrador dos setores). NÃO TOCA PRODUÇÃO.
+// HARNESS da migração 20261207000200 (orquestrador dos setores). NÃO TOCA PRODUÇÃO.
 // Roda num Postgres em WebAssembly (PGlite), porque a máquina em que foi escrito não tinha psql nem Docker.
 // Uso: PGLITE=<pasta com node_modules/@electric-sql/pglite> node scripts/harness/orquestrador-dos-setores/run.mjs [migracao.sql]
 //   D  = base + a migração DUAS vezes (idempotente) -> os casos de 10_casos.sql, cada um na sua transação, desfeita no fim;
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const RAIZ = resolve(AQUI, '../../..')
-const MIG = process.argv[2] || join(RAIZ, 'supabase/migrations/20261206000300_orquestrador_dos_setores.sql')
+const MIG = process.argv[2] || join(RAIZ, 'supabase/migrations/20261207000200_orquestrador_dos_setores.sql')
 const PASTA = process.env.PGLITE
 if (!PASTA) { console.error('defina PGLITE com a pasta onde @electric-sql/pglite está instalado'); process.exit(2) }
 const { PGlite } = await import(pathToFileURL(join(PASTA, 'node_modules/@electric-sql/pglite/dist/index.js')).href)

@@ -1,4 +1,4 @@
--- CASOS do harness da 20261206000300. Cada caso é um bloco que levanta 'FALHOU ...' se o esperado não acontece.
+-- CASOS do harness da 20261207000200. Cada caso é um bloco que levanta 'FALHOU ...' se o esperado não acontece.
 -- O executor roda cada caso numa transação própria e desfaz no fim, então um caso não vê o que o outro gravou.
 -- Separador: a linha "-- CASO <n>: <nome>".
 
