@@ -364,3 +364,31 @@ describe('um ícone por item do menu (dono do produto, 06/12/2026)', () => {
         })
     }
 })
+
+// 07/12/2026 (dono do produto): "o usuário principal, que é o admin, e também planos, vamos colocá-los dentro de configurações".
+describe('Minha conta e Planos dentro de Configurações (dono do produto, 07/12/2026)', () => {
+    it('o dono: nem no menu desktop, nem no celular; Configurações continua', async () => {
+        const host = await montar(<Nav />)
+        expect(host.querySelector(`a[href="${ROUTES.MY_ACCOUNT}"]`)).toBeNull()
+        expect(host.querySelector(`a[href="${ROUTES.PLANS}"]`)).toBeNull()
+        expect(host.querySelector(`a[href="${ROUTES.SETTINGS}"]`)).not.toBeNull()
+        await montar(<MobileMoreDrawer open onClose={() => {}} />)
+        expect(drawer().querySelector(`a[href="${ROUTES.MY_ACCOUNT}"]`)).toBeNull()
+        expect(drawer().querySelector(`a[href="${ROUTES.PLANS}"]`)).toBeNull()
+        expect(drawer().querySelector(`a[href="${ROUTES.SETTINGS}"]`)).not.toBeNull()
+    })
+
+    it('o super admin, que não tem Configurações, mantém o seu perfil no menu', async () => {
+        usuario = SUPER_ADMIN as typeof DONO
+        const host = await montar(<Nav />)
+        expect(host.querySelector(`a[href="${ROUTES.MY_ACCOUNT}"]`)).not.toBeNull()
+    })
+
+    it('Configurações tem as duas abas, com o conteúdo das telas, e aceita ?tab=conta e ?tab=planos', () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const fonte = require('fs').readFileSync(require('path').join(process.cwd(), 'src/pages/configuracoes/index.tsx'), 'utf8') as string
+        expect(fonte).toMatch(/VALID_SETTINGS_TABS = \[[^\]]*'conta', 'planos'\]/)
+        expect(fonte).toMatch(/key: 'conta',[\s\S]{0,200}children: <MyAccount emAba \/>/)
+        expect(fonte).toMatch(/key: 'planos',[\s\S]{0,200}children: <Planos emAba \/>/)
+    })
+})

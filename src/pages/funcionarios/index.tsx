@@ -13,6 +13,7 @@ import { useEmployees, useItems } from '@/hooks/use-data.hooks'
 import { PERMISSIONS } from '@/shared/enums/permissions'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
+import { ROUTES } from '@/constants/routes'
 import {
     TeamOutlined,
     LockOutlined,
@@ -617,7 +618,7 @@ function Employees() {
                 onCancel={() => setUpgradeModalOpen(false)}
                 footer={[
                     <Button key="cancel" onClick={() => setUpgradeModalOpen(false)}>Cancelar</Button>,
-                    <Button key="upgrade" type="primary" icon={<CrownOutlined />} onClick={() => { setUpgradeModalOpen(false); router.push('/planos') }}>
+                    <Button key="upgrade" type="primary" icon={<CrownOutlined />} onClick={() => { setUpgradeModalOpen(false); router.push(`${ROUTES.SETTINGS}?tab=planos`) }}>
                         Ver planos e fazer upgrade
                     </Button>,
                 ]}

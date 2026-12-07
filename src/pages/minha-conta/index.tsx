@@ -7,7 +7,9 @@ import { useAuth } from '@/hooks/use-auth.hook'
 import { useRequireAccountAdmin } from '@/hooks/use-require-account-admin.hook'
 import { supabase } from '@/supabase/client'
 
-function MyAccount() {
+// 07/12/2026 (dono do produto): o usuário principal e os planos saem do menu e vão para dentro de Configurações (abas).
+// A rota própria continua: é para onde o Stripe volta e onde a conta com plano bloqueado é levada (`_app.tsx`).
+export function MyAccount({ emAba = false }: { emAba?: boolean }) {
     const [messageApi, contextHolder] = message.useMessage()
     const [profileForm] = Form.useForm()
     const { currentUser, setCurrentUser, tenantId } = useAuth()
@@ -105,9 +107,9 @@ function MyAccount() {
     if (!allowed) return null
 
     return (
-        <Layout title={PAGE_TITLES.MY_ACCOUNT} subtitle="Gerencie seus dados pessoais">
+        <Moldura emAba={emAba}>
             {contextHolder}
-            <div className="pc-card" style={{ maxWidth: 580 }}>
+            <div className={emAba ? undefined : 'pc-card'} style={{ maxWidth: 580 }}>
                 {loadingProfile ? (
                     <div style={{ textAlign: 'center', padding: 60 }}><Spin size="large" /></div>
                 ) : (
@@ -171,8 +173,15 @@ function MyAccount() {
                     </>
                 )}
             </div>
-        </Layout>
+        </Moldura>
     )
 }
 
-export default MyAccount
+function Moldura({ emAba, children }: { emAba: boolean; children: React.ReactNode }) {
+    if (emAba) return <>{children}</>
+    return <Layout title={PAGE_TITLES.MY_ACCOUNT} subtitle="Gerencie seus dados pessoais">{children}</Layout>
+}
+
+export default function MinhaContaPage() {
+    return <MyAccount />
+}

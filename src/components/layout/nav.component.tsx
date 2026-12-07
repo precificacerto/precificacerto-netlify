@@ -28,7 +28,6 @@ import {
   BankOutlined,
   MailOutlined,
   ClockCircleOutlined,
-  CrownOutlined,
   BellOutlined,
   RobotOutlined,
 } from '@ant-design/icons'
@@ -452,7 +451,9 @@ const Nav = () => {
           admin/dono. Para funcionário comum, mantemos o nome/e-mail visível como rótulo,
           mas SEM link para /minha-conta (a rota também recusa acesso no back-end).
         */}
-        {currentUser && (isAdmin || isSuperAdmin) && (
+        {/* 07/12/2026 (dono do produto): o usuário principal (Minha conta) e os Planos foram para dentro de Configurações.
+            Fica aqui só o do super admin, que não tem Configurações. */}
+        {currentUser && isSuperAdmin && (
           <Link
             href={ROUTES.MY_ACCOUNT}
             className={`app-nav-item ${router.pathname === '/minha-conta' ? 'active' : ''}`}
@@ -502,17 +503,6 @@ const Nav = () => {
           >
             <span className="nav-icon"><SettingOutlined /></span>
             <span>Configurações</span>
-          </Link>
-        )}
-
-        {isAdmin && !currentUser?.is_super_admin && (
-          <Link
-            href={ROUTES.PLANS}
-            className={`app-nav-item ${isRouteActive(ROUTES.PLANS) ? 'active' : ''}`}
-            id="nav-plans"
-          >
-            <span className="nav-icon"><CrownOutlined /></span>
-            <span>Planos</span>
           </Link>
         )}
 

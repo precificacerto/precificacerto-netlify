@@ -4,10 +4,8 @@ import Link from 'next/link'
 import { Drawer } from 'antd'
 import {
   SettingOutlined,
-  UserOutlined,
   CustomerServiceOutlined,
   LogoutOutlined,
-  CrownOutlined,
 } from '@ant-design/icons'
 import { ROUTES } from '@/constants/routes'
 import { monthObjects } from '@/constants/month'
@@ -152,10 +150,8 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'super-plans', label: 'Planos Expirando', href: ROUTES.SUPER_ADMIN_PLANS_EXPIRING, icon: iconeDoMenu('super-plans'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
 
     // Conta
-    // Correções de Menu V9 (item 3): "Minha Conta" (definições da conta) é acesso de admin/dono.
-    { key: 'my-account', label: 'Minha Conta', href: ROUTES.MY_ACCOUNT, icon: <UserOutlined />, section: 'Conta', sectionKey: 'conta', adminOnly: true, hideForSuperAdmin: true },
+    // 07/12/2026 (dono do produto): Minha conta e Planos foram para dentro de Configurações (abas).
     { key: 'settings', label: 'Configurações', href: ROUTES.SETTINGS, icon: <SettingOutlined />, section: 'Conta', sectionKey: 'conta', adminOnly: true, hideForSuperAdmin: true },
-    { key: 'plans', label: 'Planos', href: ROUTES.PLANS, icon: <CrownOutlined />, section: 'Conta', sectionKey: 'conta', adminOnly: true, hideForSuperAdmin: true },
     { key: 'support', label: 'Suporte', icon: <CustomerServiceOutlined />, section: 'Conta', sectionKey: 'conta', hideForSuperAdmin: true, onClick: handleSupport },
     { key: 'logout', label: 'Sair', icon: <LogoutOutlined />, section: 'Conta', sectionKey: 'conta', onClick: logout },
     ])
