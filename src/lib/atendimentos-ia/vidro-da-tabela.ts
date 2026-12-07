@@ -1,4 +1,5 @@
 import { COLUNA_DA_CATEGORIA_DO_FORNECEDOR, type CategoriaDoFornecedor } from '@/utils/atendimentos-ia-importacao-celula'
+import { duploDoTexto, lerVidro } from '@/lib/atendimentos-ia/vidro'
 
 /**
  * A TRADUÇÃO DO VIDRO (dono do produto, 12/11/2026, o comando único, 3.4): o texto que o vendedor disse ("comum 6 mm incolor", "5mm", "mini
@@ -73,7 +74,41 @@ const insuladoDe = (re: RegExp, texto: string | null | undefined): (Insulado & {
 export const insuladoDoItem = (descricao: string | null | undefined) => insuladoDe(COMPOSICAO_DO_ITEM, descricao)
 /** A composição que o texto do vendedor diz ("temperado 6 + câmara 9 + laminado 4+4 …"), com o que sobra do texto; null se ele não a diz inteira. */
 export const insuladoDito = (texto: string | null | undefined) => insuladoDe(COMPOSICAO_DITA, texto)
-const PALAVRAS_SEM_PESO = new Set(['DE', 'DO', 'DA', 'COM', 'E', 'VIDRO', 'MM', 'UM', 'UMA'])
+/**
+ * O VIDRO DUPLO dito pela composição (dono do produto, 07/12/2026): "6/9/6" é o vidro de 6 mm + a câmara de 9 + o vidro de 6 mm, "6 milímetros
+ * comum" e, "pelo fato de não ter uma cor como variável agregada nessa informação, ele é incolor". O item casa pela COMPOSIÇÃO INTEIRA (a câmara é
+ * exata: 9 não é 9,5) e pelas duas lâminas: o tipo dito (senão COMUM) e a cor dita (senão INCOLOR) valem para as duas. A cor dita que a tabela
+ * não conhece como família ("verde") não vira incolor: não casa nada. Nunca o simples de 6 mm, nunca o parecido: o que não fecha é falta nomeada.
+ */
+const N = '(\\d+(?:[.,]\\d+)?)'
+const COMPOSICAO_DUPLA_DO_ITEM = new RegExp(`(?<![\\d.,]|[\\d.,]\\s*\\/\\s*)${N}\\s*(?:MM)?\\s*\\/\\s*${N}\\s*(?:MM)?\\s*\\/\\s*([A-Z.\\s]*?)${N}(?![\\d.,]|\\s*(?:MM)?\\s*\\/\\s*\\d)`)
+type Lamina = { tipos: TipoDoVidro[]; familias: FamiliaDoVidro[] }
+type DuploDoItem = { composicao: string; laminas: [Lamina, Lamina] }
+const laminaDe = (t: string, corDoItem: string | null | undefined): Lamina => {
+    const tipos = TIPOS.filter(([, re]) => re.test(t)).map(([x]) => x)
+    const familias = FAMILIAS.filter(([, re]) => re.test(t)).map(([f]) => f)
+    const daCor = FAMILIAS.filter(([, re]) => re.test(normal(corDoItem))).map(([f]) => f)
+    // a lâmina sem tipo escrito é Float (comum); sem família escrita, a da coluna cor do item
+    return { tipos: tipos.length ? tipos : ['COMUM'], familias: familias.length ? familias : daCor }
+}
+/** O duplo que a descrição do item diz ("TEMPERADO INCOLOR 06/9,5/TEMPERADO INCOLOR 06 DP"), ou null. */
+export function duploDoItem(descricao: string | null | undefined, corDoItem?: string | null): DuploDoItem | null {
+    const d = normal(descricao)
+    const m = COMPOSICAO_DUPLA_DO_ITEM.exec(d)
+    if (!m) return null
+    return { composicao: `${num(m[1])}/${num(m[2])}/${num(m[4])}`, laminas: [laminaDe(d.slice(0, m.index), corDoItem), laminaDe(m[3], corDoItem)] }
+}
+/** O duplo que o texto do vendedor diz: a composição, o tipo e a família ditos (cada um, ou null) e se disse uma cor que não é família. */
+export function duploDito(texto: string | null | undefined): { composicao: string; tipo: TipoDoVidro | null; familia: FamiliaDoVidro | null; corForaDasFamilias: boolean } | null {
+    const d = duploDoTexto(texto)
+    if (d === null) return null
+    const t = normal(texto)
+    const familia = FAMILIAS.find(([, re]) => re.test(t))?.[0] ?? null
+    const tipo = TIPOS.find(([, re]) => re.test(t))?.[0] ?? null
+    const cor = lerVidro(texto).cor
+    return { composicao: `${num(String(d.externo))}/${num(String(d.camara))}/${num(String(d.interno))}`, tipo, familia, corForaDasFamilias: familia === null && cor !== null && cor !== 'incolor' }
+}
+const PALAVRAS_SEM_PESO =new Set(['DE', 'DO', 'DA', 'COM', 'E', 'VIDRO', 'MM', 'UM', 'UMA'])
 const palavrasDe = (t: string) => t.split(/[^A-Z0-9]+/).filter((w) => w !== '' && !PALAVRAS_SEM_PESO.has(w))
 
 /** Os atributos que o TEXTO do vendedor diz. */
@@ -262,6 +297,24 @@ export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | unde
             return { motivo: 'VIDRO_AMBIGUO', candidatos, frase: `o vidro “${texto.trim()}” bate com ${candidatos.length} itens da tabela de vidro, e nenhum é escolhido: ${candidatos.map((c) => `${c.codigo}${c.descricao ? ` (${c.descricao})` : ''}`).join('; ')}` }
         }
         return { motivo: 'VIDRO_SEM_CADASTRO', candidatos: [], frase: `o vidro “${texto.trim()}” não existe na tabela de vidro da conta (falta de cadastro)` }
+    }
+    const duplo = duploDito(texto)
+    if (duplo !== null) {
+        // o duplo dito NUNCA cai no caminho do vidro simples: "6/9/6" leria a espessura 6 e acharia o vidro de 6 mm
+        const tipo = duplo.tipo ?? 'COMUM'
+        const familia = duplo.familia ?? 'INCOLOR'
+        const achados = duplo.corForaDasFamilias ? [] : itens.filter((i) => {
+            const d = duploDoItem(i.descricao, i.cor)
+            return d !== null && d.composicao === duplo.composicao && d.laminas.every((l) => l.tipos.includes(tipo) && l.familias.includes(familia))
+        })
+        const candidatos = colapsarPelaReferencia(achados)
+        if (candidatos.length === 1) return { item: candidatos[0], como: 'texto' }
+        if (candidatos.length > 1) {
+            const doPadrao = desempatarPeloPadrao(candidatos, codigosPadrao)
+            if (doPadrao !== null) return { item: doPadrao, como: 'padrao' }
+            return { motivo: 'VIDRO_AMBIGUO', candidatos, frase: `o vidro “${texto.trim()}” bate com ${candidatos.length} itens da tabela de vidro, e nenhum é escolhido: ${candidatos.map((c) => `${c.codigo}${c.descricao ? ` (${c.descricao})` : ''}`).join('; ')}` }
+        }
+        return { motivo: 'VIDRO_SEM_CADASTRO', candidatos: [], frase: `o vidro “${texto.trim()}” (duplo ${duplo.composicao}, ${tipo.toLowerCase()}, ${duplo.familia === null && !duplo.corForaDasFamilias ? 'incolor' : 'cor dita'}) não existe na tabela de vidro da conta (falta de cadastro)` }
     }
     const dito = vidroDito(texto)
     const porAtributo = vidroDitoPorAtributo(texto, itens)
