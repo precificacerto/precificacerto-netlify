@@ -18,7 +18,7 @@ import { numerosExibidos, rotulosDasFamilias } from './numero-do-orcamento-servi
 
 export const TABELA_DO_ORCAMENTO = 'orcamentista_orcamento'
 export const TABELA_DO_ITEM = 'orcamentista_orcamento_item'
-export const FRASE_SEM_MIGRACAO = 'Os Orçamentos I.A. ainda não estão disponíveis: a estrutura do banco (migração 20261109000001) não foi aplicada.'
+export const FRASE_SEM_MIGRACAO = 'A Precificação ainda não está disponível: a estrutura do banco (migração 20261109000001) não foi aplicada.'
 export const FRASE_NAO_ENCONTRADO = 'Orçamento não encontrado.'
 
 export const LIMITE_DO_NOME = 120

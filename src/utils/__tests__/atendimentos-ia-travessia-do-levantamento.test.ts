@@ -844,7 +844,7 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         const recusou = await atravessarNoSim(T, LEV, naEtapa)
         expect(recusou.rastro).toBe(`${TRAVESSIA} calculo=recusou recusas=1 parou=calculo motivo="o código 1023 sem preço"`)
         // a parada no cálculo vai ao vendedor como a falta nomeada do arquivo que não chegou (13/11/2026), nunca nula
-        expect(recusou.paraOVendedor).toBe(fraseDoArquivoQueNaoChegou(null, 'o cálculo do orçamento 1 recusou. Falta: o código 1023 sem preço. Com isso cadastrado, abra o orçamento 1 na seção Orçamentos I.A. e use Calcular'))
+        expect(recusou.paraOVendedor).toBe(fraseDoArquivoQueNaoChegou(null, 'o cálculo do orçamento 1 recusou. Falta: o código 1023 sem preço. Com isso cadastrado, abra o orçamento 1 na seção Precificação e use Calcular'))
         expect(estado.db.orcamentista_orcamento).toHaveLength(1)
         semear(); estado.db.orcamentista_orcamento = []; estado.db.orcamentista_orcamento_item = []
         calculo.resposta = () => { throw new Error('orcamentista_orcamento_item_material: caiu') }

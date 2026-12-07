@@ -237,11 +237,12 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
     expect(gruposDasPermissoes()['Cadastros']).toEqual(['services', 'employees'])
   })
 
-  it('o módulo orcamentista (itens I.A. da conta) está no grupo Comercial, no fim, e tem itens em Comercial e Operacional', () => {
+  it('o módulo orcamentista (itens I.A. da conta) está no grupo Comercial, no fim, e tem itens em Comercial, Estoque e Operacional', () => {
     expect(gruposDasPermissoes()['Comercial'].slice(-1)).toEqual(['orcamentista'])
     expect(gruposDasPermissoes()['Atendimentos I.A.']).toBeUndefined()
     // o item 'Setores dos agentes' (demonstração, 03/12/2026) foi para dentro de Conectividade (Operacional) no mesmo dia
-    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'operacional'])
+    // 06/12/2026 (dono do produto): "Relatórios sai do comercial e vai para o menu estoque" (`decisao-sob-regra-da-epoca.md`)
+    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'estoque', 'operacional'])
   })
 
   it('e o grupo Estoque tem os três que saíram de Cadastros', () => {

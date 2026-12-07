@@ -316,7 +316,7 @@ describe('(C) OS DOIS MODOS SÃO O MESMO CÁLCULO, e cada um fica no seu ramo', 
         const campo = (rotulo: string) => host.querySelector(`input[aria-label="${rotulo}"]`) as HTMLInputElement
         expect(campo('Código').value).toBe('42')
         expect(campo('Cliente').value).toBe('Geronimo Silva')
-        expect(campo('Seção').value).toBe('Orçamentos I.A.')
+        expect(campo('Seção').value).toBe('Precificação')
         expect(campo('Unidade de Medida').value).toBe('UN')
         for (const r of ['Código', 'Cliente', 'Seção', 'Unidade de Medida']) expect(campo(r).disabled).toBe(true)
     })

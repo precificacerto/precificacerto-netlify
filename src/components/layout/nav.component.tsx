@@ -40,6 +40,7 @@ import { monthObjects } from '@/constants/month'
 import { moduleVisibleForSegment } from '@/utils/segment-visibility'
 import { SECOES_ESCONDIDAS_DO_SUPER_ADMIN } from '@/constants/secoes-escondidas-do-super-admin'
 import { useSecaoDoOrcamentista } from '@/hooks/use-secao-do-orcamentista.hook'
+import { iconeDoMenu } from '@/constants/icones-do-menu'
 
 const iconMap: Record<string, React.ReactNode> = {
   home: <HomeOutlined />,
@@ -123,14 +124,16 @@ const Nav = () => {
     { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'estoque', module: MODULES.ITEMS, hidden: true },
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): Movimentações, Compras e Setores dos agentes, para ver o organograma.
     { key: 'movimentacoes', label: 'Movimentações', icon: 'fund', href: ROUTES.STOCK_MOVIMENTACOES, section: 'estoque', module: MODULES.STOCK },
+    // 06/12/2026 (dono do produto): "Relatórios sai do comercial e vai para o menu estoque"; e só a Conectividade I.A. leva "I.A." no menu
+    { key: 'relatorios-ia', label: 'Relatórios', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },
     { key: 'clients', label: 'Clientes', icon: 'team', href: ROUTES.CLIENTS, section: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', icon: 'idcard', href: ROUTES.EMPLOYEES, section: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
     // 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de
     // Comissões (e Relatórios I.A. logo depois). Recorrência fica OCULTA (rota e permissão mantidas).
-    { key: 'levantamentos-ia', label: 'Levantamentos I.A.', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'orcamentos-ia', label: 'Precificação I.A.', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'levantamentos-ia', label: 'Levantamentos', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'orcamentos-ia', label: 'Precificação', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'budgets', label: 'Orçamentos', icon: 'file-text', href: ROUTES.BUDGETS, section: 'comercial', module: MODULES.BUDGETS },
     // 03/12/2026 (dono do produto): PEDIDOS saiu de Comercial e foi para COMPRAS — o pedido nasce da venda efetivada. A chave e o módulo
     // continuam os de antes; o destino é a tela nova (DEMONSTRAÇÃO de tela por ora). A página antiga (/pedidos) fica, fora do menu.
@@ -140,8 +143,7 @@ const Nav = () => {
     { key: 'sales-report', label: 'Relatório de Vendas', icon: 'bar-chart', href: ROUTES.SALES_REPORT, section: 'comercial', module: MODULES.SALES_REPORT },
     // Doc 29/07 (item 3.3): "Relatório de Comissões" vira sessão própria no menu COMERCIAL.
     // Correções de Menu V9 (item 2): usa módulo próprio para ser restringível por funcionário.
-    { key: 'commissions-report', label: 'Relatório de Comissões', icon: 'idcard', href: '/relatorio-vendas?tab=COMMISSIONS', section: 'comercial', module: MODULES.COMMISSIONS_REPORT },
-    { key: 'relatorios-ia', label: 'Relatórios I.A.', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'commissions-report', label: 'Comissões', icon: 'idcard', href: '/relatorio-vendas?tab=COMMISSIONS', section: 'comercial', module: MODULES.COMMISSIONS_REPORT },
     { key: 'recurrence', label: 'Recorrência', icon: 'calendar', href: ROUTES.RECURRENCE, section: 'comercial', module: MODULES.RECURRENCE, hidden: true },
 
     { key: 'cashflow-overview', label: 'Fluxo de Caixa', icon: 'fund', href: ROUTES.CASH_FLOW, section: 'financeiro', hideForRepresentative: true, module: MODULES.CASH_FLOW },
@@ -396,7 +398,7 @@ const Nav = () => {
         className={`app-nav-item ${isActive ? 'active' : ''}`}
         id={`nav-${item.key}`}
       >
-        <span className="nav-icon">{iconMap[item.icon]}</span>
+        <span className="nav-icon">{iconeDoMenu(item.key) ?? iconMap[item.icon]}</span>
         <span>{item.label}</span>
       </Link>
     )

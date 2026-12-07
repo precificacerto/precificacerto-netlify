@@ -124,14 +124,18 @@ async function montar(no: React.ReactElement): Promise<HTMLElement> {
 
 const SECAO = 'atendimentos-ia'
 const destinos = (raiz: ParentNode) => Array.from(raiz.querySelectorAll(`[data-section-key="${SECAO}"] a[href]`)).map((a) => a.getAttribute('href'))
-const ordemDasSecoes = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key]')).map((s) => s.getAttribute('data-section-key'))
 const perguntouASecao = () => servidor.chamadas.some((c) => c.url.endsWith('/orcamentista/secao'))
 const drawer = () => document.querySelector('.pc-mobile-more-drawer-content') as ParentNode
 // 03/12/2026 (dono do produto): os três itens I.A. da conta são os ÚLTIMOS de COMERCIAL; a seção Agentes I.A. fica para os setores dos agentes.
 const deComercial = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key="comercial"] a[href]')).map((a) => a.getAttribute('href'))
 // 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de Comissões —
 // e Relatórios I.A. logo depois; Recorrência oculta. Até essa data os três itens I.A. eram os ÚLTIMOS (`decisao-sob-regra-da-epoca.md`).
+// 06/12/2026 (dono do produto): sem "I.A." em Levantamentos e Precificação, "Comissões" no lugar de "Relatório de Comissões",
+// e "Relatórios sai do comercial e vai para o menu estoque" (logo depois de Movimentações). Só a Conectividade I.A. leva I.A.
 const COMISSOES = '/relatorio-vendas?tab=COMMISSIONS'
+const deEstoque = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key="estoque"] a[href]')).map((a) => a.getAttribute('href'))
+const texto = (raiz: ParentNode, sel: string) => raiz.querySelector(sel)?.textContent?.trim()
+const comIA = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('a[href]')).map((a) => a.textContent?.trim() ?? '').filter((t) => t.includes('I.A.'))
 
 describe('(1)(2)(3) o menu desktop', () => {
     // 09/11/2026 (dono do produto): o item "Orçamentista" passa a chamar-se "Conectividade I.A.", e "Orçamentos I.A." entra logo depois
@@ -139,12 +143,16 @@ describe('(1)(2)(3) o menu desktop', () => {
     // e a Conectividade I.A. foi para OPERACIONAL
     it('seção ligada: Comercial na ordem do dono do produto (04/12/2026), sem Recorrência; a Conectividade I.A. em OPERACIONAL', async () => {
         const host = await montar(<Nav />)
-        expect(deComercial(host)).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.BUDGETS, ROUTES.SALES, ROUTES.SALES_REPORT, COMISSOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
+        expect(deComercial(host)).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.BUDGETS, ROUTES.SALES, ROUTES.SALES_REPORT, COMISSOES])
         expect(host.querySelector(`a[href="${ROUTES.RECURRENCE}"]`)).toBeNull()
         const c = '[data-section-key="comercial"]'
-        expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
-        expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.')
-        expect(host.querySelector(`${c} a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
+        expect(texto(host, `${c} a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)).toBe('Levantamentos')
+        expect(texto(host, `${c} a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)).toBe('Precificação')
+        expect(texto(host, `${c} a[href="${COMISSOES}"]`)).toBe('Comissões')
+        const e = deEstoque(host)
+        expect(e[e.indexOf(ROUTES.STOCK_MOVIMENTACOES) + 1]).toBe(ROUTES.ATENDIMENTOS_IA_RELATORIOS)
+        expect(texto(host, `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
+        expect(comIA(host)).toEqual(['Conectividade I.A.'])
         expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
         // 03/12/2026 (dono do produto): o Agentes I.A. da conta foi para dentro de Conectividade (Operacional), logo depois da
         // Conectividade I.A.; a seção Agentes I.A. fica vazia para a conta (só o super admin tem itens nela)
@@ -183,12 +191,16 @@ describe('(1)(2)(3) o menu desktop', () => {
 describe('(1)(2)(3) o drawer mobile', () => {
     it('seção ligada: Comercial na mesma ordem do desktop (Orçamentos e Vendas ficam na barra inferior), sem Recorrência', async () => {
         await montar(<MobileMoreDrawer open onClose={() => {}} />)
-        expect(deComercial(drawer())).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.SALES_REPORT, COMISSOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
+        expect(deComercial(drawer())).toEqual([ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, ROUTES.SALES_REPORT, COMISSOES])
         expect(drawer().querySelector(`a[href="${ROUTES.RECURRENCE}"]`)).toBeNull()
         expect(destinos(drawer())).toEqual([])
-        expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)?.textContent).toContain('Levantamentos I.A.')
-        expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)?.textContent).toContain('Precificação I.A.') // 02/12/2026: o rótulo mudou; a rota não
-        expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)?.textContent).toContain('Relatórios I.A.')
+        expect(texto(drawer(), `a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)).toBe('Levantamentos')
+        expect(texto(drawer(), `a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)).toBe('Precificação') // a rota não muda
+        expect(texto(drawer(), `a[href="${COMISSOES}"]`)).toBe('Comissões')
+        const e = deEstoque(drawer())
+        expect(e[e.indexOf(ROUTES.STOCK_MOVIMENTACOES) + 1]).toBe(ROUTES.ATENDIMENTOS_IA_RELATORIOS)
+        expect(texto(drawer(), `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
+        expect(comIA(drawer())).toEqual(['Conectividade I.A.'])
         expect(drawer().querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
     })
 
@@ -237,7 +249,9 @@ describe('(4) a página /conectividade-ia (antes /atendimentos-ia/orcamentista)'
         expect(conexao.textContent).toContain(paginaMod.TEXTO_SEM_CONEXAO)
         expect(conexao.textContent).toContain('Conecte na célula acima')
         expect(host.querySelector(`a[href="${ROUTES.CONNECTIVITY}"]`)).toBeNull()
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const fs = require('fs') as typeof import('fs')
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const path = require('path') as typeof import('path')
         expect(fs.readFileSync(path.join(process.cwd(), 'src/pages/conectividade-ia.tsx'), 'utf8')).toMatch(/<CelulaDoOrcamentista \/>/)
         expect(fs.readFileSync(path.join(process.cwd(), 'src/pages/conectividade/index.tsx'), 'utf8')).not.toMatch(/<CelulaDoOrcamentista \/>/)
@@ -314,4 +328,36 @@ describe('(5) Permissões de Acesso', () => {
         expect(iOrc).toBeGreaterThan(iCom)
         expect(iFin).toBeGreaterThan(iOrc)
     })
+})
+
+// 06/12/2026 (dono do produto): "cada item do menu tem que ter o seu [ícone]". O ícone é lido do DOM (o `aria-label` do antd),
+// por href: todo item visível tem um, nenhum se repete, e o celular usa o mesmo do desktop.
+describe('um ícone por item do menu (dono do produto, 06/12/2026)', () => {
+    const icones = (raiz: ParentNode) => Array.from(raiz.querySelectorAll('[data-section-key] a[href]')).map((a) => [
+        a.getAttribute('href') as string,
+        a.querySelector('.anticon')?.getAttribute('aria-label') ?? null,
+    ] as [string, string | null])
+    const repetidos = (pares: [string, string | null][]) => {
+        const por: Record<string, string[]> = {}
+        for (const [h, i] of pares) if (i) (por[i] ??= []).push(h)
+        return Object.entries(por).filter(([, hs]) => hs.length > 1)
+    }
+
+    for (const [quem, u] of [['a conta', () => DONO], ['o super admin', () => SUPER_ADMIN]] as const) {
+        it(`${quem}: desktop e celular — todo item com ícone, nenhum repetido, o mesmo nos dois`, async () => {
+            usuario = u() as typeof DONO
+            const host = await montar(<Nav />)
+            const doDesktop = icones(host)
+            expect(doDesktop.length).toBeGreaterThan(5)
+            expect(doDesktop.filter(([, i]) => !i)).toEqual([])
+            expect(repetidos(doDesktop)).toEqual([])
+
+            await montar(<MobileMoreDrawer open onClose={() => {}} />)
+            const doCelular = icones(drawer())
+            expect(doCelular.filter(([, i]) => !i)).toEqual([])
+            expect(repetidos(doCelular)).toEqual([])
+            const noDesktop = Object.fromEntries(doDesktop)
+            expect(doCelular.filter(([h, i]) => h in noDesktop && noDesktop[h] !== i)).toEqual([])
+        })
+    }
 })

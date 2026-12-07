@@ -73,7 +73,7 @@ const ROTULOS = {
   orders: 'Pedidos',
   sales: 'Vendas',
   sales_report: 'Relatório de Vendas',
-  commissions_report: 'Relatório de Comissões',
+  commissions_report: 'Comissões',
   recurrence: 'Recorrência',
   cash_flow: 'Fluxo de Caixa / Controle Financeiro',
   cashier: 'Caixa',

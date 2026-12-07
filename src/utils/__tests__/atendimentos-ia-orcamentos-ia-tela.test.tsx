@@ -70,7 +70,8 @@ describe('a lista', () => {
         servidor.corpo = { orcamentos: LISTA }
         const host = await montar(<Lista />)
         expect(host.querySelector('[data-titulo]')?.getAttribute('data-titulo')).toBe(PAGE_TITLES.ORCAMENTOS_IA)
-        expect(PAGE_TITLES.ORCAMENTOS_IA).toBe('Orçamentos I.A.')
+        // 06/12/2026 (dono do produto): "remover o IA do levantamento e da precificação"; só a Conectividade I.A. leva I.A. (`decisao-sob-regra-da-epoca.md`)
+        expect(PAGE_TITLES.ORCAMENTOS_IA).toBe('Precificação')
         expect(servidor.chamadas[0]).toMatchObject({ url: '/api/atendimentos-ia/orcamentos', metodo: 'GET' })
         const t = host.textContent || ''
         expect(t).toContain('Antonio Rock')
@@ -100,8 +101,8 @@ describe('a lista', () => {
 
     it.each([
         [404, { error: 'x' }, 'desligada', 'O Atendimentos I.A. não está ligado nesta conta.'],
-        [403, { error: 'x' }, 'sem-permissao', 'Você não tem permissão para ver os Orçamentos I.A.'],
-        [503, { error: 'Os Orçamentos I.A. ainda não estão disponíveis: a estrutura do banco (migração 20261109000001) não foi aplicada.' }, 'sem-migracao', 'migração 20261109000001'],
+        [403, { error: 'x' }, 'sem-permissao', 'Você não tem permissão para ver a Precificação'],
+        [503, { error: 'A Precificação ainda não está disponível: a estrutura do banco (migração 20261109000001) não foi aplicada.' }, 'sem-migracao', 'migração 20261109000001'],
     ])('%s: o estado %s, sem a lista nem o botão', async (status, corpo, estado, frase) => {
         servidor.status = status
         servidor.corpo = corpo

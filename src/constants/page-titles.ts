@@ -22,9 +22,10 @@ export enum PAGE_TITLES {
   CONNECTIVITY = 'Conectividade',
   /** A seção do Orçamentista, renomeada pelo dono do produto em 09/11/2026; a rota e a permissão `orcamentista` ficam. */
   ORCAMENTISTA = 'Conectividade I.A.',
-  ORCAMENTOS_IA = 'Orçamentos I.A.',
-  LEVANTAMENTOS_IA = 'Levantamentos I.A.',
-  RELATORIOS_IA = 'Relatórios I.A.',
+  // 06/12/2026 (dono do produto): só a Conectividade I.A. leva "I.A." no nome; as outras telas do orçamentista, não
+  ORCAMENTOS_IA = 'Precificação',
+  LEVANTAMENTOS_IA = 'Levantamentos',
+  RELATORIOS_IA = 'Relatórios',
 
   // ── Phase 2: Produtos + Estoque ──
   SERVICES = 'Serviços',

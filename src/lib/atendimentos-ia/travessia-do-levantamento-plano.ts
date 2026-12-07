@@ -261,7 +261,7 @@ export function separarPorFamilia(itens: readonly ItemDaTravessia[], familias: R
 export type OrcamentoExistente = { id: string; numero: number; familia: string | null; itens: number }
 /** O orçamento de antes (sem família) num levantamento de mais de uma família: não escolho de qual família ele é. */
 export const fraseDoOrcamentoDeAntes = (familias: readonly string[]) =>
-    `o orçamento deste levantamento é de antes do orçamento por família, e o levantamento agora tem mais de uma família (${familias.join(', ')}): arquive-o na seção Orçamentos I.A. para que cada família ganhe o seu`
+    `o orçamento deste levantamento é de antes do orçamento por família, e o levantamento agora tem mais de uma família (${familias.join(', ')}): arquive-o na seção Precificação para que cada família ganhe o seu`
 /**
  * O orçamento que já existe para a família `familia` do levantamento: o dela; senão o de ANTES (família nula), só quando o levantamento tem
  * uma família só — é ele, como sempre foi. Com mais de uma família, o de antes é recusa nomeada. Nenhum: nulo (a travessia cria).

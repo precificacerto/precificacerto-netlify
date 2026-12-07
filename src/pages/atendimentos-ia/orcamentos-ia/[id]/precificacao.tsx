@@ -15,7 +15,7 @@ function PaginaDaPrecificacao() {
     const router = useRouter()
     const id = typeof router.query.id === 'string' ? router.query.id : null
     return (
-        <Layout title={PAGE_TITLES.ORCAMENTOS_IA} subtitle="Agentes I.A.">
+        <Layout title={PAGE_TITLES.ORCAMENTOS_IA} subtitle="Comercial">
             <div style={{ marginBottom: 12 }}>
                 <Link href={id ? `${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}/${id}` : ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}><ArrowLeftOutlined /> Orçamento</Link>
             </div>

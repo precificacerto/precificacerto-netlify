@@ -89,11 +89,11 @@ const LevantamentosIA: React.FC = () => {
     ]
 
     return (
-        <Layout title={PAGE_TITLES.LEVANTAMENTOS_IA} subtitle="Agentes I.A.">
+        <Layout title={PAGE_TITLES.LEVANTAMENTOS_IA} subtitle="Comercial">
             <div data-pagina-dos-levantamentos-ia="" data-estado={estado.tipo}>
                 {estado.tipo === 'carregando' && <div style={{ padding: 32, textAlign: 'center' }}><Spin /></div>}
                 {estado.tipo === 'desligada' && <Alert type="info" showIcon message="O Atendimentos I.A. não está ligado nesta conta." />}
-                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver os Levantamentos I.A." />}
+                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver os Levantamentos" />}
                 {estado.tipo === 'erro' && <Alert type="error" showIcon message={estado.mensagem} />}
                 {estado.tipo === 'pronto' && (
                     <div style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>

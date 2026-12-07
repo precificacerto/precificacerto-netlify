@@ -387,7 +387,7 @@ export const fraseDoOrcamentoJaAtualizado = (numero: number | string) =>
     `O orçamento ${numero} já está atualizado: nada mudou no levantamento desde a última vez. O arquivo dele foi refeito agora e vai de novo.`
 /** A edição manual substituída — dita, nunca em silêncio. */
 export const fraseDaEdicaoManualSubstituida = (numero: number | string) =>
-    `O orçamento ${numero} tinha edição manual na seção Orçamentos I.A., e ela foi substituída por esta atualização do levantamento.`
+    `O orçamento ${numero} tinha edição manual na seção Precificação, e ela foi substituída por esta atualização do levantamento.`
 /** Os questionamentos de um orçamento PARCIAL: uma linha por código, com o que falta. Sem falta, nulo — nada a perguntar. */
 export function fraseDosQuestionamentos(numero: number | string, faltas: ReadonlyArray<{ codigo_do_motor: string; frase: string; esquadria: number }>): string | null {
     if (faltas.length === 0) return null
@@ -558,7 +558,7 @@ async function simDaFamilia(
         if (escolha?.modo === 'pedido_total') questionamentos = [fraseDoPedidoTotal(n), questionamentos].filter(Boolean).join('\n\n')
         if (escolha?.modo === 'consumo') questionamentos = [fraseDoAproveitamento(n), questionamentos].filter(Boolean).join('\n\n')
     } catch (e) {
-        if (e instanceof ErroDoCalculo) return comAviso({ rastro: `${travessia} calculo=recusou recusas=${e.recusas.length} parou=calculo motivo="${e.recusas.join(' | ').slice(0, 120)}"`, paraOVendedor: naoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}. Com isso cadastrado, abra o orçamento ${n} na seção Orçamentos I.A. e use Calcular`) })
+        if (e instanceof ErroDoCalculo) return comAviso({ rastro: `${travessia} calculo=recusou recusas=${e.recusas.length} parou=calculo motivo="${e.recusas.join(' | ').slice(0, 120)}"`, paraOVendedor: naoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}. Com isso cadastrado, abra o orçamento ${n} na seção Precificação e use Calcular`) })
         return comAviso({ rastro: `${travessia} calculo=falhou parou=calculo motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('o cálculo', n)) })
     }
     try {

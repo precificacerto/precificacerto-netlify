@@ -61,8 +61,9 @@ describe('os Levantamentos I.A.', () => {
             { id: 'l-1', numero: 1, nome: 'Antonio Rock', estado: 'EM_MONTAGEM', vendedor_nome: null, criado_em: '2026-11-01T10:00:00Z' },
         ] }
         const host = await montar(<Levantamentos />)
-        expect(host.querySelector('[data-titulo]')?.getAttribute('data-titulo')).toBe('Levantamentos I.A.')
-        expect(PAGE_TITLES.LEVANTAMENTOS_IA).toBe('Levantamentos I.A.')
+        expect(host.querySelector('[data-titulo]')?.getAttribute('data-titulo')).toBe('Levantamentos')
+        // 06/12/2026 (dono do produto): "remover o IA do levantamento e da precificação"; só a Conectividade I.A. leva I.A. (`decisao-sob-regra-da-epoca.md`)
+        expect(PAGE_TITLES.LEVANTAMENTOS_IA).toBe('Levantamentos')
         expect(servidor.chamadas).toEqual(['/api/atendimentos-ia/levantamentos'])
         expect(Array.from(host.querySelectorAll('[data-estado-do-levantamento]')).map((e) => e.textContent)).toEqual(['Completo', 'Em montagem'])
         const links = Array.from(host.querySelectorAll('a[target="_blank"]'))
@@ -105,7 +106,7 @@ describe('os Relatórios I.A.', () => {
     it('por cliente orçado: sem escolha, a tela pede o cliente e não mostra aba nenhuma', async () => {
         servidor.corpo = { orcamentos: [{ id: 'o-1', numero: 1, nome: 'Geraldo Huck', criado_em: '2026-11-17T12:00:00Z', itens: 3 }] }
         const host = await montar(<Relatorios />)
-        expect(host.querySelector('[data-titulo]')?.getAttribute('data-titulo')).toBe('Relatórios I.A.')
+        expect(host.querySelector('[data-titulo]')?.getAttribute('data-titulo')).toBe('Relatórios')
         expect(servidor.chamadas).toEqual(['/api/atendimentos-ia/orcamentos'])
         expect(host.querySelector('[data-sem-orcamento]')?.textContent).toBe(TEXTO_SEM_ORCAMENTO)
         expect(host.querySelector('[data-aba-do-relatorio]')).toBeNull()
