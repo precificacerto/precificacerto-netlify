@@ -24,7 +24,7 @@ import { resolveMonthlyWorkload } from '@/utils/resolve-monthly-workload'
 import type { CalcBaseType } from '@/types/calc-base.type'
 import type { LoggedUser } from '@/types/logged-user.type'
 import {
-    entradaDoMotor, faltasDaPrecificacao, internaParaGravar, PRESET_DA_COMERCIALIZACAO, somaDasLinhas, tipoDoProdutoDoOrcamento,
+    entradaDoMotor, FALTA_DA_ALIQUOTA_DO_DAS, faltasDaPrecificacao, internaParaGravar, PRESET_DA_COMERCIALIZACAO, somaDasLinhas, tipoDoProdutoDoOrcamento,
     type OrcamentoNaPrecificacao,
 } from './precificacao-do-orcamento'
 
@@ -54,8 +54,8 @@ export type PrecoDoOrcamento = {
 
 /** As frases que a tela também diz (`content.component.tsx`, `salvarOrcamento`): o servidor recusa pelas mesmas. */
 export const FALTA_DA_CARGA_HORARIA = 'a carga horária da equipe produtiva (Configurações → Equipe): sem ela o valor do minuto não existe'
-/** A família é do Simples Nacional e o CNPJ dela não tem a alíquota do DAS: nulo não é zero, e o preço não se forma (`ausente-vs-falso`). */
-export const FALTA_DA_ALIQUOTA_DO_DAS = 'a alíquota do DAS do CNPJ do Simples Nacional desta família (informe no onboarding): sem ela o preço não se forma'
+/** A família é do Simples Nacional e o CNPJ dela não tem a alíquota do DAS: a frase mora em `precificacao-do-orcamento.ts` (a tela e o servidor dizem a mesma). */
+export { FALTA_DA_ALIQUOTA_DO_DAS }
 export const FALTA_DO_PRECO_FORMADO = 'o preço formado: a precificação não saiu (confira os percentuais e a margem)'
 
 export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empresa: EmpresaDoPreco): { preco: PrecoDoOrcamento } | { faltas: string[] } {
