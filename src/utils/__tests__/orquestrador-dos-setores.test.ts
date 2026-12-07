@@ -29,7 +29,7 @@ jest.mock('@/supabase/admin', () => {
         q.then = (ok: (v: Resposta) => unknown, falha: (e: unknown) => unknown) => Promise.resolve(r()).then(ok, falha)
         q.insert = async (linha: Record<string, unknown>) => {
             mockBanco.gravadas.push({ tabela, linha })
-            return { data: null, error: mockBanco.erroNaGravacao }
+            return { data: null as unknown, error: mockBanco.erroNaGravacao }
         }
         return q
     }
