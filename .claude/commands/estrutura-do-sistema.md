@@ -49,7 +49,7 @@ Fontes: `src/components/layout/nav.component.tsx`, `src/components/layout/mobile
 
 ## 2. Configurações
 
-Abas: Empresa · Fiscal / Tributário · Equipe · Dicionário · Configurações de Cálculo · **Minha conta** (`?tab=conta`) · **Planos**
+Abas: Empresa · Fiscal / Tributário · Equipe · Configurações de Cálculo · **Minha conta** (`?tab=conta`) · **Planos**
 (`?tab=planos`). As rotas `/minha-conta` e `/planos` continuam existindo: o Stripe volta para `/planos` e a conta com plano bloqueado
 é levada para lá (`_app.tsx`). O botão de upgrade em Funcionários abre `/configuracoes?tab=planos`.
 
@@ -69,7 +69,11 @@ Abas: Empresa · Fiscal / Tributário · Equipe · Dicionário · Configuraçõe
 Fontes: `src/constants/permissoes-do-menu.ts`, `src/lib/permissao-por-secao.ts`, `src/hooks/use-permissions.hook.ts`
 (`canViewMenuItem`), `src/pages/funcionarios/index.tsx`.
 
-## 4. Conectividade I.A. › Conexão do orquestrador
+## 4. Conectividade I.A.
+
+Abas: Conexão do orquestrador · Agentes e setores · **Dicionário** (`?aba=dicionario`; o da empresa, que é contexto do agente — saiu de Configurações em 07/12/2026; o geral segue no Super Admin › Catálogo).
+
+### Conexão do orquestrador
 
 Setores, em ordem alfabética e **todos habilitados** ao abrir: Comercial · Compras · Financeiro · Fiscal · Produção. Comercial é o
 orçamentista (autorização real); os demais são demonstração até os agentes de cada um serem construídos. Fontes:

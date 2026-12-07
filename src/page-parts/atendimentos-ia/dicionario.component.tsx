@@ -1,6 +1,6 @@
 /**
- * O DICIONARIO DO AGENTE (pedido 0060), uma tela so para os dois escopos: o GERAL (Super Admin > Catalogo > aba Dicionario) e o da EMPRESA (Configuracoes >
- * aba Dicionario). Lista, busca, inclui, edita e DESATIVA (nunca apaga). A referencia vem sempre de uma lista do catalogo — nunca digitada. O escopo e das rotas.
+ * O DICIONARIO DO AGENTE (pedido 0060), uma tela so para os dois escopos: o GERAL (Super Admin > Catalogo > aba Dicionario) e o da EMPRESA (Conectividade I.A. >
+ * aba Dicionario, desde 07/12/2026; antes em Configuracoes). Lista, busca, inclui, edita e DESATIVA (nunca apaga). A referencia vem sempre de uma lista do catalogo — nunca digitada. O escopo e das rotas.
  */
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Space, Switch, Table, Tag, Typography, message } from 'antd'
