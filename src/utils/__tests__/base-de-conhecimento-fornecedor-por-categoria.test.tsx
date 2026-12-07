@@ -205,6 +205,9 @@ const filtro = (host: ParentNode, chave: string) => cat(host, 0, chave).querySel
 const nomesNaLista = (host: ParentNode, chave: string) => Array.from(cat(host, 0, chave).querySelectorAll('[data-fornecedor] [data-nome-do-fornecedor]')).map((n) => n.textContent)
 const marcaSemTabela = (host: ParentNode, chave: string, id: string) => cat(host, 0, chave).querySelector(`[data-fornecedor="${id}"] [data-sem-tabela-da-categoria]`)
 
+// o primeiro teste paga a carga fria da tela inteira: sob a carga do CI estourou os 5 s padrão (07/12/2026), embora passe em ~1 s na máquina
+jest.setTimeout(30000)
+
 describe('(1) na lista "+ fornecedor" só aparece quem tem tabela DESTA categoria', () => {
     it('PERFIL: a Alcoa e a Hydro (tabela de perfil) — a IMAB (ferragens), a Estrela, a Wolf sem categoria e o sem-tabela ficam de fora; quem já está na lista (Wolf, Alcoa) não repete', async () => {
         const host = await montar()
