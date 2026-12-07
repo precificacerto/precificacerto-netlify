@@ -64,6 +64,7 @@ jest.mock('@/hooks/use-permissions.hook', () => {
     usePermissions: () => ({
       canView: () => true,
       canEdit: () => true,
+      canViewMenuItem: () => true, // 07/12/2026: a permissão é por item do menu
       isAdmin: true,
       get isSuperAdmin() { return AUTH.isSuperAdmin },
     }),
