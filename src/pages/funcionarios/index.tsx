@@ -7,8 +7,8 @@ import { CardKPI } from '@/components/ui/card-kpi.component'
 import { supabase } from '@/supabase/client'
 import type { Employee, EmployeeRole, EmployeeStatus } from '@/supabase/types'
 import { useAuth } from '@/hooks/use-auth.hook'
-import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
-import { rotuloDoModulo, type ModuloRotulavel } from '@/constants/module-labels'
+import { usePermissions, MODULES, MODULOS_CONCEDIVEIS } from '@/hooks/use-permissions.hook'
+import { SECOES_DA_PERMISSAO, comItensHerdados, comModulosDerivados } from '@/constants/permissoes-do-menu'
 import { useEmployees, useItems } from '@/hooks/use-data.hooks'
 import { PERMISSIONS } from '@/shared/enums/permissions'
 import Link from 'next/link'
@@ -52,47 +52,11 @@ const statusLabels: Record<EmployeeStatus, { label: string; color: string }> = {
 const capitalizeFirst = (value: string) =>
     value.charAt(0).toUpperCase() + value.slice(1)
 
-// AS SEÇÕES, e só elas. O RÓTULO de cada módulo vem de `constants/module-labels.ts` — este
-// arquivo guarda o AGRUPAMENTO, que é o que ele tem de próprio, e nada mais. Até 14/10/2026
-// ele carregava `label:` inline, e era a terceira cópia dos rótulos: `home` divergia de
-// `funcionarios/[id]/permissoes.tsx` ('Home' contra 'Início'), e `admin/usuarios.tsx` não
-// tinha seis das chaves. `copia-divergente.md` — o remédio é apagar as cópias, não conferi-las.
-//
-// A ORDEM é a MESMA do menu, e a paridade menu ↔ permissões é o que faz o usuário achar aqui
-// o que ele vê lá. NENHUMA CHAVE MUDA: `ALL_PERM_KEYS` as deriva daqui e elas estão gravadas
-// em `user_module_permissions.module`.
-const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
-    { title: 'Geral', modules: ['home'] },
-    // CLIENTES saiu de Cadastros no MESMO commit em que saiu no menu. Mover um lado só
-    // deixaria o usuário sem achar aqui a seção que ele vê na barra lateral — a paridade
-    // menu ↔ permissões que `cascata-lucro-real.md`, Parte 4, chama de inviolável.
-    { title: 'Clientes', modules: ['customers'] },
-    // 03/12/2026: os itens I.A. da conta (Levantamentos, Precificação e Relatórios, módulo `orcamentista`) foram para o fim de
-    // COMERCIAL no menu, no MESMO commit em que saíram daqui do grupo próprio. A chave do módulo não muda.
-    {
-        title: 'Comercial',
-        modules: ['budgets', 'sales', 'sales_report', 'commissions_report', 'recurrence', 'orcamentista'],
-    },
-    // ESTOQUE saiu de Cadastros no MESMO commit em que virou seção no menu (02/12/2026): Componentes (stock), Produtos e Custos Itens.
-    // A ordem dos grupos é a do menu (03/12/2026): Cadastros, Clientes, Comercial, Estoque, Compras, Financeiro.
-    // COMPRAS (03/12/2026): Pedidos saiu de Comercial no MESMO commit em que foi para Compras no menu.
-    { title: 'Compras', modules: ['orders'] },
-    {
-        title: 'Financeiro',
-        modules: ['cash_flow', 'cashier', 'dfc', 'commission', 'rt_commission'],
-    },
-    // Fiscal (03/12/2026): notas, SPED e configuração fiscal, depois de Financeiro, como no menu.
-    { title: 'Fiscal', modules: ['fiscal'] },
-    { title: 'Agendamentos', modules: ['agenda', 'reports'] },
-    // Fica com UM módulo só, e está certo: "Usuários" é `adminOnly` no menu e nunca foi módulo
-    // de permissão — não há chave `users` em `use-permissions.hook.ts`.
-    // 07/12/2026 (dono do produto): Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção; os grupos acompanham.
-    { title: 'Operacional', modules: ['connectivity', 'employees'] },
-    // 07/12/2026 (dono do produto): a seção Estoque do menu passa a chamar-se Produção, depois de Operacional; o grupo acompanha.
-    { title: 'Produção', modules: ['stock', 'products', 'services', 'items'] },
-]
-
-const ALL_PERM_KEYS = PERMISSION_SECTIONS.flatMap(s => s.modules)
+// 07/12/2026 (dono do produto): Permissões de Acesso mostram o MENU — cada seção e, dentro dela, cada item (Levantamentos,
+// Precificação, Orçamentos, Vendas…), com Não ver / Visualizar / Editar. As seções e os itens moram em
+// `constants/permissoes-do-menu.ts` (a paridade com o menu é conferida lá). Os módulos fora do menu (Agenda, Relatório Agenda,
+// Recorrência, a Conectividade antiga) não aparecem aqui, mas a linha gravada deles é carregada e regravada como está.
+const ALL_PERM_KEYS: string[] = MODULOS_CONCEDIVEIS
 
 function buildEmptyPerms(): Record<string, { can_view: boolean; can_edit: boolean }> {
     const perms: Record<string, { can_view: boolean; can_edit: boolean }> = {}
@@ -119,7 +83,7 @@ function Employees() {
     const canManagePermissions = currentUser?.is_super_admin === true || !!isAdmin
 
     const { data: allItems = [] } = useItems()
-    const [modulePerms, setModulePerms] = useState<Record<string, { can_view: boolean; can_edit: boolean }>>(buildEmptyPerms)
+    const [modulePerms, setModulePerms] = useState<Record<string, { can_view: boolean; can_edit: boolean }>>(() => comItensHerdados(buildEmptyPerms()))
     const [itemAccessMode, setItemAccessMode] = useState<'all' | 'specific'>('all')
     const [selectedItemIds, setSelectedItemIds] = useState<string[]>([])
 
@@ -383,7 +347,7 @@ function Employees() {
             setUserType('user')
         }
 
-        setModulePerms(perms)
+        setModulePerms(comItensHerdados(perms))
         setItemAccessMode(accessMode)
         setSelectedItemIds(itemIds)
 
@@ -421,7 +385,7 @@ function Employees() {
     function handleAdd() {
         setEditingId(null)
         form.resetFields()
-        setModulePerms(buildEmptyPerms())
+        setModulePerms(comItensHerdados(buildEmptyPerms()))
         setItemAccessMode('all')
         setSelectedItemIds([])
         setSelectedProductTableIds([])
@@ -449,7 +413,8 @@ function Employees() {
             }
 
             if (canManagePermissions) {
-                bodyPayload.modulePermissions = modulePerms
+                // a linha de cada módulo dividido entre itens do menu é derivada dos itens dele (`permissoes-do-menu.ts`)
+                bodyPayload.modulePermissions = comModulosDerivados(modulePerms)
                 bodyPayload.itemAccessMode = itemAccessMode
                 bodyPayload.selectedItemIds = selectedItemIds
                 ;(bodyPayload.employee as any).user_role = userType
@@ -494,7 +459,7 @@ function Employees() {
             await reloadEmployees()
             setDrawerOpen(false)
             form.resetFields()
-            setModulePerms(buildEmptyPerms())
+            setModulePerms(comItensHerdados(buildEmptyPerms()))
             setItemAccessMode('all')
             setSelectedItemIds([])
             setSelectedProductTableIds([])
@@ -644,7 +609,7 @@ function Employees() {
                 onClose={() => {
                     setDrawerOpen(false)
                     form.resetFields()
-                    setModulePerms(buildEmptyPerms())
+                    setModulePerms(comItensHerdados(buildEmptyPerms()))
                     setItemAccessMode('all')
                     setSelectedItemIds([])
                     setSelectedProductTableIds([])
@@ -806,9 +771,10 @@ function Employees() {
                             </Divider>
 
                             <div style={{ border: '1px solid rgba(255,255,255,0.06)', borderRadius: 8, overflow: 'hidden', marginBottom: 16 }}>
-                                {PERMISSION_SECTIONS
+                                {SECOES_DA_PERMISSAO
                                     // Paridade com o menu: módulo oculto pela segmentação não aparece aqui.
-                                    .map(section => ({ ...section, modules: section.modules.filter(m => moduleVisibleForSegment(m, currentUser?.calcType)) }))
+                                    .map(secao => ({ title: secao.titulo, itens: secao.itens.filter(i => moduleVisibleForSegment(i.modulo, currentUser?.calcType)) }))
+                                    .map(secao => ({ ...secao, modules: secao.itens.map(i => i.chave) }))
                                     .filter(section => section.modules.length > 0)
                                     .map((section, sIdx) => {
                                     const permState = (mod: string): EstadoDaPermissao => estadoDoModulo(modulePerms, mod)
@@ -855,7 +821,7 @@ function Employees() {
                                                         fontSize: 13,
                                                     }}
                                                 >
-                                                    <span>{rotuloDoModulo(mod)}</span>
+                                                    <span>{section.itens.find(i => i.chave === mod)?.rotulo}</span>
                                                     <Radio.Group
                                                         size="small"
                                                         value={permState(mod)}

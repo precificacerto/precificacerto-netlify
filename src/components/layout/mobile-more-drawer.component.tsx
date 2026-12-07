@@ -15,7 +15,7 @@ import { PERMISSIONS } from '@/shared/enums/permissions'
 import { moduleVisibleForSegment } from '@/utils/segment-visibility'
 import { SECOES_ESCONDIDAS_DO_SUPER_ADMIN } from '@/constants/secoes-escondidas-do-super-admin'
 import { useSecaoDoOrcamentista } from '@/hooks/use-secao-do-orcamentista.hook'
-import { iconeDoMenu } from '@/constants/icones-do-menu'
+import { iconeDoMenu, MESMO_ITEM_NO_CELULAR } from '@/constants/icones-do-menu'
 
 type Props = {
   open: boolean
@@ -50,7 +50,7 @@ type Item = {
 const MobileMoreDrawer = ({ open, onClose }: Props) => {
   const router = useRouter()
   const { logout, currentUser } = useAuth()
-  const { isSuperAdmin, canView } = usePermissions()
+  const { isSuperAdmin, canView, canViewMenuItem } = usePermissions()
 
   const isAdmin = !!currentUser?.permissions?.find((p) => p === PERMISSIONS.ADMIN)
   const isRepresentative = !!currentUser?.permissions?.find((p) => p === PERMISSIONS.REPRESENTATIVE)
@@ -173,7 +173,8 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Segmentação: Serviços só existe em Prestação de Serviços. Mesma função da tela de
     // Permissões de Acesso — paridade menu ↔ permissões por construção.
     if (!moduleVisibleForSegment(item.module, currentUser?.calcType)) return false
-    if (item.module && !canView(item.module)) return false
+    // 07/12/2026 (dono do produto): a permissão é por ITEM do menu, a mesma chave do desktop.
+    if (item.module && !canViewMenuItem(MESMO_ITEM_NO_CELULAR[item.key] ?? item.key, item.module)) return false
     return true
   })
 

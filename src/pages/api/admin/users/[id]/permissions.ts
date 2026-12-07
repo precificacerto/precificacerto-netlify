@@ -50,7 +50,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   )
 
   try {
-    const { error: errMudo1 } = await supabaseAdmin.from('user_module_permissions').delete().eq('user_id', userId).eq('tenant_id', caller.tenant_id)
+    // 07/12/2026: apaga só as linhas de MÓDULO. As linhas de item do menu (`menu:…`, `permissoes-do-menu.ts`) são da tela de
+    // Funcionários, que esta rota não conhece; apagá-las aqui perderia a escolha por item sem aviso.
+    const { error: errMudo1 } = await supabaseAdmin.from('user_module_permissions').delete().eq('user_id', userId).eq('tenant_id', caller.tenant_id).in('module', GRANTABLE_MODULES)
     if (errMudo1) throw errMudo1
     if (valid.length > 0) {
       const rows = valid.map(p => ({

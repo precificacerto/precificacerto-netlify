@@ -95,7 +95,7 @@ interface SectionConfig {
 const Nav = () => {
   const router = useRouter()
   const { logout, currentUser } = useAuth()
-  const { isSuperAdmin, canView } = usePermissions()
+  const { isSuperAdmin, canView, canViewMenuItem } = usePermissions()
 
   const currentDate = new Date()
   const currentYear = currentDate.getFullYear()
@@ -245,7 +245,8 @@ const Nav = () => {
     // Segmentação: Serviços só existe em Prestação de Serviços. Mesma função da tela de
     // Permissões de Acesso — paridade menu ↔ permissões por construção.
     if (!moduleVisibleForSegment(item.module, currentUser?.calcType)) return false
-    if (item.module && !canView(item.module)) return false
+    // 07/12/2026 (dono do produto): a permissão é por ITEM do menu (`permissoes-do-menu.ts`); sem linha própria, vale o módulo.
+    if (item.module && !canViewMenuItem(item.key, item.module)) return false
     // Super_admin: ocultar abas de usuário (home, caixa, hub, cadastro, comercial, financeiro, operacional)
     if (isSuperAdmin && item.section && sectionsToHideForSuperAdmin.includes(item.section)) return false
     return true

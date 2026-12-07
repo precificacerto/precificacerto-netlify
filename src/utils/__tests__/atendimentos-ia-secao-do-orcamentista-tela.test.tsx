@@ -20,6 +20,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { ROUTES } from '@/constants/routes'
+import { SECOES_DA_PERMISSAO } from '@/constants/permissoes-do-menu'
 import { PERMISSIONS } from '@/shared/enums/permissions'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -314,7 +315,9 @@ describe('a aba "Conexão do orquestrador" (dono do produto, 03/12/2026, noite)'
 describe('(5) Permissões de Acesso', () => {
     // 09/11/2026: o rótulo da permissão é o mesmo do menu, "Conectividade I.A." — a tela de Funcionários não fica com dois nomes para o módulo
     // 03/12/2026: o módulo foi para o grupo COMERCIAL, com os itens I.A. da conta; o grupo "Atendimentos I.A." saiu
-    it('"Conectividade I.A." aparece no grupo "Comercial", antes de Financeiro', async () => {
+    // 07/12/2026 (dono do produto): a tela mostra o menu item a item — Levantamentos e Precificação em Comercial, a Conectividade I.A.
+    // em Operacional, como no menu (`decisao-sob-regra-da-epoca.md`)
+    it('Levantamentos e Precificação em "Comercial"; "Conectividade I.A." em "Operacional"', async () => {
         const host = await montar(<Employees />)
         const botao = Array.from(host.querySelectorAll('button')).find((b) => (b.textContent || '').includes('Novo Funcionário'))
         expect(botao).toBeTruthy()
@@ -322,14 +325,12 @@ describe('(5) Permissões de Acesso', () => {
         await act(async () => { (botao as HTMLButtonElement).click() })
         const t = document.body.textContent || ''
         const painel = t.slice(t.indexOf('Permissões de Acesso'))
-        const iCom = painel.indexOf('Comercial')
-        const iOrc = painel.indexOf('Conectividade I.A.')
-        const iFin = painel.indexOf('Financeiro')
+        const itensDe = (t: string) => Array.from(document.querySelector(`[data-secao-da-permissao="${t}"]`)!.parentElement!.children)
+            .slice(1).map((l) => l.querySelector('span')?.textContent)
         expect(painel).not.toContain('Orçamentista')
         expect(painel).not.toContain('Atendimentos I.A.')
-        expect(iCom).toBeGreaterThan(-1)
-        expect(iOrc).toBeGreaterThan(iCom)
-        expect(iFin).toBeGreaterThan(iOrc)
+        expect(itensDe('Comercial')).toEqual(['Levantamentos', 'Precificação', 'Orçamentos', 'Vendas', 'Relatório de Vendas', 'Comissões'])
+        expect(itensDe('Operacional')).toEqual(['Conectividade I.A.', 'Funcionários'])
     })
 })
 
@@ -390,5 +391,39 @@ describe('Minha conta e Planos dentro de Configurações (dono do produto, 07/12
         expect(fonte).toMatch(/VALID_SETTINGS_TABS = \[[^\]]*'conta', 'planos'\]/)
         expect(fonte).toMatch(/key: 'conta',[\s\S]{0,200}children: <MyAccount emAba \/>/)
         expect(fonte).toMatch(/key: 'planos',[\s\S]{0,200}children: <Planos emAba \/>/)
+    })
+})
+
+// 07/12/2026 (dono do produto): a tela de permissões mostra o menu "e as ramificações dele"; cada item com a sua escolha.
+describe('Permissões de Acesso = o menu, item a item (dono do produto, 07/12/2026)', () => {
+    it('o dono vê no menu exatamente as seções e os itens da tela de permissões, na mesma ordem (Custos Itens é aba de Produtos)', async () => {
+        const host = await montar(<Nav />)
+        const doMenu = Array.from(host.querySelectorAll('[data-section-key]'))
+            .filter((s) => !['superadmin', 'atendimentos-ia'].includes(s.getAttribute('data-section-key') ?? ''))
+            .map((s) => ({
+                titulo: (s.querySelector('.nav-section-label')?.textContent ?? '').trim() || 'Geral',
+                itens: Array.from(s.querySelectorAll('a[href]')).map((a) => (a.textContent ?? '').trim()),
+            }))
+            .filter((s) => s.itens.length > 0)
+        // o DONO é de Industrialização: Serviços só existe em Prestação de Serviços, e não aparece nem no menu nem na tela
+        const daTela = SECOES_DA_PERMISSAO.map((s) => ({ titulo: s.titulo, itens: s.itens.filter((i) => i.item !== 'items' && i.item !== 'services').map((i) => i.rotulo) }))
+        expect(doMenu).toEqual(daTela)
+    })
+
+    it('o funcionário: Precificação desligada some do menu; Levantamentos, do mesmo módulo, fica', async () => {
+        usuario = {
+            ...VENDEDOR_SEM_ORCAMENTISTA,
+            modulePermissions: {
+                orcamentista: { can_view: true, can_edit: false },
+                'menu:levantamentos-ia': { can_view: true, can_edit: false },
+                'menu:orcamentos-ia': { can_view: false, can_edit: false },
+            },
+        } as typeof DONO
+        const host = await montar(<Nav />)
+        expect(host.querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)).not.toBeNull()
+        expect(host.querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)).toBeNull()
+        await montar(<MobileMoreDrawer open onClose={() => {}} />)
+        expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS}"]`)).not.toBeNull()
+        expect(drawer().querySelector(`a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)).toBeNull()
     })
 })
