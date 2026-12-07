@@ -226,6 +226,34 @@ export function fraseDoResumoCalculado(l: { numero: number; nome: string }, quai
 }
 
 /**
+ * O RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026): o nome do cliente, uma linha por orçamento (o número exibido, a família e o valor)
+ * e, com mais de um, uma linha em branco e o TOTAL. Só isso:
+ *
+ *   Cassiano José Steffen
+ *
+ *   39-PVC — PVC: R$ 12.345,67
+ *   39-PMJ — Porta interna MJ: R$ 1.234,56
+ *
+ *   Total: R$ 13.580,23
+ *
+ * Só vale quando todos os orçamentos têm valor; sem valor, quem chama volta ao resumo de sempre (completo, PARCIAL ou "não saiu"), nunca um valor inventado.
+ */
+export type OrcamentoDoResumo = { numeroExibido: string | null; familias: readonly string[]; valor: number }
+/** O número que o vendedor lê (0058): o exibido (39-PVC); o orçamento de antes, sem sigla, usa o número do LEVANTAMENTO — nunca o interno. Sem nenhum dos dois, nulo. */
+export const numeroDoResumo = (o: { numero: number; numeroExibido?: string; levantamentoNumero?: number | null }): string | null =>
+    o.numeroExibido && o.numeroExibido !== '' && o.numeroExibido !== String(o.numero) ? o.numeroExibido : typeof o.levantamentoNumero === 'number' ? String(o.levantamentoNumero) : null
+const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ')
+export function fraseDoResumoSimples(nome: string, orcamentos: readonly OrcamentoDoResumo[]): string | null {
+    if (orcamentos.length === 0 || orcamentos.some((o) => o.numeroExibido === null || !Number.isFinite(o.valor) || o.valor <= 0)) return null
+    const linhas = orcamentos.map((o) => `${o.numeroExibido}${o.familias.length ? ` — ${o.familias.join(' e ')}` : ''}: ${reais(o.valor)}`)
+    const total = orcamentos.length > 1 ? [`Total: ${reais(Math.round(orcamentos.reduce((t, o) => t + o.valor, 0) * 100) / 100)}`] : []
+    return [nomeComIniciais(nome), linhas.join('\n'), ...total].join('\n\n')
+}
+/** O aviso da atualização sem a frase dos percentuais mantidos (o resumo simples não a leva); as outras avisos (a edição manual substituída) continuam. */
+export const avisoSemOsPercentuaisMantidos = (aviso: string | null | undefined): string | null =>
+    (aviso ?? '').split('\n\n').filter((p) => p.trim() !== '' && !/percentuais mantidos/.test(p)).join('\n\n') || null
+
+/**
  * "orçamento 31-PVC": o NOME do orçamento para o vendedor — o número exibido (levantamento + família), quando há; sem ele, o número. O número interno
  * (14) NÃO aparece quando há o exibido (dono do produto, 28/11/2026, pedido 0058, item 4): é do sistema, não do vendedor.
  */
