@@ -527,7 +527,15 @@ export const ProductPrice: FC<Props> = ({
               undefined,
               'Parcela de financiamento, empréstimo, consórcio, amortização de principal e aporte programado. Vencem mesmo sem venda, então o preço precisa cobri-las. Vem do fluxo de caixa, do bloco Compromissos Financeiros — até 02/10/2026 este valor estava somado dentro de "Despesas fixas", e a soma das duas linhas continua a mesma.',
             )}
-            {/* Em MEI a linha aparece zerada e NÃO é editável: o DAS é fixo mensal e não
+            {pricingRow('RT — Comissão Reserva Técnica', 'rt', 'rtReservePercent', 'Reserva Técnica: dedução gerencial paralela à comissão e ao lucro, inserida manualmente por produto. A alíquota efetiva fica congelada na cascata (não varia com o desconto do orçamento) e não entra na base de IRPJ/CSLL. Deixe 0% se não aplicável.')}
+            {pricingRow(
+              'Comissão total do vendedor',
+              'commission',
+              'salesCommissionPercent',
+              'Se deixar 0%, a comissão cadastrada no funcionário será aplicada automaticamente.'
+            )}
+            {pricingRow('Lucro', 'profit', 'productProfitPercent')}
+            {/* O imposto do Simples (DAS) vai ABAIXO do lucro, a última linha da margem de contribuição (dono do produto, 07/12/2026). Em MEI a linha aparece zerada e NÃO é editável: o DAS é fixo mensal e não
                 incide por item, então não há alíquota a ajustar — coerente com o alerta
                 que esta mesma tela exibe logo acima. Nos demais regimes segue editável. */}
             {!showIrpjCsll && !isLpRet && !isSimplesHibrido && pricingRow(
@@ -538,14 +546,6 @@ export const ProductPrice: FC<Props> = ({
                 ? 'MEI: o DAS é fixo mensal e não incide por item, então o imposto não entra na formação do preço.'
                 : 'Alíquota efetiva herdada do regime tributário. Edite para ajustar apenas neste produto/serviço.',
             )}
-            {pricingRow('RT — Comissão Reserva Técnica', 'rt', 'rtReservePercent', 'Reserva Técnica: dedução gerencial paralela à comissão e ao lucro, inserida manualmente por produto. A alíquota efetiva fica congelada na cascata (não varia com o desconto do orçamento) e não entra na base de IRPJ/CSLL. Deixe 0% se não aplicável.')}
-            {pricingRow(
-              'Comissão total do vendedor',
-              'commission',
-              'salesCommissionPercent',
-              'Se deixar 0%, a comissão cadastrada no funcionário será aplicada automaticamente.'
-            )}
-            {pricingRow('Lucro', 'profit', 'productProfitPercent')}
             {isLpRet && pricingRow('RET – Tributação unificada', 'taxUnificado', 'customTaxPercent', 'Alíquota RET consolidada (IRPJ 1,71% + CSLL 0,51% + PIS 0,37% + COFINS 1,41%). Puxada das configurações, editável por produto.')}
             {isSimplesHibrido && pricingRow('Simples Híbrido (%)', 'taxUnificado', 'customTaxPercent', 'Alíquota total consolidada do Simples Híbrido (ICMS + PIS + COFINS + ISS + IRPJ + CSLL). Puxada das configurações, editável por produto.')}
             {showIrpjCsll && pricingRow('IRPJ (15% sobre lucro)', 'irpj', undefined, 'Imposto de Renda Pessoa Jurídica — calculado automaticamente como 15% sobre o valor do lucro. A porcentagem exibida representa quanto esse imposto ocupa no preço de venda.')}

@@ -180,6 +180,16 @@ describe('O DAS ÚNICO na precificação do orçamento (dono do produto, 07/12/2
         expect(Number(String(campo?.value).replace(',', '.'))).toBeCloseTo(6.728, 3)
         expect(host.querySelector('[data-faltas-do-orcamento]')).toBeNull()
     })
+    it('o DAS é a ÚLTIMA linha da margem de contribuição: abaixo do Lucro (dono do produto, 07/12/2026)', async () => {
+        const { host } = await tela(FAM)
+        const r = rotulos(host)
+        const iDas = r.findIndex((x) => x.includes(ROTULO_DO_DAS))
+        // a linha do Lucro (o campo de 10% do orçamento) vem depois da comissão e ANTES do DAS
+        const iLucro = r.indexOf('10,000%')
+        expect(iLucro).toBeGreaterThan(r.indexOf('Comissão total do vendedor'))
+        expect(iDas).toBeGreaterThan(iLucro)
+        expect(iDas).toBeLessThan(r.indexOf('Margem de contribuição aplicada'))
+    })
     it('CONTRASTE: sem vínculo (ou Lucro Real) a tela segue com as linhas do Lucro Real e sem a linha DAS', async () => {
         for (const c of [null, { regime: 'LUCRO_REAL' as const, das_pct: null as number | null }]) {
             const { host } = await tela(c)
