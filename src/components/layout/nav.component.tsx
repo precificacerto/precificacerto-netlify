@@ -281,11 +281,13 @@ const Nav = () => {
     { key: 'comercial', label: 'Comercial', collapsible: true },
     // 04/12/2026 (dono do produto): seções em ordem alfabética — Cadastros, Clientes, Comercial, Compras, Estoque, Financeiro, Fiscal, Operacional.
     { key: 'compras', label: 'Compras', collapsible: true },
-    { key: 'estoque', label: 'Estoque', collapsible: true },
     { key: 'financeiro', label: 'Financeiro', collapsible: true },
     { key: 'fiscal', label: 'Fiscal', collapsible: true },
     { key: 'agendamentos', label: 'Agendamentos', collapsible: true },
     { key: 'operacional', label: 'Operacional', collapsible: true },
+    // 07/12/2026 (dono do produto): "estoque do menu. Vamos trocar o rótulo para produção". A chave 'estoque' não muda; o rótulo
+    // Produção vai para o lugar alfabético, depois de Operacional (regra de 04/12/2026).
+    { key: 'estoque', label: 'Produção', collapsible: true },
     { key: 'atendimentos-ia', label: 'Agentes I.A.', collapsible: true },
     { key: 'superadmin', label: 'Super Admin', collapsible: true },
   ]

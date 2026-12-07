@@ -150,7 +150,8 @@ describe('(1)(2)(3) o menu desktop', () => {
         expect(texto(host, `${c} a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)).toBe('Precificação')
         expect(texto(host, `${c} a[href="${COMISSOES}"]`)).toBe('Comissões')
         const e = deEstoque(host)
-        expect(e[e.indexOf(ROUTES.STOCK_MOVIMENTACOES) + 1]).toBe(ROUTES.ATENDIMENTOS_IA_RELATORIOS)
+        expect(texto(host, '[data-section-key="estoque"] .nav-section-label')).toBe('Produção')
+        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
         expect(texto(host, `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
         expect(comIA(host)).toEqual(['Conectividade I.A.'])
         expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
@@ -198,7 +199,9 @@ describe('(1)(2)(3) o drawer mobile', () => {
         expect(texto(drawer(), `a[href="${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}"]`)).toBe('Precificação') // a rota não muda
         expect(texto(drawer(), `a[href="${COMISSOES}"]`)).toBe('Comissões')
         const e = deEstoque(drawer())
-        expect(e[e.indexOf(ROUTES.STOCK_MOVIMENTACOES) + 1]).toBe(ROUTES.ATENDIMENTOS_IA_RELATORIOS)
+        // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção; os quatro itens continuam nela
+        expect(texto(drawer(), '[data-section-key="estoque"] .pc-mobile-more-section-title')).toBe('Produção')
+        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
         expect(texto(drawer(), `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
         expect(comIA(drawer())).toEqual(['Conectividade I.A.'])
         expect(drawer().querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')

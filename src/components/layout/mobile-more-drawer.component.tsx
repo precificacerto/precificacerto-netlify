@@ -79,13 +79,13 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Cadastros
     { key: 'services', label: 'Serviços', href: ROUTES.SERVICES, icon: iconeDoMenu('services'), section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.SERVICES },
     // ESTOQUE (02/12/2026): Componentes, Produtos e Custos Itens (este voltou à lista em 03/12/2026, quando o botão da tela saiu).
-    { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: iconeDoMenu('stock'), section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
-    { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: iconeDoMenu('products'), section: 'Estoque', sectionKey: 'estoque', module: MODULES.PRODUCTS },
-    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: iconeDoMenu('items'), section: 'Estoque', sectionKey: 'estoque', module: MODULES.ITEMS, hidden: true },
+    { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: iconeDoMenu('stock'), section: 'Produção', sectionKey: 'estoque', module: MODULES.STOCK },
+    { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: iconeDoMenu('products'), section: 'Produção', sectionKey: 'estoque', module: MODULES.PRODUCTS },
+    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: iconeDoMenu('items'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ITEMS, hidden: true },
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA, como no menu lateral.
-    { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: iconeDoMenu('movimentacoes'), section: 'Estoque', sectionKey: 'estoque', module: MODULES.STOCK },
+    { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: iconeDoMenu('movimentacoes'), section: 'Produção', sectionKey: 'estoque', module: MODULES.STOCK },
     // 06/12/2026 (dono do produto): Relatórios em Estoque, como no menu lateral
-    { key: 'relatorios-ia', label: 'Relatórios', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: iconeDoMenu('relatorios-ia'), section: 'Estoque', sectionKey: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'relatorios-ia', label: 'Relatórios', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: iconeDoMenu('relatorios-ia'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: iconeDoMenu('clients'), section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
     { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: iconeDoMenu('employees'), section: 'Cadastros', sectionKey: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
@@ -184,7 +184,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Estoque', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Agentes I.A.', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Produção', 'Agentes I.A.', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)

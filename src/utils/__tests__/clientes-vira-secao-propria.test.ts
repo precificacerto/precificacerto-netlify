@@ -60,7 +60,7 @@ const SECAO_DO_NAV_PARA_GRUPO: Record<string, string> = {
   geral: 'Geral',
   cadastros: 'Cadastros',
   // 02/12/2026: a seção ESTOQUE (Componentes, Produtos, Custos Itens) e o grupo de mesmo nome.
-  estoque: 'Estoque',
+  estoque: 'Produção', // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`)
   // 03/12/2026: a seção COMPRAS (Pedidos, módulo orders) e o grupo de mesmo nome; o item Compras usa o módulo de Estoque.
   compras: 'Compras',
   clientes: 'Clientes',
@@ -245,8 +245,9 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
     expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'estoque', 'operacional'])
   })
 
-  it('e o grupo Estoque tem os três que saíram de Cadastros', () => {
-    expect(gruposDasPermissoes()['Estoque']).toEqual(['stock', 'products', 'items'])
+  it('e o grupo Produção (antes Estoque) tem os três que saíram de Cadastros', () => {
+    expect(gruposDasPermissoes()['Estoque']).toBeUndefined()
+    expect(gruposDasPermissoes()['Produção']).toEqual(['stock', 'products', 'items'])
   })
 })
 

@@ -77,7 +77,6 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
     },
     // ESTOQUE saiu de Cadastros no MESMO commit em que virou seção no menu (02/12/2026): Componentes (stock), Produtos e Custos Itens.
     // A ordem dos grupos é a do menu (03/12/2026): Cadastros, Clientes, Comercial, Estoque, Compras, Financeiro.
-    { title: 'Estoque', modules: ['stock', 'products', 'items'] },
     // COMPRAS (03/12/2026): Pedidos saiu de Comercial no MESMO commit em que foi para Compras no menu.
     { title: 'Compras', modules: ['orders'] },
     {
@@ -90,6 +89,8 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
     // Fica com UM módulo só, e está certo: "Usuários" é `adminOnly` no menu e nunca foi módulo
     // de permissão — não há chave `users` em `use-permissions.hook.ts`.
     { title: 'Operacional', modules: ['connectivity'] },
+    // 07/12/2026 (dono do produto): a seção Estoque do menu passa a chamar-se Produção, depois de Operacional; o grupo acompanha.
+    { title: 'Produção', modules: ['stock', 'products', 'items'] },
 ]
 
 const ALL_PERM_KEYS = PERMISSION_SECTIONS.flatMap(s => s.modules)

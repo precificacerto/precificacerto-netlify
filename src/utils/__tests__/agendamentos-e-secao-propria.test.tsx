@@ -195,7 +195,9 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     expect(iAge).toBe(iFin + 1)
     // 03/12/2026, noite: sem a seção I.A., Operacional não aparece (Usuários saiu do menu) — Fiscal é o último
     expect(iOpe).toBe(-1)
-    expect(iAge).toBe(ordem.length - 1)
+    // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`); sem Operacional, Produção é a última
+    expect(iAge).toBe(ordem.length - 2)
+    expect(ordem[ordem.length - 1]).toBe('Produção')
   })
 
   it('a ordem completa dos cabeçalhos é a do comando', () => {
@@ -218,7 +220,8 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
       // …e 03/12/2026 de novo: Fiscal depois de Financeiro; Agendamentos oculto.
       // …e 03/12/2026, noite: Usuários saiu do menu; sem a seção I.A. ligada, Operacional fica vazia e não aparece.
       // 04/12/2026: ordem alfabética (Compras antes de Estoque)
-      'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Estoque', 'Financeiro', 'Fiscal',
+      // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`)
+      'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Produção',
     ])
   })
 

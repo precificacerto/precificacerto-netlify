@@ -106,7 +106,8 @@ describe('(1) a configuração: toda seção com título recolhe', () => {
         // `atendimentos-ia` logo abaixo de `clientes` desde 21/10/2026: a seção do super admin
         // passou a ser também a do tenant, com o Orçamentista (dono do produto).
         // 04/12/2026 (dono do produto): ordem alfabética — Compras antes de Estoque.
-        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'cadastros', 'clientes', 'comercial', 'compras', 'estoque', 'financeiro', 'fiscal', 'agendamentos', 'operacional', 'atendimentos-ia', 'superadmin'])
+        // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`).
+        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'cadastros', 'clientes', 'comercial', 'compras', 'financeiro', 'fiscal', 'agendamentos', 'operacional', 'estoque', 'atendimentos-ia', 'superadmin'])
     })
 
     it('NENHUMA seção com título tem `collapsible: false`', () => {
@@ -123,7 +124,7 @@ describe('(2) o efeito, no menu da CONTA', () => {
     it('todo cabeçalho desenhado tem a seta — e Clientes está entre eles', () => {
         const host = montarMenu()
         const secoes = Array.from(host.querySelectorAll('.nav-section')).filter((s) => s.querySelector('.nav-section-header'))
-        expect(secoes.map(titulo)).toEqual(expect.arrayContaining(['Estoque', 'Clientes', 'Comercial', 'Financeiro']))
+        expect(secoes.map(titulo)).toEqual(expect.arrayContaining(['Produção', 'Clientes', 'Comercial', 'Financeiro']))
         const semSeta = secoes.filter((s) => !s.querySelector('.nav-section-arrow')).map(titulo)
         expect(semSeta).toEqual([])
     })
