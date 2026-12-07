@@ -181,7 +181,7 @@ describe('O DAS ÚNICO na precificação do orçamento (dono do produto, 07/12/2
         expect(host.querySelector('[data-faltas-do-orcamento]')).toBeNull()
     })
     it('CONTRASTE: sem vínculo (ou Lucro Real) a tela segue com as linhas do Lucro Real e sem a linha DAS', async () => {
-        for (const c of [null, { regime: 'LUCRO_REAL' as const, das_pct: null }]) {
+        for (const c of [null, { regime: 'LUCRO_REAL' as const, das_pct: null as number | null }]) {
             const { host } = await tela(c)
             const r = rotulos(host)
             expect(r.some((x) => x.includes(ROTULO_DO_DAS))).toBe(false)
