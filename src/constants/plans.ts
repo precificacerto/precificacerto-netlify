@@ -5,7 +5,7 @@
 
 export type RevenueTier = 'ate_200k' | 'acima_200k'
 
-export type PlanSlug = 'individual' | 'intermediario' | 'pro' | 'advanced'
+export type PlanSlug = 'individual' | 'intermediario' | 'pro' | 'advanced' | 'premium'
 
 export interface PlanOption {
   slug: PlanSlug
@@ -14,6 +14,26 @@ export interface PlanOption {
   description: string
   maxUsers: number | null
   features: string[]
+}
+
+/**
+ * Premium (Agente): mesmo preço e mesmo price ID do Stripe nas duas faixas
+ * (produto "Precifica Certo - Premium (Agente)", sem distinção de faturamento).
+ * O agente (Atendimentos I.A.) é ligado pelo super admin depois da assinatura.
+ */
+export const PLAN_PREMIUM: PlanOption = {
+  slug: 'premium',
+  name: 'Premium (Agente)',
+  price: 1500,
+  description: 'Usuários ilimitados • Com agente de atendimento I.A.',
+  maxUsers: null,
+  features: [
+    'Usuários ilimitados',
+    'Tudo do plano Advanced',
+    'Agente de atendimento I.A. no WhatsApp (Atendimentos I.A.)',
+    'Levantamento e orçamento gerados pelo agente',
+    'Ativação e configuração do agente pela equipe Precifica Certo',
+  ],
 }
 
 export const PLANS_ATE_200K: PlanOption[] = [
@@ -75,6 +95,7 @@ export const PLANS_ATE_200K: PlanOption[] = [
       'Prioridade no roadmap e novas funcionalidades',
     ],
   },
+  PLAN_PREMIUM,
 ]
 
 export const PLANS_ACIMA_200K: PlanOption[] = [
@@ -135,6 +156,7 @@ export const PLANS_ACIMA_200K: PlanOption[] = [
       'Prioridade no roadmap e novas funcionalidades',
     ],
   },
+  PLAN_PREMIUM,
 ]
 
 export function getPlansByTier(tier: RevenueTier): PlanOption[] {
