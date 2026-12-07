@@ -163,6 +163,13 @@ jest.mock('@/lib/atendimentos-ia/conversa-da-ia', () => ({
     conduzirMensagem: async (a: Record<string, unknown>) => { mockConducoes.push(a) },
 }))
 
+/** Cada chamada ao orquestrador em modo sombra, e o que ele devolve (o próprio orquestrador é de `orquestrador-dos-setores.test.ts`). */
+const mockOrquestracoes: Array<Record<string, unknown>> = []
+let mockResultadoDoOrquestrador: unknown = { estado: 'registrado', decisao: { setor: 'COMERCIAL', regra: 'UNICO', setorPretendido: null } }
+jest.mock('@/lib/atendimentos-ia/orquestrador-servidor', () => ({
+    orquestrarEmSombra: async (a: Record<string, unknown>) => { mockOrquestracoes.push(a); return mockResultadoDoOrquestrador },
+}))
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const rota = require('@/pages/api/atendimentos-ia/inbound').default as (req: NextApiRequest, res: NextApiResponse) => Promise<unknown>
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -217,6 +224,8 @@ let deLog: string[] = []
 beforeEach(() => {
     montar()
     mockConducoes.length = 0
+    mockOrquestracoes.length = 0
+    mockResultadoDoOrquestrador = { estado: 'registrado', decisao: { setor: 'COMERCIAL', regra: 'UNICO', setorPretendido: null } }
     fetchEspiao = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }))
     ;(globalThis as { fetch: unknown }).fetch = fetchEspiao
     erros = []
@@ -798,5 +807,39 @@ describe('(12) a MÍDIA (18/11/2026): a legenda vira o texto, a conversa grava o
         const tudo = [...erros, ...deLog].join('\n')
         for (const v of ['janela da sala', 'Obra Geronimo', 'medidas da obra', BYTES.URL, BYTES.mediaKey, BYTES.directPath]) expect([v, tudo.includes(v)]).toEqual([v, false])
         expect(fetchEspiao).not.toHaveBeenCalled()
+    })
+})
+
+describe('(9) o orquestrador em MODO SOMBRA: decide e registra, e a conversa segue igual (20261207000200)', () => {
+    it('a entrada gravada vai ao orquestrador com o id da mensagem, o remetente e a conversa — e depois à conversa, como sempre', async () => {
+        const r = await chamar({ c: SEGREDO })
+        expect(r.status).toBe(200)
+        const [entrada] = linhasDe('orcamentista_mensagem')
+        expect(mockOrquestracoes).toEqual([{ tenantId: TENANT, remetenteId: AUTORIZADO_ID, conversaId: entrada.conversa_id, mensagemId: entrada.id, texto: TEXTO, soMidia: false }])
+        expect(mockConducoes).toEqual([expect.objectContaining({ tenantId: TENANT, texto: TEXTO })])
+        expect(erros.find((l) => l.startsWith('[INBOUND]'))).toContain(' setor=COMERCIAL/UNICO ')
+    })
+
+    it('o reenvio do WUZAPI (a entrada repetida) NÃO vai de novo ao orquestrador: a decisão de antes fica', async () => {
+        await chamar({ c: SEGREDO })
+        await chamar({ c: SEGREDO })
+        expect(mockOrquestracoes).toHaveLength(1)
+        expect(mockConducoes).toHaveLength(2)
+    })
+
+    it('sem a migração, ou com falha, o orquestrador não muda nada: a conversa é conduzida e o log diz o estado', async () => {
+        for (const estado of ['sem-migracao', 'falhou']) {
+            mockConducoes.length = 0
+            erros.length = 0
+            mockResultadoDoOrquestrador = { estado }
+            const r = await chamar({ c: SEGREDO, corpo: { type: 'Message', event: evento({ info: { ID: `ID${estado.replace('-', '')}` } }) } })
+            expect([estado, r.status, mockConducoes.length]).toEqual([estado, 200, 1])
+            expect(erros.find((l) => l.startsWith('[INBOUND]'))).toContain(` setor=${estado} `)
+        }
+    })
+
+    it('quem não está autorizado não chega ao orquestrador', async () => {
+        await chamar({ c: SEGREDO, corpo: { type: 'Message', event: evento({ info: { SenderAlt: '5554988776655:2@s.whatsapp.net' } }) } })
+        expect(mockOrquestracoes).toEqual([])
     })
 })

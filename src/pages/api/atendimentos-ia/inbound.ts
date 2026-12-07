@@ -69,6 +69,7 @@ import { telefoneNormalizado } from '@/lib/atendimentos-ia/telefone-normalizado'
 import { conduzirMensagem } from '@/lib/atendimentos-ia/conversa-da-ia'
 import { conversaDoRemetente, gravarEntrada } from '@/lib/atendimentos-ia/conversa-gravada'
 import { registrarFormatoMedido } from '@/lib/atendimentos-ia/telefone-medido'
+import { orquestrarEmSombra } from '@/lib/atendimentos-ia/orquestrador-servidor'
 
 /**
  * A conversa chama a LLM e o WUZAPI dentro da requisição: o limite é declarado, não herdado. 300 s (dono do produto, 04/11/2026):
@@ -84,7 +85,7 @@ const FORMATO_DO_SEGREDO = /^[0-9a-f]{32,64}$/
 const CANAL_DO_ORCAMENTISTA = 'ORCAMENTISTA'
 const VIOLACAO_DE_UNICIDADE = '23505'
 
-type Rastro = { chaves: string; canal: string; conexao: boolean; autorizado: boolean | null; ambiguidade: number; id: string; repetida: boolean | null; desfecho: string; telefone?: string }
+type Rastro = { chaves: string; canal: string; conexao: boolean; autorizado: boolean | null; ambiguidade: number; id: string; repetida: boolean | null; desfecho: string; telefone?: string; setor?: string }
 
 function anotar(r: Rastro) {
     const autorizado = r.autorizado === null ? '-' : r.autorizado ? 'sim' : 'nao'
@@ -94,7 +95,9 @@ function anotar(r: Rastro) {
     const repetida = r.repetida === null ? '' : ` repetida=${r.repetida ? 'sim' : 'nao'}`
     // o formato MEDIDO gravado no remetente (11/11/2026): só o resultado, nunca o número
     const doTelefone = r.telefone ? ` telefone=${r.telefone}` : ''
-    console.error(`${PREFIXO_DO_LOG_DE_ENTRADA} chaves=${r.chaves} canal=${r.canal} conexao=${r.conexao ? 'sim' : 'nao'} autorizado=${autorizado}${ambiguidade}${doTelefone} id=${r.id}${repetida} desfecho=${r.desfecho}`)
+    // o ORQUESTRADOR em modo sombra (20261207000200): o setor e a regra que ele TERIA escolhido, nunca o texto
+    const doSetor = r.setor ? ` setor=${r.setor}` : ''
+    console.error(`${PREFIXO_DO_LOG_DE_ENTRADA} chaves=${r.chaves} canal=${r.canal} conexao=${r.conexao ? 'sim' : 'nao'} autorizado=${autorizado}${ambiguidade}${doTelefone}${doSetor} id=${r.id}${repetida} desfecho=${r.desfecho}`)
 }
 
 /** O corpo como objeto — o parser do Next entrega JSON já lido; texto cru é lido aqui. */
@@ -194,6 +197,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         // os dados de download da mídia vão com a entrada (pedido 0029): a rajada de fotos se junta num processamento só
         const entrada = await gravarEntrada(tenantId, conversaId, textoDaEntrada, mensagemId, midia ? midia : null)
         rastro.repetida = entrada.repetida
+
+        // O ORQUESTRADOR, EM MODO SOMBRA (docs/prd/ORQUESTRADOR-AGENTES-POR-SETOR.md, etapa 3): decide o setor e REGISTRA a decisão,
+        // sem o texto. Não responde e não muda a conversa: quem responde continua sendo o orçamentista. Ele nunca lança; sem a
+        // migração, ou com falha, a conversa segue igual. A entrada repetida (o reenvio do WUZAPI) já tem a decisão de antes.
+        if (!entrada.repetida) {
+            const soMidia = Boolean(midia) && !(typeof texto === 'string' && texto.trim())
+            const o = await orquestrarEmSombra({ tenantId, remetenteId, conversaId: entrada.conversaId, mensagemId: entrada.id, texto: textoDaEntrada, soMidia })
+            rastro.setor = o.estado === 'registrado' ? `${o.decisao.setor ?? o.decisao.setorPretendido ?? '-'}/${o.decisao.regra}` : o.estado
+        }
 
         // A CONVERSA. Ela nunca lança: o 200 sai de qualquer jeito. O token da conexão é o do envio;
         // não vai para log nenhum.
