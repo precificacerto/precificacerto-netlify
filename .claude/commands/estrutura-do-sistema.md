@@ -71,7 +71,7 @@ Fontes: `src/constants/permissoes-do-menu.ts`, `src/lib/permissao-por-secao.ts`,
 
 ## 4. Conectividade I.A.
 
-Abas: Conexão do orquestrador · Agentes e setores · **Dicionário** (`?aba=dicionario`; o da empresa, que é contexto do agente — saiu de Configurações em 07/12/2026; o geral segue no Super Admin › Catálogo).
+Abas: Conexão do orquestrador · Agentes e setores. **Sem Dicionário** (dono do produto, 07/12/2026: não tem tela na conta; o dicionário geral segue só no Super Admin › Catálogo e o agente continua lendo-o, com as entradas da empresa já gravadas).
 
 ### Conexão do orquestrador
 
