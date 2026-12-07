@@ -54,23 +54,39 @@ beforeEach(() => {
             { tenant_id: 'outra', familia: 'PVC', cnpj_id: 'c-outra' },
         ],
         orcamentista_empresa_cnpj: [
-            { tenant_id: T, id: SIMPLES, regime_tributario: 'SIMPLES_NACIONAL', das_aliquota_pct: '6.5' },
-            { tenant_id: T, id: REAL, regime_tributario: 'LUCRO_REAL', das_aliquota_pct: null },
-            { tenant_id: 'outra', id: 'c-outra', regime_tributario: 'SIMPLES_NACIONAL', das_aliquota_pct: '9' },
+            { tenant_id: T, id: SIMPLES, regime_tributario: 'SIMPLES_NACIONAL', simples_anexo: 'I', simples_receita_12m: '1000000' },
+            { tenant_id: T, id: REAL, regime_tributario: 'LUCRO_REAL', simples_anexo: null, simples_receita_12m: null },
+            { tenant_id: 'outra', id: 'c-outra', regime_tributario: 'SIMPLES_NACIONAL', simples_anexo: 'I', simples_receita_12m: '100000' },
+        ],
+        simples_nacional_brackets: [
+            { anexo: 'I', revenue_min: 0, revenue_max: 180000, nominal_rate: 0.04, deduction: 0 },
+            { anexo: 'I', revenue_min: 720000.01, revenue_max: 1800000, nominal_rate: 0.107, deduction: 22500 },
+            { anexo: 'II', revenue_min: 0, revenue_max: 180000, nominal_rate: 0.045, deduction: 0 },
         ],
     }
 })
 
 describe('lerCnpjDasFamilias', () => {
     it('família do Simples: o regime e o DAS como número', async () => {
-        expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ'])).toEqual({ cnpj: { regime: 'SIMPLES_NACIONAL', dasPct: 6.5 } })
+        expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ'])).toEqual({ cnpj: { regime: 'SIMPLES_NACIONAL', dasPct: 8.45 } })
     })
     it('MJ e NV no mesmo CNPJ: um vínculo só', async () => {
-        expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ', 'PORTA_INTERNA_NV', 'PORTA_INTERNA_MJ'])).toEqual({ cnpj: { regime: 'SIMPLES_NACIONAL', dasPct: 6.5 } })
+        expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ', 'PORTA_INTERNA_NV', 'PORTA_INTERNA_MJ'])).toEqual({ cnpj: { regime: 'SIMPLES_NACIONAL', dasPct: 8.45 } })
     })
-    it('DAS não informado segue NULO, nunca zero', async () => {
-        estado.db.orcamentista_empresa_cnpj[0].das_aliquota_pct = null
+    it('sem faturamento de 12 meses, ou sem Anexo: o DAS segue NULO, nunca zero', async () => {
+        estado.db.orcamentista_empresa_cnpj[0].simples_receita_12m = null
         expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ'])).toEqual({ cnpj: { regime: 'SIMPLES_NACIONAL', dasPct: null } })
+        estado.db.orcamentista_empresa_cnpj[0].simples_receita_12m = '1000000'
+        estado.db.orcamentista_empresa_cnpj[0].simples_anexo = null
+        expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ'])).toEqual({ cnpj: { regime: 'SIMPLES_NACIONAL', dasPct: null } })
+    })
+    it('faturamento fora de toda faixa: o DAS segue NULO', async () => {
+        estado.db.orcamentista_empresa_cnpj[0].simples_receita_12m = '999999999'
+        expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ'])).toEqual({ cnpj: { regime: 'SIMPLES_NACIONAL', dasPct: null } })
+    })
+    it('a coluna nova ainda não existe (000500 não aplicada): null', async () => {
+        estado.erros = { orcamentista_empresa_cnpj: { code: '42703', message: 'ausente' } }
+        expect(await lerCnpjDasFamilias(T, ['PORTA_INTERNA_MJ'])).toEqual({ cnpj: null })
     })
     it('família sem CNPJ vinculado: null (vale o regime da empresa)', async () => {
         expect(await lerCnpjDasFamilias(T, ['PVC'])).toEqual({ cnpj: null })

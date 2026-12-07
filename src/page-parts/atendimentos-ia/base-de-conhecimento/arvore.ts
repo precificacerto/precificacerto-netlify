@@ -50,7 +50,7 @@ export type MateriaPrimaLida = Linha & { id: string; nome: string; ordem: number
 export type FamiliaDoCatalogo = { chave: string; rotulo: string; ordem: number }
 export type RamificacaoDaFamilia = { familia: string; categoria_chave: string; ordem: number }
 /** Um CNPJ da empresa (06/12/2026): o regime e, no Simples Nacional, a alíquota única do DAS em % (`null` = não informada, nunca zero). */
-export type CnpjDaEmpresa = { id: string; cnpj: string; nome: string | null; regime_tributario: 'LUCRO_REAL' | 'SIMPLES_NACIONAL'; das_aliquota_pct: number | string | null }
+export type CnpjDaEmpresa = { id: string; cnpj: string; nome: string | null; regime_tributario: 'LUCRO_REAL' | 'SIMPLES_NACIONAL'; simples_anexo: string | null; simples_receita_12m: number | null; das_calculado_pct: number | null }
 export type ArvoreLida = {
     tenant_id: string
     nicho: { id: string; modelo: string; nome: string } | null

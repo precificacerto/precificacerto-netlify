@@ -41,7 +41,6 @@ export const ROTAS_DA_BASE = {
     /** PUT `{ materia_prima, formato }` — `superadmin_definir_formato_da_materia_prima`: FABRICACAO ou REVENDA (23/11/2026). */
     formatoDaMateriaPrima: (tenantId: string) => daEmpresa('/formato-da-materia-prima', tenantId),
     /** PUT `{ cnpj, nome, regime, das }` — `superadmin_gravar_cnpj_da_empresa`: o CNPJ da empresa e a alíquota única do DAS (06/12/2026). */
-    cnpjDaEmpresa: (tenantId: string) => daEmpresa('/cnpj-da-empresa', tenantId),
     /** PUT `{ materia_prima, cnpj_id | null }` — `superadmin_definir_cnpj_da_materia_prima`: a família pertence a um CNPJ da empresa. */
     cnpjDaMateriaPrima: (tenantId: string) => daEmpresa('/cnpj-da-materia-prima', tenantId),
     /** PUT `{ materia_prima, nome }` — `superadmin_renomear_materia_prima`: o título da família é digitado, e é o nome da matéria-prima. */

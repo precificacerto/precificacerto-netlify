@@ -20,6 +20,7 @@ import { usuarioDoCalculo } from '@/utils/usuario-do-calculo'
 import { mergeExpenseConfig } from '@/utils/recalc-expense-config'
 import { gravarPrecificacao, lerOrcamentoParaPrecificar, type ResultadoDaGravacao } from './orcamento-precificado'
 import { formarPrecoDoOrcamento, type EmpresaDoPreco } from './preco-do-orcamento'
+import { aliquotaEfetivaDoSimples, type FaixaDoSimples } from '@/lib/simples-das'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- o cliente do servidor não carrega o `Database` tipado do navegador
 const db = () => supabaseAdmin as any
@@ -83,12 +84,19 @@ export async function lerCnpjDasFamilias(tenantId: string, familias: string[]): 
     if (ids.size > 1) return { recusa: `as famílias deste orçamento (${chaves.join(', ')}) pertencem a CNPJs diferentes (ou parte delas a nenhum): um orçamento tem um regime só` }
     const [id] = [...ids]
     if (!id) return { cnpj: null }
-    const { data: c, error: e2 } = await db().from('orcamentista_empresa_cnpj').select('regime_tributario, das_aliquota_pct').eq('tenant_id', tenantId).eq('id', id).maybeSingle()
+    const { data: c, error: e2 } = await db().from('orcamentista_empresa_cnpj').select('regime_tributario, simples_anexo, simples_receita_12m').eq('tenant_id', tenantId).eq('id', id).maybeSingle()
+    if (e2 && aindaNaoAplicada(e2)) return { cnpj: null }
     if (e2) throw new Error(`orcamentista_empresa_cnpj: ${e2.message}`)
     if (!c) return { recusa: `o CNPJ vinculado à família ${chaves.join(', ')} não está cadastrado na empresa` }
     const regime = (c as { regime_tributario: string }).regime_tributario
     if (regime !== 'LUCRO_REAL' && regime !== 'SIMPLES_NACIONAL') return { recusa: `o regime do CNPJ da família ${chaves.join(', ')} (${regime}) não é conhecido` }
-    return { cnpj: { regime, dasPct: numeroOuNulo((c as { das_aliquota_pct?: unknown }).das_aliquota_pct) } }
+    if (regime === 'LUCRO_REAL') return { cnpj: { regime, dasPct: null } }
+    // O DAS é CALCULADO do Anexo e do faturamento de 12 meses que a empresa informou em Configurações (06/12/2026); faltou um deles, `null` (nunca zero)
+    const { simples_anexo: anexo, simples_receita_12m: receita } = c as { simples_anexo?: unknown; simples_receita_12m?: unknown }
+    if (!anexo || numeroOuNulo(receita) === null) return { cnpj: { regime, dasPct: null } }
+    const { data: faixas, error: e3 } = await db().from('simples_nacional_brackets').select('anexo, revenue_min, revenue_max, nominal_rate, deduction').eq('anexo', String(anexo).replace(/^ANEXO_/i, ''))
+    if (e3) throw new Error(`simples_nacional_brackets: ${e3.message}`)
+    return { cnpj: { regime, dasPct: aliquotaEfetivaDoSimples(anexo, receita, (faixas ?? []) as FaixaDoSimples[]) } }
 }
 
 export type PrecificacaoDoAgente = { gravado: ResultadoDaGravacao } | { faltas: string[]; orcamento: { numero: number; nome: string } }

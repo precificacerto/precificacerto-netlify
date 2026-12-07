@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/router'
+import { CnpjsDaConta } from '@/page-parts/configuracoes/cnpjs-da-empresa.component'
 import { Button, Card, Form, Input, InputNumber, Radio, Tabs, message, Alert, Spin, Divider, Modal } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import { PercentInput } from '@/components/percent-input.component'
@@ -1127,7 +1128,7 @@ function Settings() {
                             key: 'tax',
                             forceRender: true,
                             label: (<span><BankOutlined style={{ marginRight: 6 }} />Fiscal / Tributário</span>),
-                            children: <TaxTabContent taxForm={taxForm} brazilianStates={brazilianStates} tenantSettings={tenantSettings} loading={loading} onSave={handleSaveTax} />,
+                            children: (<><TaxTabContent taxForm={taxForm} brazilianStates={brazilianStates} tenantSettings={tenantSettings} loading={loading} onSave={handleSaveTax} /><CnpjsDaConta /></>),
                         },
                         {
                             key: 'team',
