@@ -113,12 +113,13 @@ const Nav = () => {
 
   const navigationItems: NavItemConfig[] = [
     { key: 'home', label: 'Home', icon: 'dashboard', href: ROUTES.DASHBOARD, section: 'geral', module: MODULES.HOME },
-    { key: 'services', label: 'Serviços', icon: 'tool', href: ROUTES.SERVICES, section: 'cadastros', module: MODULES.SERVICES },
     // ESTOQUE é seção desde 02/12/2026 (dono do produto): Componentes (a tela de Estoque, com os componentes dos fornecedores por
     // categoria e cor) e Produtos (Produção, Tipologias e os produtos cadastrados); Custos Itens volta à lista (03/12/2026: o botão da
     // tela saiu, e o item não pode ficar sem caminho). Os módulos não mudam; a seção 'Estoque' de Permissões de Acesso tem os mesmos três.
     { key: 'stock', label: 'Componentes', icon: 'database', href: ROUTES.STOCK, section: 'estoque', module: MODULES.STOCK },
     { key: 'products', label: 'Produtos', icon: 'appstore', href: ROUTES.PRODUCTS, section: 'estoque', module: MODULES.PRODUCTS },
+    // 07/12/2026 (dono do produto): a seção Cadastros sai do menu; Funcionários vai para Operacional e Serviços para Produção.
+    { key: 'services', label: 'Serviços', icon: 'tool', href: ROUTES.SERVICES, section: 'estoque', module: MODULES.SERVICES },
     // 03/12/2026: Custos Itens virou aba de Estoque › Produtos (antes de Produtos cadastrados); o item fica fora da lista, a rota continua.
     { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'estoque', module: MODULES.ITEMS, hidden: true },
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): Movimentações, Compras e Setores dos agentes, para ver o organograma.
@@ -127,7 +128,6 @@ const Nav = () => {
     { key: 'relatorios-ia', label: 'Relatórios', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },
     { key: 'clients', label: 'Clientes', icon: 'team', href: ROUTES.CLIENTS, section: 'clientes', module: MODULES.CUSTOMERS },
-    { key: 'employees', label: 'Funcionários', icon: 'idcard', href: ROUTES.EMPLOYEES, section: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
     // 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de
     // Comissões (e Relatórios I.A. logo depois). Recorrência fica OCULTA (rota e permissão mantidas).
@@ -181,6 +181,7 @@ const Nav = () => {
     // 11/11/2026 (dono do produto): a "Conectividade I.A." SAI de Agentes I.A. e vem para OPERACIONAL, com a rota nova (`/conectividade-ia`); a
     // antiga redireciona (`next.config.js`). A chave `orcamentista`, o módulo e a exigência da seção ligada ficam os mesmos.
     { key: 'orcamentista', label: 'Conectividade I.A.', icon: 'robot', href: ROUTES.CONECTIVIDADE_IA, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'employees', label: 'Funcionários', icon: 'idcard', href: ROUTES.EMPLOYEES, section: 'operacional', adminOnly: true, module: MODULES.EMPLOYEES },
     // 03/12/2026 (dono do produto, à tarde): os Agentes I.A. viraram a aba "Agentes e setores" DENTRO da Conectividade I.A. — uma seção só. O
     // item fica escondido (a rota antiga continua abrindo a mesma tela de demonstração).
     { key: 'setores-agentes', label: 'Agentes I.A.', icon: 'robot', href: ROUTES.AGENTES_IA_SETORES, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true, hidden: true },
@@ -252,7 +253,6 @@ const Nav = () => {
 
   const sections: SectionConfig[] = [
     { key: 'geral', label: '', collapsible: false },
-    { key: 'cadastros', label: 'Cadastros', collapsible: true },
     // CLIENTES é seção, não item de Cadastros: a ficha do cliente tem cabeçalho de
     // indicadores e abas próprias, e um cadastro ao lado de Produtos e Estoque não
     // comporta isso. A paridade com o grupo 'Clientes' de `funcionarios/index.tsx` é

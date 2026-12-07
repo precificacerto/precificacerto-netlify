@@ -234,7 +234,8 @@ describe('PORTÃO 1 (b2) — nenhuma das três declara rótulo PRÓPRIO, e as du
     expect(c).toContain("from '@/constants/module-labels'")
     expect(c).toContain('rotuloDoModulo')
     // As seções continuam aqui — é o que C tem de próprio.
-    expect(c).toContain("title: 'Cadastros'")
+    // 07/12/2026: o grupo Cadastros saiu (Funcionários em Operacional); a âncora passa a ser Operacional
+    expect(c).toContain("title: 'Operacional'")
   })
 })
 

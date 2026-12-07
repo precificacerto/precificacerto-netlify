@@ -229,12 +229,15 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
   })
 
   it("'Cadastros' não tem mais customers", () => {
-    expect(gruposDasPermissoes()['Cadastros']).not.toContain('customers')
+    // 07/12/2026: o grupo Cadastros deixou de existir; customers está só em Clientes
+    expect(Object.entries(gruposDasPermissoes()).filter(([, ms]) => ms.includes('customers')).map(([g]) => g)).toEqual(['Clientes'])
   })
 
-  it('e Cadastros fica com Serviços e Funcionários, na ordem', () => {
+  it('e o grupo Cadastros não existe mais; Funcionários está em Operacional', () => {
     // 02/12/2026 (dono do produto): Custos Itens, Produtos e Estoque saíram para a seção ESTOQUE, no menu e aqui, no mesmo commit.
-    expect(gruposDasPermissoes()['Cadastros']).toEqual(['services', 'employees'])
+    // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`)
+    expect(gruposDasPermissoes()['Cadastros']).toBeUndefined()
+    expect(gruposDasPermissoes()['Operacional']).toEqual(['connectivity', 'employees'])
   })
 
   it('o módulo orcamentista (itens I.A. da conta) está no grupo Comercial, no fim, e tem itens em Comercial, Estoque e Operacional', () => {
@@ -245,9 +248,10 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
     expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'estoque', 'operacional'])
   })
 
-  it('e o grupo Produção (antes Estoque) tem os três que saíram de Cadastros', () => {
+  it('e o grupo Produção (antes Estoque) tem os três que saíram de Cadastros, e Serviços', () => {
     expect(gruposDasPermissoes()['Estoque']).toBeUndefined()
-    expect(gruposDasPermissoes()['Produção']).toEqual(['stock', 'products', 'items'])
+    // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`)
+    expect(gruposDasPermissoes()['Produção']).toEqual(['stock', 'products', 'services', 'items'])
   })
 })
 
@@ -327,7 +331,7 @@ describe('PORTÃO 2 (e) — o que o SUPER ADMIN vê, seção por seção', () =>
   */
   const ESPERADO: Record<string, boolean> = {
     geral: true,
-    cadastros: true,
+    // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`)
     // >>> CLIENTES É ESCONDIDA — AFIRMAÇÃO INVERTIDA EM 19/10/2026, por decisão do dono do
     // produto <<<
     // Em 15/10/2026 este caso afirmava o CONTRÁRIO (`clientes: false`): Clientes era a seção

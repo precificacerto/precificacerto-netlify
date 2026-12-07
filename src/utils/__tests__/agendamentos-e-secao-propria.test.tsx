@@ -179,7 +179,8 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     // O PAR. Sem ele, duplicar os dois itens nas duas seções passaria verde.
     // 03/12/2026, à tarde: a Conectividade antiga (agenda) também ficou oculta; sem a seção I.A. ligada, Operacional ficava só com Usuários.
     // 03/12/2026, noite (dono do produto): Usuários também saiu do menu — sem a seção I.A., Operacional fica VAZIA e não aparece.
-    expect(secoes['Operacional']).toBeUndefined()
+    // 07/12/2026 (dono do produto): Cadastros saiu do menu e Funcionários foi para Operacional, que volta a aparecer com ele (`decisao-sob-regra-da-epoca.md`)
+    expect(secoes['Operacional']).toEqual(['Funcionários'])
     expect(Object.values(secoes).flat()).not.toContain('Usuários')
     expect(Object.values(secoes).flat()).not.toContain('Agenda')
     expect(Object.values(secoes).flat()).not.toContain('Relatório Agenda')
@@ -194,10 +195,9 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
     // verde com a seção no fim da lista.
     expect(iAge).toBe(iFin + 1)
     // 03/12/2026, noite: sem a seção I.A., Operacional não aparece (Usuários saiu do menu) — Fiscal é o último
-    expect(iOpe).toBe(-1)
-    // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`); sem Operacional, Produção é a última
-    expect(iAge).toBe(ordem.length - 2)
-    expect(ordem[ordem.length - 1]).toBe('Produção')
+    // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção, depois de Operacional; e 07/12/2026 (dono do produto): Cadastros saiu do menu e Funcionários foi para Operacional, que volta a aparecer com ele (`decisao-sob-regra-da-epoca.md`)
+    expect(iOpe).toBe(iAge + 1)
+    expect(ordem.slice(-3)).toEqual(['Fiscal', 'Operacional', 'Produção'])
   })
 
   it('a ordem completa dos cabeçalhos é a do comando', () => {
@@ -221,7 +221,8 @@ describe('1. MENU DESKTOP — a seção existe, POVOADA, e no lugar certo', () =
       // …e 03/12/2026, noite: Usuários saiu do menu; sem a seção I.A. ligada, Operacional fica vazia e não aparece.
       // 04/12/2026: ordem alfabética (Compras antes de Estoque)
       // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`)
-      'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Produção',
+      // 07/12/2026 (dono do produto): Cadastros saiu do menu e Funcionários foi para Operacional, que volta a aparecer com ele (`decisao-sob-regra-da-epoca.md`)
+      'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Operacional', 'Produção',
     ])
   })
 
@@ -274,7 +275,7 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
     // com "Agendamentos" lá — e a seção oculta do drawer apareceria como se estivesse nele (`instrumento-que-nao-enxerga.md`).
     const corpo = (c.ownerDocument?.body.textContent || '')
     const texto = corpo.slice(0, corpo.indexOf('Sair') + 'Sair'.length)
-    const ORDEM = ['Início', 'Cadastros', 'Comercial', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
+    const ORDEM = ['Início', 'Cadastros', 'Comercial', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Produção', 'Super Admin', 'Conta']
     const titulos = ORDEM.filter((t) => texto.includes(t))
     // Os rótulos vivem em elementos de item; o recorte por posição do cabeçalho no texto é o
     // que permite dizer QUAL seção contém QUAL item sem depender da estrutura de classes.
@@ -295,8 +296,8 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
     const iOpe = titulos.indexOf('Operacional')
     expect(iAge).toBeGreaterThanOrEqual(0)
     expect(iAge).toBe(iFin + 1)
-    // 03/12/2026, noite: Usuários saiu do menu; sem a seção I.A., Operacional não aparece no drawer
-    expect(iOpe).toBe(-1)
+    // 03/12/2026, noite: Usuários saiu do menu; 07/12/2026 (dono do produto): Cadastros saiu do menu e Funcionários foi para Operacional, que volta a aparecer com ele (`decisao-sob-regra-da-epoca.md`)
+    expect(iOpe).toBe(iAge + 1)
   })
 
   it('>>> com as três telas do Fiscal dentro, e Relatório Agenda em lugar nenhum <<<', () => {
@@ -304,7 +305,8 @@ describe('3. MENU MOBILE — a seção existe com Relatório Agenda, e Agenda N�
     expect(porTitulo['Fiscal'].join()).toContain('Notas fiscais')
     expect(porTitulo['Fiscal'].join()).toContain('Configuração fiscal')
     expect(Object.values(porTitulo).join()).not.toContain('Relatório Agenda')
-    expect(porTitulo['Operacional']).toBeUndefined()
+    // 07/12/2026 (dono do produto): Cadastros saiu do menu e Funcionários foi para Operacional, que volta a aparecer com ele (`decisao-sob-regra-da-epoca.md`)
+    expect(porTitulo['Operacional']).toEqual(['Funcionários'])
     expect(Object.values(porTitulo).join()).not.toContain('Usuários')
     expect(Object.values(porTitulo).join()).not.toContain('Conectividade')
   })
@@ -366,6 +368,27 @@ describe('4. PERMISSÕES — Agenda e Relatório Agenda sob "Agendamentos", ante
     const bloco = t.slice(t.indexOf('Operacional'))
     expect(bloco).toContain('Conectividade')
     expect(bloco).not.toContain('Relatório Agenda')
+  })
+
+  // 07/12/2026 (dono do produto): "a premissa da permissão é por seção do menu... tudo que contém dentro dele fica pré-acionado".
+  it('>>> escolher no rótulo da seção pré-aciona todos os itens dela, e só os dela <<<', () => {
+    const cab = (t: string) => document.querySelector(`[data-secao-da-permissao="${t}"]`) as HTMLElement
+    const marcados = (t: string) => Array.from(cab(t).parentElement!.querySelectorAll('.ant-radio-button-wrapper-checked'))
+      .filter((w) => !cab(t).contains(w)).map((w) => (w.textContent || '').trim())
+    const escolher = (t: string, rotulo: string) => {
+      const w = Array.from(cab(t).querySelectorAll('.ant-radio-button-wrapper')).find((x) => (x.textContent || '').trim() === rotulo)!
+      act(() => { (w.querySelector('input') as HTMLInputElement).click() })
+    }
+    expect(cab('Financeiro')).toBeTruthy()
+    const antesComercial = marcados('Comercial')
+    escolher('Financeiro', 'Editar')
+    const fin = marcados('Financeiro')
+    expect(fin.length).toBeGreaterThan(1)
+    expect(new Set(fin)).toEqual(new Set(['Editar']))
+    expect(cab('Financeiro').querySelector('.ant-radio-button-wrapper-checked')?.textContent?.trim()).toBe('Editar')
+    expect(marcados('Comercial')).toEqual(antesComercial)
+    escolher('Financeiro', 'Visualizar')
+    expect(new Set(marcados('Financeiro'))).toEqual(new Set(['Visualizar']))
   })
 
   it('>>> o CONJUNTO de chaves de permissão é IDÊNTICO ao de antes <<<', () => {

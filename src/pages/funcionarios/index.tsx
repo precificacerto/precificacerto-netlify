@@ -14,6 +14,7 @@ import { PERMISSIONS } from '@/shared/enums/permissions'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ROUTES } from '@/constants/routes'
+import { comEstado, estadoDaSecao, estadoDoModulo, type EstadoDaPermissao } from '@/lib/permissao-por-secao'
 import {
     TeamOutlined,
     LockOutlined,
@@ -62,10 +63,6 @@ const capitalizeFirst = (value: string) =>
 // em `user_module_permissions.module`.
 const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
     { title: 'Geral', modules: ['home'] },
-    {
-        title: 'Cadastros',
-        modules: ['services', 'employees'],
-    },
     // CLIENTES saiu de Cadastros no MESMO commit em que saiu no menu. Mover um lado só
     // deixaria o usuário sem achar aqui a seção que ele vê na barra lateral — a paridade
     // menu ↔ permissões que `cascata-lucro-real.md`, Parte 4, chama de inviolável.
@@ -89,9 +86,10 @@ const PERMISSION_SECTIONS: { title: string; modules: ModuloRotulavel[] }[] = [
     { title: 'Agendamentos', modules: ['agenda', 'reports'] },
     // Fica com UM módulo só, e está certo: "Usuários" é `adminOnly` no menu e nunca foi módulo
     // de permissão — não há chave `users` em `use-permissions.hook.ts`.
-    { title: 'Operacional', modules: ['connectivity'] },
+    // 07/12/2026 (dono do produto): Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção; os grupos acompanham.
+    { title: 'Operacional', modules: ['connectivity', 'employees'] },
     // 07/12/2026 (dono do produto): a seção Estoque do menu passa a chamar-se Produção, depois de Operacional; o grupo acompanha.
-    { title: 'Produção', modules: ['stock', 'products', 'items'] },
+    { title: 'Produção', modules: ['stock', 'products', 'services', 'items'] },
 ]
 
 const ALL_PERM_KEYS = PERMISSION_SECTIONS.flatMap(s => s.modules)
@@ -813,32 +811,37 @@ function Employees() {
                                     .map(section => ({ ...section, modules: section.modules.filter(m => moduleVisibleForSegment(m, currentUser?.calcType)) }))
                                     .filter(section => section.modules.length > 0)
                                     .map((section, sIdx) => {
-                                    const permState = (mod: string): 'none' | 'view' | 'edit' => {
-                                        const p = modulePerms[mod]
-                                        if (p?.can_edit) return 'edit'
-                                        if (p?.can_view) return 'view'
-                                        return 'none'
-                                    }
-                                    const setPermState = (mod: string, state: 'none' | 'view' | 'edit') => {
-                                        setModulePerms(prev => ({
-                                            ...prev,
-                                            [mod]: {
-                                                can_view: state === 'view' || state === 'edit',
-                                                can_edit: state === 'edit',
-                                            },
-                                        }))
-                                    }
+                                    const permState = (mod: string): EstadoDaPermissao => estadoDoModulo(modulePerms, mod)
+                                    const setPermState = (mod: string, state: EstadoDaPermissao) => setModulePerms(prev => comEstado(prev, [mod], state))
+                                    const estadoSecao = estadoDaSecao(modulePerms, section.modules)
                                     return (
                                         <div key={section.title}>
-                                            <div style={{
+                                            <div data-secao-da-permissao={section.title} style={{
                                                 background: 'var(--color-neutral-100, #f3f4f6)',
                                                 padding: '8px 12px',
                                                 fontWeight: 700,
                                                 fontSize: 13,
                                                 borderTop: sIdx > 0 ? '1px solid var(--color-neutral-200, #e5e7eb)' : 'none',
                                                 color: 'var(--color-neutral-700, #374151)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: 8,
                                             }}>
-                                                {section.title}
+                                                <span>{section.title}</span>
+                                                {/* 07/12/2026 (dono do produto): a seção inteira de uma vez; os itens ficam pré-acionados e ajustáveis */}
+                                                <Radio.Group
+                                                    size="small"
+                                                    value={estadoSecao ?? undefined}
+                                                    onChange={(e) => setModulePerms(prev => comEstado(prev, section.modules, e.target.value))}
+                                                    optionType="button"
+                                                    buttonStyle="solid"
+                                                    aria-label={`Permissão da seção ${section.title}`}
+                                                >
+                                                    <Radio.Button value="none" style={{ fontSize: 11, padding: '0 8px' }}>Não ver</Radio.Button>
+                                                    <Radio.Button value="view" style={{ fontSize: 11, padding: '0 8px' }}>Visualizar</Radio.Button>
+                                                    <Radio.Button value="edit" style={{ fontSize: 11, padding: '0 8px' }}>Editar</Radio.Button>
+                                                </Radio.Group>
                                             </div>
                                             {section.modules.map(mod => (
                                                 <div

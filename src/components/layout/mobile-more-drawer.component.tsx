@@ -74,18 +74,17 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'cashier', label: 'Caixa', href: cashierHref, icon: iconeDoMenu('cashier'), section: 'Início', sectionKey: 'geral', module: MODULES.CASH_FLOW },
     { key: 'cash-flow', label: 'Fluxo de Caixa', href: ROUTES.CASH_FLOW, icon: iconeDoMenu('cash-flow'), section: 'Início', sectionKey: 'geral', module: MODULES.CASH_FLOW },
 
-    // Cadastros
-    { key: 'services', label: 'Serviços', href: ROUTES.SERVICES, icon: iconeDoMenu('services'), section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.SERVICES },
     // ESTOQUE (02/12/2026): Componentes, Produtos e Custos Itens (este voltou à lista em 03/12/2026, quando o botão da tela saiu).
     { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: iconeDoMenu('stock'), section: 'Produção', sectionKey: 'estoque', module: MODULES.STOCK },
     { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: iconeDoMenu('products'), section: 'Produção', sectionKey: 'estoque', module: MODULES.PRODUCTS },
+    // 07/12/2026 (dono do produto): a seção Cadastros sai do menu; Funcionários vai para Operacional e Serviços para Produção.
+    { key: 'services', label: 'Serviços', href: ROUTES.SERVICES, icon: iconeDoMenu('services'), section: 'Produção', sectionKey: 'estoque', module: MODULES.SERVICES },
     { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: iconeDoMenu('items'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ITEMS, hidden: true },
     // 03/12/2026 — DEMONSTRAÇÃO DE TELA, como no menu lateral.
     { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: iconeDoMenu('movimentacoes'), section: 'Produção', sectionKey: 'estoque', module: MODULES.STOCK },
     // 06/12/2026 (dono do produto): Relatórios em Estoque, como no menu lateral
     { key: 'relatorios-ia', label: 'Relatórios', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: iconeDoMenu('relatorios-ia'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: iconeDoMenu('clients'), section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
-    { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: iconeDoMenu('employees'), section: 'Cadastros', sectionKey: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
     // Comercial
     // Doc 29/07 (item 1.2.11): "Orçamentos" ocultado do menu Mais — já acessível na barra de navegação inferior (redundante).
@@ -128,6 +127,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'connectivity', label: 'Conectividade', href: ROUTES.CONNECTIVITY, icon: iconeDoMenu('connectivity'), section: 'Operacional', sectionKey: 'operacional', module: MODULES.CONNECTIVITY, hidden: true },
     // a Conectividade I.A. em OPERACIONAL desde 11/11/2026 (dono do produto), como no desktop
     { key: 'orcamentista', label: 'Conectividade I.A.', href: ROUTES.CONECTIVIDADE_IA, icon: iconeDoMenu('orcamentista'), section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: iconeDoMenu('employees'), section: 'Operacional', sectionKey: 'operacional', adminOnly: true, module: MODULES.EMPLOYEES },
     // 03/12/2026 (dono do produto): o Agentes I.A. da conta fica dentro de Conectividade, como no desktop
     { key: 'setores-agentes', label: 'Agentes I.A.', href: ROUTES.AGENTES_IA_SETORES, icon: iconeDoMenu('setores-agentes'), section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true, hidden: true },
     // 03/12/2026, noite (dono do produto): Usuários sai do menu; rota mantida.
@@ -180,7 +180,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Produção', 'Agentes I.A.', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Produção', 'Agentes I.A.', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)

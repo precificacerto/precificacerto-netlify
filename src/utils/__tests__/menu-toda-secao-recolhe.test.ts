@@ -102,12 +102,13 @@ function montarMenu(): HTMLElement {
 const titulo = (s: Element) => (s.querySelector('.nav-section-label')?.textContent || '').trim()
 
 describe('(1) a configuração: toda seção com título recolhe', () => {
-    it('o leitor acha as nove seções — sem isto, um leitor cego devolveria [] e o `every` passaria', () => {
+    it('o leitor acha as seções — sem isto, um leitor cego devolveria [] e o `every` passaria', () => {
         // `atendimentos-ia` logo abaixo de `clientes` desde 21/10/2026: a seção do super admin
         // passou a ser também a do tenant, com o Orçamentista (dono do produto).
         // 04/12/2026 (dono do produto): ordem alfabética — Compras antes de Estoque.
         // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`).
-        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'cadastros', 'clientes', 'comercial', 'compras', 'financeiro', 'fiscal', 'agendamentos', 'operacional', 'estoque', 'atendimentos-ia', 'superadmin'])
+        // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`).
+        expect(secoesDoNav().map((s) => s.key)).toEqual(['geral', 'clientes', 'comercial', 'compras', 'financeiro', 'fiscal', 'agendamentos', 'operacional', 'estoque', 'atendimentos-ia', 'superadmin'])
     })
 
     it('NENHUMA seção com título tem `collapsible: false`', () => {
