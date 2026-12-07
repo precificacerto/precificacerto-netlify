@@ -304,7 +304,7 @@ describe('a aba "Conexão do orquestrador" (dono do produto, 03/12/2026, noite)'
         servidor.painel = { status: 200, corpo: PAINEL_VAZIO }
         const host = await montar(<Pagina />)
         const rotulos = Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)
-        expect(rotulos).toEqual(['Conexão do orquestrador', 'Agentes e setores', 'Dicionário'])
+        expect(rotulos).toEqual(['Conexão do orquestrador', 'Agentes e setores'])
         const painel = host.querySelector('[data-painel]') as Element
         const atribuicoes = host.querySelector('[data-atribuicoes-por-setor]') as Element
         expect(atribuicoes).not.toBeNull()
