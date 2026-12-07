@@ -5,7 +5,7 @@
 **Versão:** 1.0
 **Criado:** 2026-05-25
 **PRD:** `docs/prd/EPIC-MRM-V10-CASCATA-GRANULAR.md`
-**ADR:** `adr-011-cascade-granular-children.md`
+**ADR:** `adr-024-cascade-granular-children.md`
 **Engine target:** 2.4.0 → 2.5.0 (MINOR retrocompat)
 
 ---
@@ -58,14 +58,14 @@ export interface CascadeStep {
   formula: string
   source: string
   /**
-   * V10 (ADR-011): sub-itens opcionais que detalham o step pai.
+   * V10 (ADR-024): sub-itens opcionais que detalham o step pai.
    * Ex: step 10 (Despesas DOP) tem 4 children (MO Admin, Fixa, Variável, Financeira).
    * Soma de children.amount deve aproximar parent.amount (±R$ 0,01).
    * Snapshots V5/V6/V9 sem este campo continuam válidos (retrocompat).
    */
   children?: CascadeStep[]
   /**
-   * V10 (ADR-011): peso decimal usado em redistribuição proporcional.
+   * V10 (ADR-024): peso decimal usado em redistribuição proporcional.
    * Exibido apenas em sub-itens do step 12 (Comissão/Lucro/IRPJ/CSLL).
    * `null` ou ausente quando não aplicável.
    */
@@ -184,9 +184,9 @@ Grid CSS muda de 5 colunas para 6 (Peso adicionado, condicional).
 
 **ZERO migrations.**
 
-## 6. ADR-011 (resumo)
+## 6. ADR-024 (resumo)
 
-Detalhes completos em `adr-011-cascade-granular-children.md`.
+Detalhes completos em `adr-024-cascade-granular-children.md`.
 
 **Decisão:** `CascadeStep.children?: CascadeStep[]` enriquece auditabilidade da cascata sem quebrar contrato "13 etapas fixas". Sub-itens reaproveitam mesma shape do parent (recursão natural).
 
@@ -201,7 +201,7 @@ Detalhes completos em `adr-011-cascade-granular-children.md`.
 ✅ **APPROVED WITH CONDITIONS**
 
 **Condições:**
-1. ADR-011 ACCEPTED pelo Founder (children retrocompat OK).
+1. ADR-024 ACCEPTED pelo Founder (children retrocompat OK).
 2. Quinn (QA) confirma 6 invariantes V10-I1..I6 testáveis.
 3. Fix V10 D1 (`dopRate = dop_pct`) validado com cenário Hyago: DOP = R$ 39.086,52 exato.
 

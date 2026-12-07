@@ -13,6 +13,7 @@ import type { CalcBaseType } from '@/types/calc-base.type'
 import type { DestinoDoProdutoDoOrcamento, GravacaoDaPrecificacao, OrcamentoNaPrecificacao } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 import type { ClienteDoArquivo, ItemDoArquivo } from '@/lib/atendimentos-ia/arquivo-do-orcamento'
 import { AvisoDoFiscalDivergente, TopoDoOrcamento } from '@/page-parts/atendimentos-ia/topo-do-orcamento.component'
+import { aplicarCnpjDaFamilia } from '@/lib/atendimentos-ia/cnpj-da-familia-na-tela'
 import { rastroDoFiscalSobrescrito, type CampoDivergente } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 
 type Estado =
@@ -107,15 +108,17 @@ export function PrecificacaoDoOrcamento({ id, sinal = 0, aoMudarOArquivo, comLin
                 )}
                 {estado.tipo === 'pronto' && estado.cliente && !naPaginaDoOrcamento && <TopoDoOrcamento cliente={estado.cliente} />}
                 {estado.tipo === 'pronto' && <AvisoDoFiscalDivergente divergencia={estado.fiscalDivergente} />}
-                {estado.tipo === 'pronto' && currentUser && (
+                {estado.tipo === 'pronto' && currentUser && (() => {
+                    const base = aplicarCnpjDaFamilia(currentUser, estado.calcBase, estado.orcamento.cnpj_da_familia)
+                    return (
                     <Content
                         // a cada leitura um componente novo: o estado da tela parte do orçamento gravado, nunca do de antes
                         key={`${estado.orcamento.id}-${estado.versao}`}
                         messageApi={messageApi}
                         isEditingMode={false}
                         itemsFromApi={[]}
-                        calcBase={estado.calcBase}
-                        currentUser={currentUser}
+                        calcBase={base.calcBase}
+                        currentUser={base.usuario}
                         orcamento={estado.orcamento}
                         itensDoArquivo={estado.itensDoArquivo}
                         recusaDosItensDoArquivo={estado.recusaDosItens}
@@ -126,7 +129,8 @@ export function PrecificacaoDoOrcamento({ id, sinal = 0, aoMudarOArquivo, comLin
                         semTabelaDeItens={naPaginaDoOrcamento}
                         rodapeDoOrcamento={id && comLinkDoArquivo ? <a href={`/api/atendimentos-ia/orcamentos/${id}/arquivo?v=${estado.carimbo}`} target="_blank" rel="noopener noreferrer" data-abrir-arquivo="">Abrir proposta (PDF)</a> : null}
                     />
-                )}
+                    )
+                })()}
             </div>
         </>
     )

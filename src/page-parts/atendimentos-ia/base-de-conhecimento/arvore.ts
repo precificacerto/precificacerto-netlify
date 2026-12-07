@@ -45,15 +45,19 @@ export type FornecedorGravado = Linha & { fornecedor_id: string; principal: bool
 /** `instrucao` só existe depois da `20261103000002`: ausente é null ("não informada"). */
 export type CategoriaLida = Linha & { id: string; categoria_chave: string; config: Linha | null; fornecedores: FornecedorGravado[]; instrucao?: string | null }
 /** `formato` AUSENTE (undefined) = a migração 20261123000001 não foi aplicada; null = não escolhido. */
-export type MateriaPrimaLida = Linha & { id: string; nome: string; ordem: number; familia?: string | null; formato?: string | null; categorias: CategoriaLida[] }
+export type MateriaPrimaLida = Linha & { id: string; nome: string; ordem: number; familia?: string | null; formato?: string | null; cnpj_id?: string | null; categorias: CategoriaLida[] }
 /** As famílias da lista e as ramificações que cada uma declara (`orcamentista_familia_ramificacao`), na ordem dela. */
 export type FamiliaDoCatalogo = { chave: string; rotulo: string; ordem: number }
 export type RamificacaoDaFamilia = { familia: string; categoria_chave: string; ordem: number }
+/** Um CNPJ da empresa (06/12/2026): o regime e, no Simples Nacional, a alíquota única do DAS em % (`null` = não informada, nunca zero). */
+export type CnpjDaEmpresa = { id: string; cnpj: string; nome: string | null; regime_tributario: 'LUCRO_REAL' | 'SIMPLES_NACIONAL'; simples_anexo: string | null; simples_receita_12m: number | null; das_calculado_pct: number | null }
 export type ArvoreLida = {
     tenant_id: string
     nicho: { id: string; modelo: string; nome: string } | null
     /** `orcamentista_config.modelo`: o formato PRINCIPAL das famílias. Ausente na rota de antes. */
     modelo_da_conta?: string | null
+    /** Os CNPJs da empresa. AUSENTE = a migração 20261206000300 não foi aplicada (a tela não mostra o vínculo); lista vazia = nenhum cadastrado. */
+    cnpjs_da_empresa?: CnpjDaEmpresa[]
     catalogo: { categorias: CategoriaDoCatalogo[]; campos: CampoDoCatalogo[]; familias?: FamiliaDoCatalogo[]; ramificacoes?: RamificacaoDaFamilia[] }
     /** `categorias_das_tabelas`: de quais categorias o fornecedor TEM tabela; `tabelas_sem_categoria`: as tabelas dele sem categoria declarada. */
     fornecedores_do_nicho: Array<{ id: string; nome: string; categorias_das_tabelas: string[]; tabelas_sem_categoria: number }>

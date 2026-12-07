@@ -176,7 +176,7 @@ import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
+import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoSimples, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, pedidoSemNumero, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
@@ -199,7 +199,7 @@ import { fraseDoArquivoQueNaoChegou } from '@/lib/atendimentos-ia/arquivo-que-na
 import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
 import { paraOLog } from '@/utils/atendimentos-ia-mascara-do-log'
 import {
-    FRASE_SEM_CORES, familiasDoCodigo, lerPerfilDaEmpresa, lerFamiliasDaEmpresa, linhaDoCandidato, lerVariaveisDasTipologias, lerMarcosDasTipologias, mensagemDoLevantamento,
+    FRASE_SEM_CORES, familiasDoCodigo, lerPerfilDaEmpresa, lerCoresDaPortaPorFamilia, lerFamiliasDaEmpresa, linhaDoCandidato, lerVariaveisDasTipologias, lerMarcosDasTipologias, mensagemDoLevantamento,
     type CandidatoDeTipologia, type FamiliasDaEmpresaLidas,
 } from '@/lib/atendimentos-ia/levantamento-da-conversa'
 import type { FolhaGerada, FolhaRecusada } from '@/lib/atendimentos-ia/folha-do-levantamento'
@@ -222,7 +222,7 @@ import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nome
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { atributosNoLog, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
-import { PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
 import { blocoDasInstrucoes, lerInstrucoesDaEmpresa, type InstrucaoDaCategoria } from '@/lib/atendimentos-ia/instrucoes-da-categoria'
 import { blocoDosTextosDoCaminho, familiasDoCaminhoAtivo, textosDoCaminhoAtivo, type TextoDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho'
@@ -247,7 +247,8 @@ import {
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 import type { MarcosDaTipologia } from '@/lib/atendimentos-ia/trilhos-do-marco'
 import { aprenderNoDicionario, lerCoresCanonicas, lerDicionarioDaConta } from '@/lib/atendimentos-ia/dicionario-servidor'
-import { palavrasDaCor, resolverCorCanonica } from '@/lib/atendimentos-ia/cor-canonica'
+import { MEDIDA_PADRAO_DA_PORTA_INTERNA, medidaPadraoDoItemGravado } from '@/lib/atendimentos-ia/porta-interna-padrao'
+import { palavrasDaCor, resolverCorCanonica, resolverCorDaPorta } from '@/lib/atendimentos-ia/cor-canonica'
 import { FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
 import { pedidoDeSeparacao } from '@/lib/atendimentos-ia/separacao-na-conversa'
 import { separarPelaConversa } from '@/lib/atendimentos-ia/separar-item-do-orcamento'
@@ -264,6 +265,8 @@ export const FRASE_DO_VIDRO_PADRAO_QUE_NAO_FOI_LIDO = 'Falta: o vidro padrão da
 export const NOME_DA_FERRAMENTA = 'registrar_levantamento'
 const EM_MONTAGEM = 'EM_MONTAGEM'
 const COMPLETO = 'COMPLETO'
+/** 0134: o levantamento cancelado nunca é usado pelo agente (nem por número, nem por nome). */
+const CANCELADO = 'CANCELADO'
 const wuzapi = () => (process.env.WUZAPI_BASE_URL || 'https://usapi.adabtech.shop').replace(/\/$/, '')
 
 /** Os desfechos cuja resposta diz que NADA foi gravado: a `fala` do modelo ("Ajustes lançados") não os abre (0046). */
@@ -284,6 +287,8 @@ export type DesfechoDaIa =
     /** a lista lida não virou o mesmo número de itens e de unidades: nada gravado (25/11/2026, pedido 0026) */
     | 'contagem-nao-fecha'
     | 'nao-avancou' | 'confirmar-acrescimo' | 'confirmar-resgate' | 'nao-acrescentou' | 'nao-confirmou'
+    /** 0137: o que o vendedor pediu para ACRESCENTAR já está no levantamento (mesma tipologia, medidas, cor e quantidade): nada novo é gravado */
+    | 'ja-no-levantamento'
     /** O ARQUIVO do levantamento enviado para conferir (06/11/2026); recusado pelo gerador; não enviado; o vendedor dito que não está no cadastro. */
     | 'arquivo' | 'arquivo-recusado' | 'arquivo-nao-enviado' | 'vendedor-nao-achado'
     | 'perguntou' | 'sem-cores' | 'sem-linha' | 'padrao-nomeado' | 'levantou' | 'recusou' | 'envio-falhou' | 'erro' | 'nenhuma-cabe'
@@ -404,6 +409,8 @@ type Rastro = {
     instrucoesSemEfeito: string
     /** A intenção sobre o levantamento que já existe (21/11/2026): alterar, acrescentar, ou a pergunta feita por não ter sido dita. */
     intencao: IntencaoNoLevantamento | 'perguntou' | '-' | `distinguiu:${string}`
+    /** 0139: o estado do levantamento foi recalculado pelos itens e voltou a COMPLETO */
+    estadoRecalculado: 'COMPLETO' | '-'
     /** Quantos itens iguais se fundiram nesta mensagem (03/11/2026). */
     fundidos: number
     /**
@@ -427,6 +434,8 @@ type Rastro = {
     vidrosPadrao: number
     vidrosSemCodigo: number
     itensRemovidos: number
+    /** 0137: quantos itens pedidos para acrescentar já estavam no levantamento (e foram descartados) */
+    jaEstavam: number
     vidrosDeTodos: number
     /** A conferência da lista (25/11/2026): "lidas:N/itens:K unidades:A/B"; '-' quando a mensagem não é a lista inteira do levantamento. */
     contagem: string
@@ -494,11 +503,11 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
     // o contexto e a fala: o ESTADO, nunca o texto
     const contexto = (r.contexto === '-' ? '' : ` contexto=${r.contexto}${r.fala === '-' ? '' : ` fala=${FALA_NO_LOG[r.fala]}`}`)
         + (r.instrucoes === '-' ? '' : ` instrucoes=${r.instrucoes}`) + (r.instrucoesDasEtapas === '-' ? '' : ` instrucao_etapa=${r.instrucoesDasEtapas}`)
-        + (r.descricoesDasEtapas === '-' ? '' : ` descricao_etapa=${r.descricoesDasEtapas}`) + (r.intencao === '-' ? '' : ` intencao=${r.intencao}`) + (r.textosDoCaminho === '-' ? '' : ` textos_caminho=${r.textosDoCaminho}`)
+        + (r.descricoesDasEtapas === '-' ? '' : ` descricao_etapa=${r.descricoesDasEtapas}`) + (r.intencao === '-' ? '' : ` intencao=${r.intencao}`) + (r.estadoRecalculado === '-' ? '' : ` estado_recalculado=${r.estadoRecalculado}`) + (r.textosDoCaminho === '-' ? '' : ` textos_caminho=${r.textosDoCaminho}`)
         + (r.instrucoesSemEfeito === '' ? '' : ` instrucao_sem_efeito=${r.instrucoesSemEfeito}`)
         + (r.fundidos > 0 ? ` agrupados=${r.fundidos}` : '') + (r.caminhos.length > 0 ? ` caminhos=${r.caminhos.join(',')}` : '') + (r.reenviadas > 0 ? ` reenviadas=${r.reenviadas}` : '')
         + (r.historico === '-' ? '' : ` historico=${r.historico}`) + (r.gravacao === '-' ? '' : ` gravacao=${r.gravacao}`) + (r.redacao === '-' ? '' : ` redacao=${r.redacao}`)
-        + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.itensRemovidos > 0 ? ` itens_removidos=${r.itensRemovidos}` : '') + (r.vidrosDeTodos > 0 ? ` vidro_de_todos=${r.vidrosDeTodos}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`) + (r.semModelo === '' ? '' : ` sem_modelo=${r.semModelo.replace(/[\s]+/g, '_')}`)
+        + (r.jaEstavam > 0 ? ` ja_estavam=${r.jaEstavam}` : '') + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.itensRemovidos > 0 ? ` itens_removidos=${r.itensRemovidos}` : '') + (r.vidrosDeTodos > 0 ? ` vidro_de_todos=${r.vidrosDeTodos}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`) + (r.semModelo === '' ? '' : ` sem_modelo=${r.semModelo.replace(/[\s]+/g, '_')}`)
         // a lista pelo acumulado e os itens vazios (05/11/2026): só números
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
@@ -647,6 +656,24 @@ export const fraseDeConfirmarAcrescimoEmOutrasPalavras = (nome: string) =>
 /** O "não" ao apanhado: nada de preço, e a conversa pede o que muda. A pergunta continua em aberto. */
 export const fraseDoApanhadoNaoConfirmado = (nome: string) =>
     `Certo, o levantamento “${nome}” não foi confirmado. Diga o que muda — medida, vidro ou quantidade — e eu refaço o apanhado.`
+/**
+ * 0137: o item proposto é IGUAL a um que já está gravado (tipologia, medidas, quantidade e cor; a família quando dita) — e cada gravado casa uma vez só (`livres` perde o casado).
+ */
+export function igualAUmGravado(raw: unknown, livres: ItemDoLevantamento[]): boolean {
+    if (typeof raw !== 'object' || raw === null) return false
+    const r = raw as Record<string, unknown>
+    if (typeof r.tipologia !== 'string' || typeof r.largura_mm !== 'number' || typeof r.altura_mm !== 'number' || typeof r.quantidade !== 'number' || typeof r.cor_perfil !== 'string') return false
+    const k = livres.findIndex((i) => i.tipologia === r.tipologia && i.largura_mm === r.largura_mm && i.altura_mm === r.altura_mm && i.quantidade === r.quantidade
+        && i.cor_perfil !== null && normalizarExpressao(i.cor_perfil) === normalizarExpressao(String(r.cor_perfil))
+        && (typeof r.familia !== 'string' || i.familia === null || i.familia === r.familia))
+    if (k < 0) return false
+    livres.splice(k, 1)
+    return true
+}
+
+/** 0137: o que foi pedido para acrescentar já está no levantamento — nada foi gravado. */
+export const fraseDoQueJaEstaNoLevantamento = (nome: string, quantos: number): string =>
+    `${quantos === 1 ? 'Esse item já está' : 'Esses itens já estão'} no levantamento “${nome}”: não acrescentei nada. Se for para ter mais, me diga quantas unidades a mais.`
 export const fraseDoAcrescimoRecusado = (nome: string) =>
     `Não acrescentei nada ao levantamento “${nome}”. De qual levantamento é o item? Diga o nome dele.`
 /** DEFEITO 3: o remetente autorizado sempre recebe resposta, e ela diz o que falhou. */
@@ -782,6 +809,8 @@ export const FERRAMENTA_COM_FALA = {
 }
 
 type ContextoDoPrompt = {
+    /** Os textos dos agentes, lidos do catálogo (0135): o prompt base e as duas partes do agente de levantamento. */
+    agentes: TextosDosAgentes
     /** O contexto da empresa, ou null — e null é o prompt base sozinho, sem o bloco da empresa. */
     contexto: string | null
     candidatos: readonly CandidatoDeTipologia[]
@@ -816,58 +845,13 @@ export type SistemaDoPedido = { estavel: string; volatil: string }
  */
 function sistema(c: ContextoDoPrompt): SistemaDoPedido {
     const doProduto = [
-        // o PROMPT BASE abre o sistema de toda empresa (03/11/2026); o contexto da empresa vai no FIM
-        PROMPT_BASE,
+        // o PROMPT BASE abre o sistema de toda empresa (03/11/2026); o contexto da empresa vai no FIM. O texto vem do catálogo de agentes (0135)
+        c.agentes.base,
         '',
-        'Você conversa pelo WhatsApp com um VENDEDOR de uma empresa de esquadrias e anota LEVANTAMENTOS.',
-        'Cada levantamento tem um NOME dado pelo vendedor (ex.: "Levantamento Casa do João") e uma ou mais esquadrias.',
-        'O vendedor já sabe o que a empresa vende: você só anota.',
-        'Você recebe as últimas mensagens da conversa (até 24 horas): a ÚLTIMA é a desta vez, e é dela que saem os campos. As anteriores dizem o que já foi combinado: use-as para entender referências ("a mesma cor", "igual à primeira") e para NUNCA perguntar de novo o que o vendedor já disse.',
-        '',
-        'Os campos de cada esquadria: tipologia; largura_mm; altura_mm; quantidade; cor_perfil; vidro.',
-        'Medidas em milímetros, inteiras: se o vendedor disser em metros ou centímetros, converta.',
-        // AS REGRAS DO TESTE DO DIRCEU GONZALEZ (dono do produto, 19/11/2026): a ordem das medidas e a persiana de correr; e (20/11/2026) a PALAVRA que
-        // decide entre janela e porta — a regra da altura (2,00 m) foi REVOGADA —, e o formato padrão de correr
-        'A ALTURA É SEMPRE A SEGUNDA MEDIDA: em "1,50 x 1,20" a largura é 1,50 e a altura é 1,20 — no texto, na foto e no áudio.',
-        'A PALAVRA DECIDE ENTRE JANELA E PORTA: "porta" escrita antes da medida é porta-janela; "janela", ou nenhuma das duas palavras, é janela. A ALTURA NÃO DECIDE: uma janela de 2,20 m de altura continua janela. NUNCA pergunte "é janela ou porta?".',
-        'O FORMATO PADRÃO É DE CORRER: giro, abrir, maxim-ar, oscilo-batente ou pivotante só quando o vendedor disser. Se ele não disse, é de correr — NUNCA pergunte como abre.',
-        // 0124 (dono do produto): o agente NÃO pergunta padrão e pergunta SÓ o específico do item, num bloco só; o que ficar para depois vira "a definir" na OBS do item
-        'NÃO PERGUNTE PADRÃO: instalação (desnível — a variável ID), "ciente" (HI) e as demais confirmações, arremate, guarnição, fecho, cremona, roldana, interlock e maçaneta padrão valem pela política da empresa, em silêncio — nem para confirmar. O que NÃO é padrão e SÓ ele se pergunta, numa mensagem só: (1) PERSIANA: manual ou motorizada? (motorizada: o lado do motor, olhando de dentro para fora; manual: o lado da fita/recolhedor, de dentro); (2) PORTA PIVOTANTE: fechadura simples ou puxador com rolete? — se for puxador, modelo, tamanho e acabamento (cromado, quadrado, especial) são opcionais; (3) o LADO DE ABERTURA onde a tipologia exige (giro, pivotante, oscilo-batente), e o lado da tela. Todo lado é visto de DENTRO para FORA. PERSIANA LARGA: o divisor e o acionamento dos dois lados saem pela largura (acima de 1800 mm) — NÃO pergunte; só o que o vendedor disser prevalece.',
-        'Se o vendedor disser "depois", NÃO insista: registre na observação do item "a definir: <o que falta>" (ex.: "a definir: fechadura simples ou puxador com rolete") — ela aparece na linha OBS do item. O que ele disser do kit da pivotante ou do puxador (fechadura simples, puxador com rolete, tamanho, acabamento, especial) vai na observação do item, copiado em poucas palavras. PUXADOR ESPECIAL: fica na observação do item e o valor dele entra como ADICIONAL no fim da proposta, nunca dentro do item.',
-        'PERSIANA É SEMPRE DE CORRER: o item descrito como persiana já é de correr (janela, salvo se ele escreveu porta) — não pergunte como abre. Nele, só o vidro pode faltar.',
-        '',
-        'Regras:',
-        '- nome: copie o nome do levantamento INTEIRO, como o vendedor escreveu nesta mensagem. Não complete, não corrija, não encurte. Se ele não escreveu um nome, omita.',
-        '- cliente: o nome do CLIENTE, copiado como o vendedor escreveu nesta mensagem ("Cliente: Geronimo Silva", "obra do Geronimo Silva" → Geronimo Silva). O nome do levantamento é o nome do cliente, puro: com o cliente dito, não pergunte o nome. Se a pergunta em aberto pede o cliente e a mensagem é só um nome de pessoa, é o cliente. Se ele não escreveu, omita.',
-        // A FOTO É O VENDEDOR ESCREVENDO (dono do produto, 18/11/2026): as regras do nome foram escritas quando só havia texto; no caso real a foto
-        // tinha duas esquadrias, uma linha em branco, "Alfredo Soares" e "Barao", e o modelo devolveu o cliente VAZIO (`nome=faltou`)
-        '- FOTO ou PDF: o que está escrito nele é o vendedor escrevendo — vale como esta mensagem para o nome, o cliente, a cidade e o vidro. Um nome de pessoa SOLTO, sem rótulo, numa linha à parte antes ou depois da lista de itens, é o CLIENTE — igual a uma mensagem que termina com "Cliente: Fulano": ponha-o em cliente e em nome. O lugar escrito junto dele (a cidade, o bairro) é a cidade da obra: ponha em dados_do_cliente.endereco. Copie os dois como estão escritos, sem corrigir acento.',
-        '- Com a pergunta do nome em aberto (o nome do cliente, ou a lista de levantamentos parecidos), o vendedor responde do jeito dele, e o nome vem de qualquer forma: "Geison Silva novo", "é o Geison Silva", "novo: Geison Silva" → nome Geison Silva (e novo: true quando ele disse novo). Nunca espere uma forma fixa.',
-        '- opcao: quando a pergunta em aberto lista levantamentos ou orçamentos numerados e ele escolheu um — "o 2", "o primeiro", "o último", "é o do Geronimo", "o de ontem" (compare com as datas da lista e com a data de hoje) —, o número dele na lista. Senão, omita.',
-        '- novo: true SÓ quando o vendedor disse que é um levantamento novo ("novo ..."). Senão, omita.',
-        '- alteracao: "alterar" quando ele pede para MUDAR um item de um levantamento que já existe ("troca a altura", "muda a cor", "corrige"); "acrescentar" quando pede para pôr um item NOVO nele ("acrescenta", "adiciona", "inclui mais uma janela"). "substituir" quando pede para trocar o levantamento INTEIRO pelo que mandou ("substitui", "refaz com esta lista", "vale esta"). Se ele não disse nenhum dos três, omita: o código decide pela lista ou pergunta — nunca escolha por ele.',
-        '- vendedor: só quando a mensagem diz de qual VENDEDOR é o levantamento; copie o nome como foi escrito. Senão, omita.',
-        '- Pergunta em aberto (quando houver, no fim): a mensagem pode ser a RESPOSTA a ela. Se o vendedor responde com um levantamento que a pergunta cita ("é o mesmo", "é esse"), ponha em `nome` o nome dele escrito como na pergunta. Se a mensagem é só o nome de um levantamento, é o nome do levantamento.',
-        '- confirma: só quando a pergunta em aberto pede confirmação ou AUTORIZAÇÃO (a medida fora do limite) — true se ele confirmou ou autorizou ("sim", "pode", "confirmo", "autorizo", "pode fabricar"), false se negou. Senão, omita.',
-        '- UMA MENSAGEM COM VÁRIAS INSTRUÇÕES ("todos incolor 6 mm / excluir item 5"): cada uma é registrada POR CONTA PRÓPRIA — a exclusão em remover (os números), o vidro dado para todos em vidro_de_todos, e o resto em itens. Nenhuma depende das outras.',
-        '- itens: as esquadrias desta mensagem, com os campos que ela diz. Um campo vale também quando o vendedor o deu para todas numa mensagem anterior ("todas brancas") ou se referiu a ele ("a mesma cor"). Numa alteração, só os campos que mudam. Não invente, não deduza.',
-        '- cor_perfil: a cor do perfil que o vendedor DISSE. Se ela é uma das cores da empresa (lista abaixo), escreva-a como está na lista; se é outra, escreva-a como ele disse — o código confere e pergunta. Se ele não disse cor, NÃO preencha.',
-        '- vidro: COPIE o vidro como o vendedor o escreveu nesta mensagem ("vidro 4mm" → vidro 4mm; "temperado 8mm" → temperado 8mm). NUNCA acrescente têmpera, cor ou qualquer palavra que ele não disse — nem da instrução da categoria VIDRO: "8mm" não vira "comum 8 mm" nem "temperado 8 mm". Se ele NÃO disse o vidro desta esquadria e a instrução de VIDRO define um padrão para ela, ponha o padrão em vidro_padrao, copiado da instrução; senão, omita os dois.',
-        '- NUNCA proponha ao vendedor um vidro que ele não escreveu (nem "troque para incolor 5 mm", nem outra espessura, nem outro tipo): faltando algo do vidro, pergunte só o que falta.',
-        '- Uma tabela de "item → vidro" (ou de cor) COMPLETA a lista: ponha o vidro no item de mesmo número (`ordem`) e não crie item novo para ela, nem escolha tipologia para as linhas dela. "Não especificado" é vidro não dito: omita.',
-        '- tipologia: o CÓDIGO (ex.: DP-02) de UMA das tipologias da lista abaixo, escolhida pela descrição. NUNCA invente código nem preencha com as palavras do vendedor. HAVENDO NATURAL, APLIQUE E NÃO PERGUNTE: o vendedor fala só quando foge do padrão, e o silêncio é a forma natural — o que ele não disse depois do tipo vale o natural (correr, janela ou porta = 2 folhas; todo o resto = 1 folha ou 1 módulo, e mais de um só se dito; sem persiana, sem bandeira, sem peitoril, sem motor, salvo se dito). Escolha a tipologia que tem exatamente o que ele disse e, no resto, o natural. Só se ainda couber em mais de uma, NÃO preencha: em `pergunta`, pergunte qual é, citando a descrição INTEIRA de cada uma, sem o código. Se não dá para concluir, NÃO preencha: em `pergunta`, pergunte em linguagem de obra o que falta (janela ou porta, como abre) — nunca "qual a tipologia".',
-        '- abertura: a PALAVRA que o vendedor usou para a esquadria — "porta" (também "porta-janela" e "porta janela") ou "janela". Só se ele a escreveu; senão, omita. Porta NUNCA vira tipologia cuja descrição começa com JANELA, e janela NUNCA vira PORTA; maxim-ar e fixo servem às duas.',
-        '- Os limites de cada tipologia estão na lista (largura e altura): a medida dita fora da faixa DESCARTA a tipologia; a medida que a lista não limita (sem L ou sem A) não descarta. Se nenhuma cabe, NÃO escolha a mais próxima: deixe a tipologia vazia e diga em `pergunta` que nenhuma cabe.',
-        // A ORDEM DETERMINANTE (dono do produto, 20/11/2026): família > linha > formato > folhas > variações — a principal, e a linha deduzida do formato
-        '- A ORDEM DAS TIPOLOGIAS é família > linha > formato > folhas/módulos > variações. Dentro do formato (porta de correr, janela de correr, com persiana, maxim-ar, giro, oscilo-batente, pivotante, fixo) e das folhas pedidas, escolha a PRINCIPAL: a que não tem nada além disso no nome (sem trilho, veneziana, bandeira, peitoril, tela, fechamento central, modulação), salvo o que o vendedor pediu com todas as letras ("com veneziana", "trilho de alumínio", "com bandeira"). NUNCA escolha pela ordem da lista. A LINHA NÃO SE PERGUNTA: o formato a determina; quando o mesmo formato existe em mais de uma linha, EUROPA 42, depois EUROPA 60, depois DESIGN.',
-        '- quantidade: só a dita. Não dita é 1 — NUNCA pergunte quantas.',
-        '- ARREMATE e GUARNIÇÃO: NÃO pergunte. O padrão da tipologia já vale sem ninguém dizer. NUNCA escolha sozinho: em `escolhas`, só o arremate que o vendedor DISSE, em palavras, com o código da variável e o número da opção que corresponde (lista abaixo). Se ele pedir para ver as opções, ou quiser trocar sem dizer por qual, ponha o código da variável em `opcoes_de`.',
-        '- FECHAMENTO (MFI, MFE, MFV, MF, TD): NÃO pergunte; a política da empresa já vale. Só quando o vendedor DISSER (ex.: "com chave"), em `escolhas`, com o código da variável e o número da opção daquele item (lista abaixo). Se a tipologia não tiver a opção que ele disse, não escolha outra.',
-        // A QUANTIDADE DE MÓDULOS (24/11/2026; pedido 0023): sem o vendedor dizer, é um módulo — gravado pelo código, não pelo modelo
-        '- MÓDULOS (maxim-ar e fixo): NÃO pergunte quantos módulos. Sem o vendedor dizer, é UM módulo, e você NÃO manda nada. Só quando ele DISSER quantos ("2 módulos", "3 módulos na horizontal", "2 na vertical"), em `escolhas`: `variavel` N para os horizontais ou V para os verticais e, em `opcao`, a QUANTIDADE dita. Um módulo dito também vai (N com 1). Quando a quantidade está escrita NA LINHA de um item ("Fixo com 01 módulo horizontal e 05 módulos verticais"), ponha-a NESSE ITEM, em `modulos_horizontais` e `modulos_verticais` — é assim que cada item de uma lista leva os seus.',
+        // O TEXTO DO AGENTE mora no catálogo (aba Agentes, 0135): o código só lê. A parte de antes da linha da família e a de depois
+        c.agentes.levantamentoAntes,
         ...(c.variasFamilias ? ['- familia e fornecedor: a mesma tipologia pode estar no motor de mais de uma família da empresa. SÓ o que o vendedor disse — a família, o fornecedor, ou os dois —, escrito EXATAMENTE como está na lista. NUNCA escolha sozinho.'] : []),
-        '- Os códigos das variáveis (ex.: ARI), os números das opções e os códigos de fornecedor (ex.: BZ0010) são INTERNOS: nunca os escreva em `pergunta`.',
-        '- NUNCA pergunte nada sobre os padrões da empresa.',
+        c.agentes.levantamentoDepois,
         `- fala: uma frase sua para abrir a resposta, no tom da empresa (o contexto dela, quando houver), até ${LIMITE_DA_FALA} caracteres. SEM número nenhum — nem em algarismo, nem por extenso, nem valor em reais. NÃO fale de valor, preço, cálculo ou orçamento, nem explique como o sistema funciona. Se não tiver o que dizer, omita.`,
         `- Responda SEMPRE chamando a ferramenta ${NOME_DA_FERRAMENTA}, uma vez.`,
         '',
@@ -1121,7 +1105,7 @@ async function comDesempate<L extends { id: string }>(tenantId: string, ls: read
 /** Os levantamentos do remetente — só dele, no tenant dele (decisão 2). */
 async function lerLevantamentos(tenantId: string, remetenteId: string, soEmMontagem: boolean): Promise<Levantamento[]> {
     let q = supabaseAdmin.from('orcamentista_levantamento').select('id, nome, nome_normalizado, estado, criado_em, atualizado_em, endereco')
-        .eq('tenant_id', tenantId).eq('remetente_id', remetenteId)
+        .eq('tenant_id', tenantId).eq('remetente_id', remetenteId).neq('estado', CANCELADO)
     if (soEmMontagem) q = q.eq('estado', EM_MONTAGEM)
     const { data, error } = await q.order('criado_em', { ascending: true })
     if (error) throw new Error(`orcamentista_levantamento: ${error.message}`)
@@ -1136,7 +1120,7 @@ const formasGravadasDoNome = (nome: string) => [formaComparavel(nome), `levantam
 /** Os levantamentos da empresa com ESTE nome (com ou sem o prefixo de antes), de qualquer vendedor — só para o admin. */
 async function lerLevantamentosDaEmpresaPeloNome(tenantId: string, nome: string): Promise<LevantamentoDaEmpresa[]> {
     const { data, error } = await supabaseAdmin.from('orcamentista_levantamento').select('id, nome, nome_normalizado, estado, remetente_id, criado_em')
-        .eq('tenant_id', tenantId).in('nome_normalizado', formasGravadasDoNome(nome)).order('criado_em', { ascending: true })
+        .eq('tenant_id', tenantId).neq('estado', CANCELADO).in('nome_normalizado', formasGravadasDoNome(nome)).order('criado_em', { ascending: true })
     if (error) throw new Error(`orcamentista_levantamento: ${error.message}`)
     return (data ?? []) as LevantamentoDaEmpresa[]
 }
@@ -1535,7 +1519,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -1681,7 +1665,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // a falta de configuração (família, etapa, motor, tabela de preço) volta com a frase que a nomeia (PR D)
         // AS LEITURAS INDEPENDENTES VÃO JUNTAS (dono do produto, 04/11/2026): medido em produção, as 24 leituras em série antes do modelo
         // custavam 5 a 8 s por turno. Primeira onda: o que só depende da conta e da conversa. A ordem das RESPOSTAS continua a de antes.
-        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas] = await Promise.all([
+        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas, coresDaPorta] = await Promise.all([
             lerFamiliasDaEmpresa(c.tenantId),
             // as cores do Perfil e a cor PREDOMINANTE da base (05/11/2026): a cor não dita é ela
             lerPerfilDaEmpresa(c.tenantId),
@@ -1698,6 +1682,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             lerTextosDoCaminho(c.tenantId),
             // 0076: a lista canônica de cor (o fornecedor), na mesma onda: a cor do item e a predominante são SEMPRE o nome dela
             lerCoresCanonicas(),
+            // 0134: a lista de cores de cada família de porta (a cor é validada pela tabela da família do item)
+            lerCoresDaPortaPorFamilia(c.tenantId),
         ] as const)
         if ('frase' in tabela) return await responder(tabela.frase, 'sem-tipologias', `motivo=${tabela.motivo}${tabela.detalhe ? ` ${tabela.detalhe}` : ''}`)
         const doCodigo = familiasDoCodigo(tabela)
@@ -1794,6 +1780,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // da tipologia proposta continua contra a lista inteira (`tipologias-candidatas.ts`)
         const acumulado = [...lido.mensagens.filter((m) => m.role === 'user').map((m) => m.content), c.texto]
         let filtro = filtrarPeloAcumulado(tabela.candidatos, acumulado)
+        // 0137: quem fala de porta interna SEMPRE recebe as tipologias das famílias de porta interna habilitadas (o filtro por palavra não pode deixá-las de fora)
+        const falaDePortaInterna = acumulado.some((t) => /\bportas?\s+internas?\b/.test(normalizarExpressao(t)))
+        const dasPortasInternas = falaDePortaInterna ? tabela.candidatos.filter((x) => x.familia.startsWith('PORTA_INTERNA') && !filtro.candidatos.includes(x)) : []
+        if (dasPortasInternas.length > 0) filtro = { ...filtro, candidatos: [...filtro.candidatos, ...dasPortasInternas] }
         const candidatosDoPrompt = filtro.candidatos
         rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length}`
         rastro.trechos = filtro.trechos
@@ -1873,6 +1863,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             referenciaDaCopia = { tipo: 'levantamento', numero: feita.novo.numero }
         }
         let referencia: ReferenciaPorNumero | null = referenciaDaCopia ?? referenciaPorNumero(c.texto, { numeroNu: valida === null })
+        // 0140: "então pode me atualizar o arquivo do levantamento?" (sem número) é o levantamento do CONTEXTO do turno — nunca um levantamento novo
+        if (!referencia && contextoDoTurno !== null && valida === null) {
+            const semNumero = pedidoSemNumero(c.texto)
+            if (semNumero) {
+                const adminDoContexto = (await permissaoDoRemetente(c.tenantId, c.remetenteId)).admin === true
+                const numeroDoContexto = (await levantamentosParaIdentificar(c.tenantId, c.remetenteId, adminDoContexto, contextoDoTurno))[0]?.numero ?? null
+                if (numeroDoContexto !== null) { referencia = { tipo: 'levantamento', numero: numeroDoContexto, ...(semNumero.calcular ? { calcular: true as const } : {}) }; rastro.identificacao = `contexto=${numeroDoContexto}` }
+            }
+        }
         let citado: { numero: number; nome: string } | null = null
         // O "SIM" AO LEVANTAMENTO MOSTRADO (0063, regras 2 e 4): a pergunta "Confirma para gerar o orçamento?" fica esperando; o "sim" a ELA calcula o orçamento
         // com as regras e os preços de hoje (o mesmo do pedido explícito do orçamento). Qualquer outro comando a cancela (a referência apaga a pergunta)
@@ -1900,6 +1899,36 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const resumo = fraseDoResumoDoLevantamento(lev)
             const deps = dependenciasDoServidor((telefone, nomeDoArquivo, pdf) =>
                 enviarAoPrimeiroQueAceitar(destinosDoWhatsApp(telefone, c.telefone), (destino) => enviarDocumento(c.wuzapiToken, destino, nomeDoArquivo, pdf)))
+            // O levantamento em montagem que o "Atualize"/"levantamento N" relê: porta interna sem medida recebe o padrão, pendência de verdade é perguntada
+            // (junta), e sem pendência o estado volta a COMPLETO. Devolve a resposta quando pergunta; null quando o levantamento ficou completo
+            const completarEmMontagem = async () => {
+        const itens = await lerItens(c.tenantId, lev.id)
+        // REGRA INVIOLÁVEL da porta interna (PO, 06/12/2026): o "Atualize" relê os itens JÁ gravados; porta interna sem medida recebe 800 x 2100 e segue, nunca pergunta
+        for (const it of itens) {
+            const padrao = medidaPadraoDoItemGravado(it, doCodigo)
+            if (padrao === null) continue
+            const { error: erroDaMedida } = await supabaseAdmin.from('orcamentista_levantamento_item')
+                .update({ largura_mm: padrao.largura_mm, altura_mm: padrao.altura_mm, obs: padrao.obs }).eq('id', it.id).eq('tenant_id', c.tenantId)
+            if (erroDaMedida) throw new ErroAoGravar(`orcamentista_levantamento_item: não consegui gravar a medida padrão da porta interna (${erroDaMedida.message})`)
+            it.largura_mm = padrao.largura_mm; it.altura_mm = padrao.altura_mm; it.obs = padrao.obs
+        }
+        const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
+        if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
+        // 0139 (PO, 05/12/2026): o estado gravado nunca recusa sozinho — a completude é RECALCULADA pelos itens; sem item incompleto, o levantamento
+        // volta a COMPLETO (a limpeza de itens vazios não devolvia o estado) e segue. Só recusa nomeando o que falta (acima)
+        const { data: promovido, error: erroDoEstado } = await supabaseAdmin.from('orcamentista_levantamento').update({ estado: COMPLETO, atualizado_em: new Date().toISOString() })
+            .eq('id', lev.id).eq('tenant_id', c.tenantId).eq('estado', EM_MONTAGEM).select('id')
+        if (erroDoEstado || (promovido ?? []).length > 1) throw new ErroAoGravar(`orcamentista_levantamento: não consegui recalcular o estado (${erroDoEstado?.message ?? 'linhas atingidas: ' + (promovido ?? []).length})`)
+        rastro.estadoRecalculado = (promovido ?? []).length === 1 ? 'COMPLETO' : '-'
+                return null
+            }
+            // "levantamento N"/"Atualize o levantamento N" (sem pedir o orçamento) em montagem: completa (padrões, pendências) e MOSTRA o levantamento;
+            // o orçamento só sai no "sim" ou no pedido explícito (REGRA INVIOLÁVEL, PO, 06/12/2026: levantamento é uma etapa, orçamento é outra)
+            if (achado.achou === 'levantamento' && referencia.calcular !== true && lev.estado !== COMPLETO) {
+                const pergunta = await completarEmMontagem()
+                if (pergunta !== null) return pergunta
+                lev.estado = COMPLETO
+            }
             // O LEVANTAMENTO E O ORÇAMENTO SÃO ETAPAS SEPARADAS (0063, correção da regra 2 da 0050): "levantamento N" mostra o LEVANTAMENTO de hoje e pergunta
             // se gera o orçamento — NÃO calcula. O "sim" depois dele calcula (a pergunta CONFIRMAR_APANHADO fica esperando); o pedido explícito do orçamento
             // ("orçamento 13-PVC", "gerar orçamento do levantamento 13") calcula direto
@@ -1935,27 +1964,39 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 }
             } else if (lev.estado !== COMPLETO) {
                 // o levantamento ainda em montagem: carregado como o contexto da conversa; a pergunta é só a escolha que falta, item a item
-                const itens = await lerItens(c.tenantId, lev.id)
-                const faltam = pendenciasDoLevantamento(itens, definicao, doCodigo, (i) => tipologiaSemVidro(i, tabela.candidatos))
-                if (faltam.length > 0) return await falar(`${resumo.replace(/:$/, '')} ainda está em montagem. ${perguntaDasPendencias(faltam, itens.length)}`, 'referencia-pendente', `referencia=levantamento:${lev.numero} faltam=${faltam.length}`)
+                const pergunta = await completarEmMontagem()
+                if (pergunta !== null) return pergunta
                 sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
             } else {
                 // "levantamento N": carrega, mostra o resumo e calcula com as regras e preços de agora — o mesmo caminho do "sim", sem reenviar o arquivo velho
-                sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps))
+                // 0137: com a família dita ("as portas internas do 39"), só o orçamento dela
+                sim = await atravessarNoSim(c.tenantId, lev.id, (orcId) => etapaDoPreco(c.tenantId, orcId, deps), undefined, null,
+                    referencia.familia === 'PORTA_INTERNA' ? (f) => f.startsWith('PORTA_INTERNA') : undefined)
             }
             rastro.etapas.calcular = `referencia=${referencia.tipo}:${referencia.numero} ${sim.rastro}`
             const orcamentos = ordemDoOrcamento(await lerOrcamentosDosLevantamentos(c.tenantId, [{ id: lev.id, nome: lev.nome }]))
-            const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero) : orcamentos
+            // 0137: com a família dita, só os orçamentos dela entram no resumo
+            const feitos = achado.achou === 'orcamento' ? orcamentos.filter((o) => o.numero === achado.orc.numero)
+                : referencia.familia === 'PORTA_INTERNA' ? orcamentos.filter((o) => o.familias.length > 0 && o.familias.every((f) => /porta\s+interna/i.test(f))) : orcamentos
             const quais = feitos.length ? feitos.map((o) => nomeDoOrcamento(o)).join(' e ') : achado.achou === 'orcamento' ? `orçamento “${achado.orc.nome}”` : null
             const entregue = sim.enviadoPara !== undefined && telefonesCasam(sim.enviadoPara, c.telefone)
             // o resumo do 0061: só o orçamento pelo NOME, o estado (completo ou PARCIAL com o que falta) e o arquivo; nada de quantidade de itens nem cor.
             // O que falta já vai NOMEADO no resumo: o texto dos questionamentos não se repete
-            const cabeca = quais ? fraseDoResumoCalculado(lev, quais, entregue, sim.faltasDePreco ?? null) : resumo
-            const resto = entregue ? [sim.aviso] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
+            // O RESUMO SIMPLES (07/12/2026): arquivo entregue, nada faltando e todos com valor — o nome do cliente, uma linha por orçamento e o total. Senão, o resumo de sempre
+            const simples = entregue && !(sim.faltasDePreco && sim.faltasDePreco.total > 0) && feitos.length > 0
+                ? fraseDoResumoSimples(lev.nome, feitos.map((o) => ({ numeroExibido: numeroDoResumo(o), familias: o.familias, valor: o.valor }))) : null
+            const cabeca = simples ?? (quais ? fraseDoResumoCalculado(lev, quais, entregue, sim.faltasDePreco ?? null) : resumo)
+            const resto = entregue ? [simples ? avisoSemOsPercentuaisMantidos(sim.aviso) : sim.aviso] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
             return await responder([cabeca, ...resto].filter(Boolean).join('\n\n'), 'referencia-por-numero', `referencia=${referencia.tipo}:${referencia.numero} so_arquivo=${entregue ? 'sim' : 'nao'}`, false)
         }
+        // os textos dos agentes vêm do catálogo; sem eles, falta de configuração NOMEADA (nunca um prompt pela metade)
+        let agentes: TextosDosAgentes
+        try { agentes = await lerTextosDosAgentes() } catch (e) {
+            if (e instanceof FaltaDeConfiguracao) return await responder(e.frase, 'sem-tipologias', 'motivo=AGENTE')
+            throw e
+        }
         const resposta = await chamarLlm(chave, c.texto, {
-            contexto: contexto.texto, instrucoes: instrucoes.instrucoes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
+            agentes, contexto: contexto.texto, instrucoes: instrucoes.instrucoes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
             candidatos: candidatosDoPrompt, variasFamilias, cores, escolhasPorTipologia, variaveisSemPadraoPorTipologia,
             montagem: emMontagem ? { nome: emMontagem.nome, itens: itensDaMontagem.map(camposParaOPrompt) } : null,
             perguntaEmAberto: pendenciaAberta ? [...pedidosDaMontagem, perguntaDasPendencias(pendenciasAbertas, itensDaMontagem.length, null, filtro.jaDito)].join('\n')
@@ -2052,7 +2093,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const confirma = proposta.confirma === true ? true : proposta.confirma === false ? false : null
         // A INTENÇÃO SOBRE O LEVANTAMENTO QUE JÁ EXISTE (dono do produto, 21/11/2026): "alteração no levantamento pode ser a alteração do item
         // existente OU adicionar outro item [...] o defeito é o sistema decidir sozinho". O `true` de antes vale como "alterar"
-        const intencaoDita: IntencaoNoLevantamento | null = proposta.alteracao === true || proposta.alteracao === 'alterar' ? 'alterar' : proposta.alteracao === 'acrescentar' ? 'acrescentar' : proposta.alteracao === 'substituir' ? 'substituir' : null
+        const intencaoDoModelo: IntencaoNoLevantamento | null = proposta.alteracao === true || proposta.alteracao === 'alterar' ? 'alterar' : proposta.alteracao === 'acrescentar' ? 'acrescentar' : proposta.alteracao === 'substituir' ? 'substituir' : null
+        // 0134 (PO, 04/12/2026): "complemento N" / "adicional ao N" que acha o levantamento N é ACRESCENTAR, dito pelo vendedor — o agente não pergunta
+        // se é alteração ou acréscimo (e "complemento" nunca vira nome de cliente: o levantamento já está achado pelo número)
+        const intencaoDita: IntencaoNoLevantamento | null = intencaoDoModelo ?? (citado !== null && numeroDoComplemento(c.texto) !== null ? 'acrescentar' : null)
         // o fornecedor e a família que o vendedor NÃO disse saem da proposta: a pergunta de qual família não se responde pela IA.
         // O VIDRO também (04/11/2026): "copiado, nunca completado" — a palavra que não está na mensagem veio da instrução e cai; o que está fica
         // ("pode, não derrube": "incolor temperado 8 mm" sobre "vidro 8mm" vira "8 mm"); cai inteiro só quando NADA do vidro está na mensagem
@@ -2084,7 +2128,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             else if ('motivo' in leituraDoDicionario && leituraDoDicionario.motivo === 'falhou') rastro.vidroPadraoLeitura = 'falhou'
         }
         // 0076: a COR é SEMPRE o nome canônico da lista do fornecedor; a lista é lida uma vez por turno, só quando há esquadria proposta
-        const ehCanonica = (c: string) => coresCanonicas.some((x) => x === c)
+        // 0134: a porta interna NUNCA lê a cor pela lista do PVC ("preto" não é PRETO LISO nem TEXTURADO). A lista dela é a da família do item; sem a família,
+        // a união das famílias de porta da empresa. "portas internas" dito uma vez na mensagem vale para todas as portas dela (o item sem outra tipologia)
+        const mensagemDizPortaInterna = /\bportas?\s+internas?\b/.test(normalizarExpressao(c.texto))
+        const listaDaCorDoItem = (item: Record<string, unknown>): readonly string[] => {
+            if (coresDaPorta.size === 0) return coresCanonicas
+            const familia = typeof item.familia === 'string' ? item.familia : null
+            if (familia !== null && coresDaPorta.has(familia)) return coresDaPorta.get(familia) as string[]
+            const tipologia = typeof item.tipologia === 'string' ? item.tipologia : null
+            const donasDoCodigo = tipologia !== null ? doCodigo(tipologia) : []
+            const ePorta = (donasDoCodigo.length > 0 && donasDoCodigo.every((o) => o.formato === 'REVENDA'))
+                || (mensagemDizPortaInterna && (tipologia === null || tipologia.startsWith('PI-')) && item.abertura !== 'janela')
+            if (!ePorta) return coresCanonicas
+            const familias = donasDoCodigo.length > 0 ? donasDoCodigo.map((o) => o.familia) : [...coresDaPorta.keys()]
+            const uniao = [...new Set(familias.flatMap((f) => coresDaPorta.get(f) ?? []))]
+            return uniao.length > 0 ? uniao : coresCanonicas
+        }
         /** a cor que o MODELO propôs (3ª camada, conferida pelo código) para a palavra que o dicionário e o leitor não resolveram */
         const corViaModelo = new Map<string, string>()
         /** 0076: as cores ditas que servem para mais de uma canônica ("preto": liso ou texturado) — a conversa pergunta, nunca escolhe */
@@ -2094,9 +2153,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const palavrasDeCor = new Set<string>()
             for (const it of Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []) {
                 const dito = (it as { cor_perfil?: unknown }).cor_perfil
-                if (typeof dito !== 'string' || dito.trim() === '' || ehCanonica(dito)) continue
+                const listaDoItem = listaDaCorDoItem(it as Record<string, unknown>)
+                if (typeof dito !== 'string' || dito.trim() === '' || listaDoItem.some((x) => x === dito)) continue
                 if (procurarNoDicionario('COR', dito, linhasDoDicionario, c.tenantId) !== null) continue
-                const r = resolverCorCanonica(dito, coresCanonicas)
+                const r = resolverCorCanonica(dito, listaDoItem)
                 if ('motivo' in r && r.motivo === 'NENHUMA' && palavrasDaCor(dito).length > 0) palavrasDeCor.add(dito.trim())
             }
             const opcoesDeCor: OpcaoDoCatalogo[] = coresCanonicas.map((n) => ({ referencia: n, descricao: n }))
@@ -2168,11 +2228,21 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             for (const [campo, tipoDoDicionario] of [['cor_perfil', 'COR'], ['tipologia', 'TIPOLOGIA']] as const) {
                 const dito = item[campo]
                 if (typeof dito !== 'string' || dito.trim() === '') continue
+                // 0134: a cor da PORTA INTERNA é a da lista da família dela, e vem ANTES do dicionário do PVC ("preto liso" é PRETO; o "preto" do dicionário
+                // do PVC não vale para porta)
+                if (campo === 'cor_perfil') {
+                    const listaDaPorta = listaDaCorDoItem(item)
+                    if (listaDaPorta !== coresCanonicas) {
+                        const daPorta = resolverCorDaPorta(dito, listaDaPorta)
+                        if (daPorta.ok) { if (daPorta.cor !== dito) entendidos.push(fraseDoQueEntendi(dito, daPorta.cor)); item.cor_perfil = daPorta.cor; continue }
+                    }
+                }
                 const achado = procurarNoDicionario(tipoDoDicionario, dito, linhasDoDicionario, c.tenantId)
                 if (achado !== null && achado.referencia !== dito) { entendidos.push(fraseDoQueEntendi(dito, achado.referencia)); item[campo] = achado.referencia }
                 // 0076: a cor que o dicionário não resolveu passa pelo LEITOR (as palavras ditas num nome canônico só) e pelo MODELO conferido; texto livre de cor nunca é gravado
-                if (campo === 'cor_perfil' && achado === null && coresCanonicas.length > 0 && !ehCanonica(dito)) {
-                    const lida = resolverCorCanonica(dito, coresCanonicas)
+                const listaDoItem = listaDaCorDoItem(item)
+                if (campo === 'cor_perfil' && achado === null && coresCanonicas.length > 0 && !listaDoItem.some((x) => x === dito)) {
+                    const lida = resolverCorCanonica(dito, listaDoItem)
                     const viaModelo = 'motivo' in lida && lida.motivo === 'NENHUMA' ? (corViaModelo.get(normalizarExpressao(dito)) ?? null) : null
                     const canonica = 'cor' in lida ? lida.cor : viaModelo
                     if (canonica !== null && canonica !== undefined) {
@@ -2518,7 +2588,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // FALTA"): a ALTERAÇÃO sem nome, logo depois de a conversa ter tratado um levantamento do remetente (a última saída o gravou — o
                 // contexto do turno, 20261118000005), é sobre ELE. O cliente não se pergunta de novo; só o "novo" (outro cliente) ou um nome dito mudam
                 // o alvo. O contexto vale só para o levantamento do PRÓPRIO remetente, e nunca acha um que a conversa não tratou (o caso Alfredo × Daiane)
-                if (lido === null && intencao !== null && proposta.novo !== true && contextoDoTurno !== null) {
+                if (lido === null && (intencao !== null || (esquadriasDaProposta(proposta).length === 0 && !(typeof proposta.nome === 'string' && proposta.nome.trim() !== ''))) && proposta.novo !== true && contextoDoTurno !== null) {
                     const doContexto = (doRemetente ?? await lerLevantamentos(c.tenantId, c.remetenteId, false)).find((l) => l.id === contextoDoTurno)
                     if (doContexto) { lido = doContexto.nome; rastro.nome = 'do_contexto' }
                 }
@@ -2527,7 +2597,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     return await perguntar({ pergunta: 'SEM_NOME', nome: null, levantamentos: [], itens: emEspera }, FRASE_SEM_NOME, 'sem-nome')
                 }
                 const comparacao = compararNome(lido, doRemetente ?? await lerLevantamentos(c.tenantId, c.remetenteId, false))
-                const novo = proposta.novo === true
+                // 0137: "complemento N" que acha o levantamento N decide o levantamento — o `novo` do modelo não vale e nunca cai em NOME_EXISTE
+                const novo = proposta.novo === true && !(citado !== null && numeroDoComplemento(c.texto) !== null)
                 if ('existente' in comparacao) {
                     rastro.levantamento = comparacao.existente.id
                     if (novo) { rastro.rota = 'NOME_EXISTE'; return await falar(fraseDoNomeQueJaExiste(comparacao.existente.nome), 'nome-existe') }
@@ -2646,6 +2717,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 if (doItem.vidro && (r.vidro === undefined || r.vidro === null)) r.vidro = doItem.vidro
             }
         }
+        // 0137: a lista que só repete itens que JÁ ESTÃO no levantamento (e não é o levantamento inteiro de novo) não substitui nem acrescenta: o que está fora dela fica, e nada é gravado
+        if (alvo !== null && intencao === null && !porNumero && alvo.itens.length > emEspera.length && emEspera.length > 0 && !confirmouAcrescimo && !daPergunta) {
+            const livres = [...alvo.itens]
+            if (emEspera.every((e) => igualAUmGravado(e, livres))) { rastro.jaEstavam = emEspera.length; return await falar(fraseDoQueJaEstaNoLevantamento(alvo.nome, emEspera.length), 'ja-no-levantamento') }
+        }
         const reformulacao = !porNumero && ((intencao === null && listaCompleta) || (intencao === 'alterar' && alvo !== null && (inteirasDaLista >= 3 || inteirasDaLista >= alvo.itens.length)))
         if (alvo !== null && rastro.rota !== 'MONTAGEM' && alvo.itens.length > 0 && reformulacao && ehListaInteira(emEspera)) intencao = 'substituir'
         // em MONTAGEM, a mensagem completa a esquadria que está sendo montada (a regra de sempre); a esquadria RETIDA, que esperava o levantamento,
@@ -2758,7 +2834,20 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             delete semTipologia.tipologia
             return semTipologia
         })
-        const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: semTrocaPeloModelo }, {
+        // 0137 (PO, 05/12/2026): "complemento 39 — 4 portas brancas e 2 pretas" quando o 39 JÁ TEM exatamente essas portas não acrescenta nada: o item igual (tipologia,
+        // família quando dita, medidas, cor e quantidade) a um que já existe é descartado, e a resposta diz que já está. Cada item existente casa uma vez só
+        let itensDaProposta: unknown[] = semTrocaPeloModelo
+        if (acrescentar && alvo !== null) {
+            const livres = [...alvo.itens]
+            const novos = semTrocaPeloModelo.filter((raw) => !igualAUmGravado(raw, livres))
+            const jaEstavam = semTrocaPeloModelo.length - novos.length
+            if (jaEstavam > 0) {
+                rastro.jaEstavam = jaEstavam
+                if (esquadriasDaProposta({ itens: novos }).length === 0) return await falar(fraseDoQueJaEstaNoLevantamento(alvo.nome, jaEstavam), 'ja-no-levantamento')
+                itensDaProposta = novos
+            }
+        }
+        const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: itensDaProposta }, {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
             limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i),
         })
@@ -2889,6 +2978,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 assumir(item.ordem, [{ atributo: 'cor', valor: corPredominante, origem: 'base_de_conhecimento' }])
             }
         }
+        // PORTA INTERNA TEM MEDIDA PADRÃO (REGRA INVIOLÁVEL, dono do produto, 04/12/2026, reafirmada em 05/12/2026): 800 x 2100, marco padrão, sem adicional, gravada com a
+        // obs "medida padrão (confirmar na medição)". NUNCA se pergunta a medida da porta interna; o que o vendedor disse vale, e só o lado que falta recebe o padrão
+        for (const item of proposta_.itens) {
+            if (item.tipologia === null || !item.tipologia.startsWith('PI-') || (item.largura_mm !== null && item.altura_mm !== null)) continue
+            const donas = doCodigo(item.tipologia)
+            const dona = typeof item.familia === 'string' ? donas.filter((o) => o.familia === item.familia) : donas
+            if (dona.length === 0 || !dona.every((o) => o.formato === 'REVENDA')) continue
+            if (item.largura_mm === null) { item.largura_mm = MEDIDA_PADRAO_DA_PORTA_INTERNA.largura_mm; assumir(item.ordem, [{ atributo: 'largura_mm', valor: String(item.largura_mm), origem: 'padrao_da_tipologia' }]) }
+            if (item.altura_mm === null) { item.altura_mm = MEDIDA_PADRAO_DA_PORTA_INTERNA.altura_mm; assumir(item.ordem, [{ atributo: 'altura_mm', valor: String(item.altura_mm), origem: 'padrao_da_tipologia' }]) }
+            item.obs = [item.obs, MEDIDA_PADRAO_DA_PORTA_INTERNA.obs].filter((x): x is string => typeof x === 'string' && x.trim() !== '' && !x.includes(MEDIDA_PADRAO_DA_PORTA_INTERNA.obs)).concat(MEDIDA_PADRAO_DA_PORTA_INTERNA.obs).join(' · ')
+        }
         // O VIDRO PADRÃO POR GRUPO DE TIPOLOGIA (dono do produto, 13/11/2026; `vidro-padrao.ts`): a esquadria COM tipologia e SEM vidro dito recebe o
         // CÓDIGO da base de conhecimento (a exceção da tipologia, senão o grupo — o par exato); sem padrão, fica sem vidro, e a conversa pergunta.
         // A leitura é pelo service_role, uma vez por turno, só quando há esquadria com tipologia
@@ -2939,6 +3039,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (Object.keys(acrescentadas).length === 0 && Object.keys(modulos).length === 0 && Object.keys(escritos).length === 0) return item
             return { ...item, escolhas: { ...(item.escolhas ?? {}), ...acrescentadas, ...escritos, ...modulos } }
         })
+        // 0134: a COR É VALIDADA PELA TABELA DA FAMÍLIA do item resolvido (MJ: BRANCO, PRETO, FREIJÓ; NV: BRANCO, PRETO, AMADEIRADO). A cor que a família
+        // não tem não é gravada: o item volta a perguntar a cor, e o log diz qual caiu
+        const coresForaDaFamilia: string[] = []
+        for (const item of resolvidos) {
+            const lista = item.familia !== null ? coresDaPorta.get(item.familia) : undefined
+            if (!lista || item.cor_perfil === null || item.cor_perfil === undefined) continue
+            if (lista.some((x) => normalizarNome(x) === normalizarNome(String(item.cor_perfil)))) continue
+            coresForaDaFamilia.push(`e${item.ordem}:${item.familia}:${item.cor_perfil}`)
+            item.cor_perfil = null
+        }
+        if (coresForaDaFamilia.length > 0) rastro.identificacao = `${rastro.identificacao ?? ''} cor_fora_da_familia=${coresForaDaFamilia.join(',')}`.trim()
         const agrupamento = agruparIguais(resolvidos, {
             gravadas: new Set(alvo ? alvo.itens.map((i) => i.ordem) : []), quantidadePadrao: new Set(proposta_.quantidadesPadrao),
         })
@@ -3306,7 +3417,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // texto o que está nele (barras, aproveitamento, mão de obra, o que o preço cobre) — o WhatsApp leva só os QUESTIONAMENTOS (as faltas)
             if (sim.enviadoPara && telefonesCasam(sim.enviadoPara, c.telefone)) {
                 // o AVISO da atualização (o orçamento já atualizado; a edição manual substituída) vai junto do arquivo, por texto — nunca em silêncio
-                const texto = [sim.aviso, sim.questionamentos].filter(Boolean).join('\n\n')
+                // O RESUMO SIMPLES (07/12/2026, dono do produto): depois do PDF, o cliente, uma linha por orçamento (número, família e valor) e o total; sem a frase dos percentuais mantidos
+                const doLevantamento = ordemDoOrcamento(await lerOrcamentosDosLevantamentos(c.tenantId, [{ id: rastro.levantamento, nome }]).catch((): never[] => []))
+                const simples = !(sim.faltasDePreco && sim.faltasDePreco.total > 0)
+                    ? fraseDoResumoSimples(nome, doLevantamento.map((o) => ({ numeroExibido: numeroDoResumo(o), familias: o.familias, valor: o.valor }))) : null
+                const texto = [simples, simples ? avisoSemOsPercentuaisMantidos(sim.aviso) : sim.aviso, sim.questionamentos].filter(Boolean).join('\n\n')
                 if (texto) return await responder(texto, levantamento.desfecho, `${semApanhado ? `${semApanhado} ` : ''}so_arquivo=sim`, false)
                 // a SAÍDA é gravada mesmo sem texto: é ela que marca a entrada como respondida (o reenvio do WUZAPI não conduz de novo) e diz ao
                 // histórico o que o agente fez. O id é o do envio do arquivo

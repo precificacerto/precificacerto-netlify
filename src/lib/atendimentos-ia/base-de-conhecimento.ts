@@ -490,3 +490,17 @@ export function errosDosCamposForaDaTelaNaArvore(arvore: unknown): ErroNomeado[]
         ]
     })))
 }
+
+// ── O CNPJ DA EMPRESA E O VÍNCULO DA FAMÍLIA (dono do produto, 06/12/2026) ─────────────────────────────────────────────────
+/** O corpo do PUT /cnpj-da-materia-prima: `{ materia_prima: uuid, cnpj_id: uuid | null }`. Nulo desvincula (volta ao regime da empresa). */
+export function lerCorpoDoCnpjDaMateriaPrima(corpo: unknown): { materia_prima: string; cnpj_id: string | null; erros: ErroNomeado[] } {
+    const b = corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? (corpo as Record<string, unknown>) : null
+    if (!b) return { materia_prima: '', cnpj_id: null, erros: [{ campo: 'corpo', mensagem: 'o corpo é { materia_prima, cnpj_id }' }] }
+    const erros: ErroNomeado[] = Object.keys(b).filter((k) => k !== 'materia_prima' && k !== 'cnpj_id').map((k) => (k === 'por'
+        ? { campo: 'por', mensagem: 'o autor é o usuário da sessão: `por` no corpo não é aceito' }
+        : { campo: k, mensagem: 'campo desconhecido (só materia_prima e cnpj_id)' }))
+    if (typeof b.materia_prima !== 'string' || !UUID.test(b.materia_prima)) erros.push({ campo: 'materia_prima', mensagem: 'obrigatório: o id da matéria-prima' })
+    if (!('cnpj_id' in b)) erros.push({ campo: 'cnpj_id', mensagem: 'obrigatório: o id do CNPJ, ou null para desvincular' })
+    else if (b.cnpj_id !== null && (typeof b.cnpj_id !== 'string' || !UUID.test(b.cnpj_id))) erros.push({ campo: 'cnpj_id', mensagem: 'tem de ser o id (uuid) de um CNPJ da empresa, ou null' })
+    return { materia_prima: typeof b.materia_prima === 'string' ? b.materia_prima : '', cnpj_id: typeof b.cnpj_id === 'string' ? b.cnpj_id : null, erros }
+}

@@ -145,7 +145,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
         const ambientes = Array.isArray(l.ambientes) && l.ambientes.length ? linhaDosAmbientes({ ambientes: l.ambientes as AmbienteDaFolha[] }) : null
         // o DESENHO IMPORTADO (16/11/2026): a condição do catálogo fala a língua do motor (N, UT, HI, LT), e os valores
         // são as escolhas gravadas mais o padrão NUMÉRICO da aba Variáveis desta tipologia
-        paraODesenho.push({ tipologia: tipologia ?? '', descricao: d?.descricao ?? tipologia, familia, valores: valoresDoDesenho(def, escolhas ?? {}) })
+        paraODesenho.push({ tipologia: tipologia ?? '', descricao: d?.descricao ?? tipologia, familia, valores: valoresDoDesenho(def, escolhas ?? {}, texto(l.cor_perfil)) })
         return {
             ordem: Number(l.ordem), quantidade: Number(l.quantidade), largura_mm: largura, altura_mm: altura, tipologia,
             // a descrição RESOLVIDA (dono do produto, 24/11/2026, pedido 0023): com os módulos gravados no item (no antigo, o Padrão do motor) — com um

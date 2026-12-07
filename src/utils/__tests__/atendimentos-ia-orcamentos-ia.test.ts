@@ -87,6 +87,11 @@ function cliente() {
 }
 
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: cliente() }))
+// o motor do pop-up (item manual, 07/12/2026): aqui só o que o PATCH pergunta a ele; a leitura do motor tem o próprio portão
+const motor = { recusas: [] as string[], chamadas: [] as unknown[][] }
+jest.mock('@/lib/atendimentos-ia/item-manual-do-orcamento', () => ({
+    recusasDasVariaveis: async (...a: unknown[]) => { motor.chamadas.push(a); return motor.recusas },
+}))
 jest.mock('@/lib/get-caller-tenant', () => ({
     getCallerContext: async () => ({ user_id: USUARIO, tenant_id: T, role: estado.papel, is_super_admin: false }),
 }))
@@ -381,8 +386,8 @@ describe('(6) sem a migração, e os métodos', () => {
 
 describe('(7) a tela: a busca e o corpo da alteração', () => {
     const lista: import('@/pages/atendimentos-ia/orcamentos-ia/index').LinhaDoOrcamento[] = [
-        { id: 'a', numero: 1, origem: 'agente' as const, nome: 'Antônio Rock', itens: 2, editado_manualmente_em: null, criado_em: '' },
-        { id: 'b', numero: 12, origem: 'manual' as const, nome: 'Maria', itens: 0, editado_manualmente_em: null, criado_em: '' },
+        { id: 'a', numero: 1, origem: 'agente' as const, nome: 'Antônio Rock', itens: 2, editado_manualmente_em: null, atualizado_em: null, criado_em: '' },
+        { id: 'b', numero: 12, origem: 'manual' as const, nome: 'Maria', itens: 0, editado_manualmente_em: null, atualizado_em: null, criado_em: '' },
     ]
     it('busca pelo nome sem caixa nem acento, e pelo número inteiro', () => {
         expect(TELA().filtrarOrcamentos(lista, 'antonio').map((o) => o.id)).toEqual(['a'])
@@ -481,5 +486,54 @@ describe('(8) a ação manual da travessia e o GET do orçamento do agente (dono
             { campo: 'comissao_percentual', valor: null, origem: null }, { campo: 'reserva_tecnica_percentual', valor: null, origem: null },
             { campo: 'lucro_projetado_percentual', valor: null, origem: null },
         ])
+    })
+})
+
+
+describe('(9) o ITEM MANUAL com variáveis (dono do produto, 07/12/2026): o pop-up "Adicionar item"', () => {
+    const itemDoPopup = { tipologia: 'DP-02', largura_mm: 900, altura_mm: 2100, quantidade: 2, cor_perfil: 'BRANCO', vidro: null as string | null, obs: null as string | null, escolhas: { ARI: 1, FV: 3 } }
+    beforeEach(() => { motor.recusas = []; motor.chamadas = []; (estado.db.orcamentista_orcamento[0] as Linha).familia = 'PORTA_INTERNA_MJ' })
+    const patch = (itens: unknown[]) => chamar(rotaDoOrcamento, 'PATCH', { query: { id: O1 }, body: { nome: 'Antonio Rock', itens } })
+
+    it('o item NOVO grava as variáveis e leva a FAMÍLIA do orçamento; o motor é consultado com a família, a tipologia e as variáveis', async () => {
+        const r = await patch([itemDoPopup])
+        expect(r.status).toBe(200)
+        const ins = escritas().find((o) => o.tabela === 'orcamentista_orcamento_item' && o.op === 'insert')
+        expect(ins?.carga).toMatchObject({ tipologia: 'DP-02', largura_mm: 900, altura_mm: 2100, quantidade: 2, familia: 'PORTA_INTERNA_MJ', escolhas: { ARI: 1, FV: 3 }, tenant_id: T, orcamento_id: O1 })
+        expect(motor.chamadas).toEqual([[T, 'PORTA_INTERNA_MJ', 'DP-02', { ARI: 1, FV: 3 }]])
+    })
+    it('variável que o motor recusa: 400 nomeando o item, e NADA é gravado', async () => {
+        motor.recusas = ['A variável ZZ não é escolha da tipologia DP-02.']
+        const r = await patch([{ ...itemDoPopup, escolhas: { ZZ: 1 } }])
+        expect(r.status).toBe(400)
+        expect(JSON.stringify(r.corpo)).toContain('Item 1: A variável ZZ não é escolha da tipologia DP-02.')
+        expect(escritas()).toHaveLength(0)
+    })
+    it('o item que JÁ existe não tem as variáveis nem a família tocadas (o corpo não as manda): o update não leva escolhas', async () => {
+        await patch([{ id: 'i1', tipologia: 'DP-02', largura_mm: 1600, altura_mm: 1200, quantidade: 3 }])
+        const up = escritas().find((o) => o.tabela === 'orcamentista_orcamento_item' && o.op === 'update')
+        expect(up?.carga).not.toHaveProperty('escolhas')
+        expect(up?.carga).not.toHaveProperty('familia')
+    })
+    it('mesmo mandando escolhas e família num item que já existe, a família não é trocada', async () => {
+        await patch([{ id: 'i1', tipologia: 'DP-02', largura_mm: 1600, altura_mm: 1200, quantidade: 3, familia: 'OUTRA' }])
+        const up = escritas().find((o) => o.tabela === 'orcamentista_orcamento_item' && o.op === 'update')
+        expect(up?.carga).not.toHaveProperty('familia')
+    })
+    it('a validação recusa variável de forma errada, antes de ler o banco: valor 0, texto, código inválido', () => {
+        const { validarItem, ErroDeValidacao } = L()
+        for (const escolhas of [{ ARI: 0 }, { ARI: 'x' }, { 'A R I': 1 }, [1], null]) {
+            expect(() => validarItem({ quantidade: 1, escolhas }, 1)).toThrow(ErroDeValidacao)
+        }
+        expect(validarItem({ quantidade: 1 }, 1)).not.toHaveProperty('escolhas')
+        expect(validarItem({ quantidade: 1, escolhas: { ARI: 2 } }, 1).escolhas).toEqual({ ARI: 2 })
+    })
+    it('a tela manda as variáveis e a família SÓ do item novo (o gravado não é tocado)', () => {
+        const { corpoDaAlteracao } = EDICAO()
+        const base = { chave: 'k', ordem: null as number | null, tipologia: 'DP-02', largura_mm: 1, altura_mm: 1, quantidade: 1, cor_perfil: null as string | null, vidro: null as string | null, obs: null as string | null, escolhas: { ARI: 1 }, familia: 'F' }
+        const c = corpoDaAlteracao('n', null, [{ ...base, id: 'i1' }, { ...base, id: null }])
+        expect(c.itens[0]).not.toHaveProperty('escolhas')
+        expect(c.itens[0]).not.toHaveProperty('familia')
+        expect(c.itens[1]).toMatchObject({ escolhas: { ARI: 1 }, familia: 'F' })
     })
 })

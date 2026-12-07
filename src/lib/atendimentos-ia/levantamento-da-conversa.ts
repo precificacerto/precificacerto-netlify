@@ -213,6 +213,7 @@ export async function lerFamiliasDaEmpresa(tenantId: string): Promise<FamiliasDa
 export const familiasDoCodigo = (t: FamiliasDaEmpresaLidas): FamiliasDoCodigo => (codigo: string) =>
     t.candidatos.filter((c) => c.tipologia === codigo).map((c): FamiliaDoCodigo => ({
         familia: c.familia, rotulo: c.rotulo, fornecedor: c.fornecedor, motorId: t.familias.find((f) => f.familia === c.familia)!.calculo?.id ?? null,
+        formato: t.familias.find((f) => f.familia === c.familia)!.formato, ordem: t.familias.find((f) => f.familia === c.familia)!.ordem,
     }))
 
 /**
@@ -697,6 +698,28 @@ export const FRASE_SEM_CORES = 'Ainda não consigo anotar a cor do perfil: a bas
  */
 export async function lerCoresDaEmpresa(tenantId: string): Promise<string[]> {
     return (await lerPerfilDaEmpresa(tenantId)).cores
+}
+
+/**
+ * 0134 (PO, 04/12/2026): a COR É VALIDADA PELA TABELA DA FAMÍLIA do item. A lista `cores` da categoria PORTA de cada família de REVENDA da empresa
+ * (MJ: BRANCO, PRETO, FREIJÓ; NV: BRANCO, PRETO, AMADEIRADO), pela chave da família. Família sem lista fica de fora (não há o que validar).
+ */
+export async function lerCoresDaPortaPorFamilia(tenantId: string): Promise<Map<string, string[]>> {
+    const [cats, mps] = await Promise.all([
+        supabaseAdmin.from('orcamentista_mp_categoria').select('materia_prima_id, config').eq('tenant_id', tenantId).eq('categoria_chave', 'PORTA'),
+        supabaseAdmin.from('orcamentista_materia_prima').select('id, familia').eq('tenant_id', tenantId),
+    ])
+    if (cats.error) throw new Error(`orcamentista_mp_categoria: ${cats.error.message}`)
+    if (mps.error) throw new Error(`orcamentista_materia_prima: ${mps.error.message}`)
+    const familiaDe = new Map(((mps.data ?? []) as Array<{ id: string; familia: string | null }>).map((m) => [m.id, m.familia]))
+    const porFamilia = new Map<string, string[]>()
+    for (const l of (cats.data ?? []) as Array<{ materia_prima_id: string | null; config: Record<string, unknown> | null }>) {
+        const familia = l.materia_prima_id ? familiaDe.get(l.materia_prima_id) : null
+        const lista = Array.isArray(l.config?.cores) ? (l.config?.cores as unknown[]).filter((c): c is string => typeof c === 'string' && c !== '') : []
+        if (!familia || lista.length === 0) continue
+        porFamilia.set(familia, [...new Set([...(porFamilia.get(familia) ?? []), ...lista])])
+    }
+    return porFamilia
 }
 
 /** As cores do Perfil e a cor PREDOMINANTE da base, já na forma da lista (05/11/2026). */

@@ -67,6 +67,12 @@ export type OrcamentoNaPrecificacao = {
     /** Tributos editados a mão (0044, 20261127000001); nulo = nada editado ou coluna ainda não aplicada. */
     tributos_manuais?: TributosManuais | null
     /**
+     * O CNPJ da família (07/12/2026): o regime e o DAS do CNPJ a que as famílias do orçamento estão vinculadas, só para a tela. Ausente/nulo = sem vínculo: vale o
+     * regime da empresa. `cnpj_da_familia_recusa`: as famílias estão em CNPJs diferentes (o orçamento tem um regime só).
+     */
+    cnpj_da_familia?: { regime: 'LUCRO_REAL' | 'SIMPLES_NACIONAL'; das_pct: number | null } | null
+    cnpj_da_familia_recusa?: string | null
+    /**
      * O FORMATO do orçamento (dono do produto, 23/11/2026): o das famílias dos itens — REVENDA espelha o produto de revenda da tela de produto
      * (sem mão de obra de produção, com a margem de contribuição); FABRICACAO é o de sempre. Sem formato que valha, a recusa nomeada.
      */
@@ -141,7 +147,10 @@ export function estadoDoCalculo(orc: Pick<OrcamentoNaPrecificacao, 'valor_total_
     const semTotais = orc.valor_total_bruto === null || orc.valor_total_liquido === null
     if (calculados.length === 0) return 'sem_calculo'
     if (semTotais || calculados.length < orc.itens.length) return 'incompleto'
-    if (orc.itens.some((i) => i.custo_liquido_materiais === null || i.tempo_fabricacao_min === null || i.custo_liquido_total === null)) return 'incompleto'
+    // o item de REVENDA não fabrica: tempo, valor do minuto e custo de fabricação são nulos JUNTOS (a CHECK do banco liga os três) — nulo ali não é falta.
+    // Fabricação pela metade (custo sem tempo, ou tempo sem custo) é incompleto
+    const fabricacaoPelaMetade = (i: ItemNaPrecificacao) => (i.tempo_fabricacao_min === null) !== (i.custo_fabricacao === null)
+    if (orc.itens.some((i) => i.custo_liquido_materiais === null || i.custo_liquido_total === null || fabricacaoPelaMetade(i))) return 'incompleto'
     if (orc.itens.some((i) => i.calculado_em !== null && i.atualizado_em !== null && Date.parse(i.atualizado_em) > Date.parse(i.calculado_em))) return 'desatualizado'
     return 'completo'
 }
@@ -265,6 +274,9 @@ export function faltasDoFiscal(f: FiscalDaTela): string[] {
  * TODAS as faltas da precificação do orçamento, na ordem em que o vendedor as resolve: o cálculo, o fiscal, a alíquota do NCM e a
  * reconciliação. Vazia = o preço pode ser gravado.
  */
+/** A família é do Simples Nacional e o DAS não existe: nulo não é zero, e o preço não se forma (`ausente-vs-falso`). Também é dita pelo servidor (`preco-do-orcamento.ts`). */
+export const FALTA_DA_ALIQUOTA_DO_DAS = 'a alíquota do DAS do CNPJ do Simples Nacional desta família (informe no onboarding): sem ela o preço não se forma'
+
 export function faltasDaPrecificacao(args: {
     orcamento: OrcamentoNaPrecificacao
     fiscal: FiscalDaTela
@@ -276,12 +288,18 @@ export function faltasDaPrecificacao(args: {
      */
     referenciaDoTenant: boolean | null
     custoDoMotor: number
+    /** A alíquota do DAS que a tela usa (a calculada, ou a que o usuário trocou). SÓ no orçamento de família do Simples; ausente = não é do Simples. */
+    dasDaTela?: number | null
+    /** As famílias do orçamento em CNPJs diferentes: a recusa do servidor, dita na tela. */
+    recusaDoCnpjDaFamilia?: string | null
 }): string[] {
     const faltas: string[] = []
     const estado = estadoDoCalculo(args.orcamento)
     if (estado !== 'completo') faltas.push(FRASE_DO_ESTADO[estado])
     // o formato que não vale (23/11/2026): a falta nomeada; o orçamento sem item já tem a dele
     if ('recusa' in args.orcamento.formato && estado !== 'sem_itens') faltas.push(args.orcamento.formato.recusa)
+    if (args.recusaDoCnpjDaFamilia) faltas.push(args.recusaDoCnpjDaFamilia)
+    if ('dasDaTela' in args && !(typeof args.dasDaTela === 'number' && Number.isFinite(args.dasDaTela) && args.dasDaTela > 0 && args.dasDaTela < 100)) faltas.push(FALTA_DA_ALIQUOTA_DO_DAS)
     faltas.push(...faltasDoFiscal(args.fiscal))
     const ncm = args.fiscal.ncm_code?.trim() ?? ''
     if (args.aliquotaDoNcm === false && FORMA_DO_NCM.test(ncm)) faltas.push(faltaDaAliquotaDoNcm(ncm))

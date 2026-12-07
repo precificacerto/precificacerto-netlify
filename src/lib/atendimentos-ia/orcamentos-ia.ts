@@ -15,6 +15,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { numerosExibidos, rotulosDasFamilias } from './numero-do-orcamento-servidor'
+import { recusasDasVariaveis } from './item-manual-do-orcamento'
 
 export const TABELA_DO_ORCAMENTO = 'orcamentista_orcamento'
 export const TABELA_DO_ITEM = 'orcamentista_orcamento_item'
@@ -114,7 +115,20 @@ export function validarCabecalho(corpo: { nome?: unknown; obs?: unknown }): Cabe
     return { nome: nome as string, obs }
 }
 
-export type ItemValidado = Omit<ItemDoOrcamento, 'id' | 'ordem' | 'levantamento_item_id'> & { id: string | null }
+export type ItemValidado = Omit<ItemDoOrcamento, 'id' | 'ordem' | 'levantamento_item_id' | 'escolhas' | 'familia'> & { id: string | null; /** Só quando a tela as manda (item manual, 07/12/2026): ausente = não toca no que está gravado. */ escolhas?: Record<string, number>; /** A família do item manual (a do orçamento, ou a escolhida no pop-up quando o orçamento não tem). */ familia?: string }
+
+/** As variáveis do item manual (`{ ARI: 1, FV: 3 }`): código de 1 a 12 letras/dígitos e inteiro maior que zero. Outra forma recusa, nunca vira outro valor. */
+function escolhasValidadas(v: unknown, rotulo: string, erros: string[]): Record<string, number> | undefined {
+    if (v === undefined) return undefined
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) { erros.push(`${rotulo}: tem de ser uma lista de variáveis com o valor de cada uma.`); return undefined }
+    const saida: Record<string, number> = {}
+    for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+        if (!/^[A-Za-z0-9_]{1,12}$/.test(k)) { erros.push(`${rotulo}: a variável "${k.slice(0, 20)}" não é um código válido.`); continue }
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) { erros.push(`${rotulo}, ${k}: tem de ser um número inteiro maior que zero.`); continue }
+        saida[k] = n
+    }
+    return saida
+}
 export function validarItem(item: Record<string, unknown>, posicao: number): ItemValidado {
     const erros: string[] = []
     const r = (campo: string) => `Item ${posicao}, ${campo}`
@@ -130,6 +144,10 @@ export function validarItem(item: Record<string, unknown>, posicao: number): Ite
         vidro: textoOuNulo(item.vidro, r('vidro'), LIMITE_DO_TEXTO_CURTO, erros),
         obs: textoOuNulo(item.obs, r('observação'), LIMITE_DA_OBS, erros),
     }
+    const familia = textoOuNulo(item.familia, r('família'), LIMITE_DO_TEXTO_CURTO, erros)
+    if (familia !== null) saida.familia = familia
+    const escolhas = escolhasValidadas(item.escolhas, r('variáveis'), erros)
+    if (escolhas !== undefined) saida.escolhas = escolhas
     if (erros.length) throw new ErroDeValidacao(erros)
     return saida
 }
@@ -241,6 +259,16 @@ export async function alterarOrcamento(
     const estranhos = itens.filter((i) => i.id !== null && !doOrcamento.has(i.id))
     if (estranhos.length) throw new ErroDeValidacao([`${estranhos.length === 1 ? 'Um item enviado não é' : `${estranhos.length} itens enviados não são`} deste orçamento.`])
 
+    // o item NOVO com variáveis: a família e a tipologia conferem com o motor, e cada variável é da tipologia (item manual, 07/12/2026)
+    const recusasDoMotor: string[] = []
+    for (const [k, it] of itens.entries()) {
+        if (it.id !== null || !it.escolhas || Object.keys(it.escolhas).length === 0) continue
+        const familia = atual.familia ?? it.familia ?? null
+        if (!familia || !it.tipologia) { recusasDoMotor.push(`Item ${k + 1}: informe a tipologia (e a família) para gravar as variáveis.`); continue }
+        recusasDoMotor.push(...(await recusasDasVariaveis(tenantId, familia, it.tipologia, it.escolhas)).map((m) => `Item ${k + 1}: ${m}`))
+    }
+    if (recusasDoMotor.length) throw new ErroDeValidacao(recusasDoMotor)
+
     const agora = new Date().toISOString()
     const { error } = await db().from(TABELA_DO_ORCAMENTO)
         .update({ nome: cabecalho.nome, obs: cabecalho.obs, editado_manualmente_em: agora, editado_manualmente_por: autor, atualizado_em: agora })
@@ -250,6 +278,8 @@ export async function alterarOrcamento(
     let proxima = atual.itens.reduce((m, i) => Math.max(m, i.ordem), 0)
     for (const it of itens) {
         const { id: idDoItem, ...campos } = it
+        // o item que já existe não troca de família por aqui
+        if (idDoItem !== null) delete (campos as { familia?: string }).familia
         if (idDoItem !== null) {
             // O VIDRO ESCOLHIDO É DO TEXTO DE QUANDO FOI ESCOLHIDO (20261112000006): trocar o texto do vidro anula o código — senão o custo leria
             // o vidro velho pelo código. Só quando o texto mudou: sem mudança, o insert é o de antes (e não depende da migração)
@@ -264,7 +294,8 @@ export async function alterarOrcamento(
             } else if (e) falhou(TABELA_DO_ITEM, e)
         } else {
             proxima += 1
-            const { error: e } = await db().from(TABELA_DO_ITEM).insert({ ...campos, tenant_id: tenantId, orcamento_id: id, ordem: proxima, levantamento_item_id: null })
+            // o item manual leva a FAMÍLIA do orçamento (o cálculo a lê do item: sem ela o item não acha motor nem tabela) e as variáveis que a tela mandou
+            const { error: e } = await db().from(TABELA_DO_ITEM).insert({ ...campos, ...(atual.familia ? { familia: atual.familia } : {}), tenant_id: tenantId, orcamento_id: id, ordem: proxima, levantamento_item_id: null })
             if (e) falhou(TABELA_DO_ITEM, e)
         }
     }

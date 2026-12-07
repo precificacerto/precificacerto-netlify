@@ -27,19 +27,19 @@ export async function acharReferencia(tenantId: string, remetenteId: string, adm
     const dono = (q: any) => (admin ? q : q.eq('remetente_id', remetenteId))
     const COLS = 'id, numero, nome, estado, remetente_id'
     if (ref.tipo === 'levantamento') {
-        const r = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId).eq('numero', ref.numero)).maybeSingle()
+        const r = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId).eq('numero', ref.numero).neq('estado', 'CANCELADO')).maybeSingle()
         if (r.error) throw new Error(`referência por número: ${r.error.message}`)
         if (r.data) return { achou: 'levantamento', lev: await levantamentoComItens(tenantId, r.data as unknown as LinhaLev) }
-        const ult = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId)).order('criado_em', { ascending: false }).limit(5)
+        const ult = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId).neq('estado', 'CANCELADO')).order('criado_em', { ascending: false }).limit(5)
         if (ult.error) throw new Error(`referência por número: ${ult.error.message}`)
         return { achou: 'nenhum', ultimos: ((ult.data ?? []) as unknown as LinhaLev[]).map((l) => ({ tipo: 'levantamento' as const, numero: Number(l.numero), nome: l.nome })) }
     }
     // 0080: o número que o vendedor diz é SEMPRE o do levantamento; o orçamento "N" é o do levantamento N (o número interno de `orcamentista_orcamento.numero` nunca entra em busca)
-    const lv = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId).eq('numero', ref.numero)).maybeSingle()
+    const lv = await dono(supabaseAdmin.from('orcamentista_levantamento').select(COLS).eq('tenant_id', tenantId).eq('numero', ref.numero).neq('estado', 'CANCELADO')).maybeSingle()
     if (lv.error) throw new Error(`referência por número: ${lv.error.message}`)
     if (lv.data) return { achou: 'levantamento', lev: await levantamentoComItens(tenantId, lv.data as unknown as LinhaLev) }
     // os 5 últimos orçamentos que a pessoa alcança: os dos levantamentos dela (ou de todos, para o admin)
-    const levs = await dono(supabaseAdmin.from('orcamentista_levantamento').select('id').eq('tenant_id', tenantId))
+    const levs = await dono(supabaseAdmin.from('orcamentista_levantamento').select('id').eq('tenant_id', tenantId).neq('estado', 'CANCELADO'))
     if (levs.error) throw new Error(`referência por número: ${levs.error.message}`)
     const ids = ((levs.data ?? []) as Array<{ id: string }>).map((l) => l.id)
     if (ids.length === 0) return { achou: 'nenhum', ultimos: [] }
@@ -57,7 +57,7 @@ export async function acharReferencia(tenantId: string, remetenteId: string, adm
 
 /** Os levantamentos que a pessoa alcança (os dela; todos, para o admin), com número e nome — a base da identificação determinística (0062). */
 export async function levantamentosParaIdentificar(tenantId: string, remetenteId: string, admin: boolean, id?: string): Promise<Array<{ numero: number; nome: string }>> {
-    let q = supabaseAdmin.from('orcamentista_levantamento').select('numero, nome').eq('tenant_id', tenantId)
+    let q = supabaseAdmin.from('orcamentista_levantamento').select('numero, nome').eq('tenant_id', tenantId).neq('estado', 'CANCELADO')
     if (!admin) q = q.eq('remetente_id', remetenteId)
     if (id) q = q.eq('id', id)
     const r = await q.order('criado_em', { ascending: false }).limit(500)

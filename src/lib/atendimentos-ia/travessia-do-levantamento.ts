@@ -281,6 +281,8 @@ export type ResultadoDaAtualizacao = {
     novos: number; mudados: number; removidos: number; cabecalhoMudou: boolean
     /** A edição manual (a tela) MAIS NOVA que a última atualização foi substituída por esta — a conversa avisa, nunca em silêncio. */
     edicaoManualSubstituida: boolean
+    /** 0130: o orçamento tem percentuais editados à mão (ISO de `editado_manualmente_em`): a atualização NÃO os substitui. Nulo = sem edição manual. */
+    percentuaisMantidosDesde: string | null
     itens: number
     origens: OrigensDosPercentuais
 }
@@ -322,7 +324,13 @@ export async function atualizarOrcamento(tenantId: string, levantamentoId: strin
     if (r.error) falhou(TABELA_DO_ITEM, r.error)
     const ativos = (r.data ?? []) as ItemAtivoDoOrcamento[]
     const comparado = plano.itens.map((i) => ({ ...i, familia: familias.get(String(i.levantamento_item_id)) ?? null }))
-    const d = diferencaDoOrcamento(orc, plano.orcamento, ativos, comparado)
+    // 0130: o que o usuário editou à mão é mantido. Os percentuais (comissão, lucro, reserva técnica) vêm do levantamento SÓ no primeiro orçamento;
+    // com `editado_manualmente_em`, os do orçamento valem — na comparação e na gravação. (Os tributos manuais ficam em coluna própria, que esta atualização não toca.)
+    const manualDesde = textoOuNulo((orc as { editado_manualmente_em?: unknown }).editado_manualmente_em)
+    const orcamentoNovo = manualDesde === null ? plano.orcamento : {
+        ...plano.orcamento, ...Object.fromEntries(PERCENTUAIS_DO_ORCAMENTO.map((c) => [c, (orc as Record<string, unknown>)[c]])),
+    } as typeof plano.orcamento
+    const d = diferencaDoOrcamento(orc, orcamentoNovo, ativos, comparado)
     const numero = Number(orc.numero)
     // A VERSÃO DAS REGRAS DE CUSTO (16/11/2026): o levantamento igual não basta — um cálculo feito com outra versão está obsoleto e
     // refaz-se. A coluna ausente lê como nula, e nula é "de antes": recalcula, que é o lado seguro da falta.
@@ -331,7 +339,7 @@ export async function atualizarOrcamento(tenantId: string, levantamentoId: strin
     const resultado: ResultadoDaAtualizacao = {
         orcamento: { id: orcamentoId, numero, nome: plano.orcamento.nome }, semMudanca, calculoDeOutraVersao,
         novos: d.novos.length, mudados: d.mudados.length, removidos: d.removidos.length, cabecalhoMudou: d.cabecalhoMudou,
-        edicaoManualSubstituida: !d.semMudanca && edicaoManualMaisNova(orc), itens: plano.itens.length, origens: plano.origens,
+        edicaoManualSubstituida: false, percentuaisMantidosDesde: manualDesde, itens: plano.itens.length, origens: plano.origens,
     }
     if (semMudanca) return resultado
     const quando = agora.toISOString()
@@ -353,7 +361,7 @@ export async function atualizarOrcamento(tenantId: string, levantamentoId: strin
     // 3. o ACRESCENTADO
     await gravarItens(tenantId, orcamentoId, temVidroCodigo ? d.novos : d.novos.map(({ vidro_codigo: _v, ...i }) => { void _v; return i }))
     // 4. o cabeçalho: o nome e os percentuais RELIDOS do levantamento; `atualizado_em` passa a ser o mais novo (a edição manual fica registrada)
-    const cabecalho = Object.fromEntries(CABECALHO_SINCRONIZADO.map((c) => [c, plano.orcamento[c]]))
+    const cabecalho = Object.fromEntries(CABECALHO_SINCRONIZADO.map((c) => [c, orcamentoNovo[c]]))
     const { data: atingido, error: e4 } = await db().from(TABELA_DO_ORCAMENTO).update({ ...cabecalho, atualizado_em: quando })
         .eq('tenant_id', tenantId).eq('id', orcamentoId).select('id')
     if (e4) falhou(TABELA_DO_ORCAMENTO, e4)
@@ -385,7 +393,14 @@ export const fraseDoOrcamentoArquivado = (numero: number | string) =>
 /** O "sim" sem mudança: o orçamento já está atualizado (nada recalculado), e o arquivo vai de novo, refeito agora (pedido 0037). */
 export const fraseDoOrcamentoJaAtualizado = (numero: number | string) =>
     `O orçamento ${numero} já está atualizado: nada mudou no levantamento desde a última vez. O arquivo dele foi refeito agora e vai de novo.`
-/** A edição manual substituída — dita, nunca em silêncio. */
+const PERCENTUAIS_DO_ORCAMENTO = ['comissao_percentual', 'comissao_modo', 'reserva_tecnica_percentual', 'reserva_tecnica_responsavel', 'lucro_projetado_percentual'] as const
+/** 0130: os percentuais editados à mão ficam — dito com a data da edição (dd/mm hh:mm, Brasília), nunca em silêncio. */
+export const fraseDosPercentuaisMantidos = (numero: number | string, editadoEm: string) => {
+    const p = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(editadoEm))
+    const g = (t: string) => p.find((x) => x.type === t)?.value ?? ''
+    return `O orçamento ${numero}: percentuais mantidos (editados à mão em ${g('day')}/${g('month')} ${g('hour')}:${g('minute')}).`
+}
+/** A edição manual substituída — dita, nunca em silêncio. (Antes do 0130; hoje a atualização mantém os percentuais e usa `fraseDosPercentuaisMantidos`.) */
 export const fraseDaEdicaoManualSubstituida = (numero: number | string) =>
     `O orçamento ${numero} tinha edição manual na seção Precificação, e ela foi substituída por esta atualização do levantamento.`
 /** Os questionamentos de um orçamento PARCIAL: uma linha por código, com o que falta. Sem falta, nulo — nada a perguntar. */
@@ -435,12 +450,19 @@ export function fraseDoParcialQueContinua(numero: number | string, faltas: Reado
  * escolheu, e o "sim sem mudança" não reenvia o arquivo de antes: recalcula. Nulo: o consumo, o padrão.
  */
 export async function atravessarNoSim(tenantId: string, levantamentoId: string, etapaDoPreco: EtapaDoPrecoNoSim, reenviar?: ReenvioNoSim,
-    escolha: EscolhaDoAproveitamento | null = null): Promise<ResultadoDoSim> {
+    escolha: EscolhaDoAproveitamento | null = null, soAFamilia?: (familia: string) => boolean): Promise<ResultadoDoSim> {
     let lido: Awaited<ReturnType<typeof familiasDoLevantamento>>
     try {
         lido = await familiasDoLevantamento(tenantId, levantamentoId)
     } catch (e) {
         return recusaDaTravessia(e)
+    }
+    // 0137: "as portas internas do 39" calcula só a família dita; sem item dela, a resposta diz isso — nunca um cabeçalho solto
+    const todasAsFamilias = lido.grupos.map((x) => x.familia)
+    if (soAFamilia) {
+        const grupos = lido.grupos.filter((g) => soAFamilia(g.familia))
+        if (grupos.length === 0) return { rastro: `familia_dita=sem_item familias=${todasAsFamilias.join(',')}`, paraOVendedor: 'Esse levantamento não tem item dessa família: não há orçamento a atualizar.' }
+        lido = { ...lido, grupos }
     }
     // a sigla de cada família, para o NÚMERO EXIBIDO nos textos (23/11/2026); sem ela, vale o número próprio do orçamento
     let siglas: Map<string, string>
@@ -453,7 +475,7 @@ export async function atravessarNoSim(tenantId: string, levantamentoId: string, 
     for (const g of lido.grupos) {
         const familiaDoOrcamento = (g.existente ? g.existente.familia : null) ?? g.familia
         const exibido = (numero: number) => numeroExibido({ numero, levantamentoNumero: lido.lev.numero, sigla: familiaDoOrcamento ? siglas.get(familiaDoOrcamento) ?? null : null })
-        resultados.push({ familia: g.familia, r: await simDaFamilia(tenantId, levantamentoId, lido.lev, g, lido.grupos.map((x) => x.familia), etapaDoPreco, exibido, reenviar, escolha) })
+        resultados.push({ familia: g.familia, r: await simDaFamilia(tenantId, levantamentoId, lido.lev, g, todasAsFamilias, etapaDoPreco, exibido, reenviar, escolha) })
     }
     return juntarResultados(resultados)
 }
@@ -467,7 +489,10 @@ export function juntarResultados(resultados: ReadonlyArray<{ familia: string; r:
     }
     const enviado = resultados.find((x) => x.r.enviadoPara)
     const questionamentos = textos((r) => r.questionamentos)
-    const aviso = textos((r) => r.aviso)
+    // FALHA DE UMA FAMÍLIA NUNCA SOME (PO, 06/12/2026): quando uma família enviou o arquivo e outra não, o texto da que não chegou vai junto no aviso —
+    // quem mostra só o aviso (o arquivo já foi entregue) não pode deixar o vendedor achar que o orçamento da outra família saiu
+    const quemNaoChegou = enviado ? resultados.filter((x) => !x.r.enviadoPara).map((x) => x.r.paraOVendedor).filter((s): s is string => typeof s === 'string' && s.trim() !== '') : []
+    const aviso = [textos((r) => r.aviso), ...quemNaoChegou].filter(Boolean).join('\n\n') || null
     const todasAsFaltas = resultados.flatMap((x) => x.r.faltasDePreco?.codigos ?? [])
     const faltasDePreco = todasAsFaltas.length ? { total: new Set(todasAsFaltas).size, codigos: [...new Set(todasAsFaltas)] } : null
     return {
@@ -538,11 +563,11 @@ async function simDaFamilia(
     }
     const origens = PERCENTUAIS_COM_ZERO.map((p) => `${ROTULO_NO_LOG[p]}:${r.origens[p]}`).join(',')
     const doAtualizado = atualizacao
-        ? ` atualizacao=sim novos=${atualizacao.novos} mudados=${atualizacao.mudados} removidos=${atualizacao.removidos} cabecalho=${atualizacao.cabecalhoMudou ? 'sim' : 'nao'}${atualizacao.edicaoManualSubstituida ? ' edicao_manual=substituida' : ''}${parcial?.parcial ? ` parcial=resolvido faltas_de_preco=0/${parcial.nomeadas}` : ''}`
+        ? ` atualizacao=sim novos=${atualizacao.novos} mudados=${atualizacao.mudados} removidos=${atualizacao.removidos} cabecalho=${atualizacao.cabecalhoMudou ? 'sim' : 'nao'}${atualizacao.percentuaisMantidosDesde ? ' percentuais=mantidos_da_edicao_manual' : ''}${parcial?.parcial ? ` parcial=resolvido faltas_de_preco=0/${parcial.nomeadas}` : ''}`
         : ''
     const travessia = `orcamento=${r.orcamento.numero} itens=${r.itens} faltas=${r.faltas.length}${r.retomada ? ' retomada=sim' : ''}${doAtualizado} origens=${origens}`
     // a EDIÇÃO MANUAL substituída é dita, em todo desfecho daqui para frente (13/11/2026: "Nunca em silêncio")
-    const comAviso = <T extends ResultadoDoSim>(x: T): T => (atualizacao?.edicaoManualSubstituida ? { ...x, aviso: fraseDaEdicaoManualSubstituida(exibido(atualizacao.orcamento.numero)) } : x)
+    const comAviso = <T extends ResultadoDoSim>(x: T): T => (atualizacao?.percentuaisMantidosDesde ? { ...x, aviso: fraseDosPercentuaisMantidos(exibido(atualizacao.orcamento.numero), atualizacao.percentuaisMantidosDesde) } : x)
     const n = exibido(r.orcamento.numero)
     // 0077: o custo e o preço de venda de ANTES (a versão anterior fica guardada: os arquivos e os cálculos não se apagam), para a resposta dizer o que mudou
     const antes = atualizacao ? await fotoDoOrcamento(tenantId, r.orcamento.id) : null

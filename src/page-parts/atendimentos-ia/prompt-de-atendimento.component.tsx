@@ -14,7 +14,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Input, Space, Typography, message } from 'antd'
 import { chamarRota } from '@/page-parts/atendimentos-ia/api'
-import { PROMPT_BASE, TITULO_DO_PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { TITULO_DO_PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { juntarSecoes, rotaDosAgentes, type PainelDosAgentes } from '@/utils/atendimentos-ia-agentes'
 import {
     AVISO_DO_CONTEXTO_VAZIO, AVISO_DO_PROMPT_BASE, A_LINHA_DAS_CAMADAS, LIMITE_DO_CONTEXTO, contarCaracteres, fraseDoLimiteDoContexto, rotaDoContexto,
     type ContextoGravado,
@@ -28,6 +29,14 @@ export function PromptDeAtendimento({ tenantId }: { tenantId: string }) {
     const [erroAoLer, setErroAoLer] = useState<string | null>(null)
     const [erroAoSalvar, setErroAoSalvar] = useState<string | null>(null)
     const [salvando, setSalvando] = useState(false)
+    // o prompt base vem do CATÁLOGO DE AGENTES (0135): a mesma leitura da aba Agentes; falha de leitura aparece, nunca um texto vazio
+    const [promptBase, setPromptBase] = useState<string | null>(null)
+    const [erroDoBase, setErroDoBase] = useState<string | null>(null)
+    useEffect(() => {
+        chamarRota<PainelDosAgentes>(rotaDosAgentes)
+            .then((p) => setPromptBase(juntarSecoes((p.agentes.find((a) => a.chave === 'BASE')?.secoes ?? []).sort((x, y) => x.ordem - y.ordem))))
+            .catch((e) => setErroDoBase((e as Error).message))
+    }, [])
 
     const carregar = useCallback(async () => {
         try {
@@ -71,8 +80,9 @@ export function PromptDeAtendimento({ tenantId }: { tenantId: string }) {
                         background: 'rgba(0, 0, 0, 0.03)', border: '1px solid rgba(0, 0, 0, 0.08)', borderRadius: 6, maxHeight: 360, overflowY: 'auto',
                     }}
                 >
-                    {PROMPT_BASE}
+                    {promptBase ?? ''}
                 </pre>
+                {erroDoBase && <Alert type="error" showIcon message="Não foi possível ler o prompt base do catálogo de agentes." description={erroDoBase} style={{ marginTop: 8 }} />}
             </section>
             <Typography.Text strong>Contexto da empresa</Typography.Text>
             <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>{A_LINHA_DAS_CAMADAS}</Typography.Paragraph>

@@ -61,8 +61,8 @@ async function montar(no: React.ReactElement) {
 const botoes = (host: ParentNode) => Array.from(host.querySelectorAll('button:not(.ant-input-clear-icon)')).map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim())
 
 const LISTA = [
-    { id: 'a', numero: 2, origem: 'manual', nome: 'Cliente na loja', itens: 0, editado_manualmente_em: null, criado_em: '2026-11-09T10:00:00Z' },
-    { id: 'b', numero: 1, origem: 'agente', nome: 'Antonio Rock', itens: 3, editado_manualmente_em: '2026-11-09T11:00:00Z', criado_em: '2026-11-08T21:00:00Z' },
+    { id: 'a', numero: 2, origem: 'manual', nome: 'Cliente na loja', itens: 0, editado_manualmente_em: null, atualizado_em: '2026-11-09T12:00:00Z', criado_em: '2026-11-09T10:00:00Z' },
+    { id: 'b', numero: 1, origem: 'agente', nome: 'Antonio Rock', itens: 3, editado_manualmente_em: '2026-11-09T11:00:00Z', atualizado_em: '2026-11-09T11:00:00Z', criado_em: '2026-11-08T21:00:00Z' },
 ]
 
 describe('a lista', () => {
@@ -77,7 +77,8 @@ describe('a lista', () => {
         expect(t).toContain('Antonio Rock')
         expect(t).toContain('Cliente na loja')
         expect(Array.from(host.querySelectorAll('[data-origem]')).map((e) => [e.getAttribute('data-origem'), e.textContent])).toEqual([['manual', 'Manual'], ['agente', 'Agente I.A.']])
-        expect(host.querySelectorAll('[data-editado]')).toHaveLength(1)
+        // 0129: "Editado" é a última atualização de QUALQUER origem: os dois (o de edição só do agente também)
+        expect(host.querySelectorAll('[data-editado]')).toHaveLength(2)
         expect(botoes(host)).toEqual(['Atravessar levantamento', 'Criar orçamento', 'Editar o orçamento 2', 'Editar o orçamento 1'])
         // das ações de Produtos, nenhuma das que não cabem no orçamento
         for (const fora of ['Excluir', 'estoque', 'Criar Tabela', 'Criar Seção', 'Atualizar', 'Tabela de preços']) expect(t).not.toContain(fora)
@@ -134,7 +135,7 @@ describe('a edição', () => {
         id: 'b', numero: 1, origem: 'agente', levantamento_id: 'lev', nome: 'Antonio Rock', obs: null, editado_manualmente_em: null, criado_em: '2026-11-08T21:00:00Z',
         itens: [{ id: 'i1', ordem: 1, tipologia: 'DP-02', largura_mm: 1600, altura_mm: 1200, quantidade: 2, cor_perfil: 'BRANCO', vidro: 'incolor 4', obs: null }],
     }
-    it('mostra o orçamento, não tem botão de excluir, e o salvar manda o gravado com id e o novo sem', async () => {
+    it('mostra o orçamento, não tem botão de excluir; "Adicionar item" ABRE O POP-UP (não acrescenta linha em branco) e o salvar manda só o gravado, com id', async () => {
         rota.query = { id: 'b' }
         servidor.corpo = { orcamento: ORC }
         const host = await montar(<Edicao />)
@@ -144,6 +145,9 @@ describe('a edição', () => {
         const adicionar = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Adicionar item')) as HTMLButtonElement
         // eslint-disable-next-line testing-library/no-unnecessary-act
         await act(async () => { adicionar.click() })
+        // o botão abre o pop-up do item manual (07/12/2026); o item só entra na lista quando o pop-up o confirma (portão do pop-up: `atendimentos-ia-item-manual-do-orcamento.test.tsx`)
+        expect(document.querySelector('[data-popup-item-manual]')).not.toBeNull()
+        expect(servidor.chamadas.some((c) => c.url === '/api/atendimentos-ia/orcamentos/b/tipologias')).toBe(true)
         servidor.corpo = { orcamento: { ...ORC, editado_manualmente_em: '2026-11-09T12:00:00Z' } }
         const salvar = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Salvar')) as HTMLButtonElement
         // eslint-disable-next-line testing-library/no-unnecessary-act
@@ -153,10 +157,8 @@ describe('a edição', () => {
         const patch = servidor.chamadas.find((c) => c.metodo === 'PATCH')!
         expect(patch.url).toBe('/api/atendimentos-ia/orcamentos/b')
         const itens = (patch.corpo as { itens: Array<Record<string, unknown>> }).itens
-        expect(itens).toHaveLength(2)
+        expect(itens).toHaveLength(1)
         expect(itens[0]).toMatchObject({ id: 'i1', quantidade: 2, tipologia: 'DP-02' })
-        expect('id' in itens[1]).toBe(false)
-        expect(itens[1]).toMatchObject({ quantidade: 1 })
         expect(host.querySelector('[data-marca]')?.getAttribute('data-marca')).toBe('sim')
     })
 

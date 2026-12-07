@@ -16,6 +16,7 @@ import {
 import { itensDoArquivo, lerClienteDoOrcamento } from '@/lib/atendimentos-ia/arquivo-do-orcamento-servidor'
 import { fiscalDivergente } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 import { numeroExibidoDoOrcamento } from '@/lib/atendimentos-ia/numero-do-orcamento-servidor'
+import { lerCnpjDasFamilias } from '@/lib/atendimentos-ia/preco-do-orcamento-servidor'
 import { tabelaDoVendedorDoOrcamento, type DestinoDoOrcamento } from '@/lib/atendimentos-ia/tabela-do-vendedor'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -34,7 +35,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             // o TOPO do orçamento (11/11/2026): as credenciais do cliente, as mesmas do PDF
             // o fiscal gravado fora do preset (só por fora do código): a tela avisa, e o salvar o sobrescreve registrando (11/11/2026)
             const numero_exibido = await numeroExibidoDoOrcamento(caller.tenant_id, id).catch(() => String(orcamento.numero))
-            return res.status(200).json({ orcamento: { ...orcamento, numero_exibido }, cliente, fiscal_divergente: fiscalDivergente(orcamento), itens_do_arquivo: 'recusa' in itens ? null : itens.itens, recusa_dos_itens: 'recusa' in itens ? itens.recusa : null })
+            // o CNPJ da família (07/12/2026): a tela mostra o DAS único quando a família é do Simples; a falha da leitura não derruba a tela
+            const vinculo = await lerCnpjDasFamilias(caller.tenant_id, orcamento.itens.map((i) => String((i as { familia?: unknown }).familia ?? ''))).catch((): { cnpj: null } => ({ cnpj: null }))
+            const cnpj_da_familia = 'cnpj' in vinculo && vinculo.cnpj ? { regime: vinculo.cnpj.regime, das_pct: vinculo.cnpj.dasPct } : null
+            const cnpj_da_familia_recusa = 'recusa' in vinculo ? vinculo.recusa : null
+            return res.status(200).json({ orcamento: { ...orcamento, numero_exibido, cnpj_da_familia, cnpj_da_familia_recusa }, cliente, fiscal_divergente: fiscalDivergente(orcamento), itens_do_arquivo: 'recusa' in itens ? null : itens.itens, recusa_dos_itens: 'recusa' in itens ? itens.recusa : null })
         }
         const corpo = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
         const r = await gravarPrecificacao(caller.tenant_id, id, corpo, caller.user_id)

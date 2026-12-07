@@ -76,7 +76,7 @@ A planilha oficial mostra **~20 linhas estruturadas**. A V9 tem 13 colapsadas:
 - `src/utils/__tests__/margin-reapuration-v9-cascade-sequential.test.ts` — ajustar GT-V9-001 para validar children.
 
 **Docs:**
-- ADR-011 (V10): "Cascade granular com sub-itens — alinhamento Excel oficial".
+- ADR-024 (V10): "Cascade granular com sub-itens — alinhamento Excel oficial".
 - Update `docs/motor-reapuracao-margem.md` Seção 10 com mock visual.
 
 ### 3.2. OUT-OF-SCOPE (V10)
@@ -137,7 +137,7 @@ A planilha oficial mostra **~20 linhas estruturadas**. A V9 tem 13 colapsadas:
 
 ## 6. Próximos handoffs
 
-→ **@architect Aria**: criar `docs/architecture/ARCH-EPIC-MRM-V10.md` + `docs/architecture/adr-011-cascade-granular-children.md`
+→ **@architect Aria**: criar `docs/architecture/ARCH-EPIC-MRM-V10.md` + `docs/architecture/adr-024-cascade-granular-children.md`
 → **@qa Quinn**: criar `docs/qa/QA-VALIDATION-EPIC-MRM-V10.md`
 → **Orion**: implementar S1+S2+S3 direto após aprovação dos 3 docs
 

@@ -5,16 +5,13 @@
  */
 import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
 import { prazo } from '@/lib/atendimentos-ia/prazo'
+import { lerTextosDosAgentes } from '@/lib/atendimentos-ia/catalogo-de-agentes'
 import type { MensagemDoHistorico } from '@/lib/atendimentos-ia/conversa-gravada'
 
 export type OpcaoDoCatalogo = { referencia: string; descricao: string }
 export const PRAZO_DA_REFERENCIA_MS = 12_000
 
-export const INSTRUCAO_DA_REFERENCIA = [
-    'Você escolhe UMA referência do catálogo para a palavra que o vendedor disse. Responda só um JSON: {"referencia": "<uma da lista>"} ou {"referencia": null}.',
-    'Escolha só entre as referências da LISTA; nunca invente. Se a palavra serve para mais de uma, ou para nenhuma, responda null.',
-    'Padrões do vidro: sem cor dita é INCOLOR; sem tipo dito é FLOAT (comum); a ordem das palavras não importa.',
-].join(' ')
+// O TEXTO da tarefa mora no catálogo de agentes (agente REFERENCIA, aba Agentes — 0135): o código só lê. Era a constante INSTRUCAO_DA_REFERENCIA.
 
 /** O código confere: a referência proposta tem de estar na lista, por igualdade, e ser a única com aquele texto. Qualquer outra coisa é null. */
 export function validarReferenciaProposta(bruto: unknown, opcoes: readonly OpcaoDoCatalogo[]): string | null {
@@ -35,6 +32,9 @@ export const pedidoDaReferencia = (palavra: string, opcoes: readonly OpcaoDoCata
 /** Pede ao modelo a referência e a CONFERE. Nunca lança: toda falha é null (e a conversa pergunta). */
 export async function proporReferencia(chave: string | undefined, palavra: string, opcoes: readonly OpcaoDoCatalogo[], historico: readonly MensagemDoHistorico[] = []): Promise<string | null> {
     if (!chave || opcoes.length === 0 || palavra.trim() === '') return null
+    // o texto vem do catálogo; sem ele, sem referência pelo modelo (a conversa pergunta, como em toda falha dele)
+    let textos: Awaited<ReturnType<typeof lerTextosDosAgentes>>
+    try { textos = await lerTextosDosAgentes() } catch { return null }
     const limite = prazo(PRAZO_DA_REFERENCIA_MS)
     try {
         const r = await fetch(URL_DA_API_ANTHROPIC, {
@@ -42,7 +42,7 @@ export async function proporReferencia(chave: string | undefined, palavra: strin
             headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': VERSAO_DA_API_ANTHROPIC },
             signal: limite.signal,
             body: JSON.stringify({
-                model: MODELO_PADRAO_DA_IA, max_tokens: 100, output_config: { effort: 'low' }, system: INSTRUCAO_DA_REFERENCIA,
+                model: MODELO_PADRAO_DA_IA, max_tokens: 100, output_config: { effort: 'low' }, system: textos.referencia,
                 messages: [...historico, { role: 'user', content: pedidoDaReferencia(palavra, opcoes) }],
             }),
         })

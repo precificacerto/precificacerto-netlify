@@ -1,4 +1,4 @@
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero, numeroCitado } from '@/lib/atendimentos-ia/referencia-por-numero'
+import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, nomeDoOrcamento, referenciaPorNumero, numeroCitado, pedidoSemNumero } from '@/lib/atendimentos-ia/referencia-por-numero'
 
 describe('0050 — reconhecer a referência por número', () => {
     it.each([
@@ -165,5 +165,78 @@ describe('0079 — identificação tolerante: erro de digitação e abreviação
 describe('0080 — o número que o vendedor diz é SEMPRE o do levantamento (o número interno nunca entra em busca)', () => {
     it.each([['atualizar orçamento 34', 34], ['orçamento 31', 31], ['31-PVC', 31], ['orçamento 31-PVC', 31], ['atualizar orçamento 14', 14]])('"%s" é o orçamento do levantamento %i, e calcula', (t, n) => {
         expect(referenciaPorNumero(t)).toEqual({ tipo: 'levantamento', numero: n, calcular: true })
+    })
+})
+
+describe('0134 — o complemento aponta o levantamento existente', () => {
+    const { numeroDoComplemento } = jest.requireActual('@/lib/atendimentos-ia/referencia-por-numero') as typeof import('@/lib/atendimentos-ia/referencia-por-numero')
+    const CASO = '4 portas internas com marco de normal, padrão, branca, e 2 portas padrão preto. Cliente Cassiano José steffen - complemento 39 - portas internas'
+    it('o caso real: "complemento 39" é o levantamento 39', () => {
+        expect(numeroDoComplemento(CASO)).toBe(39)
+        expect(numeroCitado(CASO)).toEqual({ tipo: 'levantamento', numero: 39 })
+    })
+    it('as formas: complemento ao 39, complemento do levantamento 39, adicional ao 39, complemento nº 7', () => {
+        for (const [t, n] of [['complemento ao 39', 39], ['Complemento do levantamento 39', 39], ['adicional ao 39: 2 portas', 39], ['complemento nº 7', 7], ['no levantamento 12, 2 portas', null]] as const) {
+            expect(numeroDoComplemento(t)).toBe(n)
+        }
+        expect(numeroCitado('no levantamento 12, 2 portas')).toEqual({ tipo: 'levantamento', numero: 12 })
+    })
+    it('não é complemento: adicional da porta, complemento sem número, número solto', () => {
+        for (const t of ['porta com adicional bicolor', 'adicional laca 2 unidades', 'complemento da obra', '2 portas 39 unidades']) expect(numeroDoComplemento(t)).toBeNull()
+    })
+})
+
+describe('0137 — o número do levantamento em qualquer posição da frase, com verbo de ação (conversa real de 05/12/2026)', () => {
+    it('"atualize as portas internas do 39" é o levantamento 39, da família porta interna, calculando', () => {
+        expect(referenciaPorNumero('atualize as portas internas do 39', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 39, calcular: true, familia: 'PORTA_INTERNA' })
+    })
+    it('"atualizar o 39" e "gera as portas do 39": levantamento 39 (a segunda, só a porta interna não — "portas" sozinho não restringe)', () => {
+        expect(referenciaPorNumero('atualizar o 39', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 39, calcular: true })
+        expect(referenciaPorNumero('gera as portas do 39', { numeroNu: false })).toEqual({ tipo: 'levantamento', numero: 39, calcular: true })
+    })
+    it('quantidade NÃO é levantamento: "gera 4 portas", "gera duas portas de 800 por 2100", "atualizar 2 janelas"', () => {
+        for (const t of ['gera 4 portas', 'gera duas portas de 800 por 2100', 'atualizar 2 janelas', 'gera 4 portas internas 800 por 2100']) expect(referenciaPorNumero(t, { numeroNu: false })).toBeNull()
+    })
+})
+
+describe('0140 — o pedido SEM número (o levantamento é o do contexto)', () => {
+    it('"então pode me atualizar o arquivo do levantamento?" e "manda o pdf do orçamento" valem; com número, esquadria ou sem verbo, não', () => {
+        expect(pedidoSemNumero('então pode me atualizar o arquivo do levantamento?')).toEqual({ calcular: true })
+        expect(pedidoSemNumero('manda o pdf do orçamento')).toEqual({ calcular: false })
+        for (const t of ['atualizar o levantamento 39', 'atualiza as janelas do levantamento', 'o arquivo do levantamento', 'quero uma janela de correr']) expect(pedidoSemNumero(t)).toBeNull()
+    })
+})
+
+
+describe('o RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { fraseDoResumoSimples, avisoSemOsPercentuaisMantidos, numeroDoResumo } = require('@/lib/atendimentos-ia/referencia-por-numero') as typeof import('@/lib/atendimentos-ia/referencia-por-numero')
+    it('dois orçamentos: o nome, uma linha por orçamento (número, família, valor), um respiro e o total dos dois', () => {
+        expect(fraseDoResumoSimples('cassiano josé steffen', [
+            { numeroExibido: '39-PVC', familias: ['PVC'], valor: 12345.67 },
+            { numeroExibido: '39-PMJ', familias: ['Porta Interna MJ'], valor: 1234.56 },
+        ])).toBe('Cassiano José Steffen\n\n39-PVC: R$ 12.345,67\n39-PMJ: R$ 1.234,56\n\nTotal: R$ 13.580,23')
+    })
+    it('um orçamento só: sem linha de total', () => {
+        expect(fraseDoResumoSimples('Marinez Flores', [{ numeroExibido: '13-PVC', familias: ['PVC'], valor: 1154.51 }])).toBe('Marinez Flores\n\n13-PVC: R$ 1.154,51')
+    })
+    it('o total soma ao centavo (sem 0,1+0,2 = 0,30000000000000004)', () => {
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: '1-A', familias: ['A'], valor: 0.1 }, { numeroExibido: '1-B', familias: ['B'], valor: 0.2 }])).toContain('Total: R$ 0,30')
+    })
+    it('sem valor (zero, nulo, NaN) ou sem número que o vendedor leia: NULO — o resumo de sempre, nunca um valor inventado', () => {
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: '1-A', familias: ['A'], valor: 0 }])).toBeNull()
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: '1-A', familias: ['A'], valor: Number.NaN }])).toBeNull()
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: null, familias: ['A'], valor: 10 }])).toBeNull()
+        expect(fraseDoResumoSimples('A', [])).toBeNull()
+    })
+    it('o número é o exibido; o orçamento de antes (exibido = interno) usa o do levantamento; sem nenhum, nulo', () => {
+        expect(numeroDoResumo({ numero: 14, numeroExibido: '31-PVC', levantamentoNumero: 31 })).toBe('31-PVC')
+        expect(numeroDoResumo({ numero: 2, numeroExibido: '2', levantamentoNumero: 13 })).toBe('13')
+        expect(numeroDoResumo({ numero: 2, numeroExibido: '2', levantamentoNumero: null })).toBeNull()
+    })
+    it('o aviso perde só a frase dos percentuais mantidos; a edição manual substituída continua', () => {
+        expect(avisoSemOsPercentuaisMantidos('O orçamento 39-PVC: percentuais mantidos (editados à mão em 04/12 15:36).')).toBeNull()
+        expect(avisoSemOsPercentuaisMantidos('O orçamento 1 tinha edição manual, e ela foi substituída.\n\nO orçamento 39-PVC: percentuais mantidos (editados à mão em 04/12 15:36).')).toBe('O orçamento 1 tinha edição manual, e ela foi substituída.')
+        expect(avisoSemOsPercentuaisMantidos(null)).toBeNull()
     })
 })

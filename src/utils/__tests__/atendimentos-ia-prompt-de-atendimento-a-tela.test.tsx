@@ -27,6 +27,10 @@ Object.defineProperty(window, 'matchMedia', {
     }),
 })
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const A = () => require('@/utils/atendimentos-ia-agentes') as typeof import('@/utils/atendimentos-ia-agentes')
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const B = () => require('@/utils/__tests__/fixtures/agentes-do-catalogo') as typeof import('@/utils/__tests__/fixtures/agentes-do-catalogo')
 const CONTA = '20e08592-f957-4e72-b7eb-251387e34eb9'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const U = () => require('@/utils/atendimentos-ia-contexto') as typeof import('@/utils/atendimentos-ia-contexto')
@@ -38,6 +42,11 @@ const pedidos: Array<{ chave: string; corpo: unknown }> = []
 beforeEach(() => {
     pedidos.length = 0
     respostas = {
+        // o prompt base mora no CATÁLOGO (0135, 04/12/2026): a tela o lê da rota dos agentes, que aqui devolve o texto da fixture numa seção só
+        [`GET ${A().rotaDosAgentes}`]: {
+            status: 200,
+            body: { familias: [], agentes: [{ chave: 'BASE', nome: 'Prompt base', descricao: '', ordem: 1, secoes: [{ id: 's1', agente: 'BASE', slot: 'PRINCIPAL', ordem: 1, tipo: 'REGRAS', titulo: 'Prompt base', emBrancoAntes: false, texto: B().PROMPT_BASE, versao: 1, atualizadoEm: '2026-12-04T00:00:00Z' }] }] },
+        },
         [`GET ${U().rotaDoContexto(CONTA)}`]: { status: 200, body: { texto: 'Fale curto.', atualizado_em: '2026-10-27T13:05:00Z', atualizado_por: 'Consultor' } },
         [`PUT ${U().rotaDoContexto(CONTA)}`]: { status: 200, body: { depois: {} } },
     }
@@ -154,8 +163,6 @@ describe('(5) a linha que separa as camadas', () => {
  * da conversa (`PROMPT_BASE`), aparece ACIMA do campo da empresa, não é editável, e não depende da leitura do contexto.
  */
 describe('(6) o prompt base aparece em leitura, acima do campo da empresa', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const B = () => require('@/utils/atendimentos-ia-prompt-base') as typeof import('@/utils/atendimentos-ia-prompt-base')
     const base = (host: HTMLElement) => host.querySelector('[data-prompt-base]') as HTMLElement | null
 
     it('o texto inteiro do base, o aviso de não copiar, e nada para editar nele', async () => {

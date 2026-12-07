@@ -12,12 +12,13 @@
  *     lendo as duas fontes" (dono do produto, 11/11/2026): material e fabricação — as duas estão no `custo_liquido_total`.
  *   - O MAIOR RESTO, com DESEMPATE DETERMINÍSTICO: cada item recebe o piso do seu quinhão por unidade; os centavos que sobram vão, em blocos de
  *     uma unidade do item (a quantidade dele), aos de maior resto, e no empate à MENOR ORDEM. O mesmo orçamento dá sempre o mesmo arquivo.
- *   - QUANDO NÃO FECHA, RECUSA: com todas as quantidades múltiplas de um mesmo número e a sobra que ele não divide (dois itens de 2 unidades e
- *     um centavo sobrando), nenhuma partilha em centavos inteiros fecha exato — a recusa nomeia a sobra e as quantidades. Nunca aproxima.
+ *   - QUANDO NÃO FECHA (0138): o ajuste de centavos vai ao item de maior valor — NUNCA recusa. (Antes, recusava: com todas as quantidades múltiplas de um mesmo número e a sobra que ele não divide (dois itens de 2 unidades e
+ *     um centavo sobrando), nenhuma partilha em centavos inteiros fecha exato — a recusa nomeava a sobra e as quantidades.)
  */
 
 export type ItemDoRateio = { ordem: number; quantidade: number; peso: number }
-export type ItemRateado = { ordem: number; quantidade: number; unitario: number; total: number }
+/** `ajuste` (0138): centavos que a partilha por unidade não fechou e foram para o total deste item (o de maior valor); o total do item é unitário × quantidade + ajuste. */
+export type ItemRateado = { ordem: number; quantidade: number; unitario: number; total: number; ajuste?: number }
 export type Rateio = { ok: true; itens: ItemRateado[]; centavos: number } | { ok: false; recusa: string }
 
 /** A escala dos pesos em inteiros (6 casas): o custo vem com mais casas que o centavo, e a partilha não pode depender da representação binária. */
@@ -76,8 +77,14 @@ export function ratearOperacaoInterna(interna: number, itens: readonly ItemDoRat
         for (let s = 0; s <= r; s++) pode[k][s] = pode[k + 1][s] || (q <= s && pode[k + 1][s - q])
     }
     if (!pode[0][r]) {
-        const quantidades = itens.map((i) => i.quantidade)
-        return { ok: false, recusa: fraseDaSobra(r, quantidades, quantidades.reduce(mdc)) }
+        // 0138 (PO, 05/12/2026): a sobra que nenhuma partilha por unidade fecha NÃO recusa o PDF — vai, em centavos, ao total do item de MAIOR valor
+        // (empate: menor ordem), para a soma dos itens bater com o total ao centavo. Só o total desse item deixa de ser unitário × quantidade.
+        // primeiro as unidades inteiras que ainda cabem (maior resto primeiro); o que sobra DISSO (menor que a menor quantidade livre) é o ajuste
+        let falta = r
+        for (const f of fila) { const q = Number(f.q); if (q <= falta) { f.unitario += UM; falta -= q } }
+        const maior = [...base].sort((a, b) => { const va = a.unitario * a.q; const vb = b.unitario * b.q; return va === vb ? a.ordem - b.ordem : va > vb ? -1 : 1 })[0]
+        const comAjuste = base.map((b) => ({ ordem: b.ordem, quantidade: Number(b.q), unitario: Number(b.unitario), total: Number(b.unitario * b.q) + (b.k === maior.k ? falta : 0), ...(b.k === maior.k && falta > 0 ? { ajuste: falta } : {}) }))
+        return { ok: true, itens: comAjuste, centavos: Number(T) }
     }
     let s = r
     for (let k = 0; k < n && s > 0; k++) {

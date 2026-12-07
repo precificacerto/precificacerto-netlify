@@ -1,5 +1,7 @@
 # ADR-016 — PIS/COFINS sobre (Âncora − ICMS − ISS) + alíquota efetiva consolidada
 
+> **Nota de 05/12/2026:** o ADR-013, que este revoga, foi removido da pasta (obsoleto, sem uso). O texto dele está no histórico do git, antes do commit que o removeu.
+
 **Status:** ACCEPTED (Founder 2026-05-29)
 **Engine:** Motor V17 (`src/utils/mrm-engine-v17/`)
 **Revoga:** ADR-013 (base `Âncora − ICMS`, sem subtrair ISS)

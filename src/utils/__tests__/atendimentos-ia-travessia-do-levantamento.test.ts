@@ -125,7 +125,7 @@ import { fraseDoQueMudou, fraseDosAproximados } from '@/lib/atendimentos-ia/trav
 import { pedidoDeAtualizar } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 import { ErroNaoEncontrado, LIMITE_DO_NOME as LIMITE_DO_NOME_DO_ORCAMENTO } from '@/lib/atendimentos-ia/orcamentos-ia'
 import {
-    LIMITE_DO_NOME, atualizarOrcamento, diferencaDoOrcamento, edicaoManualMaisNova, fraseDaEdicaoManualSubstituida, fraseDoNome, fraseDoOrcamentoArquivado, fraseDoParcialQueContinua,
+    LIMITE_DO_NOME, atualizarOrcamento, diferencaDoOrcamento, edicaoManualMaisNova, fraseDosPercentuaisMantidos, fraseDoNome, fraseDoOrcamentoArquivado, fraseDoParcialQueContinua,
     fraseDoOrcamentoJaAtualizado, mesmaFamilia, type ItemAtivoDoOrcamento, type ItemDoPlanoComparado,
 } from '@/lib/atendimentos-ia/travessia-do-levantamento'
 import { fraseDoArquivoQueNaoChegou } from '@/lib/atendimentos-ia/arquivo-que-nao-chegou'
@@ -694,20 +694,31 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         expect(juntarResultados([{ familia: 'PVC', r: um }, { familia: 'ALUMINIO', r: { rastro: 'b', paraOVendedor: null, questionamentos: 'q' } }]))
             .toEqual({ rastro: 'familia=PVC a | familia=ALUMINIO b', paraOVendedor: 'x', enviadoPara: '51', idDoEnvio: 'i', questionamentos: 'q' })
     })
-    it('a EDIÇÃO MANUAL mais nova que a última atualização: a atualização vale e AVISA; a data e o autor ficam; depois, o aviso para sozinho', async () => {
+    it('0130 — a EDIÇÃO MANUAL: a atualização vale, os PERCENTUAIS editados à mão ficam e a resposta diz desde quando; a marca fica', async () => {
         await atravessarNoSim(T, LEV, naEtapa)
         comFamilia('PVC')
-        Object.assign(orcamento1(), { atualizado_em: '2026-11-13T10:00:00.000Z', editado_manualmente_em: '2026-11-13T11:00:00.000Z', editado_manualmente_por: 'u-1' })
+        Object.assign(orcamento1(), { atualizado_em: '2026-11-13T10:00:00.000Z', editado_manualmente_em: '2026-11-13T11:00:00.000Z', editado_manualmente_por: 'u-1', comissao_percentual: 7.5, lucro_projetado_percentual: 3, reserva_tecnica_percentual: 2 })
         estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-1')!.largura_mm = 2700
         const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
-        expect(r.aviso).toBe(fraseDaEdicaoManualSubstituida(1))
-        expect(r.rastro).toContain('edicao_manual=substituida')
-        expect(orcamento1()).toEqual(expect.objectContaining({ editado_manualmente_em: '2026-11-13T11:00:00.000Z', editado_manualmente_por: 'u-1' }))
+        expect(r.aviso).toBe(fraseDosPercentuaisMantidos(1, '2026-11-13T11:00:00.000Z'))
+        expect(r.aviso).toMatch(/percentuais mantidos \(editados à mão em 13\/11 08:00\)/)
+        expect(r.rastro).toContain('percentuais=mantidos_da_edicao_manual')
+        expect(orcamento1()).toEqual(expect.objectContaining({ editado_manualmente_em: '2026-11-13T11:00:00.000Z', editado_manualmente_por: 'u-1', comissao_percentual: 7.5, lucro_projetado_percentual: 3, reserva_tecnica_percentual: 2 }))
         expect(Date.parse(String(orcamento1().atualizado_em))).toBeGreaterThan(Date.parse('2026-11-13T11:00:00.000Z'))
-        // a próxima mudança: a edição manual já não é a mais nova — nenhum aviso, e nenhum UPDATE na marca dela
+        // a marca não é apagada por nenhuma atualização, e os percentuais continuam os do orçamento na próxima
         estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-1')!.largura_mm = 2800
-        expect((await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)).aviso).toBeUndefined()
+        await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
+        expect(orcamento1()).toEqual(expect.objectContaining({ editado_manualmente_em: '2026-11-13T11:00:00.000Z', comissao_percentual: 7.5, lucro_projetado_percentual: 3, reserva_tecnica_percentual: 2 }))
         expect(estado.ops.filter((o) => o.op === 'update' && o.carga && typeof o.carga === 'object' && 'editado_manualmente_em' in (o.carga as object))).toEqual([])
+    })
+    it('0130 — sem edição manual, os percentuais seguem o levantamento (o primeiro orçamento e a atualização dele)', async () => {
+        await atravessarNoSim(T, LEV, naEtapa)
+        comFamilia('PVC')
+        Object.assign(orcamento1(), { editado_manualmente_em: null, comissao_percentual: 99 })
+        estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-1')!.largura_mm = 2700
+        const r = await atravessarNoSim(T, LEV, naEtapa, reenvio.fn)
+        expect(r.aviso).toBeUndefined()
+        expect(Number(orcamento1().comissao_percentual)).not.toBe(99)
     })
     it('o orçamento ARQUIVADO recusa a atualização: a falta nomeada, nada gravado, nada calculado — e ele continua arquivado', async () => {
         await atravessarNoSim(T, LEV, naEtapa)
@@ -996,5 +1007,29 @@ describe('(P) o PERFIL DO VENDEDOR POR FAMÍLIA (dono do produto, 04/12/2026; mi
         estado.db.orcamentista_vendedor_perfil_familia = [perfil('PVC', 5, 'PROPORCIONAL', 10), perfil('ALUMINIO', 8, 'CONGELADA', 20)]
         estado.db.orcamentista_orcamento = [{ id: 'o-alu', tenant_id: T, origem: 'agente', levantamento_id: LEV, familia: 'ALUMINIO', comissao_percentual: 8, reserva_tecnica_percentual: 0, lucro_projetado_percentual: 20 }]
         expect((await percentuaisDoOrcamento(T, 'o-alu')).map((p) => p.origem)).toEqual(['base_de_conhecimento', 'zero_por_ausencia', 'base_de_conhecimento'])
+    })
+})
+
+describe('juntarResultados: a falha de uma família não some quando a outra enviou o arquivo (PO, 06/12/2026)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { juntarResultados } = require('@/lib/atendimentos-ia/travessia-do-levantamento')
+    it('a família que não chegou entra no aviso, ao lado do aviso da que chegou', () => {
+        const r = juntarResultados([
+            { familia: 'PVC', r: { rastro: 'a', paraOVendedor: 'Atualizei o orçamento 39-PVC.', aviso: 'Percentuais mantidos.', enviadoPara: '5547', idDoEnvio: 'x' } },
+            { familia: 'PORTA_INTERNA_MJ', r: { rastro: 'b', paraOVendedor: 'O orçamento 39-PMJ não chegou: o cálculo falhou.' } },
+        ])
+        expect(r.aviso).toContain('Percentuais mantidos.')
+        expect(r.aviso).toContain('O orçamento 39-PMJ não chegou')
+    })
+    it('sem arquivo enviado por ninguém, nada é duplicado no aviso (o paraOVendedor já mostra tudo)', () => {
+        const r = juntarResultados([
+            { familia: 'PVC', r: { rastro: 'a', paraOVendedor: 'falhou 1' } },
+            { familia: 'PI', r: { rastro: 'b', paraOVendedor: 'falhou 2' } },
+        ])
+        expect(r.aviso).toBeUndefined()
+    })
+    it('uma família só: o resultado volta intacto', () => {
+        const x = { rastro: 'a', paraOVendedor: 'ok', aviso: 'av' }
+        expect(juntarResultados([{ familia: 'PVC', r: x }])).toBe(x)
     })
 })

@@ -34,6 +34,7 @@ import {
 import {
     arvoreDoDepois, formularioDaArvore, planoDaArvore, type ArvoreLida, type EstadoDaArvore,
 } from '@/page-parts/atendimentos-ia/base-de-conhecimento/arvore'
+import { CnpjDaFamilia, CnpjsDaEmpresa } from './cnpjs-da-empresa.component'
 import { MateriasPrimas } from '@/page-parts/atendimentos-ia/base-de-conhecimento/materias-primas.component'
 import { EtapasDaFamilia } from '@/page-parts/atendimentos-ia/etapas-da-familia.component'
 
@@ -188,6 +189,18 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
         }
     }
 
+    async function relerAArvore() {
+        const nova = await chamarRota<ArvoreLida>(ROTAS_DA_BASE.arvore(tenantId))
+        setArvore(nova)
+        setFormArvore(formularioDaArvore(nova))
+    }
+    /** O CNPJ da família grava na hora, por rota própria, e relê a árvore — só sem alteração pendente. */
+    async function vincularCnpj(materiaPrimaId: string, cnpjId: string | null) {
+        await chamarRota(ROTAS_DA_BASE.cnpjDaMateriaPrima(tenantId), 'PUT', { materia_prima: materiaPrimaId, cnpj_id: cnpjId })
+        await relerAArvore()
+        message.success('CNPJ da família salvo')
+    }
+
     /** O título da família é o nome da matéria-prima: grava na hora, por rota própria, e relê a árvore — só sem alteração pendente. */
     async function renomear(materiaPrimaId: string, nome: string) {
         setErroDoNome(null)
@@ -295,6 +308,10 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
             naoEnviado={avisoDaArvore && 'locais' in avisoDaArvore ? avisoDaArvore.locais : null}
             aoMudarAFamilia={mudarAFamilia} familiaTravada={pendentes > 0} erroDaFamilia={erroDaFamilia}
             aoMudarOFormato={mudarOFormato} erroDoFormato={erroDoFormato}
+            cnpjDaFamilia={arvore?.cnpjs_da_empresa ? (m) => (
+                <CnpjDaFamilia key={`${m.id}:${(arvore.materias_primas.find((x) => x.id === m.id)?.cnpj_id) ?? ''}`} cnpjs={arvore.cnpjs_da_empresa ?? []} travado={pendentes > 0}
+                    cnpjId={arvore.materias_primas.find((x) => x.id === m.id)?.cnpj_id ?? null} aoVincular={(id) => vincularCnpj(m.id as string, id)} />
+            ) : undefined}
             aoRenomear={renomear} erroDoNome={erroDoNome} etapasDaFamilia={(m) => (
                 <EtapasDaFamilia key={m.id} tenantId={tenantId} materiaPrimaId={m.id as string} nichoId={arvore?.nicho?.id ?? null}
                     principais={m.categorias.map((c) => c.fornecedores.principal).filter((f): f is string => f !== null)}
@@ -401,6 +418,8 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
             {/* A marca e as observações gravam sozinhas, fora do "Salvar alterações": cada uma é a ação inteira (16/11/2026) */}
             <MarcaDaEmpresa tenantId={tenantId} />
             <ObservacoesDoOrcamento tenantId={tenantId} />
+            {/* Os CNPJs da empresa (06/12/2026) são cadastrados pela PRÓPRIA conta, em Configurações; aqui só se leem. Só aparecem com a migração aplicada */}
+            {arvore?.cnpjs_da_empresa && <CnpjsDaEmpresa cnpjs={arvore.cnpjs_da_empresa} />}
             {ORDEM_DOS_BLOCOS.map((b) => (b === 'ambientes' ? blocoDosAmbientes
                 : b === 'vendedores' ? blocoDosVendedores
                     : b === 'adicionais' ? blocoDosAdicionais

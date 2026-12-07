@@ -16,6 +16,7 @@
  * O LOG: uma linha `[BASE-DE-CONHECIMENTO]` em `console.error` (o log da Vercel deste projeto só
  * exibe stderr), com a função e o código do erro — nunca o corpo do pedido.
  */
+import { FalhaDosCnpjs, lerCnpjsDaConta } from '@/lib/cnpjs-da-conta-servidor'
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { supabaseAdmin } from '@/supabase/admin'
 import { NICHO_DAS_ESQUADRIAS, UUID, ehNichoDasEsquadrias, type ErroNomeado } from '@/lib/atendimentos-ia/base-de-conhecimento'
@@ -319,6 +320,17 @@ export function categoriasDasTabelas(tabelas: ReadonlyArray<{ categoria_chave?: 
 }
 
 /**
+ * Os CNPJs da empresa com o regime e a alíquota do DAS (06/12/2026), por regime e CNPJ. `undefined` = a tabela ainda não existe (migração
+ * pendente: 42P01/PGRST205); qualquer outra falha é falha de leitura. A alíquota nula segue nula: nunca zero.
+ */
+async function lerCnpjsDaEmpresa(tenantId: string): Promise<Linha[] | undefined> {
+    try { return await lerCnpjsDaConta(tenantId) as unknown as Linha[] | undefined } catch (e) {
+        if (e instanceof FalhaDosCnpjs) throw new FalhaDeLeitura(e.onde, e.codigo)
+        throw e
+    }
+}
+
+/**
  * A árvore inteira de uma empresa, numa resposta só. As linhas saem ESPALHADAS como o banco as
  * devolve: nenhum null vira false, vazio ou default — `config` null é "não configurado" e `instrucao` null é
  * "não informada". A ordem é feita aqui. As listas de vidro, ferragem e acabamento saíram da tela em 03/11/2026
@@ -328,6 +340,8 @@ export async function lerArvoreDaEmpresa(tenantId: string) {
     const nicho = await nichoDaEmpresa(tenantId)
     // O MODELO DA CONTA (23/11/2026): é o formato PRINCIPAL das famílias; o secundário é o outro. Só lido, para a tela nomear os dois.
     const daConta = await ler<{ modelo: string | null } | null>('orcamentista_config', db().from('orcamentista_config').select('modelo').eq('tenant_id', tenantId).maybeSingle())
+    // OS CNPJs DA EMPRESA (06/12/2026): ausente (undefined) quando a migração 20261206000300 não foi aplicada — a tela então não mostra o vínculo
+    const cnpjsDaEmpresa = await lerCnpjsDaEmpresa(tenantId)
     const categoriasDoCatalogo = (await ler<Linha[]>('orcamentista_categoria_catalogo', db().from('orcamentista_categoria_catalogo').select('*'))).sort(porOrdem)
     // AS RAMIFICAÇÕES DA FAMÍLIA (27/10/2026): cada família declara as categorias que usa, na ordem. A lista de TODAS
     // as categorias é o catálogo; quem diz quais valem para uma matéria-prima é a família dela. Falha ao ler é erro —
@@ -366,6 +380,7 @@ export async function lerArvoreDaEmpresa(tenantId: string) {
         tenant_id: tenantId,
         nicho,
         modelo_da_conta: daConta?.modelo ?? null,
+        ...(cnpjsDaEmpresa ? { cnpjs_da_empresa: cnpjsDaEmpresa } : {}),
         catalogo: { categorias: categoriasDoCatalogo, campos, familias, ramificacoes },
         fornecedores_do_nicho: fornecedoresDoNicho,
         linhas_por_fornecedor: await linhasPorFornecedor(tenantId),

@@ -133,6 +133,12 @@ describe('(1) o estado do cálculo gravado', () => {
     it('completo: todos os itens calculados e os totais gravados', () => {
         expect(estadoDoCalculo({ ...totais, itens: [item(1), item(2)] })).toBe('completo')
     })
+    it('0141: o item de REVENDA (tempo, valor do minuto e fabricação nulos juntos) é completo; a fabricação pela metade é incompleta', () => {
+        const revenda = (n: number) => ({ ...item(n), tempo_fabricacao_min: null as number | null, valor_minuto: null as number | null, custo_fabricacao: null as number | null })
+        expect(estadoDoCalculo({ ...totais, itens: [revenda(1), revenda(2)] })).toBe('completo')
+        expect(estadoDoCalculo({ ...totais, itens: [{ ...item(1), tempo_fabricacao_min: null }] })).toBe('incompleto')
+        expect(estadoDoCalculo({ ...totais, itens: [{ ...item(1), custo_fabricacao: null }] })).toBe('incompleto')
+    })
     it('INCOMPLETO: item com cálculo e o orçamento sem os totais (o passo zero parou no meio)', () => {
         expect(estadoDoCalculo({ valor_total_bruto: null, valor_total_liquido: null, itens: [item(1)] })).toBe('incompleto')
         expect(estadoDoCalculo({ valor_total_bruto: 845, valor_total_liquido: null, itens: [item(1)] })).toBe('incompleto')
@@ -266,8 +272,9 @@ describe('(4) a rota da precificação', () => {
         const r = await chamar('GET', ID)
         expect((r.corpo.orcamento as Record<string, unknown>).formato).toEqual({ formato: 'FABRICACAO' })
         const daMp = estado.ops.filter((o) => o.tabela === 'orcamentista_materia_prima')
-        expect(daMp.length).toBe(1)
-        expect(daMp[0].filtros).toContainEqual(['tenant_id', 'T'])
+        // duas leituras: o formato da família e o CNPJ da família (07/12/2026); as duas levam o tenant
+        expect(daMp.length).toBe(2)
+        for (const o of daMp) expect(o.filtros).toContainEqual(['tenant_id', 'T'])
         estado.db.orcamentista_materia_prima[0].formato = 'REVENDA'
         expect(((await chamar('GET', ID)).corpo.orcamento as Record<string, unknown>).formato).toEqual({ formato: 'REVENDA' })
     })
@@ -369,14 +376,12 @@ describe('(4) a rota da precificação', () => {
         expect([c.tenantId, c.id, c.autor]).toEqual(['T', ID, 'usuario'])
         expect(c.dados).toMatchObject({ operacaoInterna: 3105.8, valorVenda: 3105.8, rateio: [{ ordem: 1, quantidade: 1, unitario: 310580, total: 310580 }] })
     })
-    it('o rateio que não fecha: o PREÇO fica salvo, o arquivo NÃO sai, e a resposta diz por quê (nunca um arquivo com centavo errado)', async () => {
+    it('0138 — o rateio que antes não fechava (dois itens de 2 un. e 1 centavo ímpar) NÃO recusa mais: o preço fica salvo e o arquivo sai, com o centavo no item de maior valor', async () => {
         montar({}, [{ ...item(1, { quantidade: 2 }), familia: 'PVC', tenant_id: 'T', orcamento_id: ID }, { ...item(2, { quantidade: 2 }), familia: 'PVC', tenant_id: 'T', orcamento_id: ID }])
         const r = await chamar('PATCH', ID, { ...CORPO_BOM, valor_venda: 10.01, valor_operacao_interna: 10.01 })
         expect(r.status).toBe(200)
-        expect(escritas()).toHaveLength(1)
-        expect(r.corpo.arquivo).toBeNull()
-        expect((r.corpo.recusas_do_arquivo as string[])[0]).toContain('não fecha exato: sobram 1 centavo(s)')
-        expect(arquivo.chamadas).toEqual([])
+        expect(r.corpo.recusas_do_arquivo ?? []).toEqual([])
+        expect(arquivo.chamadas).toHaveLength(1)
     })
     it('a recusa do próprio arquivo (a venda diferente da interna, por exemplo) também volta nomeada, com o preço salvo', async () => {
         montar()

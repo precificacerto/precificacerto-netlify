@@ -24,7 +24,7 @@ import { resolveMonthlyWorkload } from '@/utils/resolve-monthly-workload'
 import type { CalcBaseType } from '@/types/calc-base.type'
 import type { LoggedUser } from '@/types/logged-user.type'
 import {
-    entradaDoMotor, faltasDaPrecificacao, internaParaGravar, PRESET_DA_COMERCIALIZACAO, somaDasLinhas, tipoDoProdutoDoOrcamento,
+    entradaDoMotor, FALTA_DA_ALIQUOTA_DO_DAS, faltasDaPrecificacao, internaParaGravar, PRESET_DA_COMERCIALIZACAO, somaDasLinhas, tipoDoProdutoDoOrcamento,
     type OrcamentoNaPrecificacao,
 } from './precificacao-do-orcamento'
 
@@ -36,6 +36,12 @@ export type EmpresaDoPreco = {
     /** `ibs_reference_pct`/`cbs_reference_pct` da empresa; `null` = não informado (não entra, nem como zero). */
     ibsDaEmpresa: number | null
     cbsDaEmpresa: number | null
+    /**
+     * O CNPJ a que a FAMÍLIA do orçamento pertence (dono do produto, 06/12/2026): a revenda de portas internas é de um CNPJ do Simples Nacional,
+     * e a compra e a venda saem por ele. `undefined`/`null` = a família não tem CNPJ vinculado: vale o regime da empresa, como sempre. No Simples,
+     * IRPJ, CSLL, ICMS e PIS/COFINS viram UMA linha, o DAS, na alíquota que o onboarding gravou; comissão, lucro, reserva e despesas seguem.
+     */
+    cnpjDaFamilia?: { regime: 'LUCRO_REAL' | 'SIMPLES_NACIONAL'; dasPct: number | null } | null
 }
 
 export type PrecoDoOrcamento = {
@@ -48,10 +54,17 @@ export type PrecoDoOrcamento = {
 
 /** As frases que a tela também diz (`content.component.tsx`, `salvarOrcamento`): o servidor recusa pelas mesmas. */
 export const FALTA_DA_CARGA_HORARIA = 'a carga horária da equipe produtiva (Configurações → Equipe): sem ela o valor do minuto não existe'
+/** A família é do Simples Nacional e o CNPJ dela não tem a alíquota do DAS: a frase mora em `precificacao-do-orcamento.ts` (a tela e o servidor dizem a mesma). */
+export { FALTA_DA_ALIQUOTA_DO_DAS }
 export const FALTA_DO_PRECO_FORMADO = 'o preço formado: a precificação não saiu (confira os percentuais e a margem)'
 
 export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empresa: EmpresaDoPreco): { preco: PrecoDoOrcamento } | { faltas: string[] } {
-    const { usuario, calcBase } = empresa
+    const { calcBase } = empresa
+    // o CNPJ da família no Simples: a conta é a do Simples, com o DAS como o imposto único (`customTaxPercent`, o mesmo campo que a tela usa)
+    const simples = empresa.cnpjDaFamilia?.regime === 'SIMPLES_NACIONAL'
+    const das = simples ? empresa.cnpjDaFamilia?.dasPct ?? null : null
+    if (simples && !(typeof das === 'number' && Number.isFinite(das) && das > 0 && das < 100)) return { faltas: [FALTA_DA_ALIQUOTA_DO_DAS] }
+    const usuario = simples ? { ...empresa.usuario, taxableRegime: 'SIMPLES_NACIONAL' } : empresa.usuario
     const regime = usuario.taxableRegime
     const isLucroReal = regime === 'LUCRO_REAL'
     const isLucroPresumido = regime === 'LUCRO_PRESUMIDO'
@@ -76,7 +89,7 @@ export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empre
     }
 
     const conta = calcularNoMotorDoProduto({
-        currentUser: usuario, calcBase, productType, productPriceInfo: inicial, additionalIrpjPercent: 0, customTaxPercent: null,
+        currentUser: usuario, calcBase, productType, productPriceInfo: inicial, additionalIrpjPercent: 0, customTaxPercent: das,
         isLRorLP, modo, itemsPriceSum: 0,
     })
     const info = conta ? { ...inicial, ...conta.campos, ...conta.porProdutoDoServico(inicial) } : inicial
@@ -95,7 +108,7 @@ export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empre
     const icmsEmUso = em.icms
     const pisCofins = em.pisCofinsEfetivo
     const p = formarPrecoDoProduto({
-        currentUser: usuario, calcBase, productPriceInfo: info, customTaxPercent: null, additionalIrpjPercent: 0,
+        currentUser: usuario, calcBase, productPriceInfo: info, customTaxPercent: das, additionalIrpjPercent: 0,
         icmsPct: icmsEmUso ?? 0, pisCofinsLRPct: pisCofins ?? 0, freightValue: 0, insuranceValue: 0, accessoryExpensesValue: 0,
         ibsPct: isLRorLPorSH ? em.ibs : null, cbsPct: isLRorLPorSH ? em.cbs : null, isPct: em.is ?? 0, ipiPct: em.ipi ?? 0,
         ibsBaseCode: null, cbsBaseCode: null, isBaseCode: null, ipiBaseCode: null,

@@ -21,7 +21,7 @@ import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } fr
 import { prazo } from '@/lib/atendimentos-ia/prazo'
 import { blocosDoSistema } from '@/lib/atendimentos-ia/pedido-ao-modelo'
 import { temDinheiro } from '@/lib/atendimentos-ia/contexto-do-atendimento'
-import { PROMPT_BASE } from '@/utils/atendimentos-ia-prompt-base'
+import { lerTextosDosAgentes } from './catalogo-de-agentes'
 import type { MensagemDoHistorico } from '@/lib/atendimentos-ia/conversa-gravada'
 
 export const LIMITE_DA_REDACAO = 700
@@ -33,17 +33,9 @@ export const CODIGO_DE_FORNECEDOR = /\b[A-Z]{1,5}\d{2,}\b/
  */
 export const PALAVRA_ESQUADRIA = /esquadria/i
 
-export const INSTRUCAO_DA_REDACAO = [
-    'TAREFA: reescreva o RASCUNHO abaixo como você, a secretária orçamentista, diria ao vendedor pelo WhatsApp, em resposta à MENSAGEM DO VENDEDOR. O rascunho é o que o sistema decidiu dizer; você decide só a forma.',
-    '- Mantenha TODO o conteúdo do rascunho: o que falta, de qual item, os nomes entre aspas, os números, as datas e cada opção listada. Não acrescente informação, não faça pergunta nova, não responda por ele.',
-    '- Frases curtas, linguagem de obra, sem emoji, sem introdução, sem "Anotado", "Perfeito", "Entendido". Nunca mande o vendedor responder numa forma ditada.',
-    '- Nunca escreva valor, preço, percentual ou código de fornecedor.',
-    '- Cada peça do levantamento é um ITEM ("Item 1", "Item 2"): escreva sempre item, nunca outra palavra para ela.',
-    '- Não repita a sua última resposta da conversa: diga de outro jeito.',
-    '- Responda SÓ com o texto final, sem título, sem aspas em volta e sem comentário.',
-].join('\n')
+// O TEXTO da tarefa mora no catálogo de agentes (agente REDACAO, aba Agentes — 0135): o código só lê. Era a constante INSTRUCAO_DA_REDACAO.
 
-export type MotivoDaRedacao = 'usada' | 'ausente' | 'vazia' | 'longa' | 'sem_conteudo' | 'dinheiro' | 'codigo' | 'esquadria' | 'repetida' | 'erro' | 'rascunho_com_dinheiro' | 'prazo'
+export type MotivoDaRedacao = 'usada' | 'ausente' | 'vazia' | 'longa' | 'sem_conteudo' | 'dinheiro' | 'codigo' | 'esquadria' | 'repetida' | 'erro' | 'rascunho_com_dinheiro' | 'prazo' | 'sem_agente'
 /** O PRAZO da redação (dono do produto, 04/11/2026): 15 s. "Estourou, cai para a frase de reserva e segue — redação é luxo, nunca pode derrubar o turno." */
 export const PRAZO_DA_REDACAO_MS = 15_000
 export type Redacao = { texto: string; motivo: 'usada' } | { texto: null; motivo: Exclude<MotivoDaRedacao, 'usada'> }
@@ -90,13 +82,16 @@ export type ContextoDaRedacao = {
 export const pedidoDaRedacao = (mensagem: string, rascunho: string) => `MENSAGEM DO VENDEDOR:\n${mensagem}\n\nRASCUNHO:\n${rascunho}`
 
 /** O sistema do pedido de redação: o prompt base (com a personalidade), a tarefa, e o contexto da empresa no fim. */
-export function sistemaDaRedacao(blocoDaEmpresa: string | null): string {
-    return [PROMPT_BASE, '', INSTRUCAO_DA_REDACAO, ...(blocoDaEmpresa ? ['', blocoDaEmpresa] : [])].join('\n')
+export function sistemaDaRedacao(textos: { base: string; redacao: string }, blocoDaEmpresa: string | null): string {
+    return [textos.base, '', textos.redacao, ...(blocoDaEmpresa ? ['', blocoDaEmpresa] : [])].join('\n')
 }
 
 /** Pede ao modelo a redação do rascunho e a valida. Nunca lança: toda falha é um motivo, e quem chama manda o rascunho. */
 export async function redigir(chave: string, rascunho: string, c: ContextoDaRedacao): Promise<Redacao> {
     if (temDinheiro(rascunho)) return { texto: null, motivo: 'rascunho_com_dinheiro' }
+    // os textos vêm do catálogo; sem eles a redação não acontece e sai o rascunho (a falta é dita pela conversa, que lê os mesmos textos antes)
+    let textos: Awaited<ReturnType<typeof lerTextosDosAgentes>>
+    try { textos = await lerTextosDosAgentes() } catch { return { texto: null, motivo: 'sem_agente' } }
     const limite = prazo(PRAZO_DA_REDACAO_MS)
     try {
         const r = await fetch(URL_DA_API_ANTHROPIC, {
@@ -108,7 +103,7 @@ export async function redigir(chave: string, rascunho: string, c: ContextoDaReda
                 max_tokens: 400,
                 output_config: { effort: 'low' },
                 // o sistema da redação é todo estável por conta: um bloco só, marcado para o cache (05/11/2026)
-                system: blocosDoSistema(sistemaDaRedacao(c.blocoDaEmpresa)),
+                system: blocosDoSistema(sistemaDaRedacao(textos, c.blocoDaEmpresa)),
                 messages: [...c.historico, { role: 'user', content: pedidoDaRedacao(c.mensagem, rascunho) }],
             }),
         })

@@ -32,10 +32,7 @@
  *          context e rates antes de invocar.
  */
 
-import { calculateMarginReapuration } from '@/utils/margin-reapuration'
-import { runShadowComparison, type ShadowContext } from '@/utils/mrm-shadow'
 import {
-  MRM_ENGINE_VERSION,
   type ReapurationInput,
   type TaxBreakdown,
   type TaxRatePeriod,
@@ -47,21 +44,6 @@ import {
  * histórico. `hydrateItemSnapshot` usa o tipo `ItemHydrationInput` abaixo.
  */
 export type ItemSnapshotInput = ReapurationInput
-
-/**
- * Constrói (ou recalcula) o snapshot fiscal de um item.
- *
- * STUB S1.4: delega ao motor sem modificação. O contract test
- * `items-snapshot-contract.test.ts` garante a paridade
- * `calculateMarginReapuration(x) === buildItemSnapshot(x)` dentro de R$0,01.
- *
- * @deprecated Prefira `hydrateItemSnapshot` para novos call-sites. Esta função
- *             continua existindo apenas como ponto de paridade para o
- *             contract test S1.4.
- */
-export function buildItemSnapshot(input: ItemSnapshotInput): TaxBreakdown {
-  return calculateMarginReapuration(input)
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // S1.2 — Hidratação real do snapshot (helper puro idempotente)
@@ -152,84 +134,3 @@ export interface ItemSnapshot {
   /** Para coluna `profit_pct` (NUMERIC). */
   profit_pct: number
 }
-
-/**
- * Constrói o snapshot fiscal de um item de forma PURA e IDEMPOTENTE.
- *
- * Idempotência (AC1): chamar 2x com mesmo input retorna deep-equal output.
- * Não tem efeitos colaterais (sem Supabase, sem fetch, sem cache mutável).
- *
- * Política do snapshot (AC3/AC4 + Q3):
- *   - `use_snapshot_rates = true` (default Q3) + `prev_breakdown` válido
- *      → PRESERVA `prev_breakdown` (imutável)
- *   - `use_snapshot_rates = true` + sem `prev_breakdown`
- *      → executa motor e congela snapshot
- *   - `use_snapshot_rates = false`
- *      → `tax_breakdown = null` (recálculo dinâmico, modo legacy)
- *
- * Os campos `commission_pct`/`profit_pct` SEMPRE são preenchidos a partir
- * do input do item (são pesos de redistribuição, não dependem da flag).
- *
- * @example
- * ```ts
- * const snap = hydrateItemSnapshot(
- *   { unit_price: 100, quantity: 2, commission_pct: 0.05, profit_pct: 0.10 },
- *   { regime: 'LUCRO_PRESUMIDO', rates, use_snapshot_rates: true }
- * )
- * await supabase.from('budget_items').insert({ ...itemRow, ...snap })
- * ```
- */
-export function hydrateItemSnapshot(
-  item: ItemHydrationInput,
-  ctx: TenantSnapshotContext,
-  shadowContext?: ShadowContext,
-): ItemSnapshot {
-  const commission_pct = item.commission_pct ?? 0
-  const profit_pct = item.profit_pct ?? 0
-
-  // AC4: flag false → recálculo dinâmico, persistimos apenas os pesos.
-  if (!ctx.use_snapshot_rates) {
-    return {
-      tax_breakdown: null,
-      commission_pct,
-      profit_pct,
-    }
-  }
-
-  // AC3: snapshot existente válido é PRESERVADO (imutabilidade pós-criação).
-  if (item.prev_breakdown && item.prev_breakdown.valid) {
-    return {
-      tax_breakdown: item.prev_breakdown,
-      commission_pct,
-      profit_pct,
-    }
-  }
-
-  // Sem snapshot anterior + flag true → recalcular e congelar. A entrada vem PRONTA do
-  // `buildMotorInput`; aqui só se afirma a política do snapshot (`use_snapshot_rates`), que é
-  // decisão desta camada e não do construtor.
-  const reapurationInput: ReapurationInput = {
-    ...item.motorInput,
-    use_snapshot_rates: true,
-  }
-
-  const tax_breakdown = calculateMarginReapuration(reapurationInput)
-
-  // Story MRM-V2-S3.1: fire-and-forget shadow comparison contra a edge
-  // function `calc-tax-engine`. NÃO afeta o output: idempotência preservada
-  // (AC1 de S1.2). Quando `mrm.shadow_mode_enabled=false` (default), a
-  // chamada é no-op imediato. `void` garante que caller não receba a Promise.
-  void runShadowComparison(reapurationInput, tax_breakdown, shadowContext)
-
-  return {
-    tax_breakdown,
-    commission_pct,
-    profit_pct,
-  }
-}
-
-/**
- * Marker exportado para facilitar identificação do snapshot helper em logs
- * e telemetria. Reflete a versão do motor subjacente.
- */
-export const ITEMS_SNAPSHOT_HELPER_VERSION = MRM_ENGINE_VERSION

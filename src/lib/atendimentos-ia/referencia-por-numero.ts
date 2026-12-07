@@ -11,7 +11,7 @@
  * ("levantamento 13: janela 1200 x 1000"), a mensagem é alteração — e segue o caminho de sempre.
  */
 /** `calcular` (0063): o vendedor PEDIU o orçamento ('orçamento 13-PVC', 'gerar orçamento do levantamento 13'): calcula direto. Sem ele, 'levantamento N' mostra o levantamento e pergunta se gera o orçamento. */
-export type ReferenciaPorNumero = { tipo: 'levantamento' | 'orcamento'; numero: number; calcular?: true }
+export type ReferenciaPorNumero = { tipo: 'levantamento' | 'orcamento'; numero: number; calcular?: true; /** 0137: a família dita na frase ("as portas internas do 39"): só os orçamentos dela. */ familia?: 'PORTA_INTERNA' }
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -65,6 +65,18 @@ function numeroDaSigla(texto: string): number | null {
  * cabeçalho que o próprio agente escreveu, em QUALQUER posição da mensagem, com ou sem verbo, com texto em volta — é o registro do tenant. Nulo quando a
  * mensagem não cita número nenhum. O modelo nunca decide qual levantamento é.
  */
+/**
+ * O COMPLEMENTO (0134, PO 04/12/2026): "complemento 39", "complemento ao levantamento 39", "adicional ao 39" — o número é o do levantamento que o vendedor
+ * quer completar, e o nome do cliente na mesma mensagem é só o nome. Nulo quando a mensagem não diz isso. "adicional" sozinho (o adicional da porta:
+ * bicolor, laca) não conta: só "adicional ao/do N".
+ */
+export function numeroDoComplemento(textoOriginal: string): number | null {
+    const t = semAcento(textoOriginal)
+    const n = String.raw`(?:(?:levantamento|lev)\s+)?(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b`
+    const m = new RegExp(String.raw`\bcomplemento\s+(?:(?:ao|do|de|no|a)\s+)?${n}`).exec(t) ?? new RegExp(String.raw`\badicional\s+(?:ao|do)\s+${n}`).exec(t)
+    return m ? Number(m[1]) : null
+}
+
 export function numeroCitado(textoOriginal: string): ReferenciaPorNumero | null {
     const textoCru = corrigirAsPalavras(textoOriginal)
     // o cabeçalho que o agente escreveu sobre o orçamento, colado de volta, é o levantamento daquele número — não um pedido de cálculo (0065)
@@ -76,6 +88,9 @@ export function numeroCitado(textoOriginal: string): ReferenciaPorNumero | null 
     const pedeOrcamento = /\borcamento/.test(semEco) || numeroDaSigla(texto.replace(new RegExp(ECO_DO_AGENTE.source, 'gi'), ' ')) !== null
     const lev = /\b(levantamento|lev)s?\.?\s*(?:n(?:umero|r|um|o)?\.?\s*)?[#º°]?\s*(\d{1,7})\b/.exec(t)
     if (lev) return { tipo: 'levantamento', numero: Number(lev[2]), ...(pedeOrcamento ? { calcular: true as const } : {}) }
+    // 0134: "complemento 39", "complemento ao 39", "adicional ao 39": os itens vão para o levantamento 39 que já existe, nunca para um novo
+    const complemento = numeroDoComplemento(texto)
+    if (complemento !== null) return { tipo: 'levantamento', numero: complemento, ...(pedeOrcamento ? { calcular: true as const } : {}) }
     const sigla = numeroDaSigla(texto)
     if (sigla !== null) return { tipo: 'levantamento', numero: sigla, calcular: true }
     // o número tem de estar na MESMA linha da palavra e ser o fim do pedido ("orçamento 34", "orçamento 34 por favor"): "quero orçamento\n1 Porta…" e "orçamento 3 janelas" são conteúdo, não referência
@@ -108,6 +123,31 @@ export function numeroComVerbo(texto: string, aceitaNu: boolean): ReferenciaPorN
 }
 
 /**
+ * O NÚMERO NA FRASE, COM VERBO DE AÇÃO (0137, PO 05/12/2026): "atualize as portas internas do 39", "atualizar o 39", "gera as portas do 39" são o levantamento 39 — o verbo
+ * de ação e o número, com a família no meio. Só vale quando TODAS as outras palavras são verbo, enchimento ou o nome de uma família/produto (porta interna, PVC, PMJ…):
+ * com qualquer outra ("gera duas portas de 800 por 2100"), é conteúdo de esquadria e segue o caminho de sempre. A família dita, quando é a porta interna, restringe o
+ * orçamento a ela.
+ */
+const PALAVRAS_DE_FAMILIA = new Set(['porta', 'portas', 'interna', 'internas', 'janela', 'janelas', 'esquadria', 'esquadrias', 'pvc', 'pmj', 'pnv', 'mj', 'nv', 'aluminio', 'persiana', 'persianas'])
+const PALAVRAS_DE_PORTA_INTERNA = new Set(['pmj', 'pnv', 'mj', 'nv'])
+export function numeroNaFrase(texto: string): ReferenciaPorNumero | null {
+    const palavras = semAcento(texto).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+    const numeros = palavras.filter((p) => /^\d{1,7}$/.test(p))
+    if (numeros.length !== 1) return null
+    const demais = palavras.filter((p) => !/^\d{1,7}$/.test(p))
+    if (demais.some((p) => !ENCHIMENTO.has(p) && !PALAVRAS_DE_FAMILIA.has(p))) return null
+    if (!demais.some((p) => ACAO_QUE_CALCULA.has(p) || ACAO_QUE_MOSTRA.has(p))) return null
+    // o número é o do levantamento quando vem depois de "do/da/de/ao/no/o/n" — nunca no início do enchimento solto de uma medida
+    const i = palavras.indexOf(numeros[0])
+    if (i === 0 || !['do', 'da', 'de', 'ao', 'no', 'na', 'o', 'a', 'n', 'numero', 'nr', 'num', 'levantamento', 'lev', 'orcamento'].includes(palavras[i - 1]) && !ACAO_QUE_CALCULA.has(palavras[i - 1]) && !ACAO_QUE_MOSTRA.has(palavras[i - 1])) return null
+    // a família logo DEPOIS do número é a quantidade ('atualizar 2 janelas', 'gera 4 portas'), nunca o levantamento
+    if (PALAVRAS_DE_FAMILIA.has(palavras[i + 1] ?? '')) return null
+    const calcula = demais.some((p) => ACAO_QUE_CALCULA.has(p))
+    const portaInterna = palavras.some((p, k) => (p === 'interna' || p === 'internas') && /^portas?$/.test(palavras[k - 1] ?? '')) || demais.some((p) => PALAVRAS_DE_PORTA_INTERNA.has(p))
+    return { tipo: 'levantamento', numero: Number(numeros[0]), ...(calcula ? { calcular: true as const } : {}), ...(portaInterna ? { familia: 'PORTA_INTERNA' as const } : {}) }
+}
+
+/**
  * A TRAVA DE COERÊNCIA (0078): a resposta que abre por "Levantamento N (Cliente)" ou "Orçamento N-PVC (Cliente)" JÁ identificou o registro — é PROIBIDO conter
  * pergunta do nome do cliente ou de "qual levantamento". A trava descarta essa pergunta (o parágrafo ou a frase) e deixa o resto.
  */
@@ -136,7 +176,7 @@ export function referenciaPorNumero(textoOriginal: string, opcoes: { numeroNu?: 
     const texto = corrigirAsPalavras(textoOriginal)
     const citado = numeroCitado(texto)
     // 0078: o número sozinho (com verbo de ação) já é a mensagem inteira: não sobra palavra a conferir
-    if (!citado) return numeroComVerbo(texto, opcoes.numeroNu === true)
+    if (!citado) return numeroComVerbo(texto, opcoes.numeroNu === true) ?? numeroNaFrase(texto)
     // o que sobra, tirados o cabeçalho do agente, a sigla e a referência: só verbo e enchimento
     const resto = semAcento(texto.replace(new RegExp(ECO_DO_ORCAMENTO.source, 'gi'), ' ')).replace(new RegExp(ECO_DO_AGENTE.source, 'g'), ' ')
         .replace(/\b(?:orcamento\s*)?\d{1,7}-[a-z]{3}\b/g, ' ')
@@ -186,6 +226,34 @@ export function fraseDoResumoCalculado(l: { numero: number; nome: string }, quai
 }
 
 /**
+ * O RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026): o nome do cliente, uma linha por orçamento (o número exibido, que já traz a sigla da família, e o valor)
+ * e, com mais de um, uma linha em branco e o TOTAL. Só isso:
+ *
+ *   Cassiano José Steffen
+ *
+ *   39-PVC: R$ 12.345,67
+ *   39-PMJ: R$ 1.234,56
+ *
+ *   Total: R$ 13.580,23
+ *
+ * Só vale quando todos os orçamentos têm valor; sem valor, quem chama volta ao resumo de sempre (completo, PARCIAL ou "não saiu"), nunca um valor inventado.
+ */
+export type OrcamentoDoResumo = { numeroExibido: string | null; familias: readonly string[]; valor: number }
+/** O número que o vendedor lê (0058): o exibido (39-PVC); o orçamento de antes, sem sigla, usa o número do LEVANTAMENTO — nunca o interno. Sem nenhum dos dois, nulo. */
+export const numeroDoResumo = (o: { numero: number; numeroExibido?: string; levantamentoNumero?: number | null }): string | null =>
+    o.numeroExibido && o.numeroExibido !== '' && o.numeroExibido !== String(o.numero) ? o.numeroExibido : typeof o.levantamentoNumero === 'number' ? String(o.levantamentoNumero) : null
+const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ')
+export function fraseDoResumoSimples(nome: string, orcamentos: readonly OrcamentoDoResumo[]): string | null {
+    if (orcamentos.length === 0 || orcamentos.some((o) => o.numeroExibido === null || !Number.isFinite(o.valor) || o.valor <= 0)) return null
+    const linhas = orcamentos.map((o) => `${o.numeroExibido}: ${reais(o.valor)}`)
+    const total = orcamentos.length > 1 ? [`Total: ${reais(Math.round(orcamentos.reduce((t, o) => t + o.valor, 0) * 100) / 100)}`] : []
+    return [nomeComIniciais(nome), linhas.join('\n'), ...total].join('\n\n')
+}
+/** O aviso da atualização sem a frase dos percentuais mantidos (o resumo simples não a leva); as outras avisos (a edição manual substituída) continuam. */
+export const avisoSemOsPercentuaisMantidos = (aviso: string | null | undefined): string | null =>
+    (aviso ?? '').split('\n\n').filter((p) => p.trim() !== '' && !/percentuais mantidos/.test(p)).join('\n\n') || null
+
+/**
  * "orçamento 31-PVC": o NOME do orçamento para o vendedor — o número exibido (levantamento + família), quando há; sem ele, o número. O número interno
  * (14) NÃO aparece quando há o exibido (dono do produto, 28/11/2026, pedido 0058, item 4): é do sistema, não do vendedor.
  */
@@ -194,4 +262,21 @@ export const nomeDoOrcamento = (o: { numero: number; numeroExibido?: string; lev
     // o exibido que é o próprio número interno (sem a sigla da família) NÃO se mostra: o vendedor lê o levantamento de onde ele veio (0061)
     if ((exibido === null || exibido === String(o.numero)) && typeof o.levantamentoNumero === 'number') return `orçamento do levantamento ${o.levantamentoNumero}`
     return `orçamento ${exibido ?? o.numero}`
+}
+
+/**
+ * O PEDIDO SEM NÚMERO (0140, PO 05/12/2026): "então pode me atualizar o arquivo do levantamento?" — verbo de ação, a palavra levantamento/orçamento/arquivo/pdf e
+ * mais nada que seja conteúdo. Sem número, o levantamento é o do CONTEXTO do turno (o que a última resposta tratou); quem chama resolve o número. Nunca vale
+ * com dígito na frase (aí é numeroComVerbo/numeroNaFrase) nem com palavra de esquadria.
+ */
+const ALVO_DO_PEDIDO_SEM_NUMERO = new Set(['levantamento', 'levantamentos', 'lev', 'orcamento', 'orcamentos', 'arquivo', 'pdf'])
+const ENCHIMENTO_DO_PEDIDO_SEM_NUMERO = new Set(['entao', 'agora', 'tambem', 'ja', 'la', 'isso', 'esse', 'essa', 'dele', 'desse', 'dessa'])
+export function pedidoSemNumero(texto: string): { calcular: boolean } | null {
+    const palavras = semAcento(texto).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+    if (palavras.some((p) => /\d/.test(p))) return null
+    if (palavras.some((p) => !ENCHIMENTO.has(p) && !ENCHIMENTO_DO_PEDIDO_SEM_NUMERO.has(p))) return null
+    if (!palavras.some((p) => ALVO_DO_PEDIDO_SEM_NUMERO.has(p))) return null
+    const calcula = palavras.some((p) => ACAO_QUE_CALCULA.has(p))
+    if (!calcula && !palavras.some((p) => ACAO_QUE_MOSTRA.has(p))) return null
+    return { calcular: calcula }
 }

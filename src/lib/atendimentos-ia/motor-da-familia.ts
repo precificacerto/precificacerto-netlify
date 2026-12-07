@@ -29,6 +29,7 @@
  *   por `tabela_id`. A falta de tabela de preço vigente é do preço e mora em `levantamento-da-conversa.ts`, com a mesma forma de frase.
  */
 import { supabaseAdmin } from '@/supabase/admin'
+import { fraseDaEtapaSemInstrucao, instrucaoEfetiva, lerInstrucoesDasFamilias } from './catalogo-de-agentes'
 import type { FormatoDaFamilia } from './base-de-conhecimento'
 import {
     ACAO_QUE_USA_O_MODELO, EXECUTOR_DA_ACAO, conferirEtapasParaExecutar, ehAcaoDaEtapa, etapaLida,
@@ -106,8 +107,10 @@ export type FonteDaFamilia = {
      * nomeando a família, nunca assume a fabricação. A revenda não tem tempo de fabricação nem mão de obra: o preço é o do produto de revenda.
      */
     formato: FormatoDaFamilia | null
+    /** A ordem da família no catálogo (0134): decide o fornecedor padrão entre as de revenda do mesmo código. */
+    ordem: number
 }
-export type MotivoDaFalta = 'SEM_FAMILIA' | 'ETAPAS' | 'MOTOR_ARQUIVADO' | 'MOTOR_SEM_CONTEUDO' | 'MOTORES_DIVERGENTES' | 'FORMATOS_DIVERGENTES' | 'SEM_LISTA_DE_TIPOLOGIAS'
+export type MotivoDaFalta = 'SEM_FAMILIA' | 'ETAPAS' | 'MOTOR_ARQUIVADO' | 'MOTOR_SEM_CONTEUDO' | 'MOTORES_DIVERGENTES' | 'FORMATOS_DIVERGENTES' | 'SEM_LISTA_DE_TIPOLOGIAS' | 'SEM_INSTRUCAO'
 export type MotoresDaConta = { ok: true; familias: FonteDaFamilia[] } | { ok: false; motivo: MotivoDaFalta; frase: string; detalhe: string }
 
 async function ler(onde: string, p: PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>): Promise<Linha[]> {
@@ -165,6 +168,16 @@ export function blocoDasDescricoesDasEtapas(descricoes: readonly InstrucaoDaEtap
  * (`conferirEtapasParaExecutar`, família-instância por família-instância, pelo nome) → as instâncias da mesma família divergentes → o motor de
  * cada etapa (arquivado, conteúdo).
  */
+/** As etapas das instâncias da empresa. A coluna `instrucao_origem` é da migração 20261204001300: antes dela, a leitura vai sem ela (42703). */
+async function lerEtapasDaEmpresa(tenantId: string, materiaPrimaIds: string[]): Promise<Linha[]> {
+    const q = (colunas: string) => db().from('orcamentista_familia_etapa').select(colunas).eq('tenant_id', tenantId).in('materia_prima_id', materiaPrimaIds)
+    const primeira = await q('id, materia_prima_id, numero, etapa_catalogo_id, instrucao, instrucao_origem, motor_id')
+    if (primeira.error && (primeira.error.code === '42703' || primeira.error.code === 'PGRST204' || /instrucao_origem/.test(primeira.error.message ?? ''))) {
+        return ler('orcamentista_familia_etapa', q('id, materia_prima_id, numero, etapa_catalogo_id, instrucao, motor_id'))
+    }
+    return ler('orcamentista_familia_etapa', Promise.resolve(primeira))
+}
+
 export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaConta> {
     const instancias = (await ler('orcamentista_materia_prima', db().from('orcamentista_materia_prima').select('id, nome, familia, formato').eq('tenant_id', tenantId)))
         .filter((m) => typeof m.familia === 'string' && m.familia !== '')
@@ -173,12 +186,22 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
 
     const chaves = [...new Set(instancias.map((m) => String(m.familia)))]
     // o catálogo de famílias e TODAS as etapas das instâncias só dependem das instâncias: vão juntos (04/11/2026)
-    const [catalogo, linhas] = await Promise.all([
-        ler('orcamentista_familia_catalogo', db().from('orcamentista_familia_catalogo').select('chave, rotulo').in('chave', chaves)),
-        ler('orcamentista_familia_etapa', db().from('orcamentista_familia_etapa')
-            .select('id, materia_prima_id, numero, etapa_catalogo_id, instrucao, motor_id').eq('tenant_id', tenantId).in('materia_prima_id', instancias.map((m) => String(m.id)))),
+    const [catalogo, linhas, instrucoesDoCatalogo] = await Promise.all([
+        ler('orcamentista_familia_catalogo', db().from('orcamentista_familia_catalogo').select('chave, rotulo, ordem').in('chave', chaves)),
+        lerEtapasDaEmpresa(tenantId, instancias.map((m) => String(m.id))),
+        // A INSTRUÇÃO DA ETAPA POR FAMÍLIA mora no catálogo (0135, 04/12/2026): a ordem de leitura é o texto da empresa (só se ela alterou) → o catálogo → falta
+        lerInstrucoesDasFamilias(),
     ])
+    // a instrução EFETIVA de cada etapa da empresa, pela ordem de leitura
+    const instrucaoDoCatalogo = (familia: string, etapaCatalogoId: string) =>
+        instrucoesDoCatalogo.find((x) => x.familia === familia && x.etapaCatalogoId === etapaCatalogoId)?.instrucao ?? null
+    const instrucaoEfetivaDa = (m: Linha, e: EtapaConferivel) => instrucaoEfetiva(
+        // linha SEM a marca (antes da migração 20261204001300): vale o texto da empresa, como era
+        { instrucao: e.instrucao, origem: String(linhas.find((l) => String(l.id) === e.id)?.instrucao_origem ?? 'EMPRESA') },
+        instrucaoDoCatalogo(String(m.familia), e.etapa_catalogo_id),
+    )
     const rotuloDa = new Map(catalogo.map((f) => [String(f.chave), String(f.rotulo)]))
+    const ordemDa = new Map(catalogo.map((f) => [String(f.chave), Number(f.ordem)]))
     const rotulo = (chave: string) => rotuloDa.get(chave) ?? chave
     const nomeDa = (m: Linha) => (typeof m.nome === 'string' && m.nome.trim() !== '' ? m.nome.trim() : rotulo(String(m.familia)))
 
@@ -255,6 +278,15 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
         }
     }
 
+    // a etapa que fala com o modelo e não tem instrução (nem da empresa alterada, nem do catálogo): falta nomeada, nunca prompt pela metade
+    for (const m of instancias) {
+        for (const e of conferidas.get(String(m.id))!) {
+            if (e.acao === ACAO_QUE_USA_O_MODELO && instrucaoEfetivaDa(m, e).fonte === 'NENHUMA') {
+                return { ok: false, motivo: 'SEM_INSTRUCAO', frase: fraseDaEtapaSemInstrucao(e.numero, e.rotulo, rotulo(String(m.familia))), detalhe: `materia_prima=${m.id} etapa=${e.numero}` }
+            }
+        }
+    }
+
     const nomeDoFornecedor = new Map(fornecedores.map((f) => [String(f.id), String(f.nome ?? '').trim()]))
     const familias: FonteDaFamilia[] = chaves.map((chave) => {
         const m = instancias.find((x) => String(x.familia) === chave)!
@@ -262,7 +294,7 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
             // a conferência garantiu a ação da lista, com executor, e o motor
             const acao = e.acao as AcaoDaEtapa
             const x = motorDe.get(String(e.motor_id))!
-            return { numero: e.numero, rotulo: e.rotulo, acao, executor: EXECUTOR_DA_ACAO[acao]!, instrucao: e.instrucao.trim(), motor: { id: String(x.id), nome: String(x.nome) } }
+            return { numero: e.numero, rotulo: e.rotulo, acao, executor: EXECUTOR_DA_ACAO[acao]!, instrucao: instrucaoEfetivaDa(m, e).texto, motor: { id: String(x.id), nome: String(x.nome) } }
         })
         const doLevantamento = etapas.find((e) => e.executor === 'levantamento')!
         const doCalculo = etapas.find((e) => e.executor === 'calculo') ?? null
@@ -281,7 +313,7 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
             instrucaoDoLevantamento: corrente === null ? null : { numero: corrente.numero, rotulo: corrente.rotulo, texto: corrente.instrucao, familia: rotulo(chave) },
             descricaoDoLevantamento: descricaoDa(doLevantamento),
             instrucoesSemEfeito: comInstrucao.filter((e) => e.acao !== ACAO_QUE_USA_O_MODELO).map((e) => ({ numero: e.numero, rotulo: e.rotulo, acao: e.acao, caracteres: [...e.instrucao].length })),
-            formato: formatoLido(m.formato),
+            formato: formatoLido(m.formato), ordem: ordemDa.get(chave) ?? Number.MAX_SAFE_INTEGER,
         }
     }).sort((a, b) => porTexto(a.rotulo, b.rotulo))
     return { ok: true, familias }

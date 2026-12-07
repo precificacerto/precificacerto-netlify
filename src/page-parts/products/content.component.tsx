@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags'
 import { ChangeEvent, FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AutoComplete, Button, Card, Form, Input, InputNumber, Popconfirm, Space, Alert, Radio, Divider, Tooltip, Spin, Switch, Modal, Tag, Segmented } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
@@ -1087,9 +1088,14 @@ export const Content: FC<ContentProps> = ({
   // o fiscal do orçamento é o PRESET, sempre (11/11/2026): a tela não o pergunta e não o mostra
   const fiscalDaTela = () => ({ ...PRESET_DA_COMERCIALIZACAO })
   // a referência ainda não lida (null) no LR/LP não é "tem": só a leitura que achou a UF e o ICMS libera o salvar
+  // O CNPJ da família (07/12/2026): família do Simples tem UMA alíquota, o DAS (a calculada ou a que o usuário trocou na linha); sem ela, a falta nomeada
+  const faltasDoCnpjDaFamilia = (): { dasDaTela?: number | null; recusaDoCnpjDaFamilia?: string | null } => ({
+    ...(orcamento?.cnpj_da_familia?.regime === 'SIMPLES_NACIONAL' ? { dasDaTela: customTaxPercent ?? (Number(currentUser?.taxableRegimeValue) || null) } : {}),
+    recusaDoCnpjDaFamilia: orcamento?.cnpj_da_familia_recusa ?? null,
+  })
   const referenciaExigida = (): boolean | null => (ehOrcamentoDeIndustrializacao && isLRorLP ? referenciaDoTenant === true : null)
   const faltasDoOrcamento = orcamento
-    ? faltasDaPrecificacao({ orcamento, fiscal: fiscalDaTela(), aliquotaDoNcm: null, referenciaDoTenant: referenciaExigida(), custoDoMotor: Number(productPriceInfo?.productCost) || 0 })
+    ? faltasDaPrecificacao({ orcamento, fiscal: fiscalDaTela(), aliquotaDoNcm: null, referenciaDoTenant: referenciaExigida(), custoDoMotor: Number(productPriceInfo?.productCost) || 0, ...faltasDoCnpjDaFamilia() })
     : []
   // 0069: o PDF é o retrato do que está GRAVADO. Com edição na tela ainda não salva, o link não abre o arquivo velho: avisa para salvar.
   const avisarSeHaEdicaoNaoSalva = (e: React.MouseEvent) => {
@@ -1110,7 +1116,7 @@ export const Content: FC<ContentProps> = ({
       return
     }
     doProductCalc()
-    const faltas = faltasDaPrecificacao({ orcamento, fiscal: fiscalDaTela(), aliquotaDoNcm: null, referenciaDoTenant: referenciaExigida(), custoDoMotor: Number(productPriceInfo.productCost) || 0 })
+    const faltas = faltasDaPrecificacao({ orcamento, fiscal: fiscalDaTela(), aliquotaDoNcm: null, referenciaDoTenant: referenciaExigida(), custoDoMotor: Number(productPriceInfo.productCost) || 0, ...faltasDoCnpjDaFamilia() })
     const valorDeVenda = finalPriceWithTaxesRef.current
     if (!(valorDeVenda > 0)) faltas.push(FALTA_DO_PRECO_FORMADO)
     // a interna que se grava (20261110000001), ao centavo, e a recusa quando ela diverge do valor precificado
@@ -2267,7 +2273,8 @@ export const Content: FC<ContentProps> = ({
             </Form.Item>
           </div>
 
-          {/* Linha 3: Ativar Recorrência */}
+          {/* Linha 3: Ativar Recorrência — oculta enquanto `recorrencia.visivel` for false (feature-flags.ts) */}
+          {isFeatureEnabled('recorrencia.visivel') && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
             <Form.Item
               label={
@@ -2302,6 +2309,7 @@ export const Content: FC<ContentProps> = ({
               </div>
             </Form.Item>
           </div>
+          )}
 
           <Form.Item
             name="commission_table_id"

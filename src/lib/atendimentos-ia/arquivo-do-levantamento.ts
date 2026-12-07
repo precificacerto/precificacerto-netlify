@@ -360,7 +360,7 @@ export const FRASE_DO_LEVANTAMENTO_NAO_ACHADO = 'O levantamento não foi achado.
 export function desenhosParaAFolha(a: { itens: readonly ItemDoLevantamento[]; definicao: DefinicaoDaTipologia; detalhe: DetalheDaTipologia }): ItemComDesenho[] {
     return [...a.itens].sort((x, y) => x.ordem - y.ordem).map((i) => {
         const d = i.tipologia ? a.detalhe(i.tipologia, i.familia) : null
-        return { tipologia: i.tipologia ?? '', descricao: d?.descricao ?? i.tipologia ?? null, familia: i.familia ?? null, valores: valoresDoDesenho(a.definicao(i), i.escolhas ?? {}) }
+        return { tipologia: i.tipologia ?? '', descricao: d?.descricao ?? i.tipologia ?? null, familia: i.familia ?? null, valores: valoresDoDesenho(a.definicao(i), i.escolhas ?? {}, i.cor_perfil) }
     })
 }
 
