@@ -272,8 +272,9 @@ describe('(4) a rota da precificação', () => {
         const r = await chamar('GET', ID)
         expect((r.corpo.orcamento as Record<string, unknown>).formato).toEqual({ formato: 'FABRICACAO' })
         const daMp = estado.ops.filter((o) => o.tabela === 'orcamentista_materia_prima')
-        expect(daMp.length).toBe(1)
-        expect(daMp[0].filtros).toContainEqual(['tenant_id', 'T'])
+        // duas leituras: o formato da família e o CNPJ da família (07/12/2026); as duas levam o tenant
+        expect(daMp.length).toBe(2)
+        for (const o of daMp) expect(o.filtros).toContainEqual(['tenant_id', 'T'])
         estado.db.orcamentista_materia_prima[0].formato = 'REVENDA'
         expect(((await chamar('GET', ID)).corpo.orcamento as Record<string, unknown>).formato).toEqual({ formato: 'REVENDA' })
     })
