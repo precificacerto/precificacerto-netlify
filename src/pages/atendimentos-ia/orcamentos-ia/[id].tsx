@@ -26,6 +26,7 @@ import { Layout } from '@/components/layout/layout.component'
 import { EXPLICACAO_DO_MODO, PELA_BARRA_INTEIRA, PELO_CONSUMO, modoDoOrcamento } from '@/lib/atendimentos-ia/modo-do-custo'
 import { PAGE_TITLES } from '@/constants/page-titles'
 import { ROUTES } from '@/constants/routes'
+import { ItemManualDoOrcamento, type ItemManual } from '@/page-parts/atendimentos-ia/item-manual-do-orcamento.component'
 import { PrecificacaoDoOrcamento } from '@/page-parts/atendimentos-ia/precificacao-do-orcamento.component'
 import { estadoDoCalculo, FRASE_DO_ESTADO, type EstadoDoCalculo, type OrcamentoNaPrecificacao } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 
@@ -40,6 +41,9 @@ type Item = {
     cor_perfil: string | null
     vidro: string | null
     obs: string | null
+    /** Só no item manual NOVO (07/12/2026): as variáveis escolhidas no pop-up e a família da tipologia. */
+    escolhas?: Record<string, number>
+    familia?: string
 }
 type Orcamento = {
     id: string
@@ -80,7 +84,6 @@ export const dinheiroOuTraco = (v: number | null | undefined) => (v == null ? '�
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 let sequencia = 0
 const comChave = (i: Omit<Item, 'chave'>): Item => ({ ...i, chave: i.id ?? `novo-${++sequencia}` })
-const itemNovo = (): Item => comChave({ id: null, ordem: null, tipologia: null, largura_mm: null, altura_mm: null, quantidade: 1, cor_perfil: null, vidro: null, obs: null })
 
 export const ROTULO_DO_PERCENTUAL: Readonly<Record<PercentualComZero, string>> = {
     comissao_percentual: 'Comissão', reserva_tecnica_percentual: 'Reserva técnica', lucro_projetado_percentual: 'Lucro projetado',
@@ -100,8 +103,10 @@ export function corpoDaAlteracao(nome: string, obs: string | null, itens: readon
     return {
         nome,
         obs,
-        itens: itens.map(({ id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs: o }) => ({
+        itens: itens.map(({ id, tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs: o, escolhas, familia }) => ({
             ...(id ? { id } : {}), tipologia, largura_mm, altura_mm, quantidade, cor_perfil, vidro, obs: o,
+            // as variáveis e a família só vão no item NOVO: o que já está gravado não é tocado por aqui
+            ...(!id && escolhas ? { escolhas } : {}), ...(!id && familia ? { familia } : {}),
         })),
     }
 }
@@ -194,6 +199,7 @@ function OrcamentoIA() {
         }
     }
 
+    const [popupAberto, setPopupAberto] = useState(false)
     const aplicar = (o: Orcamento) => {
         setEstado({ tipo: 'pronto', orcamento: o })
         setNome(o.nome)
@@ -348,7 +354,9 @@ function OrcamentoIA() {
                             <Alert type="warning" showIcon data-faltas-do-congelado="" message="O levantamento não tinha tudo o que muda o preço:"
                                 description={<ul style={{ margin: 0, paddingLeft: 18 }}>{faltas.map((f) => <li key={f}>{f}</li>)}</ul>} />
                         )}
-                        <Card size="small" title="Itens com custo" extra={<Button size="small" icon={<PlusOutlined />} onClick={() => setItens((xs) => [...xs, itemNovo()])}>Adicionar item</Button>}>
+                        {id && <ItemManualDoOrcamento orcamentoId={id} aberto={popupAberto} aoCancelar={() => setPopupAberto(false)}
+                            aoAdicionar={(m: ItemManual) => { setItens((xs) => [...xs, comChave({ id: null, ordem: null, ...m })]); setPopupAberto(false) }} />}
+                        <Card size="small" title="Itens com custo" extra={<Button size="small" icon={<PlusOutlined />} onClick={() => setPopupAberto(true)} data-adicionar-item="">Adicionar item</Button>}>
                             <Table rowKey="chave" columns={colunas} dataSource={itens} pagination={false} scroll={{ x: 1700 }}
                                 locale={{ emptyText: <Typography.Text type="secondary">Nenhum item ainda.</Typography.Text> }} />
                         </Card>
