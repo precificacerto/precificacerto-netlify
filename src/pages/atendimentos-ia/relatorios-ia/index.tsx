@@ -75,11 +75,11 @@ const RelatoriosIA: React.FC = () => {
     const marcar = (o: OrcamentoParaRelatorio, ligar: boolean) => setMarcados((m) => (ligar ? (bloqueio(o) || m.includes(o.id) ? m : [...m, o.id]) : m.filter((id) => id !== o.id)))
 
     return (
-        <Layout title={PAGE_TITLES.RELATORIOS_IA} subtitle="Agentes I.A.">
+        <Layout title={PAGE_TITLES.RELATORIOS_IA} subtitle="Estoque">
             <div data-pagina-dos-relatorios-ia="" data-estado={estado.tipo}>
                 {estado.tipo === 'carregando' && <div style={{ padding: 32, textAlign: 'center' }}><Spin /></div>}
                 {estado.tipo === 'desligada' && <Alert type="info" showIcon message="O Atendimentos I.A. não está ligado nesta conta." />}
-                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver os Relatórios I.A." />}
+                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver os Relatórios" />}
                 {estado.tipo === 'erro' && <Alert type="error" showIcon message={estado.mensagem} />}
                 {/* UM CLIENTE DE CADA VEZ (dono do produto, 22/11/2026): com um cliente aberto, a lista SOME; trocar de cliente é "Voltar" */}
                 {estado.tipo === 'pronto' && aberto === null && (

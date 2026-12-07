@@ -7,6 +7,7 @@ import {
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import type { UploadFile } from 'antd/es/upload/interface'
+import { BlocoVendasDaPrecificacao } from '@/page-parts/fluxo-da-venda/demonstracao.component'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
 import { CardKPI } from '@/components/ui/card-kpi.component'
@@ -2791,6 +2792,8 @@ function Sales() {
     return (
         <Layout title={PAGE_TITLES.SALES} subtitle="Histórico de vendas — balcão e orçamentos finalizados">
             {contextHolder}
+            {/* 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): as vendas efetivadas da Precificação I.A. */}
+            <BlocoVendasDaPrecificacao />
 
             <div className="kpi-grid">
                 <CardKPI title="Vendas no Mês" value={monthSales.length} icon={<ShoppingCartOutlined />} variant="blue" />

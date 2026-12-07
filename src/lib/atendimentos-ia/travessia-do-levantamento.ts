@@ -27,7 +27,8 @@
 import { supabaseAdmin } from '@/supabase/admin'
 import { separarBloco } from './bloco-da-falta'
 import { ErroNaoEncontrado, ErroSemMigracao, TABELA_DO_ITEM, TABELA_DO_ORCAMENTO, tabelaAusente } from './orcamentos-ia'
-import { lerPerfilDoVendedor } from './arquivo-do-levantamento'
+import { lerPerfilDoVendedor, lerPerfisDoVendedor } from './arquivo-do-levantamento'
+import { perfilComum, type PerfilDoVendedor } from './dados-do-levantamento'
 import { EXPLICACAO_DO_MODO, PELA_BARRA_INTEIRA, PELO_CONSUMO } from './modo-do-custo'
 import { calcularOrcamento, type EscolhaDoAproveitamento, ErroDoCalculo, faltaDoParcial, type FaltaDoParcial } from './orcamento-calculado'
 import { VERSAO_DO_CALCULO } from './custo-do-orcamento'
@@ -36,9 +37,9 @@ import { fraseDoArquivoQueNaoChegou } from './arquivo-que-nao-chegou'
 import { numeroExibido } from './numero-do-orcamento'
 import { siglasDasFamilias } from './numero-do-orcamento-servidor'
 import {
-    CABECALHO_SINCRONIZADO, diferencaDoOrcamento, ESTADO_COMPLETO, ErroDaTravessia, ErroJaAtravessado, ErroOrcamentoArquivado, faltasDoCongelado, fraseDoOrcamentoDeAntes, orcamentoDaFamilia, origemNaTela, separarPorFamilia, planoDaTravessia, PERCENTUAIS_COM_ZERO,
+    CABECALHO_SINCRONIZADO, condicoesDoOrcamento, diferencaDoOrcamento, ESTADO_COMPLETO, ErroDaTravessia, ErroJaAtravessado, ErroOrcamentoArquivado, faltasDoCongelado, fraseDoOrcamentoDeAntes, orcamentoDaFamilia, origemNaTela, separarPorFamilia, planoDaTravessia, PERCENTUAIS_COM_ZERO,
     type ClienteDoLevantamento, type ItemAtivoDoOrcamento, type ItemDaTravessia, type ItemDoLevantamentoNaTravessia, type LevantamentoNaTravessia, type ModoDaBase,
-    type OrcamentoExistente, type OrigensDosPercentuais, type PercentualComZero, type PercentualNaTela,
+    type OrcamentoDaTravessia, type OrcamentoExistente, type OrigensDosPercentuais, type PercentualComZero, type PercentualNaTela,
 } from './travessia-do-levantamento-plano'
 
 export * from './travessia-do-levantamento-plano'
@@ -108,7 +109,8 @@ async function familiasDoLevantamento(tenantId: string, levantamentoId: string) 
         grupos: sep.grupos.map((g) => {
             const e = orcamentoDaFamilia(existentes, g.familia, chaves)
             if (e !== null && 'recusa' in e) throw new ErroDaTravessia([e.recusa])
-            return { familia: g.familia, plano: { ...lido.plano, itens: g.itens, orcamento: { ...lido.plano.orcamento, familia: g.familia } }, existente: e as OrcamentoExistente | null }
+            const daFamilia = comAsDaFamilia(lido.plano, lido.lev, lido.perfis, g.familia)
+            return { familia: g.familia, plano: { ...daFamilia, itens: g.itens, orcamento: { ...daFamilia.orcamento, familia: g.familia } }, existente: e as OrcamentoExistente | null }
         }),
     }
 }
@@ -150,15 +152,26 @@ async function lerPlanoDoLevantamento(tenantId: string, levantamentoId: string) 
     if (r.error && (r.error.code === '42703' || r.error.code === 'PGRST204')) r = await lerItens(COLUNAS_DO_ITEM_DO_LEVANTAMENTO)
     if (r.error) falhou('orcamentista_levantamento_item', r.error)
     const vidroCodigo = new Map(((r.data ?? []) as Array<{ id: string; vidro_codigo?: string | null }>).flatMap((i) => (textoOuNulo(i.vidro_codigo) ? [[i.id, textoOuNulo(i.vidro_codigo) as string]] : [])))
-    // a pré-definição de contexto da base (o perfil do vendedor do levantamento), lida no tenant do chamador — o (b) da regra do zero
-    const doVendedor = await lerPerfilDoVendedor(tenantId, textoOuNulo(lev.vendedor_employee_id))
-    const plano = planoDaTravessia(lev as LevantamentoNaTravessia, (r.data ?? []) as ItemDoLevantamentoNaTravessia[], await modoDaBaseDeConhecimento(tenantId), doVendedor)
+    // a pré-definição de contexto da base (o perfil do vendedor em CADA FAMÍLIA do levantamento, 04/12/2026), lida no tenant do chamador — o (b) da
+    // regra do zero. O plano do levantamento inteiro usa o comum às famílias; o orçamento de cada família troca pelas condições dela (`comAsDaFamilia`)
+    const familiasDosItens = ((r.data ?? []) as Array<{ familia?: unknown }>).map((i) => textoOuNulo(i.familia))
+    const perfis = await lerPerfisDoVendedor(tenantId, textoOuNulo(lev.vendedor_employee_id), familiasDosItens)
+    const plano = planoDaTravessia(lev as LevantamentoNaTravessia, (r.data ?? []) as ItemDoLevantamentoNaTravessia[], await modoDaBaseDeConhecimento(tenantId), perfilComum(perfis, familiasDosItens))
     // `'recusas' in`, e não `ok`: com `strictNullChecks: false` (o tsconfig daqui) o tsc não estreita a união pelo booleano
     if ('recusas' in plano) throw new ErroDaTravessia(plano.recusas)
     // a coluna só vai no INSERT quando algum item tem o código: sem escolha, o insert é o de antes (e não depende da migração)
     if (vidroCodigo.size) plano.itens = plano.itens.map((i) => ({ ...i, vidro_codigo: vidroCodigo.get(String(i.levantamento_item_id)) ?? null }))
     const familias = new Map(((r.data ?? []) as Array<{ id: string; familia?: unknown }>).map((i) => [String(i.id), textoOuNulo(i.familia)]))
-    return { lev: lev as LevantamentoNaTravessia, plano, familias, temVidroCodigo: vidroCodigo.size > 0 }
+    return { lev: lev as LevantamentoNaTravessia, plano, familias, temVidroCodigo: vidroCodigo.size > 0, perfis }
+}
+
+/** O plano com as condições comerciais da FAMÍLIA (o perfil do vendedor nela): o orçamento, as origens e as faltas. Sem família, o plano como veio. */
+function comAsDaFamilia<P extends { orcamento: OrcamentoDaTravessia; origens: OrigensDosPercentuais; faltas: string[] }>(
+    plano: P, lev: LevantamentoNaTravessia, perfis: ReadonlyMap<string, PerfilDoVendedor>, familia: string | null,
+): P {
+    if (familia === null) return plano
+    const c = condicoesDoOrcamento(lev, perfis.get(familia) ?? null)
+    return { ...plano, orcamento: { ...plano.orcamento, ...c.campos }, origens: c.origens, faltas: c.faltas }
 }
 
 type PlanoDaFamilia = Awaited<ReturnType<typeof lerPlanoDoLevantamento>>['plano'] & { orcamento: { familia: string } }
@@ -234,14 +247,16 @@ export async function faltasDoOrcamento(tenantId: string, id: string): Promise<s
  * vendedor (`origemNaTela`) — sem coluna. Vazia para o orçamento manual. Tudo no tenant do chamador.
  */
 export async function percentuaisDoOrcamento(tenantId: string, id: string): Promise<PercentualNaTela[]> {
-    const { data: orc, error } = await db().from(TABELA_DO_ORCAMENTO).select(`origem, levantamento_id, ${PERCENTUAIS_COM_ZERO.join(', ')}`)
+    const { data: orc, error } = await db().from(TABELA_DO_ORCAMENTO).select(`origem, levantamento_id, familia, ${PERCENTUAIS_COM_ZERO.join(', ')}`)
         .eq('tenant_id', tenantId).eq('id', id).maybeSingle()
     if (error) falhou(TABELA_DO_ORCAMENTO, error)
     if (!orc || orc.origem !== 'agente' || !orc.levantamento_id) return []
     const { data: lev, error: e2 } = await db().from('orcamentista_levantamento').select(`vendedor_employee_id, ${PERCENTUAIS_COM_ZERO.join(', ')}`)
         .eq('tenant_id', tenantId).eq('id', orc.levantamento_id).maybeSingle()
     if (e2) falhou('orcamentista_levantamento', e2)
-    const doVendedor = lev ? await lerPerfilDoVendedor(tenantId, textoOuNulo(lev.vendedor_employee_id)) : null
+    // o perfil do vendedor na FAMÍLIA deste orçamento (04/12/2026); o orçamento de antes, sem família, não tem de qual família ler
+    const familia = textoOuNulo((orc as { familia?: unknown }).familia)
+    const doVendedor = lev && familia ? await lerPerfilDoVendedor(tenantId, textoOuNulo(lev.vendedor_employee_id), [familia]) : null
     return PERCENTUAIS_COM_ZERO.map((campo) => ({
         campo, valor: numeroOuNulo(orc[campo]), origem: origemNaTela(orc[campo], lev?.[campo], doVendedor?.[campo]),
     }))
@@ -304,7 +319,7 @@ export async function atualizarOrcamento(tenantId: string, levantamentoId: strin
     if ('recusas' in sep) throw new ErroDaTravessia(sep.recusas)
     const daFamilia = textoOuNulo((orc as { familia?: unknown }).familia)
     if (daFamilia === null && sep.grupos.length > 1) throw new ErroDaTravessia([fraseDoOrcamentoDeAntes(sep.grupos.map((g) => g.familia))])
-    const plano = { ...lido.plano, itens: daFamilia === null ? lido.plano.itens : (sep.grupos.find((g) => g.familia === daFamilia)?.itens ?? []) }
+    const plano = { ...comAsDaFamilia(lido.plano, lido.lev, lido.perfis, daFamilia), itens: daFamilia === null ? lido.plano.itens : (sep.grupos.find((g) => g.familia === daFamilia)?.itens ?? []) }
     const r = await db().from(TABELA_DO_ITEM).select(COLUNAS_DO_ITEM_ATIVO).eq('tenant_id', tenantId).eq('orcamento_id', orcamentoId).is('removido_em', null)
     if (r.error) falhou(TABELA_DO_ITEM, r.error)
     const ativos = (r.data ?? []) as ItemAtivoDoOrcamento[]
@@ -387,7 +402,7 @@ export const fraseDosPercentuaisMantidos = (numero: number | string, editadoEm: 
 }
 /** A edição manual substituída — dita, nunca em silêncio. (Antes do 0130; hoje a atualização mantém os percentuais e usa `fraseDosPercentuaisMantidos`.) */
 export const fraseDaEdicaoManualSubstituida = (numero: number | string) =>
-    `O orçamento ${numero} tinha edição manual na seção Orçamentos I.A., e ela foi substituída por esta atualização do levantamento.`
+    `O orçamento ${numero} tinha edição manual na seção Precificação, e ela foi substituída por esta atualização do levantamento.`
 /** Os questionamentos de um orçamento PARCIAL: uma linha por código, com o que falta. Sem falta, nulo — nada a perguntar. */
 export function fraseDosQuestionamentos(numero: number | string, faltas: ReadonlyArray<{ codigo_do_motor: string; frase: string; esquadria: number }>): string | null {
     if (faltas.length === 0) return null
@@ -568,7 +583,7 @@ async function simDaFamilia(
         if (escolha?.modo === 'pedido_total') questionamentos = [fraseDoPedidoTotal(n), questionamentos].filter(Boolean).join('\n\n')
         if (escolha?.modo === 'consumo') questionamentos = [fraseDoAproveitamento(n), questionamentos].filter(Boolean).join('\n\n')
     } catch (e) {
-        if (e instanceof ErroDoCalculo) return comAviso({ rastro: `${travessia} calculo=recusou recusas=${e.recusas.length} parou=calculo motivo="${e.recusas.join(' | ').slice(0, 120)}"`, paraOVendedor: naoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}. Com isso cadastrado, abra o orçamento ${n} na seção Orçamentos I.A. e use Calcular`) })
+        if (e instanceof ErroDoCalculo) return comAviso({ rastro: `${travessia} calculo=recusou recusas=${e.recusas.length} parou=calculo motivo="${e.recusas.join(' | ').slice(0, 120)}"`, paraOVendedor: naoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}. Com isso cadastrado, abra o orçamento ${n} na seção Precificação e use Calcular`) })
         return comAviso({ rastro: `${travessia} calculo=falhou parou=calculo motivo="${erroCompletoDoLog(e)}"`, paraOVendedor: naoChegou(null, fraseDoErroDoSistema('o cálculo', n)) })
     }
     try {

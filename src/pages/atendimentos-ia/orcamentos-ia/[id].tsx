@@ -294,14 +294,14 @@ function OrcamentoIA() {
             ? <Button size="small" loading={separando === i.id} onClick={() => { void separar(i) }} data-separar={i.id}>Separar</Button> : null) },
     ]
 
-    const voltar = <Link href={ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}><ArrowLeftOutlined /> Orçamentos I.A.</Link>
+    const voltar = <Link href={ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}><ArrowLeftOutlined /> Precificação</Link>
     return (
-        <Layout title={PAGE_TITLES.ORCAMENTOS_IA} subtitle="Agentes I.A.">
+        <Layout title={PAGE_TITLES.ORCAMENTOS_IA} subtitle="Comercial">
             <div data-pagina-do-orcamento-ia="" data-estado={estado.tipo}>
                 <div style={{ marginBottom: 12 }}>{voltar}</div>
                 {estado.tipo === 'carregando' && <div style={{ padding: 32, textAlign: 'center' }}><Spin /></div>}
                 {estado.tipo === 'desligada' && <Alert type="info" showIcon message="O Atendimentos I.A. não está ligado nesta conta." />}
-                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver os Orçamentos I.A." />}
+                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver a Precificação" />}
                 {estado.tipo === 'nao-encontrado' && <Alert type="warning" showIcon message="Orçamento não encontrado." />}
                 {estado.tipo === 'sem-migracao' && <Alert type="warning" showIcon message={estado.mensagem} />}
                 {estado.tipo === 'erro' && <Alert type="error" showIcon message={estado.mensagem} />}

@@ -9,7 +9,6 @@ import { useDevice } from '@/contexts/device.context'
 import { MobileCollapse } from '@/components/ui/mobile-collapse.component'
 import { useCustomers } from '@/hooks/use-data.hooks'
 import { SelecaoDeClientes } from '@/page-parts/conectividade/selecao-de-clientes.component'
-import { CelulaDoOrcamentista } from '@/page-parts/conectividade/celula-do-orcamentista.component'
 import type { TenantSettings } from '@/supabase/types'
 import type { Customer } from '@/supabase/types'
 import {
@@ -333,9 +332,8 @@ function Conectividade() {
                 ) : (
                     <div style={{ width: '100%', maxWidth: 1200, margin: '0 auto', padding: '0 4px' }}>
 
-                        {/* A PRIMEIRA célula: o orçamentista da empresa. Só aparece com a seção ligada —
-                            quem decide é a rota dela (404), não esta página. */}
-                        <CelulaDoOrcamentista />
+                        {/* 03/12/2026 (dono do produto): a célula do orçamentista SAIU daqui e foi para a Conectividade I.A. (/conectividade-ia),
+                            junto com os agentes e setores. Esta página (WhatsApp da agenda e templates) fica oculta do menu. */}
 
                         {isSuperAdmin && (
                             <Card size="small" style={{ marginBottom: 24, borderRadius: 12 }}>

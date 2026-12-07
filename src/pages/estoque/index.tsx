@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { Button, Drawer, Dropdown, Form, Input, Space, Spin, Table, Tag, Tabs, message, InputNumber, Empty, Checkbox, Radio, Tooltip, Popconfirm } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
+import { BlocoVendasSemBaixa } from '@/page-parts/fluxo-da-venda/demonstracao.component'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
 import { CardKPI } from '@/components/ui/card-kpi.component'
@@ -22,6 +23,7 @@ import {
     DeleteOutlined,
     MoreOutlined,
     PlusOutlined,
+    AppstoreOutlined,
 } from '@ant-design/icons'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { useDevice } from '@/contexts/device.context'
@@ -43,6 +45,11 @@ import { renovarQuantidade, linhasDoRelatorioDeQuantidades } from '@/utils/renov
 */
 import { NewItemForm } from '@/page-parts/items/new-item-form.component'
 import { gravarItem } from '@/utils/gravar-item'
+/*
+  Materiais e Produtos (dono do produto, 02/12/2026): duas abas novas, só leitura nesta etapa. Ficam numa chave
+  própria (`catalogo`) para não tocar nas contas das abas de estoque (KPIs, filtros e tabela por `activeTab`).
+*/
+import { MateriaisDaContaTab, useCatalogoDaConta } from '@/page-parts/estoque/catalogo-da-conta.component'
 
 interface StockRow {
     id: string
@@ -274,6 +281,9 @@ function Stock() {
     const [searchText, setSearchText] = useState('')
     const [stockFilter, setStockFilter] = useState<'all' | 'below'>('all')
     const [activeTab, setActiveTab] = useState<'ITEM' | 'PRODUCT' | 'SERVICE'>('PRODUCT')
+    // 02/12/2026 (dono do produto): a tela abre em Componentes; as Tipologias foram para Produtos.
+    const [catalogo, setCatalogo] = useState<'MATERIAIS' | null>('MATERIAIS')
+    const catalogoDaConta = useCatalogoDaConta(catalogo !== null)
     /* §3 — "Renovar quantidade", que veio da tela de Itens em 26/09/2026. */
     const [renewDrawerOpen, setRenewDrawerOpen] = useState(false)
     const [savingRenew, setSavingRenew] = useState(false)
@@ -1122,21 +1132,41 @@ function Stock() {
     }
 
     return (
-        <Layout title={PAGE_TITLES.STOCK} subtitle="Controle de estoque de itens e produtos acabados">
+        <Layout title="Componentes" subtitle="Componentes dos fornecedores, por categoria e cor, e o estoque de itens e produtos acabados">
             {contextHolder}
 
-            <div className="kpi-grid">
-                <CardKPI title="Total no Estoque" value={totalItems} icon={<DatabaseOutlined />} variant="blue" />
-                <CardKPI title="Itens Baixo Estoque" value={lowStockItems} icon={<WarningOutlined />} variant="red" />
-                <CardKPI title="Valor em Estoque" value={formatCurrency(totalValue)} icon={<DollarOutlined />} variant="green" />
-                <CardKPI title="Movimentações (mês)" value={totalMovements} icon={<SwapOutlined />} variant="orange" />
-            </div>
+            {catalogo === null ? (
+                <div className="kpi-grid">
+                    <CardKPI title="Total no Estoque" value={totalItems} icon={<DatabaseOutlined />} variant="blue" />
+                    <CardKPI title="Itens Baixo Estoque" value={lowStockItems} icon={<WarningOutlined />} variant="red" />
+                    <CardKPI title="Valor em Estoque" value={formatCurrency(totalValue)} icon={<DollarOutlined />} variant="green" />
+                    <CardKPI title="Movimentações (mês)" value={totalMovements} icon={<SwapOutlined />} variant="orange" />
+                </div>
+            ) : null}
 
             <div className="pc-card--table">
                 <Tabs
-                    activeKey={activeTab}
-                    onChange={(k) => setActiveTab(k as 'ITEM' | 'PRODUCT' | 'SERVICE')}
+                    activeKey={catalogo ?? activeTab}
+                    onChange={(k) => {
+                        if (k === 'MATERIAIS') { setCatalogo(k); return }
+                        setCatalogo(null)
+                        setActiveTab(k as 'ITEM' | 'PRODUCT' | 'SERVICE')
+                    }}
+                    // 03/12/2026 (dono do produto): a barra das abas ganha respiro na borda, e o botão Custos Itens saiu (o item voltou ao menu, em Estoque).
+                    tabBarStyle={{ paddingInline: 16 }}
                     items={[
+                        {
+                            key: 'MATERIAIS',
+                            label: (
+                                <span><AppstoreOutlined style={{ marginRight: 6 }} />Componentes{catalogoDaConta.materiais ? ` (${catalogoDaConta.materiais.materiais.length.toLocaleString('pt-BR')})` : ''}</span>
+                            ),
+                        },
+                        {
+                            key: 'ITEM',
+                            label: (
+                                <span><InboxOutlined style={{ marginRight: 6 }} />Itens / Insumos ({itemCount})</span>
+                            ),
+                        },
                         {
                             key: 'PRODUCT',
                             label: (
@@ -1149,15 +1179,13 @@ function Stock() {
                                 <span><CustomerServiceOutlined style={{ marginRight: 6 }} />Serviços Realizados ({serviceCount})</span>
                             ),
                         },
-                        {
-                            key: 'ITEM',
-                            label: (
-                                <span><InboxOutlined style={{ marginRight: 6 }} />Itens / Insumos ({itemCount})</span>
-                            ),
-                        },
                     ]}
                 />
 
+                {catalogo === 'MATERIAIS' ? <BlocoVendasSemBaixa /> : null}
+                {catalogo === 'MATERIAIS' ? (
+                    <MateriaisDaContaTab dados={catalogoDaConta.materiais} carregando={catalogoDaConta.carregando} erro={catalogoDaConta.erroMateriais} />
+                ) : (<>
                 {(
                     <div className="filter-bar" style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
                         <Input
@@ -1364,6 +1392,7 @@ function Stock() {
                         }}
                     />
                 )}
+                </>)}
             </div>
 
             {/* Drawer — Editar estoque mínimo */}

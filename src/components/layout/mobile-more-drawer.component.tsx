@@ -3,30 +3,9 @@ import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { Drawer } from 'antd'
 import {
-  HomeOutlined,
-  WalletOutlined,
-  UnorderedListOutlined,
-  AppstoreOutlined,
-  ToolOutlined,
-  DatabaseOutlined,
-  TeamOutlined,
-  IdcardOutlined,
-  FileTextOutlined,
-  ShoppingOutlined,
-  BarChartOutlined,
-  CalendarOutlined,
-  FundOutlined,
   SettingOutlined,
-  UserOutlined,
   CustomerServiceOutlined,
   LogoutOutlined,
-  CrownOutlined,
-  SafetyCertificateOutlined,
-  BellOutlined,
-  BankOutlined,
-  MailOutlined,
-  ClockCircleOutlined,
-  RobotOutlined,
 } from '@ant-design/icons'
 import { ROUTES } from '@/constants/routes'
 import { monthObjects } from '@/constants/month'
@@ -36,6 +15,7 @@ import { PERMISSIONS } from '@/shared/enums/permissions'
 import { moduleVisibleForSegment } from '@/utils/segment-visibility'
 import { SECOES_ESCONDIDAS_DO_SUPER_ADMIN } from '@/constants/secoes-escondidas-do-super-admin'
 import { useSecaoDoOrcamentista } from '@/hooks/use-secao-do-orcamentista.hook'
+import { iconeDoMenu, MESMO_ITEM_NO_CELULAR } from '@/constants/icones-do-menu'
 
 type Props = {
   open: boolean
@@ -56,10 +36,10 @@ type Item = {
    */
   sectionKey: string
   adminOnly?: boolean
+  /** Fora da lista, como no menu lateral: a rota existe e se abre por outro caminho. */
+  hidden?: boolean
   superAdminOnly?: boolean
   hideForRepresentative?: boolean
-  /** Fora do menu, como no desktop (`nav.component.tsx`). A rota continua existindo. */
-  hidden?: boolean
   hideForSuperAdmin?: boolean
   module?: ModuleKey
   /** Só se desenha com a seção Atendimentos I.A. confirmada LIGADA pelo servidor. */
@@ -70,7 +50,7 @@ type Item = {
 const MobileMoreDrawer = ({ open, onClose }: Props) => {
   const router = useRouter()
   const { logout, currentUser } = useAuth()
-  const { isSuperAdmin, canView } = usePermissions()
+  const { isSuperAdmin, canView, canViewMenuItem } = usePermissions()
 
   const isAdmin = !!currentUser?.permissions?.find((p) => p === PERMISSIONS.ADMIN)
   const isRepresentative = !!currentUser?.permissions?.find((p) => p === PERMISSIONS.REPRESENTATIVE)
@@ -90,71 +70,88 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
 
     return ([
     // Início
-    { key: 'home', label: 'Home', href: ROUTES.DASHBOARD, icon: <HomeOutlined />, section: 'Início', sectionKey: 'geral' },
-    { key: 'cashier', label: 'Caixa', href: cashierHref, icon: <WalletOutlined />, section: 'Início', sectionKey: 'geral', module: MODULES.CASH_FLOW },
-    { key: 'cash-flow', label: 'Fluxo de Caixa', href: ROUTES.CASH_FLOW, icon: <FundOutlined />, section: 'Início', sectionKey: 'geral', module: MODULES.CASH_FLOW },
+    { key: 'home', label: 'Home', href: ROUTES.DASHBOARD, icon: iconeDoMenu('home'), section: 'Início', sectionKey: 'geral' },
+    { key: 'cashier', label: 'Caixa', href: cashierHref, icon: iconeDoMenu('cashier'), section: 'Início', sectionKey: 'geral', module: MODULES.CASH_FLOW },
+    { key: 'cash-flow', label: 'Fluxo de Caixa', href: ROUTES.CASH_FLOW, icon: iconeDoMenu('cash-flow'), section: 'Início', sectionKey: 'geral', module: MODULES.CASH_FLOW },
 
-    // Cadastros
-    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: <UnorderedListOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.ITEMS },
-    { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: <AppstoreOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.PRODUCTS },
-    { key: 'services', label: 'Serviços', href: ROUTES.SERVICES, icon: <ToolOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.SERVICES },
-    { key: 'stock', label: 'Estoque', href: ROUTES.STOCK, icon: <DatabaseOutlined />, section: 'Cadastros', sectionKey: 'cadastros', module: MODULES.STOCK },
-    { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: <TeamOutlined />, section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
-    { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: <IdcardOutlined />, section: 'Cadastros', sectionKey: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
+    // ESTOQUE (02/12/2026): Componentes, Produtos e Custos Itens (este voltou à lista em 03/12/2026, quando o botão da tela saiu).
+    { key: 'stock', label: 'Componentes', href: ROUTES.STOCK, icon: iconeDoMenu('stock'), section: 'Produção', sectionKey: 'estoque', module: MODULES.STOCK },
+    { key: 'products', label: 'Produtos', href: ROUTES.PRODUCTS, icon: iconeDoMenu('products'), section: 'Produção', sectionKey: 'estoque', module: MODULES.PRODUCTS },
+    // 07/12/2026 (dono do produto): a seção Cadastros sai do menu; Funcionários vai para Operacional e Serviços para Produção.
+    { key: 'services', label: 'Serviços', href: ROUTES.SERVICES, icon: iconeDoMenu('services'), section: 'Produção', sectionKey: 'estoque', module: MODULES.SERVICES },
+    { key: 'items', label: 'Custos Itens', href: ROUTES.ITEMS, icon: iconeDoMenu('items'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ITEMS, hidden: true },
+    // 03/12/2026 — DEMONSTRAÇÃO DE TELA, como no menu lateral.
+    { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: iconeDoMenu('movimentacoes'), section: 'Produção', sectionKey: 'estoque', module: MODULES.STOCK },
+    // 06/12/2026 (dono do produto): Relatórios em Estoque, como no menu lateral
+    { key: 'relatorios-ia', label: 'Relatórios', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: iconeDoMenu('relatorios-ia'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: iconeDoMenu('clients'), section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
 
     // Comercial
     // Doc 29/07 (item 1.2.11): "Orçamentos" ocultado do menu Mais — já acessível na barra de navegação inferior (redundante).
-    { key: 'orders', label: 'Pedidos', href: ROUTES.ORDERS, icon: <ShoppingOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORDERS },
-    { key: 'sales-report', label: 'Relatório de Vendas', href: ROUTES.SALES_REPORT, icon: <BarChartOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.SALES_REPORT },
+    // 03/12/2026: Pedidos em Compras, como no menu lateral.
+    { key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Compras', sectionKey: 'compras', module: MODULES.ORDERS },
+    { key: 'compras-registro', label: 'Compras', href: ROUTES.COMPRAS_REGISTRO, icon: iconeDoMenu('compras-registro'), section: 'Compras', sectionKey: 'compras', module: MODULES.STOCK },
+    // 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de
+    // Comissões (Relatórios foi para Estoque em 06/12/2026). Recorrência fica OCULTA (rota e permissão mantidas).
+    { key: 'levantamentos-ia', label: 'Levantamentos', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, icon: iconeDoMenu('levantamentos-ia'), section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'orcamentos-ia', label: 'Precificação', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: iconeDoMenu('orcamentos-ia'), section: 'Comercial', sectionKey: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'sales-report', label: 'Relatório de Vendas', href: ROUTES.SALES_REPORT, icon: iconeDoMenu('sales-report'), section: 'Comercial', sectionKey: 'comercial', module: MODULES.SALES_REPORT },
     // Correções de Menu V9 (item 2): "Relatório de Comissões" usa módulo próprio (restringível).
-    { key: 'commissions-report', label: 'Relatório de Comissões', href: '/relatorio-vendas?tab=COMMISSIONS', icon: <IdcardOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.COMMISSIONS_REPORT },
-    { key: 'recurrence', label: 'Recorrência', href: ROUTES.RECURRENCE, icon: <CalendarOutlined />, section: 'Comercial', sectionKey: 'comercial', module: MODULES.RECURRENCE, hidden: true }, // oculta: decisão do dono do produto, 05/12/2026
+    { key: 'commissions-report', label: 'Comissões', href: '/relatorio-vendas?tab=COMMISSIONS', icon: iconeDoMenu('commissions-report'), section: 'Comercial', sectionKey: 'comercial', module: MODULES.COMMISSIONS_REPORT },
+    { key: 'recurrence', label: 'Recorrência', href: ROUTES.RECURRENCE, icon: iconeDoMenu('recurrence'), section: 'Comercial', sectionKey: 'comercial', module: MODULES.RECURRENCE, hidden: true },
 
     // Financeiro
-    { key: 'financial', label: 'Controle Financeiro', href: ROUTES.FINANCIAL_CONTROL, icon: <ShoppingOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.CASH_FLOW },
-    { key: 'dfc', label: 'Análise Financeira', href: ROUTES.DFC, icon: <FundOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.DFC },
-    { key: 'commission', label: 'Comissão de Vendedor', href: ROUTES.COMMISSION, icon: <IdcardOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.COMMISSION },
+    { key: 'financial', label: 'Controle Financeiro', href: ROUTES.FINANCIAL_CONTROL, icon: iconeDoMenu('financial'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.CASH_FLOW },
+    { key: 'dfc', label: 'Análise Financeira', href: ROUTES.DFC, icon: iconeDoMenu('dfc'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.DFC },
+    { key: 'commission', label: 'Comissão de Vendedor', href: ROUTES.COMMISSION, icon: iconeDoMenu('commission'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.COMMISSION },
     // Correções de Menu V9 (item 6): "RT Comissões" pertence ao FINANCEIRO (alinhado ao desktop),
     // com módulo próprio (item 2).
-    { key: 'rt-commission', label: 'RT Comissões', href: ROUTES.RT_COMMISSION, icon: <IdcardOutlined />, section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.RT_COMMISSION },
+    { key: 'rt-commission', label: 'RT Comissões', href: ROUTES.RT_COMMISSION, icon: iconeDoMenu('rt-commission'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.RT_COMMISSION },
+
+    // Fiscal (03/12/2026, demonstração de telas), como no desktop
+    { key: 'fiscal-notas', label: 'Notas fiscais', href: ROUTES.FISCAL_NOTAS, icon: iconeDoMenu('fiscal-notas'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-creditos', label: 'Créditos', href: ROUTES.FISCAL_CREDITOS, icon: iconeDoMenu('fiscal-creditos'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-sped', label: 'SPED e arquivos', href: ROUTES.FISCAL_SPED, icon: iconeDoMenu('fiscal-sped'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-configuracao', label: 'Configuração fiscal', href: ROUTES.FISCAL_CONFIGURACAO, icon: iconeDoMenu('fiscal-configuracao'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
 
     // Agendamentos — seção própria, PO 05/10/2026. Aqui o agrupamento é por RÓTULO, não por
     // chave como no desktop: são dois vocabulários para a mesma seção.
     // Correções de Menu V9 (item 7): "Agenda" removida daqui — já fica na barra inferior (sem
     // duplicar). Por isso Agendamentos nasce no mobile com UM item só, e isso é o esperado:
     // acrescentar "Agenda" aqui a duplicaria na tela.
-    { key: 'reports', label: 'Relatório Agenda', href: ROUTES.REPORTS, icon: <BarChartOutlined />, section: 'Agendamentos', sectionKey: 'agendamentos', module: MODULES.REPORTS },
+    // 03/12/2026 (dono do produto): Agendamentos oculto do menu; o item fica, escondido.
+    { key: 'reports', label: 'Relatório Agenda', href: ROUTES.REPORTS, icon: iconeDoMenu('reports'), section: 'Agendamentos', sectionKey: 'agendamentos', module: MODULES.REPORTS, hidden: true },
 
     // Operacional
-    { key: 'connectivity', label: 'Conectividade', href: ROUTES.CONNECTIVITY, icon: <SettingOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.CONNECTIVITY },
+    // 03/12/2026: a Conectividade antiga fica oculta, como no desktop
+    { key: 'connectivity', label: 'Conectividade', href: ROUTES.CONNECTIVITY, icon: iconeDoMenu('connectivity'), section: 'Operacional', sectionKey: 'operacional', module: MODULES.CONNECTIVITY, hidden: true },
     // a Conectividade I.A. em OPERACIONAL desde 11/11/2026 (dono do produto), como no desktop
-    { key: 'orcamentista', label: 'Conectividade I.A.', href: ROUTES.CONECTIVIDADE_IA, icon: <RobotOutlined />, section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'users', label: 'Usuários', href: ROUTES.USUARIOS, icon: <TeamOutlined />, section: 'Operacional', sectionKey: 'operacional', adminOnly: true, hideForSuperAdmin: true },
+    { key: 'orcamentista', label: 'Conectividade I.A.', href: ROUTES.CONECTIVIDADE_IA, icon: iconeDoMenu('orcamentista'), section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'employees', label: 'Funcionários', href: ROUTES.EMPLOYEES, icon: iconeDoMenu('employees'), section: 'Operacional', sectionKey: 'operacional', adminOnly: true, module: MODULES.EMPLOYEES },
+    // 03/12/2026 (dono do produto): o Agentes I.A. da conta fica dentro de Conectividade, como no desktop
+    { key: 'setores-agentes', label: 'Agentes I.A.', href: ROUTES.AGENTES_IA_SETORES, icon: iconeDoMenu('setores-agentes'), section: 'Operacional', sectionKey: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true, hidden: true },
+    // 03/12/2026, noite (dono do produto): Usuários sai do menu; rota mantida.
+    { key: 'users', label: 'Usuários', href: ROUTES.USUARIOS, icon: iconeDoMenu('users'), section: 'Operacional', sectionKey: 'operacional', adminOnly: true, hideForSuperAdmin: true, hidden: true },
 
     // Super Admin
     // Atendimentos I.A. — a mesma seção do menu desktop (`nav.component.tsx`), com a mesma chave.
     // O Orçamentista é do TENANT e só com a seção ligada no servidor; os outros dois, do super admin.
     // as três seções da conta, nesta ordem (dono do produto, 11/11/2026)
-    { key: 'levantamentos-ia', label: 'Levantamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, icon: <FileTextOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'orcamentos-ia', label: 'Orçamentos I.A.', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, icon: <FileTextOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'relatorios-ia', label: 'Relatórios I.A.', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: <BarChartOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'super-ia-contas', label: 'Contas ligadas', href: ROUTES.SUPER_ADMIN_IA_CONTAS, icon: <TeamOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
-    { key: 'super-ia-fornecedores', label: 'Catálogo', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
-    { key: 'super-ia-valores-aproximados', label: 'Valores aproximados', href: ROUTES.SUPER_ADMIN_IA_VALORES_APROXIMADOS, icon: <DatabaseOutlined />, section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
-    { key: 'super-admin', label: 'Painel Super Admin', href: ROUTES.SUPER_ADMIN_PANEL, icon: <SafetyCertificateOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
-    { key: 'super-notifications', label: 'Notificações', href: ROUTES.SUPER_ADMIN_NOTIFICATIONS, icon: <BellOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
-    { key: 'super-tenants', label: 'Tenants', href: ROUTES.SUPER_ADMIN_TENANTS, icon: <TeamOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
-    { key: 'super-users', label: 'Usuários', href: ROUTES.SUPER_ADMIN_USERS, icon: <UserOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
-    { key: 'super-billing', label: 'Pagamentos', href: ROUTES.SUPER_ADMIN_BILLING, icon: <BankOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
-    { key: 'super-invites', label: 'Convites', href: ROUTES.SUPER_ADMIN_INVITES, icon: <MailOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
-    { key: 'super-cadastros', label: 'Cadastros', href: ROUTES.SUPER_ADMIN_CADASTROS, icon: <ClockCircleOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
-    { key: 'super-plans', label: 'Planos Expirando', href: ROUTES.SUPER_ADMIN_PLANS_EXPIRING, icon: <ClockCircleOutlined />, section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-ia-contas', label: 'Contas ligadas', href: ROUTES.SUPER_ADMIN_IA_CONTAS, icon: iconeDoMenu('super-ia-contas'), section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
+    { key: 'super-ia-fornecedores', label: 'Catálogo', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, icon: iconeDoMenu('super-ia-fornecedores'), section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
+    { key: 'super-ia-valores-aproximados', label: 'Valores aproximados', href: ROUTES.SUPER_ADMIN_IA_VALORES_APROXIMADOS, icon: iconeDoMenu('super-ia-valores-aproximados'), section: 'Agentes I.A.', sectionKey: 'atendimentos-ia', superAdminOnly: true },
+    { key: 'super-admin', label: 'Painel Super Admin', href: ROUTES.SUPER_ADMIN_PANEL, icon: iconeDoMenu('super-admin'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-notifications', label: 'Notificações', href: ROUTES.SUPER_ADMIN_NOTIFICATIONS, icon: iconeDoMenu('super-notifications'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-tenants', label: 'Tenants', href: ROUTES.SUPER_ADMIN_TENANTS, icon: iconeDoMenu('super-tenants'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-users', label: 'Usuários', href: ROUTES.SUPER_ADMIN_USERS, icon: iconeDoMenu('super-users'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-billing', label: 'Pagamentos', href: ROUTES.SUPER_ADMIN_BILLING, icon: iconeDoMenu('super-billing'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-invites', label: 'Convites', href: ROUTES.SUPER_ADMIN_INVITES, icon: iconeDoMenu('super-invites'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-cadastros', label: 'Cadastros', href: ROUTES.SUPER_ADMIN_CADASTROS, icon: iconeDoMenu('super-cadastros'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
+    { key: 'super-plans', label: 'Planos Expirando', href: ROUTES.SUPER_ADMIN_PLANS_EXPIRING, icon: iconeDoMenu('super-plans'), section: 'Super Admin', sectionKey: 'superadmin', superAdminOnly: true },
 
     // Conta
-    // Correções de Menu V9 (item 3): "Minha Conta" (definições da conta) é acesso de admin/dono.
-    { key: 'my-account', label: 'Minha Conta', href: ROUTES.MY_ACCOUNT, icon: <UserOutlined />, section: 'Conta', sectionKey: 'conta', adminOnly: true, hideForSuperAdmin: true },
+    // 07/12/2026 (dono do produto): Minha conta e Planos foram para dentro de Configurações (abas).
     { key: 'settings', label: 'Configurações', href: ROUTES.SETTINGS, icon: <SettingOutlined />, section: 'Conta', sectionKey: 'conta', adminOnly: true, hideForSuperAdmin: true },
-    { key: 'plans', label: 'Planos', href: ROUTES.PLANS, icon: <CrownOutlined />, section: 'Conta', sectionKey: 'conta', adminOnly: true, hideForSuperAdmin: true },
     { key: 'support', label: 'Suporte', icon: <CustomerServiceOutlined />, section: 'Conta', sectionKey: 'conta', hideForSuperAdmin: true, onClick: handleSupport },
     { key: 'logout', label: 'Sair', icon: <LogoutOutlined />, section: 'Conta', sectionKey: 'conta', onClick: logout },
     ])
@@ -176,14 +173,15 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Segmentação: Serviços só existe em Prestação de Serviços. Mesma função da tela de
     // Permissões de Acesso — paridade menu ↔ permissões por construção.
     if (!moduleVisibleForSegment(item.module, currentUser?.calcType)) return false
-    if (item.module && !canView(item.module)) return false
+    // 07/12/2026 (dono do produto): a permissão é por ITEM do menu, a mesma chave do desktop.
+    if (item.module && !canViewMenuItem(MESMO_ITEM_NO_CELULAR[item.key] ?? item.key, item.module)) return false
     return true
   })
 
   // 'Clientes' entra entre Cadastros e Comercial — a MESMA posição da seção no menu
   // desktop. A ordem é o que faz o usuário achar no celular o que ele vê no desktop.
   // 'Agentes I.A.' (antes 'Atendimentos I.A.', rótulo trocado em 26/10/2026) logo depois de 'Clientes' desde 21/10/2026, como no desktop.
-  const sectionOrder = ['Início', 'Cadastros', 'Clientes', 'Agentes I.A.', 'Comercial', 'Financeiro', 'Agendamentos', 'Operacional', 'Super Admin', 'Conta']
+  const sectionOrder = ['Início', 'Clientes', 'Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Agendamentos', 'Operacional', 'Produção', 'Agentes I.A.', 'Super Admin', 'Conta']
   const grouped = sectionOrder
     .map((section) => ({ section, list: visibleItems.filter((i) => i.section === section) }))
     .filter((g) => g.list.length > 0)

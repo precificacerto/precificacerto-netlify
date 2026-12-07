@@ -302,14 +302,15 @@ describe('(f) a mensagem da ROTA aparece como veio', () => {
     })
 
     it('400: cada erro nomeado aparece, com o campo e a mensagem', async () => {
-        respostas[`PUT ${F().ROTAS_DA_BASE.vendedor(CONTA)}`] = { status: 400, body: { error: 'Pedido inválido.', erros: [{ campo: 'vendedores[0].employee_id', mensagem: `${EMP_ANA} não é funcionário desta empresa.` }] } }
+        // decisao-sob-regra-da-epoca: até 04/12/2026 o vendedor era a "outra rota" deste caso; o perfil do vendedor saiu desta tela (é por família, em Funcionários), e o ambiente ocupa o lugar
+        respostas[`PUT ${F().ROTAS_DA_BASE.ambiente(CONTA)}`] = { status: 400, body: { error: 'Pedido inválido.', erros: [{ campo: 'ambientes[0].tipologia_usual', mensagem: 'texto longo demais.' }] } }
         const host = await montar()
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`), '7')
+        await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         await salvar(host)
-        const texto = bloco(host, 'vendedores').textContent
+        const texto = bloco(host, 'ambientes').textContent
         expect(texto).toContain('Pedido inválido.')
-        expect(texto).toContain('vendedores[0].employee_id')
-        expect(texto).toContain(`${EMP_ANA} não é funcionário desta empresa.`)
+        expect(texto).toContain('ambientes[0].tipologia_usual')
+        expect(texto).toContain('texto longo demais.')
     })
 
     it('404: a frase da rota', async () => {
@@ -336,31 +337,19 @@ describe('(f) a mensagem da ROTA aparece como veio', () => {
 })
 
 describe('(g) vendedores e ambientes: a lista é o estado, e dentro do item só o tocado', () => {
-    it('o funcionário é escolhido da lista da rota de funcionários — sem o que já tem perfil', async () => {
+    it('o PERFIL DO VENDEDOR saiu desta tela (04/12/2026): o bloco só diz onde ele mora agora, e nada do vendedor é lido nem gravado', async () => {
+        // decisao-sob-regra-da-epoca: até 04/12/2026 este bloco editava o perfil ÚNICO do vendedor; desde a 20261204001200 o perfil é por família,
+        // no cadastro do funcionário (Cadastros › Funcionários), e o único não é lido por ninguém
         const host = await montar()
-        expect(pedidos.map((p) => `${p.metodo} ${p.url}`)).toContain(`GET ${F().ROTAS_DA_BASE.funcionarios(CONTA)}`)
-        const seletor = campo(host, 'vendedor-novo')
-        await act(async () => { (seletor!.querySelector('.ant-select-selector') as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
-        const listas = Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden)'))
-        const opcoes = Array.from(listas[listas.length - 1].querySelectorAll('.ant-select-item-option')).map((o) => (o.textContent || '').trim())
-        expect(opcoes).toEqual(['Carla Dias'])
-    })
-
-    it('acrescentar um vendedor manda a lista INTEIRA: o gravado só com a chave, o novo com o que foi preenchido', async () => {
-        const host = await montar()
-        await escolherNoSeletor(campo(host, 'vendedor-novo'), 'Carla Dias')
-        await clicar(botao(bloco(host, 'vendedores'), 'Acrescentar'))
-        await digitar(entrada(host, `vendedor:${EMP_CARLA}:comissao_percentual`), '3')
+        const texto = bloco(host, 'vendedores').textContent ?? ''
+        expect(texto).toContain('O perfil do vendedor agora é por família')
+        expect(texto).toContain('Cadastros › Funcionários')
+        expect(campo(host, 'vendedor-novo')).toBeNull()
+        expect(campo(host, `vendedor:${EMP_ANA}`)).toBeNull()
+        expect(pedidos.map((p) => `${p.metodo} ${p.url}`)).not.toContain(`GET ${F().ROTAS_DA_BASE.funcionarios(CONTA)}`)
+        await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         await salvar(host)
-        expect(gravacoes()).toEqual([{
-            url: F().ROTAS_DA_BASE.vendedor(CONTA), metodo: 'PUT',
-            corpo: { vendedores: [{ employee_id: EMP_ANA }, { employee_id: EMP_CARLA, comissao_percentual: 3 }] },
-        }])
-    })
-
-    it('o nome do vendedor gravado vem do GET', async () => {
-        const host = await montar()
-        expect(bloco(host, 'vendedores').textContent).toContain('Ana Souza')
+        expect(gravacoes().map((g) => g.url)).not.toContain(F().ROTAS_DA_BASE.vendedor(CONTA))
     })
 
     it('ambiente: mudar um campo de um gravado manda o ambiente com só esse campo', async () => {
@@ -404,9 +393,9 @@ describe('(j) um botão só, para a tela inteira', () => {
         await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         expect(pendencias(host)).toBe(F().fraseDasPendencias(1))
         expect(botaoDeSalvar(host)!.disabled).toBe(false)
-        // DOIS campos no mesmo item contam dois — a contagem é por campo, não por bloco
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`), '7')
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:lucro_projetado_percentual`), '12')
+        // DOIS campos no mesmo item contam dois — a contagem é por campo, não por bloco (o ambiente no lugar do vendedor, que saiu em 04/12/2026)
+        await digitar(entrada(host, 'ambiente:Sala:vidro_padrao'), 'Laminado 6mm')
+        await escolherNoSeletor(campo(host, 'instalacao_modo'), 'Não cobra')
         expect(pendencias(host)).toBe(F().fraseDasPendencias(3))
         await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), '')
         expect(pendencias(host)).toBe(F().fraseDasPendencias(2))
@@ -420,11 +409,11 @@ describe('(j) um botão só, para a tela inteira', () => {
     it('alteração em dois blocos de rotas diferentes: as DUAS chamadas, cada uma com só o que mudou', async () => {
         const host = await montar()
         await escolherNoSeletor(campo(host, 'instalacao_modo'), 'Não cobra')
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`), '7')
+        await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         await salvar(host)
         expect(porUrl()).toEqual([
             { url: F().ROTAS_DA_BASE.base(CONTA), metodo: 'PUT', corpo: { adicionais: { instalacao_modo: 'NAO_COBRA' } } },
-            { url: F().ROTAS_DA_BASE.vendedor(CONTA), metodo: 'PUT', corpo: { vendedores: [{ employee_id: EMP_ANA, comissao_percentual: 7 }] } },
+            { url: F().ROTAS_DA_BASE.ambiente(CONTA), metodo: 'PUT', corpo: { ambientes: [{ ambiente: 'Sala', tipologia_usual: 'Correr 2 folhas' }] } },
         ].sort((a, b) => a.url.localeCompare(b.url)))
     })
 
@@ -440,25 +429,25 @@ describe('(j) um botão só, para a tela inteira', () => {
         const host = await montar()
         await clicar(botao(bloco(host, 'materias'), '+ Adicionar matéria-prima'))
         await digitar(bloco(host, 'materias').querySelector('[data-cabecalho-da-materia-prima] input') as HTMLInputElement, 'PVC')
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`), '7')
+        await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         await salvar(host)
         expect(porUrl()).toEqual([
             { url: F().ROTAS_DA_BASE.arvore(CONTA), metodo: 'PUT', corpo: { arvore: { materias_primas: [{ nome: 'PVC' }] } } },
-            { url: F().ROTAS_DA_BASE.vendedor(CONTA), metodo: 'PUT', corpo: { vendedores: [{ employee_id: EMP_ANA, comissao_percentual: 7 }] } },
+            { url: F().ROTAS_DA_BASE.ambiente(CONTA), metodo: 'PUT', corpo: { ambientes: [{ ambiente: 'Sala', tipologia_usual: 'Correr 2 folhas' }] } },
         ].sort((a, b) => a.url.localeCompare(b.url)))
     })
 
-    it('a árvore falha e o vendedor passa: o resultado NOMEIA o cartão das matérias-primas, com a mensagem da função', async () => {
+    it('a árvore falha e o ambiente passa: o resultado NOMEIA o cartão das matérias-primas, com a mensagem da função', async () => {
         const MENSAGEM = 'materias_primas: materia-prima repetida na lista'
         respostas[`PUT ${F().ROTAS_DA_BASE.arvore(CONTA)}`] = { status: 400, body: { error: MENSAGEM } }
         const host = await montar()
         await clicar(botao(bloco(host, 'materias'), '+ Adicionar matéria-prima'))
         await digitar(bloco(host, 'materias').querySelector('[data-cabecalho-da-materia-prima] input') as HTMLInputElement, 'PVC')
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`), '7')
+        await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         await salvar(host)
         const T = F().TITULO_DO_BLOCO
         const resultado = host.querySelector('[data-resultado-do-salvar]') as HTMLElement
-        expect(resultado.querySelector('[data-salvos]')!.textContent).toContain(T.vendedores)
+        expect(resultado.querySelector('[data-salvos]')!.textContent).toContain(T.ambientes)
         expect(resultado.querySelector('[data-nao-salvos]')!.textContent).toContain(T.materias)
         expect(resultado.querySelector('[data-nao-salvos]')!.textContent).toContain(MENSAGEM)
         expect(pendencias(host)).toBe(F().fraseDasPendencias(1))
@@ -468,44 +457,44 @@ describe('(j) um botão só, para a tela inteira', () => {
         const host = await montar()
         await escolherNoSeletor(campo(host, 'instalacao_modo'), 'Não cobra')
         await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:lucro_projetado_percentual`), '12')
         await salvar(host)
+        // o vendedor, terceira rota até 04/12/2026, saiu desta tela (o perfil é por família, em Funcionários)
         expect(porUrl()).toEqual([
             { url: F().ROTAS_DA_BASE.base(CONTA), metodo: 'PUT', corpo: { adicionais: { instalacao_modo: 'NAO_COBRA' } } },
             { url: F().ROTAS_DA_BASE.ambiente(CONTA), metodo: 'PUT', corpo: { ambientes: [{ ambiente: 'Sala', tipologia_usual: 'Correr 2 folhas' }] } },
-            { url: F().ROTAS_DA_BASE.vendedor(CONTA), metodo: 'PUT', corpo: { vendedores: [{ employee_id: EMP_ANA, lucro_projetado_percentual: 12 }] } },
         ].sort((a, b) => a.url.localeCompare(b.url)))
     })
 
     it('uma chamada falha e a outra passa: diz o que foi salvo e o que não foi, NOMEANDO o bloco, e a pendência fica', async () => {
-        respostas[`PUT ${F().ROTAS_DA_BASE.vendedor(CONTA)}`] = { status: 400, body: { error: 'Pedido inválido.', erros: [{ campo: 'vendedores[0].comissao_percentual', mensagem: 'não pode ser maior que 100' }] } }
+        // decisao-sob-regra-da-epoca: até 04/12/2026 o vendedor era a "outra rota" deste caso; o perfil do vendedor saiu desta tela (é por família, em Funcionários), e o ambiente ocupa o lugar
+        respostas[`PUT ${F().ROTAS_DA_BASE.ambiente(CONTA)}`] = { status: 400, body: { error: 'Pedido inválido.', erros: [{ campo: 'ambientes[0].tipologia_usual', mensagem: 'texto longo demais.' }] } }
         const host = await montar()
         await escolherNoSeletor(campo(host, 'instalacao_modo'), 'Não cobra')
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`), '7')
+        await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         await salvar(host)
         const T = F().TITULO_DO_BLOCO
         const resultado = host.querySelector('[data-resultado-do-salvar]') as HTMLElement
         expect(resultado.querySelector('[data-salvos]')!.textContent).toContain(T.adicionais)
-        expect(resultado.querySelector('[data-salvos]')!.textContent).not.toContain(T.vendedores)
-        expect(resultado.querySelector('[data-nao-salvos]')!.textContent).toContain(T.vendedores)
+        expect(resultado.querySelector('[data-salvos]')!.textContent).not.toContain(T.ambientes)
+        expect(resultado.querySelector('[data-nao-salvos]')!.textContent).toContain(T.ambientes)
         expect(resultado.querySelector('[data-nao-salvos]')!.textContent).toContain('Pedido inválido.')
         expect(resultado.querySelector('[data-nao-salvos]')!.textContent).not.toContain(T.adicionais)
         // a recusa nomeada também fica NO bloco
-        expect(bloco(host, 'vendedores').textContent).toContain('não pode ser maior que 100')
+        expect(bloco(host, 'ambientes').textContent).toContain('texto longo demais.')
         // a alteração que não passou continua na tela, pendente
-        expect(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`)!.value).toBe('7')
+        expect(entrada(host, 'ambiente:Sala:tipologia_usual')!.value).toBe('Correr 2 folhas')
         expect(pendencias(host)).toBe(F().fraseDasPendencias(1))
         // e tentar de novo manda SÓ o que ficou pendente
         pedidos.length = 0
-        respostas[`PUT ${F().ROTAS_DA_BASE.vendedor(CONTA)}`] = { status: 200, body: { depois: {} } }
+        respostas[`PUT ${F().ROTAS_DA_BASE.ambiente(CONTA)}`] = { status: 200, body: { depois: {} } }
         await salvar(host)
-        expect(gravacoes()).toEqual([{ url: F().ROTAS_DA_BASE.vendedor(CONTA), metodo: 'PUT', corpo: { vendedores: [{ employee_id: EMP_ANA, comissao_percentual: 7 }] } }])
+        expect(gravacoes()).toEqual([{ url: F().ROTAS_DA_BASE.ambiente(CONTA), metodo: 'PUT', corpo: { ambientes: [{ ambiente: 'Sala', tipologia_usual: 'Correr 2 folhas' }] } }])
     })
 
     it('o contraste: tudo passou, nada pendente e o resultado não tem "não salvo"', async () => {
         const host = await montar()
         await escolherNoSeletor(campo(host, 'instalacao_modo'), 'Não cobra')
-        await digitar(entrada(host, `vendedor:${EMP_ANA}:comissao_percentual`), '7')
+        await digitar(entrada(host, 'ambiente:Sala:tipologia_usual'), 'Correr 2 folhas')
         await salvar(host)
         expect(host.querySelector('[data-resultado-do-salvar] [data-nao-salvos]')).toBeNull()
         expect(pendencias(host)).toBe(F().fraseDasPendencias(0))

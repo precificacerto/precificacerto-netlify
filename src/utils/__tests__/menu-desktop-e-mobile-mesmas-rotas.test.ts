@@ -19,7 +19,9 @@ describe('menu: desktop e mobile oferecem as mesmas rotas', () => {
         expect(desktop.has('ROUTES.CASH_FLOW')).toBe(true)
     })
     it('toda rota visível do desktop está no mobile', () => {
-        const faltam = [...desktop].filter((r) => !mobile.has(r))
+        // Planos e Minha conta saíram do menu para dentro de Configurações (07/12/2026): no nav só restam na lista de caminhos ativos e no atalho do super admin
+        const FORA_DO_MENU = new Set(['ROUTES.PLANS', 'ROUTES.MY_ACCOUNT'])
+        const faltam = [...desktop].filter((r) => !mobile.has(r) && !FORA_DO_MENU.has(r))
         expect(faltam).toEqual([])
     })
     it('a rota oculta do desktop (Produção) não conta como falta', () => {

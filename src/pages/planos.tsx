@@ -37,7 +37,9 @@ function formatDate(iso?: string): string {
   })
 }
 
-export default function PlanosPage() {
+// 07/12/2026 (dono do produto): o usuário principal e os planos saem do menu e vão para dentro de Configurações (abas).
+// A rota própria continua: é para onde o Stripe volta e onde a conta com plano bloqueado é levada (`_app.tsx`).
+export function Planos({ emAba = false }: { emAba?: boolean }) {
   const { currentUser } = useAuth()
   // Correções de Menu V9 (item 3): "Planos" é definição da conta — só admin/dono acessa.
   const { allowed } = useRequireAccountAdmin()
@@ -49,11 +51,11 @@ export default function PlanosPage() {
 
   if (!currentUser || !allowed) {
     return (
-      <Layout title="Planos" subtitle="Gerencie seu plano de assinatura">
+      <Moldura emAba={emAba}>
         <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
           <Spin size="large" />
         </div>
-      </Layout>
+      </Moldura>
     )
   }
 
@@ -99,7 +101,7 @@ export default function PlanosPage() {
   const hasNoPlan = !currentPlan && !currentUser.isFree
 
   return (
-    <Layout title="Planos" subtitle="Gerencie seu plano de assinatura">
+    <Moldura emAba={emAba}>
       {contextHolder}
 
       {upgradeSuccess && (
@@ -300,6 +302,15 @@ export default function PlanosPage() {
           </Button>
         </Card>
       )}
-    </Layout>
+    </Moldura>
   )
+}
+
+function Moldura({ emAba, children }: { emAba: boolean; children: React.ReactNode }) {
+  if (emAba) return <>{children}</>
+  return <Layout title="Planos" subtitle="Gerencie seu plano de assinatura">{children}</Layout>
+}
+
+export default function PlanosPage() {
+  return <Planos />
 }

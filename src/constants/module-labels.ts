@@ -67,13 +67,13 @@ const ROTULOS = {
   items: 'Custos Itens',
   products: 'Produtos',
   services: 'Serviços',
-  stock: 'Estoque',
+  stock: 'Componentes',
   employees: 'Funcionários',
   budgets: 'Orçamentos',
   orders: 'Pedidos',
   sales: 'Vendas',
   sales_report: 'Relatório de Vendas',
-  commissions_report: 'Relatório de Comissões',
+  commissions_report: 'Comissões',
   recurrence: 'Recorrência',
   cash_flow: 'Fluxo de Caixa / Controle Financeiro',
   cashier: 'Caixa',
@@ -84,6 +84,7 @@ const ROTULOS = {
   reports: 'Relatório Agenda',
   connectivity: 'Conectividade',
   orcamentista: 'Conectividade I.A.',
+  fiscal: 'Fiscal',
 } satisfies Record<ModuloRotulavel, string>
 
 /** O mapa que os três pontos de exibição leem. */

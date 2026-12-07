@@ -1,4 +1,4 @@
-import React, { ReactNode, useEffect, useState, useCallback, lazy, Suspense } from 'react'
+import React, { ReactNode, useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react'
 import Head from 'next/head'
 import { APP_TITLE } from '@/constants/page-titles'
 import { Nav } from './nav.component'
@@ -13,6 +13,10 @@ import type { MenuProps } from 'antd'
 const ChooseCalcModal = lazy(() =>
   import('../choose-calc-modal.component').then(m => ({ default: m.ChooseCalcModal }))
 )
+
+/** Quanto o mouse fica na borda antes de abrir (evita abrir ao passar de raspão) e quanto espera depois de sair do menu para fechar. */
+export const ATRASO_DA_BORDA_MS = 120
+export const ATRASO_DE_FECHAR_MS = 250
 
 type Props = {
   children: ReactNode
@@ -43,7 +47,31 @@ const Layout = ({
   const { isMobile, isTablet } = useDevice()
   const useMobileShell = isMobile || isTablet
 
-  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
+  // 07/12/2026 (dono do produto): no computador o menu da esquerda fica OCULTO e a tela inteira é da página. Ele aparece quando o
+  // mouse encosta na borda esquerda (some quando o mouse sai dele) ou quando a pessoa clica no botão do menu (fica até fechar:
+  // clicar fora, Esc ou o botão de novo). `sidebarOpen` é o aberto pelo botão; `pelaBorda`, o aberto pelo mouse.
+  const [pelaBorda, setPelaBorda] = useState(false)
+  const espera = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const adiar = useCallback((fn: () => void, ms: number) => {
+    if (espera.current) clearTimeout(espera.current)
+    espera.current = setTimeout(fn, ms)
+  }, [])
+  const encostouNaBorda = useCallback(() => adiar(() => setPelaBorda(true), ATRASO_DA_BORDA_MS), [adiar])
+  const saiuDaBorda = useCallback(() => { if (espera.current) clearTimeout(espera.current) }, [])
+  const entrouNoMenu = useCallback(() => { if (espera.current) clearTimeout(espera.current) }, [])
+  const saiuDoMenu = useCallback(() => adiar(() => setPelaBorda(false), ATRASO_DE_FECHAR_MS), [adiar])
+  const menuAberto = sidebarOpen || pelaBorda
+
+  const closeSidebar = useCallback(() => { setSidebarOpen(false); setPelaBorda(false) }, [])
+
+  useEffect(() => {
+    if (!menuAberto) return
+    const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [menuAberto, closeSidebar])
+
+  useEffect(() => () => { if (espera.current) clearTimeout(espera.current) }, [])
 
   useEffect(() => {
     if (
@@ -108,7 +136,7 @@ const Layout = ({
     <>
       {head}
 
-      <div className="app-layout">
+      <div className="app-layout app-layout--menu-oculto">
         {/* Sidebar overlay (mobile) */}
         {showAside && (
           <div
@@ -117,9 +145,19 @@ const Layout = ({
           />
         )}
 
+        {/* A borda esquerda: encostar o mouse abre o menu */}
+        {showAside && !menuAberto && (
+          <div className="menu-borda-esquerda" data-testid="menu-borda-esquerda" onMouseEnter={encostouNaBorda} onMouseLeave={saiuDaBorda} aria-hidden="true" />
+        )}
+
         {/* Sidebar */}
         {showAside && (
-          <div className={sidebarOpen ? 'app-sidebar-wrapper open' : 'app-sidebar-wrapper'}>
+          <div
+            className={menuAberto ? 'app-sidebar-wrapper open' : 'app-sidebar-wrapper'}
+            data-testid="menu-lateral"
+            onMouseEnter={entrouNoMenu}
+            onMouseLeave={saiuDoMenu}
+          >
             <Nav />
           </div>
         )}
@@ -132,8 +170,9 @@ const Layout = ({
             {showAside && (
               <button
                 className="mobile-menu-btn"
-                onClick={() => setSidebarOpen(true)}
-                aria-label="Abrir menu"
+                onClick={() => (menuAberto ? closeSidebar() : setSidebarOpen(true))}
+                aria-label={menuAberto ? 'Fechar menu' : 'Abrir menu'}
+                aria-expanded={menuAberto}
               >
                 <MenuOutlined style={{ fontSize: 22 }} />
               </button>

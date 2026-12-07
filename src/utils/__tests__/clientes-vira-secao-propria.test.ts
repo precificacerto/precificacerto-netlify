@@ -39,6 +39,7 @@ import path from 'path'
 import { MODULES } from '@/hooks/use-permissions.hook'
 import { ROUTES } from '@/constants/routes'
 import { MODULE_LABELS } from '@/constants/module-labels'
+import { SECOES_DA_PERMISSAO } from '@/constants/permissoes-do-menu'
 import { SECOES_ESCONDIDAS_DO_SUPER_ADMIN } from '@/constants/secoes-escondidas-do-super-admin'
 
 const RAIZ = path.resolve(__dirname, '../../..')
@@ -46,7 +47,6 @@ const ler = (rel: string) => fs.readFileSync(path.join(RAIZ, rel), 'utf8')
 
 const NAV = 'src/components/layout/nav.component.tsx'
 const DRAWER = 'src/components/layout/mobile-more-drawer.component.tsx'
-const PERMISSOES = 'src/pages/funcionarios/index.tsx'
 
 /**
  * A seção do nav → o `title` do grupo em Permissões. Correspondência DECLARADA.
@@ -59,9 +59,15 @@ const PERMISSOES = 'src/pages/funcionarios/index.tsx'
 const SECAO_DO_NAV_PARA_GRUPO: Record<string, string> = {
   geral: 'Geral',
   cadastros: 'Cadastros',
+  // 02/12/2026: a seção ESTOQUE (Componentes, Produtos, Custos Itens) e o grupo de mesmo nome.
+  estoque: 'Produção', // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção e vai para o lugar alfabético, depois de Operacional (`decisao-sob-regra-da-epoca.md`)
+  // 03/12/2026: a seção COMPRAS (Pedidos, módulo orders) e o grupo de mesmo nome; o item Compras usa o módulo de Estoque.
+  compras: 'Compras',
   clientes: 'Clientes',
   comercial: 'Comercial',
   financeiro: 'Financeiro',
+  // 03/12/2026: a seção FISCAL (demonstração de telas) e o grupo de mesmo nome.
+  fiscal: 'Fiscal',
   agendamentos: 'Agendamentos',
   operacional: 'Operacional',
   // 21/10/2026: a seção ganhou o item do tenant, "Orçamentista", e o grupo nas permissões entrou
@@ -84,18 +90,43 @@ function corpo(texto: string, marcador: string, abre: '{' | '[') {
   return ''
 }
 
-/** `MODULES.X` → seção, lido do arquivo do menu. Um módulo mora em UMA seção só. */
+/**
+ * O texto de UM item do menu: da chave dele até a próxima chave (no máximo 500 caracteres). 07/12/2026: antes era uma janela
+ * fixa de 500, que lia o `hidden` do item vizinho; agora o item oculto sai da paridade (a tela de permissões mostra o menu
+ * À VISTA, item a item — `decisao-sob-regra-da-epoca.md`).
+ */
+function trechoDoItem(bloco: string, ini: number): string {
+  const prox = bloco.slice(ini + 4).search(/\{\s*key:\s*'|^\s*key:\s*'/m)
+  return bloco.slice(ini, prox < 0 ? ini + 500 : Math.min(ini + 4 + prox, ini + 500))
+}
+
+/** `MODULES.X` → seção, lido do arquivo do menu (só os itens À VISTA). */
 function secaoPorModuloDoNav(): Record<string, string> {
   const texto = ler(NAV)
   const bloco = texto.slice(texto.indexOf('const navigationItems'), texto.indexOf('const sections:'))
   const fora: Record<string, string> = {}
   for (const m of bloco.matchAll(/key:\s*'[^']+'/g)) {
-    const trecho = bloco.slice(m.index ?? 0, (m.index ?? 0) + 500)
+    const trecho = trechoDoItem(bloco, m.index ?? 0)
     const sec = /section:\s*'([^']+)'/.exec(trecho)
     const mod = /module:\s*MODULES\.([A-Z_]+)/.exec(trecho)
-    if (!sec || !mod) continue
+    if (!sec || !mod || /hidden:\s*true/.test(trecho)) continue
     const chave = (MODULES as Record<string, string>)[mod[1]]
     if (chave) fora[chave] = sec[1]
+  }
+  return fora
+}
+
+/** Todas as seções em que um módulo tem item no menu desktop (não só a última). */
+function secoesDoModuloNoNav(modulo: string): string[] {
+  const texto = ler(NAV)
+  const bloco = texto.slice(texto.indexOf('const navigationItems'), texto.indexOf('const sections:'))
+  const fora: string[] = []
+  for (const m of bloco.matchAll(/key:\s*'[^']+'/g)) {
+    const trecho = trechoDoItem(bloco, m.index ?? 0)
+    const sec = /section:\s*'([^']+)'/.exec(trecho)
+    const mod = /module:\s*MODULES\.([A-Z_]+)/.exec(trecho)
+    if (/hidden:\s*true/.test(trecho)) continue
+    if (sec && mod && (MODULES as Record<string, string>)[mod[1]] === modulo && !fora.includes(sec[1])) fora.push(sec[1])
   }
   return fora
 }
@@ -113,13 +144,14 @@ function secaoPorModuloDoDrawer(): Record<string, string> {
   return fora
 }
 
-/** `title` do grupo → chaves, lido de `PERMISSION_SECTIONS`. */
+/**
+ * `title` da seção → MÓDULOS dos itens dela, lido da fonte única `permissoes-do-menu.ts` (07/12/2026: a tela de Funcionários
+ * passou a mostrar o menu item a item; antes este leitor varria `PERMISSION_SECTIONS` no texto da página —
+ * `decisao-sob-regra-da-epoca.md`). Um módulo dividido entre seções (orcamentista, stock) aparece em cada uma delas.
+ */
 function gruposDasPermissoes(): Record<string, string[]> {
-  const bloco = corpo(ler(PERMISSOES), 'const PERMISSION_SECTIONS', '[')
   const fora: Record<string, string[]> = {}
-  for (const m of bloco.matchAll(/title:\s*'([^']+)'\s*,\s*modules:\s*\[([^\]]*)\]/g)) {
-    fora[m[1]] = [...m[2].matchAll(/'([a-z_0-9]+)'/g)].map((x) => x[1])
-  }
+  for (const s of SECOES_DA_PERMISSAO) fora[s.titulo] = [...new Set(s.itens.map((i) => i.modulo as string))]
   return fora
 }
 
@@ -209,14 +241,31 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
   })
 
   it("'Cadastros' não tem mais customers", () => {
-    expect(gruposDasPermissoes()['Cadastros']).not.toContain('customers')
+    // 07/12/2026: o grupo Cadastros deixou de existir; customers está só em Clientes
+    expect(Object.entries(gruposDasPermissoes()).filter(([, ms]) => ms.includes('customers')).map(([g]) => g)).toEqual(['Clientes'])
   })
 
-  it('e Cadastros continua com os outros cinco, na ordem', () => {
-    // O que NÃO muda importa tanto quanto o que muda: mover um só é o defeito.
-    expect(gruposDasPermissoes()['Cadastros']).toEqual([
-      'items', 'products', 'services', 'stock', 'employees',
-    ])
+  it('e o grupo Cadastros não existe mais; Funcionários está em Operacional', () => {
+    // 02/12/2026 (dono do produto): Custos Itens, Produtos e Estoque saíram para a seção ESTOQUE, no menu e aqui, no mesmo commit.
+    // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`)
+    expect(gruposDasPermissoes()['Cadastros']).toBeUndefined()
+    // 07/12/2026: a Conectividade antiga é oculta e saiu da tela; Operacional mostra Conectividade I.A. e Funcionários
+    expect(gruposDasPermissoes()['Operacional']).toEqual(['orcamentista', 'employees'])
+  })
+
+  it('o módulo orcamentista (itens I.A. da conta) está no grupo Comercial, no fim, e tem itens em Comercial, Estoque e Operacional', () => {
+    // 07/12/2026: cada item do menu tem linha própria; Levantamentos e Precificação abrem o Comercial
+    expect(gruposDasPermissoes()['Comercial'].slice(0, 1)).toEqual(['orcamentista'])
+    expect(gruposDasPermissoes()['Atendimentos I.A.']).toBeUndefined()
+    // o item 'Setores dos agentes' (demonstração, 03/12/2026) foi para dentro de Conectividade (Operacional) no mesmo dia
+    // 06/12/2026 (dono do produto): "Relatórios sai do comercial e vai para o menu estoque" (`decisao-sob-regra-da-epoca.md`)
+    expect(secoesDoModuloNoNav('orcamentista').sort()).toEqual(['comercial', 'estoque', 'operacional'])
+  })
+
+  it('e o grupo Produção (antes Estoque) tem os três que saíram de Cadastros, e Serviços', () => {
+    expect(gruposDasPermissoes()['Estoque']).toBeUndefined()
+    // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`)
+    expect(gruposDasPermissoes()['Produção']).toEqual(['stock', 'products', 'items', 'services', 'orcamentista'])
   })
 })
 
@@ -233,7 +282,8 @@ describe('PORTÃO 2 (d) — PARIDADE: mover num lado e esquecer o outro fica VER
 
   it('nenhum grupo de Permissões tem módulo que o menu não tenha', () => {
     const doNav = Object.keys(secaoPorModuloDoNav())
-    expect(Object.keys(grupoPorModulo()).filter((m) => !doNav.includes(m))).toEqual([])
+    // Custos Itens (`items`) não está no menu: é a aba de Produtos (03/12/2026) e tem módulo próprio — a exceção declarada.
+    expect(Object.keys(grupoPorModulo()).filter((m) => !doNav.includes(m) && m !== 'items')).toEqual([])
   })
 
   it('>>> a SEÇÃO do menu corresponde ao GRUPO das permissões, módulo a módulo <<<', () => {
@@ -243,7 +293,10 @@ describe('PORTÃO 2 (d) — PARIDADE: mover num lado e esquecer o outro fica VER
     for (const [modulo, secao] of Object.entries(doNav)) {
       const esperado = SECAO_DO_NAV_PARA_GRUPO[secao]
       if (!esperado) continue // seção sem correspondente declarado (superadmin) fica fora
-      if (grupos[modulo] !== esperado) {
+      // 03/12/2026: um módulo pode ter itens em DUAS seções (o `orcamentista`: os três itens I.A. em Comercial e a Conectividade
+      // em Operacional). Basta o grupo ser o de UMA delas; o caso abaixo afirma qual.
+      const todas = secoesDoModuloNoNav(modulo).map((s) => SECAO_DO_NAV_PARA_GRUPO[s]).filter(Boolean)
+      if (!todas.includes(grupos[modulo])) {
         divergentes.push({ modulo, secaoDoMenu: secao, grupoEsperado: esperado, grupoReal: grupos[modulo] })
       }
     }
@@ -293,7 +346,7 @@ describe('PORTÃO 2 (e) — o que o SUPER ADMIN vê, seção por seção', () =>
   */
   const ESPERADO: Record<string, boolean> = {
     geral: true,
-    cadastros: true,
+    // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`)
     // >>> CLIENTES É ESCONDIDA — AFIRMAÇÃO INVERTIDA EM 19/10/2026, por decisão do dono do
     // produto <<<
     // Em 15/10/2026 este caso afirmava o CONTRÁRIO (`clientes: false`): Clientes era a seção
@@ -303,9 +356,15 @@ describe('PORTÃO 2 (e) — o que o SUPER ADMIN vê, seção por seção', () =>
     // voltava. O super admin não tem tenant: cliente pertence a uma conta, e ele não é dono de
     // nenhuma. As duas pontas, menu e guarda, são afirmadas juntas em
     // `o-super-admin-nao-ve-clientes.test.tsx`.
+    // Estoque (02/12/2026): Componentes e Produtos são da conta, como Cadastros.
+    estoque: true,
     clientes: true,
     comercial: true,
+    // Compras (03/12/2026, demonstração de tela): é da conta.
+    compras: true,
     financeiro: true,
+    // Fiscal (03/12/2026, demonstração de telas): é da conta.
+    fiscal: true,
     agendamentos: true,
     operacional: true,
     // Atendimentos I.A. (bloco 2B.2, 19/10/2026): é DO super admin — os itens são `superAdminOnly`

@@ -19,6 +19,14 @@ import { LIMITE_DO_TEXTO_DO_CAMINHO, type TextosDaFamilia } from '@/lib/atendime
 export const rotaDaApiDaNatureza = (tenantId: string) => `/api/super-admin/base-de-conhecimento/natureza?tenant=${tenantId}`
 export const rotaDaTelaDaNatureza = (tenantId: string) => `${ROUTES.SUPER_ADMIN_IA_CONTAS}/${tenantId}/natureza`
 export const rotaDaApiDosTextos = (tenantId: string) => `/api/super-admin/base-de-conhecimento/textos-do-caminho?tenant=${tenantId}`
+/**
+ * A EMPRESA edita a própria família (dono do produto, 04/12/2026): `tenantId` nulo = as rotas da empresa logada (`/api/atendimentos-ia/familia/*`),
+ * com a mesma tela e a mesma função do banco; com `tenantId`, as do super admin, como antes.
+ */
+export const ROTA_DA_NATUREZA_DA_EMPRESA = '/api/atendimentos-ia/familia/natureza'
+export const ROTA_DOS_TEXTOS_DA_EMPRESA = '/api/atendimentos-ia/familia/textos'
+const rotaNatureza = (tenantId: string | null) => (tenantId === null ? ROTA_DA_NATUREZA_DA_EMPRESA : rotaDaApiDaNatureza(tenantId))
+const rotaTextos = (tenantId: string | null) => (tenantId === null ? ROTA_DOS_TEXTOS_DA_EMPRESA : rotaDaApiDosTextos(tenantId))
 export const AJUDA_DOS_TEXTOS =
     'Textos livres da empresa para esta família e para cada fornecedor do caminho dela. O agente os consulta quando tem dúvida; '
     + 'só entram no prompt os da família que está sendo levantada e dos fornecedores dela. Não mandam em número.'
@@ -26,7 +34,7 @@ export const SEM_A_TABELA_DOS_TEXTOS = 'Os textos por família e por fornecedor 
 
 /** Um texto (da família ou de um fornecedor), editado no lugar e salvo sozinho; limpar grava "não escrito", nunca apaga. */
 function EditorDoTexto({ tenantId, alvo, titulo, inicial, aoSalvar }: {
-    tenantId: string; alvo: { familia: string } | { fornecedor_id: string }; titulo: string; inicial: string | null; aoSalvar: () => void
+    tenantId: string | null; alvo: { familia: string } | { fornecedor_id: string }; titulo: string; inicial: string | null; aoSalvar: () => void
 }) {
     const [texto, setTexto] = useState(inicial ?? '')
     const [erro, setErro] = useState<string | null>(null)
@@ -37,7 +45,7 @@ function EditorDoTexto({ tenantId, alvo, titulo, inicial, aoSalvar }: {
     async function salvar() {
         setSalvando(true); setErro(null)
         try {
-            await chamarRota(rotaDaApiDosTextos(tenantId), 'PUT', { ...alvo, texto: texto.trim() === '' ? null : texto.trim() })
+            await chamarRota(rotaTextos(tenantId), 'PUT', { ...alvo, texto: texto.trim() === '' ? null : texto.trim() })
             aoSalvar()
         } catch (e) {
             setErro((e as Error).message)
@@ -59,7 +67,7 @@ function EditorDoTexto({ tenantId, alvo, titulo, inicial, aoSalvar }: {
 }
 
 /** Os textos de uma família: o dela e o de cada fornecedor do caminho. Sem a tabela, a frase da migração. */
-export function TextosDaFamiliaNaTela({ tenantId, familia, rotulo, textos, aoSalvar }: { tenantId: string; familia: string; rotulo: string; textos: TextosDaFamilia | null; aoSalvar: () => void }) {
+export function TextosDaFamiliaNaTela({ tenantId, familia, rotulo, textos, aoSalvar }: { tenantId: string | null; familia: string; rotulo: string; textos: TextosDaFamilia | null; aoSalvar: () => void }) {
     if (textos === null) return <Alert type="warning" showIcon message={SEM_A_TABELA_DOS_TEXTOS} data-sem-tabela-dos-textos />
     return (
         <Space direction="vertical" size={12} style={{ width: '100%' }} data-textos-da-familia={familia}>
@@ -100,7 +108,7 @@ export function linhasDaFamilia(f: FamiliaDaTela): Linha[] {
     return [...doMotor, ...foraDoMotor, ...vidros]
 }
 
-function EditorDaLinha({ tenantId, familia, linha, aoSalvar }: { tenantId: string; familia: string; linha: Linha; aoSalvar: () => void }) {
+function EditorDaLinha({ tenantId, familia, linha, aoSalvar }: { tenantId: string | null; familia: string; linha: Linha; aoSalvar: () => void }) {
     const [natureza, setNatureza] = useState<Natureza | null>(linha.gravada?.natureza ?? null)
     const [opcao, setOpcao] = useState<string>(linha.gravada?.opcao_padrao ?? '')
     const [erro, setErro] = useState<string | null>(null)
@@ -110,7 +118,7 @@ function EditorDaLinha({ tenantId, familia, linha, aoSalvar }: { tenantId: strin
         if (natureza === null) return
         setSalvando(true); setErro(null)
         try {
-            await chamarRota(rotaDaApiDaNatureza(tenantId), 'PUT', { linha: {
+            await chamarRota(rotaNatureza(tenantId), 'PUT', { linha: {
                 familia, formato: linha.formato, variavel: linha.variavel, natureza, opcao_padrao: natureza === 'POLITICA' ? opcao : null,
             } })
             aoSalvar()
@@ -139,14 +147,15 @@ function EditorDaLinha({ tenantId, familia, linha, aoSalvar }: { tenantId: strin
     )
 }
 
-export function NaturezaDaVariavel({ tenantId }: { tenantId: string }) {
+export function NaturezaDaVariavel({ tenantId, familia }: { tenantId: string | null; familia?: string }) {
     const [tela, setTela] = useState<TelaDaNatureza | null>(null)
     const [erro, setErro] = useState<string | null>(null)
     const carregar = useCallback(async () => {
-        try { setTela(await chamarRota<TelaDaNatureza>(rotaDaApiDaNatureza(tenantId))); setErro(null) } catch (e) { setErro((e as Error).message) }
+        try { setTela(await chamarRota<TelaDaNatureza>(rotaNatureza(tenantId))); setErro(null) } catch (e) { setErro((e as Error).message) }
     }, [tenantId])
     useEffect(() => { carregar() }, [carregar])
-    const familias = useMemo(() => (tela?.ok ? tela.familias : []), [tela])
+    // `familia` (04/12/2026): a tela da empresa mostra só a família da aba em que está
+    const familias = useMemo(() => (tela?.ok ? tela.familias.filter((f) => familia === undefined || f.familia === familia) : []), [tela, familia])
 
     if (erro) return <Alert type="error" showIcon message="Não foi possível ler a natureza das variáveis." description={erro} action={<Button onClick={carregar}>Tentar de novo</Button>} />
     if (tela === null) return null
