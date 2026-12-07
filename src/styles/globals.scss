@@ -739,6 +739,78 @@ body {
   display: none;
 }
 
+/* ============================================================
+   MENU OCULTO NO COMPUTADOR (dono do produto, 07/12/2026)
+   O menu da esquerda fica fora da tela e a página usa a largura inteira. Abre ao encostar o
+   mouse na borda esquerda (.menu-borda-esquerda) ou pelo botão do menu; o foco do teclado
+   dentro dele também o mantém à vista. Só acima de 768px: abaixo disso valem as regras do celular.
+   ============================================================ */
+.menu-borda-esquerda {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .app-layout--menu-oculto {
+    .app-main {
+      margin-left: 0;
+    }
+
+    .app-sidebar {
+      transform: translateX(-100%);
+      transition: transform 200ms ease, box-shadow 200ms ease;
+      z-index: 1000;
+    }
+
+    .app-sidebar-wrapper.open .app-sidebar,
+    .app-sidebar-wrapper:focus-within .app-sidebar {
+      transform: translateX(0);
+      box-shadow: 8px 0 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .menu-borda-esquerda {
+      display: block;
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 10px;
+      height: 100vh;
+      z-index: 999;
+    }
+
+    .sidebar-overlay.active {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.25);
+      z-index: 999;
+    }
+
+    .app-content {
+      padding-left: max(64px, clamp(24px, 4vw, 48px));
+    }
+
+    .mobile-menu-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: fixed;
+      top: 14px;
+      left: 12px;
+      width: 40px;
+      height: 40px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      color: #e2e8f0;
+      cursor: pointer;
+      z-index: 998;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+    }
+  }
+}
+
 /* --- Mobile Breakpoint --- */
 @media (max-width: 768px) {
   .app-sidebar {
