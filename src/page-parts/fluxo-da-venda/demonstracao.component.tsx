@@ -882,23 +882,32 @@ export function ComprasDemonstracao({ materiais }: { materiais: Array<{ referenc
 
 // ── 6. Agentes I.A. › Setores dos agentes ───────────────────────────────────────────────
 
+// 07/12/2026 (dono do produto): os setores do orquestrador têm o nome da seção do menu — Comercial, Compras, Financeiro, Fiscal e
+// Produção —, em ordem alfabética, e todos habilitados: os agentes de cada um vão ser construídos agora. "Suprimentos e Produção" virou
+// dois: Compras (o que comprar, notas de compra) e Produção (medição final e medidas de fabricação).
 export const SETORES_DOS_AGENTES = [
     {
-        setor: 'Comercial — Levantamento e Precificação',
+        setor: 'Comercial',
         faz: ['Recebe o pedido do vendedor e monta o levantamento', 'Precifica e envia o orçamento para Orçamentos', 'Acréscimo depois da venda efetivada: precifica com o congelado da efetivação'],
         gatilhos: ['levantamento', 'orçamento', 'acréscimo'],
         quem: 'Vendedores com permissão em Comercial',
     },
     {
-        setor: 'Suprimentos e Produção',
-        faz: ['Recebe a medição final e altera as medidas de fabricação (o valor de venda não muda)', 'Pergunta se o material fora da proposta é acréscimo', 'Diz o que precisa comprar e o que já tem em estoque'],
-        gatilhos: ['medição final', 'medição de produção', 'medição de fabricação'],
-        quem: 'Produção e compras com permissão em Estoque e Compras',
+        setor: 'Compras',
+        faz: ['Diz o que precisa comprar e o que já tem em estoque', 'Pergunta se o material fora da proposta é acréscimo'],
+        gatilhos: ['comprar', 'pedido de compra', 'estoque'],
+        quem: 'Quem tiver permissão em Compras',
+    },
+    {
+        setor: 'Financeiro',
+        faz: ['Consulta fluxo de caixa, impostos e comissões para quem tem permissão'],
+        gatilhos: ['fluxo de caixa', 'impostos', 'comissão'],
+        quem: 'Quem tiver permissão em Financeiro',
     },
     {
         // 03/12/2026 (dono do produto): o agente fiscal leva a nota até o fim; a efetivação é SEMPRE manual
         // (`REGRA_Emissao_NF_pelo_Agente_Efetivacao_Manual.md`).
-        setor: 'Fiscal — Notas e obrigações',
+        setor: 'Fiscal',
         faz: [
             'Monta a NF-e completa a partir do pedido: empresa, certificado, cliente, tipologias com NCM, regras tributárias, transporte e pagamento',
             'Falta dado: pergunta — nunca inventa nem supõe',
@@ -917,10 +926,10 @@ export const SETORES_DOS_AGENTES = [
         ],
     },
     {
-        setor: 'Financeiro (a desenhar)',
-        faz: ['Consulta fluxo de caixa, impostos e comissões para quem tem permissão'],
-        gatilhos: ['fluxo de caixa', 'impostos', 'comissão'],
-        quem: 'Quem tiver permissão em Financeiro',
+        setor: 'Produção',
+        faz: ['Recebe a medição final e altera as medidas de fabricação (o valor de venda não muda)', 'Acompanha a produção dos itens do pedido'],
+        gatilhos: ['medição final', 'medição de produção', 'medição de fabricação'],
+        quem: 'Quem tiver permissão em Produção',
     },
 ] as const
 

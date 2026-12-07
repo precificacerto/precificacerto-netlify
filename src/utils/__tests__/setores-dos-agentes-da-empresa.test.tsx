@@ -20,7 +20,8 @@ Object.defineProperty(window, 'matchMedia', {
 ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
 
 const COMERCIAL = SETORES_DOS_AGENTES[0].setor
-const FISCAL = 'Fiscal — Notas e obrigações'
+// 07/12/2026 (dono do produto): setores com o nome da seção do menu, em ordem alfabética, todos habilitados (`decisao-sob-regra-da-epoca.md`)
+const FISCAL = 'Fiscal'
 
 it('a célula da conexão se chama "Orquestrador"', () => {
     expect(TITULO_DA_CELULA).toBe('Orquestrador')
@@ -38,14 +39,14 @@ describe('o padrão do super admin e a cópia da empresa', () => {
         }
     })
     it('sem mexer, a empresa vê o padrão e nada aparece alterado', () => {
-        expect(setorDaEmpresa({}, FISCAL)).toEqual(PADRAO_DO_SUPER_ADMIN[2])
+        expect(setorDaEmpresa({}, FISCAL)).toEqual(PADRAO_DO_SUPER_ADMIN[3])
         expect(camposAlterados({}, FISCAL)).toEqual([])
     })
     it('alterar marca só o campo e só o setor mexido', () => {
         const c = alterarCampo({}, FISCAL, 'prompt', 'Outro prompt')
         expect(camposAlterados(c, FISCAL)).toEqual(['prompt'])
         expect(camposAlterados(c, COMERCIAL)).toEqual([])
-        expect(setorDaEmpresa(c, FISCAL).gatilhos).toEqual(PADRAO_DO_SUPER_ADMIN[2].gatilhos)
+        expect(setorDaEmpresa(c, FISCAL).gatilhos).toEqual(PADRAO_DO_SUPER_ADMIN[3].gatilhos)
     })
     it('duas edições no mesmo setor se somam: a segunda não desfaz a primeira', () => {
         const c = alterarCampo(alterarCampo({}, FISCAL, 'prompt', 'P'), FISCAL, 'pode', ['a'])
@@ -60,7 +61,7 @@ describe('o padrão do super admin e a cópia da empresa', () => {
     it('a cópia não compartilha lista com o padrão: mexer nela não muda o super admin', () => {
         const c = copiarDoSuperAdmin({}, FISCAL)
         c[FISCAL].pode.push('mudou')
-        expect(PADRAO_DO_SUPER_ADMIN[2].pode).not.toContain('mudou')
+        expect(PADRAO_DO_SUPER_ADMIN[3].pode).not.toContain('mudou')
     })
     it('linhas: texto de várias linhas vira lista, sem linhas vazias', () => {
         expect(linhas(' a \n\n b\n')).toEqual(['a', 'b'])
@@ -85,7 +86,7 @@ describe('a tela', () => {
             expect(c.querySelector('[style*="grid-template-columns"]')).toBeNull()
         }
         const prompt = fiscal.querySelector('textarea[data-campo="prompt"]') as HTMLTextAreaElement
-        expect(prompt.value).toBe(PADRAO_DO_SUPER_ADMIN[2].prompt)
+        expect(prompt.value).toBe(PADRAO_DO_SUPER_ADMIN[3].prompt)
         expect(fiscal.querySelector('[data-situacao]')?.getAttribute('data-situacao')).toBe('igual')
         const copiar = fiscal.querySelector(`[data-copiar="${FISCAL}"]`) as HTMLButtonElement
         expect(copiar.disabled).toBe(true)
@@ -97,7 +98,7 @@ describe('a tela', () => {
         expect(fiscal.querySelector('[data-situacao]')?.textContent).toContain('Prompt de atendimento')
         expect(copiar.disabled).toBe(false)
         await act(async () => { copiar.click() })
-        expect((fiscal.querySelector('textarea[data-campo="prompt"]') as HTMLTextAreaElement).value).toBe(PADRAO_DO_SUPER_ADMIN[2].prompt)
+        expect((fiscal.querySelector('textarea[data-campo="prompt"]') as HTMLTextAreaElement).value).toBe(PADRAO_DO_SUPER_ADMIN[3].prompt)
         expect(fiscal.querySelector('[data-situacao]')?.getAttribute('data-situacao')).toBe('igual')
         act(() => { root.unmount() })
         host.remove()

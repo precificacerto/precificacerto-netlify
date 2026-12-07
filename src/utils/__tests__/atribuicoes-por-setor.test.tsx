@@ -16,18 +16,19 @@ import { ROUTES } from '@/constants/routes'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children }: { href: string; children: React.ReactNode }) => React.createElement('a', { href }, children) }))
 
-const FISCAL = 'Fiscal — Notas e obrigações'
+// 07/12/2026 (dono do produto): setores com o nome da seção do menu, em ordem alfabética, todos habilitados (`decisao-sob-regra-da-epoca.md`)
+const FISCAL = 'Fiscal'
 const ANA: PessoaDaLista = { employee_id: 'f-com', nome: 'Ana', cargo: 'Vendedora', telefone: '51999887766', motivoSemTelefone: null, autorizacao: { id: 'a1', telefone: '51900001111', ativo: true }, divergente: true, podeLigar: false, podeDesligar: true }
 const BRUNO: PessoaDaLista = { employee_id: 'f-sem', nome: 'Bruno', cargo: 'Vendedor', telefone: null, motivoSemTelefone: 'sem telefone no cadastro', autorizacao: null, divergente: false, podeLigar: false, podeDesligar: false }
 
 describe('as regras da atribuição', () => {
     it('Comercial é o orçamentista: vale a autorização real, sem chave de setor', () => {
-        expect(SETOR_DO_ORCAMENTISTA).toBe('Comercial — Levantamento e Precificação')
+        expect(SETOR_DO_ORCAMENTISTA).toBe('Comercial')
         expect(podeFalarComOSetor({}, SETOR_DO_ORCAMENTISTA, ANA)).toBe(true)
         expect(podeFalarComOSetor({}, SETOR_DO_ORCAMENTISTA, BRUNO)).toBe(false)
     })
     it('nos demais: telefone, setor habilitado e pessoa atribuída — as três', () => {
-        let a: Atribuicoes = atribuirPessoa({}, FISCAL, 'f-com', true)
+        let a: Atribuicoes = habilitarSetor(atribuirPessoa({}, FISCAL, 'f-com', true), FISCAL, false)
         expect(podeFalarComOSetor(a, FISCAL, ANA)).toBe(false)
         a = habilitarSetor(a, FISCAL, true)
         expect(podeFalarComOSetor(a, FISCAL, ANA)).toBe(true)
@@ -112,12 +113,23 @@ describe('o cartão Comercial (o orçamentista, real)', () => {
 })
 
 describe('os demais setores (demonstração)', () => {
+    it('os cinco setores, em ordem alfabética, todos habilitados ao abrir', async () => {
+        // 07/12/2026 (dono do produto): setores com o nome da seção do menu, em ordem alfabética, todos habilitados (`decisao-sob-regra-da-epoca.md`)
+        expect(SETORES_DOS_AGENTES.map((s) => s.setor)).toEqual(['Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Produção'])
+        const host = await montar()
+        for (const { setor } of SETORES_DOS_AGENTES.slice(1)) {
+            expect(cartao(host, setor).querySelector(`[aria-label="Habilitar acesso ao setor ${setor}"]`)?.getAttribute('aria-checked')).toBe('true')
+        }
+    })
     it('setor desligado trava todas as chaves; ligado, só quem tem telefone é atribuível; nada vai ao servidor', async () => {
         const host = await montar()
         const fiscal = cartao(host, FISCAL)
         const chave = (id: string) => fiscal.querySelector(`[data-pessoa="${id}"] button`) as HTMLButtonElement
+        const ligaDesliga = () => fiscal.querySelector(`[aria-label="Habilitar acesso ao setor ${FISCAL}"]`) as HTMLButtonElement
+        expect(chave('f-com').disabled).toBe(false)
+        await act(async () => { ligaDesliga().click() })
         expect(chave('f-com').disabled).toBe(true)
-        await act(async () => { (fiscal.querySelector(`[aria-label="Habilitar acesso ao setor ${FISCAL}"]`) as HTMLButtonElement).click() })
+        await act(async () => { ligaDesliga().click() })
         expect(chave('f-com').disabled).toBe(false)
         expect(chave('f-sem').disabled).toBe(true)
         await act(async () => { chave('f-com').click() })

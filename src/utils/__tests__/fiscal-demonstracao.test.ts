@@ -89,8 +89,9 @@ describe('o setor Fiscal dos agentes (03/12/2026): leva a nota até o fim, efeti
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { SETORES_DOS_AGENTES } = require('@/page-parts/fluxo-da-venda/demonstracao.component') as typeof import('@/page-parts/fluxo-da-venda/demonstracao.component')
     const fiscal = SETORES_DOS_AGENTES.find((s) => s.setor.startsWith('Fiscal'))
-    it('existe, entre Suprimentos e Financeiro', () => {
-        expect(SETORES_DOS_AGENTES.map((s) => s.setor.split(' ')[0])).toEqual(['Comercial', 'Suprimentos', 'Fiscal', 'Financeiro'])
+    it('existe, entre Financeiro e Produção (ordem alfabética)', () => {
+        // 07/12/2026 (dono do produto): setores com o nome da seção do menu, em ordem alfabética, todos habilitados (`decisao-sob-regra-da-epoca.md`)
+        expect(SETORES_DOS_AGENTES.map((s) => s.setor)).toEqual(['Comercial', 'Compras', 'Financeiro', 'Fiscal', 'Produção'])
     })
     it('a trava da confirmação manual está escrita, e o agente não decide tributação', () => {
         expect(fiscal && 'travas' in fiscal).toBe(true)

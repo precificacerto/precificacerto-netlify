@@ -35,7 +35,8 @@ export type PessoaDaLista = {
     divergente: boolean; podeLigar: boolean; podeDesligar: boolean
 }
 
-const VAZIO: AtribuicaoDoSetor = { habilitado: false, pessoas: [] }
+// 07/12/2026 (dono do produto): todos os setores começam HABILITADOS (os agentes de cada um vão ser construídos agora).
+const VAZIO: AtribuicaoDoSetor = { habilitado: true, pessoas: [] }
 export const atribuicaoDo = (a: Atribuicoes, setor: string): AtribuicaoDoSetor => a[setor] ?? VAZIO
 
 /** Liga ou desliga o setor. Desligar não apaga as pessoas: religar devolve a mesma lista. */
@@ -61,7 +62,8 @@ export function podeFalarComOSetor(a: Atribuicoes, setor: string, pessoa: Pessoa
 }
 
 // ── estado da demonstração ────────────────────────────────────────────────────────────────
-const CHAVE = 'pc-demonstracao-atribuicoes-setores-v1'
+// v2 (07/12/2026): os nomes dos setores mudaram; o que estava guardado com os nomes antigos não vale mais.
+const CHAVE = 'pc-demonstracao-atribuicoes-setores-v2'
 let estado: Atribuicoes | null = null
 const ouvintes = new Set<() => void>()
 function ler(): Atribuicoes {
