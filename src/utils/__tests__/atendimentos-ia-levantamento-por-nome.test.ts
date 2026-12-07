@@ -258,8 +258,8 @@ function montar() {
         // a EMPRESA (o nome vai ao cabeçalho do arquivo) e o CADASTRO dos vendedores (o padrão dos percentuais, 06/11/2026), como em produção
         tenants: [{ id: TENANT, name: 'Esquadrias De Teste Ltda' }],
         // decisao-sob-regra-da-epoca: até 04/12/2026 o cadastro era UM perfil por vendedor (`orcamentista_vendedor_perfil`); desde a 20261204001200 é
-        // um por vendedor × FAMÍLIA, e o único não é lido. Os valores são os de antes, repetidos em cada família que os testes usam
-        orcamentista_vendedor_perfil_familia: (['PVC', 'ALUMINIO'] as const).flatMap((familia) => [
+        // um por vendedor × FAMÍLIA, e o único não é lido. Os valores são os de antes, repetidos em cada família que os testes usam (como o semeio da migração)
+        orcamentista_vendedor_perfil_familia: (['PVC', 'ALUMINIO', 'PORTA_INTERNA_MJ', 'PORTA_INTERNA_NV'] as const).flatMap((familia) => [
             { tenant_id: TENANT, employee_id: 'e-cristiano', familia, comissao_percentual: 5, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 1, lucro_projetado_percentual: 10 },
             { tenant_id: TENANT, employee_id: 'e-beltrana', familia, comissao_percentual: 4, comissao_modo: 'CONGELADA', reserva_tecnica_percentual: 2, lucro_projetado_percentual: 12 },
         ]) as Array<Record<string, unknown>>,
@@ -9961,7 +9961,9 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
     const levantamento39 = async () => {
         comPortaInterna()
         // os percentuais da empresa de teste (os de produção não se conhecem aqui): o preço da porta fecha o centavo entre as quantidades 4 e 2
-        for (const v of estado.db.orcamentista_vendedor_perfil) if (v.employee_id === 'e-cristiano') v.lucro_projetado_percentual = LUCRO_DO_39
+        // o perfil por família (20261204001200) leva os valores de antes em cada família, a da porta interna incluída (o semeio da migração)
+        const perfis = estado.db.orcamentista_vendedor_perfil_familia
+        for (const v of perfis) if (v.employee_id === 'e-cristiano') v.lucro_projetado_percentual = LUCRO_DO_39
         await fecharDp02('Cassiano José Steffen')
         lev().numero = 39
         const base = itensDe(lev().id)[0]
