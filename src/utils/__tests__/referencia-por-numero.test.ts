@@ -215,10 +215,10 @@ describe('o RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026)', (
         expect(fraseDoResumoSimples('cassiano josé steffen', [
             { numeroExibido: '39-PVC', familias: ['PVC'], valor: 12345.67 },
             { numeroExibido: '39-PMJ', familias: ['Porta Interna MJ'], valor: 1234.56 },
-        ])).toBe('Cassiano José Steffen\n\n39-PVC — PVC: R$ 12.345,67\n39-PMJ — Porta Interna MJ: R$ 1.234,56\n\nTotal: R$ 13.580,23')
+        ])).toBe('Cassiano José Steffen\n\n39-PVC: R$ 12.345,67\n39-PMJ: R$ 1.234,56\n\nTotal: R$ 13.580,23')
     })
     it('um orçamento só: sem linha de total', () => {
-        expect(fraseDoResumoSimples('Marinez Flores', [{ numeroExibido: '13-PVC', familias: ['PVC'], valor: 1154.51 }])).toBe('Marinez Flores\n\n13-PVC — PVC: R$ 1.154,51')
+        expect(fraseDoResumoSimples('Marinez Flores', [{ numeroExibido: '13-PVC', familias: ['PVC'], valor: 1154.51 }])).toBe('Marinez Flores\n\n13-PVC: R$ 1.154,51')
     })
     it('o total soma ao centavo (sem 0,1+0,2 = 0,30000000000000004)', () => {
         expect(fraseDoResumoSimples('A', [{ numeroExibido: '1-A', familias: ['A'], valor: 0.1 }, { numeroExibido: '1-B', familias: ['B'], valor: 0.2 }])).toContain('Total: R$ 0,30')
