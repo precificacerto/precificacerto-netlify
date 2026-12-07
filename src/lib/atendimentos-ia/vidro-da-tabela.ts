@@ -77,7 +77,8 @@ export const insuladoDito = (texto: string | null | undefined) => insuladoDe(COM
 /**
  * O VIDRO DUPLO dito pela composição (dono do produto, 07/12/2026): "6/9/6" é o vidro de 6 mm + a câmara de 9 + o vidro de 6 mm, "6 milímetros
  * comum" e, "pelo fato de não ter uma cor como variável agregada nessa informação, ele é incolor". O item casa pela COMPOSIÇÃO INTEIRA (a câmara é
- * exata: 9 não é 9,5) e pelas duas lâminas: o tipo dito (senão COMUM) e a cor dita (senão INCOLOR) valem para as duas. A cor dita que a tabela
+ * exata: 9 não é 9,5) e pelas duas lâminas: a primeira é sempre INCOLOR COMUM; o tipo dito (senão COMUM) e a cor dita (senão INCOLOR) são da
+ * SEGUNDA ("6/9/6 temperado" = incolor comum 6 / câmara 9 / incolor temperado 6; "6/9/6 fumê" = incolor comum 6 / câmara 9 / fumê comum 6). A cor dita que a tabela
  * não conhece como família ("verde") não vira incolor: não casa nada. Nunca o simples de 6 mm, nunca o parecido: o que não fecha é falta nomeada.
  */
 const N = '(\\d+(?:[.,]\\d+)?)'
@@ -301,11 +302,14 @@ export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | unde
     const duplo = duploDito(texto)
     if (duplo !== null) {
         // o duplo dito NUNCA cai no caminho do vidro simples: "6/9/6" leria a espessura 6 e acharia o vidro de 6 mm
+        // o tipo e a cor DITOS são do SEGUNDO vidro; o primeiro é sempre incolor comum (dono do produto, 07/12/2026: "6/9/6 temperado" =
+        // incolor comum float 6 mm / câmara 9 / incolor temperado 6 mm; "6/9/6 fumê" = incolor comum float 6 mm / câmara 9 / fumê comum float 6 mm)
         const tipo = duplo.tipo ?? 'COMUM'
         const familia = duplo.familia ?? 'INCOLOR'
+        const casa = (l: Lamina, t: TipoDoVidro, f: FamiliaDoVidro) => l.tipos.includes(t) && l.familias.includes(f)
         const achados = duplo.corForaDasFamilias ? [] : itens.filter((i) => {
             const d = duploDoItem(i.descricao, i.cor)
-            return d !== null && d.composicao === duplo.composicao && d.laminas.every((l) => l.tipos.includes(tipo) && l.familias.includes(familia))
+            return d !== null && d.composicao === duplo.composicao && casa(d.laminas[0], 'COMUM', 'INCOLOR') && casa(d.laminas[1], tipo, familia)
         })
         const candidatos = colapsarPelaReferencia(achados)
         if (candidatos.length === 1) return { item: candidatos[0], como: 'texto' }

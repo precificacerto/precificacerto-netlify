@@ -128,7 +128,7 @@ describe('o vidro nomeado sem espessura e o padrão da empresa', () => {
 describe('o VIDRO DUPLO dito pela composição "6/9/6" (dono do produto, 07/12/2026): incolor e comum quando não ditos, e a composição inteira decide', () => {
     const DUPLOS = [
         ['DPVIN06/9/VIN06', 'INCOLOR 06/9/INCOLOR 06 DP'], ['DPVTIN06/9/VTIN06', 'TEMPERADO INCOLOR 06/9/TEMPERADO INCOLOR 06 DP'],
-        ['DPVCZ06/9/VCZ06', 'FUME 06/9/FUME 06 DP'], ['DUP-ESP09', 'DUPLAGEM - ESPAÇADOR NATURAL 5,5 / 6,5 / 7,5 / 8,5 / 9,5MM'],
+        ['DPVCZ06/9/VCZ06', 'FUME 06/9/FUME 06 DP'], ['DPVIN06/9/VTIN06', 'INCOLOR 06/9/TEMPERADO INCOLOR 06 DP'], ['DPVIN06/9/VCZ06', 'INCOLOR 06/9/FUME 06 DP'], ['DUP-ESP09', 'DUPLAGEM - ESPAÇADOR NATURAL 5,5 / 6,5 / 7,5 / 8,5 / 9,5MM'],
     ].map(([codigo, descricao]) => ({ codigo, descricao, codigo_wvetro: `REF-${codigo}` }))
     const comDuplos = [...TABELA, ...DUPLOS]
     const de = (texto: string, itens = comDuplos) => { const r = traduzirVidro(texto, null, itens); return 'item' in r ? r.item.codigo : r.motivo }
@@ -138,16 +138,23 @@ describe('o VIDRO DUPLO dito pela composição "6/9/6" (dono do produto, 07/12/2
         expect(de('vidro duplo 6/9/6 incolor')).toBe('DPVIN06/9/VIN06')
     })
 
-    it('o tipo e a cor DITOS valem para as duas lâminas', () => {
-        expect(de('6/9/6 temperado')).toBe('DPVTIN06/9/VTIN06')
-        expect(de('6/9/6 fumê')).toBe('DPVCZ06/9/VCZ06')
+    it('o tipo e a cor DITOS são do SEGUNDO vidro; o primeiro é sempre incolor comum (nunca os dois temperados, nunca os dois fumê)', () => {
+        // "6/9/6 temperado" = incolor comum float 6 mm / câmara 9 / incolor temperado 6 mm
+        expect(de('6/9/6 temperado')).toBe('DPVIN06/9/VTIN06')
+        // "6/9/6 fumê" = incolor comum float 6 mm / câmara 9 / fumê comum float 6 mm
+        expect(de('6/9/6 fumê')).toBe('DPVIN06/9/VCZ06')
+        // sem o item de lâminas mistas, o de duas temperadas / duas fumê NÃO serve
+        const semMistos = comDuplos.filter((i) => !['DPVIN06/9/VTIN06', 'DPVIN06/9/VCZ06'].includes(i.codigo))
+        expect(de('6/9/6 temperado', semMistos)).toBe('VIDRO_SEM_CADASTRO')
+        expect(de('6/9/6 fumê', semMistos)).toBe('VIDRO_SEM_CADASTRO')
     })
 
     it('a câmara é exata: "6/9/6" na tabela da Estrela (só câmaras 6,5, 8,5 e 9,5, e temperadas) é falta de cadastro nomeada, nunca o parecido', () => {
         const r = traduzirVidro('6/9/6', null, TABELA)
         expect('motivo' in r && r.motivo).toBe('VIDRO_SEM_CADASTRO')
         expect('frase' in r ? r.frase : '').toContain('6/9/6')
-        expect(de('6/9,5/6 temperado', TABELA)).toBe('DPVTIN06/9,5/VTIN06')
+        // os da Estrela têm as DUAS lâminas temperadas: nenhum é "6/9,5/6 temperado" (a primeira é comum)
+        expect(de('6/9,5/6 temperado', TABELA)).toBe('VIDRO_SEM_CADASTRO')
         expect(de('6/9,5/6', TABELA)).toBe('VIDRO_SEM_CADASTRO')
     })
 
