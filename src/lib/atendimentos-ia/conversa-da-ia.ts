@@ -176,7 +176,7 @@ import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
 import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, pedidoSemNumero, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
+import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoSimples, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, pedidoSemNumero, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
@@ -1982,8 +1982,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const entregue = sim.enviadoPara !== undefined && telefonesCasam(sim.enviadoPara, c.telefone)
             // o resumo do 0061: só o orçamento pelo NOME, o estado (completo ou PARCIAL com o que falta) e o arquivo; nada de quantidade de itens nem cor.
             // O que falta já vai NOMEADO no resumo: o texto dos questionamentos não se repete
-            const cabeca = quais ? fraseDoResumoCalculado(lev, quais, entregue, sim.faltasDePreco ?? null) : resumo
-            const resto = entregue ? [sim.aviso] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
+            // O RESUMO SIMPLES (07/12/2026): arquivo entregue, nada faltando e todos com valor — o nome do cliente, uma linha por orçamento e o total. Senão, o resumo de sempre
+            const simples = entregue && !(sim.faltasDePreco && sim.faltasDePreco.total > 0) && feitos.length > 0
+                ? fraseDoResumoSimples(lev.nome, feitos.map((o) => ({ numeroExibido: numeroDoResumo(o), familias: o.familias, valor: o.valor }))) : null
+            const cabeca = simples ?? (quais ? fraseDoResumoCalculado(lev, quais, entregue, sim.faltasDePreco ?? null) : resumo)
+            const resto = entregue ? [simples ? avisoSemOsPercentuaisMantidos(sim.aviso) : sim.aviso] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
             return await responder([cabeca, ...resto].filter(Boolean).join('\n\n'), 'referencia-por-numero', `referencia=${referencia.tipo}:${referencia.numero} so_arquivo=${entregue ? 'sim' : 'nao'}`, false)
         }
         // os textos dos agentes vêm do catálogo; sem eles, falta de configuração NOMEADA (nunca um prompt pela metade)
@@ -3414,7 +3417,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // texto o que está nele (barras, aproveitamento, mão de obra, o que o preço cobre) — o WhatsApp leva só os QUESTIONAMENTOS (as faltas)
             if (sim.enviadoPara && telefonesCasam(sim.enviadoPara, c.telefone)) {
                 // o AVISO da atualização (o orçamento já atualizado; a edição manual substituída) vai junto do arquivo, por texto — nunca em silêncio
-                const texto = [sim.aviso, sim.questionamentos].filter(Boolean).join('\n\n')
+                // O RESUMO SIMPLES (07/12/2026, dono do produto): depois do PDF, o cliente, uma linha por orçamento (número, família e valor) e o total; sem a frase dos percentuais mantidos
+                const doLevantamento = ordemDoOrcamento(await lerOrcamentosDosLevantamentos(c.tenantId, [{ id: rastro.levantamento, nome }]).catch((): never[] => []))
+                const simples = !(sim.faltasDePreco && sim.faltasDePreco.total > 0)
+                    ? fraseDoResumoSimples(nome, doLevantamento.map((o) => ({ numeroExibido: numeroDoResumo(o), familias: o.familias, valor: o.valor }))) : null
+                const texto = [simples, simples ? avisoSemOsPercentuaisMantidos(sim.aviso) : sim.aviso, sim.questionamentos].filter(Boolean).join('\n\n')
                 if (texto) return await responder(texto, levantamento.desfecho, `${semApanhado ? `${semApanhado} ` : ''}so_arquivo=sim`, false)
                 // a SAÍDA é gravada mesmo sem texto: é ela que marca a entrada como respondida (o reenvio do WUZAPI não conduz de novo) e diz ao
                 // histórico o que o agente fez. O id é o do envio do arquivo

@@ -842,6 +842,12 @@ afterEach(() => {
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
+/** O RESUMO SIMPLES depois do PDF (07/12/2026): o cliente, e uma linha "número — família: R$ valor" por orçamento (com o total quando há mais de um). */
+const RESUMO = '[^\\n]+\\n\\n(?:[^\\n]+ — [^\\n]+: R\\$ [\\d.]+,\\d{2}\\n?)+(?:\\nTotal: R\\$ [\\d.]+,\\d{2})?'
+const SO_O_RESUMO = new RegExp(`^${RESUMO}$`)
+/** O resumo e, depois dele, o aviso da atualização (que segue dito, nunca em silêncio). */
+const COM_O_RESUMO = (depois: RegExp) => new RegExp(`^${RESUMO}\\n\\n${depois.source.replace(/^\^/, '')}`)
+
 describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respondidos, e um que pergunta', () => {
     // nomes novos no roteiro: o "Casa do João" de produção é dado de teste do dono do produto
     const ACEITE_1 = 'Levantamento Casa do Pedro — janela de correr 2 folhas móveis Europa 42, 1200 x 1000 mm, 1 unidade, perfil branco, vidro 5mm'
@@ -852,8 +858,8 @@ describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respon
         // o apanhado (26/10/2026) é a primeira resposta; com o "sim", o resultado é ARQUIVO: nenhum texto sai
         expect(enviados()).toHaveLength(1)
         expect(ehConfirmacaoDoArquivo(enviados()[0], 'Casa do Pedro')).toBe(true)
-        expect(await confirmarApanhado()).toBe('')
-        expect(enviados()).toHaveLength(1)
+        expect(await confirmarApanhado()).toMatch(SO_O_RESUMO)
+        expect(enviados()).toHaveLength(2)
         // o arremate que o vendedor não disse está NO ARQUIVO pela POLÍTICA DA EMPRESA (20/11/2026: antes, "(padrão)" — o do motor) (4.2)
         const pdf = textoDoOrcamentoEnviado()
         // 0124: o que é igual em todos os itens vai às observações gerais; o que é de um item, à OBS dele
@@ -868,9 +874,9 @@ describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respon
     })
 
     it('1b. o MESMO pedido com o arremate dito em palavras: com o "sim" e o PDF entregue, SÓ O ARQUIVO — e sem o bloco do vendedor (16/11/2026)', async () => {
-        expect(await fecharDp02('Casa do João')).toBe('')
+        expect(await fecharDp02('Casa do João')).toMatch(SO_O_RESUMO)
         // nenhum texto depois do "sim": o apanhado é a única mensagem; o PDF do orçamento foi ao mesmo telefone
-        expect(enviados()).toHaveLength(1)
+        expect(enviados()).toHaveLength(2)
         expect(estado.documentosDoOrcamento.map((d) => d.corpo.Phone)).toEqual([TELEFONE_DO_WEBHOOK])
         const pdf = textoDoOrcamentoEnviado()
         // o bloco PARA O VENDEDOR saiu (16/11/2026): nem barras, nem aproveitamento, nem minutos
@@ -910,7 +916,7 @@ describe('(1) O TESTE QUE VALE: pedidos seguidos do MESMO telefone, todos respon
             && typeof (e.carga as Linha).atualizado_em === 'string')).toBe(true)
         expect(itensDe(levantamentos()[0].id)).toEqual([expect.objectContaining({ ordem: 1, altura_mm: 1200, escolhas: { ARI: 4, MAE: 2 } })])
         // O ORÇAMENTO 1 É ATUALIZADO com o mesmo número (13/11/2026): o PDF novo chega a quem disse "sim", e o corpo não leva texto
-        expect(depois).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
+        expect(depois).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()).toEqual([expect.objectContaining({ ordem: 1, altura_mm: 1200 })])
         expect(estado.documentosDoOrcamento).toHaveLength(2)
@@ -947,7 +953,7 @@ describe('(1c) o arremate só é perguntado quando o vendedor PEDE outro — e a
         expect(textoDoArquivo()).toContain('Arremate e guarnição: arremate interno: sem arremate interno; arremate externo: sem arremate externo')
         estado.respostaPeloPrompt = null
         // o "sim" ATUALIZA o orçamento 1 (13/11/2026): as escolhas novas vão ao item dele, e só o arquivo chega
-        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
+        expect(await confirmarApanhado()).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()[0].escolhas).toEqual({ ARI: 4, MAE: 2, ARE: 2 })
         for (const t of enviados()) expect(t).not.toMatch(VOCABULARIO_INTERNO)
@@ -1022,7 +1028,7 @@ describe('(2) o roteamento por nome', () => {
         await fecharDp02('Casa do João')
         llmResponde({ nome: 'Casa do João', alteracao: true, itens: [{ ordem: 1, tipologia: 'DP-02', largura_mm: 1500 }] })
         await chamar('Casa do João: largura 1500')
-        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
+        expect(await confirmarApanhado()).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()).toEqual([expect.objectContaining({ ordem: 1, largura_mm: 1500, escolhas: { ARI: 4, MAE: 2 } })])
         expect(itensDe(levantamentos()[0].id)[0].largura_mm).toBe(1500)
@@ -1085,7 +1091,7 @@ describe('(3) o estado mora no levantamento; a CONVERSA é gravada como históri
         expect(Number(orcamento.valor_venda)).toBeGreaterThan(0)
         expect(orcamento.editado_manualmente_em ?? null).toBeNull()
         // a frase "foi precificado... e o arquivo foi enviado" não sai: o arquivo já está na conversa
-        expect(respostaDoSim).toBe('')
+        expect(respostaDoSim).toMatch(SO_O_RESUMO)
         expect(enviados().join('\n')).not.toContain(fraseDoOrcamentoEnviado(Number(orcamento.numero), String(orcamento.nome)))
         expect(erros.join('\n')).toMatch(/envio=ok ms_envio=\d+/)
         expect(linhaIa().pop()).toMatch(/ so_arquivo=sim$/)
@@ -1093,7 +1099,10 @@ describe('(3) o estado mora no levantamento; a CONVERSA é gravada como históri
         const saidas = (estado.db.orcamentista_mensagem as Linha[]).filter((m) => m.direcao === 'saida')
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { SAIDA_SO_O_ARQUIVO } = require('@/lib/atendimentos-ia/conversa-da-ia') as typeof import('@/lib/atendimentos-ia/conversa-da-ia')
-        expect(saidas[saidas.length - 1]).toMatchObject({ texto: SAIDA_SO_O_ARQUIVO, wuzapi_mensagem_id: 'WAMID_DOCUMENTO' })
+        expect(SAIDA_SO_O_ARQUIVO).toBeTruthy()
+        // o resumo é gravado como a saída, com o id do envio do TEXTO
+        expect(String(saidas[saidas.length - 1].texto)).toMatch(SO_O_RESUMO)
+        expect(saidas[saidas.length - 1]).toMatchObject({ wuzapi_mensagem_id: 'WAMID_SAIDA' })
     })
 
     it('o levantamento de OUTRO remetente: o "sim" desta conversa não o atravessa — nenhum orçamento, nenhum PDF (quem diz "sim" é sempre o dono)', async () => {
@@ -1373,7 +1382,7 @@ describe('(6b) R1 e R2: nenhum update falha em silêncio, e a pergunta respondid
         // O "SIM" SEM MUDANÇA (0077, 30/11/2026): REFAZ a cadeia inteira com os dados de hoje (cálculo + preço + arquivo) e diz o que mudou — custo e preço de venda
         const doOrcamentoAntes = estado.documentosDoOrcamento.length
         const arquivosAntes = (estado.db.orcamentista_orcamento_arquivo ?? []).length
-        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ (?:\(igual\)|→ R\$ [\d.,]+); preço de venda R\$ [\d.,]+ (?:\(igual\)|→ R\$ [\d.,]+)\.$/)
+        expect(await confirmarApanhado()).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ (?:\(igual\)|→ R\$ [\d.,]+); preço de venda R\$ [\d.,]+ (?:\(igual\)|→ R\$ [\d.,]+)\.$/))
         expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
         expect(estado.db.orcamentista_orcamento_arquivo ?? []).toHaveLength(arquivosAntes + 1)
         expect(escritasNoEstado().slice(escritasAntes).filter((e) => e.tabela.startsWith('orcamentista_levantamento'))).toEqual([])
@@ -1647,7 +1656,7 @@ describe('(12) decisão 2, revista: quem altera — o criador, ou o admin da emp
         await fecharDp02('Casa do João')
         await alterarAltura('casa do joao')
         expect(alturaDe(VENDEDOR)).toBe(1200)
-        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
+        expect(await confirmarApanhado()).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()[0].altura_mm).toBe(1200)
     })
@@ -1942,7 +1951,7 @@ describe('(16) a PERGUNTA EM ABERTO do roteamento pelo nome (20261026000002): gu
         // a confirmação do acréscimo se resolveu; a que fica é a do apanhado, que espera o seu "sim"
         expect(perguntas()).toEqual([expect.objectContaining({ pergunta: 'CONFIRMAR_APANHADO', levantamentos: [casa.id] })])
         // o levantamento já virou o orçamento 1 (preparar): o item atualizado continua o 1 dele (13/11/2026)
-        expect(await confirmarApanhado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
+        expect(await confirmarApanhado()).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento().map((i) => Number(i.ordem))).toEqual([1])
         expect(perguntas()).toEqual([])
@@ -2098,7 +2107,7 @@ describe('(17) O ARQUIVO no lugar da mensagem-resumo (dono do produto, 06/11/202
         // nunca a palavra "Padrão" (dono do produto, 07/11/2026)
         expect(arquivo.match(/Arremate e guarnição/g)).toHaveLength(1)
         expect(arquivo).toContain('Cor do perfil: BRANCO · Arremate e guarnição: arremate interno: 65 mm; arremate externo: 20 mm; medida do arremate externo: medida do vão · Vedação: padrão')
-        expect(await confirmar()).toBe(texto)
+        expect(await confirmar()).toMatch(SO_O_RESUMO)
         const doOrcamento = textoDoOrcamentoEnviado()
         // o controle, depois de 16/11/2026: o bloco do vendedor saiu do ARQUIVO DO ORÇAMENTO e continua fora do arquivo do levantamento
         for (const rotulo of ['Barras por código:', 'Aproveitamento:', 'Mão de obra:', 'O que este preço cobre:']) {
@@ -6929,7 +6938,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         expect(r).not.toContain('Não consegui fechar')
         expect(estado.documentos).toHaveLength(1)
         // COMPLETO e o PDF entregue a quem disse "sim" (12/11/2026, 4.3): nenhum texto, só o arquivo — sem carimbo de parcial
-        expect(await confirmarApanhado()).toBe('')
+        expect(await confirmarApanhado()).toMatch(SO_O_RESUMO)
         expect(estado.documentosDoOrcamento).toHaveLength(1)
         expect(textoDoOrcamentoEnviado()).toContain('ITEM 1')
         expect(textoDoOrcamentoEnviado()).not.toContain('Barras por código')
@@ -6991,7 +7000,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
     it('o PERFIL SEM REGRA no motor (o SP66 sem nenhuma linha, 12/11/2026): a escada segue sem a ponte, e o nome técnico acha o 9731 ("SP66 - TRAVESSA DE CORRER - BRANCO") — nada falta', async () => {
         estado.db.orcamentista_tabela_item.push(ITEM_1023(36.54, 6.09))
         estado.db.orcamentista_motor_regra = estado.db.orcamentista_motor_regra.filter((r) => r.codigo_wvetro !== 'SP66/WOLFF')
-        expect(await arquivoEDepoisOSim()).toBe('')
+        expect(await arquivoEDepoisOSim()).toMatch(SO_O_RESUMO)
         expect(textoDoOrcamentoEnviado()).toContain('ITEM 1')
         expect(textoDoOrcamentoEnviado()).not.toContain('PARCIAL')
     })
@@ -7062,7 +7071,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             // a falta nomeada — tem preço agora: o "sim" RECALCULA, e sai o orçamento COMPLETO, com o MESMO número. Completo: só o arquivo, nenhum texto
             // 0077 (30/11/2026): além do arquivo, uma linha diz o que mudou (custo e preço de venda, de antes → de agora)
             expect(estado.envios.length).toBe(textosAntes + 1)
-            expect(ultimoEnviado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/)
+            expect(ultimoEnviado()).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/))
             expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
             expect(textoDoOrcamentoEnviado()).not.toContain(carimboDoParcial(1))
             expect(estado.documentosDoOrcamento[doOrcamentoAntes].corpo.Document).not.toBe(estado.documentosDoOrcamento[doOrcamentoAntes - 1].corpo.Document)
@@ -7120,7 +7129,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             const antes = enviados().length
             await chamar('sim')
             // o levantamento que fecha: o PDF do orçamento a quem disse "sim", e nenhum texto (12/11/2026, 4.3)
-            expect(enviados()).toHaveLength(antes)
+            expect(enviados()).toHaveLength(antes + 1)
             expect(estado.documentosDoOrcamento).toHaveLength(1)
             semAsFrases()
         })
@@ -7141,7 +7150,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             llmResponde({})
             await chamar('tenta de novo')
             // só o arquivo (4.3): nenhum texto, e o PDF do orçamento com o item (o bloco de barras saiu em 16/11/2026)
-            expect(enviados()).toHaveLength(textos)
+            expect(enviados()).toHaveLength(textos + 1)
             expect(textoDoOrcamentoEnviado()).toContain('ITEM 1')
             expect(textoDoOrcamentoEnviado()).not.toContain('Barras por código')
             expect(documentosEnviados()).toBe(antes)
@@ -7169,7 +7178,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             expect(erros.filter((l) => l.startsWith('[ETAPA 3 montar]')).pop()).toMatch(/ sim_anterior=definicao_mudou(\s|$)/)
             expect(estado.db.orcamentista_pergunta_em_aberto[0].nome).toBeNull()
             // o novo "sim" calcula: o PDF do orçamento, e nenhum texto (12/11/2026, 4.3)
-            expect(await confirmarApanhado()).toBe('')
+            expect(await confirmarApanhado()).toMatch(SO_O_RESUMO)
             expect(estado.documentosDoOrcamento).toHaveLength(1)
         })
 
@@ -7186,7 +7195,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             expect(itensDe(levantamentos()[0].id)[0].vidro).toBe('VIDRO TEMPERADO INCOLOR 05MM')
             expect(ehConfirmacaoDoArquivo(ultimoEnviado(), 'Gerson Boss')).toBe(true)
             // o "sim" fecha: só o PDF do orçamento, completo (12/11/2026, 4.3)
-            expect(await confirmarApanhado()).toBe('')
+            expect(await confirmarApanhado()).toMatch(SO_O_RESUMO)
             expect(estado.documentosDoOrcamento).toHaveLength(1)
             expect(textoDoOrcamentoEnviado()).not.toContain('PARCIAL')
         })
@@ -7231,7 +7240,10 @@ describe('(42) O ORÇAMENTO ATUALIZADO COM O MESMO NÚMERO, na conversa (dono do
         const [o] = estado.db.orcamentista_orcamento
         Object.assign(o, { atualizado_em: '2026-11-01T10:00:00.000Z', editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' })
         // 0077: depois do aviso da edição manual, a linha do que mudou (custo e preço de venda)
-        expect(await alterarParaAltura1200()).toMatch(new RegExp(`^${fraseDosPercentuaisMantidos(1, '2026-11-02T10:00:00.000Z').replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\n\\nAtualizei o orçamento 1 com os dados de hoje: custo R\\$ [\\d.,]+ → R\\$ [\\d.,]+; preço de venda R\\$ [\\d.,]+ → R\\$ [\\d.,]+\\.$`))
+        // o resumo simples (07/12/2026) substitui o parágrafo dos percentuais mantidos; a linha do que mudou segue
+        const resposta = await alterarParaAltura1200()
+        expect(resposta).not.toContain('percentuais mantidos')
+        expect(resposta).toMatch(COM_O_RESUMO(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ → R\$ [\d.,]+; preço de venda R\$ [\d.,]+ → R\$ [\d.,]+\.$/))
         umOrcamentoSoONumero1()
         expect(ativosDoOrcamento()[0].altura_mm).toBe(1200)
         expect(o).toEqual(expect.objectContaining({ editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' }))
@@ -9352,7 +9364,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         await chamar(`orçamento ${n}-PVC`)
         semModelo()
         expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
-        expect(ultimoEnviado()).toMatch(new RegExp(`^Orçamento ${n}-PVC \\(.*\\) — `))
+        expect(ultimoEnviado()).toMatch(new RegExp(`^Casa do João\\n\\n${n}-PVC — PVC: R\\$ `))
     })
 
     it('0139 — levantamento completo → item incompleto entra → o item sai (a limpeza não devolveu o estado) → "Atualize orçamento N" calcula sem pedir nada; com o item incompleto, recusa NOMEANDO o que falta', async () => {
@@ -9441,8 +9453,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         await chamar(`orçamento ${m}`)
         semModelo()
         expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
-        expect(ultimoEnviado()).toContain(`Orçamento do levantamento ${Number(lev('Casa do João').numero)} (Casa do João)`)
-        expect(ultimoEnviado()).toContain('Orçamento do levantamento')
+        expect(ultimoEnviado()).toMatch(new RegExp(`^Casa do João\\n\\n${Number(lev('Casa do João').numero)} — PVC: R\\$ `))
     })
 
     it('número que não existe: diz que não existe e lista os últimos, com número e nome', async () => {
@@ -9668,7 +9679,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await chamar('quero gerar o orçamento do levantamento 13')
         semModelo()
         const resposta = ultimoEnviado()
-        expect(resposta).toBe('Orçamento 13-PVC (Marinez Flores) — completo.')
+        expect(resposta).toMatch(/^Marinez Flores\n\n13-PVC — PVC: R\$ [\d.]+,\d{2}$/)
         semNumeroInterno(resposta, 2)
         expect(resposta).not.toMatch(/\d+ iten|, cor |cores /)
     })
@@ -9682,7 +9693,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await comPerguntaPendente()
         await chamar('calcular orçamento 31-PVC')
         semModelo()
-        expect(ultimoEnviado()).toBe('Orçamento 31-PVC (Casa do João) — completo.')
+        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC — PVC: R\$ [\d.]+,\d{2}$/)
         semNumeroInterno(ultimoEnviado(), 14)
     })
 
@@ -9724,13 +9735,13 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         estado.chamadasDaLlm = []
         await chamar('orçamento 31')
         semModelo()
-        expect(ultimoEnviado()).toContain('Orçamento 31-PVC (Casa do João) — completo')
+        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC — PVC: R\$ /)
         semNumeroInterno(ultimoEnviado(), 14)
         await chamar('orçamento 14')
         expect(ultimoEnviado()).toContain('Não existe o levantamento 14')
         expect(ultimoEnviado()).not.toContain('Orçamento 31-PVC')
         await chamar('atualizar orçamento 31')
-        expect(ultimoEnviado()).toContain('Orçamento 31-PVC (Casa do João) — completo')
+        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC — PVC: R\$ /)
     })
 })
 
@@ -9843,7 +9854,7 @@ describe('(51) a identificação é do código, antes do modelo (pedido 0062, re
         await chamar(texto)
         semModelo()
         // o cabeçalho é pelo ASSUNTO (0065): o pedido do orçamento abre por "Orçamento 13-PVC (...)"; o do levantamento, por "Levantamento 13 (...):"
-        expect(ultimoEnviado().startsWith(/^(orçamento|recalcular) 13-PVC$/.test(texto) ? 'Orçamento 13-PVC (Marinez Flores) — ' : 'Levantamento 13 (Marinez Flores):')).toBe(true)
+        expect(ultimoEnviado().startsWith(/^(orçamento|recalcular) 13-PVC$/.test(texto) ? 'Marinez Flores\n\n13-PVC — PVC: R$ ' : 'Levantamento 13 (Marinez Flores):')).toBe(true)
     })
 
     it('o número citado com esquadria em volta: o levantamento é o 13 e o modelo, mesmo sem devolver o nome, não pergunta "qual o cliente" — a alteração entra nele', async () => {
@@ -9979,7 +9990,7 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
         await chamar('atualize as portas internas do 39')
         expect(estado.chamadasDaLlm).toHaveLength(0)
         expect(rotaDaUltima()).toMatch(/ rota=REFERENCIA .* referencia=levantamento:39 /)
-        expect(ultimoEnviado()).toBe('Orçamento 39-PMJ (Cassiano José Steffen) — completo.')
+        expect(ultimoEnviado()).toMatch(/^Cassiano José Steffen\n\n39-PMJ — Porta Interna MJ: R\$ 11\.222,82$/)
         expect(orcamentos().filter((o) => o.familia === 'PORTA_INTERNA_MJ')).toHaveLength(1)
         // o custo do 39-PMJ: o do motor — 4 x PI-GIRO BRANCO (1.487,91) + 2 x PI-GIRO PRETO (1.793,88) = 9.539,40, marco padrão (LM 185), sem adicional
         expect(Number(orcamentos().find((o) => o.familia === 'PORTA_INTERNA_MJ')!.valor_total_liquido)).toBeCloseTo(9539.4, 2)
@@ -10010,6 +10021,16 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
         expect(ultimoEnviado()).not.toMatch(PERGUNTAS_PROIBIDAS)
         itensIntactos()
         expect(levantamentos()).toHaveLength(1)
+    })
+
+    it('"atualize o 39" com um orçamento editado à mão: o resumo simples sai e o parágrafo dos "percentuais mantidos" não (07/12/2026)', async () => {
+        await levantamento39()
+        const o = orcamentos()[0]
+        Object.assign(o, { editado_manualmente_em: '2026-11-02T10:00:00.000Z', editado_manualmente_por: 'u-tela' })
+        await chamar('atualize o 39')
+        const texto = ultimoEnviado()
+        expect(texto).toMatch(SO_O_RESUMO)
+        expect(texto).not.toContain('percentuais mantidos')
     })
 
     it('"Atualizar o 39" e "gera as portas do 39" são o levantamento 39 (verbo de ação, número em qualquer lugar); "gera 4 portas" não é', async () => {
@@ -10058,7 +10079,7 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
         await chamar('atualize o 39')
         expect(estado.chamadasDaLlm).toHaveLength(0)
         expect(orcamentos().map((o) => [o.familia, Number(o.valor_total_liquido) > 0])).toEqual([['PVC', true], ['PORTA_INTERNA_MJ', true]])
-        expect(ultimoEnviado()).toMatch(/Orçamento 39-PMJ e orçamento do levantamento 39 /)
+        expect(ultimoEnviado()).toMatch(/^Cassiano José Steffen\n\n39-PMJ — Porta Interna MJ: R\$ 11\.222,82\n39 — PVC: R\$ 1\.140,93\n\nTotal: R\$ 12\.363,75$/)
     })
 
     it('o complemento do 39 SEM pergunta pendente: o `novo` do modelo não vale — nunca "já existe um com esse nome" — e as portas que já estão não se repetem', async () => {

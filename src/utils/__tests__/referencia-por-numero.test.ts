@@ -206,3 +206,37 @@ describe('0140 — o pedido SEM número (o levantamento é o do contexto)', () =
         for (const t of ['atualizar o levantamento 39', 'atualiza as janelas do levantamento', 'o arquivo do levantamento', 'quero uma janela de correr']) expect(pedidoSemNumero(t)).toBeNull()
     })
 })
+
+
+describe('o RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { fraseDoResumoSimples, avisoSemOsPercentuaisMantidos, numeroDoResumo } = require('@/lib/atendimentos-ia/referencia-por-numero') as typeof import('@/lib/atendimentos-ia/referencia-por-numero')
+    it('dois orçamentos: o nome, uma linha por orçamento (número, família, valor), um respiro e o total dos dois', () => {
+        expect(fraseDoResumoSimples('cassiano josé steffen', [
+            { numeroExibido: '39-PVC', familias: ['PVC'], valor: 12345.67 },
+            { numeroExibido: '39-PMJ', familias: ['Porta Interna MJ'], valor: 1234.56 },
+        ])).toBe('Cassiano José Steffen\n\n39-PVC — PVC: R$ 12.345,67\n39-PMJ — Porta Interna MJ: R$ 1.234,56\n\nTotal: R$ 13.580,23')
+    })
+    it('um orçamento só: sem linha de total', () => {
+        expect(fraseDoResumoSimples('Marinez Flores', [{ numeroExibido: '13-PVC', familias: ['PVC'], valor: 1154.51 }])).toBe('Marinez Flores\n\n13-PVC — PVC: R$ 1.154,51')
+    })
+    it('o total soma ao centavo (sem 0,1+0,2 = 0,30000000000000004)', () => {
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: '1-A', familias: ['A'], valor: 0.1 }, { numeroExibido: '1-B', familias: ['B'], valor: 0.2 }])).toContain('Total: R$ 0,30')
+    })
+    it('sem valor (zero, nulo, NaN) ou sem número que o vendedor leia: NULO — o resumo de sempre, nunca um valor inventado', () => {
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: '1-A', familias: ['A'], valor: 0 }])).toBeNull()
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: '1-A', familias: ['A'], valor: Number.NaN }])).toBeNull()
+        expect(fraseDoResumoSimples('A', [{ numeroExibido: null, familias: ['A'], valor: 10 }])).toBeNull()
+        expect(fraseDoResumoSimples('A', [])).toBeNull()
+    })
+    it('o número é o exibido; o orçamento de antes (exibido = interno) usa o do levantamento; sem nenhum, nulo', () => {
+        expect(numeroDoResumo({ numero: 14, numeroExibido: '31-PVC', levantamentoNumero: 31 })).toBe('31-PVC')
+        expect(numeroDoResumo({ numero: 2, numeroExibido: '2', levantamentoNumero: 13 })).toBe('13')
+        expect(numeroDoResumo({ numero: 2, numeroExibido: '2', levantamentoNumero: null })).toBeNull()
+    })
+    it('o aviso perde só a frase dos percentuais mantidos; a edição manual substituída continua', () => {
+        expect(avisoSemOsPercentuaisMantidos('O orçamento 39-PVC: percentuais mantidos (editados à mão em 04/12 15:36).')).toBeNull()
+        expect(avisoSemOsPercentuaisMantidos('O orçamento 1 tinha edição manual, e ela foi substituída.\n\nO orçamento 39-PVC: percentuais mantidos (editados à mão em 04/12 15:36).')).toBe('O orçamento 1 tinha edição manual, e ela foi substituída.')
+        expect(avisoSemOsPercentuaisMantidos(null)).toBeNull()
+    })
+})
