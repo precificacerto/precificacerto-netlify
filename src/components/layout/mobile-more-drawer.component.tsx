@@ -40,8 +40,6 @@ type Item = {
   hidden?: boolean
   superAdminOnly?: boolean
   hideForRepresentative?: boolean
-  /** Fora do menu, como no desktop (`nav.component.tsx`). A rota continua existindo. */
-  hidden?: boolean
   hideForSuperAdmin?: boolean
   module?: ModuleKey
   /** Só se desenha com a seção Atendimentos I.A. confirmada LIGADA pelo servidor. */
