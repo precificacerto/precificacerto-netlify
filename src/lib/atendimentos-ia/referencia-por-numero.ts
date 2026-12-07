@@ -226,13 +226,13 @@ export function fraseDoResumoCalculado(l: { numero: number; nome: string }, quai
 }
 
 /**
- * O RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026): o nome do cliente, uma linha por orçamento (o número exibido, a família e o valor)
+ * O RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026): o nome do cliente, uma linha por orçamento (o número exibido, que já traz a sigla da família, e o valor)
  * e, com mais de um, uma linha em branco e o TOTAL. Só isso:
  *
  *   Cassiano José Steffen
  *
- *   39-PVC — PVC: R$ 12.345,67
- *   39-PMJ — Porta interna MJ: R$ 1.234,56
+ *   39-PVC: R$ 12.345,67
+ *   39-PMJ: R$ 1.234,56
  *
  *   Total: R$ 13.580,23
  *
@@ -245,7 +245,7 @@ export const numeroDoResumo = (o: { numero: number; numeroExibido?: string; leva
 const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ')
 export function fraseDoResumoSimples(nome: string, orcamentos: readonly OrcamentoDoResumo[]): string | null {
     if (orcamentos.length === 0 || orcamentos.some((o) => o.numeroExibido === null || !Number.isFinite(o.valor) || o.valor <= 0)) return null
-    const linhas = orcamentos.map((o) => `${o.numeroExibido}${o.familias.length ? ` — ${o.familias.join(' e ')}` : ''}: ${reais(o.valor)}`)
+    const linhas = orcamentos.map((o) => `${o.numeroExibido}: ${reais(o.valor)}`)
     const total = orcamentos.length > 1 ? [`Total: ${reais(Math.round(orcamentos.reduce((t, o) => t + o.valor, 0) * 100) / 100)}`] : []
     return [nomeComIniciais(nome), linhas.join('\n'), ...total].join('\n\n')
 }

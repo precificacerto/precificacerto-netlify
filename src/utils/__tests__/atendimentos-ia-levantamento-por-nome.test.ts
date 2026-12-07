@@ -842,8 +842,8 @@ afterEach(() => {
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
-/** O RESUMO SIMPLES depois do PDF (07/12/2026): o cliente, e uma linha "número — família: R$ valor" por orçamento (com o total quando há mais de um). */
-const RESUMO = '[^\\n]+\\n\\n(?:[^\\n]+ — [^\\n]+: R\\$ [\\d.]+,\\d{2}\\n?)+(?:\\nTotal: R\\$ [\\d.]+,\\d{2})?'
+/** O RESUMO SIMPLES depois do PDF (07/12/2026): o cliente, e uma linha "número: R$ valor" por orçamento (com o total quando há mais de um). */
+const RESUMO = '[^\\n]+\\n\\n(?:[^\\n]+: R\\$ [\\d.]+,\\d{2}\\n?)+(?:\\nTotal: R\\$ [\\d.]+,\\d{2})?'
 const SO_O_RESUMO = new RegExp(`^${RESUMO}$`)
 /** O resumo e, depois dele, o aviso da atualização (que segue dito, nunca em silêncio). */
 const COM_O_RESUMO = (depois: RegExp) => new RegExp(`^${RESUMO}\\n\\n${depois.source.replace(/^\^/, '')}`)
@@ -9364,7 +9364,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         await chamar(`orçamento ${n}-PVC`)
         semModelo()
         expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
-        expect(ultimoEnviado()).toMatch(new RegExp(`^Casa do João\\n\\n${n}-PVC — PVC: R\\$ `))
+        expect(ultimoEnviado()).toMatch(new RegExp(`^Casa do João\\n\\n${n}-PVC: R\\$ `))
     })
 
     it('0139 — levantamento completo → item incompleto entra → o item sai (a limpeza não devolveu o estado) → "Atualize orçamento N" calcula sem pedir nada; com o item incompleto, recusa NOMEANDO o que falta', async () => {
@@ -9453,7 +9453,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
         await chamar(`orçamento ${m}`)
         semModelo()
         expect(Number(orc('Casa do João').valor_total_liquido)).not.toBe(-1)
-        expect(ultimoEnviado()).toMatch(new RegExp(`^Casa do João\\n\\n${Number(lev('Casa do João').numero)} — PVC: R\\$ `))
+        expect(ultimoEnviado()).toMatch(new RegExp(`^Casa do João\\n\\n${Number(lev('Casa do João').numero)}: R\\$ `))
     })
 
     it('número que não existe: diz que não existe e lista os últimos, com número e nome', async () => {
@@ -9679,7 +9679,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await chamar('quero gerar o orçamento do levantamento 13')
         semModelo()
         const resposta = ultimoEnviado()
-        expect(resposta).toMatch(/^Marinez Flores\n\n13-PVC — PVC: R\$ [\d.]+,\d{2}$/)
+        expect(resposta).toMatch(/^Marinez Flores\n\n13-PVC: R\$ [\d.]+,\d{2}$/)
         semNumeroInterno(resposta, 2)
         expect(resposta).not.toMatch(/\d+ iten|, cor |cores /)
     })
@@ -9693,7 +9693,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await comPerguntaPendente()
         await chamar('calcular orçamento 31-PVC')
         semModelo()
-        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC — PVC: R\$ [\d.]+,\d{2}$/)
+        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC: R\$ [\d.]+,\d{2}$/)
         semNumeroInterno(ultimoEnviado(), 14)
     })
 
@@ -9735,13 +9735,13 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         estado.chamadasDaLlm = []
         await chamar('orçamento 31')
         semModelo()
-        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC — PVC: R\$ /)
+        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC: R\$ /)
         semNumeroInterno(ultimoEnviado(), 14)
         await chamar('orçamento 14')
         expect(ultimoEnviado()).toContain('Não existe o levantamento 14')
         expect(ultimoEnviado()).not.toContain('Orçamento 31-PVC')
         await chamar('atualizar orçamento 31')
-        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC — PVC: R\$ /)
+        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC: R\$ /)
     })
 })
 
@@ -9854,7 +9854,7 @@ describe('(51) a identificação é do código, antes do modelo (pedido 0062, re
         await chamar(texto)
         semModelo()
         // o cabeçalho é pelo ASSUNTO (0065): o pedido do orçamento abre por "Orçamento 13-PVC (...)"; o do levantamento, por "Levantamento 13 (...):"
-        expect(ultimoEnviado().startsWith(/^(orçamento|recalcular) 13-PVC$/.test(texto) ? 'Marinez Flores\n\n13-PVC — PVC: R$ ' : 'Levantamento 13 (Marinez Flores):')).toBe(true)
+        expect(ultimoEnviado().startsWith(/^(orçamento|recalcular) 13-PVC$/.test(texto) ? 'Marinez Flores\n\n13-PVC: R$ ' : 'Levantamento 13 (Marinez Flores):')).toBe(true)
     })
 
     it('o número citado com esquadria em volta: o levantamento é o 13 e o modelo, mesmo sem devolver o nome, não pergunta "qual o cliente" — a alteração entra nele', async () => {
@@ -9990,7 +9990,7 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
         await chamar('atualize as portas internas do 39')
         expect(estado.chamadasDaLlm).toHaveLength(0)
         expect(rotaDaUltima()).toMatch(/ rota=REFERENCIA .* referencia=levantamento:39 /)
-        expect(ultimoEnviado()).toMatch(/^Cassiano José Steffen\n\n39-PMJ — Porta Interna MJ: R\$ 11\.222,82$/)
+        expect(ultimoEnviado()).toMatch(/^Cassiano José Steffen\n\n39-PMJ: R\$ 11\.222,82$/)
         expect(orcamentos().filter((o) => o.familia === 'PORTA_INTERNA_MJ')).toHaveLength(1)
         // o custo do 39-PMJ: o do motor — 4 x PI-GIRO BRANCO (1.487,91) + 2 x PI-GIRO PRETO (1.793,88) = 9.539,40, marco padrão (LM 185), sem adicional
         expect(Number(orcamentos().find((o) => o.familia === 'PORTA_INTERNA_MJ')!.valor_total_liquido)).toBeCloseTo(9539.4, 2)
@@ -10079,7 +10079,7 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
         await chamar('atualize o 39')
         expect(estado.chamadasDaLlm).toHaveLength(0)
         expect(orcamentos().map((o) => [o.familia, Number(o.valor_total_liquido) > 0])).toEqual([['PVC', true], ['PORTA_INTERNA_MJ', true]])
-        expect(ultimoEnviado()).toMatch(/^Cassiano José Steffen\n\n39-PMJ — Porta Interna MJ: R\$ 11\.222,82\n39 — PVC: R\$ 1\.140,93\n\nTotal: R\$ 12\.363,75$/)
+        expect(ultimoEnviado()).toMatch(/^Cassiano José Steffen\n\n39-PMJ: R\$ 11\.222,82\n39: R\$ 1\.140,93\n\nTotal: R\$ 12\.363,75$/)
     })
 
     it('o complemento do 39 SEM pergunta pendente: o `novo` do modelo não vale — nunca "já existe um com esse nome" — e as portas que já estão não se repetem', async () => {
