@@ -119,6 +119,7 @@ import {
     type FaltaDePreco,
 } from '@/lib/atendimentos-ia/levantamento-de-barras'
 import { maoDeObraPeloCaminhoDaTela, type DadosDaEmpresaParaMaoDeObra } from '@/utils/mao-de-obra-pelo-caminho-da-tela'
+import { fraseDaVertenteInexistente, lerVertentesDaEmpresa, type ValorDaVertente } from '@/lib/atendimentos-ia/vertentes-da-mao-de-obra-servidor'
 import { familiaDaEsquadria, rotulosDasOpcoes, type FamiliaDoCodigo, type FamiliasDoCodigo } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { abaDeclarada, abaDoBanco } from '@/utils/atendimentos-ia-abas-do-motor'
 import { derivarTabelasDaConta } from '@/lib/atendimentos-ia/tabelas-da-conta'
@@ -338,18 +339,41 @@ async function lerDadosDaEmpresaParaMaoDeObra(tenantId: string): Promise<DadosDa
     return { ...((settings ?? {}) as DadosDaEmpresaParaMaoDeObra), ...((despesas ?? {}) as DadosDaEmpresaParaMaoDeObra) }
 }
 
+const ehServico = (calcType: string | null | undefined) => calcType === 'SERVICO' || calcType === 'SERVICE'
+
+/**
+ * Os dados da empresa com a MÃO DE OBRA PRODUTIVA trocada pela da vertente: o custo mensal dela e os minutos dela (funcionários × horas). O
+ * tipo de cálculo continua o da empresa. Fora do serviço o caminho da tela só lê a produtiva, então o valor do minuto que sai é o da vertente.
+ * Pura.
+ */
+export function dadosDaVertente(d: DadosDaEmpresaParaMaoDeObra, v: Extract<ValorDaVertente, { ok: true }>): DadosDaEmpresaParaMaoDeObra {
+    return {
+        ...d,
+        production_labor_cost_hub: v.custoMensal, production_labor_cost: v.custoMensal,
+        monthly_workload: v.horas, workload_unit: 'HOURS', num_productive_employees: v.funcionarios,
+    }
+}
+
 /**
  * A mão de obra de TODAS as esquadrias do cálculo, na ordem delas, com UMA ida ao banco (dono do produto, 08/11/2026): os tempos de todas as
  * tipologias numa leitura, e a configuração da empresa uma vez — as três leituras juntas. Antes, cada esquadria relia o tempo e a mesma
  * configuração, em série: 2 idas por esquadria. NÃO é cache: nada é guardado entre turnos; o cálculo só para de reler, dentro dele, o mesmo dado.
  */
-export async function lerMaosDeObra(tenantId: string, motorId: string, esquadrias: ReadonlyArray<{ tipologia: string; quantidade: number }>): Promise<MaoDeObra[]> {
+export async function lerMaosDeObra(
+    tenantId: string, motorId: string, esquadrias: ReadonlyArray<{ tipologia: string; quantidade: number }>, maoDeObraId: string | null = null,
+): Promise<MaoDeObra[]> {
     if (esquadrias.length === 0) return []
-    const [tempos, dados] = await Promise.all([temposDeFabricacao(motorId, esquadrias.map((e) => e.tipologia)), lerDadosDaEmpresaParaMaoDeObra(tenantId)])
+    const [tempos, daEmpresa] = await Promise.all([temposDeFabricacao(motorId, esquadrias.map((e) => e.tipologia)), lerDadosDaEmpresaParaMaoDeObra(tenantId)])
+    // A VERTENTE DA FAMÍLIA (dono do produto, 08/12/2026): fora do serviço, a família vinculada a uma vertente usa o valor do minuto DELA; a
+    // principal (sem vínculo) fica como sempre. O SERVIÇO não é tocado: "a mão de obra do prestador de serviço é calculada diferente".
+    const usaVertente = maoDeObraId !== null && !ehServico(daEmpresa.calc_type)
+    const vertente = usaVertente ? (await lerVertentesDaEmpresa(tenantId, [maoDeObraId])).get(maoDeObraId) : undefined
+    const dados = vertente?.ok ? dadosDaVertente(daEmpresa, vertente) : daEmpresa
     return esquadrias.map(({ tipologia, quantidade }): MaoDeObra => {
         if ('ausente' in tempos) return { ok: false, falta: FALTA_TABELA_DOS_TEMPOS, semTempo: true }
         const tempo = tempos.get(tipologia)
         if (!tempo) return { ok: false, falta: `o tempo de fabricação de ${tipologia} não está cadastrado`, semTempo: true }
+        if (usaVertente && !vertente?.ok) return { ok: false, falta: vertente && 'falta' in vertente ? vertente.falta : fraseDaVertenteInexistente(), semTempo: false }
         const m = maoDeObraPeloCaminhoDaTela(dados, tempo.minutos)
         if ('faltas' in m) return { ok: false, falta: m.faltas.join('; '), semTempo: false }
         return {
@@ -1299,7 +1323,7 @@ async function calcularFamilia(
     // a REVENDA não lê tempo nem mão de obra: a família de revenda não fabrica (23/11/2026)
     const maos: MaoDeObra[] = familia.formato === 'REVENDA'
         ? dg.esquadrias.map((e) => ({ revenda: true, quantidade: e.quantidade }))
-        : await lerMaosDeObra(tenantId, motorId, dg.esquadrias)
+        : await lerMaosDeObra(tenantId, motorId, dg.esquadrias, familia.maoDeObraId)
     const semTempo = faltasDeTempo(dg, maos, d.esquadrias.length, familia.calculo?.nome ?? null)
     if ('recusas' in r || semTempo.length) {
         // R4: a recusa nomeia o que falta, em português — sem o código interno da variável; a esquadria pelo

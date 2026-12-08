@@ -162,11 +162,17 @@ describe('(1) o estado do cálculo gravado', () => {
 describe('(2) a entrada do motor — o único ponto em que os dois modos divergem no cálculo', () => {
     const produto = { itemsPriceSum: 930.78, workloadMinutes: 150 }
     it('no produto, a soma dos itens e os minutos digitados, como sempre', () => {
-        expect(entradaDoMotor(MODO_PRODUTO, produto)).toEqual({ totalItemsCost: 930.78, productWorkloadMinutes: 150 })
+        expect(entradaDoMotor(MODO_PRODUTO, produto)).toEqual({ totalItemsCost: 930.78, productWorkloadMinutes: 150, maoDeObraDasVertentes: 0 })
     })
     it('no orçamento, o LÍQUIDO dos materiais e os MINUTOS dos itens — nunca a fabricação no custo, e nunca o do produto', () => {
         const e = entradaDoMotor({ tipo: 'orcamento', itens: [item(1), item(2, { custo_liquido_materiais: 300, tempo_fabricacao_min: 30 })] }, produto)
-        expect(e).toEqual({ totalItemsCost: 1000, productWorkloadMinutes: 120 })
+        expect(e).toEqual({ totalItemsCost: 1000, productWorkloadMinutes: 120, maoDeObraDasVertentes: 0 })
+    })
+    it('a VERTENTE (08/12/2026): o item da família com vertente entra pela FABRICAÇÃO gravada, em R$, e os minutos dele NÃO vão à principal', () => {
+        const e = entradaDoMotor({ tipo: 'orcamento', itens: [
+            item(1), item(2, { custo_liquido_materiais: 300, tempo_fabricacao_min: 30, custo_fabricacao: 77.5, mao_de_obra_da_vertente: true }),
+        ] }, produto)
+        expect(e).toEqual({ totalItemsCost: 1000, productWorkloadMinutes: 90, maoDeObraDasVertentes: 77.5 })
     })
     it('a reconciliação: fecha até um centavo, e não fecha por dois', () => {
         expect(reconciliacaoNaTela([item(1)], 745.01).fecha).toBe(true)
@@ -267,13 +273,20 @@ describe('(4) a rota da precificação', () => {
         expect(r.corpo.cliente).toEqual({ nome: 'Cliente', telFixo: null, celular: '(51) 99999-0000', email: null, tel2: null, endereco: 'Porto Alegre', ieRg: null, cep: null, cnpjCpf: null })
         for (const op of doOrcamento()) expect(op.filtros).toContainEqual(['tenant_id', 'T'])
     })
+    it('a VERTENTE (08/12/2026): o item da família vinculada a uma mão de obra produtiva sai marcado; sem vínculo, não', async () => {
+        montar()
+        const marca = async () => (((await chamar('GET', ID)).corpo.orcamento as Record<string, unknown>).itens as Linha[])[0].mao_de_obra_da_vertente
+        expect(await marca()).toBe(false)
+        estado.db.orcamentista_materia_prima[0].mao_de_obra_id = 'v1'
+        expect(await marca()).toBe(true)
+    })
     it('o FORMATO (23/11/2026) é o da família na base DESTA empresa — o REVENDA da outra não vale aqui — e a leitura leva o tenant', async () => {
         montar()
         const r = await chamar('GET', ID)
         expect((r.corpo.orcamento as Record<string, unknown>).formato).toEqual({ formato: 'FABRICACAO' })
         const daMp = estado.ops.filter((o) => o.tabela === 'orcamentista_materia_prima')
-        // duas leituras: o formato da família e o CNPJ da família (07/12/2026); as duas levam o tenant
-        expect(daMp.length).toBe(2)
+        // três leituras: o formato da família, a mão de obra dela (08/12/2026) e o CNPJ da família (07/12/2026); todas levam o tenant
+        expect(daMp.length).toBe(3)
         for (const o of daMp) expect(o.filtros).toContainEqual(['tenant_id', 'T'])
         estado.db.orcamentista_materia_prima[0].formato = 'REVENDA'
         expect(((await chamar('GET', ID)).corpo.orcamento as Record<string, unknown>).formato).toEqual({ formato: 'REVENDA' })

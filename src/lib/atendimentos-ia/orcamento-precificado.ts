@@ -67,6 +67,7 @@ export async function lerOrcamentoParaPrecificar(tenantId: string, id: string): 
     const tributosManuais = await lerColunaDosTributosManuais(tenantId, id)
     const linhas = (itens ?? []) as Array<Record<string, unknown>>
     const familiaDe = (i: Record<string, unknown>) => (typeof i.familia === 'string' && i.familia !== '' ? i.familia : null)
+    const comVertente = await familiasComVertente(tenantId, linhas.map(familiaDe).filter((f): f is string => f !== null))
     return {
         ...(o as unknown as OrcamentoNaPrecificacao),
         tributos_manuais: tributosManuais,
@@ -74,6 +75,7 @@ export async function lerOrcamentoParaPrecificar(tenantId: string, id: string): 
         itens: linhas.map((i) => ({
             ...(i as unknown as ItemNaPrecificacao),
             ...Object.fromEntries(NUMERICOS_DO_ITEM.map((c) => [c, numeroOuNulo(i[c])])),
+            mao_de_obra_da_vertente: comVertente.has(familiaDe(i) ?? ''),
         })),
         formato: await formatoLidoDoOrcamento(tenantId, linhas.map((i) => ({ ordem: Number(i.ordem), familia: familiaDe(i) }))),
     }
@@ -90,6 +92,35 @@ export async function lerColunaDosTributosManuais(tenantId: string, id: string):
         throw new Error(`${TABELA_DO_ORCAMENTO}: ${error.message}`)
     }
     return lerTributosManuais((data as Record<string, unknown> | null)?.tributos_manuais)
+}
+
+/**
+ * As famílias dos itens que têm MÃO DE OBRA PRODUTIVA de uma vertente (dono do produto, 08/12/2026), lidas DESTA empresa: a mesma leitura que o
+ * cálculo fez (a família com `mao_de_obra_id`, fora do serviço). O SERVIÇO não usa vertente — "a mão de obra do prestador de serviço é calculada
+ * diferente" —, e sem a coluna (migração não aplicada) nenhuma família tem vertente. Instâncias da mesma família com vínculos diferentes não
+ * marcam a família: o cálculo já as recusou, e a reconciliação acusa o que não fecha.
+ */
+export async function familiasComVertente(tenantId: string, familias: readonly string[]): Promise<Set<string>> {
+    const pedidas = [...new Set(familias)]
+    if (pedidas.length === 0) return new Set()
+    const [{ data: mp, error }, { data: ajustes, error: e2 }] = await Promise.all([
+        db().from('orcamentista_materia_prima').select('familia, mao_de_obra_id').eq('tenant_id', tenantId).in('familia', pedidas),
+        db().from('tenant_settings').select('calc_type').eq('tenant_id', tenantId).maybeSingle(),
+    ])
+    if (error) {
+        if (colunaAusente(error)) return new Set()
+        throw new Error(`orcamentista_materia_prima: ${error.message}`)
+    }
+    if (e2) throw new Error(`tenant_settings: ${e2.message}`)
+    const calc = (ajustes as { calc_type?: string | null } | null)?.calc_type
+    if (calc === 'SERVICO' || calc === 'SERVICE') return new Set()
+    const vinculos = new Map<string, Set<string | null>>()
+    for (const m of (mp ?? []) as Array<Record<string, unknown>>) {
+        const f = String(m.familia)
+        const v = typeof m.mao_de_obra_id === 'string' && m.mao_de_obra_id !== '' ? m.mao_de_obra_id : null
+        vinculos.set(f, (vinculos.get(f) ?? new Set()).add(v))
+    }
+    return new Set([...vinculos.entries()].filter(([, v]) => v.size === 1 && [...v][0] !== null).map(([f]) => f))
 }
 
 /** O formato das famílias dos itens, lido da base de conhecimento DESTA empresa (23/11/2026). Instâncias da mesma família com formatos diferentes: recusa. */

@@ -113,6 +113,19 @@ jest.mock('@/supabase/admin', () => ({
     },
 }))
 
+/**
+ * A VERTENTE (08/12/2026): o leitor do servidor (o Hub e a tabela das vertentes) é trocado por um mapa; as funções puras dele ficam as de verdade.
+ * `pedidos` guarda cada leitura, para afirmar QUEM leu e quem NÃO leu (o serviço, a principal).
+ */
+const mockVertentes: { mapa: Map<string, unknown>; pedidos: Array<[string, string[]]> } = { mapa: new Map(), pedidos: [] }
+jest.mock('@/lib/atendimentos-ia/vertentes-da-mao-de-obra-servidor', () => ({
+    ...jest.requireActual('@/lib/atendimentos-ia/vertentes-da-mao-de-obra-servidor'),
+    lerVertentesDaEmpresa: async (tenant: string, ids: readonly string[]) => {
+        mockVertentes.pedidos.push([tenant, [...ids]])
+        return new Map(ids.map((id) => [id, mockVertentes.mapa.get(id) ?? { ok: false, id, falta: 'a mão de obra produtiva da família não existe nesta empresa (Configurações → Equipe)' }]))
+    },
+}))
+
 /* eslint-disable @typescript-eslint/no-require-imports */
 type Modulo = typeof import('@/lib/atendimentos-ia/levantamento-da-conversa')
 const VI = () => require('@/lib/atendimentos-ia/vidro') as typeof import('@/lib/atendimentos-ia/vidro')
@@ -237,7 +250,7 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
             { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', acao: 'GERAR_LEVANTAMENTO', executor: 'levantamento', instrucao: 'Instrução do catálogo para o levantamento.', motor: WOLF },
             { numero: 2, rotulo: 'Relação de barras, materiais e tempo', acao: 'CALCULAR_BARRAS', executor: 'calculo', instrucao: '', motor: WOLF },
         ],
-        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', texto: 'Instrução do catálogo para o levantamento.', familia: 'PVC' } as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', ordem: 1, tabelasDePreco: [TABELA],
+        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', texto: 'Instrução do catálogo para o levantamento.', familia: 'PVC' } as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', maoDeObraId: null as string | null, ordem: 1, tabelasDePreco: [TABELA],
     }
 
     it('DE PAULA — 1 família: é ela, sem perguntar; a lista vem do motor da etapa 1, POR motor_id, em ordem de código', async () => {
@@ -1196,6 +1209,71 @@ describe('(7) a MÃO DE OBRA — o mesmo caminho da tela de produto, com os núm
     ])('%s: a falta é NOMEADA — nunca zero', async (_nome, preparar, falta, semTempo) => {
         preparar()
         expect(await M().lerMaoDeObra(TENANT, MOTOR, 'DP-02', 1)).toEqual({ ok: false, falta, semTempo })
+    })
+})
+
+describe('(7v) a MÃO DE OBRA DA VERTENTE da família (dono do produto, 08/12/2026): o custo da vertente ÷ os minutos dela — o serviço não muda', () => {
+    const VERTENTE = { ok: true, id: 'v1', rotulo: 'Alumínio', custoMensal: 10000, funcionarios: 2, horas: 100, minutos: 12000, valorDoMinuto: 10000 / 12000 }
+    const UMA = [{ tipologia: 'DP-02', quantidade: 1 }]
+    beforeEach(() => { mockVertentes.mapa = new Map([['v1', VERTENTE]]); mockVertentes.pedidos = [] })
+
+    it('família com vertente: 150 min × (R$ 10.000 ÷ 12.000 min) = R$ 125,00 — o custo e os minutos são os DELA, e a leitura leva o tenant', async () => {
+        expect(await M().lerMaosDeObra(TENANT, MOTOR, UMA, 'v1')).toEqual([
+            { ok: true, minutosPorUnidade: 150, origem: 'IMPORTADO', quantidade: 1, custoMensal: 10000, minutosDaEmpresa: 12000, porUnidade: 125, total: 125 },
+        ])
+        expect(mockVertentes.pedidos).toEqual([[TENANT, ['v1']]])
+    })
+
+    it('a quantidade multiplica pelo valor do minuto da vertente: 3 unidades, R$ 375,00', async () => {
+        expect((await M().lerMaosDeObra(TENANT, MOTOR, [{ tipologia: 'DP-02', quantidade: 3 }], 'v1'))[0]).toMatchObject({ porUnidade: 125, total: 375 })
+    })
+
+    it('sem vínculo (a principal): o número de sempre, e a vertente nem é lida', async () => {
+        expect(await M().lerMaosDeObra(TENANT, MOTOR, UMA, null)).toEqual([MAO_DE_OBRA])
+        expect(mockVertentes.pedidos).toEqual([])
+    })
+
+    it.each(['SERVICO', 'SERVICE'])('SERVIÇO (%s): a mão de obra do prestador NÃO é tocada — a mesma conta da principal, e a vertente não é lida', async (calc) => {
+        banco.db.tenant_settings[0].calc_type = calc
+        const principal = await M().lerMaosDeObra(TENANT, MOTOR, UMA, null)
+        expect(await M().lerMaosDeObra(TENANT, MOTOR, UMA, 'v1')).toEqual(principal)
+        expect(principal[0]).toMatchObject({ porUnidade: 81.77 })
+        expect(mockVertentes.pedidos).toEqual([])
+    })
+
+    it('a vertente com falta: a falta DELA, nomeada — nunca a principal no lugar, nunca zero', async () => {
+        mockVertentes.mapa = new Map([['v1', { ok: false, id: 'v1', falta: 'a mão de obra produtiva "Alumínio" não tem funcionários e horas' }]])
+        expect(await M().lerMaosDeObra(TENANT, MOTOR, UMA, 'v1')).toEqual([{ ok: false, falta: 'a mão de obra produtiva "Alumínio" não tem funcionários e horas', semTempo: false }])
+    })
+
+    it('a vertente que não veio na leitura: a frase da inexistente', async () => {
+        mockVertentes.mapa = new Map()
+        expect(await M().lerMaosDeObra(TENANT, MOTOR, UMA, 'v1')).toEqual([{ ok: false, falta: 'a mão de obra produtiva da família não existe nesta empresa (Configurações → Equipe)', semTempo: false }])
+    })
+
+    it('sem o tempo da tipologia, a falta do TEMPO vem primeiro (ela recusa o levantamento), também com vertente', async () => {
+        banco.db.orcamentista_motor_tipologia_tempo = []
+        expect(await M().lerMaosDeObra(TENANT, MOTOR, UMA, 'v1')).toEqual([{ ok: false, falta: 'o tempo de fabricação de DP-02 não está cadastrado', semTempo: true }])
+    })
+
+    it('a família lê o vínculo da base de conhecimento e o CÁLCULO o usa: a linha da mão de obra sai com o custo e os minutos da vertente', async () => {
+        banco.db.orcamentista_materia_prima[0].mao_de_obra_id = 'v1'
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        if (!('candidatos' in t)) throw new Error('era para ler a lista: ' + t.frase)
+        expect(t.familias[0].maoDeObraId).toBe('v1')
+        const r = await M().mensagemDoLevantamento(TENANT, t, lev({ escolhas: { ARI: 4, ARE: 1, MAE: 2 } }))
+        expect(r.texto).toContain('(R$ 10.000,00 ÷ 12.000 min): R$ 125,00.')
+        expect(r.texto).not.toContain('R$ 38,65')
+        expect(mockVertentes.pedidos).toEqual([[TENANT, ['v1']]])
+    })
+
+    it('duas instâncias da MESMA família com mãos de obra diferentes: falta de configuração nomeando as duas — não escolho qual vale', async () => {
+        banco.db.orcamentista_materia_prima[0].mao_de_obra_id = 'v1'
+        banco.db.orcamentista_materia_prima.push({ id: 'mp-pvc-2', tenant_id: TENANT, nome: 'PVC da obra', familia: 'PVC', formato: 'FABRICACAO', mao_de_obra_id: null })
+        banco.db.orcamentista_familia_etapa.push(...etapasPadrao(TENANT, 'mp-pvc-2', MOTOR))
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        expect(t).toMatchObject({ ok: false, motivo: 'MAOS_DE_OBRA_DIVERGENTES' })
+        expect('frase' in t && t.frase).toBe('Falta de configuração — as famílias Esquadrias de PVC e PVC da obra (PVC) apontam mãos de obra produtivas diferentes: verifique o catálogo em Base de conhecimento › Famílias.')
     })
 })
 

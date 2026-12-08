@@ -42,6 +42,12 @@ export type ItemNaPrecificacao = {
     valor_minuto: number | null
     custo_fabricacao: number | null
     custo_liquido_total: number | null
+    /**
+     * A família do item tem MÃO DE OBRA PRODUTIVA de uma vertente (dono do produto, 08/12/2026), lida da base de conhecimento na hora de
+     * precificar: a fabricação dele foi calculada pelo valor do minuto da vertente e entra no motor em R$, não pelos minutos da principal.
+     * Ausente = a principal.
+     */
+    mao_de_obra_da_vertente?: boolean
 }
 export type EscopoDaVenda = 'INTRAESTADUAL' | 'INTERESTADUAL'
 export type TipoDeComprador = 'CONSUMIDOR_FINAL' | 'CONTRIBUINTE_PJ'
@@ -172,14 +178,19 @@ export const MODO_PRODUTO: ModoDaPrecificacao = { tipo: 'produto' }
 export function entradaDoMotor(
     modo: ModoDaPrecificacao,
     produto: { itemsPriceSum: number; workloadMinutes: number },
-): { totalItemsCost: number; productWorkloadMinutes: number } {
+): { totalItemsCost: number; productWorkloadMinutes: number; maoDeObraDasVertentes: number } {
     if (modo.tipo === 'orcamento') {
+        // a PRINCIPAL entra pelos minutos (o valor do minuto da empresa); a VERTENTE, pela fabricação que o cálculo gravou com o valor do
+        // minuto dela — nunca pelos dois, ou a fabricação entraria duas vezes (dono do produto, 08/12/2026)
+        const daPrincipal = modo.itens.filter((i) => !i.mao_de_obra_da_vertente)
+        const daVertente = modo.itens.filter((i) => i.mao_de_obra_da_vertente)
         return {
             totalItemsCost: modo.itens.reduce((t, i) => t + (i.custo_liquido_materiais ?? 0), 0),
-            productWorkloadMinutes: modo.itens.reduce((t, i) => t + (i.tempo_fabricacao_min ?? 0), 0),
+            productWorkloadMinutes: daPrincipal.reduce((t, i) => t + (i.tempo_fabricacao_min ?? 0), 0),
+            maoDeObraDasVertentes: daVertente.reduce((t, i) => t + (i.custo_fabricacao ?? 0), 0),
         }
     }
-    return { totalItemsCost: produto.itemsPriceSum, productWorkloadMinutes: produto.workloadMinutes }
+    return { totalItemsCost: produto.itemsPriceSum, productWorkloadMinutes: produto.workloadMinutes, maoDeObraDasVertentes: 0 }
 }
 
 /** A soma das linhas do orçamento como a borda direita as mostra: o líquido dos materiais mais a fabricação. */
