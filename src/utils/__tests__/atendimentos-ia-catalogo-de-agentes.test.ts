@@ -5,7 +5,7 @@
  * a montagem dos textos dos agentes e a FALTA DE CONFIGURAÇÃO nomeada (nunca um prompt pela metade, nunca texto de reserva no código).
  */
 import {
-    FaltaDeConfiguracao, SLOTS_LIDOS, fraseDaEtapaSemInstrucao, fraseDoAgenteSemTexto, instrucaoEfetiva, juntarSecoes, montarTextosDosAgentes,
+    FaltaDeConfiguracao, SLOTS_LIDOS, SLOT_DA_LEITURA_DO_CROQUI, fraseDaEtapaSemInstrucao, fraseDoAgenteSemTexto, instrucaoEfetiva, juntarSecoes, montarTextosDosAgentes,
 } from '@/lib/atendimentos-ia/catalogo-de-agentes'
 import type { AgenteDoCatalogo, SecaoDoAgente } from '@/utils/atendimentos-ia-agentes'
 
@@ -45,7 +45,15 @@ describe('montarTextosDosAgentes — o texto sai das seções, na ordem; sem tex
     it('junta as seções do slot na ordem (não na ordem em que chegam), com a linha em branco quando a seção a pede', () => {
         const embaralhadas = [...TODAS()].reverse()
         const t = montarTextosDosAgentes(AGENTES, embaralhadas)
-        expect(t).toEqual({ base: 'base-a\n\nbase-b', levantamentoAntes: 'antes', levantamentoDepois: 'depois', redacao: 'redacao', referencia: 'referencia' })
+        expect(t).toEqual({ base: 'base-a\n\nbase-b', levantamentoAntes: 'antes', levantamentoDepois: 'depois', redacao: 'redacao', referencia: 'referencia', leituraDoCroqui: null })
+    })
+    it('o agente CROQUI é OPCIONAL: com seção, o texto (juntado na ordem); sem seção ou só com espaço, nulo — nunca falta de configuração', () => {
+        expect(montarTextosDosAgentes(AGENTES, [...TODAS(), secao('CROQUI', 'UNICO', 2, 'croqui-b', true), secao('CROQUI', 'UNICO', 1, 'croqui-a')]).leituraDoCroqui).toBe('croqui-a\n\ncroqui-b')
+        expect(montarTextosDosAgentes(AGENTES, TODAS()).leituraDoCroqui).toBeNull()
+        expect(montarTextosDosAgentes(AGENTES, [...TODAS(), secao('CROQUI', 'UNICO', 1, '   ')]).leituraDoCroqui).toBeNull()
+        // outro slot do CROQUI não é o que o código lê
+        expect(montarTextosDosAgentes(AGENTES, [...TODAS(), secao('CROQUI', 'OUTRO', 1, 'x')]).leituraDoCroqui).toBeNull()
+        expect(SLOT_DA_LEITURA_DO_CROQUI).toEqual({ agente: 'CROQUI', slot: 'UNICO' })
     })
     it('cada slot que o código lê tem um (agente, slot) — a lista é do código, o texto é do catálogo', () => {
         expect(SLOTS_LIDOS.map((s) => `${s.agente}/${s.slot}`)).toEqual(['BASE/UNICO', 'LEVANTAMENTO/ANTES', 'LEVANTAMENTO/DEPOIS', 'REDACAO/UNICO', 'REFERENCIA/UNICO'])
