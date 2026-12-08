@@ -61,6 +61,14 @@ import {
     getGroupForCategoryByRegime,
 } from '@/constants/expense-categories-by-regime'
 import { formatBRL } from '@/utils/formatters'
+import { lerMaosDeObra } from '@/page-parts/configuracoes/maos-de-obra-produtivas.component'
+import {
+    ESCOLHA_DA_PRINCIPAL,
+    maoDeObraDoLancamento,
+    temVertenteAlemDaPrincipal,
+    vertentesAtivas,
+    type MaoDeObraProdutiva,
+} from '@/utils/maos-de-obra-produtivas'
 import { PAGE_SIZE } from '@/constants/pagination'
 
 const formatCurrency = formatBRL
@@ -350,6 +358,12 @@ export default function CashFlow() {
     /** A segmentação do tenant — é ela que decide o padrão do IPI no crédito da compra. */
     const [calcType, setCalcType] = useState<string | null>(null)
     const [tenantIdDaTela, setTenantIdDaTela] = useState<string | null>(null)
+    // As vertentes de mão de obra produtiva (Configurações → Equipe). Falha na leitura = só a principal.
+    const [maosDeObra, setMaosDeObra] = useState<MaoDeObraProdutiva[]>([])
+    useEffect(() => {
+        if (!tenantIdDaTela) return
+        lerMaosDeObra(tenantIdDaTela).then(setMaosDeObra).catch((): void => setMaosDeObra([]))
+    }, [tenantIdDaTela])
     const [vencidosAbertos, setVencidosAbertos] = useState(false)
     const [vencidosToken, setVencidosToken] = useState(0)
     const [loading, setLoading] = useState(false)
@@ -512,6 +526,8 @@ export default function CashFlow() {
     // só apareceria como crédito errado, meses depois.
     const grupoDaCategoria = activeGroupForCategory(selectedExpenseCategory) || 'DESPESA_FIXA'
     const naturezaDoLancamento = naturezaDaDespesa(selectedExpenseCategory, grupoDaCategoria)
+    // "Qual mão de obra": só no grupo de MO produtiva e só quando a empresa tem mais de uma.
+    const perguntaAMaoDeObra = grupoDaCategoria === 'MAO_DE_OBRA_PRODUTIVA' && temVertenteAlemDaPrincipal(maosDeObra)
     const temBlocoDeImposto = !!selectedExpenseCategory && naturezaDoLancamento.estado !== 'SEM_BLOCO'
 
     /**
@@ -922,6 +938,7 @@ export default function CashFlow() {
                 paid_date: paymentEntry.paid_date,
                 expense_category: paymentEntry.expense_category ?? null,
                 expense_group: paymentEntry.expense_group ?? null,
+                mao_de_obra_id: paymentEntry.mao_de_obra_id ?? null,
             }, data)
 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1529,6 +1546,7 @@ export default function CashFlow() {
                             due_date: inst.date.format('YYYY-MM-DD'),
                             expense_group: expenseGroup,
                             expense_category: values.expense_category,
+                            ...(maoDeObraDoLancamento(expenseGroup, values.mao_de_obra_id) ? { mao_de_obra_id: maoDeObraDoLancamento(expenseGroup, values.mao_de_obra_id) } : {}),
                             ...(paymentMethod ? { payment_method: paymentMethod } : {}),
                             ...(autoPaidDate ? { paid_date: autoPaidDate } : {}),
                             // §6 — `null` quando o usuário não separou. NUNCA zero: zero
@@ -1563,6 +1581,7 @@ export default function CashFlow() {
                             due_date: due.format('YYYY-MM-DD'),
                             expense_group: expenseGroup,
                             expense_category: values.expense_category,
+                            ...(maoDeObraDoLancamento(expenseGroup, values.mao_de_obra_id) ? { mao_de_obra_id: maoDeObraDoLancamento(expenseGroup, values.mao_de_obra_id) } : {}),
                             ...(paymentMethod ? { payment_method: paymentMethod } : {}),
                             ...(autoPaidDate ? { paid_date: autoPaidDate } : {}),
                             ...(isCompromissoFinanceiro ? {
@@ -2474,6 +2493,14 @@ export default function CashFlow() {
                             }}
                         />
                     </Form.Item>
+                    {perguntaAMaoDeObra && (
+                        <Form.Item name="mao_de_obra_id" label="Mão de obra" initialValue={ESCOLHA_DA_PRINCIPAL}
+                            extra="O custo desta despesa entra no custo por minuto da mão de obra escolhida.">
+                            <Select
+                                options={vertentesAtivas(maosDeObra).map((v) => ({ value: v.id ?? ESCOLHA_DA_PRINCIPAL, label: v.nome }))}
+                            />
+                        </Form.Item>
+                    )}
                     <Form.Item name="expense_description" label="Descrição (opcional)">
                         <Input placeholder="Ex: Conta de luz da loja" />
                     </Form.Item>

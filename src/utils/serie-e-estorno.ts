@@ -141,6 +141,8 @@ export interface LancamentoOriginal {
   paid_date?: string | null
   expense_category?: string | null
   expense_group?: string | null
+  /** A vertente de mão de obra produtiva (nula = a principal). O espelho fica na mesma vertente do original. */
+  mao_de_obra_id?: string | null
   purchase_invoice_id?: string | null
 }
 
@@ -175,6 +177,7 @@ export function espelhoDoEstorno(
     recurrence_type: 'ONCE',
     expense_category: original.expense_category ?? null,
     expense_group: original.expense_group ?? null,
+    mao_de_obra_id: original.mao_de_obra_id ?? null,
     // Zerados, e NÃO omitidos: a coluna existe e o espelho afirma que ele não carrega
     // crédito nenhum. Omitir deixaria `null`, que em `ausente-vs-falso.md` é "não apurado".
     valor_icms: 0,

@@ -124,3 +124,17 @@ export function vertentesNoHub(
     }
   })
 }
+
+/** O valor da opção "principal" no select do lançamento (o lançamento dela grava `mao_de_obra_id` nulo). */
+export const ESCOLHA_DA_PRINCIPAL = 'PRINCIPAL'
+
+/**
+ * O `mao_de_obra_id` que o lançamento grava. Só o grupo de MO produtiva tem vertente: em outro grupo, uma escolha
+ * que sobrou no formulário (o usuário trocou de categoria depois de escolher) NÃO vai para o banco. A principal
+ * e "sem escolha" gravam nulo.
+ */
+export function maoDeObraDoLancamento(grupo: string | null | undefined, escolha: unknown): string | null {
+  if (grupo !== 'MAO_DE_OBRA_PRODUTIVA') return null
+  if (typeof escolha !== 'string' || !escolha || escolha === ESCOLHA_DA_PRINCIPAL) return null
+  return escolha
+}
