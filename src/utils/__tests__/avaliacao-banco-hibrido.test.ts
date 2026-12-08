@@ -1,4 +1,4 @@
-import { criarBancoHibrido } from '@/lib/atendimentos-ia/avaliacao/banco-hibrido'
+import { criarBancoHibrido, type Sobreposicao } from '@/lib/atendimentos-ia/avaliacao/banco-hibrido'
 
 /** O cliente real de mentira: registra cada chamada; a trava tem de recusar a escrita SEM chegar a ele. */
 function clienteReal() {
@@ -63,5 +63,29 @@ describe('banco híbrido da avaliação', () => {
         const db = b.cliente as { from: (t: string) => { select: (c: string) => { eq: (c: string, v: unknown) => { maybeSingle: () => Promise<{ error: unknown }> } } } }
         const r = await db.from('orcamentista_conversa').select('id').eq('tenant_id', 't').maybeSingle()
         expect(r.error).not.toBeNull()
+    })
+
+    /** A sobreposição (08/12/2026): a rodada mede o texto de uma migração ainda não aplicada, trocando o campo na LEITURA, sem escrever nada. */
+    test('sobreposição: a linha lida de produção que casa sai com o campo trocado, as outras como vieram, e nada é escrito', async () => {
+        const chamadas: string[] = []
+        const linhas = [{ agente: 'BASE', slot: 'UNICO', texto: 'base' }, { agente: 'CROQUI', slot: 'UNICO', texto: 'antigo' }, { agente: 'CROQUI', slot: 'OUTRO', texto: 'outro' }]
+        const consulta = (t: string) => {
+            const q: Record<string, unknown> = {}
+            for (const m of ['select', 'order', 'eq']) q[m] = () => { chamadas.push(`${t}.${m}`); return q }
+            q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: linhas, error: null }).then(ok)
+            return q
+        }
+        const sobre: Sobreposicao[] = [{ tabela: 'orcamentista_agente_secao', onde: { agente: 'CROQUI', slot: 'UNICO' }, campos: { texto: 'novo' }, aplicadas: 0 }]
+        const b = criarBancoHibrido({ from: consulta }, {}, sobre)
+        const db = b.cliente as { from: (t: string) => { select: (c: string) => { order: (c: string) => PromiseLike<{ data: Array<{ texto: string }> }> } } }
+        const r = await db.from('orcamentista_agente_secao').select('agente, slot, texto').order('ordem')
+        expect(r.data.map((l) => l.texto)).toEqual(['base', 'novo', 'outro'])
+        expect(sobre[0].aplicadas).toBe(1)
+        // a linha de produção não foi alterada (a troca é numa cópia), e outra tabela não é sobreposta
+        expect(linhas[1].texto).toBe('antigo')
+        const outra = await db.from('orcamentista_agente_catalogo').select('*').order('ordem')
+        expect(outra.data.map((l) => l.texto)).toEqual(['base', 'antigo', 'outro'])
+        expect(b.escritasBloqueadas).toEqual([])
+        expect(chamadas).toEqual(['orcamentista_agente_secao.select', 'orcamentista_agente_secao.order', 'orcamentista_agente_catalogo.select', 'orcamentista_agente_catalogo.order'])
     })
 })
