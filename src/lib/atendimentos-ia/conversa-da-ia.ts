@@ -2148,6 +2148,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const corViaModelo = new Map<string, string>()
         /** 0076: as cores ditas que servem para mais de uma canônica ("preto": liso ou texturado) — a conversa pergunta, nunca escolhe */
         const coresAmbiguas = new Map<string, { dito: string; candidatas: string[] }>()
+        /** a pergunta da cor dita que não vale: a ambígua nomeia as candidatas; a que a empresa não tem, as cores da empresa */
+        const fraseDaCorDita = (cor: string): string => {
+            const a = coresAmbiguas.get(normalizarExpressao(cor))
+            return a ? `A cor “${a.dito}” serve para ${a.candidatas.join(' ou ')} — qual delas é?` : fraseDaCorForaDaLista(cor, cores)
+        }
         const corAprendida = new Map<string, string>()
         if (coresCanonicas.length > 0) {
             const palavrasDeCor = new Set<string>()
@@ -2250,8 +2255,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         corAprendida.set(normalizarExpressao(dito), `${dito.trim()}\u0000${canonica}`)
                     } else if ('motivo' in lida && lida.motivo === 'AMBIGUA') {
                         // "preto" serve para PRETO LISO e PRETO TEXTURADO: a cor não é gravada, a conversa pergunta com as candidatas
+                        // TODA DÚVIDA ANTES DO ARQUIVO (dono do produto, 08/12/2026): a cor dita FICA no item como cor "fora da lista" — a predominante não a substitui
+                        // e a conversa pergunta qual das candidatas é, sem gerar o arquivo (o caso do levantamento 42: "AMADEIRADO" virou arquivo com a pergunta depois)
                         coresAmbiguas.set(normalizarExpressao(dito), { dito: dito.trim(), candidatas: lida.candidatas })
-                        item.cor_perfil = undefined
                     }
                 }
             }
@@ -2889,7 +2895,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         for (const v of corAprendida.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'COR', expressao, referencia) }
         // 0085: palheta de PVC pedida em esquadria que não é branca: não se grava calada
         for (const o of proposta_.palhetasPvcRecusadas ?? []) naoFeitos.push(`${proposta_.itens.length > 1 ? `item ${o}: ` : ''}${FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO}`)
-        for (const a of coresAmbiguas.values()) naoFeitos.push(`a cor “${a.dito}” não foi gravada: serve para ${a.candidatas.join(' ou ')} — qual delas é?`)
         // 0073: o que o agente aprendeu neste turno vira linha NOVA no dicionário da empresa ("aprendida"); falha nunca derruba a conversa
         for (const v of aprendidos.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'VIDRO', expressao, referencia) }
         if (entendidos.length) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
@@ -3128,7 +3133,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // gravado — a esquadria fica como estava, nada é gravado, e a pergunta nomeia a cor e as cores da empresa (nunca o "não apliquei")
         if (nadaMudou && aplicada.coresForaDaLista.length > 0) {
             const n = aplicada.itens.length
-            const frases = aplicada.coresForaDaLista.map((x) => `${n > 1 ? `Item ${x.ordem}: ` : ''}${fraseDaCorForaDaLista(x.cor, cores)}`)
+            const frases = aplicada.coresForaDaLista.map((x) => `${n > 1 ? `Item ${x.ordem}: ` : ''}${fraseDaCorDita(x.cor)}`)
             const resto = pendenciasAbertas.filter((p) => !(p.tipo === 'CAMPO' && p.campo === 'cor_perfil' && aplicada.coresForaDaLista.some((x) => x.ordem === p.ordem)))
             return await falar([...frases, ...(resto.length ? [perguntaDasPendencias(resto, n, null, filtro.jaDito)] : [])].join('\n'), 'perguntou')
         }
@@ -3317,7 +3322,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // falta vai junto, na mesma resposta. A esquadria continua sem cor: nada a troca pela predominante
             const foraDaLista = proposta_.coresForaDaLista.filter((x) => aplicada.itens.some((i) => i.ordem === x.ordem && i.cor_perfil === null))
             if (foraDaLista.length > 0) {
-                const frases = foraDaLista.map((x) => `${aplicada.itens.length > 1 ? `Item ${x.ordem}: ` : ''}${fraseDaCorForaDaLista(x.cor, cores)}`)
+                const frases = foraDaLista.map((x) => `${aplicada.itens.length > 1 ? `Item ${x.ordem}: ` : ''}${fraseDaCorDita(x.cor)}`)
                 const resto = pendencias.filter((p) => !(p.tipo === 'CAMPO' && p.campo === 'cor_perfil' && foraDaLista.some((x) => x.ordem === p.ordem)))
                 return await falar(comAsDoVendedor([...frases, ...(resto.length ? [perguntaPara(resto, aplicada.itens.length, proposta, filtro.jaDito)] : [])].join('\n')), 'perguntou')
             }
