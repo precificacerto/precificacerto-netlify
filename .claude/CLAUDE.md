@@ -15,13 +15,13 @@
   - **Nível 2** — código sem migração e sem tocar em preço, imposto ou gravação: suítes dos módulos
     afetados + `check-tsc` + lint dos arquivos tocados. Mutações só do trecho novo. Sem suíte completa.
   - **Nível 3** — migração, dinheiro (preço, custo, crédito, imposto), gravação de dado de conta, ou
-    mudança que apaga algo: tudo:
-    - `npm run test:ci`, conferindo `Test Suites` **e** `Tests`;
-    - `npm run check-tsc`;
-    - `npm run check-pricing-engine` e `npm run check-edge-imports`;
-    - `npm run build`;
-    - `next lint` comparado com a main por arquivo + regra + nível, nunca por contagem (`docs/regras/baseline-measurement.md`);
-    - mutações do código e harness da migração.
+    mudança que apaga algo. Localmente:
+    - as suítes dos módulos afetados (e as que leem os mesmos textos ou fixtures);
+    - `npm run check-tsc`, `npm run check-pricing-engine` e `npm run check-edge-imports`;
+    - `next lint` dos arquivos tocados, comparado com a main por arquivo + regra + nível (`docs/regras/baseline-measurement.md`);
+    - mutações do código novo e harness da migração.
+    A suíte completa (`test:ci`, quatro fatias) e o `npm run build` ficam com o CI, que os roda e bloqueia o merge
+    (dono do produto, 08/12/2026: acelerar a construção). CI vermelho se corrige antes do merge.
 - **Commits:** convencionais (`feat:`, `fix:`, `test:`, `docs:`, `chore:`). Quando o comando pedir, o teste vermelho é commitado antes da correção.
 - **Push** ao fim de cada etapa (`docs/regras/trabalho-que-vive-no-container.md`).
 - **PR e merge:** o dono do produto deu autorização permanente (06/12/2026): o assistente liga o merge automático (squash) no PR que abre, em qualquer nível, e o merge entra quando o CI está verde. CI vermelho se corrige antes. A linha `-- AUTORIZADO-PO` das migrações destrutivas continua sendo só do dono do produto.
