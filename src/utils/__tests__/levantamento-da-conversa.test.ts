@@ -250,7 +250,7 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
             { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', acao: 'GERAR_LEVANTAMENTO', executor: 'levantamento', instrucao: 'Instrução do catálogo para o levantamento.', motor: WOLF },
             { numero: 2, rotulo: 'Relação de barras, materiais e tempo', acao: 'CALCULAR_BARRAS', executor: 'calculo', instrucao: '', motor: WOLF },
         ],
-        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', texto: 'Instrução do catálogo para o levantamento.', familia: 'PVC' } as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', maoDeObraId: null, ordem: 1, tabelasDePreco: [TABELA],
+        levantamento: WOLF, calculo: WOLF, instrucaoDoLevantamento: { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', texto: 'Instrução do catálogo para o levantamento.', familia: 'PVC' } as unknown, descricaoDoLevantamento: null as unknown, instrucoesSemEfeito: [] as unknown[], formato: 'FABRICACAO', maoDeObraId: null as string | null, ordem: 1, tabelasDePreco: [TABELA],
     }
 
     it('DE PAULA — 1 família: é ela, sem perguntar; a lista vem do motor da etapa 1, POR motor_id, em ordem de código', async () => {
