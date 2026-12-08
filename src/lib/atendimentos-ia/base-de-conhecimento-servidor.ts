@@ -330,6 +330,17 @@ async function lerCnpjsDaEmpresa(tenantId: string): Promise<Linha[] | undefined>
     }
 }
 
+const MAO_DE_OBRA_AINDA_NAO_APLICADA = ['42P01', '42703', 'PGRST205', 'PGRST204']
+/** As mãos de obra produtivas da empresa (08/12/2026), sempre pelo tenant. Tabela ainda não aplicada (20261208000400): `undefined`, e a tela não mostra o seletor. */
+export async function lerMaosDeObraDaEmpresa(tenantId: string): Promise<Linha[] | undefined> {
+    const { data, error } = await db().from('mao_de_obra_produtiva').select('id, nome, principal, ordem, arquivada_em').eq('tenant_id', tenantId)
+    if (error) {
+        if (MAO_DE_OBRA_AINDA_NAO_APLICADA.includes((error as { code?: string }).code ?? '')) return undefined
+        throw new FalhaDeLeitura('mao_de_obra_produtiva', (error as { code?: string }).code ?? null)
+    }
+    return ((data ?? []) as Linha[]).sort(porOrdem)
+}
+
 /**
  * A árvore inteira de uma empresa, numa resposta só. As linhas saem ESPALHADAS como o banco as
  * devolve: nenhum null vira false, vazio ou default — `config` null é "não configurado" e `instrucao` null é
@@ -342,6 +353,8 @@ export async function lerArvoreDaEmpresa(tenantId: string) {
     const daConta = await ler<{ modelo: string | null } | null>('orcamentista_config', db().from('orcamentista_config').select('modelo').eq('tenant_id', tenantId).maybeSingle())
     // OS CNPJs DA EMPRESA (06/12/2026): ausente (undefined) quando a migração 20261206000300 não foi aplicada — a tela então não mostra o vínculo
     const cnpjsDaEmpresa = await lerCnpjsDaEmpresa(tenantId)
+    // AS MÃOS DE OBRA PRODUTIVAS (08/12/2026): ausente quando a 20261208000400 não foi aplicada — a tela então não mostra o seletor da família
+    const maosDeObra = await lerMaosDeObraDaEmpresa(tenantId)
     const categoriasDoCatalogo = (await ler<Linha[]>('orcamentista_categoria_catalogo', db().from('orcamentista_categoria_catalogo').select('*'))).sort(porOrdem)
     // AS RAMIFICAÇÕES DA FAMÍLIA (27/10/2026): cada família declara as categorias que usa, na ordem. A lista de TODAS
     // as categorias é o catálogo; quem diz quais valem para uma matéria-prima é a família dela. Falha ao ler é erro —
@@ -381,6 +394,7 @@ export async function lerArvoreDaEmpresa(tenantId: string) {
         nicho,
         modelo_da_conta: daConta?.modelo ?? null,
         ...(cnpjsDaEmpresa ? { cnpjs_da_empresa: cnpjsDaEmpresa } : {}),
+        ...(maosDeObra ? { maos_de_obra: maosDeObra } : {}),
         catalogo: { categorias: categoriasDoCatalogo, campos, familias, ramificacoes },
         fornecedores_do_nicho: fornecedoresDoNicho,
         linhas_por_fornecedor: await linhasPorFornecedor(tenantId),
