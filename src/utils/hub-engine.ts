@@ -70,6 +70,78 @@ export interface HubRow {
   averageRS: number          // totalSum / closedMonthsWithData
   averagePct: number         // (totalSum / totalIncomeInSameMonths) × 100
   subRows: HubSubRow[]       // detalhamento por categoria dentro do grupo
+  /**
+   * Só no grupo `MAO_DE_OBRA_PRODUTIVA`: a média de cada VERTENTE de produção (a principal primeiro,
+   * `maoDeObraId: null`). O total do grupo continua em `values`/`totalSum` — é ele que soma no Total
+   * Despesas e nos percentuais de estrutura. Quem lê o custo da mão de obra PRINCIPAL lê a vertente
+   * `null` daqui (`custoMensalDaMaoDeObraPrincipal`), não o grupo inteiro.
+   */
+  porVertente?: HubVertente[]
+}
+
+/** A média mensal de uma vertente de mão de obra produtiva (dono do produto, 08/12/2026). */
+export interface HubVertente {
+  /** `null` = a principal (lançamento sem `mao_de_obra_id`). */
+  maoDeObraId: string | null
+  values: HubMonthData
+  totalSum: number
+  closedMonthsWithData: number
+  averageRS: number
+}
+
+/** O grupo que tem vertentes. */
+export const GRUPO_MO_PRODUTIVA = 'MAO_DE_OBRA_PRODUTIVA'
+/** A chave interna da principal no acumulador (o id é nulo). */
+const CHAVE_DA_PRINCIPAL = ''
+
+/** O que o acumulador lê do lançamento (o tipo gerado de `cash_entries` ainda não tem estas colunas). */
+interface LancamentoDaVertente {
+  expense_group?: string | null
+  mao_de_obra_id?: string | null
+}
+
+/**
+ * Soma o lançamento na vertente dele, se for do grupo de MO produtiva; os outros grupos passam direto. As DUAS
+ * cópias do laço do Hub chamam esta.
+ */
+function acumulaNaVertente(
+  acc: Record<string, HubMonthData>,
+  entry: LancamentoDaVertente,
+  monthKey: string,
+  amount: number,
+): void {
+  if (entry.expense_group !== GRUPO_MO_PRODUTIVA) return
+  const chave = entry.mao_de_obra_id || CHAVE_DA_PRINCIPAL
+  const meses = acc[chave] ?? (acc[chave] = {})
+  meses[monthKey] = (meses[monthKey] || 0) + amount
+}
+
+/** As vertentes acumuladas, a principal primeiro. Mesma média do grupo: soma ÷ meses com valor. */
+function montaVertentes(acc: Record<string, HubMonthData>): HubVertente[] {
+  return Object.entries(acc)
+    .sort(([a], [b]) => (a === CHAVE_DA_PRINCIPAL ? -1 : b === CHAVE_DA_PRINCIPAL ? 1 : a.localeCompare(b)))
+    .map(([chave, values]) => {
+      const totalSum = Object.values(values).reduce((s, v) => s + v, 0)
+      const closedMonthsWithData = Object.values(values).filter((v) => v > 0).length
+      const averageRS = closedMonthsWithData > 0 ? totalSum / closedMonthsWithData : 0
+      return {
+        maoDeObraId: chave === CHAVE_DA_PRINCIPAL ? null : chave,
+        values,
+        totalSum,
+        closedMonthsWithData,
+        averageRS: Math.round(averageRS * 100) / 100,
+      }
+    })
+}
+
+/**
+ * O custo mensal (R$/mês) da mão de obra PRINCIPAL: a vertente `null` da linha do grupo. Sem
+ * vertentes (Hub de antes), é a média do grupo inteiro — o mesmo número de antes.
+ */
+export function custoMensalDaMaoDeObraPrincipal(row: HubRow | undefined): number {
+  if (!row) return 0
+  if (!row.porVertente) return row.averageRS
+  return row.porVertente.find((v) => v.maoDeObraId === null)?.averageRS ?? 0
 }
 
 export interface HubData {
@@ -212,7 +284,7 @@ export async function calculateHubData(tenantId: string, cliente: ClienteDoHub =
   // Busca todos os lançamentos até o último dia do mês anterior (exclui mês corrente)
   const { data: entries, error } = await cliente
     .from('cash_entries')
-    .select('type, amount, due_date, expense_group, expense_category, is_active, paid_date, payment_method, valor_nf, valor_icms, valor_pis, valor_cofins, valor_ipi, valor_cbs, valor_ibs')
+    .select('type, amount, due_date, expense_group, expense_category, mao_de_obra_id, is_active, paid_date, payment_method, valor_nf, valor_icms, valor_pis, valor_cofins, valor_ipi, valor_cbs, valor_ibs')
     .eq('tenant_id', tenantId)
     .eq('is_active', true)
     .lte('due_date', endCutoffStr)
@@ -225,6 +297,8 @@ export async function calculateHubData(tenantId: string, cliente: ClienteDoHub =
   // Agrupa dados por mês (YYYY-MM)
   const incomeByMonth: HubMonthData = {}
   const expenseByGroupByMonth: Record<string, HubMonthData> = {}
+  // As vertentes da MO produtiva: { mao_de_obra_id ('' = principal) -> { monthKey -> total } }
+  const moProdutivaPorVertente: Record<string, HubMonthData> = {}
   // { categoryKey -> { group, values: { monthKey -> total } } }
   const expenseByCategoryByMonth: Record<string, { group: string; values: HubMonthData }> = {}
   // O bloco Custo dos Produtos é montado DEPOIS do laço, a partir destes dois acumuladores:
@@ -302,6 +376,7 @@ export async function calculateHubData(tenantId: string, cliente: ClienteDoHub =
       }
       expenseByGroupByMonth[entry.expense_group][monthKey] =
         (expenseByGroupByMonth[entry.expense_group][monthKey] || 0) + amount
+      acumulaNaVertente(moProdutivaPorVertente, entry as unknown as LancamentoDaVertente, monthKey, amount)
 
       // Nível categoria (detalhe dentro do grupo)
       if (entry.expense_category) {
@@ -418,6 +493,7 @@ export async function calculateHubData(tenantId: string, cliente: ClienteDoHub =
         averageRS: Math.round(averageRS * 100) / 100,
         averagePct: Math.round(averagePct * 100) / 100,
         subRows,
+        porVertente: g.group === GRUPO_MO_PRODUTIVA ? montaVertentes(moProdutivaPorVertente) : undefined,
       }
     })
 
@@ -455,7 +531,7 @@ export async function calculateHubDataPrevMonth(tenantId: string, cliente: Clien
   // Busca lançamentos apenas do mês anterior (>= início mês anterior e < início mês atual)
   const { data: entries, error } = await cliente
     .from('cash_entries')
-    .select('type, amount, due_date, expense_group, expense_category, is_active, valor_nf, valor_icms, valor_pis, valor_cofins, valor_ipi, valor_cbs, valor_ibs')
+    .select('type, amount, due_date, expense_group, expense_category, mao_de_obra_id, is_active, valor_nf, valor_icms, valor_pis, valor_cofins, valor_ipi, valor_cbs, valor_ibs')
     .eq('tenant_id', tenantId)
     .eq('is_active', true)
     .gte('due_date', prevMonthStr)
@@ -469,6 +545,8 @@ export async function calculateHubDataPrevMonth(tenantId: string, cliente: Clien
   // Agrupa dados por mês (YYYY-MM)
   const incomeByMonth: HubMonthData = {}
   const expenseByGroupByMonth: Record<string, HubMonthData> = {}
+  // As vertentes da MO produtiva: { mao_de_obra_id ('' = principal) -> { monthKey -> total } }
+  const moProdutivaPorVertente: Record<string, HubMonthData> = {}
   const expenseByCategoryByMonth: Record<string, { group: string; values: HubMonthData }> = {}
   // O bloco Custo dos Produtos é montado DEPOIS do laço, a partir destes dois acumuladores:
   // o subtotal líquido é do GRUPO INTEIRO no mês, não de uma entrada.
@@ -536,6 +614,7 @@ export async function calculateHubDataPrevMonth(tenantId: string, cliente: Clien
       }
       expenseByGroupByMonth[entry.expense_group][monthKey] =
         (expenseByGroupByMonth[entry.expense_group][monthKey] || 0) + amount
+      acumulaNaVertente(moProdutivaPorVertente, entry as unknown as LancamentoDaVertente, monthKey, amount)
 
       if (entry.expense_category) {
         const catKey = entry.expense_category as string
@@ -646,6 +725,7 @@ export async function calculateHubDataPrevMonth(tenantId: string, cliente: Clien
         averageRS: Math.round(averageRS * 100) / 100,
         averagePct: Math.round(averagePct * 100) / 100,
         subRows,
+        porVertente: g.group === GRUPO_MO_PRODUTIVA ? montaVertentes(moProdutivaPorVertente) : undefined,
       }
     })
 

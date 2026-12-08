@@ -1,5 +1,5 @@
 import { supabase } from '@/supabase/client'
-import { calculateHubData, calculateHubDataPrevMonth, extractStructurePercents, type ClienteDoHub } from '@/utils/hub-engine'
+import { calculateHubData, calculateHubDataPrevMonth, extractStructurePercents, custoMensalDaMaoDeObraPrincipal, type ClienteDoHub } from '@/utils/hub-engine'
 import type { HubData } from '@/utils/hub-engine'
 
 export interface ExpenseConfigResult {
@@ -157,7 +157,9 @@ export async function recalcExpenseConfigFromCashflow(
 
   // Calcula MO Produtiva média em R$/mês a partir do Hub (média histórica)
   const moProdRow = hubData.rows.find((r) => r.group === 'MAO_DE_OBRA_PRODUTIVA')
-  const productionLaborCostHub = moProdRow ? round2(moProdRow.averageRS) : 0
+  // Só a vertente PRINCIPAL (lançamentos sem mao_de_obra_id): o salário de uma vertente secundária
+  // (ex.: Alumínio) não entra no custo por minuto da principal. Sem vertentes, é a média do grupo, como antes.
+  const productionLaborCostHub = round2(custoMensalDaMaoDeObraPrincipal(moProdRow))
 
   const fixedExpenseMonthly = mediaMensalDaDespesaFixa(hubData)
 

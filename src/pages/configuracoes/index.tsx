@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/router'
 import { CnpjsDaConta } from '@/page-parts/configuracoes/cnpjs-da-empresa.component'
+import { MaosDeObraProdutivas } from '@/page-parts/configuracoes/maos-de-obra-produtivas.component'
 import { Button, Card, Form, Input, InputNumber, Radio, Tabs, message, Alert, Spin, Divider, Modal } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import { PercentInput } from '@/components/percent-input.component'
@@ -1166,6 +1167,8 @@ function Settings() {
                                             <strong style={{ marginLeft: 8 }}>{totalMonthlyHours} horas</strong>
                                         </div>
                                     </Card>
+
+                                    <MaosDeObraProdutivas tenantId={tenant?.id ?? null} />
 
                                     {/* Equipe Administrativa */}
                                     <Card size="small" style={{ borderRadius: 12, marginBottom: 20, border: '1px solid #FEF0C7', background: 'linear-gradient(135deg, rgba(247,144,9,0.04), rgba(247,144,9,0.01))' }}>

@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useMemo } from 'react'
 import { Table, Spin, Empty, message } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
-import { calculateHubData } from '@/utils/hub-engine'
+import { calculateHubData, GRUPO_MO_PRODUTIVA } from '@/utils/hub-engine'
 import type { HubData } from '@/utils/hub-engine'
 import { getExpenseGroupColor } from '@/constants/cashier-category'
 import { ehDetalheDeCreditoPorTributo } from '@/utils/custo-produtos-no-dre'
 import { formatBRL } from '@/utils/formatters'
+import { lerMaosDeObra } from '@/page-parts/configuracoes/maos-de-obra-produtivas.component'
+import { vertentesNoHub, type MaoDeObraProdutiva } from '@/utils/maos-de-obra-produtivas'
 
 const MONTH_LABELS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
@@ -22,7 +24,8 @@ export interface HubTabProps {
     refreshToken?: number
 }
 
-type RowKind = 'income' | 'group-header' | 'category' | 'total'
+/** `vertente`: a parte de uma mão de obra produtiva (Principal, Alumínio...) dentro do grupo dela. */
+type RowKind = 'income' | 'group-header' | 'vertente' | 'category' | 'total'
 
 type TableRow = {
     key: string
@@ -47,6 +50,8 @@ type TableRow = {
      * Ausente = 1, que é o recuo que `category` sempre teve.
      */
     nivel?: number
+    /** Só em `vertente`: R$/min da vertente (média ÷ minutos dela); nulo = não se mostra. */
+    custoPorMinuto?: number | null
 }
 
 type PeriodType = 'MONTHLY' | 'QUARTERLY' | 'SEMI_ANNUAL' | 'ANNUAL'
@@ -84,6 +89,23 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
     const [loadingData, setLoadingData] = useState(true)
     const [periodType, setPeriodType] = useState<PeriodType>('MONTHLY')
     const [messageApi, contextHolder] = message.useMessage()
+    // As vertentes de mão de obra produtiva da empresa (rótulo e minutos). Falha na leitura = lista vazia: o Hub
+    // continua, e o grupo aparece inteiro, como antes.
+    const [maosDeObra, setMaosDeObra] = useState<MaoDeObraProdutiva[]>([])
+
+    useEffect(() => {
+        if (!tenantId) return
+        let vivo = true
+        ;(async () => {
+            try {
+                const linhas = await lerMaosDeObra(tenantId)
+                if (vivo) setMaosDeObra(linhas)
+            } catch {
+                if (vivo) setMaosDeObra([])
+            }
+        })()
+        return () => { vivo = false }
+    }, [tenantId, refreshToken])
 
     useEffect(() => {
         if (!tenantId) return
@@ -164,6 +186,22 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
             averageRS: row.averageRS,
         })
 
+        // As vertentes da MO produtiva, antes das categorias: cada uma é uma PARTE do grupo (somam o grupo), e as
+        // categorias (salário, 13º, férias) são outra divisão do mesmo total. O travessão duplo as distingue.
+        if (row.group === GRUPO_MO_PRODUTIVA) {
+            for (const v of vertentesNoHub(row.porVertente, maosDeObra)) {
+                rows.push({
+                    key: `${row.group}__vertente__${v.id ?? 'principal'}`,
+                    label: `Mão de obra: ${v.rotulo}`,
+                    kind: 'vertente',
+                    group: row.group,
+                    values: v.values,
+                    averageRS: v.mediaMensal,
+                    custoPorMinuto: v.custoPorMinuto,
+                })
+            }
+        }
+
         // Linhas de cada categoria com valores lançados
         for (const sub of row.subRows) {
             rows.push({
@@ -234,6 +272,13 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                             </span>
                         )
                     }
+
+                    case 'vertente':
+                        return (
+                            <span style={{ fontSize: 12, color: '#c7d2fe', fontWeight: 600, paddingLeft: 18 }}>
+                                {'» '}{text}
+                            </span>
+                        )
 
                     case 'category':
                         // `nivel` 1 = 18px, como sempre foi. `nivel` 2 recua mais e troca o
@@ -325,6 +370,18 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                         return <div style={{ textAlign: 'right', fontWeight: 700, color: '#F04438' }}>{(record.averagePct ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</div>
                     case 'group-header':
                         return <div style={{ textAlign: 'right', fontWeight: 700, color: '#a5b4fc' }}>{(record.averagePct ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</div>
+                    case 'vertente':
+                        // A média em R$/mês e, quando os minutos da vertente existem, o custo por minuto dela.
+                        return (
+                            <div style={{ textAlign: 'right' }}>
+                                <div style={{ fontSize: 12, color: '#c7d2fe' }}>{formatCurrency(record.averageRS ?? 0)}/mês</div>
+                                {record.custoPorMinuto != null && (
+                                    <div style={{ fontSize: 10, color: '#94a3b8' }}>
+                                        {record.custoPorMinuto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 })}/min
+                                    </div>
+                                )}
+                            </div>
+                        )
                     case 'category':
                         return <div style={{ textAlign: 'right', color: '#64748b', fontSize: 12 }}>{(record.averagePct ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</div>
                     default:
@@ -385,6 +442,7 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                     if (record.kind === 'income') return 'hub-row--income'
                     if (record.kind === 'total') return 'hub-row--total'
                     if (record.kind === 'group-header') return 'hub-row--group'
+                    if (record.kind === 'vertente') return 'hub-row--vertente'
                     return 'hub-row--cat'
                 }}
             />
@@ -395,6 +453,7 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                 .hub-row--total td  { background: rgba(240,68,56,0.06) !important; border-top: 2px solid rgba(240,68,56,0.2) !important; font-weight:700 !important; }
                 .hub-row--group td  { background: rgba(99,102,241,0.06) !important; border-top: 1px solid rgba(99,102,241,0.15) !important; }
                 .hub-row--cat td    { background: transparent !important; }
+                .hub-row--vertente td { background: rgba(99,102,241,0.03) !important; }
             `}</style>
         </div>
     )
