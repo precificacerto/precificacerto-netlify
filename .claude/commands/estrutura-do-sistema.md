@@ -71,7 +71,7 @@ Fontes: `src/constants/permissoes-do-menu.ts`, `src/lib/permissao-por-secao.ts`,
 
 ## 4. Conectividade I.A.
 
-Abas: Conexão do orquestrador · Agentes e setores. **Sem Dicionário** (dono do produto, 07/12/2026: não tem tela na conta; o dicionário geral segue só no Super Admin › Catálogo e o agente continua lendo-o, com as entradas da empresa já gravadas).
+Abas: Conexão do orquestrador · Agentes e setores. **Sem Dicionário**: ele deixou de existir (dono do produto, 07/12/2026). O agente não lê nem grava mais; o contexto dos vidros e dos croquis mora no prompt do agente e no motor. A tabela `orcamentista_dicionario` some na etapa 2 (migração com `-- AUTORIZADO-PO`).
 
 ### Conexão do orquestrador
 

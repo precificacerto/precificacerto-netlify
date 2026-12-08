@@ -25,6 +25,9 @@ export type LeituraDoDicionario = { ok: true; linhas: LinhaDoDicionario[] } | { 
 
 /** As linhas ATIVAS que valem para a empresa: as dela e as gerais. Sem a tabela: `sem_migracao` (o agente segue como hoje). */
 export async function lerDicionarioDaConta(tenantId: string): Promise<LeituraDoDicionario> {
+    // 07/12/2026 (dono do produto): o Dicionário deixa de existir — o agente não o lê mais (a tabela some na etapa 2). Sem linha, o agente segue
+    // como antes dele (vidro e cor pelo leitor de atributos e pelo modelo conferido; tipologia pelo catálogo)
+    if (tenantId !== '') return { ok: true, linhas: [] }
     // duas leituras (o geral e o da empresa), e nenhuma filtra o escopo por texto livre: o tenant e sempre o do chamador
     const [geral, daEmpresa] = await Promise.all([
         db().from(TABELA_DO_DICIONARIO).select(COLUNAS).eq('ativo', true).is('tenant_id', null).limit(5000),
@@ -169,6 +172,8 @@ export async function alterarNoDicionario(escopo: { tenantId: string | null }, p
  * linha passa a ter autor). Não substitui a que existe (a expressão ativa repetida é ignorada) e NUNCA derruba a conversa: toda falha é só falso.
  */
 export async function aprenderNoDicionario(tenantId: string, tipo: TipoDoDicionario, expressao: string, referencia: string): Promise<boolean> {
+    // 07/12/2026: o agente não grava mais no dicionário
+    if (tenantId !== '') return false
     try {
         const exp = expressao.trim().replace(/\s+/g, ' ')
         if (exp === '' || exp.length > 120 || referencia.trim() === '') return false

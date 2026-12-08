@@ -1068,7 +1068,7 @@ describe('(3) o estado mora no levantamento; a CONVERSA é gravada como históri
         // a pergunta em aberto (o apanhado que espera o "sim") é estado, não mensagem: decisão de 26/10/2026. E o "sim" ao levantamento que
         // levantou ATRAVESSA para o orçamento do agente (dono do produto, 10/11/2026) e ENCADEIA o cálculo, a precificação e o arquivo (11/11/2026):
         // o orçamento, os itens dele, o material e as PEÇAS do cálculo (o relatório de corte, 16/11/2026) e a linha do arquivo, nada mais
-        expect([...tocadas].sort()).toEqual(['orcamentista_dicionario', 'orcamentista_levantamento', 'orcamentista_levantamento_item', 'orcamentista_orcamento', 'orcamentista_orcamento_arquivo',
+        expect([...tocadas].sort()).toEqual(['orcamentista_levantamento', 'orcamentista_levantamento_item', 'orcamentista_orcamento', 'orcamentista_orcamento_arquivo',
             'orcamentista_orcamento_item', 'orcamentista_orcamento_item_material', 'orcamentista_orcamento_item_peca', 'orcamentista_pergunta_em_aberto'])
         // o rastro diz até onde o encadeamento foi: travessia, cálculo, preço, arquivo e envio
         const calcular = erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).join('\n')
@@ -9510,7 +9510,7 @@ describe('(48) A REFERÊNCIA POR NÚMERO (pedido 0050, 27/11/2026): "levantament
     })
 })
 
-describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira a referência ANTES do modelo; não achou, pergunta — nunca chuta', () => {
+describe('(49) o DICIONÁRIO DO AGENTE deixou de valer (07/12/2026; pedido 0060 revogado): o agente resolve vidro e cor sem ele', () => {
     beforeEach(() => { verOEntendiDoVidro = true })
     const linhaDoDic = (o: { expressao: string; referencia: string; tipo?: string; tenant_id?: string | null; ativo?: boolean }) => ({
         id: `d-${o.expressao}-${o.tenant_id ?? 'geral'}`, tenant_id: null as string | null, tipo: 'VIDRO', ativo: true, ...o,
@@ -9519,22 +9519,6 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
     const comDicionario = (...linhas: Array<ReturnType<typeof linhaDoDic>>) => { estado.db.orcamentista_dicionario = linhas }
     const MSG = (vidro: string) => `Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, ${vidro}, sem arremate interno, arremate externo com folga de 50`
     const gravado = () => itensDe(levantamentos()[0].id)[0]
-
-    it('palavra do dicionário GERAL: usa a referência sem perguntar, grava a descrição e a referência, e DIZ o que entendeu', async () => {
-        comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
-        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de janela' }], escolhas: ESCOLHAS_QUE_FECHAM })
-        await chamar(MSG('vidro de janela'))
-        expect(gravado()).toMatchObject({ vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' })
-        expect(ultimoEnviado()).toContain('“vidro de janela” é VIDRO COMUM INCOLOR 04MM')
-        expect(ultimoEnviado()).not.toBe(PERGUNTA_DO_VIDRO)
-    })
-
-    it('a da EMPRESA vence a geral: a mesma palavra aponta outra referência para esta conta', async () => {
-        comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }), linhaDoDic({ expressao: 'Vidro de Janela', referencia: 'VTIN08', tenant_id: TENANT }))
-        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de janela' }], escolhas: ESCOLHAS_QUE_FECHAM })
-        await chamar(MSG('vidro de janela'))
-        expect(gravado()).toMatchObject({ vidro_codigo: 'VTIN08' })
-    })
 
     it('a linha de OUTRA empresa não vale, e a desativada também não', async () => {
         comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VTIN08', tenant_id: 'outra-empresa' }), linhaDoDic({ expressao: 'vidro de janela', referencia: 'VTIN06', ativo: false }), linhaDoDic({ expressao: 'vidro 4mm', referencia: 'VCIN04' }))
@@ -9584,7 +9568,7 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
             llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'Golden OAK' }], escolhas: ESCOLHAS_QUE_FECHAM })
             await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, Golden OAK, vidro 4mm, sem arremate interno, arremate externo com folga de 50')
             expect(gravado().cor_perfil).toBe('AMADEIRADO GOLDEN OAK')
-            expect(((estado.db.orcamentista_dicionario ?? []) as Linha[]).filter((l) => l.tipo === 'COR' && l.criado_por === null).map((l) => [l.expressao, l.referencia])).toEqual([['Golden OAK', 'AMADEIRADO GOLDEN OAK']])
+            expect(((estado.db.orcamentista_dicionario ?? []) as Linha[]).filter((l) => l.tipo === 'COR' && l.criado_por === null).map((l) => [l.expressao, l.referencia])).toEqual([]) // o agente não grava mais no dicionário (07/12/2026)
         })
         it('"preto" sozinho é ambíguo (liso ou texturado): a cor NÃO é gravada e a conversa pergunta, com as duas candidatas', async () => {
             comCoresCanonicas()
@@ -9625,7 +9609,7 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
             comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
             llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'temperado 6 mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
             await chamar(MSG('temperado 6 mm'))
-            expect(aprendidas().map((l) => [l.tipo, l.expressao, l.referencia, l.ativo])).toEqual([['VIDRO', 'temperado 6 mm', 'VTIN06', true]])
+            expect(aprendidas().map((l) => [l.tipo, l.expressao, l.referencia, l.ativo])).toEqual([]) // o agente não grava mais no dicionário (07/12/2026)
         })
         it('a linha do dicionário que já existe NÃO é duplicada nem substituída: a palavra achada no dicionário não é "aprendida"', async () => {
             comDicionario(linhaDoDic({ expressao: 'temperado 6 mm', referencia: 'VTIN06' }))
@@ -9651,10 +9635,17 @@ describe('(49) o DICIONÁRIO DO AGENTE (pedido 0060): a palavra do vendedor vira
             await chamar(MSG('vidro de quarto'))
             expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
             expect(ultimoEnviado()).toContain('“vidro de quarto” é VIDRO TEMPERADO INCOLOR 08MM')
-            expect(aprendidas().map((l) => [l.expressao, l.referencia])).toEqual([['vidro de quarto', 'VTIN08']])
+            expect(aprendidas().map((l) => [l.expressao, l.referencia])).toEqual([]) // o agente não grava mais no dicionário (07/12/2026)
         })
     })
 
+    it('o dicionário não vale mais (07/12/2026): a linha que sobrou no banco não resolve a palavra e o agente não grava linha nova', async () => {
+        comDicionario(linhaDoDic({ expressao: 'vidro de janela', referencia: 'VCIN04' }))
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de janela' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MSG('vidro de janela'))
+        expect(ultimoEnviado()).not.toContain('“vidro de janela” é VIDRO COMUM INCOLOR 04MM')
+        expect((estado.db.orcamentista_dicionario as unknown[]).length).toBe(1)
+    })
 })
 
 describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (pedido 0061, 28/11/2026)', () => {
