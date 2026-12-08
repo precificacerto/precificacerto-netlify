@@ -50,8 +50,6 @@ type TableRow = {
      * Ausente = 1, que é o recuo que `category` sempre teve.
      */
     nivel?: number
-    /** Só em `vertente`: R$/min da vertente (média ÷ minutos dela); nulo = não se mostra. */
-    custoPorMinuto?: number | null
 }
 
 type PeriodType = 'MONTHLY' | 'QUARTERLY' | 'SEMI_ANNUAL' | 'ANNUAL'
@@ -89,7 +87,7 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
     const [loadingData, setLoadingData] = useState(true)
     const [periodType, setPeriodType] = useState<PeriodType>('MONTHLY')
     const [messageApi, contextHolder] = message.useMessage()
-    // As vertentes de mão de obra produtiva da empresa (rótulo e minutos). Falha na leitura = lista vazia: o Hub
+    // As vertentes de mão de obra produtiva da empresa (o rótulo de cada linha). Falha na leitura = lista vazia: o Hub
     // continua, e o grupo aparece inteiro, como antes.
     const [maosDeObra, setMaosDeObra] = useState<MaoDeObraProdutiva[]>([])
 
@@ -197,7 +195,6 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                     group: row.group,
                     values: v.values,
                     averageRS: v.mediaMensal,
-                    custoPorMinuto: v.custoPorMinuto,
                 })
             }
         }
@@ -371,17 +368,8 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                     case 'group-header':
                         return <div style={{ textAlign: 'right', fontWeight: 700, color: '#a5b4fc' }}>{(record.averagePct ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</div>
                     case 'vertente':
-                        // A média em R$/mês e, quando os minutos da vertente existem, o custo por minuto dela.
-                        return (
-                            <div style={{ textAlign: 'right' }}>
-                                <div style={{ fontSize: 12, color: '#c7d2fe' }}>{formatCurrency(record.averageRS ?? 0)}/mês</div>
-                                {record.custoPorMinuto != null && (
-                                    <div style={{ fontSize: 10, color: '#94a3b8' }}>
-                                        {record.custoPorMinuto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 })}/min
-                                    </div>
-                                )}
-                            </div>
-                        )
+                        // Só o valor: a média mensal da vertente. O custo por minuto é da precificação da família.
+                        return <div style={{ textAlign: 'right', fontSize: 12, color: '#c7d2fe' }}>{formatCurrency(record.averageRS ?? 0)}/mês</div>
                     case 'category':
                         return <div style={{ textAlign: 'right', color: '#64748b', fontSize: 12 }}>{(record.averagePct ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</div>
                     default:

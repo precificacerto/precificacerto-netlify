@@ -17,7 +17,7 @@ describe('as vertentes no Hub', () => {
     expect(vertentesNoHub([{ maoDeObraId: null, values: { '2026-11': 5000 }, averageRS: 5000 }], [])).toEqual([])
   })
 
-  it('a principal primeiro, depois a secundária com o custo por minuto = média ÷ funcionários × horas × 60', () => {
+  it('a principal primeiro, depois a secundária, cada uma só com o valor dela (o Hub não divide por minutos)', () => {
     const r = vertentesNoHub(
       [
         { maoDeObraId: 'a', values: { '2026-11': 6000 }, averageRS: 6000 },
@@ -26,14 +26,13 @@ describe('as vertentes no Hub', () => {
       [linha({ id: 'a', nome: 'Alumínio', funcionarios: 2, horas_mensais_por_funcionario: 200 })],
     )
     expect(r.map((v) => v.rotulo)).toEqual([ROTULO_PADRAO_DA_PRINCIPAL, 'Alumínio'])
-    expect(r[0]).toMatchObject({ id: null, mediaMensal: 9000, custoPorMinuto: null })
-    // 6000 ÷ (2 × 200 × 60 = 24000) = 0,25
-    expect(r[1]).toMatchObject({ id: 'a', mediaMensal: 6000, custoPorMinuto: 0.25 })
+    expect(r[0]).toEqual({ id: null, rotulo: ROTULO_PADRAO_DA_PRINCIPAL, values: { '2026-11': 9000 }, mediaMensal: 9000 })
+    expect(r[1]).toEqual({ id: 'a', rotulo: 'Alumínio', values: { '2026-11': 6000 }, mediaMensal: 6000 })
   })
 
-  it('vertente cadastrada sem lançamento aparece com média zero (os minutos existem, o custo ainda não)', () => {
+  it('vertente cadastrada sem lançamento aparece com média zero', () => {
     const r = vertentesNoHub([{ maoDeObraId: null, values: {}, averageRS: 100 }], [linha({ id: 'v', nome: 'Vidro' })])
-    expect(r[1]).toMatchObject({ id: 'v', rotulo: 'Vidro', mediaMensal: 0, custoPorMinuto: 0 })
+    expect(r[1]).toMatchObject({ id: 'v', rotulo: 'Vidro', mediaMensal: 0 })
   })
 
   it('lançamento numa vertente que não está mais na lista ativa aparece, com o rótulo que se anuncia', () => {
