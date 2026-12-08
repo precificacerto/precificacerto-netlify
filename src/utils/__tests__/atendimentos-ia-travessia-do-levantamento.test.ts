@@ -300,15 +300,17 @@ describe('(1b) a REGRA DO ZERO: levantamento, senão a pré-definição do vende
     })
     it('pelo servidor: a pré-definição é a do VENDEDOR DO LEVANTAMENTO, na empresa do chamador', async () => {
         semear({ comissao_percentual: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null })
-        estado.db.orcamentista_vendedor_perfil = [
-            { tenant_id: OUTRO, employee_id: 'emp-1', comissao_percentual: 50, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 50, lucro_projetado_percentual: 50 },
-            { tenant_id: T, employee_id: 'emp-2', comissao_percentual: 40, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 40, lucro_projetado_percentual: 40 },
-            { tenant_id: T, employee_id: 'emp-1', comissao_percentual: 3, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: null, lucro_projetado_percentual: 15 },
+        // decisao-sob-regra-da-epoca: até 04/12/2026 o perfil era UM por vendedor; desde a 20261204001200 é por vendedor × família (o do PVC aqui)
+        estado.db.orcamentista_vendedor_perfil_familia = [
+            { tenant_id: OUTRO, employee_id: 'emp-1', familia: 'PVC', comissao_percentual: 50, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 50, lucro_projetado_percentual: 50 },
+            { tenant_id: T, employee_id: 'emp-2', familia: 'PVC', comissao_percentual: 40, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 40, lucro_projetado_percentual: 40 },
+            { tenant_id: T, employee_id: 'emp-1', familia: 'ALUMINIO', comissao_percentual: 30, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: 30, lucro_projetado_percentual: 30 },
+            { tenant_id: T, employee_id: 'emp-1', familia: 'PVC', comissao_percentual: 3, comissao_modo: 'PROPORCIONAL', reserva_tecnica_percentual: null, lucro_projetado_percentual: 15 },
         ]
         const [r] = await atravessarLevantamento(T, LEV)
         expect(r.origens).toEqual({ comissao_percentual: 'base_de_conhecimento', reserva_tecnica_percentual: 'zero_por_ausencia', lucro_projetado_percentual: 'base_de_conhecimento' })
         expect(estado.db.orcamentista_orcamento[0]).toEqual(expect.objectContaining({ comissao_percentual: 3, reserva_tecnica_percentual: 0, lucro_projetado_percentual: 15 }))
-        expect(estado.ops.filter((o) => o.tabela === 'orcamentista_vendedor_perfil').every((o) => o.filtros.some(([, c, v]) => c === 'tenant_id' && v === T))).toBe(true)
+        expect(estado.ops.filter((o) => o.tabela === 'orcamentista_vendedor_perfil_familia').every((o) => o.filtros.some(([, c, v]) => c === 'tenant_id' && v === T))).toBe(true)
     })
     it('a ORIGEM na tela, por comparação: levantamento, base, zero por ausência, ou alterado no orçamento', () => {
         expect(origemNaTela(5, 5, 3)).toBe('levantamento')
@@ -321,9 +323,9 @@ describe('(1b) a REGRA DO ZERO: levantamento, senão a pré-definição do vende
     })
     it('percentuaisDoOrcamento: os três com a origem; o manual não tem', async () => {
         semear({ comissao_percentual: 5, reserva_tecnica_percentual: null, lucro_projetado_percentual: null })
-        estado.db.orcamentista_vendedor_perfil = [{ tenant_id: T, employee_id: 'emp-1', comissao_percentual: null, comissao_modo: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: 15 }]
+        estado.db.orcamentista_vendedor_perfil_familia = [{ tenant_id: T, employee_id: 'emp-1', familia: 'PVC', comissao_percentual: null, comissao_modo: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: 15 }]
         estado.db.orcamentista_orcamento = [
-            { id: 'o-a', tenant_id: T, origem: 'agente', levantamento_id: LEV, comissao_percentual: 5, reserva_tecnica_percentual: 0, lucro_projetado_percentual: 15 },
+            { id: 'o-a', tenant_id: T, origem: 'agente', levantamento_id: LEV, familia: 'PVC', comissao_percentual: 5, reserva_tecnica_percentual: 0, lucro_projetado_percentual: 15 },
             { id: 'o-m', tenant_id: T, origem: 'manual', levantamento_id: null, comissao_percentual: 1, reserva_tecnica_percentual: 1, lucro_projetado_percentual: 1 },
         ]
         expect(await percentuaisDoOrcamento(T, 'o-a')).toEqual([
@@ -853,7 +855,7 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         const recusou = await atravessarNoSim(T, LEV, naEtapa)
         expect(recusou.rastro).toBe(`${TRAVESSIA} calculo=recusou recusas=1 parou=calculo motivo="o código 1023 sem preço"`)
         // a parada no cálculo vai ao vendedor como a falta nomeada do arquivo que não chegou (13/11/2026), nunca nula
-        expect(recusou.paraOVendedor).toBe(fraseDoArquivoQueNaoChegou(null, 'o cálculo do orçamento 1 recusou. Falta: o código 1023 sem preço. Com isso cadastrado, abra o orçamento 1 na seção Orçamentos I.A. e use Calcular'))
+        expect(recusou.paraOVendedor).toBe(fraseDoArquivoQueNaoChegou(null, 'o cálculo do orçamento 1 recusou. Falta: o código 1023 sem preço. Com isso cadastrado, abra o orçamento 1 na seção Precificação e use Calcular'))
         expect(estado.db.orcamentista_orcamento).toHaveLength(1)
         semear(); estado.db.orcamentista_orcamento = []; estado.db.orcamentista_orcamento_item = []
         calculo.resposta = () => { throw new Error('orcamentista_orcamento_item_material: caiu') }
@@ -963,6 +965,48 @@ describe('0117 — atualizar refaz a cadeia e a resposta diz o que mudou (percen
         expect(pedidoDeAtualizar('refaz o orçamento 1248')).toBe(true)
         expect(pedidoDeAtualizar('me manda o orçamento 39')).toBe(false)
         expect(pedidoDeAtualizar('atualiza o levantamento')).toBe(false)
+    })
+})
+
+describe('(P) o PERFIL DO VENDEDOR POR FAMÍLIA (dono do produto, 04/12/2026; migração 20261204001200)', () => {
+    const perfil = (familia: string, comissao: number | null, modo: string | null, lucro: number | null): Record<string, unknown> =>
+        ({ tenant_id: T, employee_id: 'emp-1', familia, comissao_percentual: comissao, comissao_modo: modo, reserva_tecnica_percentual: null, lucro_projetado_percentual: lucro })
+    it('duas famílias no mesmo levantamento: cada orçamento leva a comissão, o modo e o lucro do vendedor NAQUELA família', async () => {
+        estado.indiceDeAntes = false
+        semear({ comissao_percentual: null, comissao_modo: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null })
+        estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-2')!.familia = 'ALUMINIO'
+        estado.db.orcamentista_vendedor_perfil_familia = [perfil('PVC', 5, 'PROPORCIONAL', 10), perfil('ALUMINIO', 8, 'CONGELADA', 20)]
+        const r = await atravessarLevantamento(T, LEV)
+        expect(r.map((x) => x.familia).sort()).toEqual(['ALUMINIO', 'PVC'])
+        const porFamilia = Object.fromEntries(estado.db.orcamentista_orcamento.map((o) => [o.familia, [o.comissao_percentual, o.comissao_modo, o.lucro_projetado_percentual]]))
+        expect(porFamilia).toEqual({ PVC: [5, 'PROPORCIONAL', 10], ALUMINIO: [8, 'CONGELADA', 20] })
+    })
+    it('o DITO no levantamento vence o perfil de TODAS as famílias', async () => {
+        estado.indiceDeAntes = false
+        semear({ comissao_percentual: 2, comissao_modo: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null })
+        estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-2')!.familia = 'ALUMINIO'
+        estado.db.orcamentista_vendedor_perfil_familia = [perfil('PVC', 5, 'PROPORCIONAL', 10), perfil('ALUMINIO', 8, 'CONGELADA', 20)]
+        await atravessarLevantamento(T, LEV)
+        expect(estado.db.orcamentista_orcamento.map((o) => o.comissao_percentual)).toEqual([2, 2])
+        expect(estado.db.orcamentista_orcamento.map((o) => o.lucro_projetado_percentual).sort()).toEqual([10, 20])
+    })
+    it('a família sem perfil NÃO herda o de outra: zero por ausência, e falta o modo — nomeado', async () => {
+        estado.indiceDeAntes = false
+        semear({ comissao_percentual: null, comissao_modo: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null })
+        estado.db.orcamentista_levantamento_item.find((l) => l.id === 'li-2')!.familia = 'ALUMINIO'
+        estado.db.orcamentista_vendedor_perfil_familia = [perfil('PVC', 5, 'PROPORCIONAL', 10)]
+        const r = await atravessarLevantamento(T, LEV)
+        const alu = r.find((x) => x.familia === 'ALUMINIO')!
+        expect(alu.origens.comissao_percentual).toBe('zero_por_ausencia')
+        expect(alu.faltas).toEqual([FALTA_DO_MODO_DA_COMISSAO])
+        expect(estado.db.orcamentista_orcamento.find((o) => o.familia === 'ALUMINIO')).toEqual(expect.objectContaining({ comissao_percentual: 0, comissao_modo: null }))
+        expect(r.find((x) => x.familia === 'PVC')!.faltas).toEqual([])
+    })
+    it('percentuaisDoOrcamento lê o perfil da família DO orçamento', async () => {
+        semear({ comissao_percentual: null, reserva_tecnica_percentual: null, lucro_projetado_percentual: null })
+        estado.db.orcamentista_vendedor_perfil_familia = [perfil('PVC', 5, 'PROPORCIONAL', 10), perfil('ALUMINIO', 8, 'CONGELADA', 20)]
+        estado.db.orcamentista_orcamento = [{ id: 'o-alu', tenant_id: T, origem: 'agente', levantamento_id: LEV, familia: 'ALUMINIO', comissao_percentual: 8, reserva_tecnica_percentual: 0, lucro_projetado_percentual: 20 }]
+        expect((await percentuaisDoOrcamento(T, 'o-alu')).map((p) => p.origem)).toEqual(['base_de_conhecimento', 'zero_por_ausencia', 'base_de_conhecimento'])
     })
 })
 

@@ -172,11 +172,11 @@ function OrcamentosIA() {
     ]
 
     return (
-        <Layout title={PAGE_TITLES.ORCAMENTOS_IA} subtitle="Agentes I.A.">
+        <Layout title={PAGE_TITLES.ORCAMENTOS_IA} subtitle="Comercial">
             <div data-pagina-dos-orcamentos-ia="" data-estado={estado.tipo}>
                 {estado.tipo === 'carregando' && <div style={{ padding: 32, textAlign: 'center' }}><Spin /></div>}
                 {estado.tipo === 'desligada' && <Alert type="info" showIcon message="O Atendimentos I.A. não está ligado nesta conta." />}
-                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver os Orçamentos I.A." />}
+                {estado.tipo === 'sem-permissao' && <Alert type="warning" showIcon message="Você não tem permissão para ver a Precificação" />}
                 {estado.tipo === 'sem-migracao' && <Alert type="warning" showIcon message={estado.mensagem} />}
                 {estado.tipo === 'erro' && <Alert type="error" showIcon message={estado.mensagem} />}
                 {estado.tipo === 'pronto' && (

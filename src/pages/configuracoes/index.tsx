@@ -16,8 +16,11 @@ import {
     SaveOutlined,
     LockOutlined,
     SettingOutlined,
+    UserOutlined,
+    CrownOutlined,
 } from '@ant-design/icons'
-import { DicionarioDoAgente } from '@/page-parts/atendimentos-ia/dicionario.component'
+import { MyAccount } from '@/pages/minha-conta'
+import { Planos } from '@/pages/planos'
 import { useAuth } from '@/hooks/use-auth.hook'
 import { useRequireAccountAdmin } from '@/hooks/use-require-account-admin.hook'
 import { useDevice } from '@/contexts/device.context'
@@ -26,7 +29,8 @@ import { UNIT_MEASURE_ENUM } from '@/shared/enums/unit-measure-type'
 import { CurrencyInput } from '@/components/currency-input.component'
 import { formatPercentWithDigits } from '@/utils/formatters'
 
-const VALID_SETTINGS_TABS = ['business', 'tax', 'team', 'calc']
+// 07/12/2026 (dono do produto): "Minha conta" (o usuário principal) e "Planos" saíram do menu e vieram para cá.
+export const VALID_SETTINGS_TABS = ['business', 'tax', 'team', 'calc', 'conta', 'planos']
 
 // Alíquotas de presunção padrão por tipo de atividade LP (espelho de lucro_presumido_rates)
 // Usadas como sugestão ao selecionar atividade; o tenant pode sobrescrever manualmente.
@@ -1194,11 +1198,6 @@ function Settings() {
                             ),
                         },
                         {
-                            key: 'dicionario',
-                            label: (<span><SettingOutlined style={{ marginRight: 6 }} />Dicionário</span>),
-                            children: <DicionarioDoAgente escopo="empresa" />,
-                        },
-                        {
                             key: 'calc',
                             label: (<span><SettingOutlined style={{ marginRight: 6 }} />Configurações de Cálculo</span>),
                             children: (
@@ -1254,6 +1253,16 @@ function Settings() {
                                     </Form>
                                 </div>
                             ),
+                        },
+                        {
+                            key: 'conta',
+                            label: (<span><UserOutlined style={{ marginRight: 6 }} />Minha conta</span>),
+                            children: <MyAccount emAba />,
+                        },
+                        {
+                            key: 'planos',
+                            label: (<span><CrownOutlined style={{ marginRight: 6 }} />Planos</span>),
+                            children: <Planos emAba />,
                         },
                     ]} />
                 )}

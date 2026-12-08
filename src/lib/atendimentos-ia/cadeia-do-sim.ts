@@ -75,16 +75,16 @@ const motivoDoLog = (t: string) => t.replace(/"/g, "'").slice(0, 160)
 // seção Orçamentos I.A. que retoma. Nenhuma delas traz o preço nem o resultado: resultado é ARQUIVO (`arquivo-que-nao-chegou.ts`)
 export const fraseDoPrecoQueNaoSaiu = (numero: number | string, nome: string, faltas: readonly string[]) =>
     fraseDoArquivoQueNaoChegou({ numero, nome }, `o preço não se formou, e por isso o arquivo não foi gerado. Falta: ${faltas.join('; ')}. `
-        + `Com isso cadastrado, abra o orçamento ${numero} na seção Orçamentos I.A. e use Precificar: o arquivo sai de lá`)
+        + `Com isso cadastrado, abra o orçamento ${numero} na seção Precificação e use Precificar: o arquivo sai de lá`)
 export const fraseDoArquivoQueNaoSaiu = (numero: number | string, nome: string, recusas: readonly string[]) =>
     fraseDoArquivoQueNaoChegou({ numero, nome }, `o arquivo não pôde ser gerado. Falta: ${recusas.join('; ')}. A precificação está salva: com isso `
-        + `resolvido, abra o orçamento ${numero} na seção Orçamentos I.A. e use Precificar para gerar o arquivo de novo`)
+        + `resolvido, abra o orçamento ${numero} na seção Precificação e use Precificar para gerar o arquivo de novo`)
 export const fraseDoOrcamentoEnviado = (numero: number | string, nome: string) =>
-    fraseDoArquivoQueNaoChegou({ numero, nome }, 'ele foi enviado ao vendedor do levantamento, que não é este número. O arquivo também está na seção Orçamentos I.A.')
+    fraseDoArquivoQueNaoChegou({ numero, nome }, 'ele foi enviado ao vendedor do levantamento, que não é este número. O arquivo também está na seção Precificação')
 export const fraseDoEnvioQueFalhou = (numero: number | string, nome: string) =>
-    fraseDoArquivoQueNaoChegou({ numero, nome }, 'o envio dele falhou. O arquivo está salvo na seção Orçamentos I.A.')
+    fraseDoArquivoQueNaoChegou({ numero, nome }, 'o envio dele falhou. O arquivo está salvo na seção Precificação')
 export const fraseDoDonoSemTelefone = (numero: number | string, nome: string) =>
-    fraseDoArquivoQueNaoChegou({ numero, nome }, 'o dono do levantamento não tem telefone cadastrado, e o arquivo não foi enviado. Ele está salvo na seção Orçamentos I.A.')
+    fraseDoArquivoQueNaoChegou({ numero, nome }, 'o dono do levantamento não tem telefone cadastrado, e o arquivo não foi enviado. Ele está salvo na seção Precificação')
 
 export async function etapaDoPreco(tenantId: string, orcamentoId: string, deps: DependenciasDaEtapa): Promise<ResultadoDaEtapa> {
     const t0 = deps.agora()

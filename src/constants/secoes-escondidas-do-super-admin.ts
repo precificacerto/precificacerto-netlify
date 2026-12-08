@@ -32,10 +32,16 @@
  */
 export const SECOES_ESCONDIDAS_DO_SUPER_ADMIN: readonly string[] = [
   'geral',
-  'cadastros',
+  // 07/12/2026: a seção Cadastros saiu do menu (Funcionários em Operacional, Serviços em Produção).
+  // ESTOQUE (02/12/2026): Componentes e Produtos são da conta, como Cadastros.
+  'estoque',
   'clientes',
   'comercial',
+  // COMPRAS (03/12/2026, demonstração): é da conta.
+  'compras',
   'financeiro',
+  // FISCAL (03/12/2026, demonstração): é da conta.
+  'fiscal',
   'agendamentos',
   'operacional',
 ]

@@ -181,6 +181,29 @@ const numeroOuNulo = (v: unknown): number | null => {
 const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
 
 /**
+ * As CONDIÇÕES COMERCIAIS do orçamento (puro): o dito no levantamento vence; no que falta, o perfil do vendedor; e o zero, por último, nos três
+ * percentuais. O PERFIL É O DA FAMÍLIA DO ORÇAMENTO (dono do produto, 04/12/2026: "ele já puxa as informações daquele vendedor com aquela
+ * família"): a travessia chama esta função uma vez por família, com o perfil do vendedor naquela família.
+ */
+export function condicoesDoOrcamento(lev: LevantamentoNaTravessia, doVendedor: PreDefinicaoDoVendedor | null) {
+    const comissao = resolverPercentual(lev.comissao_percentual, doVendedor?.comissao_percentual)
+    const rt = resolverPercentual(lev.reserva_tecnica_percentual, doVendedor?.reserva_tecnica_percentual)
+    const lucro = resolverPercentual(lev.lucro_projetado_percentual, doVendedor?.lucro_projetado_percentual)
+    const campos = {
+        comissao_percentual: comissao.valor,
+        comissao_modo: textoOuNulo(lev.comissao_modo) ?? textoOuNulo(doVendedor?.comissao_modo),
+        reserva_tecnica_percentual: rt.valor,
+        reserva_tecnica_responsavel: textoOuNulo(lev.reserva_tecnica_responsavel),
+        lucro_projetado_percentual: lucro.valor,
+    }
+    return {
+        campos,
+        origens: { comissao_percentual: comissao.origem, reserva_tecnica_percentual: rt.origem, lucro_projetado_percentual: lucro.origem } as OrigensDosPercentuais,
+        faltas: faltasDoCongelado(campos),
+    }
+}
+
+/**
  * O PLANO da travessia: o orçamento e os itens que serão gravados, e as faltas do congelado — ou as recusas, e nada é gravado. Puro.
  */
 export function planoDaTravessia(lev: LevantamentoNaTravessia, itens: readonly ItemDoLevantamentoNaTravessia[], daBase: ModoDaBase, doVendedor: PreDefinicaoDoVendedor | null):
@@ -196,22 +219,16 @@ export function planoDaTravessia(lev: LevantamentoNaTravessia, itens: readonly I
         if (q === null || !Number.isInteger(q) || q < 1) recusas.push(fraseSemQuantidade(i.ordem))
     }
     if (recusas.length) return { ok: false, recusas }
-    const comissao = resolverPercentual(lev.comissao_percentual, doVendedor?.comissao_percentual)
-    const rt = resolverPercentual(lev.reserva_tecnica_percentual, doVendedor?.reserva_tecnica_percentual)
-    const lucro = resolverPercentual(lev.lucro_projetado_percentual, doVendedor?.lucro_projetado_percentual)
+    const c = condicoesDoOrcamento(lev, doVendedor)
     const orcamento: OrcamentoDaTravessia = {
         tenant_id: lev.tenant_id, origem: 'agente', levantamento_id: lev.id, nome: nome as string, obs: null, criado_por: null,
-        comissao_percentual: comissao.valor,
-        comissao_modo: textoOuNulo(lev.comissao_modo) ?? textoOuNulo(doVendedor?.comissao_modo),
-        reserva_tecnica_percentual: rt.valor,
-        reserva_tecnica_responsavel: textoOuNulo(lev.reserva_tecnica_responsavel),
-        lucro_projetado_percentual: lucro.valor,
+        ...c.campos,
         ...aproveitamentoDaTravessia(daBase),
         ...PRESET_DA_COMERCIALIZACAO,
     }
     return {
         ok: true,
-        origens: { comissao_percentual: comissao.origem, reserva_tecnica_percentual: rt.origem, lucro_projetado_percentual: lucro.origem },
+        origens: c.origens,
         orcamento,
         itens: ordenados.map((i) => ({
             ordem: i.ordem, levantamento_item_id: i.id, tipologia: i.tipologia, largura_mm: i.largura_mm, altura_mm: i.altura_mm,
@@ -244,7 +261,7 @@ export function separarPorFamilia(itens: readonly ItemDaTravessia[], familias: R
 export type OrcamentoExistente = { id: string; numero: number; familia: string | null; itens: number }
 /** O orçamento de antes (sem família) num levantamento de mais de uma família: não escolho de qual família ele é. */
 export const fraseDoOrcamentoDeAntes = (familias: readonly string[]) =>
-    `o orçamento deste levantamento é de antes do orçamento por família, e o levantamento agora tem mais de uma família (${familias.join(', ')}): arquive-o na seção Orçamentos I.A. para que cada família ganhe o seu`
+    `o orçamento deste levantamento é de antes do orçamento por família, e o levantamento agora tem mais de uma família (${familias.join(', ')}): arquive-o na seção Precificação para que cada família ganhe o seu`
 /**
  * O orçamento que já existe para a família `familia` do levantamento: o dela; senão o de ANTES (família nula), só quando o levantamento tem
  * uma família só — é ele, como sempre foi. Com mais de uma família, o de antes é recusa nomeada. Nenhum: nulo (a travessia cria).

@@ -28,7 +28,6 @@ import {
   BankOutlined,
   MailOutlined,
   ClockCircleOutlined,
-  CrownOutlined,
   BellOutlined,
   RobotOutlined,
 } from '@ant-design/icons'
@@ -40,6 +39,7 @@ import { monthObjects } from '@/constants/month'
 import { moduleVisibleForSegment } from '@/utils/segment-visibility'
 import { SECOES_ESCONDIDAS_DO_SUPER_ADMIN } from '@/constants/secoes-escondidas-do-super-admin'
 import { useSecaoDoOrcamentista } from '@/hooks/use-secao-do-orcamentista.hook'
+import { iconeDoMenu } from '@/constants/icones-do-menu'
 
 const iconMap: Record<string, React.ReactNode> = {
   home: <HomeOutlined />,
@@ -95,7 +95,7 @@ interface SectionConfig {
 const Nav = () => {
   const router = useRouter()
   const { logout, currentUser } = useAuth()
-  const { isSuperAdmin, canView } = usePermissions()
+  const { isSuperAdmin, canView, canViewMenuItem } = usePermissions()
 
   const currentDate = new Date()
   const currentYear = currentDate.getFullYear()
@@ -113,22 +113,37 @@ const Nav = () => {
 
   const navigationItems: NavItemConfig[] = [
     { key: 'home', label: 'Home', icon: 'dashboard', href: ROUTES.DASHBOARD, section: 'geral', module: MODULES.HOME },
-    { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'cadastros', module: MODULES.ITEMS },
-    { key: 'products', label: 'Produtos', icon: 'appstore', href: ROUTES.PRODUCTS, section: 'cadastros', module: MODULES.PRODUCTS },
-    { key: 'services', label: 'Serviços', icon: 'tool', href: ROUTES.SERVICES, section: 'cadastros', module: MODULES.SERVICES },
-    { key: 'stock', label: 'Estoque', icon: 'database', href: ROUTES.STOCK, section: 'cadastros', module: MODULES.STOCK },
-    { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'cadastros', module: MODULES.STOCK, hidden: true },
+    // ESTOQUE é seção desde 02/12/2026 (dono do produto): Componentes (a tela de Estoque, com os componentes dos fornecedores por
+    // categoria e cor) e Produtos (Produção, Tipologias e os produtos cadastrados); Custos Itens volta à lista (03/12/2026: o botão da
+    // tela saiu, e o item não pode ficar sem caminho). Os módulos não mudam; a seção 'Estoque' de Permissões de Acesso tem os mesmos três.
+    { key: 'stock', label: 'Componentes', icon: 'database', href: ROUTES.STOCK, section: 'estoque', module: MODULES.STOCK },
+    { key: 'products', label: 'Produtos', icon: 'appstore', href: ROUTES.PRODUCTS, section: 'estoque', module: MODULES.PRODUCTS },
+    // 07/12/2026 (dono do produto): a seção Cadastros sai do menu; Funcionários vai para Operacional e Serviços para Produção.
+    { key: 'services', label: 'Serviços', icon: 'tool', href: ROUTES.SERVICES, section: 'estoque', module: MODULES.SERVICES },
+    // 03/12/2026: Custos Itens virou aba de Estoque › Produtos (antes de Produtos cadastrados); o item fica fora da lista, a rota continua.
+    { key: 'items', label: 'Custos Itens', icon: 'unordered-list', href: ROUTES.ITEMS, section: 'estoque', module: MODULES.ITEMS, hidden: true },
+    // 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): Movimentações, Compras e Setores dos agentes, para ver o organograma.
+    { key: 'movimentacoes', label: 'Movimentações', icon: 'fund', href: ROUTES.STOCK_MOVIMENTACOES, section: 'estoque', module: MODULES.STOCK },
+    // 06/12/2026 (dono do produto): "Relatórios sai do comercial e vai para o menu estoque"; e só a Conectividade I.A. leva "I.A." no menu
+    { key: 'relatorios-ia', label: 'Relatórios', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },
     { key: 'clients', label: 'Clientes', icon: 'team', href: ROUTES.CLIENTS, section: 'clientes', module: MODULES.CUSTOMERS },
-    { key: 'employees', label: 'Funcionários', icon: 'idcard', href: ROUTES.EMPLOYEES, section: 'cadastros', adminOnly: true, module: MODULES.EMPLOYEES },
 
+    // 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de
+    // Comissões (e Relatórios I.A. logo depois). Recorrência fica OCULTA (rota e permissão mantidas).
+    { key: 'levantamentos-ia', label: 'Levantamentos', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    { key: 'orcamentos-ia', label: 'Precificação', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'budgets', label: 'Orçamentos', icon: 'file-text', href: ROUTES.BUDGETS, section: 'comercial', module: MODULES.BUDGETS },
-    { key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.ORDERS, section: 'comercial', module: MODULES.ORDERS },
+    // 03/12/2026 (dono do produto): PEDIDOS saiu de Comercial e foi para COMPRAS — o pedido nasce da venda efetivada. A chave e o módulo
+    // continuam os de antes; o destino é a tela nova (DEMONSTRAÇÃO de tela por ora). A página antiga (/pedidos) fica, fora do menu.
+    { key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'compras', module: MODULES.ORDERS },
+    { key: 'compras-registro', label: 'Compras', icon: 'shopping', href: ROUTES.COMPRAS_REGISTRO, section: 'compras', module: MODULES.STOCK },
     { key: 'sales', label: 'Vendas', icon: 'shopping', href: ROUTES.SALES, section: 'comercial', module: MODULES.SALES },
     { key: 'sales-report', label: 'Relatório de Vendas', icon: 'bar-chart', href: ROUTES.SALES_REPORT, section: 'comercial', module: MODULES.SALES_REPORT },
     // Doc 29/07 (item 3.3): "Relatório de Comissões" vira sessão própria no menu COMERCIAL.
     // Correções de Menu V9 (item 2): usa módulo próprio para ser restringível por funcionário.
-    { key: 'commissions-report', label: 'Relatório de Comissões', icon: 'idcard', href: '/relatorio-vendas?tab=COMMISSIONS', section: 'comercial', module: MODULES.COMMISSIONS_REPORT },
-    { key: 'recurrence', label: 'Recorrência', icon: 'calendar', href: ROUTES.RECURRENCE, section: 'comercial', module: MODULES.RECURRENCE, hidden: true }, // oculta: decisão do dono do produto, 05/12/2026
+    { key: 'commissions-report', label: 'Comissões', icon: 'idcard', href: '/relatorio-vendas?tab=COMMISSIONS', section: 'comercial', module: MODULES.COMMISSIONS_REPORT },
+    { key: 'recurrence', label: 'Recorrência', icon: 'calendar', href: ROUTES.RECURRENCE, section: 'comercial', module: MODULES.RECURRENCE, hidden: true },
 
     { key: 'cashflow-overview', label: 'Fluxo de Caixa', icon: 'fund', href: ROUTES.CASH_FLOW, section: 'financeiro', hideForRepresentative: true, module: MODULES.CASH_FLOW },
     {
@@ -151,13 +166,27 @@ const Nav = () => {
     // saem de OPERACIONAL, que fica só com Conectividade e Usuários. É REALOCAÇÃO VISUAL:
     // nenhuma rota muda e nenhuma chave de permissão é criada ou removida — `MODULES.AGENDA`
     // e `MODULES.REPORTS` são os mesmos de antes.
-    { key: 'calendar', label: 'Agenda', icon: 'calendar', href: ROUTES.SCHEDULE, section: 'agendamentos', module: MODULES.AGENDA },
-    { key: 'reports', label: 'Relatório Agenda', icon: 'bar-chart', href: ROUTES.REPORTS, section: 'agendamentos', module: MODULES.REPORTS },
-    { key: 'connectivity', label: 'Conectividade', icon: 'setting', href: ROUTES.CONNECTIVITY, section: 'operacional', module: MODULES.CONNECTIVITY },
+    // 03/12/2026 (dono do produto): "Agendamentos a gente vai ocultar do menu". Os itens ficam (escondidos), com as rotas e as permissões.
+    { key: 'calendar', label: 'Agenda', icon: 'calendar', href: ROUTES.SCHEDULE, section: 'agendamentos', module: MODULES.AGENDA, hidden: true },
+    { key: 'reports', label: 'Relatório Agenda', icon: 'bar-chart', href: ROUTES.REPORTS, section: 'agendamentos', module: MODULES.REPORTS, hidden: true },
+    // FISCAL (03/12/2026, demonstração de telas): notas de saída e de entrada, configuração fiscal com o certificado digital, e o SPED e os
+    // arquivos (XML e TXT). Nada é gravado nem transmitido.
+    { key: 'fiscal-notas', label: 'Notas fiscais', icon: 'file-text', href: ROUTES.FISCAL_NOTAS, section: 'fiscal', module: MODULES.FISCAL },
+    // 03/12/2026 (dono do produto): a aba Créditos do Controle Financeiro vem para cá — o mesmo componente, agora no Fiscal.
+    { key: 'fiscal-creditos', label: 'Créditos', icon: 'bar-chart', href: ROUTES.FISCAL_CREDITOS, section: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-sped', label: 'SPED e arquivos', icon: 'database', href: ROUTES.FISCAL_SPED, section: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-configuracao', label: 'Configuração fiscal', icon: 'setting', href: ROUTES.FISCAL_CONFIGURACAO, section: 'fiscal', module: MODULES.FISCAL },
+    // 03/12/2026 (dono do produto): a Conectividade antiga (WhatsApp da agenda e templates) fica OCULTA; rota e permissão mantidas.
+    { key: 'connectivity', label: 'Conectividade', icon: 'setting', href: ROUTES.CONNECTIVITY, section: 'operacional', module: MODULES.CONNECTIVITY, hidden: true },
     // 11/11/2026 (dono do produto): a "Conectividade I.A." SAI de Agentes I.A. e vem para OPERACIONAL, com a rota nova (`/conectividade-ia`); a
     // antiga redireciona (`next.config.js`). A chave `orcamentista`, o módulo e a exigência da seção ligada ficam os mesmos.
     { key: 'orcamentista', label: 'Conectividade I.A.', icon: 'robot', href: ROUTES.CONECTIVIDADE_IA, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'users', label: 'Usuários', icon: 'team', href: ROUTES.USUARIOS, adminOnly: true, section: 'operacional', hideForSuperAdmin: true },
+    { key: 'employees', label: 'Funcionários', icon: 'idcard', href: ROUTES.EMPLOYEES, section: 'operacional', adminOnly: true, module: MODULES.EMPLOYEES },
+    // 03/12/2026 (dono do produto, à tarde): os Agentes I.A. viraram a aba "Agentes e setores" DENTRO da Conectividade I.A. — uma seção só. O
+    // item fica escondido (a rota antiga continua abrindo a mesma tela de demonstração).
+    { key: 'setores-agentes', label: 'Agentes I.A.', icon: 'robot', href: ROUTES.AGENTES_IA_SETORES, section: 'operacional', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true, hidden: true },
+    // 03/12/2026, noite (dono do produto): Usuários sai do menu — a Conectividade usa como referência de permissões os funcionários do Cadastro. Rota mantida.
+    { key: 'users', label: 'Usuários', icon: 'team', href: ROUTES.USUARIOS, adminOnly: true, section: 'operacional', hideForSuperAdmin: true, hidden: true },
 
     // ATENDIMENTOS I.A. — seção do super admin (bloco 2B.2, 19/10/2026). Fica FORA de `MODULES` e
     // da tela de Permissões: o módulo do Atendimentos I.A. segue em `MODULOS_NAO_CONCEDIVEIS`, e o item não tem
@@ -175,9 +204,6 @@ const Nav = () => {
     // mesma seção ligada no servidor. A chave `orcamentista` e a rota ficam.
     // 11/11/2026 (dono do produto): Agentes I.A. tem EXATAMENTE três seções da conta, nesta ordem — Levantamentos I.A., Orçamentos I.A. e
     // Relatórios I.A. —, o mesmo módulo e a mesma seção ligada no servidor.
-    { key: 'levantamentos-ia', label: 'Levantamentos I.A.', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'orcamentos-ia', label: 'Orçamentos I.A.', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
-    { key: 'relatorios-ia', label: 'Relatórios I.A.', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'atendimentos-ia', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'super-ia-contas', label: 'Contas ligadas', icon: 'team', href: ROUTES.SUPER_ADMIN_IA_CONTAS, section: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-fornecedores', label: 'Catálogo', icon: 'database', href: ROUTES.SUPER_ADMIN_IA_FORNECEDORES, section: 'atendimentos-ia', superAdminOnly: true },
     { key: 'super-ia-valores-aproximados', label: 'Valores aproximados', icon: 'database', href: ROUTES.SUPER_ADMIN_IA_VALORES_APROXIMADOS, section: 'atendimentos-ia', superAdminOnly: true },
@@ -219,7 +245,8 @@ const Nav = () => {
     // Segmentação: Serviços só existe em Prestação de Serviços. Mesma função da tela de
     // Permissões de Acesso — paridade menu ↔ permissões por construção.
     if (!moduleVisibleForSegment(item.module, currentUser?.calcType)) return false
-    if (item.module && !canView(item.module)) return false
+    // 07/12/2026 (dono do produto): a permissão é por ITEM do menu (`permissoes-do-menu.ts`); sem linha própria, vale o módulo.
+    if (item.module && !canViewMenuItem(item.key, item.module)) return false
     // Super_admin: ocultar abas de usuário (home, caixa, hub, cadastro, comercial, financeiro, operacional)
     if (isSuperAdmin && item.section && sectionsToHideForSuperAdmin.includes(item.section)) return false
     return true
@@ -227,7 +254,6 @@ const Nav = () => {
 
   const sections: SectionConfig[] = [
     { key: 'geral', label: '', collapsible: false },
-    { key: 'cadastros', label: 'Cadastros', collapsible: true },
     // CLIENTES é seção, não item de Cadastros: a ficha do cliente tem cabeçalho de
     // indicadores e abas próprias, e um cadastro ao lado de Produtos e Estoque não
     // comporta isso. A paridade com o grupo 'Clientes' de `funcionarios/index.tsx` é
@@ -248,11 +274,21 @@ const Nav = () => {
     // não duas com o mesmo título (dono do produto). Cada perfil vê os itens dele; o super admin
     // não vê as seções de tenant, então para ele a ordem entre as suas não muda.
     // RECOLHE, COMO TODAS (decisão de 20/10/2026, `menu-toda-secao-recolhe.test.ts`).
-    { key: 'atendimentos-ia', label: 'Agentes I.A.', collapsible: true },
+    //
+    // 03/12/2026 (dono do produto): "a ordem do menu vai ser cadastros, clientes, comercial, estoque, financeiro". Compras fica entre
+    // Estoque e Financeiro (o pedido nasce da venda e abastece o estoque). AGENTES I.A. saiu de baixo de Clientes: para a conta, hoje,
+    // só tem os Setores dos agentes; fica depois de Operacional, antes do Super Admin (que tem os itens dele nesta mesma seção).
     { key: 'comercial', label: 'Comercial', collapsible: true },
+    // 04/12/2026 (dono do produto): seções em ordem alfabética — Cadastros, Clientes, Comercial, Compras, Estoque, Financeiro, Fiscal, Operacional.
+    { key: 'compras', label: 'Compras', collapsible: true },
     { key: 'financeiro', label: 'Financeiro', collapsible: true },
+    { key: 'fiscal', label: 'Fiscal', collapsible: true },
     { key: 'agendamentos', label: 'Agendamentos', collapsible: true },
     { key: 'operacional', label: 'Operacional', collapsible: true },
+    // 07/12/2026 (dono do produto): "estoque do menu. Vamos trocar o rótulo para produção". A chave 'estoque' não muda; o rótulo
+    // Produção vai para o lugar alfabético, depois de Operacional (regra de 04/12/2026).
+    { key: 'estoque', label: 'Produção', collapsible: true },
+    { key: 'atendimentos-ia', label: 'Agentes I.A.', collapsible: true },
     { key: 'superadmin', label: 'Super Admin', collapsible: true },
   ]
 
@@ -292,6 +328,11 @@ const Nav = () => {
       const basePath = path.split('/')[1]
       if (!basePath) return false
       if (!router.pathname.startsWith(`/${basePath}`)) return false
+      // 03/12/2026: com vários itens no MESMO primeiro segmento (/fiscal/notas, /fiscal/sped, /fiscal/configuracao; /estoque e
+      // /estoque/movimentacoes), acende só o de caminho mais específico que casa com a rota. Sem nenhum que case, vale o prefixo.
+      const casa = (p: string) => router.pathname === p || router.pathname.startsWith(`${p}/`)
+      const maisEspecifico = allHrefs.map((h) => h.split('?')[0]).filter(casa).sort((a, b) => b.length - a.length)[0]
+      if (maisEspecifico && maisEspecifico !== path) return false
 
       const declaredParams = new URLSearchParams(query)
 
@@ -359,7 +400,7 @@ const Nav = () => {
         className={`app-nav-item ${isActive ? 'active' : ''}`}
         id={`nav-${item.key}`}
       >
-        <span className="nav-icon">{iconMap[item.icon]}</span>
+        <span className="nav-icon">{iconeDoMenu(item.key) ?? iconMap[item.icon]}</span>
         <span>{item.label}</span>
       </Link>
     )
@@ -411,7 +452,9 @@ const Nav = () => {
           admin/dono. Para funcionário comum, mantemos o nome/e-mail visível como rótulo,
           mas SEM link para /minha-conta (a rota também recusa acesso no back-end).
         */}
-        {currentUser && (isAdmin || isSuperAdmin) && (
+        {/* 07/12/2026 (dono do produto): o usuário principal (Minha conta) e os Planos foram para dentro de Configurações.
+            Fica aqui só o do super admin, que não tem Configurações. */}
+        {currentUser && isSuperAdmin && (
           <Link
             href={ROUTES.MY_ACCOUNT}
             className={`app-nav-item ${router.pathname === '/minha-conta' ? 'active' : ''}`}
@@ -461,17 +504,6 @@ const Nav = () => {
           >
             <span className="nav-icon"><SettingOutlined /></span>
             <span>Configurações</span>
-          </Link>
-        )}
-
-        {isAdmin && !currentUser?.is_super_admin && (
-          <Link
-            href={ROUTES.PLANS}
-            className={`app-nav-item ${isRouteActive(ROUTES.PLANS) ? 'active' : ''}`}
-            id="nav-plans"
-          >
-            <span className="nav-icon"><CrownOutlined /></span>
-            <span>Planos</span>
           </Link>
         )}
 

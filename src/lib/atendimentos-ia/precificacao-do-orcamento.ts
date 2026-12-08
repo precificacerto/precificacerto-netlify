@@ -113,7 +113,7 @@ export const tipoDoProdutoDoOrcamento = (o: Pick<OrcamentoNaPrecificacao, 'forma
     ('formato' in o.formato && o.formato.formato === 'REVENDA' ? 'REVENDA' : 'PRODUZIDO')
 
 /** O cabeçalho fixo do orçamento na tela (decisão 1): só leitura, e nunca gravado em `products`. */
-export const CABECALHO_FIXO = { tipo: 'Produzido', unidade: 'UN', secao: 'Orçamentos I.A.' } as const
+export const CABECALHO_FIXO = { tipo: 'Produzido', unidade: 'UN', secao: 'Precificação' } as const
 
 export const FRASE_CALCULO_INCOMPLETO = 'Cálculo incompleto — recalcule.'
 export const FRASE_SEM_CALCULO = 'O orçamento ainda não foi calculado: calcule antes de precificar.'

@@ -22,9 +22,11 @@ const POLITICA = { usa_arremate_interno: true, guarnicao_interna: 'BZ1770', usa_
 describe('as definições do item', () => {
     it('o que o vendedor disse sai sem marca; o que veio da política sai com "(política da empresa)"', () => {
         const d = S().definicoesDoItem(dp02(), { ARI: 4 }, POLITICA, 'DP-02')
+        // 04/12/2026 (dono do produto): a proposta diz a peça — a guarnição é o arremate interno, o arremate chato é o externo
         const ari = d.find((x: string) => /ARREMATE INTERNO/i.test(x) && !/MEDIDA/i.test(x))!
-        expect(ari).toBe('ARREMATE INTERNO: 4 = SEM ARREMATE INTERNO'.replace('4 = ', ''))
-        expect(d).toContain('ARREMATE EXTERNO: BZ0010 - ARREMATE 20MM (política da empresa)')
+        expect(ari).toBe('GUARNIÇÃO (ARREMATE INTERNO): SEM ARREMATE INTERNO')
+        expect(d).toContain('ARREMATE CHATO (ARREMATE EXTERNO): BZ0010 - ARREMATE 20MM (política da empresa)')
+        expect(d.some((x: string) => x.startsWith('ARREMATE INTERNO:') || x.startsWith('ARREMATE EXTERNO:'))).toBe(false)
         expect(d.some((x: string) => x.includes('(padrão)'))).toBe(false)
     })
     it('nada dito e sem política: "não definido" — nunca o padrão do motor', () => {

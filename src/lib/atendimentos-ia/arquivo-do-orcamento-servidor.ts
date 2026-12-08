@@ -35,6 +35,7 @@ import { escolhasDescritas, lerEscolhasDoItem, paraOAgente } from './escolhas-da
 import { acionamentoDecidido, escolhasDoCalculo, tipologiaSoComVariaveis } from './fronteira-das-escolhas'
 import { ARREMATE_NAO_DEFINIDO } from './apanhado'
 import { traduzirPolitica, type PoliticaDaEmpresa } from './politica-da-empresa'
+import { textoLivreDaProposta, type LinhaDoTextoDaProposta } from './texto-da-proposta'
 import { valoresDoDesenho } from './desenho-do-catalogo'
 import { lerCamposDasObservacoes, linhasDasCondicoesComerciais, linhasDasObservacoes, SEM_CAMPOS, type CamposDasObservacoes } from './campos-das-observacoes'
 import { comAsFiguras, type CatalogoDeDesenhos, type ItemComDesenho } from './desenho-do-catalogo-servidor'
@@ -74,6 +75,12 @@ export function tipoDoTelefone(telefone: string): 'celular' | 'fixo' {
  * As definições de instalação e arremate de um item (4.2): a efetiva de cada variável capturada — a do vendedor ou, sem ela, a da POLÍTICA DA
  * EMPRESA, com "(política da empresa)" (20/11/2026: o padrão do motor nunca é o que se diz que vale; a que ninguém definiu sai como não definida).
  */
+/**
+ * O NOME DO ARREMATE na proposta (dono do produto, 04/12/2026): "que fique claro que são as guarnições para arremate interno e arremate chato para
+ * externo". A descrição da variável no motor ("ARREMATE INTERNO") não diz a peça; a proposta diz as duas. Só ARI e ARE: as outras variáveis saem
+ * com a descrição do motor, como antes.
+ */
+export const NOME_DO_ARREMATE: Readonly<Record<string, string>> = { ARI: 'GUARNIÇÃO (ARREMATE INTERNO)', ARE: 'ARREMATE CHATO (ARREMATE EXTERNO)' }
 export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], escolhas: Parameters<typeof escolhasDescritas>[1], politica: PoliticaDaEmpresa = {}, codigo = '',
     larguraMm: number | null = null, cor: string | null = null): string[] {
     const semPadrao = paraOAgente(def)
@@ -96,7 +103,7 @@ export function definicoesDoItem(def: Parameters<typeof escolhasDescritas>[0], e
         .filter((e) => !VARIAVEIS_DA_OBS.includes(e.variavel)).map((e) =>
         // 0049: o texto diz o que o cálculo faz (a medida do vão, sem o acréscimo), não o rótulo da opção
         (naMedidaDoVao ? medidaDoArremateNaMedidaDoVao(e.variavel, e.descricao, e.rotulo) : null) ??
-        `${e.descricao}: ${e.rotulo ?? (naoUsa.has(e.variavel) ? 'não usa' : ARREMATE_NAO_DEFINIDO)}${e.doVendedor ? (daPolitica[e.variavel] !== undefined ? ' (política da empresa)' : '') : naoUsa.has(e.variavel) ? ' (política da empresa)' : ''}`)
+        `${NOME_DO_ARREMATE[e.variavel] ?? e.descricao}: ${e.rotulo ?? (naoUsa.has(e.variavel) ? 'não usa' : ARREMATE_NAO_DEFINIDO)}${e.doVendedor ? (daPolitica[e.variavel] !== undefined ? ' (política da empresa)' : '') : naoUsa.has(e.variavel) ? ' (política da empresa)' : ''}`)
 }
 
 // ── OS ITENS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -262,7 +269,9 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
     const exibido = (await numerosExibidos(tenantId, [{ id: String(orc.id ?? orcamentoId), numero: Number(orc.numero), levantamento_id: texto(orc.levantamento_id), familia: texto(orc.familia) }])).get(String(orc.id ?? orcamentoId)) ?? String(orc.numero)
     const itens = await itensDoArquivo(tenantId, orcamentoId)
     if ('recusa' in itens) return itens
-    const [daEmpresa, cv] = await Promise.all([lerEmpresa(tenantId), lerClienteEVendedor(tenantId, texto(orc.levantamento_id), String(orc.nome ?? ''))])
+    const [daEmpresa, cv, textosDaProposta] = await Promise.all([lerEmpresa(tenantId), lerClienteEVendedor(tenantId, texto(orc.levantamento_id), String(orc.nome ?? '')), lerTextosDaProposta(tenantId, texto(orc.familia))])
+    // o texto do fim da proposta (04/12/2026): o da família do orçamento (ou o padrão do super admin) e o de cada tipologia que tem o seu
+    const textoLivre = textoLivreDaProposta(daEmpresa.observacoes, textosDaProposta, texto(orc.familia), itens.itens.map((i) => i.tipologia))
     const calculos = [...new Set(itens.linhas.map((l) => texto(l.calculo_id)))]
     const faltas = await lerFaltasDoArquivo(tenantId, itens.linhas)
     const aproximados = await lerAproximadosDoArquivo(tenantId, itens.linhas)
@@ -275,7 +284,7 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
             itens: await comOsDesenhos(itens.itens, itens.paraODesenho),
             // O BLOCO É MONTADO das variáveis, e o texto livre vai por último (16/11/2026, o modelo 1154). As parcelas
             // do pagamento saem do VALOR DE VENDA deste orçamento, nunca de um valor gravado
-            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre: daEmpresa.observacoes, familias: texto(orc.familia) ? [texto(orc.familia) as string] : [] }).join('\n') || null,
+            observacoesGerais: linhasDasObservacoes(daEmpresa.campos, { textoLivre, familias: texto(orc.familia) ? [texto(orc.familia) as string] : [] }).join('\n') || null,
             condicoesComerciais: linhasDasCondicoesComerciais(daEmpresa.campos, a.valorVenda).join('\n') || null, operacaoInterna: a.operacaoInterna, valorVenda: a.valorVenda, rateio: a.rateio, rateioInterno: a.rateioInterno, geradoEm: a.geradoEm, calculadoEm,
             faltas, aproximados,
         },
@@ -283,6 +292,13 @@ export async function lerDadosDoArquivo(tenantId: string, orcamentoId: string, a
 }
 
 /** Tabela ou coluna ausente (a 20261112000006 pendente): 42P01/PGRST205 e 42703/PGRST204. */
+/** Os textos da proposta da família (`orcamentista_texto_da_proposta`); sem a tabela (a migração pendente), null — vale o padrão. */
+async function lerTextosDaProposta(tenantId: string, familia: string | null): Promise<LinhaDoTextoDaProposta[] | null> {
+    if (familia === null) return null
+    const r = await db().from('orcamentista_texto_da_proposta').select('familia, tipologia, texto').eq('tenant_id', tenantId).eq('familia', familia)
+    if (r.error) { if (semMigracao(r.error)) return null; throw new Error(`orcamentista_texto_da_proposta: ${r.error.message ?? 'erro'}`) }
+    return (r.data ?? []) as LinhaDoTextoDaProposta[]
+}
 const semMigracao = (e: { code?: string } | null | undefined) => ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(e?.code ?? '')
 /** O cálculo VIGENTE de cada item: o `calculo_id` gravado nele. Item sem cálculo não tem falta nem material. */
 const vigentes = (linhas: readonly Linha[]) => linhas.flatMap((l) => (texto(l.id) && texto(l.calculo_id) ? [{ id: String(l.id), calculo: String(l.calculo_id), ordem: Number(l.ordem) }] : []))

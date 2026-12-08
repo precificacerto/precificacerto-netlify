@@ -1838,7 +1838,7 @@ function SalesReport() {
             const colCount = 7
             ws.columns = [{ width: 14 }, { width: 18 }, { width: 28 }, { width: 24 }, { width: 18 }, { width: 14 }, { width: 18 }]
 
-            const titleRow = ws.addRow(['Relatório de Comissões'])
+            const titleRow = ws.addRow(['Comissões'])
             titleRow.height = 30
             ws.mergeCells(1, 1, 1, colCount)
             const tc = titleRow.getCell(1)
@@ -1975,7 +1975,7 @@ function SalesReport() {
 
         const { exportTableToPdf } = await import('@/utils/export-generic-pdf')
         exportTableToPdf({
-            title: 'Relatório de Comissões',
+            title: 'Comissões',
             subtitle: `Período: ${commDateRange[0].format('DD/MM/YYYY')} a ${commDateRange[1].format('DD/MM/YYYY')}`,
             headers: ['Data', 'Cód Venda', 'Cliente', 'Vendedor', 'Valor Vendido', 'Comissão %', 'Comissão R$'],
             rows,
@@ -2317,7 +2317,7 @@ function SalesReport() {
     // Relatório de Comissões). O cabeçalho DEVE refletir a aba ativa — antes ficava fixo em
     // "Relatório de Vendas" mesmo ao abrir via ?tab=COMMISSIONS (título errado no mobile).
     const isCommissionsView = activeTab === 'COMMISSIONS' || activeTab === 'RT_COMMISSIONS'
-    const pageTitle = isCommissionsView ? 'Relatório de Comissões' : PAGE_TITLES.SALES_REPORT
+    const pageTitle = isCommissionsView ? 'Comissões' : PAGE_TITLES.SALES_REPORT
     const pageSubtitle = isCommissionsView
         ? 'Comissões de vendedores e RT'
         : 'Curva ABC de produtos e serviços vendidos'
@@ -2413,7 +2413,7 @@ function SalesReport() {
                                 {
                                     key: 'COMMISSIONS',
                                     label: (
-                                        <span><TeamOutlined style={{ marginRight: 6 }} />Relatório de Comissões</span>
+                                        <span><TeamOutlined style={{ marginRight: 6 }} />Comissões</span>
                                     ),
                                 },
                                 {
@@ -2603,7 +2603,7 @@ function SalesReport() {
                             onClose={() => setCommExportModalOpen(false)}
                             onExportExcel={handleExportCommissionsExcel}
                             onExportPdf={handleExportCommissionsPdf}
-                            title="Exportar Relatório de Comissões"
+                            title="Exportar Comissões"
                             skipDateRange
                         />
 

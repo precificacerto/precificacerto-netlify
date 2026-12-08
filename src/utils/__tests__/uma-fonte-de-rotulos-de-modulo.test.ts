@@ -185,19 +185,21 @@ describe('PORTÃO 1 (a) — as CHAVES não mudam', () => {
   })
 })
 
-describe('PORTÃO 1 (b) — a fonte rotula 22; as três telas mostram as MESMAS concedíveis', () => {
-  it('a fonte única cobre exatamente os 22 módulos rotuláveis', () => {
+describe('PORTÃO 1 (b) — a fonte rotula 23; as três telas mostram as MESMAS concedíveis', () => {
+  // 03/12/2026: eram 22; entrou `fiscal` (a seção Fiscal), com rótulo na fonte e grupo nas permissões no mesmo commit.
+  it('a fonte única cobre exatamente os 23 módulos rotuláveis', () => {
     expect(Object.keys(rotulosDaFonte()).sort()).toEqual(CHAVES_ROTULAVEIS)
-    expect(CHAVES_ROTULAVEIS).toHaveLength(22)
+    expect(CHAVES_ROTULAVEIS).toHaveLength(23)
   })
 
-  it.each(['A', 'B', 'C'] as const)('o mapa efetivo de %s cobre todas as concedíveis', (qual) => {
+  // 07/12/2026 (dono do produto): a tela C (Funcionários) passou a mostrar o MENU, item a item, e não mais um rótulo por módulo. Ela sai deste portão; a paridade dela com o menu é conferida em `permissoes-do-menu.test.ts` (`decisao-sob-regra-da-epoca.md`).
+  it.each(['A', 'B'] as const)('o mapa efetivo de %s cobre todas as concedíveis', (qual) => {
     const chaves = Object.keys(mapaEfetivo(qual))
     expect(CHAVES_CONCEDIVEIS.filter((k) => !chaves.includes(k))).toEqual([])
   })
 
-  it('C — a única que guarda o AGRUPAMENTO — mostra exatamente as concedíveis, e nada além', () => {
-    expect(Object.keys(mapaEfetivo('C')).sort()).toEqual(CHAVES_CONCEDIVEIS)
+  it('C guarda as concedíveis como chaves (as linhas fora do menu são carregadas e regravadas como estão)', () => {
+    expect(ler(C)).toContain('const ALL_PERM_KEYS: string[] = MODULOS_CONCEDIVEIS')
   })
 
   // 21/10/2026: o bloco 2 chegou — o Orçamentista entrou no menu e, no MESMO commit, nas
@@ -219,7 +221,7 @@ describe('PORTÃO 1 (b) — a fonte rotula 22; as três telas mostram as MESMAS 
 })
 
 describe('PORTÃO 1 (b2) — nenhuma das três declara rótulo PRÓPRIO, e as duas telas importam', () => {
-  it.each(['A', 'B', 'C'] as const)('%s não tem mapa de rótulos próprio', (qual) => {
+  it.each(['A', 'B'] as const)('%s não tem mapa de rótulos próprio', (qual) => {
     // Independe de formatação: o que se proíbe é a DECLARAÇÃO, não um jeito de escrevê-la.
     expect(declaraMapaProprio(qual)).toBe(false)
   })
@@ -228,22 +230,19 @@ describe('PORTÃO 1 (b2) — nenhuma das três declara rótulo PRÓPRIO, e as du
     expect(ler(arquivo)).toContain("from '@/constants/module-labels'")
   })
 
-  it('C importa a fonte e guarda só o AGRUPAMENTO', () => {
-    const c = ler(C)
-    expect(c).toContain("from '@/constants/module-labels'")
-    expect(c).toContain('rotuloDoModulo')
-    // As seções continuam aqui — é o que C tem de próprio.
-    expect(c).toContain("title: 'Cadastros'")
+  it('C lê as seções e os itens do menu da fonte única de permissões do menu', () => {
+    // 07/12/2026 (dono do produto): a tela C (Funcionários) passou a mostrar o MENU, item a item, e não mais um rótulo por módulo. Ela sai deste portão; a paridade dela com o menu é conferida em `permissoes-do-menu.test.ts` (`decisao-sob-regra-da-epoca.md`).
+    expect(ler(C)).toContain("from '@/constants/permissoes-do-menu'")
+    expect(ler(C)).not.toMatch(/const PERMISSION_SECTIONS/)
   })
 })
 
-describe('PORTÃO 1 (c) — para cada concedível, os três devolvem a MESMA string', () => {
+describe('PORTÃO 1 (c) — para cada concedível, A e B devolvem a MESMA string', () => {
   // É ESTE o caso que impede a divergência voltar, e é ele que falha hoje.
   it.each(CHAVES_CONCEDIVEIS)('%s tem um rótulo só', (chave) => {
     const a = mapaEfetivo('A')[chave]
     const b = mapaEfetivo('B')[chave]
-    const c = mapaEfetivo('C')[chave]
-    expect({ A: a, B: b, C: c }).toEqual({ A: a, B: a, C: a })
+    expect({ A: a, B: b }).toEqual({ A: a, B: a })
     expect(typeof a).toBe('string')
     expect(a).not.toBe('')
   })

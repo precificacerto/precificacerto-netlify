@@ -1,5 +1,6 @@
 import { useAuth } from './use-auth.hook'
 import { PERMISSIONS } from '@/shared/enums/permissions'
+import { podeVerOItem } from '@/constants/permissoes-do-menu'
 
 export const MODULES = {
   HOME:             'home',
@@ -31,6 +32,8 @@ export const MODULES = {
   // 21/10/2026, no mesmo commit em que o item entrou no menu (seção Atendimentos I.A.). Ligado
   // por conta pelo super admin em `orcamentista_config`; a permissão diz QUEM da conta o vê.
   ORCAMENTISTA:       'orcamentista',
+  // Fiscal (03/12/2026, demonstração de telas): notas, SPED e configuração fiscal.
+  FISCAL:             'fiscal',
 } as const
 
 export type ModuleKey = typeof MODULES[keyof typeof MODULES]
@@ -75,6 +78,13 @@ export function usePermissions() {
     return currentUser?.modulePermissions?.[module]?.can_edit ?? false
   }
 
+  /** O item do MENU (pela chave do item) está à vista? Permissão por item desde 07/12/2026 (`permissoes-do-menu.ts`). */
+  function canViewMenuItem(item: string, module: ModuleKey): boolean {
+    if (isSuperAdmin) return true
+    if (isAdmin) return true
+    return podeVerOItem(currentUser?.modulePermissions, item, module)
+  }
+
   function canUseItem(itemId: string): boolean {
     if (isSuperAdmin) return true
     if (isAdmin) return true
@@ -82,5 +92,5 @@ export function usePermissions() {
     return currentUser?.itemAccess?.itemIds?.includes(itemId) ?? false
   }
 
-  return { isSuperAdmin, isAdmin, canView, canEdit, canUseItem }
+  return { isSuperAdmin, isAdmin, canView, canEdit, canViewMenuItem, canUseItem }
 }
