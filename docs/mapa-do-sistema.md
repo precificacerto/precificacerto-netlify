@@ -107,7 +107,6 @@ convidado, clientes, super admin, planos/segmento/I.A.).
 | `configuracoes` → Empresa | `tenants` (razão social, CNPJ, **Segmento em texto livre**) |
 | → Fiscal/Tributário | `tenant_settings` (regime, anexo do Simples, presunções LP, RET, IBS/CBS, ISS) |
 | → Equipe | `tenant_settings` (produtivos/administrativos, carga horária) |
-| → Dicionário | `/api/atendimentos-ia/dicionario` (aparece mesmo sem a seção I.A.) |
 | → Configurações de Cálculo | `calc_type`, `workload_unit` → `tenant_settings`, `tenant_expense_config` |
 | `onboarding` | `users`, `tenants`, `tenant_settings` |
 | `funcionarios/[id]/permissoes` | `user_module_permissions`, `user_item_access` **direto do cliente** |
