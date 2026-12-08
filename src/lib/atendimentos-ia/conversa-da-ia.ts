@@ -225,6 +225,8 @@ import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteV
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
 import { blocoDasInstrucoes, lerInstrucoesDaEmpresa, type InstrucaoDaCategoria } from '@/lib/atendimentos-ia/instrucoes-da-categoria'
+import { blocoDosPadroesDeAmbiente, instrucaoComCroqui, type PadraoDoAmbiente } from '@/lib/atendimentos-ia/leitura-de-croqui'
+import { lerPadroesDoAmbiente } from '@/lib/atendimentos-ia/leitura-de-croqui-servidor'
 import { blocoDosTextosDoCaminho, familiasDoCaminhoAtivo, textosDoCaminhoAtivo, type TextoDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho'
 import { lerTextosDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho-servidor'
 import { blocoDasDescricoesDasEtapas, blocoDasInstrucoesDasEtapas, type InstrucaoDaEtapa } from '@/lib/atendimentos-ia/motor-da-familia'
@@ -401,6 +403,8 @@ type Rastro = {
     contexto: ContextoLido['estado'] | '-'; fala: FalaLida['motivo'] | '-'
     /** Quantas instruções de categoria foram ao sistema, ou `sem_migracao`; '-' quando não houve chamada à IA. */
     instrucoes: string
+    /** O padrão por ambiente da empresa (08/12/2026): quantos entraram no prompt, ou o estado sem nenhum. */
+    padroesDeAmbiente: string
     /** Quantas instruções de etapa (a corrente, por família) foram ao sistema (04/11/2026); '-' sem chamada. */
     instrucoesDasEtapas: number | '-'
     descricoesDasEtapas: number | '-'
@@ -502,7 +506,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.ia.continuacoes ? ` ia_continuacoes=${r.ia.continuacoes}` : '')
     // o contexto e a fala: o ESTADO, nunca o texto
     const contexto = (r.contexto === '-' ? '' : ` contexto=${r.contexto}${r.fala === '-' ? '' : ` fala=${FALA_NO_LOG[r.fala]}`}`)
-        + (r.instrucoes === '-' ? '' : ` instrucoes=${r.instrucoes}`) + (r.instrucoesDasEtapas === '-' ? '' : ` instrucao_etapa=${r.instrucoesDasEtapas}`)
+        + (r.instrucoes === '-' ? '' : ` instrucoes=${r.instrucoes}`) + (r.padroesDeAmbiente === '-' ? '' : ` padroes_ambiente=${r.padroesDeAmbiente}`) + (r.instrucoesDasEtapas === '-' ? '' : ` instrucao_etapa=${r.instrucoesDasEtapas}`)
         + (r.descricoesDasEtapas === '-' ? '' : ` descricao_etapa=${r.descricoesDasEtapas}`) + (r.intencao === '-' ? '' : ` intencao=${r.intencao}`) + (r.estadoRecalculado === '-' ? '' : ` estado_recalculado=${r.estadoRecalculado}`) + (r.textosDoCaminho === '-' ? '' : ` textos_caminho=${r.textosDoCaminho}`)
         + (r.instrucoesSemEfeito === '' ? '' : ` instrucao_sem_efeito=${r.instrucoesSemEfeito}`)
         + (r.fundidos > 0 ? ` agrupados=${r.fundidos}` : '') + (r.caminhos.length > 0 ? ` caminhos=${r.caminhos.join(',')}` : '') + (r.reenviadas > 0 ? ` reenviadas=${r.reenviadas}` : '')
@@ -763,13 +767,13 @@ export const FERRAMENTA = {
                         modulos_horizontais: { ...inteiro, description: 'SÓ quando a linha DESTE item escreve quantos módulos HORIZONTAIS ele tem ("com 03 módulos horizontais"): o número escrito. Omita se não está escrito.' },
                         modulos_verticais: { ...inteiro, description: 'SÓ quando a linha DESTE item escreve quantos módulos VERTICAIS ele tem ("e 05 módulos verticais"): o número escrito. Omita se não está escrito.' },
                         vidro: { ...texto, description: 'O vidro COMO o vendedor o escreveu NESTA mensagem ("vidro 4mm" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse.' },
-                        vidro_padrao: { ...texto, description: 'SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO define um padrão para ela: o padrão, copiado da instrução. Senão, omita.' },
+                        vidro_padrao: { ...texto, description: 'SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO, ou o padrão do AMBIENTE dela, define um padrão: o padrão, copiado de lá. Senão, omita.' },
                         abertura: { type: 'string', enum: ['porta', 'janela'], description: 'A PALAVRA que o vendedor usou para esta esquadria: "porta" (também porta-janela e porta janela) ou "janela". SÓ se ele a escreveu; senão, omita.' },
                         fornecedor: { ...texto, description: 'O nome do FORNECEDOR como está na lista, SÓ quando o vendedor disse de qual fornecedor é a tipologia.' },
                         familia: { ...texto, description: 'A FAMÍLIA (ex.: PVC, Alumínio) como está na lista, SÓ quando o vendedor disse de qual família é a tipologia.' },
                         ambientes: {
                             type: 'array',
-                            description: 'Os AMBIENTES desta esquadria e quantas unidades vão em cada um, SÓ como o vendedor disse NESTA mensagem ("2 no quarto e 1 na sala"). Nomes copiados. Omita se ele não disse.',
+                            description: 'Os AMBIENTES desta esquadria e quantas unidades vão em cada um, SÓ como o vendedor disse NESTA mensagem ("2 no quarto e 1 na sala") ou como está no croqui (planta baixa) dela: o nome do cômodo copiado como está escrito, e a quantidade de aberturas desta esquadria nele. Omita se não foi dito.',
                             items: { type: 'object', additionalProperties: false, required: ['ambiente', 'quantidade'], properties: { ambiente: texto, quantidade: inteiro } },
                         },
                         obs: { ...texto, description: 'Uma observação DESTA esquadria que o vendedor escreveu NESTA mensagem, copiada. Omita se não houver.' },
@@ -827,6 +831,8 @@ type ContextoDoPrompt = {
     variaveisSemPadraoPorTipologia: Array<{ tipologia: string; linhas: string[] }>
     /** As instruções das categorias PREENCHIDAS (03/11/2026); vazia, nenhuma seção. */
     instrucoes: readonly InstrucaoDaCategoria[]
+    /** O padrão por ambiente da empresa, só as linhas preenchidas (08/12/2026). */
+    padroesDeAmbiente: readonly PadraoDoAmbiente[]
     /** A instrução da etapa CORRENTE de cada família (a de GERAR_LEVANTAMENTO), só as preenchidas (04/11/2026); vazia, nenhuma seção. */
     instrucoesDasEtapas: readonly InstrucaoDaEtapa[]
     /** A DESCRIÇÃO da etapa corrente, do catálogo (20261120000001), só as escritas; vazia, nenhuma seção. */
@@ -869,6 +875,8 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         ...variaveisSemPadraoNoPrompt(c.variaveisSemPadraoPorTipologia),
         // a instrução de cada categoria preenchida (03/11/2026): nenhuma linha quando não há
         ...(c.instrucoes.length ? ['', ...blocoDasInstrucoes(c.instrucoes)] : []),
+        // o padrão por ambiente da empresa (08/12/2026): só as linhas preenchidas — nenhuma linha quando não há
+        ...(c.padroesDeAmbiente.length ? ['', ...blocoDosPadroesDeAmbiente(c.padroesDeAmbiente)] : []),
         // a instrução da etapa corrente (04/11/2026): só a da etapa que fala com o modelo, só quando preenchida — nenhuma linha quando não há
         ...(c.instrucoesDasEtapas.length ? ['', ...blocoDasInstrucoesDasEtapas(c.instrucoesDasEtapas, c.variasFamilias)] : []),
         // a descrição da etapa corrente, do catálogo (20261120000001): só quando escrita — nenhuma linha quando não há
@@ -1519,7 +1527,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', padroesDeAmbiente: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -1665,7 +1673,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // a falta de configuração (família, etapa, motor, tabela de preço) volta com a frase que a nomeia (PR D)
         // AS LEITURAS INDEPENDENTES VÃO JUNTAS (dono do produto, 04/11/2026): medido em produção, as 24 leituras em série antes do modelo
         // custavam 5 a 8 s por turno. Primeira onda: o que só depende da conta e da conversa. A ordem das RESPOSTAS continua a de antes.
-        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas, coresDaPorta] = await Promise.all([
+        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas, coresDaPorta, padroesLidos] = await Promise.all([
             lerFamiliasDaEmpresa(c.tenantId),
             // as cores do Perfil e a cor PREDOMINANTE da base (05/11/2026): a cor não dita é ela
             lerPerfilDaEmpresa(c.tenantId),
@@ -1684,6 +1692,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             lerCoresCanonicas(),
             // 0134: a lista de cores de cada família de porta (a cor é validada pela tabela da família do item)
             lerCoresDaPortaPorFamilia(c.tenantId),
+            // o padrão por ambiente da empresa (08/12/2026): nunca lança
+            lerPadroesDoAmbiente(c.tenantId),
         ] as const)
         if ('frase' in tabela) return await responder(tabela.frase, 'sem-tipologias', `motivo=${tabela.motivo}${tabela.detalhe ? ` ${tabela.detalhe}` : ''}`)
         const doCodigo = familiasDoCodigo(tabela)
@@ -1805,6 +1815,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         ultimaSaida = lido.ultimaSaida
         rastro.historico = historico.length
         rastro.instrucoes = instrucoes.estado === 'sem_migracao' ? 'sem_migracao' : String(instrucoes.instrucoes.length)
+        rastro.padroesDeAmbiente = padroesLidos.estado === 'sim' ? String(padroesLidos.padroes.length) : padroesLidos.estado === 'vazio' ? '-' : padroesLidos.estado
         // a instrução da etapa corrente de cada família (04/11/2026): só a de GERAR_LEVANTAMENTO, só preenchida
         const instrucoesDasEtapas = tabela.familias.flatMap((f) => (f.instrucaoDoLevantamento ? [f.instrucaoDoLevantamento] : []))
         rastro.instrucoesDasEtapas = instrucoesDasEtapas.length
@@ -1996,13 +2007,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             throw e
         }
         const resposta = await chamarLlm(chave, c.texto, {
-            agentes, contexto: contexto.texto, instrucoes: instrucoes.instrucoes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
+            agentes, contexto: contexto.texto, instrucoes: instrucoes.instrucoes, padroesDeAmbiente: padroesLidos.padroes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
             candidatos: candidatosDoPrompt, variasFamilias, cores, escolhasPorTipologia, variaveisSemPadraoPorTipologia,
             montagem: emMontagem ? { nome: emMontagem.nome, itens: itensDaMontagem.map(camposParaOPrompt) } : null,
             perguntaEmAberto: pendenciaAberta ? [...pedidosDaMontagem, perguntaDasPendencias(pendenciasAbertas, itensDaMontagem.length, null, filtro.jaDito)].join('\n')
                 : perguntaDasCondicoesAberta ?? aberta?.paraOPrompt ?? aberta?.texto ?? null,
             hoje: !pendenciaAberta && aberta && ehResgate(aberta.p) ? dataBR(new Date().toISOString()) : null,
-        }, rastro.ia, historico, anexo)
+        }, rastro.ia, historico, anexo && { ...anexo, instrucao: instrucaoComCroqui(anexo.instrucao, agentes.leituraDoCroqui) })
         // só existe com anexo, e o anexo só existe com a mídia
         if (resposta.tipo === 'midia-recusada') {
             rastro.etapas.coletar = `historico=${rastro.historico} ia=midia-recusada faltou=ia`
@@ -2043,7 +2054,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             : nomeDaMensagem(proposta.nome, textoComImagem) ?? nomeDoCliente(proposta, textoComImagem)
         // OS DADOS DO LEVANTAMENTO (06/11/2026): o cliente, as condições, o vendedor, e os ambientes e a obs de cada item — só o que foi DITO NESTA
         // mensagem (`dados-do-levantamento.ts`); o que não passa cai, e a proposta segue com o resto
-        const dadosDaMensagem = lerDadosDaMensagem(proposta, c.texto)
+        // os AMBIENTES lidos do croqui (08/12/2026): o nome conferido também no texto da imagem, e a quantidade contada no desenho
+        const dadosDaMensagem = lerDadosDaMensagem(proposta, c.texto, textoDaImagem)
         // A MONTAGEM NÃO ABSORVE OUTRO CLIENTE (dono do produto, 05/11/2026): "Cliente: Maria Cristina" virou levantamento "Jorge Koss" porque
         // a rota MONTAGEM decidia antes de ler o nome. Agora o nome/cliente da mensagem é lido também aqui: um cliente DIFERENTE do levantamento
         // em montagem, ou o pedido de "novo", tira a mensagem da montagem e ela segue o roteamento pelo nome (novo, ou o existente que ela cita)

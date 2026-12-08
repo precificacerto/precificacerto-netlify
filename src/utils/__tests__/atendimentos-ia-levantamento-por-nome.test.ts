@@ -4500,6 +4500,8 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
         // 0076: a lista canônica de cor (o fornecedor) vai na primeira onda, junto das outras leituras da conta
         // 0134: + a lista de cores de cada família de porta (mp_categoria PORTA + materia_prima), na mesma onda
         ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
+            // 08/12/2026: o padrão por ambiente da empresa (a leitura do croqui), na primeira onda: nenhuma ida em série a mais
+            'orcamentista_padrao_ambiente',
             // os textos da empresa por família e fornecedor (20261121000003), na primeira onda: nada escrito, uma leitura só
             'orcamentista_texto_do_caminho'],
         ['orcamentista_familia_catalogo', 'orcamentista_familia_catalogo', 'orcamentista_familia_etapa', 'orcamentista_familia_instrucao_catalogo', 'orcamentista_fornecedor', 'orcamentista_tabela'],
@@ -7613,6 +7615,39 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(sistema).toContain('é a cidade da obra: ponha em dados_do_cliente.endereco')
             const instrucao = (pedido.messages as Array<{ content: Array<{ type: string; text?: string }> }>).slice(-1)[0].content[1].text
             expect(instrucao).toContain('Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).')
+        })
+
+        /** A LEITURA DO CROQUI (dono do produto, 08/12/2026): o texto do agente CROQUI do catálogo vai no FIM da instrução da foto — e só com a foto. */
+        it('croqui: com a foto, a instrução termina com a leitura de planta baixa do catálogo; sem anexo, ela não vai a lugar nenhum do pedido', async () => {
+            const { LEITURA_DO_CROQUI } = require('@/utils/__tests__/fixtures/agentes-do-catalogo') as typeof import('@/utils/__tests__/fixtures/agentes-do-catalogo')
+            estado.download = { bytes: FOTO }
+            daFoto()
+            await chamarComMidia(semLegenda())
+            const comFoto = comFerramenta()[0].corpo
+            const instrucao = (comFoto.messages as Array<{ content: Array<{ type: string; text?: string }> }>).slice(-1)[0].content[1].text as string
+            expect(instrucao.endsWith(`\n${LEITURA_DO_CROQUI}`)).toBe(true)
+            expect(instrucao.startsWith('A mensagem do vendedor traz uma FOTO')).toBe(true)
+            expect(textoDoSistema(comFoto.system)).not.toContain('PLANTA BAIXA')
+            llmResponde({ nome: 'Casa do João', itens: [{ tipologia: 'DP-02', largura_mm: 1200 }] })
+            await chamar('Levantamento Casa do João, uma janela de correr 1200 de largura')
+            const semFoto = comFerramenta().slice(-1)[0].corpo
+            expect(JSON.stringify(semFoto)).not.toContain('PLANTA BAIXA')
+        })
+
+        it('croqui: o catálogo SEM o agente CROQUI (nulo) — a foto segue com a instrução de sempre, sem falta de configuração', async () => {
+            const catalogo = require('@/lib/atendimentos-ia/catalogo-de-agentes') as typeof import('@/lib/atendimentos-ia/catalogo-de-agentes')
+            const { TEXTOS_DOS_AGENTES } = require('@/utils/__tests__/fixtures/agentes-do-catalogo') as typeof import('@/utils/__tests__/fixtures/agentes-do-catalogo')
+            const espia = jest.spyOn(catalogo, 'lerTextosDosAgentes').mockResolvedValue({ ...TEXTOS_DOS_AGENTES, leituraDoCroqui: null })
+            try {
+                estado.download = { bytes: FOTO }
+                daFoto()
+                await chamarComMidia(semLegenda())
+                expect(espia).toHaveBeenCalled()
+                const instrucao = (comFerramenta()[0].corpo.messages as Array<{ content: Array<{ type: string; text?: string }> }>).slice(-1)[0].content[1].text as string
+                expect(instrucao.startsWith('A mensagem do vendedor traz uma FOTO')).toBe(true)
+                expect(instrucao).not.toContain('PLANTA BAIXA')
+                expect(ultimoEnviado()).not.toContain('Falta de configuração')
+            } finally { espia.mockRestore() }
         })
 
         /**

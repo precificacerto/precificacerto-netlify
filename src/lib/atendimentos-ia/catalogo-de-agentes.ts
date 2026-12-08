@@ -35,7 +35,10 @@ export const SLOTS_LIDOS = [
     { campo: 'levantamentoDepois', agente: 'LEVANTAMENTO', slot: 'DEPOIS' },
     { campo: 'redacao', agente: 'REDACAO', slot: 'UNICO' },
     { campo: 'referencia', agente: 'REFERENCIA', slot: 'UNICO' },
-] as const satisfies ReadonlyArray<{ campo: keyof TextosDosAgentes; agente: string; slot: string }>
+] as const satisfies ReadonlyArray<{ campo: Exclude<keyof TextosDosAgentes, 'leituraDoCroqui'>; agente: string; slot: string }>
+
+/** O agente OPCIONAL (08/12/2026): a leitura de croqui, que vale para toda empresa e só vai ao modelo junto da foto ou do PDF. Ausente é nulo. */
+export const SLOT_DA_LEITURA_DO_CROQUI = { agente: 'CROQUI', slot: 'UNICO' } as const
 
 /** A falta de configuração: a frase já diz o que falta e onde ver (o padrão do PR D: "Falta de configuração — <o que falta>: verifique o catálogo em <seção>"). */
 export class FaltaDeConfiguracao extends Error {
@@ -76,6 +79,8 @@ export function montarTextosDosAgentes(agentes: readonly AgenteDoCatalogo[], sec
         if (doSlot.length === 0 || doSlot.every((x) => x.texto.trim() === '')) throw new FaltaDeConfiguracao(fraseDoAgenteSemTexto(nomeDe(agente), slot))
         saida[campo] = juntarSecoes(doSlot)
     }
+    const doCroqui = secoes.filter((x) => x.agente === SLOT_DA_LEITURA_DO_CROQUI.agente && x.slot === SLOT_DA_LEITURA_DO_CROQUI.slot).sort((x, y) => x.ordem - y.ordem)
+    saida.leituraDoCroqui = doCroqui.some((x) => x.texto.trim() !== '') ? juntarSecoes(doCroqui) : null
     return saida
 }
 
