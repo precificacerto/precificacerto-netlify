@@ -2,7 +2,7 @@
  * As MÃOS DE OBRA PRODUTIVAS da empresa — as vertentes de produção (dono do produto, 08/12/2026).
  *
  * Um escritório, várias vertentes (ex.: "Alumínio", "Vidro"), cada uma com o seu grupo de pessoas e o seu rótulo.
- * Tabela `mao_de_obra_produtiva` (migração 20261208000200). Quem não tem vertente é da PRINCIPAL:
+ * Tabela `mao_de_obra_produtiva` (migração 20261208000400). Quem não tem vertente é da PRINCIPAL:
  *  - lançamento do grupo MAO_DE_OBRA_PRODUTIVA com `mao_de_obra_id` nulo;
  *  - família do orçamentista com `mao_de_obra_id` nulo.
  * A principal pode ter linha (só para guardar o rótulo) ou não ter (rótulo "Principal"); os minutos dela continuam em
