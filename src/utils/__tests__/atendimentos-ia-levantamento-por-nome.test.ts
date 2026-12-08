@@ -4151,7 +4151,10 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: undefined }], escolhas: ESCOLHAS_QUE_FECHAM })
         await chamar(COM_CABECALHO('Vidro SIMPLES'))
         expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 05MM', vidro_codigo: 'VTIN05' })
-        expect(linhaIa().pop()).toMatch(/ vidro_padrao=1(\s|$)/)
+        // o "vidro simples" não é copiado para o item (nem vai ao modelo como vidro a resolver): quem decide é o padrão que confere
+        const linha = linhaIa().pop()
+        expect(linha).toMatch(/ vidro_padrao=1(\s|$)/)
+        expect(linha).not.toContain('vidro_do_cabecalho=')
     })
 
     it('SEM PADRÃO cadastrado para o grupo, nada se chuta: a esquadria fica sem vidro (o vidro_padrao da instrução não entra) e a conversa pergunta', async () => {

@@ -91,7 +91,7 @@ describe('o duplo sem composição nunca cai no vidro simples', () => {
     it('resolverVidroDito pergunta a composição ao vendedor', () => {
         const r = resolverVidroDito('Vidro DUPLO', itens)
         expect(r.ok).toBe(false)
-        expect(!r.ok && r.deObra).toBe('“Vidro DUPLO” não diz a composição do duplo (por exemplo 6/9/6)')
+        expect('deObra' in r ? r.deObra : null).toBe('“Vidro DUPLO” não diz a composição do duplo (por exemplo 6/9/6)')
     })
 })
 
@@ -104,4 +104,10 @@ describe('vidroDitoNaLinhaDaMedida — o vidro escrito na própria linha do item
         expect(vidroDitoNaLinhaDaMedida('DP-02 1200 x 1000 vidro simples', 1200, 1000)).toBe(false)
     })
     it('outra medida: não dito', () => expect(vidroDitoNaLinhaDaMedida('DP-02 1200 x 1000, vidro DUPLO', 1000, 1000)).toBe(false))
+})
+
+describe('a linha de dado não interrompe o bloco', () => {
+    it('"Cliente: Candice" entre o cabeçalho e a medida: a medida continua no bloco do cabeçalho', () => {
+        expect(vidroDoBlocoDaMedida('Janelas vidro 6mm\nCliente: Candice\n1 1.00x1.00', 1000, 1000)).toEqual({ texto: 'vidro 6mm', tipo: 'DITO' })
+    })
 })
