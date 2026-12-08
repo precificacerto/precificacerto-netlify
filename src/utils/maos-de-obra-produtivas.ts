@@ -79,3 +79,48 @@ export function temVertenteAlemDaPrincipal(linhas: ReadonlyArray<MaoDeObraProdut
 export function rotuloValido(nome: string): boolean {
   return nome === nome.trim() && nome.length >= 1 && nome.length <= 60
 }
+
+/** Uma linha de vertente no Hub (sob o grupo de mão de obra produtiva). */
+export interface VertenteNoHub {
+  /** `null` = a principal. */
+  id: string | null
+  rotulo: string
+  values: Record<string, number>
+  /** R$/mês: a média do Hub da vertente (soma ÷ meses com valor). */
+  mediaMensal: number
+  /**
+   * R$/min = média ÷ minutos da vertente. Nulo quando não há minutos (secundária sem funcionários/horas) e
+   * sempre na principal, cujos minutos ficam na aba Cálculo e cujo custo por minuto já é o de hoje.
+   */
+  custoPorMinuto: number | null
+}
+
+/**
+ * As linhas das vertentes no Hub: as que têm lançamento e as ativas cadastradas, a principal primeiro e as outras na
+ * ordem da lista. Vazio quando a empresa só tem a principal — aí o grupo não se divide.
+ */
+export function vertentesNoHub(
+  porVertente: ReadonlyArray<{ maoDeObraId: string | null; values: Record<string, number>; averageRS: number }> | undefined,
+  linhas: ReadonlyArray<MaoDeObraProdutiva>,
+): VertenteNoHub[] {
+  const dados = porVertente ?? []
+  const algumaSecundaria = temVertenteAlemDaPrincipal(linhas) || dados.some((d) => d.maoDeObraId !== null)
+  if (!algumaSecundaria) return []
+
+  const ids: Array<string | null> = [null, ...vertentesAtivas(linhas).filter((v) => !v.principal).map((v) => v.id)]
+  for (const d of dados) if (!ids.includes(d.maoDeObraId)) ids.push(d.maoDeObraId)
+
+  return ids.map((id) => {
+    const d = dados.find((x) => x.maoDeObraId === id)
+    const mediaMensal = d?.averageRS ?? 0
+    const linha = id ? linhas.find((l) => l.id === id) : undefined
+    const minutos = linha ? minutosMensaisDaVertente(linha) : 0
+    return {
+      id,
+      rotulo: rotuloDaVertente(id, linhas),
+      values: d?.values ?? {},
+      mediaMensal,
+      custoPorMinuto: id && minutos > 0 ? Math.round((mediaMensal / minutos) * 10000) / 10000 : null,
+    }
+  })
+}

@@ -16,11 +16,11 @@ const VERTENTE_ALUMINIO = '11111111-0000-0000-0000-00000000a1a1'
 function clienteFalso(tabelas: Record<string, Linha[]>): ClienteDoHub {
   const consulta = (tabela: string) => {
     const linhas = tabelas[tabela] ?? []
-    const resposta = { data: linhas, error: null }
+    const resposta = { data: linhas, error: null as unknown }
     const encadeia: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'lte', 'gte', 'lt', 'order']) encadeia[m] = () => encadeia
-    encadeia.maybeSingle = async () => ({ data: linhas[0] ?? null, error: null })
-    encadeia.single = async () => ({ data: linhas[0] ?? null, error: null })
+    encadeia.maybeSingle = async () => ({ data: linhas[0] ?? null, error: null as unknown })
+    encadeia.single = async () => ({ data: linhas[0] ?? null, error: null as unknown })
     encadeia.then = (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve(resposta).then(ok, erro)
     return encadeia
   }

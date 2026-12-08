@@ -94,14 +94,24 @@ export const GRUPO_MO_PRODUTIVA = 'MAO_DE_OBRA_PRODUTIVA'
 /** A chave interna da principal no acumulador (o id é nulo). */
 const CHAVE_DA_PRINCIPAL = ''
 
-/** Soma o lançamento do grupo de MO produtiva na vertente dele. As DUAS cópias do laço do Hub chamam esta. */
+/** O que o acumulador lê do lançamento (o tipo gerado de `cash_entries` ainda não tem estas colunas). */
+interface LancamentoDaVertente {
+  expense_group?: string | null
+  mao_de_obra_id?: string | null
+}
+
+/**
+ * Soma o lançamento na vertente dele, se for do grupo de MO produtiva; os outros grupos passam direto. As DUAS
+ * cópias do laço do Hub chamam esta.
+ */
 function acumulaNaVertente(
   acc: Record<string, HubMonthData>,
-  maoDeObraId: string | null | undefined,
+  entry: LancamentoDaVertente,
   monthKey: string,
   amount: number,
 ): void {
-  const chave = maoDeObraId || CHAVE_DA_PRINCIPAL
+  if (entry.expense_group !== GRUPO_MO_PRODUTIVA) return
+  const chave = entry.mao_de_obra_id || CHAVE_DA_PRINCIPAL
   const meses = acc[chave] ?? (acc[chave] = {})
   meses[monthKey] = (meses[monthKey] || 0) + amount
 }
@@ -366,9 +376,7 @@ export async function calculateHubData(tenantId: string, cliente: ClienteDoHub =
       }
       expenseByGroupByMonth[entry.expense_group][monthKey] =
         (expenseByGroupByMonth[entry.expense_group][monthKey] || 0) + amount
-      if (entry.expense_group === GRUPO_MO_PRODUTIVA) {
-        acumulaNaVertente(moProdutivaPorVertente, (entry as { mao_de_obra_id?: string | null }).mao_de_obra_id, monthKey, amount)
-      }
+      acumulaNaVertente(moProdutivaPorVertente, entry as unknown as LancamentoDaVertente, monthKey, amount)
 
       // Nível categoria (detalhe dentro do grupo)
       if (entry.expense_category) {
@@ -606,9 +614,7 @@ export async function calculateHubDataPrevMonth(tenantId: string, cliente: Clien
       }
       expenseByGroupByMonth[entry.expense_group][monthKey] =
         (expenseByGroupByMonth[entry.expense_group][monthKey] || 0) + amount
-      if (entry.expense_group === GRUPO_MO_PRODUTIVA) {
-        acumulaNaVertente(moProdutivaPorVertente, (entry as { mao_de_obra_id?: string | null }).mao_de_obra_id, monthKey, amount)
-      }
+      acumulaNaVertente(moProdutivaPorVertente, entry as unknown as LancamentoDaVertente, monthKey, amount)
 
       if (entry.expense_category) {
         const catKey = entry.expense_category as string

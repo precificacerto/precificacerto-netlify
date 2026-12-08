@@ -34,8 +34,8 @@ jest.mock('@/supabase/admin', () => ({
       q.limit = () => q
       q.insert = (v: Linha) => { op = 'insert'; valores = v; return q }
       q.update = (v: Linha) => { op = 'update'; valores = v; return q }
-      q.maybeSingle = async () => (op === 'select' ? { data: linhas()[0] ?? null, error: null } : grava())
-      q.single = async () => (op === 'select' ? { data: linhas()[0] ?? null, error: null } : grava())
+      q.maybeSingle = async () => (op === 'select' ? { data: linhas()[0] ?? null, error: null as unknown } : grava())
+      q.single = async () => (op === 'select' ? { data: linhas()[0] ?? null, error: null as unknown } : grava())
       q.then = (ok: (v: unknown) => unknown) => Promise.resolve(op === 'select' ? { data: linhas(), error: null } : grava()).then(ok)
       return q
     },
