@@ -18,10 +18,13 @@
  *   AVALIACAO_VIA_GATEWAY       opcional: "1" manda as chamadas do modelo ao AI Gateway da Vercel (ai-gateway.vercel.sh), com o mesmo
  *                               modelo (anthropic/claude-sonnet-5.5). A chave vem do segredo de rede do ambiente (cabeçalho x-api-key);
  *                               o código do agente não muda, só o fetch desta rodada é desviado
+ *   AVALIACAO_CROQUI_DA_MIGRACAO opcional: o caminho de uma migração que regrava o texto do agente CROQUI (a seção CROQUI/UNICO) e ainda não está em
+ *                               produção. O texto entre $t$…$t$ dela substitui, SÓ NA LEITURA desta rodada e em memória (`Sobreposicao` do banco
+ *                               híbrido), o texto lido de produção; nada é escrito. O caso cuja leitura não passou pela seção sai com erro
  */
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { criarBancoHibrido, type BancoHibrido } from '@/lib/atendimentos-ia/avaliacao/banco-hibrido'
+import { criarBancoHibrido, type BancoHibrido, type Sobreposicao } from '@/lib/atendimentos-ia/avaliacao/banco-hibrido'
 import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import { pontuar, type Gabarito, type EsquadriaGravada, type Placar } from '@/lib/atendimentos-ia/avaliacao/placar'
 
@@ -50,6 +53,16 @@ if (VIA_GATEWAY) {
 
 const AGENTE_NOVO = process.env.AVALIACAO_AGENTE_NOVO === '1'
 
+/** O texto do CROQUI de uma migração ainda não aplicada (o único bloco $t$…$t$ dela), ou nulo. Mais de um bloco: recusa, para não medir o texto errado. */
+const CROQUI_DA_MIGRACAO = ((): { caminho: string; texto: string } | null => {
+    const caminho = process.env.AVALIACAO_CROQUI_DA_MIGRACAO
+    if (!caminho) return null
+    const sql = readFileSync(resolve(caminho), 'utf8').replace(/\r\n/g, '\n')
+    const blocos = [...sql.matchAll(/\$t\$([\s\S]*?)\$t\$/g)].map((m) => m[1])
+    if (blocos.length !== 1 || !/agente = 'CROQUI' AND s\.slot = 'UNICO'/.test(sql)) throw new Error(`AVALIACAO_CROQUI_DA_MIGRACAO: ${caminho} não é uma migração do texto do CROQUI com um bloco só`)
+    return { caminho, texto: blocos[0] }
+})()
+
 const estado: { banco: BancoHibrido | null } = { banco: null }
 jest.mock('@/supabase/admin', () => ({
     get supabaseAdmin() {
@@ -60,7 +73,7 @@ jest.mock('@/supabase/admin', () => ({
 
 type Turno = { texto: string; arquivo?: { caminho: string; mime: string; tipo: 'imagem' | 'documento' } }
 type Caso = { id: string; descricao: string; tenant_id: string; remetente_id: string; turnos: Turno[]; gabarito: Gabarito; observacoes?: string[] }
-type ResultadoDoCaso = { id: string; descricao: string; respostas: string[][]; placar: Placar | null; erro: string | null; escritasBloqueadas: number; ms: number }
+type ResultadoDoCaso = { id: string; descricao: string; respostas: string[][]; placar: Placar | null; erro: string | null; escritasBloqueadas: number; ms: number; ambientes?: Array<{ largura_mm: unknown; altura_mm: unknown; quantidade: unknown; ambientes: unknown }> }
 
 /** O cliente de leitura com um tipo mínimo: os tipos completos, checados a partir de scripts/, levam o tsc ao TS2589 noutro arquivo. */
 type Consulta = PromiseLike<{ data: unknown; error: { message: string } | null }> & { [m: string]: (...a: unknown[]) => Consulta }
@@ -104,7 +117,10 @@ function instalarWhatsApp(capturadas: string[], arquivo: () => Turno['arquivo'] 
 async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
     const inicio = Date.now()
     const real = (jest.requireActual('@supabase/supabase-js') as { createClient: CriarCliente }).createClient(URL_DO_BANCO, process.env.SUPABASE_LEITURA_AVALIACAO || 'trocada-pelo-segredo-de-rede', { auth: { autoRefreshToken: false, persistSession: false } })
-    estado.banco = criarBancoHibrido(real)
+    const sobreposicoes: Sobreposicao[] = CROQUI_DA_MIGRACAO
+        ? [{ tabela: 'orcamentista_agente_secao', onde: { agente: 'CROQUI', slot: 'UNICO' }, campos: { texto: CROQUI_DA_MIGRACAO.texto }, aplicadas: 0 }]
+        : []
+    estado.banco = criarBancoHibrido(real, {}, sobreposicoes)
     const respostas: string[][] = []
     let turnoAtual: Turno | undefined
     const capturadas: string[] = []
@@ -140,6 +156,8 @@ async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
             await conduzirMensagem({ tenantId: caso.tenant_id, remetenteId: caso.remetente_id, telefone, texto: turno.texto, wuzapiToken, conversaId, entrada, ...(midia ? { midia } : {}) })
             respostas.push([...capturadas])
         }
+        // a sobreposição pedida que não alcançou a leitura: a rodada estaria medindo o texto de produção achando que mede o da migração
+        if (sobreposicoes.some((x) => x.aplicadas === 0)) throw new Error('a seção CROQUI/UNICO não foi lida: a sobreposição do texto da migração não se aplicou')
         const mem = estado.banco.memoria
         const lev = [...(mem.orcamentista_levantamento ?? [])].sort((a, b) => String(b.atualizado_em).localeCompare(String(a.atualizado_em)))[0]
         const itens = lev ? (mem.orcamentista_levantamento_item ?? []).filter((x) => x.levantamento_id === lev.id) : []
@@ -148,7 +166,9 @@ async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
             largura_mm: (x.largura_mm as number) ?? null, altura_mm: (x.altura_mm as number) ?? null, quantidade: (x.quantidade as number) ?? null,
             tipologia: (x.tipologia as string) ?? null, cor_perfil: (x.cor_perfil as string) ?? null, vidro_codigo: (x.vidro_codigo as string) ?? null,
         }))
-        return { id: caso.id, descricao: caso.descricao, respostas, placar: pontuar(caso.gabarito, gravadas, (lev?.nome as string) ?? null), erro: null, escritasBloqueadas: estado.banco.escritasBloqueadas.length, ms: Date.now() - inicio }
+        // os ambientes de cada esquadria gravada (o placar não os pontua; vão ao relatório para a leitura da planta ser conferida)
+        const ambientes = itens.map((x) => ({ largura_mm: x.largura_mm ?? null, altura_mm: x.altura_mm ?? null, quantidade: x.quantidade ?? null, ambientes: x.ambientes ?? null }))
+        return { id: caso.id, descricao: caso.descricao, respostas, placar: pontuar(caso.gabarito, gravadas, (lev?.nome as string) ?? null), erro: null, escritasBloqueadas: estado.banco.escritasBloqueadas.length, ms: Date.now() - inicio, ambientes }
     } catch (e) {
         return { id: caso.id, descricao: caso.descricao, respostas, placar: null, erro: e instanceof Error ? e.message : String(e), escritasBloqueadas: estado.banco?.escritasBloqueadas.length ?? 0, ms: Date.now() - inicio }
     } finally {
@@ -162,7 +182,7 @@ function relatorio(rotulo: string, resultados: ResultadoDoCaso[]): string {
     const media = comNota.length ? comNota.reduce((s, r) => s + (r.placar as Placar).nota, 0) / comNota.length : 0
     const linhas = [
         `# Avaliação do agente — ${rotulo}`, '',
-        `Data: ${new Date().toISOString()}. Casos: ${resultados.length}. Nota média: **${media.toFixed(1)}**. Agente: ${AGENTE_NOVO ? 'modo novo (interruptor ligado)' : 'modo atual'}.`, '',
+        `Data: ${new Date().toISOString()}. Casos: ${resultados.length}. Nota média: **${media.toFixed(1)}**. Agente: ${AGENTE_NOVO ? 'modo novo (interruptor ligado)' : 'modo atual'}.${CROQUI_DA_MIGRACAO ? ` Texto do CROQUI: o da migração \`${CROQUI_DA_MIGRACAO.caminho}\` (sobreposto na leitura, nada escrito em produção).` : ''}`, '',
         '| caso | nota | achadas | inventadas | cliente | escritas bloqueadas | tempo |', '|---|---:|---:|---:|---|---:|---:|',
         ...resultados.map((r) => r.placar
             ? `| ${r.id} | ${r.placar.nota} | ${r.placar.achadas}/${r.placar.esperadas} | ${r.placar.inventadas.length} | ${r.placar.cliente ? (r.placar.cliente.certo ? 'certo' : 'errado') : '—'} | ${r.escritasBloqueadas} | ${(r.ms / 1000).toFixed(0)} s |`
@@ -180,6 +200,11 @@ function relatorio(rotulo: string, resultados: ResultadoDoCaso[]): string {
                 linhas.push(`- ${e.largura_mm}x${e.altura_mm}: ${c.achada ? (erros.length ? erros.join('; ') : 'certo') : 'NÃO ACHADA'}`)
             }
             linhas.push('')
+            if (r.ambientes?.length) {
+                linhas.push('Gravadas (largura x altura, quantidade, ambientes):', '')
+                for (const a of r.ambientes) linhas.push(`- ${a.largura_mm}x${a.altura_mm} x${a.quantidade}: ${Array.isArray(a.ambientes) ? (a.ambientes as Array<{ ambiente: string; quantidade: number }>).map((x) => `${x.ambiente} ${x.quantidade}`).join(', ') : 'sem ambiente'}`)
+                linhas.push('')
+            }
         }
     }
     return linhas.join('\n')
