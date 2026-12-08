@@ -51,16 +51,39 @@ const ENCHIMENTO = new Set(['vidro', 'vidros', 'de', 'do', 'da', 'com', 'em', 'e
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '')
 
-/** As palavras do texto: minúsculas, sem acento, número separado da letra ("4mm" → "4", "mm"), vírgula decimal como ponto. */
+/**
+ * O VIDRO DUPLO (dono do produto, 07/12/2026): "quando o vendedor trazer uma sigla de 6/9/6 [...] é um vidro duplo, que é 6 milímetros comum,
+ * mais 9 de câmara de ar, mais 6 milímetros de vidro [...] pelo fato de não ter uma cor como variável agregada nessa informação, ele é incolor.
+ * Então sempre a premissa é que é vidro incolor." A composição são EXATAMENTE três números separados por "/" (o vidro, a câmara, o vidro); a
+ * espessura é a soma (6/9/6 = 21 mm) e vale como a escrita com unidade. Dois números ("4/6") e quatro ou mais (o espaçador de duplagem
+ * "5,5 / 6,5 / 7,5 / 8,5") NÃO são duplo. A cor não dita é incolor (`lerVidro`); o tipo não dito é comum (na tradução, `vidro-da-tabela.ts`).
+ */
+const COMPOSICAO_DUPLA = /(?<![\d.,]|[\d.,]\s*\/\s*)(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)(?![\d.,]|\s*\/\s*\d)/
+
+export type Duplo = { externo: number; camara: number; interno: number }
+/** A composição do vidro duplo que o texto diz ("6/9/6" → 6, 9, 6), ou null. */
+export function duploDoTexto(texto: unknown): Duplo | null {
+    if (typeof texto !== 'string') return null
+    const m = COMPOSICAO_DUPLA.exec(texto)
+    if (!m) return null
+    const n = (x: string) => Number(x.replace(',', '.'))
+    return { externo: n(m[1]), camara: n(m[2]), interno: n(m[3]) }
+}
+
+const PALAVRAS_DO_DUPLO = new Set(['duplo', 'dupla', 'duplos', 'insulado', 'camara', 'ar', 'dp'])
+const ehDuplo = (p: string) => /^\d+(?:\.\d+)?\/\d+(?:\.\d+)?\/\d+(?:\.\d+)?$/.test(p)
+
+/** As palavras do texto: minúsculas, sem acento, número separado da letra ("4mm" → "4", "mm"), vírgula decimal como ponto; a composição do duplo ("6 / 9 / 6") é UMA palavra, "6/9/6". */
 export function palavrasDoVidro(texto: string): string[] {
     return semAcento(texto.toLowerCase())
         .replace(/(\d),(\d)/g, '$1.$2')
         .replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2')
-        .split(/[^a-z0-9.+]+/).map((p) => p.replace(/^[.+]+|[.+]+$/g, '')).filter(Boolean)
+        .replace(/(?<![\d.]|[\d.]\s*\/\s*)(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)(?![\d.]|\s*\/\s*\d)/g, '$1/$2/$3')
+        .split(/[^a-z0-9.+/]+/).flatMap((p) => (ehDuplo(p) ? [p] : p.split('/'))).map((p) => p.replace(/^[.+]+|[.+]+$/g, '')).filter(Boolean)
 }
 
-const ehNumero = (p: string) => /^\d+(?:\.\d+)?(?:\+\d+(?:\.\d+)?)?$/.test(p)
-const numeroNormal = (p: string) => p.split('+').map((x) => String(Number(x))).join('+')
+const ehNumero = (p: string) => ehDuplo(p) || /^\d+(?:\.\d+)?(?:\+\d+(?:\.\d+)?)?$/.test(p)
+const numeroNormal = (p: string) => (ehDuplo(p) ? p.split('/').map((x) => String(Number(x))).join('/') : p.split('+').map((x) => String(Number(x))).join('+'))
 
 // ── O LEITOR CANÔNICO do texto do vidro (dono do produto, 08/11/2026) ──────────────────────────────────────────────────────────────────────
 /**
@@ -96,14 +119,14 @@ export type LeituraDoVidro = {
 type NumeroNoTexto = { inicio: number; fim: number; numero: string; valor: number | null; comUnidade: boolean }
 
 /** O número, a composição ("4+4", "4 + 4") e a unidade logo depois ("mm", "milímetro(s)"), com a posição no texto. */
-const NUMERO_DO_VIDRO = /(?<![\d.,+])(\d+(?:[.,]\d+)?(?:\s*\+\s*\d+(?:[.,]\d+)?)*)(?!\d)(\s*(?:mm|mil[ií]metros?)(?![\p{L}\d]))?/giu
+const NUMERO_DO_VIDRO = /(?<![\d.,+])((?<![\d.,]\s*\/\s*)\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?(?![\d.,]|\s*\/\s*\d)|\d+(?:[.,]\d+)?(?:\s*\+\s*\d+(?:[.,]\d+)?)*)(?!\d)(\s*(?:mm|mil[ií]metros?)(?![\p{L}\d]))?/giu
 
 function numerosNoTexto(texto: string): NumeroNoTexto[] {
     return [...texto.matchAll(NUMERO_DO_VIDRO)].map((m) => {
         const numero = numeroNormal(m[1].replace(/\s+/g, '').replace(/,/g, '.'))
-        // a composição "A+B" é A+B mm (25/11/2026): a soma das lâminas, e vale como a espessura escrita com unidade
-        const composta = numero.includes('+')
-        const valor = composta ? numero.split('+').reduce((s, x) => s + Number(x), 0) : Number(numero)
+        // a composição "A+B" é A+B mm (25/11/2026), e o duplo "A/C/B" é A+C+B mm (07/12/2026): a soma, e vale como a espessura escrita com unidade
+        const composta = numero.includes('+') || ehDuplo(numero)
+        const valor = composta ? numero.split(/[+/]/).reduce((s, x) => s + Number(x), 0) : Number(numero)
         // a soma sai sem o resíduo do ponto flutuante ("3.5+3.5" → 7, nunca 7.000000001)
         const exato = Number.isFinite(valor) && valor > 0 ? Math.round(valor * 1000) / 1000 : null
         return { inicio: m.index ?? 0, fim: (m.index ?? 0) + m[0].length, numero, valor: exato, comUnidade: m[2] !== undefined || composta }
@@ -145,6 +168,12 @@ export function lerVidro(texto: unknown, aceitas: readonly number[] | null = nul
     }
     // "3+3" é laminado por construção, mesmo sem a palavra
     if (leitura.tipo === null && leitura.numeros.some((n) => n.includes('+'))) leitura.tipo = 'laminado'
+    // o duplo sem cor dita é INCOLOR, a premissa do dono do produto (07/12/2026); o tipo não dito fica nulo aqui (a tradução o lê como comum)
+    if (leitura.numeros.some(ehDuplo)) {
+        leitura.cor ??= 'incolor'
+        // "duplo", "câmara", "ar" só repetem o que a composição já diz: não distinguem um duplo de outro
+        leitura.resto = leitura.resto.filter((p) => !PALAVRAS_DO_DUPLO.has(p))
+    }
     return leitura
 }
 

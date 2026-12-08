@@ -207,3 +207,55 @@ describe('(pedido 0041) o vidro mini boreal de 4 mm não leva baguete', () => {
         expect(V().vidroSemBaguete('VIDRO MINI BOREAL', null)).toBe(false)
     })
 })
+
+describe('(D) o VIDRO DUPLO dito pela composição "6/9/6" (dono do produto, 07/12/2026)', () => {
+    // "quando o vendedor trazer uma sigla de 6/9/6 [...] é um vidro duplo, que é 6 milímetros comum, mais 9 de câmara de ar, mais 6 milímetros de
+    // vidro [...] pelo fato de não ter uma cor como variável agregada nessa informação, ele é incolor."
+    const DP02 = [4, 5, 6, 8, 18, 20, 21, 24]
+
+    it('"6/9/6" é UM vidro de 21 mm (6 + 9 + 6), incolor, e nunca o simples de 6 mm', () => {
+        const l = V().lerVidro('6/9/6', DP02)
+        expect(l.espessura_mm).toBe(21)
+        expect(l.espessuras_ambiguas).toBeNull()
+        expect(l.numeros).toEqual(['6/9/6'])
+        expect(l.cor).toBe('incolor')
+        expect(V().duploDoTexto('6/9/6')).toEqual({ externo: 6, camara: 9, interno: 6 })
+    })
+
+    it('vale sem a lista da tipologia, com espaços, com "mm" e com vírgula: a composição é como a escrita com unidade', () => {
+        expect(V().lerVidro('6/9/6').espessura_mm).toBe(21)
+        expect(V().lerVidro('vidro duplo 6 / 9 / 6 mm').espessura_mm).toBe(21)
+        expect(V().lerVidro('4/9,5/4').espessura_mm).toBe(17.5)
+        expect(V().duploDoTexto('4/9,5/4')).toEqual({ externo: 4, camara: 9.5, interno: 4 })
+    })
+
+    it('a cor DITA vale; a não dita é incolor', () => {
+        expect(V().lerVidro('6/9/6 fumê').cor).toBe('fume')
+        expect(V().lerVidro('duplo 6/9/6').cor).toBe('incolor')
+    })
+
+    it('não é duplo: duas partes ("4/6"), quatro partes, ou número solto', () => {
+        expect(V().duploDoTexto('4/6')).toBeNull()
+        expect(V().duploDoTexto('5,5 / 6,5 / 7,5 / 8,5 / 9,5MM')).toBeNull()
+        expect(V().duploDoTexto('incolor 6 mm')).toBeNull()
+        expect(V().lerVidro('incolor 6 mm').cor).toBe('incolor')
+        expect(V().lerVidro('6 mm').cor).toBeNull()
+    })
+
+    it('a forma canônica junta as grafias do mesmo duplo e separa as outras composições e o simples', () => {
+        const f = V().formaCanonicaDoVidro
+        expect(f('6/9/6')).toBe(f('duplo incolor 6/9/6'))
+        expect(f('6/9/6')).toBe(f('6 / 9 / 6 mm'))
+        expect(f('6/9/6')).not.toBe(f('6 mm'))
+        expect(f('6/9/6')).not.toBe(f('6/12/6'))
+        expect(f('6/9/6')).not.toBe(f('6/9/6 fume'))
+    })
+
+    it('a poda mantém a composição inteira: o modelo que completa "duplo incolor" perde só o que completou', () => {
+        expect(V().vidroPodado('vidro duplo incolor 6/9/6', '6/9/6')).toBe('vidro 6/9/6')
+        expect(V().vidroPodado('6/9/6', 'Composição do vidro duplo? 6/9/6')).toBe('6/9/6')
+        expect(V().vidroPodado('6/9/6', '6 / 9 / 6')).toBe('6/9/6')
+        // outra composição não está na mensagem
+        expect(V().vidroPodado('6/12/6', '6/9/6')).toBeNull()
+    })
+})

@@ -178,7 +178,7 @@
          },
          "vidro": {
           "type": "string",
-          "description": "O vidro COMO o vendedor o escreveu NESTA mensagem (\"vidro 4mm\" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse."
+          "description": "O vidro COMO o vendedor o escreveu NESTA mensagem (\"vidro 4mm\" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse. A composição com três números e \"/\" (\"6/9/6\") é o vidro DUPLO — vidro de 6 mm + câmara de ar de 9 mm + vidro de 6 mm —: copie a composição inteira como ele escreveu; o tipo ou a cor dita junto (\"6/9/6 temperado\", \"6/9/6 fumê\") é do SEGUNDO vidro, e o primeiro é incolor comum; sem cor dita, o duplo é incolor, e a cor não se pergunta."
          },
          "vidro_padrao": {
           "type": "string",
@@ -472,7 +472,7 @@
          },
          "vidro": {
           "type": "string",
-          "description": "O vidro COMO o vendedor o escreveu NESTA mensagem (\"vidro 4mm\" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse."
+          "description": "O vidro COMO o vendedor o escreveu NESTA mensagem (\"vidro 4mm\" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse. A composição com três números e \"/\" (\"6/9/6\") é o vidro DUPLO — vidro de 6 mm + câmara de ar de 9 mm + vidro de 6 mm —: copie a composição inteira como ele escreveu; o tipo ou a cor dita junto (\"6/9/6 temperado\", \"6/9/6 fumê\") é do SEGUNDO vidro, e o primeiro é incolor comum; sem cor dita, o duplo é incolor, e a cor não se pergunta."
          },
          "vidro_padrao": {
           "type": "string",
