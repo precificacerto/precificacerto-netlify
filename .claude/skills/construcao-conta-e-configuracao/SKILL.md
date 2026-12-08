@@ -41,7 +41,6 @@ aqui muda o preço de tudo. O plano só limita o número de usuários.
 | ↳ Fiscal/Tributário | `TaxTabContent` | `tenant_settings` (regime, anexo do Simples, presunções LP, RET, IBS/CBS, ISS) |
 | ↳ Equipe | aba Equipe | `tenant_settings` (produtivos, administrativos, carga horária) |
 | ↳ Cálculo | aba Configurações de Cálculo | `tenant_settings.calc_type`, `workload_unit`, `tenant_expense_config` |
-| ↳ Dicionário | `DicionarioDoAgente` | `/api/atendimentos-ia/dicionario` |
 | Minha conta | `src/pages/minha-conta` | `users` |
 | Planos | `src/constants/plans.ts`, `src/pages/planos` | Stripe |
 | Guarda de conta | `src/pages/_app.tsx` (`AuthGuard`), `src/contexts/auth.context.tsx` | — |
@@ -84,7 +83,6 @@ Texto e rótulo: nível 1. Tela sem gravação nova: nível 2. Campo que entra n
 - `onboardingCompleted = cnpj_cpf && segment` (`auth.context.tsx:282`): apagar o "Segmento" em Configurações manda o
   admin de volta ao onboarding.
 - `src/pages/onboarding-expenses` é tela órfã (ninguém aponta para ela).
-- Aba Dicionário aparece mesmo sem a seção I.A. ligada.
 
 ## Não fazer
 
