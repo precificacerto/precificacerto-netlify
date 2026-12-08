@@ -43,6 +43,8 @@ export const ROTAS_DA_BASE = {
     /** PUT `{ cnpj, nome, regime, das }` — `superadmin_gravar_cnpj_da_empresa`: o CNPJ da empresa e a alíquota única do DAS (06/12/2026). */
     /** PUT `{ materia_prima, cnpj_id | null }` — `superadmin_definir_cnpj_da_materia_prima`: a família pertence a um CNPJ da empresa. */
     cnpjDaMateriaPrima: (tenantId: string) => daEmpresa('/cnpj-da-materia-prima', tenantId),
+    /** PUT `{ materia_prima, mao_de_obra_id | null }` — `superadmin_definir_mao_de_obra_da_materia_prima`: a mão de obra produtiva da família (nulo = a principal). */
+    maoDeObraDaMateriaPrima: (tenantId: string) => daEmpresa('/mao-de-obra-da-materia-prima', tenantId),
     /** PUT `{ materia_prima, nome }` — `superadmin_renomear_materia_prima`: o título da família é digitado, e é o nome da matéria-prima. */
     nomeDaMateriaPrima: (tenantId: string) => daEmpresa('/nome-da-materia-prima', tenantId),
     /** GET e PUT `{ logo }` — a MARCA da empresa (16/11/2026): a logo do cabeçalho do arquivo do orçamento. */

@@ -35,6 +35,7 @@ import {
     arvoreDoDepois, formularioDaArvore, planoDaArvore, type ArvoreLida, type EstadoDaArvore,
 } from '@/page-parts/atendimentos-ia/base-de-conhecimento/arvore'
 import { CnpjDaFamilia, CnpjsDaEmpresa } from './cnpjs-da-empresa.component'
+import { MaoDeObraDaFamilia } from './mao-de-obra-da-familia.component'
 import { MateriasPrimas } from '@/page-parts/atendimentos-ia/base-de-conhecimento/materias-primas.component'
 import { EtapasDaFamilia } from '@/page-parts/atendimentos-ia/etapas-da-familia.component'
 
@@ -201,6 +202,13 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
         message.success('CNPJ da família salvo')
     }
 
+    /** A mão de obra produtiva da família grava na hora, por rota própria, e relê a árvore — só sem alteração pendente. Nulo = a principal. */
+    async function vincularMaoDeObra(materiaPrimaId: string, maoDeObraId: string | null) {
+        await chamarRota(ROTAS_DA_BASE.maoDeObraDaMateriaPrima(tenantId), 'PUT', { materia_prima: materiaPrimaId, mao_de_obra_id: maoDeObraId })
+        await relerAArvore()
+        message.success('Mão de obra da família salva')
+    }
+
     /** O título da família é o nome da matéria-prima: grava na hora, por rota própria, e relê a árvore — só sem alteração pendente. */
     async function renomear(materiaPrimaId: string, nome: string) {
         setErroDoNome(null)
@@ -311,6 +319,10 @@ export function BaseDeConhecimento({ tenantId, topo }: { tenantId: string; topo:
             cnpjDaFamilia={arvore?.cnpjs_da_empresa ? (m) => (
                 <CnpjDaFamilia key={`${m.id}:${(arvore.materias_primas.find((x) => x.id === m.id)?.cnpj_id) ?? ''}`} cnpjs={arvore.cnpjs_da_empresa ?? []} travado={pendentes > 0}
                     cnpjId={arvore.materias_primas.find((x) => x.id === m.id)?.cnpj_id ?? null} aoVincular={(id) => vincularCnpj(m.id as string, id)} />
+            ) : undefined}
+            maoDeObraDaFamilia={arvore?.maos_de_obra ? (m) => (
+                <MaoDeObraDaFamilia maos={arvore.maos_de_obra ?? []} travado={pendentes > 0}
+                    maoDeObraId={arvore.materias_primas.find((x) => x.id === m.id)?.mao_de_obra_id ?? null} aoVincular={(id) => vincularMaoDeObra(m.id as string, id)} />
             ) : undefined}
             aoRenomear={renomear} erroDoNome={erroDoNome} etapasDaFamilia={(m) => (
                 <EtapasDaFamilia key={m.id} tenantId={tenantId} materiaPrimaId={m.id as string} nichoId={arvore?.nicho?.id ?? null}

@@ -343,11 +343,12 @@ function FamiliaDaMateriaPrima({ m, arvore, daFamilia }: { m: MateriaPrimaDoForm
     )
 }
 
-function BlocoDaMateriaPrima({ m, i, arvore, mudarEstado, erros, erroDaFuncao, daFamilia, doFormato = null, doTitulo, etapasDaFamilia, cnpjDaFamilia = null }: {
+function BlocoDaMateriaPrima({ m, i, arvore, mudarEstado, erros, erroDaFuncao, daFamilia, doFormato = null, doTitulo, etapasDaFamilia, cnpjDaFamilia = null, maoDeObraDaFamilia = null }: {
     m: MateriaPrimaDoFormulario; i: number; arvore: ArvoreLida; mudarEstado: Mudar; erros: string[]; erroDaFuncao: { categoria: string; mensagem: string } | null; daFamilia: DaFamilia | null
     doFormato?: DoFormato | null
     doTitulo: DoTitulo | null; etapasDaFamilia: ((m: MateriaPrimaDoFormulario) => React.ReactNode) | null
     cnpjDaFamilia?: ((m: MateriaPrimaDoFormulario) => React.ReactNode) | null
+    maoDeObraDaFamilia?: ((m: MateriaPrimaDoFormulario) => React.ReactNode) | null
 }) {
     const mudarMp = (f: (x: MateriaPrimaDoFormulario) => MateriaPrimaDoFormulario) =>
         mudarEstado((e) => ({ ...e, materias: e.materias.map((x) => (x.local === m.local ? f(x) : x)) }))
@@ -368,6 +369,7 @@ function BlocoDaMateriaPrima({ m, i, arvore, mudarEstado, erros, erroDaFuncao, d
             <FamiliaDaMateriaPrima m={m} arvore={arvore} daFamilia={daFamilia} />
             <FormatoDaMateriaPrima m={m} arvore={arvore} doFormato={doFormato} />
             {cnpjDaFamilia && m.id ? cnpjDaFamilia(m) : null}
+            {maoDeObraDaFamilia && m.id ? maoDeObraDaFamilia(m) : null}
             {/* AS ETAPAS DESTA FAMÍLIA, ACIMA DA RAMIFICAÇÃO 1 e antes dos fornecedores: cada uma seleciona o seu motor do catálogo */}
             {m.id && m.familia && etapasDaFamilia && (
                 <div data-etapas-da-materia-prima style={{ marginBottom: 12 }}>
@@ -388,7 +390,7 @@ function BlocoDaMateriaPrima({ m, i, arvore, mudarEstado, erros, erroDaFuncao, d
 }
 
 // ── O cartão ───────────────────────────────────────────────────────────────────────────────
-export function MateriasPrimas({ arvore, erroAoLer, estado, mudar, erros, erroDaRota, naoEnviado, aoMudarAFamilia, familiaTravada = false, erroDaFamilia = null, aoMudarOFormato, erroDoFormato = null, aoRenomear, erroDoNome = null, etapasDaFamilia, cnpjDaFamilia }: {
+export function MateriasPrimas({ arvore, erroAoLer, estado, mudar, erros, erroDaRota, naoEnviado, aoMudarAFamilia, familiaTravada = false, erroDaFamilia = null, aoMudarOFormato, erroDoFormato = null, aoRenomear, erroDoNome = null, etapasDaFamilia, cnpjDaFamilia, maoDeObraDaFamilia }: {
     arvore: ArvoreLida | null
     erroAoLer: string | null
     estado: EstadoDaArvore
@@ -417,6 +419,8 @@ export function MateriasPrimas({ arvore, erroAoLer, estado, mudar, erros, erroDa
     etapasDaFamilia?: (m: MateriaPrimaDoFormulario) => React.ReactNode
     /** O CNPJ da família (06/12/2026): a página injeta o seletor Lucro Real / Simples Nacional. Sem isto, nada aparece. */
     cnpjDaFamilia?: (m: MateriaPrimaDoFormulario) => React.ReactNode
+    /** A mão de obra produtiva da família (08/12/2026): a página injeta o seletor. Sem isto, nada aparece. */
+    maoDeObraDaFamilia?: (m: MateriaPrimaDoFormulario) => React.ReactNode
 }) {
     const onde = erroDaRota ? ondeEstaOErro(erroDaRota.message, estado) : null
     return (
@@ -441,7 +445,7 @@ export function MateriasPrimas({ arvore, erroAoLer, estado, mudar, erros, erroDa
                             daFamilia={aoMudarAFamilia ? { aoMudar: aoMudarAFamilia, travada: familiaTravada, erro: erroDaFamilia && erroDaFamilia.materiaPrimaId === m.id ? erroDaFamilia.mensagem : null } : null}
                             doFormato={aoMudarOFormato ? { aoMudar: aoMudarOFormato, travado: familiaTravada, erro: erroDoFormato && erroDoFormato.materiaPrimaId === m.id ? erroDoFormato.mensagem : null } : null}
                             doTitulo={aoRenomear ? { aoRenomear, travado: familiaTravada, erro: erroDoNome && erroDoNome.materiaPrimaId === m.id ? erroDoNome.mensagem : null } : null}
-                            etapasDaFamilia={etapasDaFamilia ?? null} cnpjDaFamilia={cnpjDaFamilia ?? null} />
+                            etapasDaFamilia={etapasDaFamilia ?? null} cnpjDaFamilia={cnpjDaFamilia ?? null} maoDeObraDaFamilia={maoDeObraDaFamilia ?? null} />
                     ))}
                     {estado.removidas.length > 0 && (
                         <div data-removidas style={{ marginBottom: 12 }}>

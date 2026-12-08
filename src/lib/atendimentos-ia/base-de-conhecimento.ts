@@ -504,3 +504,17 @@ export function lerCorpoDoCnpjDaMateriaPrima(corpo: unknown): { materia_prima: s
     else if (b.cnpj_id !== null && (typeof b.cnpj_id !== 'string' || !UUID.test(b.cnpj_id))) erros.push({ campo: 'cnpj_id', mensagem: 'tem de ser o id (uuid) de um CNPJ da empresa, ou null' })
     return { materia_prima: typeof b.materia_prima === 'string' ? b.materia_prima : '', cnpj_id: typeof b.cnpj_id === 'string' ? b.cnpj_id : null, erros }
 }
+
+// ── A MÃO DE OBRA PRODUTIVA DA FAMÍLIA (dono do produto, 08/12/2026) ───────────────────────────────────────────────────────
+/** O corpo do PUT /mao-de-obra-da-materia-prima: `{ materia_prima: uuid, mao_de_obra_id: uuid | null }`. Nulo = a principal. */
+export function lerCorpoDaMaoDeObraDaMateriaPrima(corpo: unknown): { materia_prima: string; mao_de_obra_id: string | null; erros: ErroNomeado[] } {
+    const b = corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? (corpo as Record<string, unknown>) : null
+    if (!b) return { materia_prima: '', mao_de_obra_id: null, erros: [{ campo: 'corpo', mensagem: 'o corpo é { materia_prima, mao_de_obra_id }' }] }
+    const erros: ErroNomeado[] = Object.keys(b).filter((k) => k !== 'materia_prima' && k !== 'mao_de_obra_id').map((k) => (k === 'por'
+        ? { campo: 'por', mensagem: 'o autor é o usuário da sessão: `por` no corpo não é aceito' }
+        : { campo: k, mensagem: 'campo desconhecido (só materia_prima e mao_de_obra_id)' }))
+    if (typeof b.materia_prima !== 'string' || !UUID.test(b.materia_prima)) erros.push({ campo: 'materia_prima', mensagem: 'obrigatório: o id da matéria-prima' })
+    if (!('mao_de_obra_id' in b)) erros.push({ campo: 'mao_de_obra_id', mensagem: 'obrigatório: o id da mão de obra, ou null para a principal' })
+    else if (b.mao_de_obra_id !== null && (typeof b.mao_de_obra_id !== 'string' || !UUID.test(b.mao_de_obra_id))) erros.push({ campo: 'mao_de_obra_id', mensagem: 'tem de ser o id (uuid) de uma mão de obra da empresa, ou null para a principal' })
+    return { materia_prima: typeof b.materia_prima === 'string' ? b.materia_prima : '', mao_de_obra_id: typeof b.mao_de_obra_id === 'string' ? b.mao_de_obra_id : null, erros }
+}
