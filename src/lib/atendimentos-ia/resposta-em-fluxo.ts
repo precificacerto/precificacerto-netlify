@@ -20,7 +20,7 @@ export type MensagemMontada = {
 
 export type LeituraDoFluxo = { mensagem: MensagemMontada; primeiroTokenMs: number | null; eventos: number }
 
-type Bloco = { type: string; name?: string; id?: string; texto: string; jsonParcial: string }
+type Bloco = { type: string; name?: string; id?: string; texto: string; jsonParcial: string; assinatura?: string; dados?: string }
 
 function montarBloco(b: Bloco): Record<string, unknown> {
     if (b.type === 'tool_use') {
@@ -31,6 +31,9 @@ function montarBloco(b: Bloco): Record<string, unknown> {
         return input === null ? { type: 'tool_use', id: b.id, name: b.name, input, json_cortado: b.jsonParcial } : { type: 'tool_use', id: b.id, name: b.name, input }
     }
     if (b.type === 'text') return { type: 'text', text: b.texto }
+    // o RACIOCÍNIO (etapa 2 do plano, 08/12/2026): no ciclo de consulta ele volta à API INTACTO, com a assinatura — sem isso a API recusa a rodada
+    if (b.type === 'thinking') return { type: 'thinking', thinking: b.texto, signature: b.assinatura ?? '' }
+    if (b.type === 'redacted_thinking') return { type: 'redacted_thinking', data: b.dados ?? '' }
     return { type: b.type }
 }
 
@@ -64,12 +67,18 @@ export async function lerFluxo(corpo: ReadableStream<Uint8Array> | null, inicio:
                 const m = d.message as { usage?: Record<string, unknown> } | undefined
                 mensagem.usage = { ...(mensagem.usage ?? {}), ...(m?.usage ?? {}) }
             } else if (tipo === 'content_block_start') {
-                const cb = (d.content_block ?? {}) as { type?: unknown; name?: unknown; id?: unknown; text?: unknown }
-                blocos.set(Number(d.index), { type: String(cb.type ?? ''), name: typeof cb.name === 'string' ? cb.name : undefined, id: typeof cb.id === 'string' ? cb.id : undefined, texto: typeof cb.text === 'string' ? cb.text : '', jsonParcial: '' })
+                const cb = (d.content_block ?? {}) as { type?: unknown; name?: unknown; id?: unknown; text?: unknown; thinking?: unknown; signature?: unknown; data?: unknown }
+                blocos.set(Number(d.index), {
+                    type: String(cb.type ?? ''), name: typeof cb.name === 'string' ? cb.name : undefined, id: typeof cb.id === 'string' ? cb.id : undefined,
+                    texto: typeof cb.text === 'string' ? cb.text : typeof cb.thinking === 'string' ? cb.thinking : '', jsonParcial: '',
+                    assinatura: typeof cb.signature === 'string' ? cb.signature : undefined, dados: typeof cb.data === 'string' ? cb.data : undefined,
+                })
             } else if (tipo === 'content_block_delta') {
                 if (primeiroTokenMs === null) primeiroTokenMs = agora() - inicio
                 const b = blocos.get(Number(d.index))
-                const delta = (d.delta ?? {}) as { type?: unknown; text?: unknown; partial_json?: unknown }
+                const delta = (d.delta ?? {}) as { type?: unknown; text?: unknown; partial_json?: unknown; thinking?: unknown; signature?: unknown }
+                if (b && delta.type === 'thinking_delta' && typeof delta.thinking === 'string') b.texto += delta.thinking
+                if (b && delta.type === 'signature_delta' && typeof delta.signature === 'string') b.assinatura = (b.assinatura ?? '') + delta.signature
                 if (b && delta.type === 'text_delta' && typeof delta.text === 'string') b.texto += delta.text
                 if (b && delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') b.jsonParcial += delta.partial_json
             } else if (tipo === 'message_delta') {

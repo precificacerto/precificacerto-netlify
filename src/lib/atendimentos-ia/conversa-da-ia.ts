@@ -197,7 +197,8 @@ const SEM_ID_DO_ARQUIVO = 'documento-sem-id'
 import { supabaseAdmin } from '@/supabase/admin'
 import { fraseDoArquivoQueNaoChegou } from '@/lib/atendimentos-ia/arquivo-que-nao-chegou'
 import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
-import { esforcoDaPrimeiraChamada } from '@/lib/atendimentos-ia/agente-novo'
+import { agenteNovoLigado, esforcoDaPrimeiraChamada } from '@/lib/atendimentos-ia/agente-novo'
+import { AVISO_DA_ULTIMA_RODADA, FERRAMENTAS_DE_CONSULTA, INSTRUCAO_DO_CICLO, NOMES_DE_CONSULTA, RODADAS_DE_CONSULTA, executarConsulta, type DadosDaConsulta } from '@/lib/atendimentos-ia/ciclo-de-consulta'
 import { paraOLog } from '@/utils/atendimentos-ia-mascara-do-log'
 import {
     FRASE_SEM_CORES, familiasDoCodigo, lerPerfilDaEmpresa, lerCoresDaPortaPorFamilia, lerFamiliasDaEmpresa, linhaDoCandidato, lerVariaveisDasTipologias, lerMarcosDasTipologias, mensagemDoLevantamento,
@@ -380,6 +381,8 @@ type MedidaDaIa = {
     cabecalhosMs: number | null; primeiroTokenMs: number | null; tentativas: number | null; requestId: string | null
     /** Quantas vezes a resposta veio cortada e a continuação foi pedida (24/11/2026); os tokens das chamadas somam em `entrada`, `saida` e `raciocinio`. */
     continuacoes?: number | null
+    /** ETAPA 2 (08/12/2026): quantas rodadas do ciclo de consulta a mensagem teve. */
+    consultas?: number | null
 }
 /**
  * A OBSERVABILIDADE POR ETAPA (dono do produto, 06/11/2026): "cada etapa do atendimento tem de dizer, no log, o que recebeu, o que fez e o
@@ -509,6 +512,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + ` ia_raciocinio=${r.ia.raciocinio ?? '-'} ia_parada=${r.ia.parada ?? '-'} ia_cache_lido=${r.ia.cacheLido ?? '-'} ia_cache_escrito=${r.ia.cacheEscrito ?? '-'}`
         + ` ia_cabecalhos_ms=${r.ia.cabecalhosMs ?? '-'} ia_primeiro_token_ms=${r.ia.primeiroTokenMs ?? '-'} ia_tentativas=${r.ia.tentativas ?? '-'} ia_request_id=${r.ia.requestId ?? '-'}`
         + (r.ia.continuacoes ? ` ia_continuacoes=${r.ia.continuacoes}` : '')
+        + (r.ia.consultas ? ` ia_consultas=${r.ia.consultas}` : '')
     // o contexto e a fala: o ESTADO, nunca o texto
     const contexto = (r.contexto === '-' ? '' : ` contexto=${r.contexto}${r.fala === '-' ? '' : ` fala=${FALA_NO_LOG[r.fala]}`}`)
         + (r.instrucoes === '-' ? '' : ` instrucoes=${r.instrucoes}`) + (r.padroesDeAmbiente === '-' ? '' : ` padroes_ambiente=${r.padroesDeAmbiente}`) + (r.instrucoesDasEtapas === '-' ? '' : ` instrucao_etapa=${r.instrucoesDasEtapas}`)
@@ -844,6 +848,8 @@ type ContextoDoPrompt = {
     descricoesDasEtapas: readonly InstrucaoDaEtapa[]
     /** Os textos da empresa do CAMINHO ATIVO, por família e por fornecedor (20261121000003), só os escritos; vazia, nenhuma seção. */
     textosDoCaminho: readonly TextoDoCaminho[]
+    /** ETAPA 2 do plano (08/12/2026): o que o ciclo de consulta enxerga — só com o interruptor do agente novo ligado; null é o modo atual. */
+    consulta?: DadosDaConsulta | null
 }
 
 /** Como o modelo lê os limites compactos da lista (05/11/2026): a sigla, a faixa, os unilaterais, e o que a ausência quer dizer. */
@@ -888,6 +894,8 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         ...(c.descricoesDasEtapas.length ? ['', ...blocoDasDescricoesDasEtapas(c.descricoesDasEtapas, c.variasFamilias)] : []),
         // os textos da empresa do CAMINHO ATIVO (por família e por fornecedor, 20261121000003): só os escritos — nenhuma linha quando não há
         ...(c.textosDoCaminho.length ? ['', ...blocoDosTextosDoCaminho(c.textosDoCaminho)] : []),
+        // o CICLO DE CONSULTA (etapa 2 do plano, 08/12/2026): só com o interruptor do agente novo ligado — nenhuma linha no modo atual
+        ...(c.consulta ? ['', INSTRUCAO_DO_CICLO] : []),
     ].join('\n')
     // o contexto da empresa vai no FIM do estável, DEPOIS do base: o que vem antes é o mesmo para toda empresa
     const estavel = c.contexto === null ? doProduto : `${doProduto}\n\n${blocoDoContexto(c.contexto).join('\n')}`
@@ -910,6 +918,10 @@ type ResultadoDaLlm =
     | { tipo: 'lista-cortada'; detalhe: string; lidas: number }
 /** UMA chamada: o resultado, ou `cortada` (parou em `max_tokens` sem fechar a ferramenta) com as esquadrias que vieram inteiras. */
 type ResultadoDeUmaChamada = ResultadoDaLlm | { tipo: 'cortada'; itens: Array<Record<string, unknown>>; detalhe: string }
+    /** ETAPA 2: o modelo pediu consultas antes de propor — os blocos da resposta (raciocínio intacto) e as chamadas de consulta. */
+    | { tipo: 'consulta'; blocos: Array<Record<string, unknown>>; chamadas: Array<{ id: string; name: string; input: unknown }> }
+/** Uma rodada do ciclo de consulta: a resposta do modelo e os resultados, como vão de volta à API. */
+type MensagemDoCiclo = { role: 'user' | 'assistant'; content: Array<Record<string, unknown>> }
 
 /** Sem saldo: 402 `billing_error`, ou o 400 com "credit balance" que a API também já devolveu. */
 function ehSemSaldo(status: number, erro: { type?: unknown; message?: unknown } | undefined): boolean {
@@ -949,10 +961,29 @@ async function chamarLlm(chave: string, mensagem: string, contexto: ContextoDoPr
         if (continuacoes > 0) medida.continuacoes = continuacoes
         return r
     }
+    // o CICLO DE CONSULTA (etapa 2, 08/12/2026): as rodadas de consulta desta mensagem, na ordem; vazio no modo atual
+    const rodadas: MensagemDoCiclo[] = []
+    let consultas = 0
     for (let volta = 0; ; volta++) {
         const restante = PRAZO_DA_PRIMEIRA_CHAMADA_MS - (Date.now() - inicio)
-        const r = await umaChamadaALlm(chave, mensagem, contexto, medida, historico, anexo, volta === 0 ? null : guardadas.length, restante)
+        const r = await umaChamadaALlm(chave, mensagem, contexto, medida, historico, anexo, guardadas.length === 0 && volta === 0 ? null : guardadas.length, restante, rodadas)
         soma.entrada = somar(soma.entrada, medida.entrada); soma.saida = somar(soma.saida, medida.saida); soma.raciocinio = somar(soma.raciocinio, medida.raciocinio)
+        if (r.tipo === 'consulta') {
+            consultas += 1
+            medida.consultas = consultas
+            const dados = contexto.consulta as DadosDaConsulta
+            const ultima = consultas >= RODADAS_DE_CONSULTA
+            const resultados: Array<Record<string, unknown>> = r.chamadas.map((ch) => {
+                const res = executarConsulta(ch.name, ch.input, dados)
+                return { type: 'tool_result', tool_use_id: ch.id, content: res.texto, ...(res.erro ? { is_error: true } : {}) }
+            })
+            rodadas.push({ role: 'assistant', content: r.blocos }, { role: 'user', content: ultima ? [...resultados, { type: 'text', text: AVISO_DA_ULTIMA_RODADA }] : resultados })
+            // a rodada de consulta não é continuação da lista cortada: o contador das continuações não anda
+            volta -= 1
+            if (consultas > RODADAS_DE_CONSULTA) return fechar({ tipo: 'sem-proposta', detalhe: `consultas=${consultas} sem_registro=sim` }, 0)
+            if (PRAZO_DA_PRIMEIRA_CHAMADA_MS - (Date.now() - inicio) <= PRAZO_ATE_OS_CABECALHOS_MS) return fechar({ tipo: 'prazo-esgotado', detalhe: `limite_ms=${PRAZO_DA_PRIMEIRA_CHAMADA_MS} consultas=${consultas}` }, 0)
+            continue
+        }
         if (r.tipo === 'ok') {
             // as partes juntas, na ordem: as guardadas das respostas cortadas e as desta
             if (guardadas.length > 0) r.proposta.itens = [...guardadas, ...(Array.isArray(r.proposta.itens) ? r.proposta.itens : [])]
@@ -969,7 +1000,8 @@ async function chamarLlm(chave: string, mensagem: string, contexto: ContextoDoPr
 }
 
 /** UMA chamada ao modelo. `guardadas` (só na continuação) é quantas esquadrias as respostas cortadas já trouxeram inteiras; `prazoMs`, o que resta do prazo geral. */
-async function umaChamadaALlm(chave: string, mensagem: string, contexto: ContextoDoPrompt, medida: MedidaDaIa, historico: readonly MensagemDoHistorico[], anexo: AnexoParaOModelo | null, guardadas: number | null, prazoMs: number): Promise<ResultadoDeUmaChamada> {
+async function umaChamadaALlm(chave: string, mensagem: string, contexto: ContextoDoPrompt, medida: MedidaDaIa, historico: readonly MensagemDoHistorico[], anexo: AnexoParaOModelo | null, guardadas: number | null, prazoMs: number,
+    rodadas: readonly MensagemDoCiclo[] = []): Promise<ResultadoDeUmaChamada> {
     const inicio = Date.now()
     // o prazo GERAL (45 s) vale para a chamada inteira: as tentativas, a leitura do corpo em fluxo e as continuações da lista cortada
     const limite = prazo(Math.max(1, prazoMs))
@@ -993,12 +1025,17 @@ async function umaChamadaALlm(chave: string, mensagem: string, contexto: Context
         // o sistema em dois blocos: o estável marcado para o cache, o volátil depois (05/11/2026)
         system: blocosDoSistema(s.estavel, s.volatil),
         // a `fala` vale para toda empresa (03/11/2026); o filtro de número continua derrubando a que traz número
-        tools: [FERRAMENTA_COM_FALA],
+        // com o ciclo de consulta (etapa 2), as ferramentas SÓ DE LEITURA vão junto; sem ele, só a de sempre
+        tools: contexto.consulta ? [FERRAMENTA_COM_FALA, ...FERRAMENTAS_DE_CONSULTA] : [FERRAMENTA_COM_FALA],
         tool_choice: { type: 'auto' },
         // o HISTÓRICO da conversa (03/11/2026): as últimas mensagens, já sem dinheiro e cortadas; a desta vez por último
         // A FOTO OU O PDF (18/11/2026): o bloco antes do texto, com a instrução de não adivinhar número; sem anexo, o texto puro, como sempre
-        messages: [...historico, { role: 'user', content: anexo ? [...(anexo.extras ?? []), anexo.bloco, { type: 'text', text: anexo.instrucao }, { type: 'text', text: mensagem }, ...continuacao]
-            : continuacao.length ? [{ type: 'text', text: mensagem }, ...continuacao] : mensagem }],
+        // AS RODADAS DO CICLO (etapa 2) vêm depois da mensagem, como a API as devolveu; a continuação da lista cortada entra então na ÚLTIMA delas
+        messages: rodadas.length === 0
+            ? [...historico, { role: 'user', content: anexo ? [...(anexo.extras ?? []), anexo.bloco, { type: 'text', text: anexo.instrucao }, { type: 'text', text: mensagem }, ...continuacao]
+                : continuacao.length ? [{ type: 'text', text: mensagem }, ...continuacao] : mensagem }]
+            : [...historico, { role: 'user', content: anexo ? [...(anexo.extras ?? []), anexo.bloco, { type: 'text', text: anexo.instrucao }, { type: 'text', text: mensagem }] : mensagem },
+                ...rodadas.slice(0, -1), { ...rodadas[rodadas.length - 1], content: [...rodadas[rodadas.length - 1].content, ...continuacao] }],
     })
     let r: Response | null = null
     let corpo: Record<string, unknown> | null
@@ -1082,6 +1119,15 @@ async function umaChamadaALlm(chave: string, mensagem: string, contexto: Context
         const cortado = blocos.find((b) => b.type === 'tool_use' && b.name === NOME_DA_FERRAMENTA && typeof b.json_cortado === 'string')?.json_cortado
         const itens = typeof cortado === 'string' ? itensCompletosDoJsonCortado(cortado) : []
         return { tipo: 'cortada', itens, detalhe: `stop_reason=max_tokens inteiras=${itens.length}` }
+    }
+    // o modelo pediu CONSULTAS antes de propor (etapa 2): os blocos voltam como vieram (o raciocínio com a assinatura), sem os campos nossos
+    if (!chamada && contexto.consulta && corpo?.stop_reason === 'tool_use') {
+        const chamadas = blocos.filter((b) => b.type === 'tool_use' && typeof b.name === 'string' && NOMES_DE_CONSULTA.has(b.name) && typeof b.id === 'string')
+            .map((b) => ({ id: b.id as string, name: b.name as string, input: b.input }))
+        if (chamadas.length > 0) {
+            const devolvidos = blocos.map((b) => (b.type === 'tool_use' ? { type: 'tool_use', id: b.id, name: b.name, input: b.input ?? {} } : b))
+            return { tipo: 'consulta', blocos: devolvidos, chamadas }
+        }
     }
     if (!chamada || !chamada.input || typeof chamada.input !== 'object') return { tipo: 'sem-proposta', detalhe: `stop_reason=${String(corpo?.stop_reason ?? '-')}` }
     return { tipo: 'ok', proposta: chamada.input as Record<string, unknown> }
@@ -2019,6 +2065,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             perguntaEmAberto: pendenciaAberta ? [...pedidosDaMontagem, perguntaDasPendencias(pendenciasAbertas, itensDaMontagem.length, null, filtro.jaDito)].join('\n')
                 : perguntaDasCondicoesAberta ?? aberta?.paraOPrompt ?? aberta?.texto ?? null,
             hoje: !pendenciaAberta && aberta && ehResgate(aberta.p) ? dataBR(new Date().toISOString()) : null,
+            // o CICLO DE CONSULTA (etapa 2): o catálogo INTEIRO desta empresa (o servidor já o leu por tenant) e as cores dela; null no modo atual
+            consulta: agenteNovoLigado() ? { candidatos: tabela.candidatos, cores } : null,
         }, rastro.ia, historico, anexo && { ...anexo, instrucao: instrucaoComCroqui(anexo.instrucao, agentes.leituraDoCroqui) })
         // só existe com anexo, e o anexo só existe com a mídia
         if (resposta.tipo === 'midia-recusada') {
