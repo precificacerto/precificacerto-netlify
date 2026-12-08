@@ -1,0 +1,120 @@
+{
+  "id": "04-tabela-com-codigos",
+  "descricao": "Tabela de 13 itens com o código da tipologia já dito.",
+  "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+  "remetente_id": "4d1e0f2e-c036-44fe-ad3c-2420e2ad19d2",
+  "turnos": [
+    {
+      "texto": "Item\tTipologia\tLargura\tAltura\tQtd\tVidro\n1\tDP-69 porta de correr 3 folhas com persiana (2 vidros + 1 tela)\t2150\t2200\t1\tTemperado incolor 6 mm\n2\tDP-142 fixo, 1 módulo\t500\t2200\t2\tTemperado incolor 6 mm\n3\tDP-169 porta pivotante 1 folha, lambri\t1100\t2200\t1\t— (lambri)\n4\tDP-88 porta de correr 4 folhas (3 vidros + 1 tela)\t2400\t2200\t1\tTemperado incolor 8 mm\n5\tDP-88 porta de correr 4 folhas (3 vidros + 1 tela)\t2500\t2200\t1\tTemperado incolor 8 mm\n6\tDP-142 fixo, 1 módulo\t1700\t2200\t1\tTemperado incolor 8 mm\n7\tDP-12 janela de correr 3 folhas (2 vidros + 1 tela)\t2000\t1000\t1\tTemperado incolor 6 mm\n8\tDP-100 porta de correr 6 folhas (4 vidros + 2 telas, trilho embutido)\t5200\t2200\t1\tTemperado incolor 8 mm\n9\tDP-153 porta de giro 1 folha, lambri\t800\t2100\t1\t— (lambri)\n10\tDP-12 janela de correr 3 folhas (2 vidros + 1 tela)\t1500\t1000\t1\tTemperado incolor 6 mm\n11\tDP-12 janela de correr 3 folhas (2 vidros + 1 tela)\t1000\t1200\t2\tTemperado incolor 6 mm\n12\tDP-01 maxim-ar, 1 módulo\t600\t600\t2\tMini-boreal 4 mm comum\n13\tDP-17 janela de correr 3 folhas com persiana (2 vidros + 1 tela)\t1800\t1200\t2\tTemperado incolor 6 mm\n\nCliente: Diego Teste"
+    }
+  ],
+  "gabarito": {
+    "cliente": "Diego Teste",
+    "esquadrias": [
+      {
+        "largura_mm": 2150,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "tipologia": "DP-69",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 500,
+        "altura_mm": 2200,
+        "quantidade": 2,
+        "tipologia": "DP-142",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1100,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "tipologia": "DP-169",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2400,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "tipologia": "DP-88",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2500,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "tipologia": "DP-88",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1700,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "tipologia": "DP-142",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "tipologia": "DP-12",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 5200,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "tipologia": "DP-100",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 2100,
+        "quantidade": 1,
+        "tipologia": "DP-153",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "tipologia": "DP-12",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1200,
+        "quantidade": 2,
+        "tipologia": "DP-12",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 600,
+        "altura_mm": 600,
+        "quantidade": 2,
+        "tipologia": "DP-01",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1800,
+        "altura_mm": 1200,
+        "quantidade": 2,
+        "tipologia": "DP-17",
+        "cor_perfil": null,
+        "vidro_codigo": null
+      }
+    ]
+  }
+}

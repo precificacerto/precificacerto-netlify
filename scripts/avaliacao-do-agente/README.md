@@ -1,0 +1,21 @@
+# Avaliação do agente orçamentista
+
+Roda o agente atual (`conduzirMensagem`, o mesmo da rota do WhatsApp) contra casos reais anonimizados e pontua o levantamento
+gravado contra um gabarito. Serve de **linha de base**: cada etapa do plano (raciocínio maior, ciclo com ferramentas, foto/PDF no
+ciclo, liberação por empresa) é medida contra ela.
+
+```bash
+npm run avaliacao:agente
+```
+
+- **Variáveis:** `CHAVE_ANTHROPIC_AVALIACAO` (a chave do modelo) e `SUPABASE_LEITURA_AVALIACAO` (a chave do banco). Sem as duas, o
+  teste é pulado. Opcionais: `AVALIACAO_ROTULO` (nome da rodada) e `AVALIACAO_CASOS` (ids separados por vírgula).
+- **Produção só é lida.** O banco é o híbrido (`src/lib/atendimentos-ia/avaliacao/banco-hibrido.ts`): conversa, levantamento e
+  orçamento em memória; toda escrita e todo `rpc` fora deles é recusado antes da rede e contado no relatório. O WhatsApp é
+  interceptado: nada é enviado.
+- **Casos:** `casos/*.json` — os turnos do vendedor, o arquivo (quando há) e o gabarito. Nomes de clientes e cidades trocados; o
+  croqui tem nomes, documentos, endereço e carimbo cobertos. `observacoes` registra o que o dono do produto ainda confere.
+- **Placar:** `src/lib/atendimentos-ia/avaliacao/placar.ts`. Cada esquadria do gabarito vale 1 (achada pela largura e altura) +
+  1 por campo preenchido no gabarito (tipologia, quantidade, cor, vidro); cada esquadria inventada é uma checagem falha; o cliente
+  vale 1. Campo nulo no gabarito não é conferido.
+- **Relatório:** `docs/agente/avaliacao/<data>-<rótulo>.md` e `.json`.
