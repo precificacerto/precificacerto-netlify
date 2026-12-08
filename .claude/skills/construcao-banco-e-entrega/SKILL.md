@@ -48,9 +48,9 @@ repositório**, aplicada pelo pipeline depois do merge com os portões verdes. O
 - **1** — texto, prompt, rótulo, `.md`: suítes dos arquivos tocados + `npm run check-tsc`.
 - **2** — código sem migração e sem preço/imposto/gravação: suítes afetadas + `check-tsc` + lint dos arquivos
   tocados; mutação só do trecho novo.
-- **3** — migração, dinheiro, gravação de dado de conta, ou algo que apaga: `npm run test:ci` (conferir `Test Suites`
-  **e** `Tests`), `check-tsc`, `check-pricing-engine`, `check-edge-imports`, `build`, lint comparado com a main por
-  arquivo + regra + nível, mutações e harness da migração.
+- **3** — migração, dinheiro, gravação de dado de conta, ou algo que apaga: suítes afetadas, `check-tsc`,
+  `check-pricing-engine`, `check-edge-imports`, lint dos arquivos tocados comparado com a main por arquivo + regra +
+  nível, mutações e harness da migração. `test:ci` completo e `build` ficam com o CI (08/12/2026).
 
 **Migração:** leia `.claude/rules/migracao.md`. Nome com prefixo de data único (há prefixos duplicados no histórico:
 confira com `ls`). `DROP`, `TRUNCATE`, `DELETE`, `ALTER ... DROP` exigem a linha `-- AUTORIZADO-PO` escrita pelo PO.
