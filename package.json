@@ -21,7 +21,7 @@
     "set-super-admin-password": "node scripts/set-super-admin-password.js",
     "test:legacy-guard": "node scripts/check-no-legacy-discount-modes.js",
     "mrm:legacy-dryrun": "node scripts/mrm-legacy-migration-dryrun.js",
-    "avaliacao:agente": "jest --config jest.avaliacao.config.js --runInBand"
+    "avaliacao:agente": "NODE_USE_ENV_PROXY=1 jest --config jest.avaliacao.config.js --runInBand"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.46.1",

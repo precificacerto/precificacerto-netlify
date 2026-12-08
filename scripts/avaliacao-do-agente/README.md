@@ -19,4 +19,6 @@ npm run avaliacao:agente
 - **Placar:** `src/lib/atendimentos-ia/avaliacao/placar.ts`. Cada esquadria do gabarito vale 1 (achada pela largura e altura) +
   1 por campo preenchido no gabarito (tipologia, quantidade, cor, vidro); cada esquadria inventada é uma checagem falha; o cliente
   vale 1. Campo nulo no gabarito não é conferido.
+- **Proxy da nuvem:** o script liga `NODE_USE_ENV_PROXY=1`. Sem isso o `fetch` do Node não passa pelo proxy da sessão, o segredo de
+  rede do banco não é injetado e todo caso falha com `Invalid API key`.
 - **Relatório:** `docs/agente/avaliacao/<data>-<rótulo>.md` e `.json`.
