@@ -1,4 +1,4 @@
--- 20261208000500_importacao_wvetro_set_dez.sql
+-- 20261208000600_importacao_wvetro_set_dez.sql
 --
 -- IMPORTACAO DO WVETRO PARA O PRECIFICA CERTO (dono do produto, 08/12/2026): "ver todos os pagamentos deste ano que ainda nao foram
 -- introduzidos no sistema, dividindo em categorias, tanto saidas como entradas". Coleta feita no WVetro (so leitura, pelo Chrome do
