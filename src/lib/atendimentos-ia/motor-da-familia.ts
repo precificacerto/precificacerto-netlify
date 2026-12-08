@@ -66,6 +66,11 @@ export const fraseDosFormatosDivergentes = (familias: readonly string[], rotulo:
     fraseDeFalta(`as famílias ${familias.join(' e ')} (${rotulo}) têm formatos diferentes (fabricação e revenda)`, SECAO_DAS_FAMILIAS)
 /** O formato que o banco guardou, ou null: só FABRICACAO e REVENDA são formato (a CHECK diz o mesmo); o resto, inclusive ausente, é "não escolhido". */
 export const formatoLido = (v: unknown): FormatoDaFamilia | null => (v === 'FABRICACAO' || v === 'REVENDA' ? v : null)
+/** Duas instâncias da mesma família com mãos de obra diferentes (08/12/2026): a mão de obra é da família, e não escolho qual vale. */
+export const fraseDasMaosDeObraDivergentes = (familias: readonly string[], rotulo: string) =>
+    fraseDeFalta(`as famílias ${familias.join(' e ')} (${rotulo}) apontam mãos de obra produtivas diferentes`, SECAO_DAS_FAMILIAS)
+/** A mão de obra que o banco guardou na família: um id, ou null (a principal; também a coluna ausente, antes da 20261208000400). */
+export const maoDeObraLida = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
 export const fraseDasEtapasDivergentes = (familias: readonly string[], rotulo: string) =>
     fraseDeFalta(`as famílias ${familias.join(' e ')} (${rotulo}) não declaram as mesmas etapas`, SECAO_DAS_ETAPAS)
 const ROTULO_CURTO_DA_ACAO: Record<AcaoDaEtapa, string> = {
@@ -107,10 +112,15 @@ export type FonteDaFamilia = {
      * nomeando a família, nunca assume a fabricação. A revenda não tem tempo de fabricação nem mão de obra: o preço é o do produto de revenda.
      */
     formato: FormatoDaFamilia | null
+    /**
+     * A MÃO DE OBRA PRODUTIVA da família (dono do produto, 08/12/2026): o id da vertente que fabrica, ou null = a principal. O custo por minuto da
+     * vertente é a média dela no Hub dividida pelos minutos dela (Configurações → Equipe).
+     */
+    maoDeObraId: string | null
     /** A ordem da família no catálogo (0134): decide o fornecedor padrão entre as de revenda do mesmo código. */
     ordem: number
 }
-export type MotivoDaFalta = 'SEM_FAMILIA' | 'ETAPAS' | 'MOTOR_ARQUIVADO' | 'MOTOR_SEM_CONTEUDO' | 'MOTORES_DIVERGENTES' | 'FORMATOS_DIVERGENTES' | 'SEM_LISTA_DE_TIPOLOGIAS' | 'SEM_INSTRUCAO'
+export type MotivoDaFalta = 'SEM_FAMILIA' | 'ETAPAS' | 'MOTOR_ARQUIVADO' | 'MOTOR_SEM_CONTEUDO' | 'MOTORES_DIVERGENTES' | 'FORMATOS_DIVERGENTES' | 'MAOS_DE_OBRA_DIVERGENTES' | 'SEM_LISTA_DE_TIPOLOGIAS' | 'SEM_INSTRUCAO'
 export type MotoresDaConta = { ok: true; familias: FonteDaFamilia[] } | { ok: false; motivo: MotivoDaFalta; frase: string; detalhe: string }
 
 async function ler(onde: string, p: PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>): Promise<Linha[]> {
@@ -179,7 +189,7 @@ async function lerEtapasDaEmpresa(tenantId: string, materiaPrimaIds: string[]): 
 }
 
 export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaConta> {
-    const instancias = (await ler('orcamentista_materia_prima', db().from('orcamentista_materia_prima').select('id, nome, familia, formato').eq('tenant_id', tenantId)))
+    const instancias = (await ler('orcamentista_materia_prima', db().from('orcamentista_materia_prima').select('id, nome, familia, formato, mao_de_obra_id').eq('tenant_id', tenantId)))
         .filter((m) => typeof m.familia === 'string' && m.familia !== '')
         .sort((a, b) => porTexto(String(a.nome ?? ''), String(b.nome ?? '')) || porTexto(String(a.id), String(b.id)))
     if (instancias.length === 0) return { ok: false, motivo: 'SEM_FAMILIA', frase: FRASE_SEM_FAMILIA, detalhe: '' }
@@ -254,6 +264,10 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
         if (new Set(dela.map((m) => formatoLido(m.formato))).size > 1) {
             return { ok: false, motivo: 'FORMATOS_DIVERGENTES', frase: fraseDosFormatosDivergentes(dela.map(nomeDa), rotulo(chave)), detalhe: `familia=${chave}` }
         }
+        // 2c. e a MESMA mão de obra produtiva (08/12/2026); a principal (nulo) conta como uma
+        if (new Set(dela.map((m) => maoDeObraLida(m.mao_de_obra_id))).size > 1) {
+            return { ok: false, motivo: 'MAOS_DE_OBRA_DIVERGENTES', frase: fraseDasMaosDeObraDivergentes(dela.map(nomeDa), rotulo(chave)), detalhe: `familia=${chave}` }
+        }
     }
     // 3. os motores: não arquivados e com conteúdo importado por motor_id. A contagem de cada motor e os fornecedores deles só dependem dos
     // motores lidos: vão juntos (04/11/2026); a ordem das RECUSAS continua a de antes (instância a instância, etapa a etapa)
@@ -313,7 +327,7 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
             instrucaoDoLevantamento: corrente === null ? null : { numero: corrente.numero, rotulo: corrente.rotulo, texto: corrente.instrucao, familia: rotulo(chave) },
             descricaoDoLevantamento: descricaoDa(doLevantamento),
             instrucoesSemEfeito: comInstrucao.filter((e) => e.acao !== ACAO_QUE_USA_O_MODELO).map((e) => ({ numero: e.numero, rotulo: e.rotulo, acao: e.acao, caracteres: [...e.instrucao].length })),
-            formato: formatoLido(m.formato), ordem: ordemDa.get(chave) ?? Number.MAX_SAFE_INTEGER,
+            formato: formatoLido(m.formato), maoDeObraId: maoDeObraLida(m.mao_de_obra_id), ordem: ordemDa.get(chave) ?? Number.MAX_SAFE_INTEGER,
         }
     }).sort((a, b) => porTexto(a.rotulo, b.rotulo))
     return { ok: true, familias }
