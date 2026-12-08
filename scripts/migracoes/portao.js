@@ -81,7 +81,7 @@ function migracoesPendentes(arquivos, registro, linhaDeBase = LINHA_DE_BASE) {
 function versoesRepetidas(arquivos, linhaDeBase = LINHA_DE_BASE) {
   const porVersao = new Map()
   for (const a of arquivos) {
-    if (!a.endsWith('.sql') || a.startsWith('rollback')) continue
+    if (!a.endsWith('.sql')) continue // rollback_* não tem versão: versaoDoArquivo o deixa de fora
     const v = versaoDoArquivo(a)
     if (!v || v <= linhaDeBase) continue
     porVersao.set(v, [...(porVersao.get(v) ?? []), a])
