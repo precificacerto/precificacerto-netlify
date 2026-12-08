@@ -155,6 +155,14 @@ export interface PricingInput {
   /** Minutes of productive labor consumed by this product/service. */
   productWorkloadMinutes: number
 
+  /**
+   * MÃO DE OBRA PRODUTIVA DE OUTRA VERTENTE, já em R$ (dono do produto, 08/12/2026): a família do orçamento vinculada a uma vertente
+   * de mão de obra tem o valor do minuto DELA (o custo da vertente ÷ os minutos dela), e a fabricação dessas esquadrias chega aqui
+   * pronta, somada à da principal (`productWorkloadMinutes × costPerMinute`). Opcional; default 0 ⇒ o cálculo de antes, byte a byte.
+   * Na REVENDA não entra (o CMV é só o dos itens).
+   */
+  additionalProductiveLaborCost?: number
+
   // -- Structure (read-only, from tenant_expense_config) --
   /**
    * Fixed + variable + financial expenses as decimal.
@@ -506,6 +514,11 @@ export function calculatePricing(input: PricingInput): PricingResult {
     errors.push('totalItemsCost não pode ser negativo')
   }
 
+  const adicional = input.additionalProductiveLaborCost ?? 0
+  if (!Number.isFinite(adicional) || adicional < 0) {
+    errors.push('additionalProductiveLaborCost tem de ser um número finito, não negativo')
+  }
+
   if (errors.length > 0) {
     return emptyResult(errors)
   }
@@ -530,7 +543,7 @@ export function calculatePricing(input: PricingInput): PricingResult {
   const costPerMinute = monthlyWorkloadMinutes > 0
     ? laborCostMonthly / monthlyWorkloadMinutes
     : 0
-  const productiveLaborCost = round2(productWorkloadMinutes * costPerMinute)
+  const productiveLaborCost = round2(productWorkloadMinutes * costPerMinute + (input.additionalProductiveLaborCost ?? 0))
 
   // Step 2 — CMV por unidade
   const itemsCostPerUnit = round2(totalItemsCost / yieldQuantity)

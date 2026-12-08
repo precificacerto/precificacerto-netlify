@@ -174,6 +174,8 @@ export function calcularNoMotorDoProduto({
       numProductiveEmployees: totalEmployees,
       monthlyWorkloadMinutes,
       productWorkloadMinutes: effectiveCalcType === 'REVENDA' ? 0 : entrada.productWorkloadMinutes,
+      // a fabricação das esquadrias de família com vertente própria de mão de obra, já em R$ (08/12/2026); no produto é sempre 0
+      additionalProductiveLaborCost: effectiveCalcType === 'REVENDA' ? 0 : entrada.maoDeObraDasVertentes,
       structurePct: structurePctForEngine,
       taxPct: taxPctDecimal,
       commissionPct: productPriceInfo.salesCommissionPercent / 100,
