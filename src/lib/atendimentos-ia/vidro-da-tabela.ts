@@ -1,5 +1,6 @@
 import { COLUNA_DA_CATEGORIA_DO_FORNECEDOR, type CategoriaDoFornecedor } from '@/utils/atendimentos-ia-importacao-celula'
 import { duploDoTexto, lerVidro } from '@/lib/atendimentos-ia/vidro'
+import { duploSemComposicao } from '@/lib/atendimentos-ia/cabecalho-do-bloco'
 
 /**
  * A TRADUÇÃO DO VIDRO (dono do produto, 12/11/2026, o comando único, 3.4): o texto que o vendedor disse ("comum 6 mm incolor", "5mm", "mini
@@ -144,7 +145,7 @@ export type ItemDeVidro = { codigo: string; descricao?: string | null; cor?: str
 /** A referência do item (`codigo_wvetro`), crua: é identidade, não se apara nem se troca a caixa. Sem ela, null. */
 export const referenciaDo = (i: ItemDeVidro): string | null => i.codigo_wvetro ?? null
 const varianteDo = (i: ItemDeVidro) => i[COLUNA_DA_CATEGORIA_DO_FORNECEDOR]
-export type MotivoDoVidro = 'VIDRO_NAO_DITO' | 'VIDRO_NAO_TRADUZIDO' | 'VIDRO_AMBIGUO' | 'VIDRO_SEM_CADASTRO' | 'VIDRO_CODIGO_FORA_DA_TABELA'
+export type MotivoDoVidro = 'VIDRO_NAO_DITO' | 'VIDRO_NAO_TRADUZIDO' | 'VIDRO_DUPLO_SEM_COMPOSICAO' | 'VIDRO_AMBIGUO' | 'VIDRO_SEM_CADASTRO' | 'VIDRO_CODIGO_FORA_DA_TABELA'
 export type TraducaoDoVidro<I> = { item: I; como: 'codigo' | 'texto' | 'padrao' } | { motivo: MotivoDoVidro; frase: string; candidatos: I[] }
 
 // ══ O VIDRO POR VARIANTE + COR + ESPESSURA (dono do produto, 23/11/2026) ══
@@ -319,6 +320,10 @@ export function traduzirVidro<I extends ItemDeVidro>(texto: string | null | unde
             return { motivo: 'VIDRO_AMBIGUO', candidatos, frase: `o vidro “${texto.trim()}” bate com ${candidatos.length} itens da tabela de vidro, e nenhum é escolhido: ${candidatos.map((c) => `${c.codigo}${c.descricao ? ` (${c.descricao})` : ''}`).join('; ')}` }
         }
         return { motivo: 'VIDRO_SEM_CADASTRO', candidatos: [], frase: `o vidro “${texto.trim()}” (duplo ${duplo.composicao}, ${tipo.toLowerCase()}, ${duplo.familia === null && !duplo.corForaDasFamilias ? 'incolor' : 'cor dita'}) não existe na tabela de vidro da conta (falta de cadastro)` }
+    }
+    // "DUPLO" sem a composição (dono do produto, 08/12/2026 — o levantamento 42): nunca cai no caminho do simples nem no padrão; a conversa pergunta
+    if (duploSemComposicao(texto)) {
+        return { motivo: 'VIDRO_DUPLO_SEM_COMPOSICAO', frase: `o vidro “${texto.trim()}” é duplo e não diz a composição (por exemplo 6/9/6)`, candidatos: [] }
     }
     const dito = vidroDito(texto)
     const porAtributo = vidroDitoPorAtributo(texto, itens)
