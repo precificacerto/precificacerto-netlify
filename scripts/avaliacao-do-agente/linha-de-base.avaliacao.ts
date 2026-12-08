@@ -8,7 +8,9 @@
  * o orçamento moram em memória; toda escrita em produção é recusada antes da rede. O WhatsApp é interceptado (nada é enviado); o modelo é o
  * real. Variáveis:
  *   CHAVE_ANTHROPIC_AVALIACAO   a chave do modelo (o runtime da nuvem remove ANTHROPIC_*)
- *   SUPABASE_LEITURA_AVALIACAO  a chave do banco de produção (só leitura é usada)
+ *   SUPABASE_LEITURA_AVALIACAO  a chave do banco de produção (só leitura é usada). Opcional: sem ela, a chave vem do segredo de rede do
+ *                               ambiente (cabeçalhos Authorization e apikey para o host do banco), e o cliente manda um valor de mentira
+ *                               que o proxy troca
  *   AVALIACAO_ROTULO            opcional: o nome da rodada no relatório (padrão "linha-de-base")
  *   AVALIACAO_CASOS             opcional: ids separados por vírgula
  */
@@ -76,7 +78,7 @@ function instalarWhatsApp(capturadas: string[], arquivo: () => Turno['arquivo'] 
 
 async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
     const inicio = Date.now()
-    const real = (jest.requireActual('@supabase/supabase-js') as { createClient: CriarCliente }).createClient(URL_DO_BANCO, process.env.SUPABASE_LEITURA_AVALIACAO as string, { auth: { autoRefreshToken: false, persistSession: false } })
+    const real = (jest.requireActual('@supabase/supabase-js') as { createClient: CriarCliente }).createClient(URL_DO_BANCO, process.env.SUPABASE_LEITURA_AVALIACAO || 'trocada-pelo-segredo-de-rede', { auth: { autoRefreshToken: false, persistSession: false } })
     estado.banco = criarBancoHibrido(real)
     const respostas: string[][] = []
     let turnoAtual: Turno | undefined
@@ -156,7 +158,7 @@ function relatorio(rotulo: string, resultados: ResultadoDoCaso[]): string {
     return linhas.join('\n')
 }
 
-const pronto = !!process.env.CHAVE_ANTHROPIC_AVALIACAO && !!process.env.SUPABASE_LEITURA_AVALIACAO
+const pronto = !!process.env.CHAVE_ANTHROPIC_AVALIACAO
 const rodar = pronto ? test : test.skip
 
 rodar('linha de base do agente orçamentista', async () => {
