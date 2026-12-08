@@ -28,7 +28,7 @@ export const instrucaoComCroqui = (instrucao: string, leituraDoCroqui: string | 
 export type PadraoDoAmbiente = { ambiente: string; tipologiaUsual: string | null; vidroPadrao: string | null }
 
 export const CABECALHO_DOS_PADROES_DE_AMBIENTE =
-    'PADRÃO POR AMBIENTE DA EMPRESA (base de conhecimento) — ponto de partida, NÃO regra. Use só para a esquadria cujo ambiente está abaixo e '
+    'PADRÃO POR AMBIENTE DA EMPRESA (base de conhecimento) — ponto de partida, NÃO regra. Use só para o item cujo ambiente está abaixo e '
     + 'quando o vendedor (ou o croqui) NÃO disse a tipologia ou o vidro dela: a tipologia usual orienta a escolha na lista do motor (nunca fora '
     + 'dela, e nunca se a medida não cabe), e o vidro padrão vai em vidro_padrao. O que foi dito vence sempre. Ambiente fora desta lista, ou '
     + 'padrão que não serve para a abertura do desenho: pergunte.'
