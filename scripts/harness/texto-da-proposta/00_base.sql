@@ -1,4 +1,4 @@
--- A base mínima que a 20261204000500 pressupõe, na FORMA de produção das colunas que ela lê (medido em 04/12/2026). NÃO TOCA PRODUÇÃO.
+-- A base mínima que a 20261208000200 pressupõe, na FORMA de produção das colunas que ela lê (medido em 04/12/2026). NÃO TOCA PRODUÇÃO.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;

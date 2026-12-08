@@ -1,4 +1,4 @@
--- 20261204000500_texto_da_proposta_por_familia.sql
+-- 20261208000200_texto_da_proposta_por_familia.sql
 --
 -- AS OBSERVACOES DA PROPOSTA POR FAMILIA E POR TIPOLOGIA (dono do produto, 04/12/2026): "as observacoes gerais que vao no final da proposta,
 -- em vez de estar no superadmin, tem que estar dentro da familia e, por ultimo, nas tipologias. [...] Padrao da empresa, para PVC, o padrao para
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS public.orcamentista_texto_da_proposta (
   CONSTRAINT orcamentista_texto_da_proposta_uma_por_chave UNIQUE NULLS NOT DISTINCT (tenant_id, familia, tipologia)
 );
 COMMENT ON TABLE public.orcamentista_texto_da_proposta IS
-  'O texto do fim da proposta, por empresa: o da familia (tipologia nula) e o de cada tipologia. Sem linha, vale o padrao do super admin (tenant_settings.orcamento_observacoes). 20261204000500.';
+  'O texto do fim da proposta, por empresa: o da familia (tipologia nula) e o de cada tipologia. Sem linha, vale o padrao do super admin (tenant_settings.orcamento_observacoes). 20261208000200.';
 COMMENT ON COLUMN public.orcamentista_texto_da_proposta.texto IS 'NULL = a empresa limpou. Gravado so por superadmin_gravar_texto_da_proposta; limpar grava NULL, nunca apaga a linha.';
 
 ALTER TABLE public.orcamentista_texto_da_proposta ENABLE ROW LEVEL SECURITY;
@@ -169,7 +169,7 @@ WITH copiadas AS (
 )
 INSERT INTO public.superadmin_alteracao_log (tenant_id, tabela, chave, antes, depois, por)
 SELECT c.tenant_id, 'orcamentista_texto_da_proposta', c.id::text, NULL,
-       (to_jsonb(c) - 'tenant_id') || jsonb_build_object('origem', 'semeio 20261204000500: copia de tenant_settings.orcamento_observacoes'), NULL
+       (to_jsonb(c) - 'tenant_id') || jsonb_build_object('origem', 'semeio 20261208000200: copia de tenant_settings.orcamento_observacoes'), NULL
   FROM copiadas c;
 
 DO $verifica$

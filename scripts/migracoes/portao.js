@@ -73,4 +73,22 @@ function migracoesPendentes(arquivos, registro, linhaDeBase = LINHA_DE_BASE) {
     .sort((a, b) => (a.versao < b.versao ? -1 : a.versao > b.versao ? 1 : a.arquivo < b.arquivo ? -1 : 1))
 }
 
-module.exports = { LINHA_DE_BASE, semComentarios, versaoDoArquivo, avaliarMigracao, migracoesPendentes }
+/**
+ * As VERSÕES REPETIDAS acima da linha de base (08/12/2026): duas migrações com a mesma versão e só uma entra no banco. O registro casa
+ * pela versão, e a segunda passa por aplicada sem ter rodado (a 20261204000500 do texto da proposta e a 20261208000100 do croqui, achadas
+ * em 08/12/2026). Lista de mensagens; vazia = passa. O que está abaixo da linha de base é histórico aplicado à mão (LEIA-ME dos prefixos).
+ */
+function versoesRepetidas(arquivos, linhaDeBase = LINHA_DE_BASE) {
+  const porVersao = new Map()
+  for (const a of arquivos) {
+    if (!a.endsWith('.sql')) continue // rollback_* não tem versão: versaoDoArquivo o deixa de fora
+    const v = versaoDoArquivo(a)
+    if (!v || v <= linhaDeBase) continue
+    porVersao.set(v, [...(porVersao.get(v) ?? []), a])
+  }
+  return [...porVersao.entries()]
+    .filter(([, lista]) => lista.length > 1)
+    .map(([v, lista]) => `a versão ${v} está em ${lista.length} migrações (${lista.sort().join(', ')}); só uma entraria no banco. Use o número seguinte ao último da pasta.`)
+}
+
+module.exports = { LINHA_DE_BASE, semComentarios, versaoDoArquivo, avaliarMigracao, migracoesPendentes, versoesRepetidas }

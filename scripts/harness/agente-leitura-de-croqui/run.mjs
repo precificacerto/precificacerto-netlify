@@ -1,4 +1,4 @@
-// HARNESS da migração 20261208000100 (o agente CROQUI no catálogo). NÃO TOCA PRODUÇÃO: PGlite em memória, a base mínima do harness do catálogo de
+// HARNESS da migração 20261208000300 (o agente CROQUI no catálogo). NÃO TOCA PRODUÇÃO: PGlite em memória, a base mínima do harness do catálogo de
 // agentes + a semente 20261204001300 + a 20261205000300 (o estado de produção medido em 08/12/2026: 4 agentes, 21 seções). Casos: (A) aplica, 5
 // agentes, 22 seções, o md5 do texto e o log; a 2a aplicação aborta na guarda e não muda nada; (B) sem a 20261205000300 (19 seções) aborta sem gravar.
 // Uso: PGLITE=<caminho do index.js do @electric-sql/pglite> node scripts/harness/agente-leitura-de-croqui/run.mjs [<migração>]
@@ -7,7 +7,7 @@ import path from 'path'
 const { PGlite } = await import(pathToFileURL(process.env.PGLITE).href)
 import fs from 'fs'
 import { fileURLToPath } from 'url'
-const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'), MIG = process.argv[2] ?? R + '/supabase/migrations/20261208000100_agente_leitura_de_croqui.sql'
+const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'), MIG = process.argv[2] ?? R + '/supabase/migrations/20261208000300_agente_leitura_de_croqui.sql'
 const exec = async (db, f) => { try { return await db.exec(fs.readFileSync(f, 'utf8').split(String.fromCharCode(13)).join('')) } catch (e) { try { await db.exec('ROLLBACK') } catch {} ; throw e } }
 async function novo() { const db = new PGlite(); await exec(db, R + '/scripts/harness/catalogo-de-agentes/00_base.sql'); try { await exec(db, R + '/supabase/migrations/20261204001300_catalogo_de_agentes.sql') } catch (e) { console.log('SEMENTE:', e.message) } return db }
 const q = async (db, s) => (await db.query(s)).rows

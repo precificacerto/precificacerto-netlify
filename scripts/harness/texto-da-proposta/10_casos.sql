@@ -1,4 +1,4 @@
--- Os casos da 20261204000500, depois de aplicada DUAS vezes. Cada caso imprime "ok: ..." ou aborta com "FALHOU".
+-- Os casos da 20261208000200, depois de aplicada DUAS vezes. Cada caso imprime "ok: ..." ou aborta com "FALHOU".
 \set ON_ERROR_STOP 1
 DO $c$
 DECLARE T uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; U uuid := '00000000-0000-0000-0000-00000000aaaa'; r jsonb; n int; v text;
@@ -10,7 +10,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.orcamentista_texto_da_proposta WHERE tenant_id <> T) THEN RAISE EXCEPTION 'FALHOU 1: semeou empresa sem texto'; END IF;
   SELECT texto INTO v FROM public.orcamentista_texto_da_proposta WHERE tenant_id = T AND familia = 'PVC';
   IF v <> E'A medição final é feita pela nossa equipe.\nVidros conforme especificação.' THEN RAISE EXCEPTION 'FALHOU 1: texto copiado diferente: %', v; END IF;
-  SELECT count(*) INTO n FROM public.superadmin_alteracao_log WHERE tabela = 'orcamentista_texto_da_proposta' AND depois ->> 'origem' LIKE 'semeio 20261204000500%';
+  SELECT count(*) INTO n FROM public.superadmin_alteracao_log WHERE tabela = 'orcamentista_texto_da_proposta' AND depois ->> 'origem' LIKE 'semeio 20261208000200%';
   IF n <> 4 THEN RAISE EXCEPTION 'FALHOU 1: % logs do semeio, esperava 4', n; END IF;
   IF (SELECT orcamento_observacoes FROM public.tenant_settings WHERE tenant_id = T) NOT LIKE '  A medição%' THEN RAISE EXCEPTION 'FALHOU 1: tenant_settings mudou'; END IF;
   RAISE NOTICE 'ok: 1 - o semeio copia o padrao para as 4 familias, so da empresa com texto, com log, sem duplicar na reaplicacao';

@@ -6,6 +6,7 @@ const P = require('../../../scripts/migracoes/portao.js') as {
   LINHA_DE_BASE: string
   avaliarMigracao: (arquivo: string, sql: string) => string[]
   migracoesPendentes: (a: string[], r: { version: string; name: string }[], b?: string) => { arquivo: string; versao: string; nome: string }[]
+  versoesRepetidas: (a: string[], b?: string) => string[]
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 import fs from 'node:fs'
@@ -93,6 +94,23 @@ describe('0091 — migrações pendentes', () => {
   })
   it('a linha de base é a última aplicada e conferida', () => {
     expect(P.LINHA_DE_BASE).toBe('20261130000001')
+  })
+})
+
+describe('08/12/2026 — versão repetida', () => {
+  it('duas migrações com a mesma versão acima da linha de base: barra, nomeando a versão e os dois arquivos', () => {
+    const r = P.versoesRepetidas(['20261208000100_croqui.sql', '20261208000100_fiscal.sql', '20261208000200_outra.sql'])
+    expect(r).toHaveLength(1)
+    expect(r[0]).toContain('20261208000100')
+    expect(r[0]).toContain('20261208000100_croqui.sql')
+    expect(r[0]).toContain('20261208000100_fiscal.sql')
+  })
+  it('versões distintas, rollback e o histórico abaixo da linha de base (LEIA-ME dos prefixos) passam', () => {
+    expect(P.versoesRepetidas(['20261208000100_a.sql', '20261208000200_b.sql', 'rollback_x.sql', 'rollback_y.sql',
+      '20260310000003_soft_delete_is_active.sql', '20260310000003_split_labor_expense_group.sql'])).toEqual([])
+  })
+  it('a pasta do repositório não tem versão repetida acima da linha de base', () => {
+    expect(P.versoesRepetidas(fs.readdirSync(path.join(process.cwd(), 'supabase/migrations')))).toEqual([])
   })
 })
 

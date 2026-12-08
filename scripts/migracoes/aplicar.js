@@ -11,7 +11,7 @@
  */
 const fs = require('node:fs')
 const path = require('node:path')
-const { migracoesPendentes, LINHA_DE_BASE } = require('./portao')
+const { migracoesPendentes, versoesRepetidas, LINHA_DE_BASE } = require('./portao')
 const { criarCliente } = require('./api')
 
 async function principal() {
@@ -25,6 +25,8 @@ async function principal() {
   const soListar = process.argv.includes('--listar')
   const dir = path.join(process.cwd(), 'supabase', 'migrations')
 
+  const repetidas = versoesRepetidas(fs.readdirSync(dir))
+  if (repetidas.length) throw new Error(repetidas.join(' '))
   const registro = await db.consulta('select version, name from supabase_migrations.schema_migrations')
   if (!Array.isArray(registro)) throw new Error('registro de migrações em formato inesperado')
   const pendentes = migracoesPendentes(fs.readdirSync(dir), registro)
