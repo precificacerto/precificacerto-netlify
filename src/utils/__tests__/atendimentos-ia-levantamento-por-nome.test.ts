@@ -4652,6 +4652,24 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         expect(estado.redacoes[0].corpo.max_tokens).toBe(400)
     })
 
+    it('ETAPA 1 do plano (08/12/2026): com o interruptor do agente novo LIGADO, a 1ª chamada raciocina mais (effort high); desligado — o padrão de produção — continua low', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const A = require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
+        expect(A.agenteNovoLigado()).toBe(false)
+        A.ligarAgenteNovoNaAvaliacao()
+        try {
+            llmResponde({})
+            await chamar('oi')
+            const [{ corpo }] = estado.chamadasDaLlm
+            expect(corpo.output_config).toEqual({ effort: 'high' })
+            expect(corpo).not.toHaveProperty('thinking')
+            // a redação (2ª chamada) não muda nesta etapa
+            expect(estado.redacoes[0].corpo.output_config).toEqual({ effort: 'low' })
+        } finally {
+            A.desligarAgenteNovo()
+        }
+    })
+
     it('a linha [IA] diz os tokens de raciocínio, o stop_reason e o cache quando a API os devolve', async () => {
         estado.respostasDaLlm.push({
             status: 200,

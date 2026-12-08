@@ -197,6 +197,7 @@ const SEM_ID_DO_ARQUIVO = 'documento-sem-id'
 import { supabaseAdmin } from '@/supabase/admin'
 import { fraseDoArquivoQueNaoChegou } from '@/lib/atendimentos-ia/arquivo-que-nao-chegou'
 import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
+import { esforcoDaPrimeiraChamada } from '@/lib/atendimentos-ia/agente-novo'
 import { paraOLog } from '@/utils/atendimentos-ia-mascara-do-log'
 import {
     FRASE_SEM_CORES, familiasDoCodigo, lerPerfilDaEmpresa, lerCoresDaPortaPorFamilia, lerFamiliasDaEmpresa, linhaDoCandidato, lerVariaveisDasTipologias, lerMarcosDasTipologias, mensagemDoLevantamento,
@@ -985,7 +986,8 @@ async function umaChamadaALlm(chave: string, mensagem: string, contexto: Context
         max_tokens: MAX_TOKENS_DA_PRIMEIRA_CHAMADA,
         // SEM `thinking` (dono do produto, 05/11/2026): o `between_tools` do #226 saiu — medido com a ferramenta sem strict, a chamada sem o
         // parâmetro respondeu em 3,7 s com ~400 tokens de saída, contra 7 s e ~700 com ele. O `effort` low fica; o teto e o cache também
-        output_config: { effort: 'low' },
+        // o modo novo (etapa 1 do plano, 08/12/2026) raciocina mais; desligado por padrão — ver `agente-novo.ts`
+        output_config: { effort: esforcoDaPrimeiraChamada() },
         // EM FLUXO (05/11/2026): os cabeçalhos chegam quando a API aceita o pedido, não quando termina de gerar
         stream: true,
         // o sistema em dois blocos: o estável marcado para o cache, o volátil depois (05/11/2026)
