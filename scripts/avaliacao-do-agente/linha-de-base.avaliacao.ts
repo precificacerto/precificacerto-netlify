@@ -13,6 +13,9 @@
  *                               que o proxy troca
  *   AVALIACAO_ROTULO            opcional: o nome da rodada no relatório (padrão "linha-de-base")
  *   AVALIACAO_CASOS             opcional: ids separados por vírgula
+ *   AVALIACAO_VIA_GATEWAY       opcional: "1" manda as chamadas do modelo ao AI Gateway da Vercel (ai-gateway.vercel.sh), com o mesmo
+ *                               modelo (anthropic/claude-sonnet-5.5). A chave vem do segredo de rede do ambiente (cabeçalho x-api-key);
+ *                               o código do agente não muda, só o fetch desta rodada é desviado
  */
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -24,6 +27,24 @@ const URL_DO_BANCO = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABAS
 process.env.NEXT_PUBLIC_SUPABASE_URL = URL_DO_BANCO
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'avaliacao-nao-usa-esta-chave'
 if (process.env.CHAVE_ANTHROPIC_AVALIACAO) process.env.ANTHROPIC_API_KEY = process.env.CHAVE_ANTHROPIC_AVALIACAO
+
+const VIA_GATEWAY = process.env.AVALIACAO_VIA_GATEWAY === '1'
+if (VIA_GATEWAY) {
+    // o proxy troca o x-api-key pelo segredo de rede do Gateway; o valor daqui nunca sai válido
+    process.env.ANTHROPIC_API_KEY = 'trocada-pelo-segredo-de-rede'
+    const fetchOriginal = globalThis.fetch
+    globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url
+        if (!url.startsWith('https://api.anthropic.com/')) return fetchOriginal(entrada, init)
+        let corpo = init?.body
+        if (typeof corpo === 'string') {
+            const json = JSON.parse(corpo) as { model?: string }
+            if (json.model && !json.model.includes('/')) json.model = 'anthropic/' + json.model.replace(/^claude-(\w+)-(\d+)-(\d+)$/, 'claude-$1-$2.$3')
+            corpo = JSON.stringify(json)
+        }
+        return fetchOriginal(url.replace('https://api.anthropic.com/', 'https://ai-gateway.vercel.sh/'), { ...init, body: corpo })
+    }) as typeof fetch
+}
 
 const estado: { banco: BancoHibrido | null } = { banco: null }
 jest.mock('@/supabase/admin', () => ({
@@ -158,7 +179,7 @@ function relatorio(rotulo: string, resultados: ResultadoDoCaso[]): string {
     return linhas.join('\n')
 }
 
-const pronto = !!process.env.CHAVE_ANTHROPIC_AVALIACAO
+const pronto = VIA_GATEWAY || !!process.env.CHAVE_ANTHROPIC_AVALIACAO
 const rodar = pronto ? test : test.skip
 
 rodar('linha de base do agente orçamentista', async () => {
