@@ -182,7 +182,7 @@
          },
          "vidro_padrao": {
           "type": "string",
-          "description": "SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO define um padrão para ela: o padrão, copiado da instrução. Senão, omita."
+          "description": "SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO, ou o padrão do AMBIENTE dela, define um padrão: o padrão, copiado de lá. Senão, omita."
          },
          "abertura": {
           "type": "string",
@@ -202,7 +202,7 @@
          },
          "ambientes": {
           "type": "array",
-          "description": "Os AMBIENTES desta esquadria e quantas unidades vão em cada um, SÓ como o vendedor disse NESTA mensagem (\"2 no quarto e 1 na sala\"). Nomes copiados. Omita se ele não disse.",
+          "description": "Os AMBIENTES desta esquadria e quantas unidades vão em cada um, SÓ como o vendedor disse NESTA mensagem (\"2 no quarto e 1 na sala\") ou como está no croqui (planta baixa) dela: o nome do cômodo copiado como está escrito, e a quantidade de aberturas desta esquadria nele. Omita se não foi dito.",
           "items": {
            "type": "object",
            "additionalProperties": false,
@@ -476,7 +476,7 @@
          },
          "vidro_padrao": {
           "type": "string",
-          "description": "SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO define um padrão para ela: o padrão, copiado da instrução. Senão, omita."
+          "description": "SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO, ou o padrão do AMBIENTE dela, define um padrão: o padrão, copiado de lá. Senão, omita."
          },
          "abertura": {
           "type": "string",
@@ -496,7 +496,7 @@
          },
          "ambientes": {
           "type": "array",
-          "description": "Os AMBIENTES desta esquadria e quantas unidades vão em cada um, SÓ como o vendedor disse NESTA mensagem (\"2 no quarto e 1 na sala\"). Nomes copiados. Omita se ele não disse.",
+          "description": "Os AMBIENTES desta esquadria e quantas unidades vão em cada um, SÓ como o vendedor disse NESTA mensagem (\"2 no quarto e 1 na sala\") ou como está no croqui (planta baixa) dela: o nome do cômodo copiado como está escrito, e a quantidade de aberturas desta esquadria nele. Omita se não foi dito.",
           "items": {
            "type": "object",
            "additionalProperties": false,

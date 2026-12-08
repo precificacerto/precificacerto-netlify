@@ -8,6 +8,7 @@
  * 0140 (05/12/2026, migração 20261205000300): o BASE e o LEVANTAMENTO (ANTES) foram reorganizados por passo do atendimento. A fixture é o texto de
  * DEPOIS dela; os blocos das duas migrações contam juntos, e as linhas da semente que a 0140 trocou estão nomeadas em `TROCADAS_NA_0140`.
  */
+import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { TEXTOS_DOS_AGENTES } from '@/utils/__tests__/fixtures/agentes-do-catalogo'
@@ -15,6 +16,7 @@ import { TEXTOS_DOS_AGENTES } from '@/utils/__tests__/fixtures/agentes-do-catalo
 const ler = (f: string) => readFileSync(join(__dirname, '../../../supabase/migrations', f), 'utf8').replace(/\r\n/g, '\n')
 const SQL = ler('20261204001300_catalogo_de_agentes.sql')
 const SQL_POR_PASSO = ler('20261205000300_textos_do_agente_por_passo.sql')
+const SQL_CROQUI = ler('20261208000100_agente_leitura_de_croqui.sql')
 const blocosDe = (sql: string) => [...sql.matchAll(/\$t\$([\s\S]*?)\$t\$/g)].map((m) => m[1])
 const BLOCOS = blocosDe(SQL)
 const BLOCOS_POR_PASSO = blocosDe(SQL_POR_PASSO)
@@ -31,7 +33,7 @@ describe('a semente do catálogo de agentes é o texto do código', () => {
     })
 
     it.each(Object.entries(TEXTOS_DOS_AGENTES))('o texto "%s" da fixture: toda linha dele está num bloco da semente, e nenhum bloco é só ruído', (_campo, texto) => {
-        const doSql = [...BLOCOS, ...BLOCOS_POR_PASSO].join('\n')
+        const doSql = [...BLOCOS, ...BLOCOS_POR_PASSO, ...blocosDe(SQL_CROQUI)].join('\n')
         const faltam = texto.split('\n').filter((l) => l.trim() !== '').filter((l) => !doSql.includes(l))
         expect(faltam).toEqual([])
     })
@@ -56,6 +58,15 @@ describe('a semente do catálogo de agentes é o texto do código', () => {
         const deAgente = BLOCOS_POR_PASSO.filter((b) => b.includes('\n'))
         expect(deAgente).toHaveLength(17)
         expect(deAgente.flatMap((b) => b.split('\n')).filter((l) => !linhas.has(l))).toEqual([])
+    })
+
+    it('08/12/2026: o texto da seção do agente CROQUI na migração é o da fixture, byte a byte, e o md5 da verificação é o dele', () => {
+        const secao = SQL_CROQUI.match(/'CROQUI', 'UNICO', 22, 'REGRAS', \$t\$[^$]*\$t\$, false, \$t\$([\s\S]*?)\$t\$, v_por\)/)
+        expect(secao?.[1]).toBe(TEXTOS_DOS_AGENTES.leituraDoCroqui)
+        const md5 = createHash('md5').update(TEXTOS_DOS_AGENTES.leituraDoCroqui, 'utf8').digest('hex')
+        expect(SQL_CROQUI).toContain(`IS DISTINCT FROM '${md5}'`)
+        // só INSERT: nada apagado nem reescrito
+        expect(SQL_CROQUI.replace(/--.*$/gm, '')).not.toMatch(/\b(DELETE\s+FROM|DROP\s|TRUNCATE|UPDATE\s)/i)
     })
 
     it('sem a razão social da empresa de origem no texto semeado, e sem CR', () => {

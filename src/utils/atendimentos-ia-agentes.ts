@@ -15,7 +15,11 @@ export type SecaoDoAgente = {
     versao: number; atualizadoEm: string
 }
 export type AgenteDoCatalogo = { chave: string; nome: string; descricao: string; ordem: number }
-export type TextosDosAgentes = { base: string; levantamentoAntes: string; levantamentoDepois: string; redacao: string; referencia: string }
+/**
+ * `leituraDoCroqui` (08/12/2026, migração 20261208000100): o agente CROQUI do catálogo, OPCIONAL — nulo quando o catálogo não o tem ou o texto está
+ * vazio, e então a foto e o PDF seguem sem a leitura de planta baixa. Nunca é falta de configuração: a conversa sem croqui funciona como antes.
+ */
+export type TextosDosAgentes = { base: string; levantamentoAntes: string; levantamentoDepois: string; redacao: string; referencia: string; leituraDoCroqui: string | null }
 
 
 /** Junta as seções (já na ordem) de UM (agente, slot): quebra de linha, ou linha em branco quando a seção a pede. */

@@ -90,19 +90,30 @@ export function modoDito(v: unknown, mensagem: string): ModoDaComissao | null {
     return null
 }
 
-/** Os ambientes de um item: todos válidos e ditos, sem nome repetido (sem caixa), ou nenhum. */
-export function ambientesDitos(v: unknown, mensagem: string): AmbienteDoItem[] | null {
+/**
+ * Os ambientes de um item: todos válidos e ditos, sem nome repetido (sem caixa), ou nenhum.
+ *
+ * DO CROQUI (dono do produto, 08/12/2026: "Você vai receber uma planta baixa e tem que sair dali o levantamento"): com o texto lido da foto ou
+ * do PDF (`croqui`), o nome do cômodo vale se está escrito nele, e a quantidade é a CONTADA no desenho — a planta não escreve "1" ao lado de cada
+ * janela. A guarda contra o inventado muda de lugar, não sai: a soma das quantidades dos ambientes tem de ser a quantidade do item, quando ela foi
+ * dita; senão os ambientes caem todos. Sem o texto da imagem, a regra de 06/11/2026, inteira: a quantidade escrita na mensagem.
+ */
+export function ambientesDitos(v: unknown, mensagem: string, croqui: string | null = null, quantidadeDoItem?: unknown): AmbienteDoItem[] | null {
     if (!Array.isArray(v) || v.length === 0) return null
+    const texto = croqui === null ? mensagem : `${mensagem}
+${croqui}`
     const numeros = numerosDaMensagem(mensagem)
     const lidos: AmbienteDoItem[] = []
     for (const bruto of v) {
         const a = (bruto && typeof bruto === 'object' ? bruto : {}) as { ambiente?: unknown; quantidade?: unknown }
-        const nome = textoDito(a.ambiente, mensagem, LIMITES_DE_TEXTO.ambiente)
+        const nome = textoDito(a.ambiente, texto, LIMITES_DE_TEXTO.ambiente)
         const q = a.quantidade
-        if (nome === null || typeof q !== 'number' || !Number.isInteger(q) || q < 1 || !numeros.includes(q)) return null
+        if (nome === null || typeof q !== 'number' || !Number.isInteger(q) || q < 1 || (croqui === null && !numeros.includes(q))) return null
         if (lidos.some((x) => x.ambiente.toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR'))) return null
         lidos.push({ ambiente: nome, quantidade: q })
     }
+    const dita = typeof quantidadeDoItem === 'number' && Number.isInteger(quantidadeDoItem) && quantidadeDoItem >= 1 ? quantidadeDoItem : null
+    if (croqui !== null && dita !== null && lidos.reduce((s, x) => s + x.quantidade, 0) !== dita) return null
     return lidos
 }
 
@@ -118,7 +129,7 @@ export type DadosDaMensagem = {
 }
 
 /** Lê da proposta da IA o que é dado do levantamento, e devolve a proposta com o que é do item validado. Nada aqui grava. */
-export function lerDadosDaMensagem(propostaBruta: unknown, mensagem: string): DadosDaMensagem {
+export function lerDadosDaMensagem(propostaBruta: unknown, mensagem: string, textoDaImagem: string | null = null): DadosDaMensagem {
     const p = (propostaBruta && typeof propostaBruta === 'object' ? propostaBruta : {}) as Record<string, unknown>
     let propostos = 0
     let descartados = 0
@@ -154,7 +165,7 @@ export function lerDadosDaMensagem(propostaBruta: unknown, mensagem: string): Da
     const itens = Array.isArray(p.itens) ? p.itens.map((bruto) => {
         if (!bruto || typeof bruto !== 'object') return bruto
         const i = { ...(bruto as Record<string, unknown>) }
-        if ('ambientes' in i) { const a = conta(i.ambientes, ambientesDitos(i.ambientes, mensagem)); if (a === null) delete i.ambientes; else i.ambientes = a }
+        if ('ambientes' in i) { const a = conta(i.ambientes, ambientesDitos(i.ambientes, mensagem, textoDaImagem, i.quantidade)); if (a === null) delete i.ambientes; else i.ambientes = a }
         if ('obs' in i) { const o = conta(i.obs, textoDito(i.obs, mensagem, LIMITES_DE_TEXTO.obs)); if (o === null) delete i.obs; else i.obs = o }
         return i
     }) : p.itens
