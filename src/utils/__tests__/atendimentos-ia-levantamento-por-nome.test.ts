@@ -598,6 +598,11 @@ function comoFluxo(m: Record<string, unknown>): string {
             const json = typeof b.json_cru === 'string' ? b.json_cru : JSON.stringify(b.input ?? {})
             // picado em pedaços de 17 caracteres: nenhum pedaço é JSON válido sozinho
             for (let k = 0; k < json.length; k += 17) sse += ev('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: json.slice(k, k + 17) } })
+        } else if (b.type === 'thinking') {
+            // o raciocínio (etapa 2, 08/12/2026): o texto e a ASSINATURA chegam em deltas próprios
+            sse += ev('content_block_start', { index, content_block: { type: 'thinking', thinking: '', signature: '' } })
+            sse += ev('content_block_delta', { index, delta: { type: 'thinking_delta', thinking: String(b.thinking ?? '') } })
+            sse += ev('content_block_delta', { index, delta: { type: 'signature_delta', signature: String(b.signature ?? '') } })
         } else if (b.type === 'text') {
             sse += ev('content_block_start', { index, content_block: { type: 'text', text: '' } })
             sse += ev('content_block_delta', { index, delta: { type: 'text_delta', text: String(b.text ?? '') } })
@@ -4668,6 +4673,61 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         } finally {
             A.desligarAgenteNovo()
         }
+    })
+
+    describe('ETAPA 2 do plano (08/12/2026): o ciclo de consulta só de leitura, atrás do interruptor', () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const A = () => require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const C = () => require('@/lib/atendimentos-ia/ciclo-de-consulta') as typeof import('@/lib/atendimentos-ia/ciclo-de-consulta')
+        const pedeConsulta = (id: string, input: Record<string, unknown>) => estado.respostasDaLlm.push({
+            status: 200,
+            corpo: {
+                id: 'msg_consulta', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'tool_use',
+                content: [{ type: 'thinking', thinking: 'vou procurar no catálogo', signature: `ASSINATURA-${id}` }, { type: 'tool_use', id, name: 'consultar_tipologias', input }],
+                usage: { input_tokens: 100, output_tokens: 50 },
+            },
+        })
+        afterEach(() => A().desligarAgenteNovo())
+
+        it('DESLIGADO (produção): só a ferramenta de sempre, e nenhuma linha do ciclo no sistema', async () => {
+            llmResponde({})
+            await chamar('oi')
+            const [{ corpo }] = estado.chamadasDaLlm
+            expect((corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA])
+            expect(textoDoSistema(corpo.system)).not.toContain(C().INSTRUCAO_DO_CICLO)
+        })
+
+        it('LIGADO: a consulta roda no servidor, sobre o catálogo da empresa, e a 2ª chamada devolve o raciocínio INTACTO (com a assinatura) e o resultado', async () => {
+            A().ligarAgenteNovoNaAvaliacao()
+            pedeConsulta('toolu_c1', { busca: 'correr' })
+            llmResponde({})
+            await chamar('janela de correr 1500 x 1200')
+            expect(estado.chamadasDaLlm).toHaveLength(2)
+            const [primeira, segunda] = estado.chamadasDaLlm
+            expect((primeira.corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores'])
+            expect(textoDoSistema(primeira.corpo.system)).toContain(C().INSTRUCAO_DO_CICLO)
+            const msgs = segunda.corpo.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>
+            const [assistente, resultado] = msgs.slice(-2)
+            expect(assistente.role).toBe('assistant')
+            expect(assistente.content[0]).toEqual({ type: 'thinking', thinking: 'vou procurar no catálogo', signature: 'ASSINATURA-toolu_c1' })
+            expect(assistente.content[1]).toEqual({ type: 'tool_use', id: 'toolu_c1', name: 'consultar_tipologias', input: { busca: 'correr' } })
+            expect(resultado.role).toBe('user')
+            expect(resultado.content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 'toolu_c1' })
+            // o que voltou é o catálogo DESTA empresa: a DP-02 da fixture
+            expect(String(resultado.content[0].content)).toContain('DP-02')
+            expect(linhaIa()[0]).toContain(' ia_consultas=1')
+        })
+
+        it('LIGADO: depois de RODADAS_DE_CONSULTA rodadas, a última leva o aviso; a seguinte sem registro não grava nada', async () => {
+            A().ligarAgenteNovoNaAvaliacao()
+            for (let k = 0; k <= C().RODADAS_DE_CONSULTA; k++) pedeConsulta(`toolu_${k}`, { busca: 'correr' })
+            await chamar('janela de correr 1500 x 1200')
+            expect(estado.chamadasDaLlm).toHaveLength(C().RODADAS_DE_CONSULTA + 1)
+            const ultima = estado.chamadasDaLlm[C().RODADAS_DE_CONSULTA].corpo.messages as Array<{ content: Array<Record<string, unknown>> }>
+            expect(ultima[ultima.length - 1].content.at(-1)).toEqual({ type: 'text', text: C().AVISO_DA_ULTIMA_RODADA })
+            expect(estado.escritas.filter((e) => e.tabela === 'orcamentista_levantamento_item')).toHaveLength(0)
+        })
     })
 
     it('a linha [IA] diz os tokens de raciocínio, o stop_reason e o cache quando a API os devolve', async () => {
