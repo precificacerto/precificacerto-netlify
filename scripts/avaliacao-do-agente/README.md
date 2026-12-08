@@ -8,7 +8,8 @@ ciclo, liberação por empresa) é medida contra ela.
 npm run avaliacao:agente
 ```
 
-- **Variáveis:** `CHAVE_ANTHROPIC_AVALIACAO` (a chave do modelo) e `SUPABASE_LEITURA_AVALIACAO` (a chave do banco). Sem as duas, o
+- **Variáveis:** `CHAVE_ANTHROPIC_AVALIACAO` (a chave do modelo, obrigatória) e a chave do banco: ou a variável `SUPABASE_LEITURA_AVALIACAO`, ou um segredo de rede do
+  ambiente para o host do banco com os cabeçalhos `Authorization: Bearer <chave>` e `apikey: <chave>`. Sem a chave do modelo, o
   teste é pulado. Opcionais: `AVALIACAO_ROTULO` (nome da rodada) e `AVALIACAO_CASOS` (ids separados por vírgula).
 - **Produção só é lida.** O banco é o híbrido (`src/lib/atendimentos-ia/avaliacao/banco-hibrido.ts`): conversa, levantamento e
   orçamento em memória; toda escrita e todo `rpc` fora deles é recusado antes da rede e contado no relatório. O WhatsApp é
