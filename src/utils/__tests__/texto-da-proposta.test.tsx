@@ -1,5 +1,5 @@
 /**
- * O TEXTO DO FIM DA PROPOSTA por família e por tipologia (dono do produto, 04/12/2026; migração 20261204000500): a montagem, a rota da empresa e a tela.
+ * O TEXTO DO FIM DA PROPOSTA por família e por tipologia (dono do produto, 04/12/2026; migração 20261208000200): a montagem, a rota da empresa e a tela.
  */
 import React from 'react'
 import { act } from 'react'

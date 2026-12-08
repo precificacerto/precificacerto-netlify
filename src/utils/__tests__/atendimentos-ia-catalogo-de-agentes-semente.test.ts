@@ -16,7 +16,7 @@ import { TEXTOS_DOS_AGENTES } from '@/utils/__tests__/fixtures/agentes-do-catalo
 const ler = (f: string) => readFileSync(join(__dirname, '../../../supabase/migrations', f), 'utf8').replace(/\r\n/g, '\n')
 const SQL = ler('20261204001300_catalogo_de_agentes.sql')
 const SQL_POR_PASSO = ler('20261205000300_textos_do_agente_por_passo.sql')
-const SQL_CROQUI = ler('20261208000100_agente_leitura_de_croqui.sql')
+const SQL_CROQUI = ler('20261208000300_agente_leitura_de_croqui.sql')
 const blocosDe = (sql: string) => [...sql.matchAll(/\$t\$([\s\S]*?)\$t\$/g)].map((m) => m[1])
 const BLOCOS = blocosDe(SQL)
 const BLOCOS_POR_PASSO = blocosDe(SQL_POR_PASSO)

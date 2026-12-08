@@ -1,6 +1,6 @@
 /**
  * /api/atendimentos-ia/familia/proposta — o TEXTO DO FIM DA PROPOSTA da empresa, por família e por tipologia (dono do produto, 04/12/2026; migração
- * `20261204000500`). GET: o padrão do super admin (`tenant_settings.orcamento_observacoes`) e as linhas da empresa. PUT: `superadmin_gravar_texto_da_proposta`
+ * `20261208000200`). GET: o padrão do super admin (`tenant_settings.orcamento_observacoes`) e as linhas da empresa. PUT: `superadmin_gravar_texto_da_proposta`
  * com `{ familia, tipologia?, texto }`, no tenant e com o autor da sessão. Sem a migração aplicada, o GET diz `pendente` e o PUT recusa nomeando.
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
@@ -8,7 +8,7 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { chamadorDoOrcamentista, MODULO_DO_ORCAMENTISTA } from '@/lib/atendimentos-ia/orcamentista-da-empresa'
 import { gravarPelaFuncaoComAMensagemDela, metodoNaoPermitido } from '@/lib/atendimentos-ia/base-de-conhecimento-servidor'
 
-export const FRASE_SEM_A_MIGRACAO = 'O texto da proposta por família ainda não está disponível: a migração 20261204000500 não foi aplicada.'
+export const FRASE_SEM_A_MIGRACAO = 'O texto da proposta por família ainda não está disponível: a migração 20261208000200 não foi aplicada.'
 const semTabela = (e: { code?: string } | null) => ['42P01', 'PGRST205'].includes(e?.code ?? '')
 const textoOuNulo = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
 

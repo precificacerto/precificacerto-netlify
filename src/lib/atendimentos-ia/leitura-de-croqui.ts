@@ -18,7 +18,7 @@
  */
 
 /**
- * A instrução do anexo com a LEITURA DO CROQUI no fim, quando o catálogo a tem (o agente CROQUI, migração 20261208000100, editável pelo super admin
+ * A instrução do anexo com a LEITURA DO CROQUI no fim, quando o catálogo a tem (o agente CROQUI, migração 20261208000300, editável pelo super admin
  * e o mesmo para toda empresa). Sem ela (nula), a instrução do anexo vai como sempre. Só existe com foto ou PDF: a mensagem sem anexo não paga por ela.
  */
 export const instrucaoComCroqui = (instrucao: string, leituraDoCroqui: string | null): string =>
