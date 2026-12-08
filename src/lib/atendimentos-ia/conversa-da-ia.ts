@@ -257,6 +257,7 @@ import { copiarLevantamento } from '@/lib/atendimentos-ia/copia-do-levantamento-
 import { proporReferencia, type OpcaoDoCatalogo } from '@/lib/atendimentos-ia/referencia-pelo-modelo'
 import { fraseDoQueEntendi, normalizarExpressao, procurarNoDicionario, type LinhaDoDicionario } from '@/utils/atendimentos-ia-dicionario'
 import { itensDeVidroDoPrincipal, lerVidrosPadraoDaConta, vidroCodigoDaEsquadria, vidroNoConsiderado, vidroPadraoDaEsquadria, type VidrosPadraoDaConta } from '@/lib/atendimentos-ia/vidro-padrao'
+import { duploSemComposicao, vidroDitoNaLinhaDaMedida, vidroDoBlocoDaMedida } from '@/lib/atendimentos-ia/cabecalho-do-bloco'
 import { DESCRICAO_DA_FALA, blocoDoContexto, falaValida, lerContextoDoAtendimento, temDinheiro, type ContextoLido, type FalaLida } from '@/lib/atendimentos-ia/contexto-do-atendimento'
 
 export const PREFIXO_DO_LOG_DA_IA = '[IA]'
@@ -437,6 +438,9 @@ type Rastro = {
     /** 0137: quantos itens pedidos para acrescentar já estavam no levantamento (e foram descartados) */
     jaEstavam: number
     vidrosDeTodos: number
+    /** 08/12/2026: os itens que receberam o vidro do cabeçalho do bloco, e os que o padrão não cobriu porque o cabeçalho disse outro vidro. */
+    vidrosDoCabecalho: number
+    vidrosPadraoRecusados: number
     /** A conferência da lista (25/11/2026): "lidas:N/itens:K unidades:A/B"; '-' quando a mensagem não é a lista inteira do levantamento. */
     contagem: string
     /** As tipologias que o MODELO escolheu para um item com pedido de autorização em aberto, e que não entraram (25/11/2026, pedido 0026). */
@@ -507,7 +511,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.instrucoesSemEfeito === '' ? '' : ` instrucao_sem_efeito=${r.instrucoesSemEfeito}`)
         + (r.fundidos > 0 ? ` agrupados=${r.fundidos}` : '') + (r.caminhos.length > 0 ? ` caminhos=${r.caminhos.join(',')}` : '') + (r.reenviadas > 0 ? ` reenviadas=${r.reenviadas}` : '')
         + (r.historico === '-' ? '' : ` historico=${r.historico}`) + (r.gravacao === '-' ? '' : ` gravacao=${r.gravacao}`) + (r.redacao === '-' ? '' : ` redacao=${r.redacao}`)
-        + (r.jaEstavam > 0 ? ` ja_estavam=${r.jaEstavam}` : '') + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.itensRemovidos > 0 ? ` itens_removidos=${r.itensRemovidos}` : '') + (r.vidrosDeTodos > 0 ? ` vidro_de_todos=${r.vidrosDeTodos}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`) + (r.semModelo === '' ? '' : ` sem_modelo=${r.semModelo.replace(/[\s]+/g, '_')}`)
+        + (r.jaEstavam > 0 ? ` ja_estavam=${r.jaEstavam}` : '') + (r.vidrosNaoDitos > 0 ? ` vidro_nao_dito=${r.vidrosNaoDitos}` : '') + (r.vidrosPodados > 0 ? ` vidro_podado=${r.vidrosPodados}` : '') + (r.vidrosPadrao > 0 ? ` vidro_padrao=${r.vidrosPadrao}` : '') + (r.vidrosSemCodigo > 0 ? ` vidro_sem_codigo=${r.vidrosSemCodigo}` : '') + (r.itensRemovidos > 0 ? ` itens_removidos=${r.itensRemovidos}` : '') + (r.vidrosDeTodos > 0 ? ` vidro_de_todos=${r.vidrosDeTodos}` : '') + (r.vidrosDoCabecalho > 0 ? ` vidro_do_cabecalho=${r.vidrosDoCabecalho}` : '') + (r.vidrosPadraoRecusados > 0 ? ` vidro_padrao_recusado=${r.vidrosPadraoRecusados}` : '') + (r.contagem === '-' ? '' : ` contagem=${r.contagem}`) + (r.tipologiasDoModeloRecusadas > 0 ? ` tipologia_do_modelo_recusada=${r.tipologiasDoModeloRecusadas}` : '') + (r.vidrosForaDaTabela > 0 ? ` vidro_fora_da_tabela=${r.vidrosForaDaTabela}` : '') + (r.vidroPadraoLeitura === '-' ? '' : ` vidro_padrao_leitura=${r.vidroPadraoLeitura}`) + (r.semModelo === '' ? '' : ` sem_modelo=${r.semModelo.replace(/[\s]+/g, '_')}`)
         // a lista pelo acumulado e os itens vazios (05/11/2026): só números
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
@@ -762,7 +766,7 @@ export const FERRAMENTA = {
                         tipologia: texto, largura_mm: inteiro, altura_mm: inteiro, quantidade: inteiro, cor_perfil: texto,
                         modulos_horizontais: { ...inteiro, description: 'SÓ quando a linha DESTE item escreve quantos módulos HORIZONTAIS ele tem ("com 03 módulos horizontais"): o número escrito. Omita se não está escrito.' },
                         modulos_verticais: { ...inteiro, description: 'SÓ quando a linha DESTE item escreve quantos módulos VERTICAIS ele tem ("e 05 módulos verticais"): o número escrito. Omita se não está escrito.' },
-                        vidro: { ...texto, description: 'O vidro COMO o vendedor o escreveu NESTA mensagem ("vidro 4mm" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse. A composição com três números e "/" ("6/9/6") é o vidro DUPLO — vidro de 6 mm + câmara de ar de 9 mm + vidro de 6 mm —: copie a composição inteira como ele escreveu; o tipo ou a cor dita junto ("6/9/6 temperado", "6/9/6 fumê") é do SEGUNDO vidro, e o primeiro é incolor comum; sem cor dita, o duplo é incolor, e a cor não se pergunta.' },
+                        vidro: { ...texto, description: 'O vidro COMO o vendedor o escreveu NESTA mensagem ("vidro 4mm" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse. O CABEÇALHO DO BLOCO vale para as linhas abaixo dele: em "Janelas PVC Amadeirado Vidro DUPLO" seguido de linhas de medida, cada uma dessas esquadrias tem o vidro "Vidro DUPLO" (copiado do cabeçalho), até o próximo cabeçalho. A composição com três números e "/" ("6/9/6") é o vidro DUPLO — vidro de 6 mm + câmara de ar de 9 mm + vidro de 6 mm —: copie a composição inteira como ele escreveu; o tipo ou a cor dita junto ("6/9/6 temperado", "6/9/6 fumê") é do SEGUNDO vidro, e o primeiro é incolor comum; sem cor dita, o duplo é incolor, e a cor não se pergunta.' },
                         vidro_padrao: { ...texto, description: 'SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO define um padrão para ela: o padrão, copiado da instrução. Senão, omita.' },
                         abertura: { type: 'string', enum: ['porta', 'janela'], description: 'A PALAVRA que o vendedor usou para esta esquadria: "porta" (também porta-janela e porta janela) ou "janela". SÓ se ele a escreveu; senão, omita.' },
                         fornecedor: { ...texto, description: 'O nome do FORNECEDOR como está na lista, SÓ quando o vendedor disse de qual fornecedor é a tipologia.' },
@@ -1519,7 +1523,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, vidrosDoCabecalho: 0, vidrosPadraoRecusados: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -2107,6 +2111,20 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // pergunta. Sem tabela de vidro do principal não há contra o que resolver: segue como antes, e o custo nomeia a falta.
         let catalogoDoVidro: ItemDeVidro[] = []
         const padroesDoVidroDaConta: string[] = [] // o desempate pelo padrão da empresa não é lido na entrada: "mini boreal" sem espessura pergunta
+        // O CABEÇALHO DO BLOCO (dono do produto, 08/12/2026 — o levantamento 42: "contexto é o rei"): o vidro escrito na linha que vem antes das linhas
+        // de item ("Janelas PVC Amadeirado Vidro DUPLO") vale para cada uma delas, até o próximo cabeçalho. O item que o modelo devolveu sem vidro (ou com
+        // um vidro que não está na mensagem) recebe o do cabeçalho, copiado como foi escrito — e segue o mesmo caminho do vidro dito na linha. O "só
+        // simples" não entra aqui: o padrão da empresa confere com ele lá embaixo (`cabecalho-do-bloco.ts`)
+        for (const it of Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []) {
+            if (!it || typeof it !== 'object') continue
+            const item = it as { vidro?: unknown; largura_mm?: unknown; altura_mm?: unknown }
+            const temVidro = typeof item.vidro === 'string' && item.vidro.trim() !== '' && vidroPodado(item.vidro, c.texto) !== null
+            if (temVidro) continue
+            const doBloco = vidroDoBlocoDaMedida(c.texto, item.largura_mm as number | null, item.altura_mm as number | null)
+            if (doBloco === null || doBloco === 'AMBIGUO' || doBloco.tipo === 'SIMPLES') continue
+            item.vidro = doBloco.texto
+            rastro.vidrosDoCabecalho += 1
+        }
         const propostosComVidro = (Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : [])
             .some((i) => !!i && typeof i === 'object' && typeof (i as { vidro?: unknown }).vidro === 'string' && String((i as { vidro: string }).vidro).trim() !== '')
         let catalogoLido = false
@@ -2176,11 +2194,21 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const motivosDoVidroNaoResolvido: string[] = []
         /** o relato por item (0059): só o vidro que DIZ algo e não resolveu; o texto que não diz vidro nenhum ("Não especificado") é ausente, não falha */
         const relatoDoVidroDoItem = new Map<number, string>()
+        /** 08/12/2026: o "DUPLO" sem composição do item NOVO (sem número): a resposta diz o que falta, além do "Qual o vidro?" */
+        const duplosSemComposicao = new Set<string>()
         /** 0073: o que o AGENTE aprendeu neste turno (leitor ou modelo) e vira linha do dicionário da empresa, marcada "aprendida" */
         const aprendidos = new Map<string, string>()
         /** 0073: a 3ª camada — as referências que o MODELO propôs (e o código conferiu) para o vidro que o dicionário e o leitor não resolveram */
         const viaModelo = new Map<string, string>()
         const vidroDoCatalogo = (texto: string, ordem: unknown): string | undefined => {
+            // "DUPLO" sem a composição (08/12/2026): nem o dicionário, nem o modelo, nem o padrão — o item fica sem vidro e a conversa pergunta a composição
+            if (duploSemComposicao(texto)) {
+                const deObra = `“${texto.trim()}” não diz a composição do duplo (por exemplo 6/9/6)`
+                rastro.vidrosSemCodigo += 1
+                motivosDoVidroNaoResolvido.push(deObra)
+                if (typeof ordem === 'number') { relatoDoVidroDoItem.set(ordem, deObra); ordensComVidroNaoResolvido.add(ordem) } else duplosSemComposicao.add(deObra)
+                return undefined
+            }
             if (catalogoDoVidro.length === 0) return texto
             // 1º o DICIONARIO: a palavra dita vira a referencia do catalogo, sem interpretar
             const noDicionario = procurarNoDicionario('VIDRO', texto, linhasDoDicionario, c.tenantId)
@@ -2219,7 +2247,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 if (typeof v === 'string' && v.trim() !== '') { const p = vidroPodado(v, c.texto); if (p) palavras.add(p) }
             }
             if (vidroDeTodosDito) { const p = vidroPodado(String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim(), c.texto); if (p) palavras.add(p) }
-            const semResolver = [...palavras].filter((p) => procurarNoDicionario('VIDRO', p, linhasDoDicionario, c.tenantId) === null && !('descricao' in resolverVidroDito(p, catalogoDoVidro, padroesDoVidroDaConta))).slice(0, 4)
+            const semResolver = [...palavras].filter((p) => !duploSemComposicao(p) && procurarNoDicionario('VIDRO', p, linhasDoDicionario, c.tenantId) === null && !('descricao' in resolverVidroDito(p, catalogoDoVidro, padroesDoVidroDaConta))).slice(0, 4)
             await Promise.all(semResolver.map(async (p) => {
                 const ref = await proporReferencia(process.env.ANTHROPIC_API_KEY, p, opcoes, historico)
                 if (ref) viaModelo.set(normalizarExpressao(p), ref)
@@ -2892,6 +2920,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (removidos.includes(ordem)) continue
             naoFeitos.push(`o vidro do item ${ordem} não foi alterado: ${motivo}`)
         }
+        for (const deObra of duplosSemComposicao) naoFeitos.push(`o vidro ficou em aberto: ${deObra}`)
         for (const v of corAprendida.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'COR', expressao, referencia) }
         // 0085: palheta de PVC pedida em esquadria que não é branca: não se grava calada
         for (const o of proposta_.palhetasPvcRecusadas ?? []) naoFeitos.push(`${proposta_.itens.length > 1 ? `item ${o}: ` : ''}${FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO}`)
@@ -3006,8 +3035,16 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         for (const item of proposta_.itens) {
             if (item.tipologia === null || item.vidro !== null || !vidrosDaConta) continue
+            // O PADRÃO NUNCA SUBSTITUI O VIDRO DITO (dono do produto, 08/12/2026): o item cujo vidro dito DIZ algo e não resolveu fica sem vidro, e a conversa
+            // pergunta; o texto que não diz vidro nenhum ("Não especificado") é ausente, e o padrão entra
+            if (relatoDoVidroDoItem.has(item.ordem)) continue
+            if (vidroDitoNaLinhaDaMedida(c.texto, item.largura_mm, item.altura_mm)) { rastro.vidrosPadraoRecusados += 1; continue }
+            // nem o vidro do CABEÇALHO do bloco: só o "vidro simples" deixa o padrão entrar, e só o padrão que também é simples (o dito que confere)
+            const doBloco = vidroDoBlocoDaMedida(c.texto, item.largura_mm, item.altura_mm)
+            if (doBloco !== null && (doBloco === 'AMBIGUO' || doBloco.tipo !== 'SIMPLES')) { rastro.vidrosPadraoRecusados += 1; continue }
             const aplicado = vidroPadraoDaEsquadria(vidrosDaConta, item, tabela.candidatos)
             if (aplicado === null) continue
+            if (doBloco !== null && (/\b(DUPLO|INSULADO)\b|\d+\s*\/\s*\d+(?:[.,]\d+)?\s*\/\s*\d+/i.test(aplicado.texto))) { rastro.vidrosPadraoRecusados += 1; continue }
             item.vidro = aplicado.texto; rastro.vidrosPadrao += 1
             if (!aplicado.noPrincipal) rastro.vidrosForaDaTabela += 1
             assumir(item.ordem, [{ atributo: 'vidro', valor: aplicado.codigo, origem: 'base_de_conhecimento' }])

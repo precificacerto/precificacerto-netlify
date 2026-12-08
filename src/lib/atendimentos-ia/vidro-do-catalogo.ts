@@ -19,6 +19,7 @@ export function resolverVidroDito(texto: string, itens: readonly ItemDeVidro[], 
     if (!('item' in t)) {
         const deObra = t.motivo === 'VIDRO_AMBIGUO' ? `“${dito}” serve para mais de um vidro da tabela`
             : t.motivo === 'VIDRO_SEM_CADASTRO' ? `“${dito}” não existe na tabela`
+            : t.motivo === 'VIDRO_DUPLO_SEM_COMPOSICAO' ? `“${dito}” não diz a composição do duplo (por exemplo 6/9/6)`
             : `“${dito}” não diz o tipo, a cor ou a espessura de um vidro da tabela`
         return { ok: false, motivo: t.motivo, frase: t.frase, deObra }
     }

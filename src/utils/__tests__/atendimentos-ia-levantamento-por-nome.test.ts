@@ -4100,6 +4100,60 @@ describe('(29) o vidro copiado, a forma canônica e a dedupe por equivalência (
         expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' }) // pedido 0056: o código novo é o do vidro dito (VTIN08), nunca o do padrão (VTIN05)
     })
 
+    // O CABEÇALHO DO BLOCO (dono do produto, 08/12/2026 — o levantamento 42, "Candice"): o vidro da linha que vem antes das linhas de item vale
+    // para cada uma delas; o padrão nunca o substitui
+    const COM_CABECALHO = (vidro: string) => `Levantamento Casa do João: branco, sem arremate interno, arremate externo com folga de 50\nJanelas DP-02 ${vidro}\n1 1.20x1.00`
+    it('cabeçalho "Vidro DUPLO" sem composição e o modelo sem vidro: o padrão NÃO entra, o item fica sem vidro e a conversa pergunta a composição', async () => {
+        estado.db.orcamentista_vidro_padrao = [{ ...PADRAO_JANELA_CORRER }]
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: undefined }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(COM_CABECALHO('Vidro DUPLO'))
+        expect(itensDe(levantamentos()[0].id)[0].vidro).toBeNull()
+        const linha = linhaIa().pop()
+        expect(linha).toMatch(/ vidro_do_cabecalho=1(\s|$)/)
+        expect(linha).not.toContain('vidro_padrao=')
+        expect(estado.envios.at(-1)?.corpo.Body).toContain('não diz a composição do duplo (por exemplo 6/9/6)')
+    })
+    it('o modelo que devolve "DUPLO" na linha também não ganha o padrão nem um vidro simples', async () => {
+        estado.db.orcamentista_vidro_padrao = [{ ...PADRAO_JANELA_CORRER }]
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'DUPLO' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, vidro DUPLO, sem arremate interno, arremate externo com folga de 50')
+        expect(itensDe(levantamentos()[0].id)[0].vidro).toBeNull()
+        expect(linhaIa().pop()).not.toContain('vidro_padrao=')
+    })
+    it('cabeçalho com o vidro dito ("Vidro temperado 8mm"): o item recebe ESSE vidro, e não o padrão', async () => {
+        estado.db.orcamentista_vidro_padrao = [{ ...PADRAO_JANELA_CORRER }]
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: undefined }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(COM_CABECALHO('Vidro temperado 8mm'))
+        expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
+        expect(linhaIa().pop()).not.toContain('vidro_padrao=')
+    })
+    it('o vidro dito na esquadria NUMERADA que não está na tabela: fica sem vidro, e o padrão não entra no lugar dele', async () => {
+        estado.db.orcamentista_vidro_padrao = [{ ...PADRAO_JANELA_CORRER }]
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, ordem: 1, vidro: 'temperado 10mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
+        // a medida escrita "por" não é linha de medida para o cabeçalho: só o relato do vidro dito segura o padrão
+        await chamar('Levantamento Casa do João: item 1 DP-02 1,2 por 1,0, branco, temperado 10mm, sem arremate interno, arremate externo com folga de 50')
+        expect(itensDe(levantamentos()[0].id)[0].vidro).toBeNull()
+        expect(linhaIa().pop()).not.toContain('vidro_padrao=')
+    })
+    it('a ALTERAÇÃO com "vidro DUPLO" sem composição: nada se altera, e a resposta pede a composição', async () => {
+        estado.db.orcamentista_vidro_padrao = [{ ...PADRAO_JANELA_CORRER }]
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: undefined }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, sem arremate interno, arremate externo com folga de 50')
+        expect(itensDe(levantamentos()[0].id)[0].vidro).toBe('VIDRO TEMPERADO INCOLOR 05MM')
+        llmResponde({ nome: 'Casa do João', alteracao: true, itens: [{ ordem: 1, vidro: 'vidro DUPLO' }] })
+        await chamar('Casa do João: item 1 vidro DUPLO')
+        // nada se altera (pedido 0056) e a resposta pede a composição; o padrão não é reaplicado no turno
+        expect(linhaIa().pop()).not.toContain('vidro_padrao=')
+        expect(estado.envios.at(-1)?.corpo.Body).toContain('“vidro DUPLO” não diz a composição do duplo (por exemplo 6/9/6). Nada foi alterado.')
+    })
+    it('cabeçalho "Vidro SIMPLES": o padrão simples confere com o dito e entra', async () => {
+        estado.db.orcamentista_vidro_padrao = [{ ...PADRAO_JANELA_CORRER }]
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: undefined }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(COM_CABECALHO('Vidro SIMPLES'))
+        expect(itensDe(levantamentos()[0].id)[0]).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 05MM', vidro_codigo: 'VTIN05' })
+        expect(linhaIa().pop()).toMatch(/ vidro_padrao=1(\s|$)/)
+    })
+
     it('SEM PADRÃO cadastrado para o grupo, nada se chuta: a esquadria fica sem vidro (o vidro_padrao da instrução não entra) e a conversa pergunta', async () => {
         // o padrão é de OUTRO grupo (maxim-ar): a DP-02 (janela, correr) não casa — o par exato, nunca só um pedaço
         estado.db.orcamentista_vidro_padrao = [{ ...PADRAO_JANELA_CORRER, abertura: null, tipo: 'maxim-ar', item_codigo: 'VTIN05' }]
