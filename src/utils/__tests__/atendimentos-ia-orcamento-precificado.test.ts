@@ -273,6 +273,13 @@ describe('(4) a rota da precificação', () => {
         expect(r.corpo.cliente).toEqual({ nome: 'Cliente', telFixo: null, celular: '(51) 99999-0000', email: null, tel2: null, endereco: 'Porto Alegre', ieRg: null, cep: null, cnpjCpf: null })
         for (const op of doOrcamento()) expect(op.filtros).toContainEqual(['tenant_id', 'T'])
     })
+    it('a VERTENTE (08/12/2026): o item da família vinculada a uma mão de obra produtiva sai marcado; sem vínculo, não', async () => {
+        montar()
+        const marca = async () => (((await chamar('GET', ID)).corpo.orcamento as Record<string, unknown>).itens as Linha[])[0].mao_de_obra_da_vertente
+        expect(await marca()).toBe(false)
+        estado.db.orcamentista_materia_prima[0].mao_de_obra_id = 'v1'
+        expect(await marca()).toBe(true)
+    })
     it('o FORMATO (23/11/2026) é o da família na base DESTA empresa — o REVENDA da outra não vale aqui — e a leitura leva o tenant', async () => {
         montar()
         const r = await chamar('GET', ID)
