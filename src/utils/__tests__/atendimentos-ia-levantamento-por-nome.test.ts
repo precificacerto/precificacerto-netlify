@@ -7720,7 +7720,9 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
                 expect(espia).toHaveBeenCalled()
                 const instrucao = (comFerramenta()[0].corpo.messages as Array<{ content: Array<{ type: string; text?: string }> }>).slice(-1)[0].content[1].text as string
                 expect(instrucao.startsWith('A mensagem do vendedor traz uma FOTO')).toBe(true)
-                expect(instrucao).not.toContain('PLANTA BAIXA')
+                // o texto do agente CROQUI (o da fixture, que é o do catálogo) não vai; a exceção da planta na instrução fixa da foto (08/12/2026) fica
+                expect(instrucao).not.toContain(TEXTOS_DOS_AGENTES.leituraDoCroqui)
+                expect(instrucao).not.toContain('6. CONTAGEM')
                 expect(ultimoEnviado()).not.toContain('Falta de configuração')
             } finally { espia.mockRestore() }
         })

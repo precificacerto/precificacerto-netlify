@@ -11,12 +11,13 @@
 import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { TEXTOS_DOS_AGENTES } from '@/utils/__tests__/fixtures/agentes-do-catalogo'
+import { LEITURA_DO_CROQUI_300, TEXTOS_DOS_AGENTES } from '@/utils/__tests__/fixtures/agentes-do-catalogo'
 
 const ler = (f: string) => readFileSync(join(__dirname, '../../../supabase/migrations', f), 'utf8').replace(/\r\n/g, '\n')
 const SQL = ler('20261204001300_catalogo_de_agentes.sql')
 const SQL_POR_PASSO = ler('20261205000300_textos_do_agente_por_passo.sql')
 const SQL_CROQUI = ler('20261208000300_agente_leitura_de_croqui.sql')
+const SQL_PLANTA = ler('20261208000750_leitura_de_planta_baixa.sql')
 const blocosDe = (sql: string) => [...sql.matchAll(/\$t\$([\s\S]*?)\$t\$/g)].map((m) => m[1])
 const BLOCOS = blocosDe(SQL)
 const BLOCOS_POR_PASSO = blocosDe(SQL_POR_PASSO)
@@ -33,7 +34,7 @@ describe('a semente do catálogo de agentes é o texto do código', () => {
     })
 
     it.each(Object.entries(TEXTOS_DOS_AGENTES))('o texto "%s" da fixture: toda linha dele está num bloco da semente, e nenhum bloco é só ruído', (_campo, texto) => {
-        const doSql = [...BLOCOS, ...BLOCOS_POR_PASSO, ...blocosDe(SQL_CROQUI)].join('\n')
+        const doSql = [...BLOCOS, ...BLOCOS_POR_PASSO, ...blocosDe(SQL_CROQUI), ...blocosDe(SQL_PLANTA)].join('\n')
         const faltam = texto.split('\n').filter((l) => l.trim() !== '').filter((l) => !doSql.includes(l))
         expect(faltam).toEqual([])
     })
@@ -62,11 +63,34 @@ describe('a semente do catálogo de agentes é o texto do código', () => {
 
     it('08/12/2026: o texto da seção do agente CROQUI na migração é o da fixture, byte a byte, e o md5 da verificação é o dele', () => {
         const secao = SQL_CROQUI.match(/'CROQUI', 'UNICO', 22, 'REGRAS', \$t\$[^$]*\$t\$, false, \$t\$([\s\S]*?)\$t\$, v_por\)/)
-        expect(secao?.[1]).toBe(TEXTOS_DOS_AGENTES.leituraDoCroqui)
-        const md5 = createHash('md5').update(TEXTOS_DOS_AGENTES.leituraDoCroqui, 'utf8').digest('hex')
+        expect(secao?.[1]).toBe(LEITURA_DO_CROQUI_300)
+        const md5 = createHash('md5').update(LEITURA_DO_CROQUI_300, 'utf8').digest('hex')
         expect(SQL_CROQUI).toContain(`IS DISTINCT FROM '${md5}'`)
         // só INSERT: nada apagado nem reescrito
         expect(SQL_CROQUI.replace(/--.*$/gm, '')).not.toMatch(/\b(DELETE\s+FROM|DROP\s|TRUNCATE|UPDATE\s)/i)
+    })
+
+    it('08/12/2026, 20261208000750: o texto novo do CROQUI é o da fixture byte a byte; a guarda exige o md5 do texto da 300, e a verificação o do novo', () => {
+        const blocos = blocosDe(SQL_PLANTA)
+        expect(blocos).toEqual([TEXTOS_DOS_AGENTES.leituraDoCroqui])
+        const md5 = (t: string) => createHash('md5').update(t, 'utf8').digest('hex')
+        // a guarda: o texto de hoje em produção tem de ser o da 300 (o super admin pode tê-lo editado); a verificação: o novo
+        expect(SQL_PLANTA).toContain(`IS DISTINCT FROM '${md5(LEITURA_DO_CROQUI_300)}' THEN\n    RAISE EXCEPTION 'croqui v2 guarda`)
+        expect(SQL_PLANTA).toContain(`IS DISTINCT FROM '${md5(TEXTOS_DOS_AGENTES.leituraDoCroqui)}' THEN\n    RAISE EXCEPTION 'croqui v2 verifica`)
+        // só o UPDATE da seção CROQUI/UNICO e o INSERT do log: nada apagado, nenhuma seção criada
+        const executavel = SQL_PLANTA.replace(/--.*$/gm, '').replace(/\$t\$[\s\S]*?\$t\$/g, '')
+        expect(executavel).not.toMatch(/\b(DELETE\s+FROM|DROP\s|TRUNCATE)/i)
+        expect(executavel.match(/\bUPDATE\s+public\.\w+/g)).toEqual(['UPDATE public.orcamentista_agente_secao'])
+        expect(executavel.match(/\bINSERT\s+INTO\s+public\.\w+/g)).toEqual(['INSERT INTO public.superadmin_alteracao_log'])
+        expect(executavel).toContain("WHERE s.agente = 'CROQUI' AND s.slot = 'UNICO' FOR UPDATE")
+    })
+
+    it('o texto novo do CROQUI traz os dez critérios da leitura de referência e guarda o trecho do quadro de esquadrias', () => {
+        const t = TEXTOS_DOS_AGENTES.leituraDoCroqui
+        for (const n of ['1. O QUE É ABERTURA', '2. A ANOTAÇÃO', '3. PORTA OU JANELA', '4. EXTERNA OU INTERNA', '5. AMBIENTE', '6. CONTAGEM', '7. CARIMBO', '8. TIPOLOGIA', '9. COMO REGISTRAR', '10. NUNCA meça']) expect(t).toContain(n)
+        expect(t).toContain('Códigos como J1, J2, P1, PJ1 remetem ao QUADRO DE ESQUADRIAS do desenho')
+        expect(t).toContain('NUNCA lance a mesma medida em duas linhas de 1')
+        expect(t).not.toContain('\r')
     })
 
     it('sem a razão social da empresa de origem no texto semeado, e sem CR', () => {
