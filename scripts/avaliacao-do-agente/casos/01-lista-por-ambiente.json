@@ -1,0 +1,87 @@
+{
+  "id": "01-lista-por-ambiente",
+  "descricao": "Lista curta por grupos (o Levantamento 42 de produção), cor perguntada e respondida no 2º turno.",
+  "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+  "remetente_id": "4d1e0f2e-c036-44fe-ad3c-2420e2ad19d2",
+  "turnos": [
+    {
+      "texto": "Janelas PVC Amadeirado Vidro DUPLO\n\n1  2.00 x 1.40\n1  1.40 x 1.40\n\n2  1.60 x 1.40\n1  2.90 x 1.80\n1  2.00 x 1.00\n\nVidro fixo PVC Amadeirado Vidro DUPLO\n\n1  2.00 x 1.80\n\nJanelas PVC Amadeirado Vidro SIMPLES\n2  0.60 x 0.80\n1  0.80 x 1.20\n\nCliente: Ana Teste\nLOcal: Cidade Teste"
+    },
+    {
+      "texto": "Golden OAK"
+    }
+  ],
+  "gabarito": {
+    "cliente": "Ana Teste",
+    "esquadrias": [
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1400,
+        "quantidade": 1,
+        "tipologia": "DP-02",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1400,
+        "altura_mm": 1400,
+        "quantidade": 1,
+        "tipologia": "DP-02",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "tipologia": "DP-02",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2900,
+        "altura_mm": 1800,
+        "quantidade": 1,
+        "tipologia": "DP-02",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "tipologia": "DP-02",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1800,
+        "quantidade": 1,
+        "tipologia": "DP-142",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 600,
+        "altura_mm": 800,
+        "quantidade": 2,
+        "tipologia": "DP-02",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "tipologia": "DP-02",
+        "cor_perfil": "AMADEIRADO GOLDEN OAK",
+        "vidro_codigo": null
+      }
+    ]
+  },
+  "observacoes": [
+    "Vidro fica nulo no gabarito: em produção o \"vidro DUPLO\" virou VFIN05 (float 5 mm), o que é suspeito; o dono do produto confere.",
+    "A tipologia DP-02 para \"Janelas PVC\" é a que produção gravou; o dono do produto confirma se é o padrão certo."
+  ]
+}

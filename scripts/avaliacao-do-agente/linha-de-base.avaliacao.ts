@@ -1,0 +1,177 @@
+/**
+ * A LINHA DE BASE DO AGENTE ORÇAMENTISTA (etapa 0, 08/12/2026).
+ *
+ * Roda o agente atual (`conduzirMensagem`, o mesmo da rota) contra cada caso de `casos/*.json`, turno a turno, e pontua o levantamento gravado
+ * contra o gabarito (`pontuar`). O relatório vai para `docs/agente/avaliacao/<data>-<rotulo>.md` e `.json`.
+ *
+ * O banco é o HÍBRIDO (`banco-hibrido.ts`): a configuração da empresa é lida de produção com a chave de leitura; a conversa, o levantamento e
+ * o orçamento moram em memória; toda escrita em produção é recusada antes da rede. O WhatsApp é interceptado (nada é enviado); o modelo é o
+ * real. Variáveis:
+ *   CHAVE_ANTHROPIC_AVALIACAO   a chave do modelo (o runtime da nuvem remove ANTHROPIC_*)
+ *   SUPABASE_LEITURA_AVALIACAO  a chave do banco de produção (só leitura é usada)
+ *   AVALIACAO_ROTULO            opcional: o nome da rodada no relatório (padrão "linha-de-base")
+ *   AVALIACAO_CASOS             opcional: ids separados por vírgula
+ */
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { criarBancoHibrido, type BancoHibrido } from '@/lib/atendimentos-ia/avaliacao/banco-hibrido'
+import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
+import { pontuar, type Gabarito, type EsquadriaGravada, type Placar } from '@/lib/atendimentos-ia/avaliacao/placar'
+
+const URL_DO_BANCO = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || 'https://jvthwpkwzpangnwhuyvj.supabase.co'
+process.env.NEXT_PUBLIC_SUPABASE_URL = URL_DO_BANCO
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'avaliacao-nao-usa-esta-chave'
+if (process.env.CHAVE_ANTHROPIC_AVALIACAO) process.env.ANTHROPIC_API_KEY = process.env.CHAVE_ANTHROPIC_AVALIACAO
+
+const estado: { banco: BancoHibrido | null } = { banco: null }
+jest.mock('@/supabase/admin', () => ({
+    get supabaseAdmin() {
+        if (!estado.banco) throw new Error('avaliação: banco híbrido não montado')
+        return estado.banco.cliente
+    },
+}))
+
+type Turno = { texto: string; arquivo?: { caminho: string; mime: string; tipo: 'imagem' | 'documento' } }
+type Caso = { id: string; descricao: string; tenant_id: string; remetente_id: string; turnos: Turno[]; gabarito: Gabarito; observacoes?: string[] }
+type ResultadoDoCaso = { id: string; descricao: string; respostas: string[][]; placar: Placar | null; erro: string | null; escritasBloqueadas: number; ms: number }
+
+/** O cliente de leitura com um tipo mínimo: os tipos completos, checados a partir de scripts/, levam o tsc ao TS2589 noutro arquivo. */
+type Consulta = PromiseLike<{ data: unknown; error: { message: string } | null }> & { [m: string]: (...a: unknown[]) => Consulta }
+type CriarCliente = (url: string, chave: string, o: object) => { from: (t: string) => Consulta }
+
+const RAIZ = resolve(__dirname, '../..')
+const DIR_CASOS = join(__dirname, 'casos')
+
+function lerCasos(): Caso[] {
+    const filtro = process.env.AVALIACAO_CASOS?.split(',').map((s) => s.trim()).filter(Boolean)
+    return readdirSync(DIR_CASOS).filter((f) => f.endsWith('.json')).sort()
+        .map((f) => JSON.parse(readFileSync(join(DIR_CASOS, f), 'utf8')) as Caso)
+        .filter((c) => !filtro || filtro.includes(c.id))
+}
+
+/** O WhatsApp de mentira: o envio é capturado; o download de mídia devolve o arquivo do caso. */
+function instalarWhatsApp(capturadas: string[], arquivo: () => Turno['arquivo'] | undefined) {
+    const real = global.fetch
+    const base = (process.env.WUZAPI_BASE_URL || 'https://usapi.adabtech.shop').replace(/\/$/, '')
+    let n = 0
+    global.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url
+        if (!url.startsWith(base)) return real(entrada, init)
+        const corpo = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+        if (url.includes('/chat/download')) {
+            const a = arquivo()
+            if (!a) return new Response(JSON.stringify({ error: 'sem arquivo no caso' }), { status: 404 })
+            const b64 = readFileSync(join(RAIZ, a.caminho)).toString('base64')
+            return new Response(JSON.stringify({ data: { Data: `data:${a.mime};base64,${b64}` } }), { status: 200 })
+        }
+        if (url.includes('/chat/send/')) {
+            capturadas.push(String(corpo.Body ?? corpo.Caption ?? `[${corpo.FileName ?? 'documento'}]`))
+            n += 1
+            return new Response(JSON.stringify({ data: { Id: `avaliacao-${n}` } }), { status: 200 })
+        }
+        return new Response(JSON.stringify({ data: {} }), { status: 200 })
+    }) as typeof fetch
+    return () => { global.fetch = real }
+}
+
+async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
+    const inicio = Date.now()
+    const real = (jest.requireActual('@supabase/supabase-js') as { createClient: CriarCliente }).createClient(URL_DO_BANCO, process.env.SUPABASE_LEITURA_AVALIACAO as string, { auth: { autoRefreshToken: false, persistSession: false } })
+    estado.banco = criarBancoHibrido(real)
+    const respostas: string[][] = []
+    let turnoAtual: Turno | undefined
+    const capturadas: string[] = []
+    const desinstalar = instalarWhatsApp(capturadas, () => turnoAtual?.arquivo)
+    try {
+        // os módulos leem o banco pelo getter do mock; importados depois de montá-lo
+        // require, não import(): o tipo inteiro de conversa-da-ia checado daqui (scripts/ vem antes de src/) leva o tsc ao TS2589 noutro arquivo
+        const { conduzirMensagem } = jest.requireActual('@/lib/atendimentos-ia/conversa-da-ia') as { conduzirMensagem: (c: Record<string, unknown>) => Promise<unknown> }
+        const { conversaDoRemetente, gravarEntrada, RAJADA } = jest.requireActual('@/lib/atendimentos-ia/conversa-gravada') as {
+            conversaDoRemetente: (t: string, r: string, f: string) => Promise<string>
+            gravarEntrada: (t: string, c: string, x: string, id: string, m: unknown) => Promise<Record<string, unknown>>
+            RAJADA: { esperaMs: number }
+        }
+        RAJADA.esperaMs = 0
+        const { data: rem, error } = await real.from('orcamentista_remetente_autorizado').select('telefone')
+            .eq('tenant_id', caso.tenant_id).eq('id', caso.remetente_id).single()
+        if (error || !rem) throw new Error(`remetente do caso não lido: ${error?.message ?? 'nenhuma linha'}`)
+        const telefone = (rem as { telefone: string }).telefone
+        const { data: con } = await real.from('orcamentista_config').select('wuzapi_token').eq('tenant_id', caso.tenant_id).maybeSingle()
+        const wuzapiToken = (con as { wuzapi_token?: string } | null)?.wuzapi_token ?? 'avaliacao'
+        for (const [i, turno] of caso.turnos.entries()) {
+            turnoAtual = turno
+            capturadas.length = 0
+            const conversaId = await conversaDoRemetente(caso.tenant_id, caso.remetente_id, telefone)
+            const midia: MidiaDaMensagem | null = turno.arquivo ? {
+                tipo: turno.arquivo.tipo, mimetype: turno.arquivo.mime, nome: turno.arquivo.caminho.split('/').pop() ?? null, legenda: turno.texto || null,
+                tamanho: null, segundos: null,
+                download: { url: 'avaliacao', directPath: 'avaliacao', mediaKey: 'avaliacao', fileEncSHA256: 'avaliacao', fileSHA256: 'avaliacao', fileLength: null },
+            } : null
+            const entrada = await gravarEntrada(caso.tenant_id, conversaId, turno.texto, `avaliacao-${caso.id}-${i}`, midia)
+            await conduzirMensagem({ tenantId: caso.tenant_id, remetenteId: caso.remetente_id, telefone, texto: turno.texto, wuzapiToken, conversaId, entrada, ...(midia ? { midia } : {}) })
+            respostas.push([...capturadas])
+        }
+        const mem = estado.banco.memoria
+        const lev = [...(mem.orcamentista_levantamento ?? [])].sort((a, b) => String(b.atualizado_em).localeCompare(String(a.atualizado_em)))[0]
+        const itens = lev ? (mem.orcamentista_levantamento_item ?? []).filter((x) => x.levantamento_id === lev.id) : []
+        // as esquadrias que ficaram retidas numa pergunta em aberto também contam como gravadas: o agente as anotou
+        const gravadas: EsquadriaGravada[] = itens.map((x) => ({
+            largura_mm: (x.largura_mm as number) ?? null, altura_mm: (x.altura_mm as number) ?? null, quantidade: (x.quantidade as number) ?? null,
+            tipologia: (x.tipologia as string) ?? null, cor_perfil: (x.cor_perfil as string) ?? null, vidro_codigo: (x.vidro_codigo as string) ?? null,
+        }))
+        return { id: caso.id, descricao: caso.descricao, respostas, placar: pontuar(caso.gabarito, gravadas, (lev?.nome as string) ?? null), erro: null, escritasBloqueadas: estado.banco.escritasBloqueadas.length, ms: Date.now() - inicio }
+    } catch (e) {
+        return { id: caso.id, descricao: caso.descricao, respostas, placar: null, erro: e instanceof Error ? e.message : String(e), escritasBloqueadas: estado.banco?.escritasBloqueadas.length ?? 0, ms: Date.now() - inicio }
+    } finally {
+        desinstalar()
+        jest.resetModules()
+    }
+}
+
+function relatorio(rotulo: string, resultados: ResultadoDoCaso[]): string {
+    const comNota = resultados.filter((r) => r.placar)
+    const media = comNota.length ? comNota.reduce((s, r) => s + (r.placar as Placar).nota, 0) / comNota.length : 0
+    const linhas = [
+        `# Avaliação do agente — ${rotulo}`, '',
+        `Data: ${new Date().toISOString()}. Casos: ${resultados.length}. Nota média: **${media.toFixed(1)}**.`, '',
+        '| caso | nota | achadas | inventadas | cliente | escritas bloqueadas | tempo |', '|---|---:|---:|---:|---|---:|---:|',
+        ...resultados.map((r) => r.placar
+            ? `| ${r.id} | ${r.placar.nota} | ${r.placar.achadas}/${r.placar.esperadas} | ${r.placar.inventadas.length} | ${r.placar.cliente ? (r.placar.cliente.certo ? 'certo' : 'errado') : '—'} | ${r.escritasBloqueadas} | ${(r.ms / 1000).toFixed(0)} s |`
+            : `| ${r.id} | erro | — | — | — | ${r.escritasBloqueadas} | ${(r.ms / 1000).toFixed(0)} s |`),
+        '',
+    ]
+    for (const r of resultados) {
+        linhas.push(`## ${r.id}`, '', r.descricao, '')
+        if (r.erro) linhas.push(`**Erro:** ${r.erro}`, '')
+        r.respostas.forEach((rs, i) => linhas.push(`**Turno ${i + 1}:**`, '', ...rs.map((t) => '> ' + t.replace(/\n/g, '\n> ')), ''))
+        if (r.placar) {
+            for (const c of r.placar.conferencias) {
+                const e = c.esquadria
+                const erros = Object.entries(c.campos).filter(([, v]) => !v?.certo).map(([k, v]) => `${k}: esperado ${v?.esperado}, obtido ${v?.obtido ?? 'nulo'}`)
+                linhas.push(`- ${e.largura_mm}x${e.altura_mm}: ${c.achada ? (erros.length ? erros.join('; ') : 'certo') : 'NÃO ACHADA'}`)
+            }
+            linhas.push('')
+        }
+    }
+    return linhas.join('\n')
+}
+
+const pronto = !!process.env.CHAVE_ANTHROPIC_AVALIACAO && !!process.env.SUPABASE_LEITURA_AVALIACAO
+const rodar = pronto ? test : test.skip
+
+rodar('linha de base do agente orçamentista', async () => {
+    const rotulo = process.env.AVALIACAO_ROTULO || 'linha-de-base'
+    const resultados: ResultadoDoCaso[] = []
+    for (const caso of lerCasos()) {
+        const r = await rodarCaso(caso)
+        console.log(`[AVALIACAO] caso=${r.id} nota=${r.placar?.nota ?? 'erro'} ms=${r.ms}${r.erro ? ` erro=${r.erro}` : ''}`)
+        resultados.push(r)
+    }
+    const dir = join(RAIZ, 'docs/agente/avaliacao')
+    mkdirSync(dir, { recursive: true })
+    const dia = new Date().toISOString().slice(0, 10)
+    writeFileSync(join(dir, `${dia}-${rotulo}.md`), relatorio(rotulo, resultados))
+    writeFileSync(join(dir, `${dia}-${rotulo}.json`), JSON.stringify(resultados, null, 2) + '\n')
+    // o relatório sai sempre; a rodada em que NENHUM caso rodou (chave errada, banco fora) fica vermelha
+    expect(resultados.filter((r) => !r.erro).length).toBeGreaterThan(0)
+})

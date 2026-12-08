@@ -1,0 +1,105 @@
+{
+  "id": "05-croqui-pdf",
+  "descricao": "Planta baixa em PDF (anonimizada); só as esquadrias externas, sem as portas internas.",
+  "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+  "remetente_id": "4d1e0f2e-c036-44fe-ad3c-2420e2ad19d2",
+  "turnos": [
+    {
+      "texto": "Levantamento das esquadrias deste projeto, só as externas (as portas internas são de madeira). Cliente: Elisa Teste",
+      "arquivo": {
+        "caminho": "scripts/avaliacao-do-agente/casos/arquivos/croqui-anonimo.pdf",
+        "mime": "application/pdf",
+        "tipo": "documento"
+      }
+    }
+  ],
+  "gabarito": {
+    "cliente": "Elisa Teste",
+    "esquadrias": [
+      {
+        "largura_mm": 2000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 800,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 900,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1600,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1600,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      }
+    ]
+  },
+  "observacoes": [
+    "Gabarito lido da planta pelo assistente (largura x altura da cota); a tipologia fica nula.",
+    "Fora: 70X210 (2) e 80X210 (4), portas internas."
+  ]
+}

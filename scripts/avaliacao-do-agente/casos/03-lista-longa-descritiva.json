@@ -1,0 +1,75 @@
+{
+  "id": "03-lista-longa-descritiva",
+  "descricao": "Sete itens descritos em blocos, todos em PVC branco.",
+  "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+  "remetente_id": "4d1e0f2e-c036-44fe-ad3c-2420e2ad19d2",
+  "turnos": [
+    {
+      "texto": "1. Item 01 — Janela maxim-ar\n- Tipologia: Janela maxim-ar com 01 módulo horizontal e 01 módulo vertical.\n- Quantidade: 01 unidade.\n- Largura: 700 mm.\n- Altura: 1.200 mm.\n- Material da estrutura: PVC branco.\n- Linha: Wolff PVC – Europa 60.\n- Vidro: Incolor, temperado, espessura de 6 mm.\n2. Item 02 — Janela maxim-ar\n- Tipologia: Janela maxim-ar com 01 módulo horizontal e 01 módulo vertical.\n- Quantidade: 01 unidade.\n- Largura: 700 mm.\n- Altura: 600 mm.\n- Material da estrutura: PVC branco.\n- Linha: Wolff PVC – Europa 60.\n- Vidro: Mini-boreal comum, espessura de 4 mm.\n3. Item 03 — Janela de correr com persiana\n- Tipologia: Janela de correr com 02 folhas móveis e persiana integrada, com acionamento único.\n- Quantidade: 02 unidades.\n- Largura: 1.600 mm.\n- Altura: 1.400 mm.\n- Material da estrutura: PVC branco.\n- Linha: Wolff PVC – Europa 42.\n- Vidro: Incolor, temperado, espessura de 6 mm.\n- Observação: Considera persianas manuais.\n4. Item 04 — Janela maxim-ar\n- Tipologia: Janela maxim-ar com 01 módulo horizontal e 01 módulo vertical.\n- Quantidade: 01 unidade.\n- Largura: 800 mm.\n- Altura: 600 mm.\n- Material da estrutura: PVC branco.\n- Linha: Wolff PVC – Europa 60.\n- Vidro: Mini-boreal comum, espessura de 4 mm.\n5. Item 05 — Janela maxim-ar\n- Tipologia: Janela maxim-ar com 01 módulo horizontal e 01 módulo vertical.\n- Quantidade: 01 unidade.\n- Largura: 1.200 mm.\n- Altura: 1.000 mm.\n- Material da estrutura: PVC branco.\n- Linha: Wolff PVC – Europa 60.\n- Vidro: Incolor, temperado, espessura de 6 mm.\n6. Item 06 — Porta de correr\n- Tipologia: Porta de correr com 04 folhas móveis.\n- Quantidade: 01 unidade.\n- Largura: 4.750 mm.\n- Altura: 2.300 mm.\n- Material da estrutura: PVC branco.\n- Linha: Wolff PVC – Europa 42.\n- Vidro: Incolor, temperado, espessura de 8 mm.\n7. Item 07 — Janela maxim-ar\n- Tipologia: Janela maxim-ar com 01 módulo horizontal e 01 módulo vertical.\n- Quantidade: 01 unidade.\n- Largura: 300 mm.\n- Altura: 600 mm.\n- Material da estrutura: PVC branco.\n- Linha: Wolff PVC – Europa 60.\n- Vidro: Incolor, temperado, espessura de 6 mm.\n\nCliente: Carla Teste\nCidade Teste"
+    }
+  ],
+  "gabarito": {
+    "cliente": "Carla Teste",
+    "esquadrias": [
+      {
+        "largura_mm": 700,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "tipologia": "DP-128",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 700,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "tipologia": "DP-128",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "tipologia": "DP-07",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "tipologia": "DP-128",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1200,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "tipologia": "DP-128",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 4750,
+        "altura_mm": 2300,
+        "quantidade": 1,
+        "tipologia": "DP-72",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 300,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "tipologia": "DP-128",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      }
+    ]
+  },
+  "observacoes": [
+    "As tipologias são as que produção gravou (DP-128, DP-07, DP-72); o dono do produto confirma."
+  ]
+}
