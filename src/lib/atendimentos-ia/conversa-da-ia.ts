@@ -1702,20 +1702,40 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         // AS OUTRAS MÍDIAS DA RAJADA (pedido 0029): baixadas e conferidas como a do turno, e entregues ao modelo NA MESMA chamada; a que não se lê
         // fica de fora, contada no log (`rajada=… nao_lidas=N`) — o turno segue com as que se leram
+        // 09/12/2026 (Anderson, Presidente Lucena): a rajada de 7 com a planta, a fachada e a planilha em FOTO e um ÁUDIO por último perdia as fotos (só iam ao
+        // modelo se a última fosse foto ou PDF) e o outro áudio (contado como não lido). Agora: o ÁUDIO da rajada é transcrito para o texto, como o do turno;
+        // e, sem foto no turno, a primeira foto da rajada vira o anexo e as outras vão junto
         if (midiasDaRajada.length > 0) {
             let naoLidas = 0
-            const extras: AnexoParaOModelo['bloco'][] = []
+            const daRajada: AnexoParaOModelo[] = []
+            const transcritos: string[] = []
             for (const m of midiasDaRajada) {
                 const leitura = leituraDaMidia(m)
-                if ('motivo' in leitura || leitura.como === 'audio') { naoLidas += 1; continue }
+                if ('motivo' in leitura) { naoLidas += 1; continue }
                 const baixada = await baixarMidia(c.wuzapiToken, m)
                 if ('detalhe' in baixada) { naoLidas += 1; continue }
+                if (leitura.como === 'audio') {
+                    const t = await transcreverAudio(c.tenantId, baixada.bytes, m.mimetype, m.segundos)
+                    if ('motivo' in t) { naoLidas += 1; continue }
+                    transcritos.push(t.texto)
+                    continue
+                }
                 const conferida = conferirMidiaBaixada(m, leitura.como, baixada.bytes)
                 if ('motivo' in conferida) { naoLidas += 1; continue }
-                extras.push(conferida.anexo.bloco)
+                daRajada.push(conferida.anexo)
             }
             if (naoLidas > 0) rastro.rajada += ` nao_lidas=${naoLidas}`
-            if (anexo && extras.length > 0) anexo = { ...anexo, extras, instrucao: `${anexo.instrucao}\n${instrucaoDaRajada(extras.length + 1)}` }
+            if (transcritos.length > 0) {
+                rastro.rajada += ` audios=${transcritos.length}`
+                // os áudios de ANTES, na ordem em que chegaram, antes do texto deste turno
+                c = { ...c, texto: [...transcritos, c.texto].filter((x) => x && x.trim()).join('\n') }
+            }
+            if (daRajada.length > 0) {
+                // sem foto ou PDF no turno (o turno foi texto ou áudio): a primeira da rajada é o anexo, com a instrução dela
+                const principal: AnexoParaOModelo = anexo ?? daRajada[0]
+                const extras = (anexo ? daRajada : daRajada.slice(1)).map((a) => a.bloco)
+                anexo = extras.length > 0 ? { ...principal, extras, instrucao: `${principal.instrucao}\n${instrucaoDaRajada(extras.length + 1)}` } : principal
+            }
         }
 
         // O TETO DE CONSUMO entraria aqui, ANTES da chamada (dono do produto, 22/10/2026: não agora).
