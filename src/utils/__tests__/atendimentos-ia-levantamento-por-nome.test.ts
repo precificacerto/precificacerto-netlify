@@ -4705,7 +4705,7 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
             await chamar('janela de correr 1500 x 1200')
             expect(estado.chamadasDaLlm).toHaveLength(2)
             const [primeira, segunda] = estado.chamadasDaLlm
-            expect((primeira.corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores'])
+            expect((primeira.corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores', 'conferir_proposta'])
             expect(textoDoSistema(primeira.corpo.system)).toContain(C().INSTRUCAO_DO_CICLO)
             const msgs = segunda.corpo.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>
             const [assistente, resultado] = msgs.slice(-2)

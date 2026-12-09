@@ -1,7 +1,7 @@
 /**
  * O CICLO DE CONSULTA (etapa 2 do plano do agente orçamentista, 08/12/2026): as ferramentas só de leitura, sobre o que o servidor leu da empresa.
  */
-import { CONFERIR_TIPOLOGIA, CONSULTAR_CORES, CONSULTAR_TIPOLOGIAS, FERRAMENTAS_DE_CONSULTA, MAXIMO_POR_CONSULTA, executarConsulta, type DadosDaConsulta } from '@/lib/atendimentos-ia/ciclo-de-consulta'
+import { CONFERIR_PROPOSTA, CONFERIR_TIPOLOGIA, CONSULTAR_CORES, INSTRUCAO_DO_CICLO, CONSULTAR_TIPOLOGIAS, FERRAMENTAS_DE_CONSULTA, MAXIMO_POR_CONSULTA, executarConsulta, type DadosDaConsulta } from '@/lib/atendimentos-ia/ciclo-de-consulta'
 import type { CandidatoDeTipologia } from '@/lib/atendimentos-ia/levantamento-da-conversa'
 
 const cand = (tipologia: string, descricao: string, tipo: string, limites: Partial<CandidatoDeTipologia> = {}): CandidatoDeTipologia => ({
@@ -68,5 +68,44 @@ describe('as outras', () => {
             expect(Object.keys(f.input_schema.properties).filter((k) => /tenant|empresa|conta/i.test(k))).toEqual([])
             expect(f.input_schema.additionalProperties).toBe(false)
         }
+    })
+})
+
+/** A CONFERÊNCIA DO RASCUNHO (08/12/2026): o caso 05 da avaliação — a mesma medida em duas linhas de 1 — é o primeiro que ela tem de pegar. */
+describe('conferir_proposta', () => {
+    const conferir = (itens: unknown) => executarConsulta(CONFERIR_PROPOSTA, { itens }, dados)
+    it('a mesma medida e o mesmo tipo em duas linhas: junte; com tipologia diferente dita, não acusa', () => {
+        const t = conferir([{ largura_mm: 800, altura_mm: 800, quantidade: 1, abertura: 'janela' }, { largura_mm: 800, altura_mm: 800, quantidade: 1, abertura: 'janela' }]).texto
+        expect(t).toContain('item 2: a mesma medida 800 x 800 do item 1 — junte numa linha só')
+        expect(t).toContain('2 esquadrias, 2 unidades no total.')
+        expect(conferir([{ largura_mm: 800, altura_mm: 800, tipologia: 'DP-02' }, { largura_mm: 800, altura_mm: 800, tipologia: 'DP-01' }]).texto).toMatch(/^Nenhum problema\./)
+        // porta e janela da mesma medida são esquadrias diferentes
+        expect(conferir([{ largura_mm: 800, altura_mm: 2100, abertura: 'porta' }, { largura_mm: 800, altura_mm: 2100, abertura: 'janela' }]).texto).toMatch(/^Nenhum problema\./)
+    })
+    it('a soma dos ambientes tem de bater com a quantidade', () => {
+        expect(conferir([{ largura_mm: 800, altura_mm: 2100, quantidade: 4, ambientes: [{ ambiente: 'Dormitório', quantidade: 2 }, { ambiente: 'Banho', quantidade: 1 }] }]).texto)
+            .toContain('item 1: a soma dos ambientes é 3 e a quantidade é 4')
+        expect(conferir([{ largura_mm: 800, altura_mm: 2100, quantidade: 3, ambientes: [{ ambiente: 'Dormitório', quantidade: 2 }, { ambiente: 'Banho', quantidade: 1 }] }]).texto)
+            .toBe('Nenhum problema. 1 esquadria, 3 unidades no total.')
+    })
+    it('a medida que falta é acusada, e não se estima', () => {
+        expect(conferir([{ largura_mm: 800, quantidade: 1 }]).texto).toContain('item 1: falta a altura (não estime')
+    })
+    it('a tipologia: inexistente, contra porta/janela, e fora dos limites', () => {
+        expect(conferir([{ largura_mm: 800, altura_mm: 800, tipologia: 'XX-9' }]).texto).toContain('a tipologia XX-9 não existe')
+        expect(conferir([{ largura_mm: 900, altura_mm: 2100, tipologia: 'DP-02', abertura: 'porta' }]).texto).toContain('item 1: DP-02 é janela e foi dito porta')
+        expect(conferir([{ largura_mm: 900, altura_mm: 3000, tipologia: 'DP-02' }]).texto).toContain('a medida não cabe nos limites da DP-02 (L sem limite no arquivo, A 388 a 2439)')
+    })
+    it('a cor fora da lista é acusada; a da lista, sem acento e sem caixa, não', () => {
+        expect(conferir([{ largura_mm: 800, altura_mm: 800, cor_perfil: 'Roxo' }]).texto).toContain('a cor Roxo não está na lista da empresa (BRANCO, PRETO)')
+        expect(conferir([{ largura_mm: 800, altura_mm: 800, cor_perfil: 'branco' }]).texto).toMatch(/^Nenhum problema\./)
+    })
+    it('o total soma as quantidades (a não dita é 1); rascunho vazio é erro de uso', () => {
+        expect(conferir([{ largura_mm: 800, altura_mm: 2100, quantidade: 4 }, { largura_mm: 700, altura_mm: 2100 }]).texto).toBe('Nenhum problema. 2 esquadrias, 5 unidades no total.')
+        expect(conferir([])).toEqual({ texto: 'Mande o rascunho em "itens": uma entrada por esquadria.', erro: true })
+    })
+    it('a ferramenta está no ciclo, e a instrução manda conferir antes de gravar', () => {
+        expect(FERRAMENTAS_DE_CONSULTA.map((f) => f.name)).toContain(CONFERIR_PROPOSTA)
+        expect(INSTRUCAO_DO_CICLO).toContain('chame conferir_proposta com o rascunho e corrija o que ela apontar')
     })
 })

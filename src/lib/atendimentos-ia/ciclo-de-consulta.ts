@@ -21,6 +21,7 @@ export type DadosDaConsulta = { candidatos: readonly CandidatoDeTipologia[]; cor
 export const CONSULTAR_TIPOLOGIAS = 'consultar_tipologias'
 export const CONFERIR_TIPOLOGIA = 'conferir_tipologia'
 export const CONSULTAR_CORES = 'consultar_cores'
+export const CONFERIR_PROPOSTA = 'conferir_proposta'
 
 /** Quantas rodadas de consulta cabem numa mensagem; a última avisa o modelo para registrar. */
 export const RODADAS_DE_CONSULTA = 4
@@ -61,6 +62,31 @@ export const FERRAMENTAS_DE_CONSULTA = [
         description: 'As cores de perfil da empresa, escritas como o sistema as conhece. Só leitura.',
         input_schema: { type: 'object', properties: {}, additionalProperties: false },
     },
+    {
+        name: CONFERIR_PROPOSTA,
+        description: 'CONFERE o rascunho das esquadrias ANTES de registrar, com as mesmas regras do sistema: medida que falta, a mesma medida em duas '
+            + 'linhas (junte numa só, com a quantidade somada), a soma dos ambientes diferente da quantidade, tipologia que não existe, que contradiz '
+            + 'porta/janela ou em que a medida não cabe, e cor fora da lista da empresa. Devolve os problemas e o total de unidades. Só leitura: não grava.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                itens: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            largura_mm: { type: 'integer' }, altura_mm: { type: 'integer' }, quantidade: { type: 'integer' },
+                            tipologia: { type: 'string' }, abertura: ABERTURA, cor_perfil: { type: 'string' },
+                            ambientes: { type: 'array', items: { type: 'object', properties: { ambiente: { type: 'string' }, quantidade: { type: 'integer' } }, additionalProperties: false } },
+                        },
+                        additionalProperties: false,
+                    },
+                },
+            },
+            required: ['itens'],
+            additionalProperties: false,
+        },
+    },
 ] as const
 
 export const NOMES_DE_CONSULTA: ReadonlySet<string> = new Set(FERRAMENTAS_DE_CONSULTA.map((f) => f.name))
@@ -72,6 +98,7 @@ export const INSTRUCAO_DO_CICLO = [
     '- O que o vendedor já disse (vidro, cor, medida, quantidade) nunca se pergunta de novo: copie.',
     '- QUANTIDADE: "2 janelas de 0,80 x 0,80" é UMA esquadria com quantidade 2 — nunca duas esquadrias de 1.',
     '- A lista do prompt pode vir filtrada pela mensagem: quando a tipologia certa não está nela, procure no catálogo completo.',
+    '- CONFIRA ANTES DE GRAVAR: com mais de uma esquadria, ou com foto/PDF, chame conferir_proposta com o rascunho e corrija o que ela apontar (junte as medidas repetidas, acerte a soma dos ambientes, tire a tipologia que não serve) antes de registrar.',
     '- Consulte só o necessário e termine SEMPRE chamando registrar_levantamento.',
 ].join('\n')
 
@@ -129,7 +156,58 @@ export function executarConsulta(nome: string, entrada: unknown, dados: DadosDaC
             erro: false,
         }
     }
+    if (nome === CONFERIR_PROPOSTA) return conferirProposta(e.itens, dados)
     return { texto: `A ferramenta ${nome} não existe.`, erro: true }
+}
+
+/**
+ * A CONFERÊNCIA DO RASCUNHO (08/12/2026): o modelo confere antes de gravar, como quem roda o teste antes de entregar. As mesmas regras que o código
+ * aplica depois (`aplicarProposta`, `ambientesDitos`, o agrupamento), ditas ao modelo enquanto ele ainda pode corrigir. Não substitui a
+ * conferência do código: ela continua valendo ao gravar.
+ */
+function conferirProposta(bruto: unknown, dados: DadosDaConsulta): ResultadoDaConsulta {
+    if (!Array.isArray(bruto) || bruto.length === 0) return { texto: 'Mande o rascunho em "itens": uma entrada por esquadria.', erro: true }
+    const problemas: string[] = []
+    const itens = bruto.map((x, i) => {
+        const r = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+        return {
+            n: i + 1, largura_mm: inteiroOuNulo(r.largura_mm), altura_mm: inteiroOuNulo(r.altura_mm), quantidade: inteiroOuNulo(r.quantidade),
+            tipologia: typeof r.tipologia === 'string' && r.tipologia.trim() ? r.tipologia.trim() : null, abertura: aberturaOuNula(r.abertura),
+            cor: typeof r.cor_perfil === 'string' && r.cor_perfil.trim() ? r.cor_perfil.trim() : null,
+            ambientes: Array.isArray(r.ambientes) ? r.ambientes as Array<Record<string, unknown>> : null,
+        }
+    })
+    let total = 0
+    const vistas = new Map<string, number>()
+    for (const it of itens) {
+        const q = it.quantidade ?? 1
+        total += q
+        if (it.largura_mm === null || it.altura_mm === null) problemas.push(`item ${it.n}: falta ${it.largura_mm === null ? 'a largura' : 'a altura'} (não estime: se não está escrita, fica para pergunta)`)
+        // a mesma medida e o mesmo tipo em duas linhas: é uma esquadria só (a tipologia diferente, quando dita, distingue)
+        if (it.largura_mm !== null && it.altura_mm !== null) {
+            const chave = `${it.largura_mm}x${it.altura_mm}|${it.abertura ?? '-'}|${it.tipologia ?? '-'}`
+            const antes = vistas.get(chave)
+            if (antes !== undefined) problemas.push(`item ${it.n}: a mesma medida ${it.largura_mm} x ${it.altura_mm} do item ${antes} — junte numa linha só, com a quantidade somada e os ambientes de cada uma`)
+            else vistas.set(chave, it.n)
+        }
+        if (it.ambientes) {
+            const soma = it.ambientes.reduce((s, a) => s + (inteiroOuNulo(a?.quantidade) ?? 0), 0)
+            if (soma !== q) problemas.push(`item ${it.n}: a soma dos ambientes é ${soma} e a quantidade é ${q} — as duas têm de bater`)
+        }
+        if (it.tipologia !== null) {
+            // o código cru é a identidade (codigo-do-motor-nao-se-normaliza)
+            const doCodigo = dados.candidatos.filter((c) => c.tipologia === it.tipologia)
+            const medidas = { largura_mm: it.largura_mm, altura_mm: it.altura_mm }
+            if (doCodigo.length === 0) problemas.push(`item ${it.n}: a tipologia ${it.tipologia} não existe no catálogo da empresa`)
+            else if (!doCodigo.some((c) => aberturaCompativel(c.descricao, it.abertura))) problemas.push(`item ${it.n}: ${it.tipologia} é ${aberturaDaDescricao(doCodigo[0].descricao)} e foi dito ${it.abertura}`)
+            else if (!doCodigo.some((c) => cabeNosLimites(c, medidas))) problemas.push(`item ${it.n}: a medida não cabe nos limites da ${it.tipologia} (${doCodigo.map((c) => `L ${faixa(c.larg_min_mm, c.larg_max_mm)}, A ${faixa(c.alt_min_mm, c.alt_max_mm)}`).join('; ')})`)
+        }
+        if (it.cor !== null && dados.cores.length > 0 && !dados.cores.some((c) => semAcento(c) === semAcento(it.cor as string))) {
+            problemas.push(`item ${it.n}: a cor ${it.cor} não está na lista da empresa (${dados.cores.join(', ')}) — só registre se o vendedor a disse; o sistema vai perguntar`)
+        }
+    }
+    const resumo = `${itens.length} ${itens.length === 1 ? 'esquadria' : 'esquadrias'}, ${total} ${total === 1 ? 'unidade' : 'unidades'} no total.`
+    return { texto: problemas.length ? [`${problemas.length} ${problemas.length === 1 ? 'problema' : 'problemas'}:`, ...problemas.map((p) => `- ${p}`), resumo].join('\n') : `Nenhum problema. ${resumo}`, erro: false }
 }
 
 /** O aviso que vai junto do resultado da última rodada permitida. */
