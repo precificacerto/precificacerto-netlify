@@ -1,0 +1,123 @@
+{
+  "id": "06-croqui-pdf-completo",
+  "descricao": "A mesma planta baixa do caso 05, com TODAS as aberturas: as 13 externas e as 6 portas internas (a leitura de referência do dono do produto, 08/12/2026).",
+  "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+  "remetente_id": "4d1e0f2e-c036-44fe-ad3c-2420e2ad19d2",
+  "turnos": [
+    {
+      "texto": "Levantamento de todas as aberturas deste projeto: as janelas e portas externas e também as portas internas. Cliente: Elisa Teste",
+      "arquivo": {
+        "caminho": "scripts/avaliacao-do-agente/casos/arquivos/croqui-anonimo.pdf",
+        "mime": "application/pdf",
+        "tipo": "documento"
+      }
+    }
+  ],
+  "gabarito": {
+    "cliente": "Elisa Teste",
+    "esquadrias": [
+      {
+        "largura_mm": 2000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 800,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 900,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1600,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1600,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 2100,
+        "quantidade": 4,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 700,
+        "altura_mm": 2100,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": null,
+        "vidro_codigo": null
+      }
+    ]
+  },
+  "observacoes": [
+    "Gabarito: a leitura de referência do dono do produto (08/12/2026). Externas (13): Dormitório 19,65 m² 200x240 porta de correr; Banho (suíte) 80x80\\160; Cozinha 160x120\\120; Cozinha 160x240 porta de correr; Área de Serviço 80x120\\120; Área de Serviço 90x240 porta; Dormitório 10,20 m² 150x140\\100; Banho 80x80\\160; Sala de Estar 150x160\\80 (lateral); Sala de Estar 80x160\\80; Sala de Estar 150x160\\80 (frente); Sala de Estar 100x240 porta de entrada; Escritório 150x140\\100.",
+    "Portas internas (6): 80x210 Dormitório (suíte), 70x210 Banho (suíte), 80x210 Área de Serviço, 80x210 Dormitório, 70x210 Banho, 80x210 Escritório.",
+    "Agrupado: 800x2100 x4, 700x2100 x2, 1500x1400 x2, 1500x1600 x2, 800x800 x2, e uma de cada das demais (19 aberturas em 12 esquadrias). A tipologia, a cor e o vidro ficam nulos: a planta não os diz.",
+    "Não são esquadria: PILAR 35X35, cortes A/B, cotas, níveis, áreas."
+  ]
+}

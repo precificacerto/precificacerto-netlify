@@ -206,14 +206,22 @@ export function dimensoesDaImagem(b: Uint8Array, tipo: TipoDeImagem): { largura:
 /** O PDF protegido por senha: o dicionário `/Encrypt` no arquivo. */
 export const pdfComSenha = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.byteLength).includes('/Encrypt')
 
+/**
+ * A PLANTA BAIXA (dono do produto, 08/12/2026): o nome solto não decide o cliente num desenho com carimbo — lá há o proprietário, o arquiteto, o
+ * desenhista e o responsável técnico. Vale o critério 7 do agente CROQUI (migração 20261208000750), que vai logo depois desta instrução.
+ */
+const EXCECAO_DA_PLANTA = ' Numa PLANTA BAIXA (desenho com carimbo), não: o cliente é o PROPRIETÁRIO escrito no carimbo, quando o vendedor não disse outro;'
+    + ' responsável técnico, arquiteto, desenhista e os outros nomes do carimbo nunca são o cliente.'
 const INSTRUCAO_DA_IMAGEM = 'A mensagem do vendedor traz uma FOTO (acima). Leia os itens dela como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível na foto NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito na foto, linha a linha, como está.'
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
+    + EXCECAO_DA_PLANTA
 const INSTRUCAO_DO_PDF = 'A mensagem do vendedor traz um PDF (acima). Leia os itens dele como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito no PDF, linha a linha, como está.'
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
+    + EXCECAO_DA_PLANTA
 
 /** Os bytes baixados conferidos contra os limites e contra o tipo pretendido: o anexo para o modelo, ou a recusa nomeada. */
 export function conferirMidiaBaixada(m: MidiaDaMensagem, como: 'imagem' | 'pdf', bytes: Uint8Array):

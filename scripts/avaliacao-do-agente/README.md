@@ -11,6 +11,9 @@ npm run avaliacao:agente
 - **Variáveis:** `CHAVE_ANTHROPIC_AVALIACAO` (a chave do modelo, obrigatória) e a chave do banco: ou a variável `SUPABASE_LEITURA_AVALIACAO`, ou um segredo de rede do
   ambiente para o host do banco com os cabeçalhos `Authorization: Bearer <chave>` e `apikey: <chave>`. Sem a chave do modelo, o
   teste é pulado. Opcionais: `AVALIACAO_ROTULO` (nome da rodada) e `AVALIACAO_CASOS` (ids separados por vírgula).
+- **Texto de migração ainda não aplicada:** `AVALIACAO_CROQUI_DA_MIGRACAO=<caminho da migração>` mede o texto novo do agente CROQUI sem
+  escrever em produção: o banco híbrido troca, só na leitura e em memória, o texto da seção CROQUI/UNICO pelo bloco `$t$…$t$` da migração
+  (`Sobreposicao`). O caso em que a seção não foi lida sai com erro, e o relatório diz qual migração foi sobreposta.
 - **Produção só é lida.** O banco é o híbrido (`src/lib/atendimentos-ia/avaliacao/banco-hibrido.ts`): conversa, levantamento e
   orçamento em memória; toda escrita e todo `rpc` fora deles é recusado antes da rede e contado no relatório. O WhatsApp é
   interceptado: nada é enviado.
