@@ -1,0 +1,1784 @@
+[
+  {
+    "id": "01-lista-por-ambiente",
+    "descricao": "Lista curta por grupos (o Levantamento 42 de produção), cor perguntada e respondida no 2º turno.",
+    "respostas": [
+      [
+        "Não consegui: o vidro ficou em aberto: “Vidro DUPLO” não diz a composição do duplo (por exemplo 6/9/6).\n\nLista do Ana Teste lançada, tudo em amadeirado. Cor diferente de branco costuma ter prazo maior de perfil.\n\nItem 1: Qual o vidro?\nItem 2: Qual o vidro?\nItem 3: Qual o vidro?\nItem 4: Qual o vidro?\nItem 5: Qual o vidro?\nItem 6: Qual o vidro?"
+      ],
+      [
+        "[Levantamento 1 - Ana Teste.pdf]",
+        "Levantamento 1 “Ana Teste”: o arquivo está acima, para você conferir.\n\nConfere? Responda sim para eu fazer o levantamento com os preços, ou diga o que muda."
+      ]
+    ],
+    "placar": {
+      "nota": 100,
+      "acertos": 33,
+      "checagens": 33,
+      "achadas": 8,
+      "esperadas": 8,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Ana Teste",
+        "obtido": "Ana Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 1400,
+            "quantidade": 1,
+            "tipologia": "DP-02",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": "DP-02",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1400,
+            "altura_mm": 1400,
+            "quantidade": 1,
+            "tipologia": "DP-02",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": "DP-02",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 1400,
+            "quantidade": 2,
+            "tipologia": "DP-02",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": "DP-02",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2900,
+            "altura_mm": 1800,
+            "quantidade": 1,
+            "tipologia": "DP-02",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": "DP-02",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 1000,
+            "quantidade": 1,
+            "tipologia": "DP-02",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": "DP-02",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 1800,
+            "quantidade": 1,
+            "tipologia": "DP-142",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-142",
+              "obtido": "DP-142",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 600,
+            "altura_mm": 800,
+            "quantidade": 2,
+            "tipologia": "DP-02",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": "DP-02",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": "DP-02",
+            "cor_perfil": "AMADEIRADO GOLDEN OAK",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": "DP-02",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "AMADEIRADO GOLDEN OAK",
+              "obtido": "AMADEIRADO GOLDEN OAK",
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 35449,
+    "ambientes": [
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1400,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1400,
+        "altura_mm": 1400,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 2900,
+        "altura_mm": 1800,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1800,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 600,
+        "altura_mm": 800,
+        "quantidade": 2,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": null
+      }
+    ]
+  },
+  {
+    "id": "02-porta-e-janela",
+    "descricao": "Duas esquadrias numa linha só, com porta-janela (o caso do #215).",
+    "respostas": [
+      [
+        "Feito: entendi “vidro 4mm” é VIDRO FLOAT (COMUM) INCOLOR 04MM; “vidro 8mm” é VIDRO FLOAT (COMUM) INCOLOR 08MM.\n\nItem 1: Para este item foram ditas duas aberturas, de correr: qual delas é?\nItem 2: Para este item foram ditas duas aberturas, de correr, porta ou de giro: qual delas é?"
+      ]
+    ],
+    "placar": {
+      "nota": 71.4,
+      "acertos": 5,
+      "checagens": 7,
+      "achadas": 2,
+      "esperadas": 2,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Bruno Teste",
+        "obtido": "Bruno Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": "DP-02",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-02",
+              "obtido": null,
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2500,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": "DP-39",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-39",
+              "obtido": null,
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 8896,
+    "ambientes": [
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 2500,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": null
+      }
+    ]
+  },
+  {
+    "id": "03-lista-longa-descritiva",
+    "descricao": "Sete itens descritos em blocos, todos em PVC branco.",
+    "respostas": [
+      [
+        "Feito: entendi “Incolor, temperado, espessura de 6 mm” é VIDRO TEMPERADO INCOLOR 06MM; “Mini-boreal comum, espessura de 4 mm” é VIDRO MINI BOREAL 04MM; “Incolor, temperado, espessura de 8 mm” é VIDRO TEMPERADO INCOLOR 08MM.\n\nItem 6: Para este item foram ditas duas aberturas, de correr, porta ou de giro: qual delas é?"
+      ]
+    ],
+    "placar": {
+      "nota": 96.6,
+      "acertos": 28,
+      "checagens": 29,
+      "achadas": 7,
+      "esperadas": 7,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Carla Teste",
+        "obtido": "Carla Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 700,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": "DP-128",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-128",
+              "obtido": "DP-128",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 700,
+            "altura_mm": 600,
+            "quantidade": 1,
+            "tipologia": "DP-128",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-128",
+              "obtido": "DP-128",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 1400,
+            "quantidade": 2,
+            "tipologia": "DP-07",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-07",
+              "obtido": "DP-07",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 600,
+            "quantidade": 1,
+            "tipologia": "DP-128",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-128",
+              "obtido": "DP-128",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1200,
+            "altura_mm": 1000,
+            "quantidade": 1,
+            "tipologia": "DP-128",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-128",
+              "obtido": "DP-128",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 4750,
+            "altura_mm": 2300,
+            "quantidade": 1,
+            "tipologia": "DP-72",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-72",
+              "obtido": null,
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 300,
+            "altura_mm": 600,
+            "quantidade": 1,
+            "tipologia": "DP-128",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-128",
+              "obtido": "DP-128",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 24068,
+    "ambientes": [
+      {
+        "largura_mm": 700,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 700,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1200,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 4750,
+        "altura_mm": 2300,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 300,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "ambientes": null
+      }
+    ]
+  },
+  {
+    "id": "04-tabela-com-codigos",
+    "descricao": "Tabela de 13 itens com o código da tipologia já dito.",
+    "respostas": [
+      [
+        "[Levantamento 1 - Diego Teste.pdf]",
+        "Feito: entendi “Temperado incolor 6 mm” é VIDRO TEMPERADO INCOLOR 06MM; “Temperado incolor 8 mm” é VIDRO TEMPERADO INCOLOR 08MM; “Mini-boreal 4 mm comum” é VIDRO MINI BOREAL 04MM.\n\nLevantamento 1 “Diego Teste”: o arquivo está acima, para você conferir.\n\nConfere? Responda sim para eu fazer o levantamento com os preços, ou diga o que muda."
+      ]
+    ],
+    "placar": {
+      "nota": 100,
+      "acertos": 40,
+      "checagens": 40,
+      "achadas": 13,
+      "esperadas": 13,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Diego Teste",
+        "obtido": "Diego Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 2150,
+            "altura_mm": 2200,
+            "quantidade": 1,
+            "tipologia": "DP-69",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-69",
+              "obtido": "DP-69",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 500,
+            "altura_mm": 2200,
+            "quantidade": 2,
+            "tipologia": "DP-142",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-142",
+              "obtido": "DP-142",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1100,
+            "altura_mm": 2200,
+            "quantidade": 1,
+            "tipologia": "DP-169",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-169",
+              "obtido": "DP-169",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2400,
+            "altura_mm": 2200,
+            "quantidade": 1,
+            "tipologia": "DP-88",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-88",
+              "obtido": "DP-88",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2500,
+            "altura_mm": 2200,
+            "quantidade": 1,
+            "tipologia": "DP-88",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-88",
+              "obtido": "DP-88",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1700,
+            "altura_mm": 2200,
+            "quantidade": 1,
+            "tipologia": "DP-142",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-142",
+              "obtido": "DP-142",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 1000,
+            "quantidade": 1,
+            "tipologia": "DP-12",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-12",
+              "obtido": "DP-12",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 5200,
+            "altura_mm": 2200,
+            "quantidade": 1,
+            "tipologia": "DP-100",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-100",
+              "obtido": "DP-100",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 2100,
+            "quantidade": 1,
+            "tipologia": "DP-153",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-153",
+              "obtido": "DP-153",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1000,
+            "quantidade": 1,
+            "tipologia": "DP-12",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-12",
+              "obtido": "DP-12",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 1200,
+            "quantidade": 2,
+            "tipologia": "DP-12",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-12",
+              "obtido": "DP-12",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 600,
+            "altura_mm": 600,
+            "quantidade": 2,
+            "tipologia": "DP-01",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-01",
+              "obtido": "DP-01",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1800,
+            "altura_mm": 1200,
+            "quantidade": 2,
+            "tipologia": "DP-17",
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "DP-17",
+              "obtido": "DP-17",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 26886,
+    "ambientes": [
+      {
+        "largura_mm": 2150,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 500,
+        "altura_mm": 2200,
+        "quantidade": 2,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1100,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 2400,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 2500,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1700,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 5200,
+        "altura_mm": 2200,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 2100,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1000,
+        "quantidade": 1,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1200,
+        "quantidade": 2,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 600,
+        "altura_mm": 600,
+        "quantidade": 2,
+        "ambientes": null
+      },
+      {
+        "largura_mm": 1800,
+        "altura_mm": 1200,
+        "quantidade": 2,
+        "ambientes": null
+      }
+    ]
+  },
+  {
+    "id": "05-croqui-pdf",
+    "descricao": "Planta baixa em PDF (anonimizada); só as esquadrias externas, sem as portas internas.",
+    "respostas": [
+      [
+        "Levantei só as externas e deixei as portas internas de fora.\n\nItens 1, 2, 3, 5, 6, 7, 8, 9 e 10: Para este item foram ditas duas aberturas, porta, de giro ou de correr: qual delas é?\nItem 4: Com o que foi dito, ainda não consegui fechar o tipo deste item. Me diga como ele é na obra, do jeito que você vê."
+      ]
+    ],
+    "placar": {
+      "nota": 100,
+      "acertos": 21,
+      "checagens": 21,
+      "achadas": 10,
+      "esperadas": 10,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Elisa Teste",
+        "obtido": "Elisa Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 800,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 900,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1400,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1600,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 1600,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 19166,
+    "ambientes": [
+      {
+        "largura_mm": 2000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 800,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Banho",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Área de Serviço",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 900,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Área de Serviço",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Escritório",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1600,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1600,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "06-croqui-pdf-completo",
+    "descricao": "A mesma planta baixa do caso 05, com TODAS as aberturas: as 13 externas e as 6 portas internas (a leitura de referência do dono do produto, 08/12/2026).",
+    "respostas": [
+      [
+        "Elisa Teste: não consegui fechar o tipo de 6 itens: 1, 3, 6, 10, 11 e 12.\nComo cada um é na obra? Diga se abre, corre, é fixo, maxim-ar, e quantas folhas tem."
+      ]
+    ],
+    "placar": {
+      "nota": 100,
+      "acertos": 25,
+      "checagens": 25,
+      "achadas": 12,
+      "esperadas": 12,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Elisa Teste",
+        "obtido": "Elisa Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 800,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 900,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1400,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1600,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 1600,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 2100,
+            "quantidade": 4,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 4,
+              "obtido": 4,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 700,
+            "altura_mm": 2100,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 27910,
+    "ambientes": [
+      {
+        "largura_mm": 2000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 800,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Banho",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Área de Serviço",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 900,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Área de Serviço",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Escritório",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1600,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1600,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 700,
+        "altura_mm": 2100,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Banho",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 2100,
+        "quantidade": 4,
+        "ambientes": [
+          {
+            "ambiente": "Banho",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Escritório",
+            "quantidade": 1
+          }
+        ]
+      }
+    ]
+  }
+]

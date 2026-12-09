@@ -598,6 +598,11 @@ function comoFluxo(m: Record<string, unknown>): string {
             const json = typeof b.json_cru === 'string' ? b.json_cru : JSON.stringify(b.input ?? {})
             // picado em pedaços de 17 caracteres: nenhum pedaço é JSON válido sozinho
             for (let k = 0; k < json.length; k += 17) sse += ev('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: json.slice(k, k + 17) } })
+        } else if (b.type === 'thinking') {
+            // o raciocínio (etapa 2, 08/12/2026): o texto e a ASSINATURA chegam em deltas próprios
+            sse += ev('content_block_start', { index, content_block: { type: 'thinking', thinking: '', signature: '' } })
+            sse += ev('content_block_delta', { index, delta: { type: 'thinking_delta', thinking: String(b.thinking ?? '') } })
+            sse += ev('content_block_delta', { index, delta: { type: 'signature_delta', signature: String(b.signature ?? '') } })
         } else if (b.type === 'text') {
             sse += ev('content_block_start', { index, content_block: { type: 'text', text: '' } })
             sse += ev('content_block_delta', { index, delta: { type: 'text_delta', text: String(b.text ?? '') } })
@@ -1456,10 +1461,11 @@ describe('(8) a ferramenta NÃO vai strict; o esquema continua restrito por addi
     // a medida passou de 24 a 41 opcionais em 06/11/2026: os dados do levantamento (o cliente, as condições, o vendedor e a opção entre homônimos,
     // e os ambientes e a obs do item) — sem `strict`, o limite de 24 da gramática não se aplica
     // e a 42 em 18/11/2026: o `texto_da_imagem` (o texto copiado da foto ou do PDF, para conferir o nome, a cidade e o vidro)
-    it('o esquema ENVIADO: UMA ferramenta, SEM `strict` (nem true nem false: o campo não vai), e a medida de hoje — 0 uniões, 46 opcionais', async () => {
+    // 09/12/2026: o único agente leva também as 4 ferramentas de consulta (`ciclo-de-consulta.ts`); a medida abaixo é a da que grava
+    it('o esquema ENVIADO: a ferramenta que grava primeiro, nenhuma com `strict` (nem true nem false: o campo não vai), e a medida de hoje — 0 uniões, 46 opcionais', async () => {
         await chamar('oi')
         const tools = estado.chamadasDaLlm[0].corpo.tools as Array<Record<string, unknown>>
-        expect(tools).toHaveLength(1)
+        expect(tools.map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores', 'conferir_proposta'])
         expect(tools[0]).not.toHaveProperty('strict')
         expect(JSON.stringify(estado.chamadasDaLlm[0].corpo)).not.toContain('"strict"')
         const { unioes, opcionais } = contar(tools[0].input_schema)
@@ -1490,11 +1496,11 @@ describe('(9) o contrato da chamada à Anthropic', () => {
         expect(c.corpo.model).not.toBe('FABRICACAO')
     })
 
-    it('UMA ferramenta, sem strict (05/11/2026), tool_choice auto (o forçado é 400 neste modelo), e nada de temperature/top_p/top_k', async () => {
+    it('a ferramenta que grava e as 4 de consulta (09/12/2026), nenhuma strict (05/11/2026), tool_choice auto (o forçado é 400 neste modelo), e nada de temperature/top_p/top_k', async () => {
         await chamar('oi')
         const corpo = estado.chamadasDaLlm[0].corpo
         const tools = corpo.tools as Array<Record<string, unknown>>
-        expect(tools.map((t) => [t.name, 'strict' in t])).toEqual([[conversa.NOME_DA_FERRAMENTA, false]])
+        expect(tools.map((t) => [t.name, 'strict' in t])).toEqual([[conversa.NOME_DA_FERRAMENTA, false], ['consultar_tipologias', false], ['conferir_tipologia', false], ['consultar_cores', false], ['conferir_proposta', false]])
         expect(corpo.tool_choice).toEqual({ type: 'auto' })
         for (const k of ['temperature', 'top_p', 'top_k']) expect(corpo).not.toHaveProperty(k)
     })
@@ -4643,7 +4649,8 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         const [{ corpo }] = estado.chamadasDaLlm
         expect(corpo).not.toHaveProperty('thinking')
         expect(JSON.stringify(corpo)).not.toContain('between_tools')
-        expect(corpo.output_config).toEqual({ effort: 'low' })
+        // o único agente (09/12/2026): sem anexo, raciocina mais (high); com foto/PDF, low (`agente-novo.ts`)
+        expect(corpo.output_config).toEqual({ effort: 'high' })
         expect(corpo.max_tokens).toBe(128000)
         expect(P().MAX_TOKENS_DA_PRIMEIRA_CHAMADA).toBe(128000)
         // o caso de produção de 24/11: 14 esquadrias não couberam em 2.000 com 871 de raciocínio; 40 esquadrias a ~90 tokens cada cabem com folga
@@ -4652,22 +4659,61 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         expect(estado.redacoes[0].corpo.max_tokens).toBe(400)
     })
 
-    it('ETAPA 1 do plano (08/12/2026): com o interruptor do agente novo LIGADO, a 1ª chamada raciocina mais (effort high); desligado — o padrão de produção — continua low', async () => {
+    it('o único agente (09/12/2026): a 1ª chamada raciocina mais (effort high) sem anexo; a redação continua low', async () => {
+        llmResponde({})
+        await chamar('oi')
+        const [{ corpo }] = estado.chamadasDaLlm
+        expect(corpo.output_config).toEqual({ effort: 'high' })
+        expect(corpo).not.toHaveProperty('thinking')
+        expect(estado.redacoes[0].corpo.output_config).toEqual({ effort: 'low' })
+    })
+
+    describe('o ciclo de consulta só de leitura (08/12/2026; o único agente desde 09/12/2026)', () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const A = require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
-        expect(A.agenteNovoLigado()).toBe(false)
-        A.ligarAgenteNovoNaAvaliacao()
-        try {
+        const C = () => require('@/lib/atendimentos-ia/ciclo-de-consulta') as typeof import('@/lib/atendimentos-ia/ciclo-de-consulta')
+        const pedeConsulta = (id: string, input: Record<string, unknown>) => estado.respostasDaLlm.push({
+            status: 200,
+            corpo: {
+                id: 'msg_consulta', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: 'tool_use',
+                content: [{ type: 'thinking', thinking: 'vou procurar no catálogo', signature: `ASSINATURA-${id}` }, { type: 'tool_use', id, name: 'consultar_tipologias', input }],
+                usage: { input_tokens: 100, output_tokens: 50 },
+            },
+        })
+
+        it('toda conversa leva as ferramentas de consulta e a instrução do ciclo — não há mais agente sem elas', async () => {
             llmResponde({})
             await chamar('oi')
             const [{ corpo }] = estado.chamadasDaLlm
-            expect(corpo.output_config).toEqual({ effort: 'high' })
-            expect(corpo).not.toHaveProperty('thinking')
-            // a redação (2ª chamada) não muda nesta etapa
-            expect(estado.redacoes[0].corpo.output_config).toEqual({ effort: 'low' })
-        } finally {
-            A.desligarAgenteNovo()
-        }
+            expect((corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores', 'conferir_proposta'])
+            expect(textoDoSistema(corpo.system)).toContain(C().INSTRUCAO_DO_CICLO)
+        })
+
+        it('a consulta roda no servidor, sobre o catálogo da empresa, e a 2ª chamada devolve o raciocínio INTACTO (com a assinatura) e o resultado', async () => {
+            pedeConsulta('toolu_c1', { busca: 'correr' })
+            llmResponde({})
+            await chamar('janela de correr 1500 x 1200')
+            expect(estado.chamadasDaLlm).toHaveLength(2)
+            const [, segunda] = estado.chamadasDaLlm
+            const msgs = segunda.corpo.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>
+            const [assistente, resultado] = msgs.slice(-2)
+            expect(assistente.role).toBe('assistant')
+            expect(assistente.content[0]).toEqual({ type: 'thinking', thinking: 'vou procurar no catálogo', signature: 'ASSINATURA-toolu_c1' })
+            expect(assistente.content[1]).toEqual({ type: 'tool_use', id: 'toolu_c1', name: 'consultar_tipologias', input: { busca: 'correr' } })
+            expect(resultado.role).toBe('user')
+            expect(resultado.content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 'toolu_c1' })
+            // o que voltou é o catálogo DESTA empresa: a DP-02 da fixture
+            expect(String(resultado.content[0].content)).toContain('DP-02')
+            expect(linhaIa()[0]).toContain(' ia_consultas=1')
+        })
+
+        it('depois de RODADAS_DE_CONSULTA rodadas, a última leva o aviso; a seguinte sem registro não grava nada', async () => {
+            for (let k = 0; k <= C().RODADAS_DE_CONSULTA; k++) pedeConsulta(`toolu_${k}`, { busca: 'correr' })
+            await chamar('janela de correr 1500 x 1200')
+            expect(estado.chamadasDaLlm).toHaveLength(C().RODADAS_DE_CONSULTA + 1)
+            const ultima = estado.chamadasDaLlm[C().RODADAS_DE_CONSULTA].corpo.messages as Array<{ content: Array<Record<string, unknown>> }>
+            expect(ultima[ultima.length - 1].content.at(-1)).toEqual({ type: 'text', text: C().AVISO_DA_ULTIMA_RODADA })
+            expect(estado.escritas.filter((e) => e.tabela === 'orcamentista_levantamento_item')).toHaveLength(0)
+        })
     })
 
     it('a linha [IA] diz os tokens de raciocínio, o stop_reason e o cache quando a API os devolve', async () => {

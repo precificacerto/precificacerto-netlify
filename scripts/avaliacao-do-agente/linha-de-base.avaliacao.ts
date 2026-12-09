@@ -13,8 +13,6 @@
  *                               que o proxy troca
  *   AVALIACAO_ROTULO            opcional: o nome da rodada no relatório (padrão "linha-de-base")
  *   AVALIACAO_CASOS             opcional: ids separados por vírgula
- *   AVALIACAO_AGENTE_NOVO       opcional: "1" liga o interruptor do agente novo (`agente-novo.ts`) SÓ neste processo — as etapas 1 a 3
- *                               do plano são medidas assim; em produção ele continua desligado
  *   AVALIACAO_VIA_GATEWAY       opcional: "1" manda as chamadas do modelo ao AI Gateway da Vercel (ai-gateway.vercel.sh), com o mesmo
  *                               modelo (anthropic/claude-sonnet-5.5). A chave vem do segredo de rede do ambiente (cabeçalho x-api-key);
  *                               o código do agente não muda, só o fetch desta rodada é desviado
@@ -51,7 +49,6 @@ if (VIA_GATEWAY) {
     }) as typeof fetch
 }
 
-const AGENTE_NOVO = process.env.AVALIACAO_AGENTE_NOVO === '1'
 
 /** O texto do CROQUI de uma migração ainda não aplicada (o único bloco $t$…$t$ dela), ou nulo. Mais de um bloco: recusa, para não medir o texto errado. */
 const CROQUI_DA_MIGRACAO = ((): { caminho: string; texto: string } | null => {
@@ -128,8 +125,6 @@ async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
     try {
         // os módulos leem o banco pelo getter do mock; importados depois de montá-lo
         // require, não import(): o tipo inteiro de conversa-da-ia checado daqui (scripts/ vem antes de src/) leva o tsc ao TS2589 noutro arquivo
-        // o interruptor do modo novo, no MESMO registro de módulos que a conversa vai usar (o `resetModules` de cada caso o desliga de novo)
-        if (AGENTE_NOVO) (jest.requireActual('@/lib/atendimentos-ia/agente-novo') as { ligarAgenteNovoNaAvaliacao: () => void }).ligarAgenteNovoNaAvaliacao()
         const { conduzirMensagem } = jest.requireActual('@/lib/atendimentos-ia/conversa-da-ia') as { conduzirMensagem: (c: Record<string, unknown>) => Promise<unknown> }
         const { conversaDoRemetente, gravarEntrada, RAJADA } = jest.requireActual('@/lib/atendimentos-ia/conversa-gravada') as {
             conversaDoRemetente: (t: string, r: string, f: string) => Promise<string>
@@ -182,7 +177,7 @@ function relatorio(rotulo: string, resultados: ResultadoDoCaso[]): string {
     const media = comNota.length ? comNota.reduce((s, r) => s + (r.placar as Placar).nota, 0) / comNota.length : 0
     const linhas = [
         `# Avaliação do agente — ${rotulo}`, '',
-        `Data: ${new Date().toISOString()}. Casos: ${resultados.length}. Nota média: **${media.toFixed(1)}**. Agente: ${AGENTE_NOVO ? 'modo novo (interruptor ligado)' : 'modo atual'}.${CROQUI_DA_MIGRACAO ? ` Texto do CROQUI: o da migração \`${CROQUI_DA_MIGRACAO.caminho}\` (sobreposto na leitura, nada escrito em produção).` : ''}`, '',
+        `Data: ${new Date().toISOString()}. Casos: ${resultados.length}. Nota média: **${media.toFixed(1)}**.${CROQUI_DA_MIGRACAO ? ` Texto do CROQUI: o da migração \`${CROQUI_DA_MIGRACAO.caminho}\` (sobreposto na leitura, nada escrito em produção).` : ''}`, '',
         '| caso | nota | achadas | inventadas | cliente | escritas bloqueadas | tempo |', '|---|---:|---:|---:|---|---:|---:|',
         ...resultados.map((r) => r.placar
             ? `| ${r.id} | ${r.placar.nota} | ${r.placar.achadas}/${r.placar.esperadas} | ${r.placar.inventadas.length} | ${r.placar.cliente ? (r.placar.cliente.certo ? 'certo' : 'errado') : '—'} | ${r.escritasBloqueadas} | ${(r.ms / 1000).toFixed(0)} s |`
