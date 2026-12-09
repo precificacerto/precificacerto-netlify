@@ -177,6 +177,22 @@ describe('(4) conferirMidiaBaixada — o anexo para o modelo, ou a recusa nomead
         expect(r).toEqual({ ok: true, anexo: expect.objectContaining({ como: 'imagem', bloco: { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from(bytes).toString('base64') } } }) })
         if ('anexo' in r) expect(r.anexo.instrucao).toContain('Nunca complete, arredonde nem adivinhe um número')
     })
+    /**
+     * A PLANTA BAIXA (dono do produto, 08/12/2026): a regra do nome solto ("é o CLIENTE") pegava o nome do carimbo sem critério — o arquiteto, o
+     * desenhista, o responsável técnico. Na planta vale o critério 7 do agente CROQUI: o PROPRIETÁRIO do carimbo, e nunca os outros nomes dele.
+     */
+    it('a instrução do PDF e a da foto: o nome solto é o cliente, MENOS numa planta baixa, onde vale o proprietário do carimbo', () => {
+        const PLANTA = 'Numa PLANTA BAIXA (desenho com carimbo), não: o cliente é o PROPRIETÁRIO escrito no carimbo, quando o vendedor não disse outro; responsável técnico, arquiteto, desenhista e os outros nomes do carimbo nunca são o cliente.'
+        const doPdf_ = conferirMidiaBaixada(pdf(), 'pdf', doPdf('1 0 obj << >> endobj'))
+        const daFoto = conferirMidiaBaixada(midia(), 'imagem', png(800, 600))
+        for (const r of [doPdf_, daFoto]) {
+            expect(r.ok).toBe(true)
+            if (!('anexo' in r)) continue
+            expect(r.anexo.instrucao).toContain('Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).')
+            // a exceção vem logo depois da regra geral: lida junto dela, e antes do texto do agente CROQUI
+            expect(r.anexo.instrucao.endsWith(' ' + PLANTA)).toBe(true)
+        }
+    })
     it('o PDF vira bloco document em base64', () => {
         const bytes = doPdf('1 0 obj << >> endobj')
         expect(conferirMidiaBaixada(pdf(), 'pdf', bytes)).toEqual({ ok: true, anexo: expect.objectContaining({ como: 'pdf', bloco: { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Buffer.from(bytes).toString('base64') } } }) })

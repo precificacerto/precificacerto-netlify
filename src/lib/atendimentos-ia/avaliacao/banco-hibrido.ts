@@ -31,6 +31,14 @@ export const TABELAS_DA_CONVERSA = [
 
 export type EscritaBloqueada = { tabela: string; operacao: string }
 
+/**
+ * A SOBREPOSIÇÃO DE LEITURA (08/12/2026): o texto de uma migração que ainda não está em produção, medido NA RODADA sem escrever nada. A linha lida
+ * de produção da `tabela` que casa com `onde` sai com os `campos` trocados, em memória; o banco não é tocado. Ex.: a seção CROQUI/UNICO de
+ * `orcamentista_agente_secao` com o texto da migração nova. Uma sobreposição que não casou com linha nenhuma fica em `aplicadas` zero: o executor
+ * a confere, para a rodada não medir o texto de antes achando que mede o novo.
+ */
+export type Sobreposicao = { tabela: string; onde: Record<string, unknown>; campos: Record<string, unknown>; aplicadas: number }
+
 export type BancoHibrido = {
     cliente: unknown
     memoria: Record<string, Linha[]>
@@ -162,8 +170,41 @@ function consultaEmMemoria(memoria: Record<string, Linha[]>, tabela: string) {
     return q
 }
 
+/** O construtor de consulta real, com o resultado passado pela sobreposição: cada método encadeado devolve o mesmo invólucro; o `then` troca os campos. */
+function comSobreposicao(construtor: unknown, sobre: Sobreposicao[]): unknown {
+    const trocar = (l: unknown) => {
+        if (!l || typeof l !== 'object') return l
+        const linha = l as Linha
+        let saida = linha
+        for (const s of sobre) {
+            if (!Object.entries(s.onde).every(([c, v]) => linha[c] === v)) continue
+            saida = { ...saida, ...Object.fromEntries(Object.keys(s.campos).filter((c) => c in linha).map((c) => [c, s.campos[c]])) }
+            s.aplicadas += 1
+        }
+        return saida
+    }
+    const envolver = (alvo: unknown): unknown => new Proxy(alvo as object, {
+        get(o, prop) {
+            const v = (o as Record<string | symbol, unknown>)[prop]
+            if (prop === 'then') {
+                return (ok?: (r: unknown) => unknown, erro?: (e: unknown) => unknown) => (o as PromiseLike<Resultado>).then((r) => {
+                    if (r && Array.isArray(r.data)) return { ...r, data: r.data.map(trocar) }
+                    if (r && r.data && typeof r.data === 'object') return { ...r, data: trocar(r.data) }
+                    return r
+                }).then(ok, erro)
+            }
+            if (typeof v !== 'function') return v
+            return (...a: unknown[]) => {
+                const r = (v as (...x: unknown[]) => unknown).apply(o, a)
+                return r && typeof r === 'object' ? envolver(r) : r
+            }
+        },
+    })
+    return envolver(construtor)
+}
+
 /** A consulta de PRODUÇÃO: leitura pelo cliente real; escrita recusada antes da rede. */
-function consultaDeProducao(real: { from: (t: string) => Record<string, (...a: unknown[]) => unknown> }, tabela: string, bloqueadas: EscritaBloqueada[]) {
+function consultaDeProducao(real: { from: (t: string) => Record<string, (...a: unknown[]) => unknown> }, tabela: string, bloqueadas: EscritaBloqueada[], sobre: Sobreposicao[] = []) {
     const recusar = (operacao: string) => {
         bloqueadas.push({ tabela, operacao })
         // o mesmo formato encadeável: qualquer filtro depois devolve a recusa
@@ -176,7 +217,7 @@ function consultaDeProducao(real: { from: (t: string) => Record<string, (...a: u
         return r
     }
     return {
-        select: (...a: unknown[]) => real.from(tabela).select(...a),
+        select: (...a: unknown[]) => (sobre.length ? comSobreposicao(real.from(tabela).select(...a), sobre) : real.from(tabela).select(...a)),
         insert: () => recusar('insert'),
         update: () => recusar('update'),
         upsert: () => recusar('upsert'),
@@ -184,7 +225,7 @@ function consultaDeProducao(real: { from: (t: string) => Record<string, (...a: u
     }
 }
 
-export function criarBancoHibrido(real: unknown, semente: Record<string, Linha[]> = {}): BancoHibrido {
+export function criarBancoHibrido(real: unknown, semente: Record<string, Linha[]> = {}, sobreposicoes: Sobreposicao[] = []): BancoHibrido {
     const memoria: Record<string, Linha[]> = Object.fromEntries(TABELAS_DA_CONVERSA.map((t) => [t, (semente[t] ?? []).map((l) => ({ ...l }))]))
     const escritasBloqueadas: EscritaBloqueada[] = []
     const storage = new Map<string, Uint8Array>()
@@ -192,7 +233,7 @@ export function criarBancoHibrido(real: unknown, semente: Record<string, Linha[]
     const cliente = {
         from: (tabela: string) => (daConversa.has(tabela)
             ? consultaEmMemoria(memoria, tabela)
-            : consultaDeProducao(real as Parameters<typeof consultaDeProducao>[0], tabela, escritasBloqueadas)),
+            : consultaDeProducao(real as Parameters<typeof consultaDeProducao>[0], tabela, escritasBloqueadas, sobreposicoes.filter((x) => x.tabela === tabela))),
         rpc: (nome: string) => {
             escritasBloqueadas.push({ tabela: `rpc:${nome}`, operacao: 'rpc' })
             return Promise.resolve<Resultado>({ data: null, error: ERRO_DA_TRAVA(nome, 'rpc') })
