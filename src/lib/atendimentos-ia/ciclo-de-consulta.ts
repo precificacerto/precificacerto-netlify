@@ -93,7 +93,7 @@ export const NOMES_DE_CONSULTA: ReadonlySet<string> = new Set(FERRAMENTAS_DE_CON
 
 /** O texto do sistema que só entra com o interruptor ligado: como e quando consultar. */
 export const INSTRUCAO_DO_CICLO = [
-    'CONSULTA ANTES DE PROPOR (as ferramentas consultar_tipologias, conferir_tipologia e consultar_cores leem o sistema da empresa e não gravam nada):',
+    'CONSULTA ANTES DE PROPOR (as ferramentas consultar_tipologias, conferir_tipologia, consultar_cores e conferir_proposta leem o sistema da empresa e não gravam nada):',
     '- Antes de chamar registrar_levantamento, feche a TIPOLOGIA de cada esquadria: com o que o vendedor disse (a palavra porta ou janela, o formato, as folhas) e o natural no que ele não disse, procure no catálogo e confira a medida. Havendo uma que serve, ponha o código dela em tipologia — não deixe vazio nem pergunte o que o catálogo e o dito já fecham.',
     '- O que o vendedor já disse (vidro, cor, medida, quantidade) nunca se pergunta de novo: copie.',
     '- QUANTIDADE: "2 janelas de 0,80 x 0,80" é UMA esquadria com quantidade 2 — nunca duas esquadrias de 1.',

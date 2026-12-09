@@ -44,6 +44,8 @@ const SOBRAS: readonly Sobra[] = [
     { arquivo: 'src/pages/api/super-admin/base-de-conhecimento/padrao-nicho.ts', todo: true, razao: SUPER_ADMIN },
     { arquivo: 'src/lib/atendimentos-ia/politica-da-empresa-servidor.ts', contem: 'orcamentista_esquadrias_', razao: `${SUPER_ADMIN} — aqui a leitura da POLÍTICA DA EMPRESA (20/11/2026): o nome das duas tabelas e a mensagem de erro que só vai ao log` },
     { arquivo: 'src/lib/atendimentos-ia/escolhas-da-tipologia.ts', contem: 'Variáveis SEM PADRÃO (USO INTERNO', razao: PROMPT },
+    // 09/12/2026: as ferramentas do ciclo de consulta, a instrução dele e os resultados que elas devolvem vão SÓ ao modelo (tool_result), nunca ao vendedor
+    { arquivo: 'src/lib/atendimentos-ia/ciclo-de-consulta.ts', todo: true, razao: PROMPT },
     { arquivo: 'src/lib/atendimentos-ia/orientativo-de-montagem-servidor.ts', contem: 'quantidade_por_esquadria', razao: 'nome de COLUNA no select das peças do orientativo de montagem (orcamentista_orcamento_item_peca): o vendedor não o vê — a tela diz "Qtd"' },
     { arquivo: 'src/lib/atendimentos-ia/relatorio-de-corte-servidor.ts', contem: 'quantidade_por_esquadria', razao: 'nome de COLUNA no select das peças do corte (orcamentista_orcamento_item_peca): o vendedor não o vê — a tela diz "Quantidade"' },
     { arquivo: 'src/lib/atendimentos-ia/conversa-da-ia.ts', exato: 'qual-esquadria', razao: CHAVE },

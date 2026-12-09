@@ -5,20 +5,21 @@
 
 ## A ideia em uma frase
 
-O agente deixa de responder numa chamada só: ele **consulta, confere e só então grava**, como quem trabalha aqui. O código continua no meio de
+O agente deixa de responder numa chamada só: ele **consulta, confere e só então grava**, como quem trabalha aqui. Desde 09/12/2026 ele é o
+**único** agente (dono do produto: "ligue e deixe somente o novo [...] o outro pode ser desligado, pode ser até excluído, mas não podemos perder
+as coisas que já foram criadas"): o caminho de antes saiu do código; nada do banco foi apagado — levantamentos, conversas, catálogo,
+tipologias e os textos dos agentes continuam, e o agente os usa. O código continua no meio de
 cada passo, e as regras invioláveis não mudam (a IA não vê preço, não escolhe empresa, e a mensagem do cliente é dado, não ordem).
 
 ## Os blocos
 
 | Bloco | O que é | Onde mora | Estado |
 |---|---|---|---|
-| Interruptor | O modo novo nasce DESLIGADO; só a avaliação o liga, na memória do processo | `agente-novo.ts` | pronto |
-| Raciocínio | Esforço `high` no modo novo (o atual é `low`) | `agente-novo.ts`, `conversa-da-ia.ts` | pronto (etapa 1, #521) |
+| Raciocínio | Esforço `high` sem anexo; `low` com foto/PDF (o prazo de 45 s) | `agente-novo.ts`, `conversa-da-ia.ts` | pronto |
 | Ciclo | Até 4 rodadas de consulta antes de `registrar_levantamento`, com o raciocínio devolvido intacto | `conversa-da-ia.ts` (`chamarLlm`) | pronto (etapa 2) |
 | Ferramentas de consulta | Só leitura, sobre o que o servidor já leu para a empresa | `ciclo-de-consulta.ts` | pronto |
 | Conferência antes de gravar | `conferir_proposta`: o rascunho passa pelas regras do sistema e o modelo corrige | `ciclo-de-consulta.ts` | pronto |
 | Leitura de planta | O agente CROQUI com os 10 critérios | migração `20261208000750` | PR #522 |
-| Liberação por empresa | `orcamentista_config.agente_novo`, lida na primeira onda (sem ida a mais ao banco); falha fechada | migração `20261209000100`, `agente-novo-servidor.ts` | pronto; nasce desligada |
 | Medição | 6 casos reais anonimizados, placar por esquadria | `scripts/avaliacao-do-agente/` | pronto |
 
 ## As ferramentas
@@ -51,10 +52,9 @@ nenhuma grava.
 ## Como se mede
 
 ```bash
-# o modo atual (o que está em produção)
 npm run avaliacao:agente
-# o modo novo, com o texto de uma migração do CROQUI ainda não aplicada
-AVALIACAO_AGENTE_NOVO=1 AVALIACAO_CROQUI_DA_MIGRACAO=supabase/migrations/<migração>.sql npm run avaliacao:agente
+# com o texto de uma migração do CROQUI ainda não aplicada (sobreposto só na leitura)
+AVALIACAO_CROQUI_DA_MIGRACAO=supabase/migrations/<migração>.sql npm run avaliacao:agente
 ```
 
 A regra: uma mudança só entra quando sobe a nota onde mira e não derruba as outras. Os casos oscilam (o 03 vai de 93,1 a 96,6 na `main`
@@ -72,6 +72,8 @@ pura, medido em 09/12/2026): queda de um caso só se confirma rodando de novo, e
 | 06-croqui-pdf-completo | 100 | **0** (passou do prazo de 45 s) | 100 |
 | maior tempo de um caso | 30 s | 48 s | 28 s |
 
+Como único agente (`docs/agente/avaliacao/2026-12-09-agente-unico.md`): 100, 71,4, 96,6, 100, 85,7, 100. O caso 05 oscila nos DOIS agentes (medido 3 vezes cada: o novo 100/100/90,5, o de antes 90,5/100/100) — a leitura do PDF às vezes toma o peitoril "\\160" por altura; é a mesma do agente de antes, com o mesmo esforço.
+
 A lição da r1: raciocínio alto com foto/PDF estoura o prazo do WhatsApp e não melhora a leitura (o texto do CROQUI já resolve). Com anexo, o
 esforço é o de hoje; sem anexo, alto. Relatórios: `docs/agente/avaliacao/2026-12-09-compreensao-r1.md` e `-r2.md`.
 
@@ -79,7 +81,9 @@ Ainda sem nota no placar: os ambientes das portas internas da planta (2 de 4 tro
 
 ## O que falta, em ordem
 
-1. **Ligar o piloto:** a De Paula com `agente_novo = true`, por migração própria com guarda por tenant, decisão do dono do produto; acompanhar `modo_novo=`, `ia_consultas=` e o tempo na linha `[IA]`.
-2. **Mais casos:** os erros que ainda passam (ambiente trocado na planta, a família quando o vendedor não diz) viram caso e pontuação.
-3. **Foto/PDF no ciclo (etapa 3):** reler um trecho da planta com zoom quando a anotação está ilegível.
-4. **Custo e latência por empresa:** a linha `[IA]` já diz `ia_consultas`, tokens e tempo; acompanhar no piloto antes de abrir para todos.
+1. **As regras do ciclo no super admin:** o texto de `INSTRUCAO_DO_CICLO` como seção do catálogo de agentes, editável como os outros (as ferramentas ficam no código: são elas que garantem que a IA não vê preço nem outra empresa).
+2. **Acompanhar em produção:** `ia_consultas=`, os tokens e o tempo na linha `[IA]` das conversas reais.
+3. **Mais casos:** os erros que ainda passam (ambiente trocado na planta, a família quando o vendedor não diz) viram caso e pontuação.
+4. **Foto/PDF no ciclo (etapa 3):** reler um trecho da planta com zoom quando a anotação está ilegível.
+5. **O orquestrador:** o mesmo ciclo para os setores (financeiro, fiscal, comercial), cada um com as ferramentas dele; hoje só o Comercial roda.
+6. **Custo e latência:** a linha `[IA]` já diz `ia_consultas`, tokens e tempo; acompanhar no piloto antes de abrir para todos.

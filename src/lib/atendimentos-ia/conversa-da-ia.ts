@@ -197,8 +197,7 @@ const SEM_ID_DO_ARQUIVO = 'documento-sem-id'
 import { supabaseAdmin } from '@/supabase/admin'
 import { fraseDoArquivoQueNaoChegou } from '@/lib/atendimentos-ia/arquivo-que-nao-chegou'
 import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
-import { agenteNovoLigado, esforcoDaPrimeiraChamada } from '@/lib/atendimentos-ia/agente-novo'
-import { lerModoNovoDaEmpresa } from '@/lib/atendimentos-ia/agente-novo-servidor'
+import { esforcoDaPrimeiraChamada } from '@/lib/atendimentos-ia/agente-novo'
 import { AVISO_DA_ULTIMA_RODADA, FERRAMENTAS_DE_CONSULTA, INSTRUCAO_DO_CICLO, NOMES_DE_CONSULTA, RODADAS_DE_CONSULTA, executarConsulta, type DadosDaConsulta } from '@/lib/atendimentos-ia/ciclo-de-consulta'
 import { paraOLog } from '@/utils/atendimentos-ia-mascara-do-log'
 import {
@@ -384,8 +383,6 @@ type MedidaDaIa = {
     continuacoes?: number | null
     /** ETAPA 2 (08/12/2026): quantas rodadas do ciclo de consulta a mensagem teve. */
     consultas?: number | null
-    /** ETAPA 4 (09/12/2026): de onde veio o modo — `sim`/`avaliacao` é o novo; `nao`, `sem_coluna` e `falhou`, o de hoje. */
-    modoNovo?: 'sim' | 'nao' | 'sem_coluna' | 'falhou' | 'avaliacao' | null
 }
 /**
  * A OBSERVABILIDADE POR ETAPA (dono do produto, 06/11/2026): "cada etapa do atendimento tem de dizer, no log, o que recebeu, o que fez e o
@@ -516,7 +513,6 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + ` ia_cabecalhos_ms=${r.ia.cabecalhosMs ?? '-'} ia_primeiro_token_ms=${r.ia.primeiroTokenMs ?? '-'} ia_tentativas=${r.ia.tentativas ?? '-'} ia_request_id=${r.ia.requestId ?? '-'}`
         + (r.ia.continuacoes ? ` ia_continuacoes=${r.ia.continuacoes}` : '')
         + (r.ia.consultas ? ` ia_consultas=${r.ia.consultas}` : '')
-        + (r.ia.modoNovo ? ` modo_novo=${r.ia.modoNovo}` : '')
     // o contexto e a fala: o ESTADO, nunca o texto
     const contexto = (r.contexto === '-' ? '' : ` contexto=${r.contexto}${r.fala === '-' ? '' : ` fala=${FALA_NO_LOG[r.fala]}`}`)
         + (r.instrucoes === '-' ? '' : ` instrucoes=${r.instrucoes}`) + (r.padroesDeAmbiente === '-' ? '' : ` padroes_ambiente=${r.padroesDeAmbiente}`) + (r.instrucoesDasEtapas === '-' ? '' : ` instrucao_etapa=${r.instrucoesDasEtapas}`)
@@ -852,8 +848,8 @@ type ContextoDoPrompt = {
     descricoesDasEtapas: readonly InstrucaoDaEtapa[]
     /** Os textos da empresa do CAMINHO ATIVO, por família e por fornecedor (20261121000003), só os escritos; vazia, nenhuma seção. */
     textosDoCaminho: readonly TextoDoCaminho[]
-    /** ETAPA 2 do plano (08/12/2026): o que o ciclo de consulta enxerga — só com o interruptor do agente novo ligado; null é o modo atual. */
-    consulta?: DadosDaConsulta | null
+    /** O que o ciclo de consulta enxerga (08/12/2026; o único agente desde 09/12/2026): o catálogo inteiro e as cores DESTA empresa, lidos pelo servidor. */
+    consulta: DadosDaConsulta
 }
 
 /** Como o modelo lê os limites compactos da lista (05/11/2026): a sigla, a faixa, os unilaterais, e o que a ausência quer dizer. */
@@ -875,6 +871,8 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         c.agentes.levantamentoDepois,
         `- fala: uma frase sua para abrir a resposta, no tom da empresa (o contexto dela, quando houver), até ${LIMITE_DA_FALA} caracteres. SEM número nenhum — nem em algarismo, nem por extenso, nem valor em reais. NÃO fale de valor, preço, cálculo ou orçamento, nem explique como o sistema funciona. Se não tiver o que dizer, omita.`,
         `- Responda SEMPRE chamando a ferramenta ${NOME_DA_FERRAMENTA}, uma vez.`,
+        // o CICLO DE CONSULTA (08/12/2026; o único agente desde 09/12/2026): é do PRODUTO, igual para toda empresa — fica antes da parte da empresa (o prefixo do cache)
+        '', INSTRUCAO_DO_CICLO,
         '',
         // a lista ENXUTA (05/11/2026): a descrição sem a linha de produto no fim, e os limites compactos — o cabeçalho diz como lê-los
         c.variasFamilias
@@ -898,8 +896,6 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         ...(c.descricoesDasEtapas.length ? ['', ...blocoDasDescricoesDasEtapas(c.descricoesDasEtapas, c.variasFamilias)] : []),
         // os textos da empresa do CAMINHO ATIVO (por família e por fornecedor, 20261121000003): só os escritos — nenhuma linha quando não há
         ...(c.textosDoCaminho.length ? ['', ...blocoDosTextosDoCaminho(c.textosDoCaminho)] : []),
-        // o CICLO DE CONSULTA (etapa 2 do plano, 08/12/2026): só com o interruptor do agente novo ligado — nenhuma linha no modo atual
-        ...(c.consulta ? ['', INSTRUCAO_DO_CICLO] : []),
     ].join('\n')
     // o contexto da empresa vai no FIM do estável, DEPOIS do base: o que vem antes é o mesmo para toda empresa
     const estavel = c.contexto === null ? doProduto : `${doProduto}\n\n${blocoDoContexto(c.contexto).join('\n')}`
@@ -975,7 +971,7 @@ async function chamarLlm(chave: string, mensagem: string, contexto: ContextoDoPr
         if (r.tipo === 'consulta') {
             consultas += 1
             medida.consultas = consultas
-            const dados = contexto.consulta as DadosDaConsulta
+            const dados = contexto.consulta
             const ultima = consultas >= RODADAS_DE_CONSULTA
             const resultados: Array<Record<string, unknown>> = r.chamadas.map((ch) => {
                 const res = executarConsulta(ch.name, ch.input, dados)
@@ -1023,14 +1019,14 @@ async function umaChamadaALlm(chave: string, mensagem: string, contexto: Context
         // SEM `thinking` (dono do produto, 05/11/2026): o `between_tools` do #226 saiu — medido com a ferramenta sem strict, a chamada sem o
         // parâmetro respondeu em 3,7 s com ~400 tokens de saída, contra 7 s e ~700 com ele. O `effort` low fica; o teto e o cache também
         // o modo novo (etapa 1 do plano, 08/12/2026) raciocina mais; desligado por padrão — ver `agente-novo.ts`
-        output_config: { effort: esforcoDaPrimeiraChamada(Boolean(contexto.consulta), anexo !== null) },
+        output_config: { effort: esforcoDaPrimeiraChamada(anexo !== null) },
         // EM FLUXO (05/11/2026): os cabeçalhos chegam quando a API aceita o pedido, não quando termina de gerar
         stream: true,
         // o sistema em dois blocos: o estável marcado para o cache, o volátil depois (05/11/2026)
         system: blocosDoSistema(s.estavel, s.volatil),
         // a `fala` vale para toda empresa (03/11/2026); o filtro de número continua derrubando a que traz número
         // com o ciclo de consulta (etapa 2), as ferramentas SÓ DE LEITURA vão junto; sem ele, só a de sempre
-        tools: contexto.consulta ? [FERRAMENTA_COM_FALA, ...FERRAMENTAS_DE_CONSULTA] : [FERRAMENTA_COM_FALA],
+        tools: [FERRAMENTA_COM_FALA, ...FERRAMENTAS_DE_CONSULTA],
         tool_choice: { type: 'auto' },
         // o HISTÓRICO da conversa (03/11/2026): as últimas mensagens, já sem dinheiro e cortadas; a desta vez por último
         // A FOTO OU O PDF (18/11/2026): o bloco antes do texto, com a instrução de não adivinhar número; sem anexo, o texto puro, como sempre
@@ -1125,7 +1121,7 @@ async function umaChamadaALlm(chave: string, mensagem: string, contexto: Context
         return { tipo: 'cortada', itens, detalhe: `stop_reason=max_tokens inteiras=${itens.length}` }
     }
     // o modelo pediu CONSULTAS antes de propor (etapa 2): os blocos voltam como vieram (o raciocínio com a assinatura), sem os campos nossos
-    if (!chamada && contexto.consulta && corpo?.stop_reason === 'tool_use') {
+    if (!chamada && corpo?.stop_reason === 'tool_use') {
         const chamadas = blocos.filter((b) => b.type === 'tool_use' && typeof b.name === 'string' && NOMES_DE_CONSULTA.has(b.name) && typeof b.id === 'string')
             .map((b) => ({ id: b.id as string, name: b.name as string, input: b.input }))
         if (chamadas.length > 0) {
@@ -1729,7 +1725,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // a falta de configuração (família, etapa, motor, tabela de preço) volta com a frase que a nomeia (PR D)
         // AS LEITURAS INDEPENDENTES VÃO JUNTAS (dono do produto, 04/11/2026): medido em produção, as 24 leituras em série antes do modelo
         // custavam 5 a 8 s por turno. Primeira onda: o que só depende da conta e da conversa. A ordem das RESPOSTAS continua a de antes.
-        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas, coresDaPorta, padroesLidos, modoNovoDaEmpresa] = await Promise.all([
+        const [tabela, perfil, emMontagemLidos, contexto, lido, instrucoes, contextoLido, textosLidos, coresCanonicas, coresDaPorta, padroesLidos] = await Promise.all([
             lerFamiliasDaEmpresa(c.tenantId),
             // as cores do Perfil e a cor PREDOMINANTE da base (05/11/2026): a cor não dita é ela
             lerPerfilDaEmpresa(c.tenantId),
@@ -1750,8 +1746,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             lerCoresDaPortaPorFamilia(c.tenantId),
             // o padrão por ambiente da empresa (08/12/2026): nunca lança
             lerPadroesDoAmbiente(c.tenantId),
-            // ETAPA 4 (09/12/2026): o modo novo POR EMPRESA (`orcamentista_config.agente_novo`), na mesma onda: nenhuma ida a mais ao banco antes do modelo
-            lerModoNovoDaEmpresa(c.tenantId),
         ] as const)
         if ('frase' in tabela) return await responder(tabela.frase, 'sem-tipologias', `motivo=${tabela.motivo}${tabela.detalhe ? ` ${tabela.detalhe}` : ''}`)
         const doCodigo = familiasDoCodigo(tabela)
@@ -2064,10 +2058,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (e instanceof FaltaDeConfiguracao) return await responder(e.frase, 'sem-tipologias', 'motivo=AGENTE')
             throw e
         }
-        // O MODO NOVO (etapa 4, 09/12/2026): o interruptor da avaliação, ou a empresa com `orcamentista_config.agente_novo`; falha fechada (o de hoje)
-        const modoNovoLido = agenteNovoLigado() ? 'avaliacao' : modoNovoDaEmpresa
-        const modoNovo = modoNovoLido === 'avaliacao' || modoNovoLido === 'sim'
-        rastro.ia.modoNovo = modoNovoLido
         const resposta = await chamarLlm(chave, c.texto, {
             agentes, contexto: contexto.texto, instrucoes: instrucoes.instrucoes, padroesDeAmbiente: padroesLidos.padroes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
             candidatos: candidatosDoPrompt, variasFamilias, cores, escolhasPorTipologia, variaveisSemPadraoPorTipologia,
@@ -2076,7 +2066,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 : perguntaDasCondicoesAberta ?? aberta?.paraOPrompt ?? aberta?.texto ?? null,
             hoje: !pendenciaAberta && aberta && ehResgate(aberta.p) ? dataBR(new Date().toISOString()) : null,
             // o CICLO DE CONSULTA (etapa 2): o catálogo INTEIRO desta empresa (o servidor já o leu por tenant) e as cores dela; null no modo atual
-            consulta: modoNovo ? { candidatos: tabela.candidatos, cores } : null,
+            consulta: { candidatos: tabela.candidatos, cores },
         }, rastro.ia, historico, anexo && { ...anexo, instrucao: instrucaoComCroqui(anexo.instrucao, agentes.leituraDoCroqui) })
         // só existe com anexo, e o anexo só existe com a mídia
         if (resposta.tipo === 'midia-recusada') {

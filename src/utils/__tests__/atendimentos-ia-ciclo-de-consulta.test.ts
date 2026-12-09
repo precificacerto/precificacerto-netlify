@@ -114,10 +114,8 @@ describe('conferir_proposta', () => {
 describe('esforcoDaPrimeiraChamada', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { esforcoDaPrimeiraChamada } = require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
-    it('modo novo sem anexo raciocina mais; com foto ou PDF, o esforço de hoje; o modo de hoje, sempre low', () => {
-        expect(esforcoDaPrimeiraChamada(true, false)).toBe('high')
-        expect(esforcoDaPrimeiraChamada(true, true)).toBe('low')
-        expect(esforcoDaPrimeiraChamada(false, false)).toBe('low')
-        expect(esforcoDaPrimeiraChamada(false, true)).toBe('low')
+    it('sem anexo raciocina mais; com foto ou PDF, low', () => {
+        expect(esforcoDaPrimeiraChamada(false)).toBe('high')
+        expect(esforcoDaPrimeiraChamada(true)).toBe('low')
     })
 })

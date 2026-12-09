@@ -1461,10 +1461,11 @@ describe('(8) a ferramenta NÃO vai strict; o esquema continua restrito por addi
     // a medida passou de 24 a 41 opcionais em 06/11/2026: os dados do levantamento (o cliente, as condições, o vendedor e a opção entre homônimos,
     // e os ambientes e a obs do item) — sem `strict`, o limite de 24 da gramática não se aplica
     // e a 42 em 18/11/2026: o `texto_da_imagem` (o texto copiado da foto ou do PDF, para conferir o nome, a cidade e o vidro)
-    it('o esquema ENVIADO: UMA ferramenta, SEM `strict` (nem true nem false: o campo não vai), e a medida de hoje — 0 uniões, 46 opcionais', async () => {
+    // 09/12/2026: o único agente leva também as 4 ferramentas de consulta (`ciclo-de-consulta.ts`); a medida abaixo é a da que grava
+    it('o esquema ENVIADO: a ferramenta que grava primeiro, nenhuma com `strict` (nem true nem false: o campo não vai), e a medida de hoje — 0 uniões, 46 opcionais', async () => {
         await chamar('oi')
         const tools = estado.chamadasDaLlm[0].corpo.tools as Array<Record<string, unknown>>
-        expect(tools).toHaveLength(1)
+        expect(tools.map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores', 'conferir_proposta'])
         expect(tools[0]).not.toHaveProperty('strict')
         expect(JSON.stringify(estado.chamadasDaLlm[0].corpo)).not.toContain('"strict"')
         const { unioes, opcionais } = contar(tools[0].input_schema)
@@ -1495,11 +1496,11 @@ describe('(9) o contrato da chamada à Anthropic', () => {
         expect(c.corpo.model).not.toBe('FABRICACAO')
     })
 
-    it('UMA ferramenta, sem strict (05/11/2026), tool_choice auto (o forçado é 400 neste modelo), e nada de temperature/top_p/top_k', async () => {
+    it('a ferramenta que grava e as 4 de consulta (09/12/2026), nenhuma strict (05/11/2026), tool_choice auto (o forçado é 400 neste modelo), e nada de temperature/top_p/top_k', async () => {
         await chamar('oi')
         const corpo = estado.chamadasDaLlm[0].corpo
         const tools = corpo.tools as Array<Record<string, unknown>>
-        expect(tools.map((t) => [t.name, 'strict' in t])).toEqual([[conversa.NOME_DA_FERRAMENTA, false]])
+        expect(tools.map((t) => [t.name, 'strict' in t])).toEqual([[conversa.NOME_DA_FERRAMENTA, false], ['consultar_tipologias', false], ['conferir_tipologia', false], ['consultar_cores', false], ['conferir_proposta', false]])
         expect(corpo.tool_choice).toEqual({ type: 'auto' })
         for (const k of ['temperature', 'top_p', 'top_k']) expect(corpo).not.toHaveProperty(k)
     })
@@ -4561,8 +4562,7 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
     const ONDAS_DA_FAMILIA = [
         // 0076: a lista canônica de cor (o fornecedor) vai na primeira onda, junto das outras leituras da conta
         // 0134: + a lista de cores de cada família de porta (mp_categoria PORTA + materia_prima), na mesma onda
-        // 09/12/2026, etapa 4: o modo novo POR EMPRESA (orcamentista_config.agente_novo), na primeira onda: nenhuma ida em série a mais
-        ['orcamentista_config', 'orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
+        ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
             // 08/12/2026: o padrão por ambiente da empresa (a leitura do croqui), na primeira onda: nenhuma ida em série a mais
             'orcamentista_padrao_ambiente',
             // os textos da empresa por família e fornecedor (20261121000003), na primeira onda: nada escrito, uma leitura só
@@ -4649,7 +4649,8 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         const [{ corpo }] = estado.chamadasDaLlm
         expect(corpo).not.toHaveProperty('thinking')
         expect(JSON.stringify(corpo)).not.toContain('between_tools')
-        expect(corpo.output_config).toEqual({ effort: 'low' })
+        // o único agente (09/12/2026): sem anexo, raciocina mais (high); com foto/PDF, low (`agente-novo.ts`)
+        expect(corpo.output_config).toEqual({ effort: 'high' })
         expect(corpo.max_tokens).toBe(128000)
         expect(P().MAX_TOKENS_DA_PRIMEIRA_CHAMADA).toBe(128000)
         // o caso de produção de 24/11: 14 esquadrias não couberam em 2.000 com 871 de raciocínio; 40 esquadrias a ~90 tokens cada cabem com folga
@@ -4658,27 +4659,16 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         expect(estado.redacoes[0].corpo.max_tokens).toBe(400)
     })
 
-    it('ETAPA 1 do plano (08/12/2026): com o interruptor do agente novo LIGADO, a 1ª chamada raciocina mais (effort high); desligado — o padrão de produção — continua low', async () => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const A = require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
-        expect(A.agenteNovoLigado()).toBe(false)
-        A.ligarAgenteNovoNaAvaliacao()
-        try {
-            llmResponde({})
-            await chamar('oi')
-            const [{ corpo }] = estado.chamadasDaLlm
-            expect(corpo.output_config).toEqual({ effort: 'high' })
-            expect(corpo).not.toHaveProperty('thinking')
-            // a redação (2ª chamada) não muda nesta etapa
-            expect(estado.redacoes[0].corpo.output_config).toEqual({ effort: 'low' })
-        } finally {
-            A.desligarAgenteNovo()
-        }
+    it('o único agente (09/12/2026): a 1ª chamada raciocina mais (effort high) sem anexo; a redação continua low', async () => {
+        llmResponde({})
+        await chamar('oi')
+        const [{ corpo }] = estado.chamadasDaLlm
+        expect(corpo.output_config).toEqual({ effort: 'high' })
+        expect(corpo).not.toHaveProperty('thinking')
+        expect(estado.redacoes[0].corpo.output_config).toEqual({ effort: 'low' })
     })
 
-    describe('ETAPA 2 do plano (08/12/2026): o ciclo de consulta só de leitura, atrás do interruptor', () => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const A = () => require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
+    describe('o ciclo de consulta só de leitura (08/12/2026; o único agente desde 09/12/2026)', () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const C = () => require('@/lib/atendimentos-ia/ciclo-de-consulta') as typeof import('@/lib/atendimentos-ia/ciclo-de-consulta')
         const pedeConsulta = (id: string, input: Record<string, unknown>) => estado.respostasDaLlm.push({
@@ -4689,45 +4679,21 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
                 usage: { input_tokens: 100, output_tokens: 50 },
             },
         })
-        afterEach(() => A().desligarAgenteNovo())
 
-        it('DESLIGADO (produção): só a ferramenta de sempre, e nenhuma linha do ciclo no sistema', async () => {
+        it('toda conversa leva as ferramentas de consulta e a instrução do ciclo — não há mais agente sem elas', async () => {
             llmResponde({})
             await chamar('oi')
             const [{ corpo }] = estado.chamadasDaLlm
-            expect((corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA])
-            expect(textoDoSistema(corpo.system)).not.toContain(C().INSTRUCAO_DO_CICLO)
-            // a empresa sem a marca (a linha de config sem `agente_novo`, como antes da migração) fica no modo de hoje
-            expect(linhaIa()[0]).toContain(' modo_novo=nao')
+            expect((corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores', 'conferir_proposta'])
+            expect(textoDoSistema(corpo.system)).toContain(C().INSTRUCAO_DO_CICLO)
         })
 
-        it('ETAPA 4 (09/12/2026): a EMPRESA com orcamentista_config.agente_novo = true usa o modo novo SEM o interruptor da avaliação; a outra empresa não', async () => {
-            estado.db.orcamentista_config = [{ ...estado.db.orcamentista_config[0], agente_novo: true }]
-            llmResponde({})
-            await chamar('janela de correr 1500 x 1200')
-            const [{ corpo }] = estado.chamadasDaLlm
-            expect((corpo.tools as Array<{ name: string }>).map((t) => t.name)).toContain('conferir_proposta')
-            expect(corpo.output_config).toEqual({ effort: 'high' })
-            expect(linhaIa()[0]).toContain(' modo_novo=sim')
-            // a marca é da empresa: a linha de OUTRO tenant ligada não liga esta
-            // a outra empresa VEM PRIMEIRO: sem o filtro pela empresa, a leitura pegaria a dela
-            estado.db.orcamentista_config = [{ tenant_id: 'outro-tenant', ativo: true, agente_novo: true }, { ...estado.db.orcamentista_config[0], agente_novo: false }]
-            estado.chamadasDaLlm.length = 0
-            llmResponde({})
-            await chamar('janela de correr 1500 x 1200')
-            expect((estado.chamadasDaLlm[0].corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA])
-            expect(linhaIa().at(-1)).toContain(' modo_novo=nao')
-        })
-
-        it('LIGADO: a consulta roda no servidor, sobre o catálogo da empresa, e a 2ª chamada devolve o raciocínio INTACTO (com a assinatura) e o resultado', async () => {
-            A().ligarAgenteNovoNaAvaliacao()
+        it('a consulta roda no servidor, sobre o catálogo da empresa, e a 2ª chamada devolve o raciocínio INTACTO (com a assinatura) e o resultado', async () => {
             pedeConsulta('toolu_c1', { busca: 'correr' })
             llmResponde({})
             await chamar('janela de correr 1500 x 1200')
             expect(estado.chamadasDaLlm).toHaveLength(2)
-            const [primeira, segunda] = estado.chamadasDaLlm
-            expect((primeira.corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA, 'consultar_tipologias', 'conferir_tipologia', 'consultar_cores', 'conferir_proposta'])
-            expect(textoDoSistema(primeira.corpo.system)).toContain(C().INSTRUCAO_DO_CICLO)
+            const [, segunda] = estado.chamadasDaLlm
             const msgs = segunda.corpo.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>
             const [assistente, resultado] = msgs.slice(-2)
             expect(assistente.role).toBe('assistant')
@@ -4740,8 +4706,7 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
             expect(linhaIa()[0]).toContain(' ia_consultas=1')
         })
 
-        it('LIGADO: depois de RODADAS_DE_CONSULTA rodadas, a última leva o aviso; a seguinte sem registro não grava nada', async () => {
-            A().ligarAgenteNovoNaAvaliacao()
+        it('depois de RODADAS_DE_CONSULTA rodadas, a última leva o aviso; a seguinte sem registro não grava nada', async () => {
             for (let k = 0; k <= C().RODADAS_DE_CONSULTA; k++) pedeConsulta(`toolu_${k}`, { busca: 'correr' })
             await chamar('janela de correr 1500 x 1200')
             expect(estado.chamadasDaLlm).toHaveLength(C().RODADAS_DE_CONSULTA + 1)
