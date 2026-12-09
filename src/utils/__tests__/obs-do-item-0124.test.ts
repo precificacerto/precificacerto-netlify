@@ -78,3 +78,29 @@ describe('0126: os modelos exatos, um trecho por assunto, "(vista interna)" uma 
         expect(textoDaObs(['persiana manual', 'persiana manual'], null)).toBe('persiana manual')
     })
 })
+
+describe('09/12/2026: o puxador é variável do item da pivotante — a linha OBS diz o puxador escolhido, com rolete, ou o que falta', () => {
+    const PIV = [
+        { variavel: 'FPP', descricao: 'FECHAMENTO DA PORTA PIVOTANTE', opcoes: '1 = ROLETE + PUXADOR; 2 = FECHADURA COM MAÇANETA', padrao: '1' },
+        { variavel: 'TPX', descricao: 'TAMANHO DO PUXADOR', opcoes: '400 = 400 MM; 600 = 600 MM; 800 = 800 MM; 1000 = 1000 MM; 1200 = 1200 MM' },
+        { variavel: 'APX', descricao: 'ACABAMENTO DO PUXADOR', opcoes: '1 = POLIDO; 2 = CROMADO; 3 = CROMO ACETINADO; 4 = PRETO; 5 = BRANCO' },
+    ]
+    it('tamanho e acabamento escolhidos: "puxador 1000 mm cromado com rolete", sem o "a definir" do kit', () => {
+        expect(textoDaObs(frasesDasVariaveis({ TPX: 1000, APX: 2 }, PIV), null, true)).toBe('puxador 1000 mm cromado com rolete')
+    })
+    it('só o tamanho: o acabamento fica "a definir"', () => {
+        expect(textoDaObs(frasesDasVariaveis({ TPX: 1200 }, PIV), null, true)).toBe('puxador 1200 mm com rolete · a definir: acabamento do puxador')
+    })
+    it('nada escolhido: os dois "a definir", e nunca o kit antigo', () => {
+        const t = textoDaObs(frasesDasVariaveis({}, PIV), null, true)
+        expect(t).toBe('puxador com rolete · a definir: tamanho do puxador · a definir: acabamento do puxador')
+        expect(t).not.toContain(KIT_A_DEFINIR)
+    })
+    it('fechadura com maçaneta: nada de puxador', () => {
+        expect(textoDaObs(frasesDasVariaveis({ FPP: 2 }, PIV), null, true)).toBe('fechadura com maçaneta')
+    })
+    it('a pivotante sem as variáveis e sem nada dito: o "a definir" do puxador (tamanho e acabamento)', () => {
+        expect(KIT_A_DEFINIR).toBe('a definir: puxador (tamanho e acabamento)')
+        expect(textoDaObs([], null, true)).toBe(KIT_A_DEFINIR)
+    })
+})

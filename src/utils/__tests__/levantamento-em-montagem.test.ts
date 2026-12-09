@@ -472,3 +472,66 @@ describe('(VIII) a variável SEM PADRÃO (06/11/2026): pendência da esquadria a
         expect(r.itens[0].escolhas).toBeNull()
     })
 })
+
+describe('(IX) o PUXADOR é variável do item da pivotante (dono do produto, 09/12/2026): tamanho e acabamento se definem sempre', () => {
+    type Def = ReturnType<typeof dp02>
+    type Var = Def['variaveis'][number]
+    /** A pivotante: a DP-02 com as três variáveis da especificação do motor (`docs/regras-do-agente/REGRA_Puxador_Variavel_da_Pivotante.md`), o fechamento com padrão no motor. */
+    function piv(padraoDoTamanho: string | null = null): Def {
+        const t = dp02()
+        const base = t.variaveis[0] as Var
+        const mais: Var[] = [
+            { ...base, variavel: 'FPP', descricao: 'FECHAMENTO DA PORTA PIVOTANTE', padrao: '1', condicao: 'sempre', opcoes: '1 = ROLETE + PUXADOR; 2 = FECHADURA COM MAÇANETA' },
+            { ...base, variavel: 'TPX', descricao: 'TAMANHO DO PUXADOR', padrao: padraoDoTamanho, condicao: '(FPP=1)', opcoes: '400 = 400 MM; 600 = 600 MM; 800 = 800 MM; 1000 = 1000 MM; 1200 = 1200 MM' },
+            { ...base, variavel: 'APX', descricao: 'ACABAMENTO DO PUXADOR', padrao: null, condicao: '(FPP=1)', opcoes: '1 = POLIDO; 2 = CROMADO; 3 = CROMO ACETINADO; 4 = PRETO; 5 = BRANCO' },
+        ]
+        return { ...t, variaveis: [...t.variaveis, ...mais] }
+    }
+    const defP = (padrao: string | null = null) => (e: { tipologia: string | null }) => (e.tipologia === 'PIV' ? piv(padrao) : e.tipologia === 'DP-02' ? dp02() : null)
+    const familias = (c: string) => (['DP-02', 'PIV'].includes(c) ? [{ familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff', motorId: 'motor-unico' }] : [])
+    const ctxP = (ordemPadrao: number | null) => ({ ...ctx(ordemPadrao), candidatos: candidatos(['DP-02', 'PIV']), definicao: defP(), familiasDoCodigo: familias })
+    const PIV = { ...COMPLETO_SEM_ESCOLHAS, tipologia: 'PIV' }
+    const resumo = (ps: ReturnType<Modulo['pendenciasDoLevantamento']>) => ps.map((p) => [p.tipo, p.ordem, p.tipo === 'ESCOLHA' ? p.pendente.variavel : p.tipo])
+
+    it('a pivotante sem o puxador dito pergunta o tamanho e o acabamento — o fechamento (rolete + puxador) não se pergunta', () => {
+        expect(resumo(L().pendenciasDoLevantamento([{ ...PIV }], defP(), familias))).toEqual([['ESCOLHA', 1, 'TPX'], ['ESCOLHA', 1, 'APX']])
+    })
+
+    it('o PADRÃO do motor no tamanho não o dispensa: o puxador se define sempre', () => {
+        expect(resumo(L().pendenciasDoLevantamento([{ ...PIV }], defP('1000'), familias))).toEqual([['ESCOLHA', 1, 'TPX'], ['ESCOLHA', 1, 'APX']])
+    })
+
+    it('a pergunta traz as opções por extenso (os cinco tamanhos), sem código', () => {
+        const p = L().perguntaDasPendencias(L().pendenciasDoLevantamento([{ ...PIV, escolhas: { APX: 2 } }], defP(), familias), 1)
+        expect(p).toContain('400 mm; 600 mm; 800 mm; 1000 mm; 1200 mm')
+        expect(p).toContain('tamanho do puxador')
+        expect(p).not.toContain('TPX')
+    })
+
+    it('o tamanho e o acabamento ditos entram nas escolhas e a pendência some', () => {
+        const r = L().aplicarProposta([{ ...PIV }], { escolhas: [{ variavel: 'TPX', opcao: 1000 }, { variavel: 'APX', opcao: 2 }] }, ctxP(1))
+        expect(r.itens[0].escolhas).toEqual({ TPX: 1000, APX: 2 })
+        expect(r.descartados).toBe(0)
+        expect(L().pendenciasDoLevantamento(r.itens, defP(), familias)).toEqual([])
+    })
+
+    it('tamanho fora da lista é descartado (não existe puxador de 900 mm)', () => {
+        const r = L().aplicarProposta([{ ...PIV }], { escolhas: [{ variavel: 'TPX', opcao: 900 }] }, ctxP(1))
+        expect(r.itens[0].escolhas).toBeNull()
+        expect(r.descartados).toBe(1)
+    })
+
+    it('fechadura com maçaneta (FPP = 2) dita pelo vendedor: o puxador não se pergunta', () => {
+        const r = L().aplicarProposta([{ ...PIV }], { escolhas: [{ variavel: 'FPP', opcao: 2 }] }, ctxP(1))
+        expect(r.itens[0].escolhas).toEqual({ FPP: 2 })
+        expect(L().pendenciasDoLevantamento(r.itens, defP(), familias)).toEqual([])
+    })
+
+    it('a tipologia sem as variáveis do puxador não muda nada (a DP-02 de hoje)', () => {
+        expect(L().pendenciasDoLevantamento([{ ...COMPLETO_SEM_ESCOLHAS }], defP(), familias)).toEqual([])
+    })
+
+    it('o puxador PEDIDO (opcoes_de, a marca null) é uma pendência só, nunca duas', () => {
+        expect(resumo(L().pendenciasDoLevantamento([{ ...PIV, escolhas: { TPX: null } as unknown as Record<string, number> }], defP(), familias))).toEqual([['ESCOLHA', 1, 'TPX'], ['ESCOLHA', 1, 'APX']])
+    })
+})

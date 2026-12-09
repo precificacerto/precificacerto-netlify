@@ -37,7 +37,7 @@ import { NADA_DITO, PERGUNTA_DO_CAMPO, perguntasDaTipologia, valorValido, type J
 import { formaCanonicaDoVidro } from '@/lib/atendimentos-ia/vidro'
 import type { AmbienteDoItem } from '@/lib/atendimentos-ia/dados-do-levantamento'
 import {
-    escolhaPedida, lerEscolhasGravadas, nomeDaVariavelSemPadrao, perguntaDaEscolha, validarEscolha, validarModulos, validarValorDaVariavel, variaveisAPerguntar,
+    escolhaPedida, escolhasDoPuxadorAPerguntar, lerEscolhasGravadas, nomeDaVariavelSemPadrao, perguntaDaEscolha, validarEscolha, validarModulos, validarValorDaVariavel, variaveisAPerguntar,
     type EscolhaPendente, type VariaveisDaTipologia, type VariavelSemPadrao,
 } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
@@ -532,6 +532,10 @@ export function pendenciasDoLevantamento(itens: readonly ItemDoLevantamento[], d
         for (const [variavel, v] of Object.entries(item.escolhas ?? {})) {
             const pendente = v === null ? escolhaPedida(def, variavel) : null
             if (pendente) todas.push({ tipo: 'ESCOLHA', ordem: item.ordem, pendente })
+        }
+        // o PUXADOR da pivotante (09/12/2026): tamanho e acabamento são variáveis do item e se definem SEMPRE — nunca o padrão do motor
+        for (const pendente of escolhasDoPuxadorAPerguntar(def, lerEscolhasGravadas(item.escolhas, def))) {
+            if (item.escolhas?.[pendente.variavel] !== null) todas.push({ tipo: 'ESCOLHA', ordem: item.ordem, pendente })
         }
         // as variáveis SEM PADRÃO da tipologia, lidas do motor (06/11/2026): perguntadas, nunca inventadas, nunca zero, nunca de outra esquadria
         for (const variavel of variaveisAPerguntar(def, lerEscolhasGravadas(item.escolhas, def))) todas.push({ tipo: 'VARIAVEL', ordem: item.ordem, tipologia: item.tipologia as string, variavel })

@@ -82,6 +82,19 @@ export function frasesDasVariaveis(escolhas: Escolhas | null, variaveis: readonl
             frases.push(lado === 'a_definir' ? 'a definir: lado da tela' : `tela ${emDois(lado)} ${VISTA_INTERNA}`)
         }
     }
+    // o fechamento da PIVOTANTE (09/12/2026): o puxador é variável do item — rolete + puxador (tamanho e acabamento), ou fechadura com maçaneta
+    if (tem('FPP') || tem('TPX') || tem('APX')) {
+        const fechadura = rotuloEscolhido(variaveis, 'FPP', e.FPP)
+        if (fechadura !== null && /FECHADURA|MA[CÇ]ANETA/.test(forma(fechadura))) frases.push('fechadura com maçaneta')
+        else {
+            const minusculo = (r: string | null) => (r === null ? null : r.toLocaleLowerCase('pt-BR').replace(/^puxador\s+/, '').replace(/(\d)\s*mm\b/g, '$1 mm').trim())
+            const tamanho = tem('TPX') ? minusculo(rotuloEscolhido(variaveis, 'TPX', e.TPX)) : null
+            const acabamento = tem('APX') ? minusculo(rotuloEscolhido(variaveis, 'APX', e.APX)) : null
+            frases.push(['puxador', tamanho, acabamento].filter((x) => x).join(' ') + ' com rolete')
+            if (tem('TPX') && tamanho === null) frases.push('a definir: tamanho do puxador')
+            if (tem('APX') && acabamento === null) frases.push('a definir: acabamento do puxador')
+        }
+    }
     return frases
 }
 
@@ -91,8 +104,11 @@ export function trechosDaObsLivre(obsLivre: string | null | undefined): string[]
     return (obsLivre ?? '').split(/\s*[;\n|]+\s*/).map((t) => t.replace(/\s+/g, ' ').trim()).filter((t) => t !== '' && TRECHO_DA_OBS.test(t))
 }
 
-/** Pivotante sem o kit dito: a dúvida fica no item, nunca um padrão. */
-export const KIT_A_DEFINIR = 'a definir: fechadura simples ou puxador com rolete'
+/**
+ * Pivotante sem o puxador dito: a dúvida fica no item, nunca um padrão. O puxador é VARIÁVEL do item da pivotante (dono do produto, 09/12/2026):
+ * rolete + puxador vêm com a porta, e o que se define é o tamanho e o acabamento do puxador — ou a fechadura com maçaneta, raramente.
+ */
+export const KIT_A_DEFINIR = 'a definir: puxador (tamanho e acabamento)'
 
 /** A ordem dos assuntos na linha: persiana, tela, pivotante (kit), abertura, dúvida, e o resto. */
 function posto(t: string): number {
@@ -110,7 +126,7 @@ function posto(t: string): number {
  */
 export function textoDaObs(frases: readonly string[], obsLivre: string | null | undefined, pivotante = false): string {
     const trechos = trechosDaObsLivre(obsLivre)
-    const kit = pivotante && !trechos.some((t) => /fechadura|puxador/i.test(t)) ? [KIT_A_DEFINIR] : []
+    const kit = pivotante && ![...frases, ...trechos].some((t) => /fechadura|puxador/i.test(t)) ? [KIT_A_DEFINIR] : []
     const todos = [...frases, ...trechos, ...kit]
     const comLado = todos.some((t) => t.includes(VISTA_INTERNA))
     const limpos = todos.map((t) => t.replace(` ${VISTA_INTERNA}`, '').trim()).filter((t) => t !== '')
