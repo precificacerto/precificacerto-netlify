@@ -7,6 +7,8 @@
  * Vercel ligaria o modo novo para todas as empresas de uma vez.
  */
 const estado = { ligado: false }
+// ETAPA 4 (09/12/2026): o modo novo também liga POR EMPRESA, por `orcamentista_config.agente_novo` (`agente-novo-servidor.ts`); o interruptor de
+// cima continua sendo o da avaliação, que liga o modo novo para o processo inteiro sem tocar no banco
 
 /** Só o executor da avaliação chama. Vale para o processo inteiro (e para o registro de módulos em que foi importado). */
 export function ligarAgenteNovoNaAvaliacao(): void { estado.ligado = true }
@@ -24,5 +26,9 @@ export function agenteNovoLigado(): boolean { return estado.ligado }
 export const ESFORCO_DO_AGENTE_NOVO = 'high' as const
 export const ESFORCO_DO_AGENTE_ATUAL = 'low' as const
 
-/** O esforço da 1ª chamada da conversa, pelo interruptor. */
-export const esforcoDaPrimeiraChamada = (): 'high' | 'low' => (agenteNovoLigado() ? ESFORCO_DO_AGENTE_NOVO : ESFORCO_DO_AGENTE_ATUAL)
+/**
+ * O esforço da 1ª chamada da conversa, pelo interruptor e pelo ANEXO (09/12/2026, medido em `docs/agente/avaliacao/2026-12-09-compreensao-r1.md`):
+ * com foto ou PDF o modo novo em `high` passou do prazo de 45 s na planta completa (o vendedor receberia "demorou demais") e não melhorou a
+ * leitura — o modo atual, com o texto do CROQUI, já fazia 100 nas duas plantas. Com anexo, o esforço é o de hoje; as ferramentas continuam.
+ */
+export const esforcoDaPrimeiraChamada = (modoNovo: boolean, comAnexo: boolean): 'high' | 'low' => (modoNovo && !comAnexo ? ESFORCO_DO_AGENTE_NOVO : ESFORCO_DO_AGENTE_ATUAL)

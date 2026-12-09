@@ -109,3 +109,15 @@ describe('conferir_proposta', () => {
         expect(INSTRUCAO_DO_CICLO).toContain('chame conferir_proposta com o rascunho e corrija o que ela apontar')
     })
 })
+
+/** O ESFORÇO pelo modo e pelo anexo (09/12/2026, `docs/agente/avaliacao/2026-12-09-compreensao-r1.md`: em `high`, a planta completa passou do prazo). */
+describe('esforcoDaPrimeiraChamada', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { esforcoDaPrimeiraChamada } = require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
+    it('modo novo sem anexo raciocina mais; com foto ou PDF, o esforço de hoje; o modo de hoje, sempre low', () => {
+        expect(esforcoDaPrimeiraChamada(true, false)).toBe('high')
+        expect(esforcoDaPrimeiraChamada(true, true)).toBe('low')
+        expect(esforcoDaPrimeiraChamada(false, false)).toBe('low')
+        expect(esforcoDaPrimeiraChamada(false, true)).toBe('low')
+    })
+})

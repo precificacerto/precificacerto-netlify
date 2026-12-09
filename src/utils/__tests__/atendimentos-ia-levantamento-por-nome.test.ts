@@ -4561,7 +4561,8 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
     const ONDAS_DA_FAMILIA = [
         // 0076: a lista canônica de cor (o fornecedor) vai na primeira onda, junto das outras leituras da conta
         // 0134: + a lista de cores de cada família de porta (mp_categoria PORTA + materia_prima), na mesma onda
-        ['orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
+        // 09/12/2026, etapa 4: o modo novo POR EMPRESA (orcamentista_config.agente_novo), na primeira onda: nenhuma ida em série a mais
+        ['orcamentista_config', 'orcamentista_contexto_do_atendimento', 'orcamentista_fornecedor_cor', 'orcamentista_levantamento', 'orcamentista_materia_prima', 'orcamentista_materia_prima', 'orcamentista_mensagem', 'orcamentista_mensagem', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria', 'orcamentista_mp_categoria_fornecedor',
             // 08/12/2026: o padrão por ambiente da empresa (a leitura do croqui), na primeira onda: nenhuma ida em série a mais
             'orcamentista_padrao_ambiente',
             // os textos da empresa por família e fornecedor (20261121000003), na primeira onda: nada escrito, uma leitura só
@@ -4696,6 +4697,26 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
             const [{ corpo }] = estado.chamadasDaLlm
             expect((corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA])
             expect(textoDoSistema(corpo.system)).not.toContain(C().INSTRUCAO_DO_CICLO)
+            // a empresa sem a marca (a linha de config sem `agente_novo`, como antes da migração) fica no modo de hoje
+            expect(linhaIa()[0]).toContain(' modo_novo=nao')
+        })
+
+        it('ETAPA 4 (09/12/2026): a EMPRESA com orcamentista_config.agente_novo = true usa o modo novo SEM o interruptor da avaliação; a outra empresa não', async () => {
+            estado.db.orcamentista_config = [{ ...estado.db.orcamentista_config[0], agente_novo: true }]
+            llmResponde({})
+            await chamar('janela de correr 1500 x 1200')
+            const [{ corpo }] = estado.chamadasDaLlm
+            expect((corpo.tools as Array<{ name: string }>).map((t) => t.name)).toContain('conferir_proposta')
+            expect(corpo.output_config).toEqual({ effort: 'high' })
+            expect(linhaIa()[0]).toContain(' modo_novo=sim')
+            // a marca é da empresa: a linha de OUTRO tenant ligada não liga esta
+            // a outra empresa VEM PRIMEIRO: sem o filtro pela empresa, a leitura pegaria a dela
+            estado.db.orcamentista_config = [{ tenant_id: 'outro-tenant', ativo: true, agente_novo: true }, { ...estado.db.orcamentista_config[0], agente_novo: false }]
+            estado.chamadasDaLlm.length = 0
+            llmResponde({})
+            await chamar('janela de correr 1500 x 1200')
+            expect((estado.chamadasDaLlm[0].corpo.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([conversa.NOME_DA_FERRAMENTA])
+            expect(linhaIa().at(-1)).toContain(' modo_novo=nao')
         })
 
         it('LIGADO: a consulta roda no servidor, sobre o catálogo da empresa, e a 2ª chamada devolve o raciocínio INTACTO (com a assinatura) e o resultado', async () => {
