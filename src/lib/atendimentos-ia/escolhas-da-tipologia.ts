@@ -93,6 +93,39 @@ export const LARGURA_RECOMENDADA_POR_RECOLHEDOR_MM = 1800
 export const AVISO_DA_LARGURA_DO_RECOLHIMENTO = `largura acima da recomendada para o recolhimento: ${LARGURA_RECOMENDADA_POR_RECOLHEDOR_MM} mm`
 const doItem = (v: string) => (ESCOLHAS_DO_ITEM as readonly string[]).includes(v)
 
+// ── O PUXADOR É VARIÁVEL DO ITEM DA PORTA PIVOTANTE (dono do produto, 09/12/2026) ─────────────────────────────────────────
+/**
+ * "O puxador deve estar descrito como uma variável dentro do item da porta pivotante." Componente (perfil, rolete, peça que forma a esquadria) não é
+ * variável; variável é o que pode ser um OU outro (vidro, puxador). A pivotante traz AUTOMATICAMENTE rolete + puxador (FPP = 1); a fechadura com
+ * maçaneta (FPP = 2) só quando o vendedor diz. O PUXADOR tem de ser definido: tamanho (TPX: 400, 600, 800, 1000, 1200 mm) e acabamento (APX: polido,
+ * cromado, cromo acetinado, preto, branco…) — perguntados SEMPRE que a tipologia os tem e se aplicam, nunca o padrão do motor. Vale para alumínio e PVC.
+ * Os códigos e as opções são os da especificação do motor (`docs/regras-do-agente/REGRA_Puxador_Variavel_da_Pivotante.md`); a tipologia que não os tem não muda em nada.
+ */
+export const FECHAMENTO_DA_PIVOTANTE = 'FPP'
+/** FPP = 1: rolete + puxador — o fechamento da pivotante quando o vendedor não disse outro. */
+export const FECHAMENTO_COM_PUXADOR = 1
+export const ESCOLHAS_DO_PUXADOR = ['TPX', 'APX'] as const
+const doPuxador = (v: string) => v === FECHAMENTO_DA_PIVOTANTE || (ESCOLHAS_DO_PUXADOR as readonly string[]).includes(v)
+/** As escolhas dadas, com o fechamento da pivotante assumido (rolete + puxador) quando a tipologia o tem e ninguém disse outro. */
+export function comFechamentoDaPivotante(tipologia: VariaveisDaTipologia, dadas: Readonly<Record<string, number>>): Record<string, number> {
+    const tem = tipologia.variaveis.some((v) => v.variavel === FECHAMENTO_DA_PIVOTANTE)
+    return tem && dadas[FECHAMENTO_DA_PIVOTANTE] === undefined ? { ...dadas, [FECHAMENTO_DA_PIVOTANTE]: FECHAMENTO_COM_PUXADOR } : { ...dadas }
+}
+/** As escolhas do puxador que FALTAM nesta esquadria e se aplicam (a Condição avaliada com o fechamento assumido), com as opções que valem. */
+export function escolhasDoPuxadorAPerguntar(tipologia: VariaveisDaTipologia, dadas: Readonly<Record<string, number>>): EscolhaPendente[] {
+    const com = comFechamentoDaPivotante(tipologia, dadas)
+    const pendentes: EscolhaPendente[] = []
+    for (const variavel of ESCOLHAS_DO_PUXADOR) {
+        const v = tipologia.variaveis.find((x) => x.variavel === variavel)
+        if (!v || dadas[variavel] !== undefined) continue
+        if (!condicaoValeEmTodas(v.condicao, tipologia, com)) continue
+        const opcoes = opcoesQueValem(v, com)
+        if (!opcoes || opcoes.length === 0) continue
+        pendentes.push({ variavel, descricao: v.descricao ?? variavel, opcoes })
+    }
+    return pendentes
+}
+
 // ── A PEÇA QUE NINGUÉM PEDIU NÃO ENTRA POR PADRÃO (dono do produto, 19/11/2026) ─────────────────────────────────────────
 /**
  * O caso: o item 6 do orçamento da Daiane (DP-72, PORTA DE CORRER 04 FOLHAS MÓVEIS, 4750 x 2300) saiu COM TRAVESSA, com as escolhas NULAS — a
@@ -190,7 +223,7 @@ export function perguntaDaEscolha(p: EscolhaPendente): string {
 
 /** A variável capturada da tipologia, como escolha a mostrar ao vendedor; null se não existe ou não tem opções. */
 export function escolhaPedida(tipologia: VariaveisDaTipologia, variavel: string): EscolhaPendente | null {
-    if (!capturada(variavel) && !doItem(variavel)) return null
+    if (!capturada(variavel) && !doItem(variavel) && !doPuxador(variavel)) return null
     const v = tipologia.variaveis.find((x) => x.variavel === variavel)
     const opcoes = v ? opcoesDaVariavel(v.opcoes) : null
     if (!v || !opcoes || opcoes.length === 0) return null
@@ -202,7 +235,7 @@ export function escolhaPedida(tipologia: VariaveisDaTipologia, variavel: string)
  * precisa para responder na ferramenta. Vocabulário interno: nunca vai ao vendedor.
  */
 export function escolhasParaOPrompt(tipologia: VariaveisDaTipologia): string[] {
-    return [...ESCOLHAS_CAPTURADAS, ...ESCOLHAS_DO_ITEM].map((v) => escolhaPedida(tipologia, v)).filter((p): p is EscolhaPendente => p !== null)
+    return [...ESCOLHAS_CAPTURADAS, ...ESCOLHAS_DO_ITEM, FECHAMENTO_DA_PIVOTANTE, ...ESCOLHAS_DO_PUXADOR].map((v) => escolhaPedida(tipologia, v)).filter((p): p is EscolhaPendente => p !== null)
         .map((p) => `${p.variavel} = ${p.descricao}: ${p.opcoes.map((o) => `${o.valor} = ${o.rotulo}`).join('; ')}`)
 }
 
