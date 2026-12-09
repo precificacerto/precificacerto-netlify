@@ -8076,6 +8076,49 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
                 expect(ultima).not.toContain('rajada=')
                 expect(ultima).not.toContain('desfecho=rajada-seguidora')
             })
+            /**
+             * O CASO DE 09/12/2026 10:45 (Anderson, Presidente Lucena): numa rajada de 7 mensagens — o nome, 3 FOTOS (a planta, a fachada, a planilha),
+             * 2 ÁUDIOS e um texto —, a ÚLTIMA a chegar foi um áudio. As fotos foram baixadas e conferidas e DESCARTADAS (só iam ao modelo se a última fosse
+             * foto ou PDF), e o primeiro áudio entrou como "não lido". O modelo leu só o áudio de 4 s e perguntou largura, altura e tipo.
+             */
+            it('(09/12/2026) a FOTO e os ÁUDIOS na mesma rajada, com um áudio por ÚLTIMO: a foto vai ao modelo, e os DOIS áudios são transcritos para o texto', async () => {
+                const urlAntes = process.env.NEXT_PUBLIC_SUPABASE_URL
+                const chaveAntes = process.env.SUPABASE_SERVICE_ROLE_KEY
+                process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://projeto-de-teste.supabase.co'
+                process.env.SUPABASE_SERVICE_ROLE_KEY = 'chave-do-servidor-de-teste'
+                try {
+                    const AUDIO = (segundos: number) => ({ audioMessage: { ...META, mimetype: 'audio/ogg; codecs=opus', fileLength: 9000, seconds: segundos, ptt: true } })
+                    estado.transcricoes = []
+                    estado.transcricao = { status: 200, corpo: { ok: true, texto: 'Alumínio branco linha 25, vidro temperado', provider: 'groq', segundos: 30, uso: 'ok' } }
+                    // a conversa já existe (em produção, sempre): as três entram nela, e não cada uma numa conversa criada ao mesmo tempo
+                    estado.db.orcamentista_conversa = [{ id: 'c-anderson', tenant_id: TENANT, remetente_id: VENDEDOR, telefone: TELEFONE_DO_WEBHOOK, criado_em: new Date().toISOString() }]
+                    Object.assign(G().RAJADA, { gapMs: 60_000, esperaMs: 200 })
+                    estado.download = { bytes: FOTO }
+                    llmResponde({ nome: 'Anderson' })
+                    const antes = { envios: enviados().length, chamadas: estado.chamadasDaLlm.filter((x) => x.corpo.tools).length }
+                    const primeiras = Promise.all([chamarComMidia(foto({ caption: undefined })), chamarComMidia(AUDIO(30))])
+                    await new Promise<void>((r) => setTimeout(r, 20))
+                    // o áudio curto chega por ÚLTIMO: é ele que conduz a rajada
+                    await Promise.all([primeiras, chamarComMidia(AUDIO(4))])
+                    expect(enviados().length - antes.envios).toBe(1)
+                    const leituras = estado.chamadasDaLlm.filter((x) => x.corpo.tools).slice(antes.chamadas)
+                    expect(leituras).toHaveLength(1)
+                    const ultima = (leituras[0].corpo.messages as Array<{ content: Array<{ type: string; text?: string }> }>).slice(-1)[0]
+                    // a FOTO foi ao modelo, com a instrução dela (e a do croqui, quando o catálogo a tem)
+                    expect(ultima.content.map((b) => b.type)).toContain('image')
+                    expect(ultima.content.find((b) => b.type === 'text')?.text).toMatch(/^A mensagem do vendedor traz uma FOTO/)
+                    // os DOIS áudios foram transcritos, e o texto deles chegou ao turno
+                    expect(estado.transcricoes).toHaveLength(2)
+                    const texto = ultima.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')
+                    expect(texto.split('Alumínio branco linha 25, vidro temperado').length - 1).toBe(2)
+                    const ia = linhaIa().filter((l) => !l.includes('desfecho=rajada-seguidora')).pop() ?? ''
+                    expect(ia).toMatch(/ rajada=entradas=3(\s|$)/)
+                    expect(ia).not.toContain('nao_lidas=')
+                } finally {
+                    process.env.NEXT_PUBLIC_SUPABASE_URL = urlAntes
+                    process.env.SUPABASE_SERVICE_ROLE_KEY = chaveAntes
+                }
+            })
             it('o RESPIRO (0121): a foto e uma mensagem de TEXTO no mesmo lote viram UM contexto e UMA resposta — o texto não responde sozinho', async () => {
                 await dozeGravados()
                 Object.assign(G().RAJADA, { gapMs: 60_000, esperaMs: 40 })
