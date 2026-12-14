@@ -90,3 +90,14 @@ describe('a roldana no cálculo (levantarBarras)', () => {
         expect(levantar({ L: 4000, H: 3000, esp: null }).faltas).toContain('o peso da folha não sai, e a roldana não é conferida: falta a espessura do vidro')
     })
 })
+
+describe('a regra 150 / 350 kg nas 16 tipologias da ROL-20089 (dono do produto, 14/12/2026; migração 20261214000700)', () => {
+    // as opções lidas da PRÓPRIA migração: o que o banco vai ter
+    const sql = require('fs').readFileSync(require('path').join(__dirname, '../../../supabase/migrations/20261214000700_roldana_150_e_350_kg.sql'), 'utf8') as string
+    const opcoes = /'sempre', '(1 = ROLDANA NORMAL[^']*)'/.exec(sql)![1]
+    const v = variavelDaRoldana({ variaveis: [{ ...R_200_350, opcoes }] } as never)!
+    it('a normal até 150 kg; acima, a forte até 350 kg; acima de 350, nenhuma (falta nomeada no cálculo)', () => {
+        expect(v.opcoes.map((o) => [o.valor, o.kg])).toEqual([[1, 150], [2, 350]])
+        expect([opcaoPeloPeso(v, 150)!.valor, opcaoPeloPeso(v, 150.01)!.valor, opcaoPeloPeso(v, 350)!.valor, opcaoPeloPeso(v, 350.01)]).toEqual([1, 2, 2, null])
+    })
+})
