@@ -86,3 +86,14 @@ na precificação, né? Mas é a unidade do par, tá? O puxador sempre anda em p
   4ª (não principal: o insumo desce na ordem); os roletes 1710 (R$ 111,45) e 4910 (R$ 394,26) numa tabela FERRAGENS ALUMINIO de **Diversos**.
 - **Sem `TPX` dito**, os puxadores viram faltas nomeadas no cálculo, nunca preço estimado.
 - **As pivotantes de PVC (DP-168/169/170) ainda não têm as variáveis.**
+
+## O PVC leva as mesmas ferragens — dono do produto, 14/12/2026 (migração `20261214000300`)
+
+"As ferragens do PVC são as mesmas do alumínio, na porta pivotante, rolete e puxador."
+
+- **DP-168, DP-169 e DP-170** (motor Wolf PVC) ganharam `FPP`, `TPX` e `RLT` com as mesmas opções e padrões, e os mesmos insumos (rolete 1710/4910
+  e os 9 puxadores Perfix, 1 par por folha).
+- **A fechadura de cilindro Celsus (as linhas com `MF`) e o puxador genérico `PUXPIV` (`UP=1`) só entram com `FPP=2`.** Com rolete + puxador (o
+  padrão), o vendedor não recebe a fechadura de cilindro nem o `PUXPIV`. Com `FPP=2`, `MF` continua escolhendo monoponto, multiponto ou sem fechadura.
+- **O preço:** as tabelas do puxador (Perfix) e dos roletes (Diversos) passaram a "qualquer linha" (sem família), e a Perfix entrou na FERRAGENS do
+  PVC da De Paula como 4ª (Celsus, De Toni e Diversos antes).
