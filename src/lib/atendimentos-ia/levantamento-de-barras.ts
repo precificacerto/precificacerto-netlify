@@ -75,6 +75,7 @@ import type { CategoriaDoFornecedor } from '@/utils/atendimentos-ia-importacao-c
  */
 import { avaliarTipologia, faltaDoVidroSemBaguete, type AvisoDoAvaliador, type FaltaDoAvaliador, type InsumoAvaliado, type OrigemNoMotor, type Tipologia, type TrocaDaOpcao, type VidroAvaliado } from './avaliador-de-formulas'
 import { agruparEmBarras, milimetrosDaBarra, type BarraDoCodigo, type ResultadoDoCodigo, type TotalDoLevantamento } from './agrupador-de-barras'
+import { FRASE_DO_PESO_SEM_ESPESSURA, fraseDoPesoAcimaDaRoldana, fraseDoPesoSemOPerfil, kgDoTexto, opcaoPeloPeso, pesoDaFolha, roldanasDaEsquadria, variavelDaRoldana } from './roldana-pelo-peso'
 import { GRUPO_DE_COR, candidatasDoDegrau, resolverPelaReferencia, resolverReferencia, type ComoAchou, type CorDoFornecedor, type SubstituicaoDaCor } from './resolucao-de-referencia'
 
 
@@ -108,6 +109,8 @@ export type ItemDaTabela = {
     medida_barra_m: number | null
     valor_barra_interno: number | null
     valor_metro_interno: number | null
+    /** O PESO por metro do perfil, em kg (14/12/2026): o peso da folha decide a roldana (`roldana-pelo-peso.ts`). Ausente ou nulo: não informado. */
+    peso?: number | null
     /** A unidade e o bloco tributário: o cálculo das barras não os lê; o custo do orçamento I.A. por item, sim. Ausente é nulo. */
     unidade?: string | null
     /**
@@ -416,6 +419,48 @@ function caminhoDoVidroSemBaguete(x: { motivo: string; espessura_vidro_mm?: numb
     return sugerida === null ? null : { atributo: 'ESPESSURA_DO_VIDRO', espessura_mm: sugerida }
 }
 
+// ── A roldana pelo peso da folha (14/12/2026) ─────────────────────────────────────────────
+type Avaliado = Extract<ReturnType<typeof avaliarTipologia>, { pecas: unknown }>
+/**
+ * Decide a roldana pelo peso da folha e confere a que entrou (`roldana-pelo-peso.ts`). A variável de roldana com kg em TODAS as opções, quando o
+ * vendedor não a disse, vai à mais leve que aguenta (e a esquadria é avaliada de novo com ela); a dita pelo vendedor, e a roldana fixa da
+ * tipologia (a capacidade na descrição), só são conferidas. O que não aguenta ou não se pode pesar é falta nomeada, que não recusa.
+ */
+function roldanaPeloPeso(
+    tipologia: Tipologia, r: Avaliado, e: EsquadriaDoLevantamento, itens: readonly ItemDaTabela[],
+    avaliar: (escolhas: Readonly<Record<string, number>> | undefined) => ReturnType<typeof avaliarTipologia>,
+): { r: Avaliado; faltas: FaltaDoAvaliador[] } {
+    const roldanas = roldanasDaEsquadria(r.insumos)
+    if (roldanas.length === 0) return { r, faltas: [] }
+    const falta = (mensagem: string, rr: Avaliado = r): FaltaDoAvaliador[] => {
+        const primeira = roldanasDaEsquadria(rr.insumos)[0] ?? roldanas[0]
+        return [{ aba: 'Insumos', linha: primeira.linha ?? 0, codigo: primeira.codigo, mensagem }]
+    }
+    const variavel = variavelDaRoldana(tipologia)
+    const capacidadeFixa = (rr: Avaliado) => {
+        const kgs = roldanasDaEsquadria(rr.insumos).map((i) => kgDoTexto(i.descricao)).filter((k): k is number => k !== null)
+        return kgs.length ? Math.min(...kgs) : null
+    }
+    // sem capacidade escrita em lugar nenhum ("DUPLA COM REGULAGEM"): nada a decidir nem a conferir
+    if (variavel === null && capacidadeFixa(r) === null) return { r, faltas: [] }
+    const peso = pesoDaFolha(r, e.espessura_vidro_mm, itens)
+    if ('motivo' in peso) {
+        if (peso.motivo === 'SEM_ROLDANA') return { r, faltas: [] }
+        return { r, faltas: falta(peso.motivo === 'PESO_DO_PERFIL_AUSENTE' ? fraseDoPesoSemOPerfil(peso.codigos) : FRASE_DO_PESO_SEM_ESPESSURA) }
+    }
+    const disseOVendedor = variavel !== null && e.escolhas?.[variavel.variavel] !== undefined && !(e.escolhasPorPadrao ?? []).includes(variavel.variavel)
+    if (variavel !== null && !disseOVendedor) {
+        const opcao = opcaoPeloPeso(variavel, peso.kg_por_folha) ?? variavel.opcoes[variavel.opcoes.length - 1]
+        const r2 = avaliar({ ...(e.escolhas ?? {}), [variavel.variavel]: opcao.valor })
+        const rr = 'recusas' in r2 ? r : r2
+        return opcao.kg >= peso.kg_por_folha ? { r: rr, faltas: [] } : { r: rr, faltas: falta(fraseDoPesoAcimaDaRoldana(peso.kg_por_folha, opcao.kg, opcao.rotulo), rr) }
+    }
+    const dita = variavel !== null ? variavel.opcoes.find((o) => o.valor === e.escolhas?.[variavel.variavel]) ?? null : null
+    const capacidade = dita?.kg ?? capacidadeFixa(r)
+    if (capacidade === null || capacidade >= peso.kg_por_folha) return { r, faltas: [] }
+    return { r, faltas: falta(fraseDoPesoAcimaDaRoldana(peso.kg_por_folha, capacidade, dita?.rotulo ?? roldanas[0].descricao ?? roldanas[0].codigo)) }
+}
+
 // ── O levantamento ────────────────────────────────────────────────────────────────────────
 const ORDEM_DA_ORIGEM: Record<OrigemDaRecusa, number> = { ESQUADRIA: 0, AVALIADOR: 1, CODIGO: 2, ITEM: 3, AGRUPADOR: 4 }
 
@@ -443,10 +488,15 @@ export function levantarBarras(entrada: EntradaDoLevantamento): ResultadoDoLevan
                 texto: `a tipologia ${e.tipologia} não tem definição (abas do motor) neste levantamento. Falta: a tipologia ${e.tipologia}.`, falta: `a definição da tipologia ${e.tipologia} no motor` })
             return
         }
-        const r = avaliarTipologia({ tipologia, L_mm: e.L_mm, H_mm: e.H_mm, escolhas: e.escolhas, espessura_vidro_mm: e.espessura_vidro_mm, semDecidirVariacao: e.semDecidirVariacao,
+        const avaliar = (escolhas: Readonly<Record<string, number>> | undefined) => avaliarTipologia({ tipologia, L_mm: e.L_mm, H_mm: e.H_mm, escolhas, espessura_vidro_mm: e.espessura_vidro_mm, semDecidirVariacao: e.semDecidirVariacao,
             ...(e.semBagueteDoVidro ? { semBagueteDoVidro: true } : {}),
             ...(entrada.arremateNaMedidaDoVao ? { arremateNaMedidaDoVao: true } : {}),
             ...(e.escolhasPorPadrao ? { escolhasPorPadrao: e.escolhasPorPadrao } : {}) })
+        // A ROLDANA PELO PESO DA FOLHA (dono do produto, 14/12/2026, `roldana-pelo-peso.ts`): a variável de roldana com a capacidade em kg é decidida
+        // pelo peso, e a roldana que entra é conferida contra ele. Só o CÁLCULO muda: as escolhas gravadas no item não
+        const primeira = avaliar(e.escolhas)
+        const pelaRoldana = 'recusas' in primeira ? { r: primeira, faltas: [] as FaltaDoAvaliador[] } : roldanaPeloPeso(tipologia, primeira, e, entrada.itens, avaliar)
+        const r = pelaRoldana.r
         if ('recusas' in r) {
             // A ESPESSURA QUE NÃO FOI DITA, uma falta só (08/11/2026): o avaliador recusa linha a linha da aba Perfis (uma por baguete), e para o
             // vendedor é UMA coisa que falta — a espessura do vidro, com as que os baguetes da tipologia aceitam
@@ -470,7 +520,7 @@ export function levantarBarras(entrada: EntradaDoLevantamento): ResultadoDoLevan
         }
         trocas.push(...r.trocas.map((t) => ({ ...t, esquadria: indice })))
         levantadas.push({ indice, tipologia: e.tipologia, L_mm: e.L_mm, H_mm: e.H_mm, quantidade: e.quantidade, avisos: r.avisos,
-            insumos: r.insumos, vidros: r.vidros, faltasDoAvaliador: r.faltas })
+            insumos: r.insumos, vidros: r.vidros, faltasDoAvaliador: [...r.faltas, ...pelaRoldana.faltas] })
         for (const p of r.pecas) {
             brutas.push({ esquadria: indice, perfil: p.codigo, descricao: p.descricao, comprimento_mm: p.comprimento_mm,
                 quantidade_por_esquadria: p.quantidade, quantidade: p.quantidade * e.quantidade, corte: p.corte, posicao: p.posicao,
