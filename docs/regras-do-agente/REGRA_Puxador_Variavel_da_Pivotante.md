@@ -63,3 +63,26 @@ Enquanto o motor não tiver as variáveis, o puxador fica na observação do ite
 - 1 item **fechadura com maçaneta**.
 
 Código que a regra cita e a tabela não tem é **recusa nomeada** no cálculo (`faltou-dado-recusa-nomeada`), nunca preço estimado.
+
+## O que entrou no motor VEZA — dono do produto, 14/12/2026 (migração `20261214000100`)
+
+Decisões, registradas como foram ditas: "o padrão é o rolete 1710, que vai em uma folha. [...] Quando necessita um perfil mais robusto, que eu acho
+que entra na parte dos 40, 45, aí se usa a 4910, mas é muito raramente. [...] Quando for a maior, vai ser informado. O puxador deve estar por unidade
+na precificação, né? Mas é a unidade do par, tá? O puxador sempre anda em par. Demais acabamentos entram depois."
+
+**Nas 11 pivotantes VEZA** (L30-PPILB-020, -075, -075EI, L30-PPIVVID, L30-PV201ST, L30-PPILB-008VIE, L42-PPVLB-010/020/030, MINIMALISTAPIVO HV e HV08):
+
+| Variável | Opções | Padrão |
+|---|---|---|
+| `FPP` | `1 = ROLETE + PUXADOR; 2 = FECHADURA COM MAÇANETA` | `1` |
+| `TPX` | `300, 400, 600, 800, 1000, 1200, 1400, 1500, 2000` (mm) | vazio — o agente sempre pergunta |
+| `RLT` | `1 = FECHADURA ROLETE 1710; 2 = FECHADURA ROLETE 4910 (perfil robusto, 40/45)` | `1` |
+
+- **Insumos:** o rolete (1 por porta, `(FPP=1) and (RLT=n)`) e o puxador da medida (`(FPP=1) and (TPX=n)`), **1 par por folha** — 2 na L30-PV201ST, 1 nas demais.
+- **A FRA-323 (fechadura) só entra com `FPP=2`**: as 8 linhas que ela tinha ganharam `(FPP=2)` na condição (antes entrava sempre e se somaria ao rolete).
+- **`APX` (acabamento) NÃO foi criado:** a tabela só tem inox polido. Entra com os outros acabamentos, depois.
+- **`RLT` não é perguntado:** fica no padrão 1710 até o vendedor dizer que é o robusto (`ESCOLHAS_DO_ITEM`).
+- **Preço:** tabela FERRAGENS ALUMINIO da **Perfix** (9 puxadores GOLDEN 40x10 inox polido, unidade **PAR**), ligada à FERRAGENS da De Paula como
+  4ª (não principal: o insumo desce na ordem); os roletes 1710 (R$ 111,45) e 4910 (R$ 394,26) numa tabela FERRAGENS ALUMINIO de **Diversos**.
+- **Sem `TPX` dito**, os puxadores viram faltas nomeadas no cálculo, nunca preço estimado.
+- **As pivotantes de PVC (DP-168/169/170) ainda não têm as variáveis.**

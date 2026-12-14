@@ -535,3 +535,24 @@ describe('(IX) o PUXADOR é variável do item da pivotante (dono do produto, 09/
         expect(resumo(L().pendenciasDoLevantamento([{ ...PIV, escolhas: { TPX: null } as unknown as Record<string, number> }], defP(), familias))).toEqual([['ESCOLHA', 1, 'TPX'], ['ESCOLHA', 1, 'APX']])
     })
 })
+
+describe('(X) a fechadura rolete da pivotante (RLT, 14/12/2026): só quando o vendedor diz, e nunca é pergunta', () => {
+    type Def = ReturnType<typeof dp02>
+    type Var = Def['variaveis'][number]
+    function piv(): Def {
+        const t = dp02()
+        const base = t.variaveis[0] as Var
+        return { ...t, variaveis: [...t.variaveis, { ...base, variavel: 'RLT', descricao: 'FECHADURA ROLETE', padrao: '1', condicao: 'sempre', opcoes: '1 = FECHADURA ROLETE 1710 [1]; 2 = FECHADURA ROLETE 4910 (PERFIL ROBUSTO, 40/45) [2]' }] }
+    }
+    const def = (e: { tipologia: string | null }) => (e.tipologia === 'PIV' ? piv() : null)
+    const familias = (c: string) => (c === 'PIV' ? [{ familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', motorId: 'm' }] : [])
+    const PIV = { ...COMPLETO_SEM_ESCOLHAS, tipologia: 'PIV' }
+
+    it('o rolete 4910 dito pelo vendedor entra nas escolhas', () => {
+        const r = L().aplicarProposta([{ ...PIV }], { escolhas: [{ variavel: 'RLT', opcao: 2 }] }, { ...ctx(1), candidatos: candidatos(['PIV']), definicao: def, familiasDoCodigo: familias })
+        expect(r.itens[0].escolhas).toEqual({ RLT: 2 })
+    })
+    it('sem o vendedor dizer, o rolete não é pendência (vale o 1710 do motor)', () => {
+        expect(L().pendenciasDoLevantamento([{ ...PIV }], def, familias)).toEqual([])
+    })
+})
