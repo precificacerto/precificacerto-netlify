@@ -580,3 +580,74 @@ export async function lerParaConferirReferencias(motorId: string): Promise<{
         }),
     }
 }
+
+// ── A árvore do motor e uma tipologia (dono do produto, 15/12/2026): só leitura, por `motor_id` ─────────────────────────
+/** As colunas de cada aba que a tela de uma tipologia mostra, na ordem do arquivo (`ABAS_DO_MOTOR`). `cor_fixa` só nos Perfis. */
+export const COLUNAS_DA_TIPOLOGIA = {
+    perfis: ['ordem', 'perfil', 'descricao', 'corte', 'qtd', 'medida', 'posicao', 'esp_vidro', 'condicao', 'obs', 'cor_fixa'],
+    insumos: ['ordem', 'insumo', 'descricao', 'qtd', 'condicao', 'obs', 'esp_vidro'],
+    vidros: ['ordem', 'vidro', 'largura', 'altura', 'qtd', 'fixacao', 'condicao', 'esp_vidro'],
+    variaveis: ['ordem', 'variavel', 'descricao', 'padrao', 'min_max', 'condicao', 'opcoes', 'condicao_opcoes'],
+    formulas: ['ordem', 'variavel', 'descricao', 'formula'],
+} as const
+const TABELA_DA_ABA: Record<keyof typeof COLUNAS_DA_TIPOLOGIA, string> = {
+    perfis: 'orcamentista_motor_perfil', insumos: 'orcamentista_motor_insumo', vidros: 'orcamentista_motor_vidro',
+    variaveis: 'orcamentista_motor_variavel', formulas: 'orcamentista_motor_formula',
+}
+export type AbaDaTipologia = keyof typeof COLUNAS_DA_TIPOLOGIA
+export type LinhaDaAba = Record<string, string | number | null>
+
+async function motorDoCatalogo(motorId: string): Promise<{ id: string; nome: string | null; arquivado: boolean; fornecedor: string | null } | null> {
+    const ms = await q(db().from('orcamentista_motor').select('id, nome, arquivado_em, fornecedor_id').eq('id', motorId))
+    if (ms.length === 0) return null
+    const fs = await q(db().from('orcamentista_fornecedor').select('id, nome').eq('id', ms[0].fornecedor_id))
+    return { id: ms[0].id, nome: ms[0].nome ?? null, arquivado: ms[0].arquivado_em !== null, fornecedor: fs[0]?.nome ?? null }
+}
+
+/** Todas as linhas de uma consulta, de mil em mil (o PostgREST corta em mil, e a tipologia cortada sumiria da árvore). */
+async function todasAsLinhas(consulta: (de: number) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>): Promise<Linha[]> {
+    const PAGINA = 1000
+    const out: Linha[] = []
+    for (let de = 0; ; de += PAGINA) {
+        const linhas = await q(consulta(de))
+        out.push(...linhas)
+        if (linhas.length < PAGINA) return out
+    }
+}
+
+/** O motor e as tipologias dele (código, linha do arquivo e a descrição da Detalhe). Nulo: o motor não existe. */
+export async function lerTipologiasDoMotor(motorId: string): Promise<{
+    motor: { id: string; nome: string | null; arquivado: boolean; fornecedor: string | null }
+    tipologias: Array<{ tipologia: string; linha: string | null; descricao: string | null }>
+} | null> {
+    const motor = await motorDoCatalogo(motorId)
+    if (motor === null) return null
+    const tips = await todasAsLinhas((de) => db().from('orcamentista_motor_tipologia').select('tipologia, linha').eq('motor_id', motorId).order('id').range(de, de + 999))
+    const dets = await todasAsLinhas((de) => db().from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao').eq('motor_id', motorId).order('id').range(de, de + 999))
+    const descricao = new Map(dets.map((d) => [d.tipologia as string, (d.descricao as string | null) ?? null]))
+    return { motor, tipologias: tips.map((t) => ({ tipologia: t.tipologia, linha: t.linha ?? null, descricao: descricao.get(t.tipologia) ?? null })) }
+}
+
+/** Uma tipologia do motor: a Detalhe e as cinco abas, cada uma na ordem do arquivo. Nulo: o motor ou a tipologia não existe. */
+export async function lerTipologiaDoMotor(motorId: string, tipologia: string): Promise<{
+    motor: { id: string; nome: string | null; arquivado: boolean; fornecedor: string | null }
+    tipologia: string; linha: string | null
+    detalhe: { descricao: string | null; tipo: string | null; larg_min_mm: number | null; larg_max_mm: number | null; alt_min_mm: number | null; alt_max_mm: number | null } | null
+    abas: Record<AbaDaTipologia, LinhaDaAba[]>
+} | null> {
+    const motor = await motorDoCatalogo(motorId)
+    if (motor === null) return null
+    const tips = await q(db().from('orcamentista_motor_tipologia').select('tipologia, linha').eq('motor_id', motorId).eq('tipologia', tipologia))
+    if (tips.length === 0) return null
+    const dets = await q(db().from('orcamentista_motor_tipologia_detalhe').select('descricao, tipo, larg_min_mm, larg_max_mm, alt_min_mm, alt_max_mm').eq('motor_id', motorId).eq('tipologia', tipologia))
+    const abas = {} as Record<AbaDaTipologia, LinhaDaAba[]>
+    for (const aba of Object.keys(COLUNAS_DA_TIPOLOGIA) as AbaDaTipologia[]) {
+        abas[aba] = await todasAsLinhas((de) => db().from(TABELA_DA_ABA[aba]).select(COLUNAS_DA_TIPOLOGIA[aba].join(', ')).eq('motor_id', motorId).eq('tipologia', tipologia).order('ordem').range(de, de + 999))
+    }
+    const d = dets[0]
+    return {
+        motor, tipologia, linha: tips[0].linha ?? null,
+        detalhe: d ? { descricao: d.descricao ?? null, tipo: d.tipo ?? null, larg_min_mm: d.larg_min_mm ?? null, larg_max_mm: d.larg_max_mm ?? null, alt_min_mm: d.alt_min_mm ?? null, alt_max_mm: d.alt_max_mm ?? null } : null,
+        abas,
+    }
+}
