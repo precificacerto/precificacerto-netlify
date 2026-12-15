@@ -43,6 +43,17 @@ Antes (`20261216000200`) a Wolf tinha entrado pelo texto do arquivo (EUROPA / 42
 a autorização do dono do produto para tirar a obrigatoriedade da série: "diferente do alumínio, o PVC [...] não tem tantas ramificações e, portanto,
 ele deve ser tratado diferente".
 
+## Como o agente usa o caminho (15/12/2026)
+
+- **Na lista de tipologias ao modelo:** cada tipologia leva `| caminho: LINHA 25 (BELÍSSIMA) › 40` (ou só a linha, no PVC), com uma instrução
+  no cabeçalho (`INSTRUCAO_DO_CAMINHO`, PR #551).
+- **No padrão que o código decide** (`tipologia-padrao.ts`, `doCaminhoDito` e `daSerieDita`): a linha dita pelo vendedor — pelo nome comercial
+  ("Belíssima", "Romana", "Design"), pelo número ("linha 30") ou pelo nome com número quando o nome se repete ("Europa 60") — deixa só as
+  tipologias dessa linha; a série dita ("Belíssima 65", "série 40") escolhe DEPOIS do tipo (o fixo da Belíssima tem a série FIXO, e o "65" não o
+  tira). O dito no item vale antes do dito no pedido inteiro. O caso que originou (Anderson, 15/12/2026): "em alumínio Belíssima 65 preto" no
+  pedido e três fixos na ficha — o código perguntava entre os sete fixos do VEZA; agora sai o FIXO L-25.
+- **Na pergunta que sobra:** quando duas opções têm a mesma descrição, cada uma ganha a linha ("Fixo 01 módulo na horizontal — LINHA 30").
+
 ## Onde mora e por quê
 
 - **No fornecedor, não no motor:** o motor se atualiza trocando o arquivo (motor novo, id novo); o organograma sobrevive a cada troca.

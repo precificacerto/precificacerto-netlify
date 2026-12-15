@@ -265,7 +265,7 @@ export function tipologiaPadrao(item: ItemDoLevantamento, abertura: Abertura | n
 
 /** A decisão do padrão e, quando ela dá uma tipologia, os atributos dela com a origem de cada um (a mesma decisão, nunca refeita à parte). */
 export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
-    variaveis?: VariaveisDaCandidata, respostaDoVendedor = ''): { decisao: DecisaoDoPadrao; atributos: AtributoAssumido[]; impedimento: string | null; avisoTecnico: string | null; paraAutorizar: { tipologia: string; frase: string } | null } {
+    variaveis?: VariaveisDaCandidata, respostaDoVendedor = '', textosDoPedido: readonly string[] = []): { decisao: DecisaoDoPadrao; atributos: AtributoAssumido[]; impedimento: string | null; avisoTecnico: string | null; paraAutorizar: { tipologia: string; frase: string } | null } {
     let atributos: AtributoAssumido[] = []
     let impedimento: string | null = null
     // o aviso TÉCNICO (02/12/2026, pedido 0100): o que o vendedor não precisa ler ("a tipologia precisa ser cadastrada no motor") vai para o rastro
@@ -273,7 +273,8 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     // a tipologia para a qual se pede a autorização, quando a medida não cabe em nenhuma (dono do produto, 18/11/2026, decisão 1)
     let paraAutorizar: { tipologia: string; frase: string } | null = null
     const decisao = decisaoDoPadrao(item, abertura, trechos, candidatos, variaveis ?? (() => null), (a) => { atributos = a }, (f) => { impedimento = f },
-        (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t })
+        (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t },
+        textosDoPedido)
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
     return { decisao, atributos, impedimento: 'motivo' in decisao ? impedimento ?? fraseDoPadraoQueFalta(decisao) : null, avisoTecnico, paraAutorizar }
@@ -333,7 +334,7 @@ export const fraseDoPedidoDeAutorizacao = (item: Pick<ItemDoLevantamento, 'largu
 function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
     variaveisDe: VariaveisDaCandidata, registrar: (a: AtributoAssumido[]) => void, explicar: (frase: string) => void = () => undefined,
     oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined, respostaDoVendedor = '',
-    tecnico: (aviso: string) => void = () => undefined): DecisaoDoPadrao {
+    tecnico: (aviso: string) => void = () => undefined, textosDoPedido: readonly string[] = []): DecisaoDoPadrao {
     // o motivo e a frase que diz o que impede o item, juntos (18/11/2026): nenhum motivo sai sem ela
     const falta = <D extends DecisaoDoPadrao>(d: D, frase: string): D => { explicar(frase); return d }
     const familia = familiaNaFrase(candidatos)
@@ -341,6 +342,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     // A LINHA DA ESQUADRIA (13/11/2026): a linha cuja medida é a largura e a altura desta esquadria é dela, e só ela fala por ela — as outras
     // linhas da mensagem (a janela maxim-ar, a de correr) não lhe emprestam tipo. Sem linha ligada pela medida, o de antes: os trechos da abertura.
     const doItem = trechos.filter((t) => linhaDaEsquadria(t, item))
+    // O CAMINHO DITO (15/12/2026): a linha e a série do organograma ditas no item (o trecho e o bloco dele) ou, sem isso, no pedido inteiro
+    const textosDoCaminho = [doItem.map((t) => `${t.texto} ${t.bloco ?? ''}`).join(' '), textosDoPedido.join('\n')]
+    const doCaminho = doCaminhoDito(candidatos, textosDoCaminho)
     // a abertura: a do item; sem ela, a que a linha da esquadria afirma (uma só) — "persiana" afirma janela pelo vocabulário da obra
     const daLinha = new Set(doItem.map((t) => t.abertura).filter((a): a is Abertura => a !== null))
     // sem a linha da esquadria: a abertura que TODOS os trechos dizem (uma só); nenhum dizendo, JANELA (20/11/2026: "sem palavra, janela"); porta
@@ -372,7 +376,7 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     const comModulos = tipo !== TIPO_DE_DUAS_FOLHAS
     if (comModulos && ditos.modulos !== null && ditos.modulos !== naturalDaQuantidade(tipo)) {
         // as que existem com módulos variáveis ou exatamente os ditos, com os extras ditos: a divisão é o que se pergunta (o modelo também pode)
-        const opcoes = daLinhaDita(candidatos, doItem).map((c) => ({ c, a: atributosDaDescricao(c) }))
+        const opcoes = daLinhaDita(doCaminho, doItem).map((c) => ({ c, a: atributosDaDescricao(c) }))
             .filter(({ a }) => a.tipo === tipo && (a.abertura === abertura || (a.abertura === null && abertura === 'janela'))
                 && (a.modulos === 'variavel' || a.modulos === ditos.modulos || a.modulos === null)
                 && mesmosExtras(semModulacao(a.extras), semModulacao(ditos.extras)))
@@ -383,9 +387,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
 
     const folhasPedidas = ditos.folhas ?? naturalDaQuantidade(tipo)
     // A LINHA DE PRODUTO DITA (18/11/2026): "Linha: Wolff PVC – Europa 60" no bloco do item deixa só as candidatas dessa linha
-    const comAtributos = daLinhaDita(candidatos, doItem).map((c) => ({ c, a: atributosDaDescricao(c) }))
+    const comAtributos = daLinhaDita(doCaminho, doItem).map((c) => ({ c, a: atributosDaDescricao(c) }))
     // o tipo, a abertura e a QUANTIDADE (folhas ou módulos) — os extras vêm depois, em três passos
-    const doTipo = comAtributos.filter(({ a }) =>
+    const doTipoTodos = comAtributos.filter(({ a }) =>
         a.tipo === tipo
         // porta nunca vira janela, janela nunca vira porta; a maxim-ar e o fixo (sem abertura na descrição) são o natural só da JANELA
         // (05/11/2026: "a janela cujo trecho diz só o tipo maxim-ar")
@@ -395,6 +399,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
         && (a.folhas === folhasPedidas || (a.folhas === null && (ditos.folhas === null || ditos.folhas === 1)))
         // os módulos: o natural é um (o vertical fixo "01", ou nenhum fixado); o número variável na descrição ("V") não é o natural
         && (!comModulos || a.modulos === null || a.modulos === naturalDaQuantidade(tipo)))
+    // a SÉRIE dita (15/12/2026), entre as que já são do tipo: "Belíssima 65" escolhe a janela de correr da 65; o fixo da Belíssima continua
+    const daSerie = daSerieDita(doTipoTodos.map(({ c }) => c), textosDoCaminho)
+    const doTipo = doTipoTodos.filter(({ c }) => daSerie.includes(c))
     const esquadria = `${abertura} ${TIPO_NA_FRASE[tipo] ?? tipo} de ${quantidadeNaFrase(doTipo.length ? doTipo[0].a : null, folhasPedidas)}`
     // de quem se fala quando a LINHA se pergunta: "O maxim-ar é Linha 30 ou Suprema?" (02/12/2026, pedido 0100)
     const sujeito = tipo === 'maxim-ar' ? 'O maxim-ar' : tipo === 'fixo' ? 'O fixo' : `${abertura === 'porta' ? 'A porta' : 'A janela'} ${TIPO_NA_FRASE[tipo] ?? tipo}`
@@ -477,6 +484,77 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
  * "PVC WOLFF") é procurada como expressão inteira no bloco do item. Exatamente UMA linha dita: só as candidatas dela. Nenhuma ou mais de uma:
  * a lista fica como estava (nunca se escolhe uma linha que não foi dita). Só o bloco da FICHA conta — fora dela, nada muda.
  */
+/** A linha do caminho do organograma ("LINHA 25 (BELÍSSIMA) › 40" → "LINHA 25 (BELÍSSIMA)"). */
+export const linhaDoCaminho = (caminho: string): string => caminho.split(' › ')[0]
+/** A série do caminho, quando a árvore tem (alumínio); null no PVC. */
+const serieDoCaminho = (caminho: string): string | null => caminho.split(' › ')[1] ?? null
+
+/**
+ * O CAMINHO DITO (dono do produto, 15/12/2026). O caso: "em alumínio Belíssima 65 preto" e, nos itens da ficha, três fixos — o código perguntou entre
+ * os sete fixos do VEZA (Linha 25, três da 30, Romana, 42), porque a linha do arquivo do motor é a mesma para todos ("VEZA | FIXO"). O organograma
+ * sabe: o fixo da Belíssima é um só. Aqui o vendedor diz a LINHA pelo nome comercial ("Belíssima", "Romana", "Design"), pelo número ("linha 30"),
+ * ou pelo nome com o número quando o nome se repete ("Europa 60"); e a SÉRIE pelo número depois do nome ou de "série" ("Belíssima 65", "série 40").
+ * Os textos vão do mais próximo ao mais largo (o do item antes do pedido): o primeiro que diz EXATAMENTE UMA linha decide. A série só filtra
+ * quando sobra alguma candidata nela (os fixos da Belíssima têm a série FIXO; o "65" do pedido é das janelas). Filtro que zeraria a lista não se
+ * aplica: nunca se inventa recusa. INDEPENDENTES nunca é dita. Com uma linha só entre as candidatas, nada se filtra (a sem caminho não sai).
+ */
+export function doCaminhoDito<C extends Pick<CandidatoDeTipologia, 'caminho'>>(candidatos: readonly C[], textos: readonly string[]): readonly C[] {
+    // INDEPENDENTES não se diz: sem "LINHA" no nome, nem número nem nome casam (`partesDaLinha` devolve os dois nulos)
+    const linhas = [...new Set(candidatos.map((c) => (c.caminho ? linhaDoCaminho(c.caminho) : null)).filter((l): l is string => l !== null))]
+    if (linhas.length < 2) return candidatos
+    const partes = partesDaLinha
+    const nomes = linhas.map((l) => partes(l).nome).filter((n): n is string => n !== null)
+    const escapa = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+    const casa = (linha: string, texto: string): boolean => {
+        const { numero, nome } = partes(linha)
+        if (numero !== null && new RegExp(`\\blinha\\s*${numero}\\b`).test(texto)) return true
+        if (nome === null) return false
+        if (nomes.filter((n) => n === nome).length === 1 && new RegExp(`\\b${escapa(nome)}\\b`).test(texto)) return true
+        return numero !== null && new RegExp(`\\b${escapa(nome)}\\s*${numero}\\b`).test(texto)
+    }
+    for (const bruto of textos) {
+        const texto = semAcento(bruto)
+        if (texto.trim() === '') continue
+        const ditas = linhas.filter((l) => casa(l, texto))
+        if (ditas.length !== 1) continue
+        // a linha dita é a de alguma candidata (a lista de linhas vem delas): o filtro nunca zera a lista
+        return candidatos.filter((c) => c.caminho && linhaDoCaminho(c.caminho) === ditas[0])
+    }
+    return candidatos
+}
+
+/** O nome e o número da linha do organograma, sem acento ("LINHA 25 (BELÍSSIMA)" → 25, "belissima"; "LINHA DESIGN" → sem número, "design"). */
+function partesDaLinha(linha: string): { numero: string | null; nome: string | null } {
+    const comNumero = /^linha\s+(\d+)(?:\s*\((.+)\))?$/.exec(semAcento(linha).trim())
+    if (comNumero) return { numero: comNumero[1], nome: comNumero[2]?.trim() ?? null }
+    const soNome = /^linha\s+(.+)$/.exec(semAcento(linha).trim())
+    return { numero: null, nome: soNome ? soNome[1].trim() : null }
+}
+
+/**
+ * A SÉRIE DITA (15/12/2026), escolhida DEPOIS do tipo: "Belíssima 65" é da janela de correr; o fixo da Belíssima tem a série FIXO, e o "65" não o
+ * tira. Entre as candidatas que já são do tipo do item, a série dita pelo número depois do nome da linha, de "série" ou de "linha N"
+ * ("belíssima 65", "série 40", "linha 25 65") deixa só as dela — no primeiro texto (o item antes do pedido) que diz exatamente uma série que
+ * alguma delas tem. Nenhuma ou mais de uma: a lista como veio.
+ */
+export function daSerieDita<C extends Pick<CandidatoDeTipologia, 'caminho'>>(candidatos: readonly C[], textos: readonly string[]): readonly C[] {
+    const comSerie = candidatos.filter((c) => c.caminho && /^\d+$/.test(serieDoCaminho(c.caminho) ?? ''))
+    if (new Set(comSerie.map((c) => serieDoCaminho(c.caminho as string))).size < 2) return candidatos
+    const escapa = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+    const dita = (c: C, texto: string): boolean => {
+        const serie = serieDoCaminho(c.caminho as string) as string
+        const { numero, nome } = partesDaLinha(linhaDoCaminho(c.caminho as string))
+        const antes = ['serie', ...(nome ? [escapa(nome)] : []), ...(numero ? [`linha\\s*${numero}`] : [])]
+        return antes.some((a) => new RegExp(`\\b${a}\\s*${serie}\\b`).test(texto))
+    }
+    for (const bruto of textos) {
+        const texto = semAcento(bruto)
+        const ditas = [...new Set(comSerie.filter((c) => dita(c, texto)).map((c) => serieDoCaminho(c.caminho as string)))]
+        if (ditas.length === 1) return comSerie.filter((c) => serieDoCaminho(c.caminho as string) === ditas[0])
+    }
+    return candidatos
+}
+
 export function daLinhaDita<C extends Pick<CandidatoDeTipologia, 'linha'>>(candidatos: readonly C[], doItem: readonly TrechoDoAcumulado[]): readonly C[] {
     const blocos = [...new Set(doItem.map((t) => t.bloco).filter((b): b is string => typeof b === 'string'))]
     if (blocos.length === 0) return candidatos
@@ -510,7 +588,17 @@ export function tipologiaPrincipal(codigo: string, candidatos: readonly Candidat
  */
 const nomesDasTipologias = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'>>) => nomesDasCandidatas(cs.map((c) => c.descricao))
 /** As opções de uma PERGUNTA ("pode ser A ou B"): o sentido dos módulos em aberto é dito, sem número — é o que separa uma opção da outra. */
-const nomesDasOpcoes = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'>>) => nomesDasCandidatas(cs.map((c) => c.descricao), 'aberta')
+/**
+ * As opções de uma pergunta com a LINHA quando a descrição se repete (dono do produto, 15/12/2026: "Fixo 01 módulo na horizontal" saía cinco vezes
+ * na mesma pergunta — eram os fixos da Linha 25, da 30, da Romana e da 42). A opção repetida ganha a linha do organograma (" — LINHA 30"); a
+ * que já é única fica como estava. Sem caminho, nada muda.
+ */
+const nomesDasOpcoes = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao' | 'caminho'>>) => {
+    const nomes = nomesDasCandidatas(cs.map((c) => c.descricao), 'aberta')
+    const vezes = new Map<string, number>()
+    for (const n of nomes) vezes.set(n, (vezes.get(n) ?? 0) + 1)
+    return nomes.map((n, i) => ((vezes.get(n) ?? 0) > 1 && cs[i]?.caminho ? `${n} — ${linhaDoCaminho(cs[i].caminho as string)}` : n))
+}
 const emPanos = (n: number) => `${n} ${n === 1 ? 'pano' : 'panos'}`
 const quantidadeNaFrase = (a: AtributosDaTipologia | null, folhas: number) =>
     a !== null && a.folhas === null ? `${folhas} ${folhas === 1 ? 'módulo' : 'módulos'}` : `${folhas} ${folhas === 1 ? 'folha' : 'folhas'}`

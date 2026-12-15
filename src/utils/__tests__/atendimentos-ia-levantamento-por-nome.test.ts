@@ -10342,6 +10342,31 @@ describe('(caminho) o caminho do organograma do fornecedor na lista de tipologia
         expect(conversa.INSTRUCAO_DO_CAMINHO).toContain('O caminho sozinho NUNCA escolhe a tipologia.')
     })
 
+    it('o caminho DITO NO PEDIDO decide o padrão do código (15/12/2026, o caso Anderson): "pvc linha design" numa linha sem medida escolhe a maxim-ar da Design', async () => {
+        // duas maxim-ar: a da DESIGN (DP-01) e a da EUROPA 60; sem o pedido, a ordem das linhas (42, 60, DESIGN) daria a da 60
+        estado.db.orcamentista_motor_tipologia_detalhe.push({ ...CANDIDATAS[0], tipologia: 'DP-128', descricao: 'MAXIM-AR COM 01 MÓDULO | EUROPA 60', linha: 'PVC WOLFF EUROPA 60' })
+        estado.db.orcamentista_fornecedor_tipologia = [
+            { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-01', linha: 'LINHA DESIGN', serie: null },
+            { id: 'o-2', fornecedor_id: 'f-wolff', tipologia: 'DP-128', linha: 'LINHA 60 (EUROPA)', serie: null },
+            { id: 'o-3', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: null },
+        ]
+        const MAXIM = { largura_mm: 600, altura_mm: 400, quantidade: 1, cor_perfil: 'BRANCO', vidro: 'Temperado 5mm' }
+        llmResponde({ nome: 'Casa do João', itens: [{ ...MAXIM }] })
+        await chamar('Levantamento Casa do João\npvc linha design\nmaxim-ar 600x400, branco, temperado 5mm')
+        expect(itensDe(levantamentos()[0].id)[0].tipologia).toBe('DP-01')
+    })
+
+    it('o mesmo pedido SEM a linha dita: a maxim-ar da Design não é escolhida (é o pedido que decide no caso acima)', async () => {
+        estado.db.orcamentista_motor_tipologia_detalhe.push({ ...CANDIDATAS[0], tipologia: 'DP-128', descricao: 'MAXIM-AR COM 01 MÓDULO | EUROPA 60', linha: 'PVC WOLFF EUROPA 60' })
+        estado.db.orcamentista_fornecedor_tipologia = [
+            { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-01', linha: 'LINHA DESIGN', serie: null },
+            { id: 'o-2', fornecedor_id: 'f-wolff', tipologia: 'DP-128', linha: 'LINHA 60 (EUROPA)', serie: null },
+        ]
+        llmResponde({ nome: 'Casa do João', itens: [{ largura_mm: 600, altura_mm: 400, quantidade: 1, cor_perfil: 'BRANCO', vidro: 'Temperado 5mm' }] })
+        await chamar('Levantamento Casa do João\npvc\nmaxim-ar 600x400, branco, temperado 5mm')
+        expect(itensDe(levantamentos()[0].id)[0].tipologia).not.toBe('DP-01')
+    })
+
     it('sem organograma: nem o caminho, nem a coluna no cabeçalho, nem a instrução — a lista de antes', async () => {
         estado.db.orcamentista_fornecedor_tipologia = []
         await chamar('oi')
