@@ -1,0 +1,42 @@
+# O organograma do fornecedor — fornecedor, linha, série, tipologia
+
+> Decisão do dono do produto, 15/12/2026. Gravado em `orcamentista_fornecedor_tipologia` pela migração `20261216000200`.
+
+## A regra
+
+- **Todo item tem os quatro, nessa ordem:** fornecedor → linha → série → tipologia. Com a tipologia na mão, o caminho de volta é único.
+- **Linha é a espessura do perfil** (25, 30, 32, 42, 45), com o nome comercial entre parênteses quando existe: LINHA 25 (Belíssima), LINHA 32 (Romana),
+  LINHA 45 (Eurodoor). Linha 30 e Linha 42 não têm nome comercial no catálogo.
+- **Série é a altura da folha** (40, 58, 60, 65, 80, 100, 125), lida no perfil da folha ("FOLHA PORTA DE GIRO (100)") ou no código (BL40, RO60).
+  Onde a altura não existe no perfil nem no catálogo, a série leva o **nome do tipo** (MAXIM-AR, FIXO) ou **ÚNICA** (Eurodoor). Nunca vazia.
+- **O que não tem espessura de folha** que defina a linha fica em **INDEPENDENTES**, com a série pelo nome: PORTÃO JUMBO, ACOPLE, REVESTIMENTO.
+- **O que ainda não se sabe** fica em **INDEPENDENTES / A DEFINIR**, para constar na árvore até a decisão.
+- **Cada tipologia tem um rótulo único:** "DESCRIÇÃO — CÓDIGO". 35 descrições se repetem no VEZA; o código desempata.
+
+## O VEZA (263 tipologias)
+
+| Linha | Séries (tipologias) |
+|---|---|
+| LINHA 25 (Belíssima) — 64 | 40 (17) · 58 (10, L25-…) · 65 (30) · 80 (2) · MAXIM-AR (4, BELMAX-…) · FIXO (1, FIXO L-25) |
+| LINHA 30 — 40 | 60 (9) · 100 (23) · MAXIM-AR (5, MAXL-30-…) · FIXO (3: 30-003, 30-052, 30-052/VZ) |
+| LINHA 32 (Romana) — 29 | 60 (20) · 80 (6) · 125 (1) · MAXIM-AR (1, ROMAX-200) · FIXO (1, LG-083) |
+| LINHA 42 — 9 | 100 (9, com o FIXO L-42) |
+| LINHA 45 (Eurodoor) — 99 | ÚNICA (99) |
+| INDEPENDENTES — 22 | PORTÃO JUMBO (5) · ACOPLE (6) · REVESTIMENTO (4) · A DEFINIR (7) |
+
+**A DEFINIR (pendente do dono do produto):** Pivotante Minimalista (MINIMALISTAPIVO HV e HV08, folha PIV-082 de 100 × 48), Strong Line Minimalista
+(MINIMALISTA-JC200 e FIXO MINIMALISTA, folha LM-055 de 55,7 × 81), e as três da Linha 30 que usam as folhas de 60 e de 100 (L30-PG106CV, L-30-PCLB2F,
+L-30-PCVZ). A mudança é um UPDATE de duas colunas, por migração.
+
+## A Wolf (170 tipologias) — NÃO decidida
+
+Semeada pelo texto da linha do arquivo do motor: EUROPA / 42 (111), EUROPA / 60 (58), DESIGN / ÚNICA (1). Falta o dono do produto dizer a linha e a série
+pela regra acima.
+
+## Onde mora e por quê
+
+- **No fornecedor, não no motor:** o motor se atualiza trocando o arquivo (motor novo, id novo); o organograma sobrevive a cada troca.
+- **O cálculo não mudou:** ele continua lendo o texto da coluna `linha` do motor (`formulasDaLinha`, as fórmulas da família). Esse texto não foi tocado.
+  As colunas `pasta_linha` e `serie` da tipologia do motor (`20261216000100`) são só a leitura desse texto — não são o organograma.
+- **Remover o fornecedor** pelo catálogo leva o organograma dele, logado linha a linha (um passo a mais no arrasto do tipo fornecedor).
+- **Ainda não feito:** a tela de tipologias e a lista de tipologias que vai ao agente passarem a mostrar o caminho do organograma.
