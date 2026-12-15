@@ -368,12 +368,18 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     const dela = (doItem.length > 0 ? doItem : trechos).filter((t) => t.abertura === abertura)
     if (dela.length === 0) return falta({ motivo: 'SEM_TRECHO' }, FRASE_SEM_TRECHO)
     const texto = dela.map((t) => t.texto).join(' ')
-    const ditos = atributosDitos(texto)
+    let ditos = atributosDitos(texto)
     if (ditos.tipoForaDoMotor) return falta({ motivo: 'TIPO_FORA_DO_MOTOR' }, fraseDoTipoForaDoMotor(tiposDaEmpresa))
     const tiposDoMotor = new Set(dela.flatMap((t) => [...t.tipos]))
     // "bandeira FIXA", "peitoril FIXO" são atributo, não o tipo Fixo: o Fixo só conta se a palavra aparece fora dessas expressões
     if ([...tiposDoMotor].some((t) => tipoCurto(t) === 'fixo') && !/\bfix[oa]s?\b/.test(semAcento(texto).replace(FIXO_DE_ATRIBUTO, ' '))) {
         for (const t of [...tiposDoMotor]) if (tipoCurto(t) === 'fixo') tiposDoMotor.delete(t)
+    }
+    // FIXO É BANDEIRA FIXA (dono do produto, 15/12/2026: "fixo ou bandeira fixa é a mesma coisa"): o fixo dito JUNTO de outro tipo ("porta de
+    // correr com fixo") não é a esquadria fixa — é a bandeira fixa dela. Sozinho, o fixo continua sendo o tipo Fixo. E a bandeira não dita não entra
+    if ([...tiposDoMotor].some((t) => tipoCurto(t) === 'fixo') && [...tiposDoMotor].some((t) => { const c = tipoCurto(t); return c !== null && c !== 'fixo' })) {
+        for (const t of [...tiposDoMotor]) if (tipoCurto(t) === 'fixo') tiposDoMotor.delete(t)
+        ditos = { ...ditos, extras: new Set<Extra>([...ditos.extras, 'bandeira']) }
     }
     // o tipo dito vale; sem tipo dito, DE CORRER — a porta (05/11/2026) e também a janela (dono do produto, 20/11/2026: "O FORMATO padrão é DE
     // CORRER. Giro/abrir só quando ele disser; se ele não disser, não pergunte")
