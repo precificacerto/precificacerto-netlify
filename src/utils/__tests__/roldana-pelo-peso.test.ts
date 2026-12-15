@@ -29,7 +29,7 @@ function tipologia(o: { comVariavel?: boolean; semKg?: boolean } = {}): Tipologi
 const ITENS = [{ codigo: 'P1 BRANCO', referencia_perfil: 'P1', cor: 'BRANCO', descricao: 'MONTANTE DA FOLHA', medida_barra_m: 6, valor_barra_interno: 60, valor_metro_interno: 10, peso: 1 }]
 function levantar(o: { L: number; H: number; esp: number | null; escolhas?: Record<string, number>; porPadrao?: string[]; t?: Tipologia; itens?: typeof ITENS }) {
     const r = levantarBarras({
-        cor: 'BRANCO', tipologias: { T2F: o.t ?? tipologia() }, regras: [], itens: (o.itens ?? ITENS) as never, serra_mm: 5, cores: [],
+        cor: 'BRANCO', coresFixas: {}, tipologias: { T2F: o.t ?? tipologia() }, regras: [], itens: (o.itens ?? ITENS) as never, serra_mm: 5, cores: [],
         esquadrias: [{ tipologia: 'T2F', L_mm: o.L, H_mm: o.H, quantidade: 1, escolhas: o.escolhas, espessura_vidro_mm: o.esp, ...(o.porPadrao ? { escolhasPorPadrao: o.porPadrao } : {}) }],
     })
     if (!('esquadrias' in r)) throw new Error(JSON.stringify(r))

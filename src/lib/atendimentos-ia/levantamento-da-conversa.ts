@@ -271,6 +271,28 @@ export async function temposDeFabricacao(motorId: string, tipologias: readonly s
     return tempos
 }
 
+// ── A peça de cor fixa ───────────────────────────────────────────────────────────────────
+/** A frase de quando o mesmo perfil tem duas cores fixas no motor: não se escolhe uma. */
+export const fraseDoPerfilComDuasCoresFixas = (perfil: string, cores: readonly string[]) =>
+    `O perfil ${perfil} tem ${cores.length} cores fixas no motor (${cores.join(', ')}): não escolho uma.`
+/**
+ * A PEÇA DE COR FIXA (dono do produto, 15/12/2026): o mapa "código do perfil como o motor o escreve → a cor que ele leva sempre", das linhas da aba
+ * Perfis com `cor_fixa`. Puro. O mesmo perfil com duas cores fixas é falta nomeada, nunca a escolha de uma.
+ */
+export function coresFixasDasLinhas(linhas: ReadonlyArray<{ perfil: unknown; cor_fixa: unknown }>): { cores: Record<string, string>; faltas: string[] } {
+    const porPerfil = new Map<string, Set<string>>()
+    for (const l of linhas) {
+        if (typeof l.perfil !== 'string' || typeof l.cor_fixa !== 'string' || l.cor_fixa.trim() === '') continue
+        porPerfil.set(l.perfil, (porPerfil.get(l.perfil) ?? new Set()).add(l.cor_fixa))
+    }
+    const cores: Record<string, string> = {}
+    const faltas: string[] = []
+    for (const [perfil, s] of porPerfil) {
+        if (s.size === 1) cores[perfil] = [...s][0]
+        else faltas.push(fraseDoPerfilComDuasCoresFixas(perfil, [...s].sort()))
+    }
+    return { cores, faltas }
+}
 // ── A espessura do vidro ────────────────────────────────────────────────────────────────────
 /**
  * As espessuras que os baguetes da tipologia aceitam: a coluna "Esp. vidro" da aba Perfis, todas as linhas que a trazem. É o que o motor diz, não o
@@ -493,7 +515,14 @@ async function formulasDaLinha(motorId: string, tipologia: string): Promise<{ li
 /** A troca da opção da política pela de ajuste em obra, dita na resposta (nunca calada): a esquadria e o motivo, com as palavras do motor. */
 export const fraseDoAjusteEmObra = (numero: number, total: number, motivo: string) => `${total > 1 ? `Item ${numero}: ` : ''}${motivo.charAt(0).toUpperCase()}${motivo.slice(1)}.`
 
-export type TipologiasDoBanco = { lidas: Record<string, Tipologia>; faltas: string[]; rotulos: string[] }
+export type TipologiasDoBanco = {
+    lidas: Record<string, Tipologia>; faltas: string[]; rotulos: string[]
+    /**
+     * A PEÇA DE COR FIXA (15/12/2026): da coluna `cor_fixa` das linhas da aba Perfis lidas (a mesma leitura, paginada), pelo código do perfil.
+     * Antes da migração 20261215000800 a coluna não vem, e o mapa é vazio: toda peça na cor da esquadria, como antes.
+     */
+    coresFixas: Record<string, string>
+}
 
 /**
  * As tipologias pedidas, com as abas que o avaliador lê (Detalhe, Variáveis, Fórmulas, Perfis,
@@ -511,7 +540,7 @@ export async function lerTipologiasDoBanco(motorId: string, codigos: readonly st
         if ('ausente' in lida) faltas.push(fraseDaAbaNaoCarregada(nome))
         else porAba[nome] = lida.linhas
     }
-    if (faltas.length) return { lidas: {}, faltas, rotulos }
+    if (faltas.length) return { lidas: {}, faltas, rotulos, coresFixas: {} }
     // as abas OPCIONAIS (Insumos, Vidros — 12/11/2026): a tabela ausente no banco é só "a tipologia não tem", nunca recusa
     for (const nome of Object.keys(COLUNAS_OPCIONAIS)) {
         const lida = await lerTudo(abaDeclarada(nome).tabela, motorId, ORDEM_DAS_ABAS, { coluna: 'tipologia', valores: codigos })
@@ -537,7 +566,11 @@ export async function lerTipologiasDoBanco(motorId: string, codigos: readonly st
         if ('recusas' in lida) faltas.push(...lida.recusas.map((x) => x.mensagem))
         else lidas[t] = lida.tipologia
     }
-    return { lidas, faltas, rotulos }
+    // a cor fixa, das linhas de Perfis das tipologias lidas (o mesmo perfil com duas cores fixas é falta nomeada)
+    const fixas = coresFixasDasLinhas((porAba['Perfis'] ?? []).filter((l) => typeof l.tipologia === 'string' && lidas[l.tipologia] !== undefined)
+        .map((l) => ({ perfil: l.perfil, cor_fixa: l.cor_fixa })))
+    faltas.push(...fixas.faltas)
+    return { lidas, faltas, rotulos, coresFixas: fixas.cores }
 }
 
 /**
@@ -1311,9 +1344,13 @@ async function calcularFamilia(
         itens,
         serra_mm: serra.serra_mm,
         cores: coresDoFornecedor,
+        // a peça de cor fixa (15/12/2026): a haste, a cantoneira e o que não tem pintura saem naturais; o MR-2076, anodizado
+        coresFixas: doBanco.coresFixas,
     })
     // a troca de cada opção padrão que não valia vai ao rastro: `OPCAO_TROCADA:<item>:<tipologia>:RL=2/unica_valida_padrao_invalido` (pedido 0030)
     if (!('recusas' in r)) {
+        // a peça de cor fixa que entrou (15/12/2026): `COR_FIXA:VRA-009/VEZA=NATURAL` — a cor dela, não a da esquadria
+        rastro.push(...[...new Set(r.por_codigo.map((c) => c.perfil))].filter((p) => p !== undefined && Object.prototype.hasOwnProperty.call(doBanco.coresFixas, p)).sort().map((p) => `COR_FIXA:${p}=${doBanco.coresFixas[p]}`))
         rastro.push(...r.trocas.map((t) => `OPCAO_TROCADA:${dg.esquadrias[t.esquadria - 1]?.numero ?? t.esquadria}:${dg.esquadrias[t.esquadria - 1]?.tipologia ?? '-'}:${t.variavel}=${t.para}/${t.motivo}`))
         // a peça que entrou em OUTRA cor, ou sem cor (pedido 0038): `COR_DA_PECA:9125/WOLFF:cor=PRETO/peca_sem_a_cor`, `COR_DA_PECA:1352/WOLFF:sem_cor/reforco_sem_cor`
         rastro.push(...Object.values(r.resolucoes).flatMap((x) => (x.substituicao

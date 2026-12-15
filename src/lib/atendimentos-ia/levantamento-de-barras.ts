@@ -139,6 +139,13 @@ export type EntradaDoLevantamento = {
     serra_mm: number
     /** A tabela de cores do fornecedor do motor (`orcamentista_fornecedor_cor`); vazia = o degrau "código + cor" não acha nada. */
     cores?: readonly CorDoFornecedor[]
+    /**
+     * A PEÇA DE COR FIXA (dono do produto, 15/12/2026): "a haste é natural, porque não tem pintura; a cantoneira também. Tudo que vem natural
+     * permanece natural" e "MR-2076: sempre anodizado". Pelo código do perfil COMO O MOTOR O ESCREVE (`orcamentista_motor_perfil.cor_fixa`), a cor
+     * que a peça leva em qualquer esquadria — o preço, a falta e as barras usam ela, não a do levantamento. O perfil fora do mapa segue a cor da
+     * esquadria (o lambri, o quadro, a folha, o marco). OBRIGATÓRIO: o motor sem peça de cor fixa passa `{}` (`construtor-empobrecido.md`).
+     */
+    coresFixas: Readonly<Record<string, string>>
 }
 
 // ── A saída ───────────────────────────────────────────────────────────────────────────────
@@ -542,15 +549,17 @@ export function levantarBarras(entrada: EntradaDoLevantamento): ResultadoDoLevan
         const daPeca = brutas.filter((b) => b.perfil === perfil)
         const esquadrias = [...new Set(daPeca.map((b) => b.esquadria))]
         const descricao = daPeca[0]?.descricao?.trim() || null
+        // a peça de cor fixa (15/12/2026) busca o preço na cor DELA; a outra, na cor da esquadria
+        const corDaPeca = Object.prototype.hasOwnProperty.call(entrada.coresFixas, perfil) ? entrada.coresFixas[perfil] : cor
         const faltar = (motivo: string, frase: string, candidatas: Array<{ codigo: string; descricao: string | null }> = []) => {
-            for (const esquadria of esquadrias) faltas.push({ caminho: 'perfil', codigo_do_motor: perfil, descricao_do_motor: descricao, cor, tipologia: tipologiaDa.get(esquadria) ?? '', esquadria, motivo, frase, candidatas })
+            for (const esquadria of esquadrias) faltas.push({ caminho: 'perfil', codigo_do_motor: perfil, descricao_do_motor: descricao, cor: corDaPeca, tipologia: tipologiaDa.get(esquadria) ?? '', esquadria, motivo, frase, candidatas })
         }
         // A REFERÊNCIA DO PERFIL + COR VEM ANTES DE TUDO (24/11/2026): com a referência na tabela, a ponte do motor (que dá o código do fornecedor)
         // nem é consultada — nem as recusas dela valem
-        const pelaReferencia = resolverPelaReferencia({ codigoDoMotor: perfil, descricaoDoMotor: descricao, corPedida: cor }, entrada.itens)
+        const pelaReferencia = resolverPelaReferencia({ codigoDoMotor: perfil, descricaoDoMotor: descricao, corPedida: corDaPeca }, entrada.itens)
         let codigoDaPonte: string | null = null
         if (pelaReferencia === null) {
-            const p = ponte(perfil, cor, entrada.regras)
+            const p = ponte(perfil, corDaPeca, entrada.regras)
             if (!('recusa' in p)) codigoDaPonte = p.codigo
             else if (p.recusa.motivo === 'COR_EM_DUAS_GRAFIAS') { for (const esquadria of esquadrias) parciais.push({ ...p.recusa, esquadria }); continue }
             else if (p.recusa.motivo === 'DOIS_CODIGOS') {
@@ -566,7 +575,7 @@ export function levantarBarras(entrada: EntradaDoLevantamento): ResultadoDoLevan
             }
         }
         // a resolução roda a referência de novo antes da escada (é a mesma função): com a referência na tabela, o resultado é o dela
-        const r = resolverReferencia({ codigoDoMotor: perfil, codigoDaPonte, ponteDoCodigo: entrada.regras.filter((x) => x.codigo_wvetro === perfil).map((x) => ({ codigo: x.codigo, cor: x.cor })), descricaoDoMotor: descricao, corPedida: cor }, entrada.itens, contexto)
+        const r = resolverReferencia({ codigoDoMotor: perfil, codigoDaPonte, ponteDoCodigo: entrada.regras.filter((x) => x.codigo_wvetro === perfil).map((x) => ({ codigo: x.codigo, cor: x.cor })), descricaoDoMotor: descricao, corPedida: corDaPeca }, entrada.itens, contexto)
         if (!('item' in r)) {
             faltar(r.motivo, `${maiuscula(r.frase)}.`, r.candidatas.map((c) => ({ codigo: c.item.codigo, descricao: c.item.descricao ?? null })))
             continue
