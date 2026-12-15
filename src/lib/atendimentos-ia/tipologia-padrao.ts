@@ -36,7 +36,7 @@
  */
 import type { CandidatoDeTipologia } from '@/lib/atendimentos-ia/levantamento-da-conversa'
 import type { ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
-import { ABERTURA_SEM_PALAVRA, aberturaDaDescricao, cabeNosLimites, linhaDaEsquadria, type Abertura, type TrechoDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { ABERTURA_SEM_PALAVRA, aberturaDaDescricao, cabeNosLimites, linhaDaEsquadria, tipoSoAbertura, tiposDitos, type Abertura, type TrechoDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { posicaoDaLinha, principalDoGrupo } from '@/lib/atendimentos-ia/ordem-das-tipologias'
 import { nomesDasCandidatas } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 
@@ -147,7 +147,17 @@ export function tipoCurto(tipo: string | null): string | null {
     if (/giro|abrir/.test(t)) return 'abrir'
     if (/maxim/.test(t)) return 'maxim-ar'
     if (/fixo/.test(t)) return 'fixo'
+    // a abertura escrita no lugar do tipo ("Porta", na VEZA): não diz como abre (15/12/2026)
+    if (tipoSoAbertura(t)) return null
     return t.trim()
+}
+/** O tipo pela DESCRIÇÃO, só quando a coluna do tipo diz apenas a abertura ("Porta" com "PORTA 02 FOLHAS DE CORRER"): um dos tipos conhecidos, ou nada. */
+const TIPOS_CONHECIDOS: ReadonlySet<string> = new Set(['correr', 'oscilo-batente', 'pivotante', 'abrir', 'maxim-ar', 'fixo'])
+function tipoDaColuna(tipo: string | null, descricao: string | null): string | null {
+    const curto = tipoCurto(tipo)
+    if (curto !== null || tipo === null || !tipoSoAbertura(tipo)) return curto
+    const daDescricao = tipoCurto(descricao)
+    return daDescricao !== null && TIPOS_CONHECIDOS.has(daDescricao) ? daDescricao : null
 }
 
 export type AtributosDaTipologia = {
@@ -170,7 +180,7 @@ export function atributosDaDescricao(c: Pick<CandidatoDeTipologia, 'descricao' |
     const vertical = /(?:^|\s)(\d+|"v")\s+modulos?\s+vertica(l|is)\b/.exec(corpo)
     return {
         abertura: aberturaDaDescricao(c.descricao),
-        tipo: tipoCurto(c.tipo),
+        tipo: tipoDaColuna(c.tipo, c.descricao),
         folhas: folhas ? Number(folhas[1]) : null,
         modulos: vertical ? (vertical[1] === '"v"' ? 'variavel' : Number(vertical[1])) : null,
         extras: extrasDe(corpo),
@@ -299,7 +309,10 @@ export function limiteNaFrase(c: Pick<CandidatoDeTipologia, 'larg_min_mm' | 'lar
 export const FRASE_SEM_ABERTURA = 'Não sei se este item é janela ou porta: qual é?'
 export const FRASE_SEM_TRECHO = 'Não achei na mensagem a descrição deste item: me diga como ele é — janela ou porta, e como abre.'
 export const FRASE_DITO_SEM_REPRESENTACAO = 'O que foi dito deste item (motor, automação ou número de panos) não tem como entrar na tipologia: me diga como ele fica sem isso, ou qual é a tipologia.'
-export const fraseDosTiposDitos = (tipos: readonly string[]) => `Para este item foram ditas duas aberturas, ${TIPOS_NA_FRASE_DA_PERGUNTA(tipos)}: qual delas é?`
+export const fraseDosTiposDitos = (tipos: readonly string[]) => {
+    const n = new Set(tipos.map((t) => tipoCurto(t) ?? t)).size
+    return `Para este item foram ditas ${n === 2 ? 'duas aberturas' : 'aberturas diferentes'}, ${TIPOS_NA_FRASE_DA_PERGUNTA(tipos)}: qual delas é?`
+}
 export const fraseDoTipoForaDoMotor = (tiposDoMotor: readonly string[]) => `O tipo de abertura dito para este item não existe no motor da empresa, que tem ${TIPOS_NA_FRASE_DA_PERGUNTA(tiposDoMotor)}: como ele abre?`
 export const fraseDaJanelaSemTipo = (tiposDoMotor: readonly string[]) => `Esta janela abre como: ${TIPOS_NA_FRASE_DA_PERGUNTA(tiposDoMotor)}?`
 const NOME_DA_FAMILIA_NA_FRASE: Readonly<Record<string, string>> = { ALUMINIO: 'alumínio', PVC: 'PVC' }
@@ -366,8 +379,16 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     // CORRER. Giro/abrir só quando ele disser; se ele não disser, não pergunte")
     let tipo: string | null
     let tipoDito = true
-    if (tiposDoMotor.size > 1) return falta({ motivo: 'TIPOS_DITOS' }, fraseDosTiposDitos([...tiposDoMotor]))
-    if (tiposDoMotor.size === 1) tipo = tipoCurto([...tiposDoMotor][0])
+    // dois tipos do motor que abrem igual ("Porta de correr" e "Janela de correr") são UM tipo dito: o que se compara é como abre
+    const curtosDitos = new Set([...tiposDoMotor].map(tipoCurto).filter((t): t is string => t !== null))
+    if (curtosDitos.size > 1) {
+        // A RESPOSTA À PERGUNTA (15/12/2026): o vendedor que diz UMA das aberturas perguntadas resolve o item — sem isso, a pergunta se repetia
+        const daResposta = new Set([...tiposDitos(respostaDoVendedor, [...tiposDoMotor])].map(tipoCurto).filter((t): t is string => t !== null))
+        if (daResposta.size !== 1) return falta({ motivo: 'TIPOS_DITOS' }, fraseDosTiposDitos([...tiposDoMotor]))
+        const escolhido = [...daResposta][0]
+        for (const t of [...tiposDoMotor]) if (tipoCurto(t) !== escolhido) tiposDoMotor.delete(t)
+    }
+    if (tiposDoMotor.size >= 1) tipo = tipoCurto([...tiposDoMotor][0])
     else if (PALAVRA_DE_TIPO.test(semAcento(texto).replace(FIXO_DE_ATRIBUTO, ' '))) return falta({ motivo: 'TIPO_FORA_DO_MOTOR' }, fraseDoTipoForaDoMotor(tiposDaEmpresa))
     else { tipo = 'correr'; tipoDito = false }
     if (ditos.semRepresentacao) return falta({ motivo: 'DITO_SEM_REPRESENTACAO' }, FRASE_DITO_SEM_REPRESENTACAO)
