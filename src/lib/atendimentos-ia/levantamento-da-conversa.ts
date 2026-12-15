@@ -140,6 +140,12 @@ export type CandidatoDeTipologia = {
     larg_min_mm: number | null; larg_max_mm: number | null; alt_min_mm: number | null; alt_max_mm: number | null
     /** 0074: quantos vidros a tipologia tem no motor (Detalhe). 0 = SEM vidro (lambri); NULL = o arquivo não traz, e NÃO é sem vidro. */
     n_vidros?: number | null
+    /**
+     * O CAMINHO do organograma do fornecedor (dono do produto, 15/12/2026; `orcamentista_fornecedor_tipologia`): "LINHA 25 (BELÍSSIMA) › 40" no
+     * alumínio (linha › série), "LINHA 42 (EUROPA)" no PVC (sem série). Ausente = a tipologia não está no organograma, ou ele não foi lido: a linha
+     * do prompt não diz nada (nunca um caminho inventado). Não entra em cálculo nenhum: é a direção para o agente achar a tipologia.
+     */
+    caminho?: string | null
 }
 /** Uma família da conta, com os motores das etapas e as tabelas de PREÇO que valem para ela. */
 export type FamiliaLigada = FonteDaFamilia & { tabelasDePreco: string[] }
@@ -187,8 +193,10 @@ export async function lerFamiliasDaEmpresa(tenantId: string): Promise<FamiliasDa
     // as tipologias: do motor do LEVANTAMENTO (a etapa com GERAR_LEVANTAMENTO) de cada família, por motor_id
     const candidatos: CandidatoDeTipologia[] = []
     // a lista de cada família é lida junto com as outras (04/11/2026); a primeira falta, na ordem das famílias, continua sendo a resposta
-    const listas = await Promise.all(familias.map((f) => supabaseAdmin
-        .from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao, tipo, linha, larg_min_mm, larg_max_mm, alt_min_mm, alt_max_mm, n_vidros').eq('motor_id', f.levantamento.id)))
+    // o organograma do fornecedor (15/12/2026) vai na MESMA onda das listas: depende só do fornecedor de cada família, que já veio
+    const [listas, caminhos] = await Promise.all([Promise.all(familias.map((f) => supabaseAdmin
+        .from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao, tipo, linha, larg_min_mm, larg_max_mm, alt_min_mm, alt_max_mm, n_vidros').eq('motor_id', f.levantamento.id))),
+        caminhosDoOrganograma(familias.map((f) => f.fornecedorId))])
     for (const [i, f] of familias.entries()) {
         const { data, error: erroDaLista } = listas[i]
         if (erroDaLista) return { ok: false, motivo: 'SEM_LISTA_DE_TIPOLOGIAS', frase: FRASE_SEM_LISTA_DE_TIPOLOGIAS, detalhe: `codigo=${erroDaLista.code ?? '-'}` }
@@ -204,7 +212,46 @@ export async function lerFamiliasDaEmpresa(tenantId: string): Promise<FamiliasDa
             larg_min_mm: numeroOuNulo(c.larg_min_mm), larg_max_mm: numeroOuNulo(c.larg_max_mm), alt_min_mm: numeroOuNulo(c.alt_min_mm), alt_max_mm: numeroOuNulo(c.alt_max_mm), n_vidros: nVidrosDaDetalhe(c.n_vidros),
         })))
     }
+    // o caminho de cada tipologia no organograma do fornecedor do motor do levantamento (15/12/2026): sem organograma, a lista sai como antes
+    for (const c of candidatos) {
+        const f = familias.find((x) => x.familia === c.familia)
+        const caminho = f?.fornecedorId ? caminhos.get(f.fornecedorId)?.get(c.tipologia) : undefined
+        if (caminho !== undefined) c.caminho = caminho
+    }
     return { ok: true, familias, candidatos: candidatos.sort(porCodigoEFamilia) }
+}
+
+/** O caminho como vai ao prompt: a linha e, quando a árvore tem série (alumínio), " › " e a série. PVC: só a linha. */
+export const caminhoNoPrompt = (linha: string, serie: string | null): string => (serie === null || serie === '' ? linha : `${linha} › ${serie}`)
+
+/**
+ * O organograma de cada fornecedor (`orcamentista_fornecedor_tipologia`, migrações 20261216000200 e 20261216000300): fornecedor → (código da
+ * tipologia → caminho). Uma leitura, paginada de mil em mil (o PostgREST corta em mil, e a tipologia cortada ficaria sem caminho). O código é o
+ * cru (`codigo-do-motor-nao-se-normaliza.md`). Qualquer falha — a tabela ainda não aplicada, a leitura que cai — devolve o mapa vazio e fica no
+ * log: o caminho é a direção para o agente, não entra em preço, quantidade nem imposto, e a conversa não para por ele.
+ */
+export async function caminhosDoOrganograma(fornecedorIds: ReadonlyArray<string | null>): Promise<Map<string, Map<string, string>>> {
+    const porFornecedor = new Map<string, Map<string, string>>()
+    const ids = [...new Set(fornecedorIds.filter((f): f is string => typeof f === 'string' && f !== ''))]
+    if (ids.length === 0) return porFornecedor
+    try {
+        const PAGINA = 1000
+        for (let de = 0; ; de += PAGINA) {
+            const { data, error } = await supabaseAdmin.from('orcamentista_fornecedor_tipologia').select('fornecedor_id, tipologia, linha, serie')
+                .in('fornecedor_id', ids).order('id').range(de, de + PAGINA - 1)
+            if (error) throw new Error(`orcamentista_fornecedor_tipologia: ${error.code ?? ''} ${error.message}`)
+            const linhas = (data ?? []) as Array<{ fornecedor_id: string; tipologia: string; linha: string; serie: string | null }>
+            for (const l of linhas) {
+                if (!porFornecedor.has(l.fornecedor_id)) porFornecedor.set(l.fornecedor_id, new Map())
+                porFornecedor.get(l.fornecedor_id)!.set(l.tipologia, caminhoNoPrompt(l.linha, l.serie))
+            }
+            if (linhas.length < PAGINA) break
+        }
+    } catch (e) {
+        console.warn(`[IA] organograma=falhou ${(e as Error).message}`)
+        return new Map()
+    }
+    return porFornecedor
 }
 
 /**
@@ -228,6 +275,8 @@ export const linhaDoCandidato = (c: CandidatoDeTipologia, comFamilia: boolean) =
     return `${c.tipologia} | ${descricaoNoPrompt(c.descricao, c.linha) ?? '(sem descrição no arquivo)'} | ${c.tipo ?? '(sem tipo no arquivo)'}`
         // 0074: SÓ a tipologia sem vidro (n_vidros = 0 no motor) é marcada na lista ao modelo — a que não traz a marca tem vidro (ou o arquivo não diz); o que o arquivo não traz não diz nada
         + (limites ? ` | ${limites}` : '') + (c.n_vidros === 0 ? ' | sem vidro' : '') + (comFamilia ? ` | família: ${c.rotulo} | fornecedor: ${c.fornecedor}` : '')
+        // o caminho no organograma do fornecedor (15/12/2026): só quando a tipologia está nele
+        + (c.caminho ? ` | caminho: ${c.caminho}` : '')
 }
 
 /** A tabela ainda não existe no banco (migração não aplicada): é falta nomeada, não erro. */

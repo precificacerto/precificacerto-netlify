@@ -853,6 +853,11 @@ type ContextoDoPrompt = {
 }
 
 /** Como o modelo lê os limites compactos da lista (05/11/2026): a sigla, a faixa, os unilaterais, e o que a ausência quer dizer. */
+/**
+ * O CAMINHO na lista de tipologias (dono do produto, 15/12/2026): "Fornecedor, linha, série e tipologia. [...] Se a pessoa chegar e trazer a
+ * tipologia, ou se o agente tiver alguma dúvida, [...] ele já consegue identificar com brevidade." O caminho só orienta a busca: não escolhe.
+ */
+export const INSTRUCAO_DO_CAMINHO = 'O caminho é a organização do catálogo do fornecedor: linha › série (alumínio) ou só a linha (PVC); INDEPENDENTES é o que não tem linha. Quando o vendedor disser a linha ou a série ("Belíssima 40", "linha 30", "Europa 60"), procure entre as tipologias desse caminho; quando ele disser o código, o caminho diz de qual linha e série ela é. O caminho sozinho NUNCA escolhe a tipologia.'
 export const LEGENDA_DOS_LIMITES = 'limites em mm: L largura, A altura; "A 388-2439" é a faixa, "≥" só o mínimo, "≤" só o máximo; sem L ou sem A, o arquivo não traz o limite'
 export type SistemaDoPedido = { estavel: string; volatil: string }
 /**
@@ -876,8 +881,10 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         '',
         // a lista ENXUTA (05/11/2026): a descrição sem a linha de produto no fim, e os limites compactos — o cabeçalho diz como lê-los
         c.variasFamilias
-            ? `Tipologias dos motores das famílias da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES} | família | fornecedor):`
-            : `Tipologias do motor da família da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES}):`,
+            ? `Tipologias dos motores das famílias da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES} | família | fornecedor${c.candidatos.some((x) => x.caminho) ? ' | caminho' : ''}):`
+            : `Tipologias do motor da família da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES}${c.candidatos.some((x) => x.caminho) ? ' | caminho' : ''}):`,
+        // o caminho do organograma (15/12/2026): só quando alguma tipologia o tem — sem ele, a lista e o cabeçalho são os de antes
+        ...(c.candidatos.some((x) => x.caminho) ? [INSTRUCAO_DO_CAMINHO] : []),
         ...(c.candidatos.length ? c.candidatos.map((x) => linhaDoCandidato(x, c.variasFamilias)) : ['(nenhuma)']),
         '',
         `Cores da empresa (cor_perfil): ${c.cores.length ? c.cores.join(', ') : '(nenhuma)'}`,
