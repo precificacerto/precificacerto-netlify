@@ -135,6 +135,9 @@ export const ROTAS_DO_CATALOGO = {
     familia: (chave: string) => `/api/super-admin/atendimentos-ia/familias/${chave}`,
     /** A conferência de referências do motor (12/11/2026): GET, as quatro listas. Só leitura. */
     referenciasDoMotor: (motorId: string) => `/api/super-admin/atendimentos-ia/motores/${encodeURIComponent(motorId)}/referencias`,
+    /** As tipologias do motor (15/12/2026): GET, a árvore Linha → Série → Tipologia; com a tipologia, as abas dela. Só leitura. */
+    tipologiasDoMotor: (motorId: string, tipologia?: string) =>
+        `/api/super-admin/atendimentos-ia/motores/${encodeURIComponent(motorId)}/tipologias${tipologia === undefined ? '' : `?tipologia=${encodeURIComponent(tipologia)}`}`,
 } as const
 
 /**
@@ -202,6 +205,8 @@ export const PARAMETRO_IMPORTAR_AO_ABRIR = 'importar'
 /** O endereço da tela de Importação de uma tabela; com `importarAoAbrir`, a tela dispara a importação assim que abre. */
 /** A tela da conferência de referências de um motor (12/11/2026). */
 export const telaDasReferenciasDoMotor = (motorId: string) => `/super-admin/atendimentos-ia/motores/${encodeURIComponent(motorId)}/referencias`
+/** A tela das tipologias de um motor, na árvore Fornecedor → Linha → Série → Tipologia (15/12/2026). */
+export const telaDasTipologiasDoMotor = (motorId: string) => `/super-admin/atendimentos-ia/motores/${encodeURIComponent(motorId)}/tipologias`
 export const telaDaImportacao = (tabelaId: string, importarAoAbrir = false, pendente: { path: string; nome: string } | null = null) => {
     const ps = new URLSearchParams()
     if (importarAoAbrir) ps.set(PARAMETRO_IMPORTAR_AO_ABRIR, '1')
