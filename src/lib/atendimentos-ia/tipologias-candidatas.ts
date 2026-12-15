@@ -277,7 +277,15 @@ export const linhaDaEsquadria = (t: Pick<TrechoDoAcumulado, 'medidas'>, m: Medid
     m.largura_mm !== null && m.altura_mm !== null && (t.medidas ?? []).some((x) => x.largura_mm === m.largura_mm && x.altura_mm === m.altura_mm)
 
 /** As palavras de um tipo do motor que contam: 3 letras ou mais, sem acento e sem caixa ("Giro / Abrir" → giro, abrir; "Maxim-ar" → maxim). */
-export const palavrasDoTipo = (tipo: string): string[] => semAcento(tipo).split(/[^a-z]+/).filter((p) => p.length >= 3)
+/**
+ * A ABERTURA NÃO É TIPO (dono do produto, 15/12/2026, o caso Anderson Mateus Fuhr): o motor da VEZA escreve a abertura na coluna do tipo
+ * ("Porta", "Porta de correr", "Janela de correr"). Lida como palavra de tipo, "porta de correr" dizia três tipos, e toda porta caía na pergunta
+ * "foram ditas duas aberturas". Porta e janela são a ABERTURA (`palavrasDeAbertura`); do tipo contam só as outras palavras.
+ */
+const ABERTURA_NO_TIPO: ReadonlySet<string> = new Set(['porta', 'portas', 'janela', 'janelas'])
+export const palavrasDoTipo = (tipo: string): string[] => semAcento(tipo).split(/[^a-z]+/).filter((p) => p.length >= 3 && !ABERTURA_NO_TIPO.has(p))
+/** O tipo do motor que só diz a abertura ("Porta"): não afirma como abre, e nenhum tipo dito o exclui. */
+export const tipoSoAbertura = (tipo: string): boolean => palavrasDoTipo(tipo).length === 0
 
 /**
  * Os tipos do motor que o texto diz: alguma palavra do tipo começa uma palavra do texto. A palavra que termina em "o" vale também no
@@ -367,7 +375,7 @@ export type ListaFiltrada<C> = {
 
 /** A tipologia serve ao trecho: compatível com a abertura dita, e do tipo dito (a sem tipo no arquivo passa). */
 export const serveAoTrecho = <C extends { descricao: string | null; tipo: string | null }>(c: C, t: TrechoDoAcumulado): boolean =>
-    aberturaCompativel(c.descricao, t.abertura) && (t.tipos.size === 0 || c.tipo === null || t.tipos.has(c.tipo)) && qualificadoresServem(c.descricao, t.texto)
+    aberturaCompativel(c.descricao, t.abertura) && (t.tipos.size === 0 || c.tipo === null || tipoSoAbertura(c.tipo) || t.tipos.has(c.tipo)) && qualificadoresServem(c.descricao, t.texto)
 
 /**
  * OS QUALIFICADORES DECIDEM (dono do produto, 03/12/2026, 0121; `docs/regras-do-agente/REGRA_Codigo_da_Tipologia_Informado_Prevalece.md`): na escolha pela
