@@ -859,7 +859,7 @@ describe('(5) a mensagem do levantamento', () => {
         const lida = AV().lerTipologia(ABAS, 'DP-02')
         if ('recusas' in lida) throw new Error('abas recusadas')
         const r = LB().levantarBarras({
-            cor: 'BRANCO',
+            cor: 'BRANCO', coresFixas: {},
             esquadrias: [{ tipologia: 'DP-02', L_mm: 1200, H_mm: 1000, quantidade: 1, escolhas: { MAE: 2, ARI: 4 }, espessura_vidro_mm: 5 }],
             tipologias: { 'DP-02': lida.tipologia }, regras: DE_PARA.regras as never, itens: DE_PARA.itens as never, serra_mm: 5,
         })
@@ -1098,6 +1098,49 @@ describe('(5b) as ESCOLHAS gravadas chegam ao avaliador', () => {
         // MAI não é capturada: o levantamento é o mesmo de sem chave nenhuma
         expect(r.texto).toBe(sem.texto)
         expect(r.texto).toContain(SEM_ARREMATE)
+    })
+})
+
+describe('(5c) a PEÇA DE COR FIXA (dono do produto, 15/12/2026): a cor_fixa da aba Perfis chega ao cálculo, e o rastro diz', () => {
+    const ESCOLHAS_QUE_FECHAM = { ARI: 4, ARE: 1, MAE: 2 }
+    // o primeiro perfil SEM CONDIÇÃO da DP-02 no banco falso (entra em toda esquadria): com cor fixa BRANCO e a esquadria em BRANCO, o preço é o
+    // mesmo — muda só o rastro
+    const primeiroPerfil = () => String((banco.db.orcamentista_motor_perfil ?? []).find((p) => p.tipologia === 'DP-02' && (p.condicao === null || p.condicao === '' || p.condicao === 'sempre'))?.perfil)
+    it('com cor_fixa num perfil, o cálculo fecha IGUAL e o rastro traz COR_FIXA:<perfil>=<cor>', async () => {
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        const sem = await M().mensagemDoLevantamento(TENANT, t, lev({ escolhas: ESCOLHAS_QUE_FECHAM }))
+        expect(sem.etapa?.rastro ?? []).not.toEqual(expect.arrayContaining([expect.stringContaining('COR_FIXA')]))
+        const perfil = primeiroPerfil()
+        for (const l of banco.db.orcamentista_motor_perfil) if (l.perfil === perfil) l.cor_fixa = 'BRANCO'
+        const com = await M().mensagemDoLevantamento(TENANT, t, lev({ escolhas: ESCOLHAS_QUE_FECHAM }))
+        expect(com.desfecho).toBe('levantou')
+        expect(com.texto).toBe(sem.texto)
+        expect(com.etapa?.rastro).toEqual(expect.arrayContaining([`COR_FIXA:${perfil}=BRANCO`]))
+    })
+    it('com a cor fixa que a tabela não tem (NATURAL), a peça vira falta nomeada na cor fixa — nunca cai no BRANCO da esquadria', async () => {
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        const perfil = primeiroPerfil()
+        for (const l of banco.db.orcamentista_motor_perfil) if (l.perfil === perfil) l.cor_fixa = 'NATURAL'
+        const r = await M().mensagemDoLevantamento(TENANT, t, lev({ escolhas: ESCOLHAS_QUE_FECHAM }))
+        expect(r.texto).toContain(perfil)
+        expect(r.texto).toContain('NATURAL')
+        expect(r.etapa?.rastro ?? []).not.toEqual(expect.arrayContaining([`COR_FIXA:${perfil}=NATURAL`]))
+    })
+    it('o mesmo perfil com DUAS cores fixas é falta nomeada — não se escolhe uma', async () => {
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        const perfil = primeiroPerfil()
+        const linhas = banco.db.orcamentista_motor_perfil.filter((l) => l.perfil === perfil)
+        expect(linhas.length).toBeGreaterThan(1)
+        linhas.forEach((l, k) => { l.cor_fixa = k === 0 ? 'BRANCO' : 'NATURAL' })
+        const r = await M().mensagemDoLevantamento(TENANT, t, lev({ escolhas: ESCOLHAS_QUE_FECHAM }))
+        expect(r.desfecho).not.toBe('levantou')
+        expect(r.texto).toContain(M().fraseDoPerfilComDuasCoresFixas(perfil, ['BRANCO', 'NATURAL']))
+    })
+    it('coresFixasDasLinhas: vazio e nulo não são cor fixa; perfil com uma cor entra; com duas, falta', () => {
+        expect(M().coresFixasDasLinhas([{ perfil: 'A', cor_fixa: null }, { perfil: 'B', cor_fixa: '  ' }, { perfil: 'C', cor_fixa: 'NATURAL' }, { perfil: 'C', cor_fixa: 'NATURAL' }]))
+            .toEqual({ cores: { C: 'NATURAL' }, faltas: [] })
+        expect(M().coresFixasDasLinhas([{ perfil: 'D', cor_fixa: 'NATURAL' }, { perfil: 'D', cor_fixa: 'ANODIZADO FOSCO' }]).faltas)
+            .toEqual([M().fraseDoPerfilComDuasCoresFixas('D', ['ANODIZADO FOSCO', 'NATURAL'])])
     })
 })
 
@@ -1372,7 +1415,7 @@ describe('(9) o levantamento com N esquadrias', () => {
         const lida = AV().lerTipologia(ABAS, 'DP-02')
         if ('recusas' in lida) throw new Error('abas recusadas')
         const r = LB().levantarBarras({
-            cor: 'BRANCO',
+            cor: 'BRANCO', coresFixas: {},
             esquadrias: [{ tipologia: 'DP-02', L_mm: 1200, H_mm: 1000, quantidade: 1, escolhas: { MAE: 2, ARI: 4 }, espessura_vidro_mm: 5 }],
             tipologias: { 'DP-02': lida.tipologia }, regras: DE_PARA.regras as never, itens: DE_PARA.itens as never, serra_mm: 5,
         })

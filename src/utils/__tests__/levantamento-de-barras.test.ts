@@ -97,10 +97,11 @@ function esquadria(e: Partial<Esquadria> = {}): Esquadria {
 const CORES = [['1', 'BRANCO'], ['18', 'EXTERNO PRETO TEXTURADO'], ['19', 'EXTERNO GOLDEN OAK'], ['20', 'PRETO TEXTURADO'], ['21', 'AMADEIRADO GOLDEN OAK'], ['30', 'BRONZE'],
     ['31', 'GRAFITE'], ['32', 'EXTERNO BRONZE'], ['33', 'EXTERNO GRAFITE'], ['36', 'PRETO LISO'], ['37', 'AMADEIRADO NOGUEIRA'], ['38', 'EXTERNO PRETO LISO'],
     ['39', 'EXTERNO NOGUEIRA'], ['40', 'PIRITA'], ['41', 'EXTERNO PIRITA']].map(([codigo, nome]) => ({ grupo: 'PERFIS DE PVC', codigo, nome }))
-function levantar(esquadrias: Esquadria[], o: { regras?: Regra[]; itens?: Item[]; tipologias?: Record<string, unknown>; cor?: string } = {}) {
+function levantar(esquadrias: Esquadria[], o: { regras?: Regra[]; itens?: Item[]; tipologias?: Record<string, unknown>; cor?: string; coresFixas?: Record<string, string> } = {}) {
     return L().levantarBarras({
         esquadrias,
         cor: o.cor ?? 'BRANCO',
+        coresFixas: o.coresFixas ?? {},
         tipologias: (o.tipologias ?? { 'DP-02': dp02() }) as never,
         regras: o.regras ?? REGRAS,
         itens: o.itens ?? ITENS,
@@ -431,6 +432,46 @@ describe('(4b) A REFERÊNCIA DO PERFIL + COR vem antes da ponte e da escada (don
         const hf88 = r.faltas.find((f) => f.codigo_do_motor === 'HF88/WOLFF')
         expect(hf88).toMatchObject({ motivo: 'SEM_VALOR' })
         expect(hf88!.frase).toContain('pela referência) está sem o valor da barra')
+    })
+})
+
+describe('(4c) A PEÇA DE COR FIXA (dono do produto, 15/12/2026): a peça sem pintura sai natural, e o resto segue a cor da esquadria', () => {
+    // a mesma tabela do (4b): o HF88 tem BRANCO e PRETO TEXTURADO; a SF66 só BRANCO
+    type ItemComReferencia = Item & { referencia_perfil?: string | null; cor?: string | null }
+    const comReferencia = (x: Record<string, [string, string | null]>): ItemComReferencia[] => ITENS.map((i) => (x[i.codigo] ? { ...i, referencia_perfil: x[i.codigo][0], cor: x[i.codigo][1] } : i))
+    const HF88_PRETO: ItemComReferencia = { codigo: '96420', descricao: 'HF88S - MARCO CORRER DUPLO COM ABA - PRETO TEXTURADO', medida_barra_m: 6, valor_barra_interno: 500, valor_metro_interno: 83, referencia_perfil: 'HF88', cor: 'PRETO TEXTURADO' }
+    const TABELA = [...comReferencia({ '9641': ['HF88', 'BRANCO'], '9681': ['SF66', 'BRANCO'] }), HF88_PRETO]
+
+    it('em PRETO TEXTURADO, a SF66 de cor fixa BRANCO sai no 9681 (sem falta), e o HF88 sem cor fixa segue o preto (96420)', () => {
+        const r = ok([esquadria()], { itens: TABELA, cor: 'PRETO TEXTURADO', coresFixas: { 'SF66/WOLFF': 'BRANCO' } })
+        expect(r.resolucoes['9681']).toMatchObject({ como: 'referencia', item: { codigo: '9681', cor: 'BRANCO' } })
+        expect(r.faltas.filter((f) => f.codigo_do_motor === 'SF66/WOLFF')).toEqual([])
+        expect(r.total.barras_por_codigo['9681']).toBeGreaterThan(0)
+        // o HF88, fora do mapa, continua na cor da esquadria: o branco dele (9641) não entra
+        expect(r.resolucoes['96420']).toMatchObject({ como: 'referencia', item: { codigo: '96420' } })
+        expect(r.total.barras_por_codigo['9641']).toBeUndefined()
+    })
+    it('o controle: sem a cor fixa, a mesma SF66 em PRETO TEXTURADO é a falta de sempre (REFERENCIA_SEM_A_COR)', () => {
+        const r = ok([esquadria()], { itens: TABELA, cor: 'PRETO TEXTURADO', coresFixas: {} })
+        expect(r.faltas.find((f) => f.codigo_do_motor === 'SF66/WOLFF')).toMatchObject({ motivo: 'REFERENCIA_SEM_A_COR', cor: 'PRETO TEXTURADO' })
+    })
+    it('a cor fixa que a tabela não tem é falta NOMEADA com a cor fixa (nunca cai na cor da esquadria)', () => {
+        const r = ok([esquadria()], { itens: TABELA, cor: 'BRANCO', coresFixas: { 'SF66/WOLFF': 'NATURAL' } })
+        const sf66 = r.faltas.find((f) => f.codigo_do_motor === 'SF66/WOLFF')
+        expect(sf66).toMatchObject({ motivo: 'REFERENCIA_SEM_A_COR', cor: 'NATURAL' })
+        expect(r.total.barras_por_codigo['9681']).toBeUndefined()
+    })
+    it('a referência NA COR FIXA decide sem consultar a ponte: a ponte da SF66 com BRANCO em duas grafias (que seria COR_EM_DUAS_GRAFIAS) nem é lida', () => {
+        const regras = [...REGRAS, { codigo: '9681X', codigo_wvetro: 'SF66/WOLFF', cor: 'Branco' }]
+        const r = ok([esquadria()], { regras, itens: TABELA, cor: 'PRETO TEXTURADO', coresFixas: { 'SF66/WOLFF': 'BRANCO' } })
+        expect(r.resolucoes['9681']).toMatchObject({ como: 'referencia' })
+        // o controle: sem a referência na tabela, a mesma ponte recusa pelas duas grafias
+        const semReferencia = recusado([esquadria()], { regras, cor: 'PRETO TEXTURADO', coresFixas: { 'SF66/WOLFF': 'BRANCO' } })
+        expect(semReferencia.recusas.map((x) => x.motivo)).toContain('COR_EM_DUAS_GRAFIAS')
+    })
+    it('o mapa é pelo código do perfil COMO O MOTOR O ESCREVE: "SF66" (sem o /WOLFF) não pega a SF66/WOLFF', () => {
+        const r = ok([esquadria()], { itens: TABELA, cor: 'PRETO TEXTURADO', coresFixas: { SF66: 'BRANCO' } })
+        expect(r.faltas.find((f) => f.codigo_do_motor === 'SF66/WOLFF')).toMatchObject({ motivo: 'REFERENCIA_SEM_A_COR' })
     })
 })
 
