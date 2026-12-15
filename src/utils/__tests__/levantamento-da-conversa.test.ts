@@ -244,7 +244,7 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
     /** A família da conta como produção a tem hoje: 1 família (PVC), as etapas 1 e 2 apontando o Motor_Wolf_PVC. */
     const WOLF = { id: MOTOR, nome: 'Motor_Wolf_PVC' }
     const FAMILIA_DE_PAULA = {
-        familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis',
+        familia: 'PVC', rotulo: 'PVC', fornecedor: 'Wolff Perfis', fornecedorId: 'f-wolff',
         // as etapas declaradas, na ordem, cada uma com o papel (o executor) que a AÇÃO dá (04/11/2026)
         etapas: [
             { numero: 1, rotulo: 'Apanhado e levantamento de esquadrias', acao: 'GERAR_LEVANTAMENTO', executor: 'levantamento', instrucao: 'Instrução do catálogo para o levantamento.', motor: WOLF },
@@ -561,6 +561,52 @@ describe('(1) a família da conta, o motor dela e as tipologias candidatas (PR D
  * GERAR_LEVANTAMENTO dá a lista; o da etapa com CALCULAR_BARRAS calcula. Falta de etapa, etapa sem motor, ação sem executor, ação repetida ou cálculo
  * antes do levantamento é erro NOMEADO, nunca silêncio. A família só com a etapa de levantamento só levanta.
  */
+describe('(1o) o CAMINHO do organograma do fornecedor (dono do produto, 15/12/2026): fornecedor › linha › série › tipologia, na lista do agente', () => {
+    const org = (fornecedor_id: string, tipologia: string, linha: string, serie: string | null) => comId({ fornecedor_id, tipologia, linha, serie })
+
+    it('o caminho como vai ao prompt: a linha e a série (alumínio), ou só a linha (PVC, série nula ou vazia)', () => {
+        expect(M().caminhoNoPrompt('LINHA 25 (BELÍSSIMA)', '40')).toBe('LINHA 25 (BELÍSSIMA) › 40')
+        expect(M().caminhoNoPrompt('LINHA 42 (EUROPA)', null)).toBe('LINHA 42 (EUROPA)')
+        expect(M().caminhoNoPrompt('LINHA DESIGN', '')).toBe('LINHA DESIGN')
+    })
+
+    it('cada tipologia leva o caminho do organograma do FORNECEDOR DO MOTOR; a que não está nele fica sem; a linha de outro fornecedor não vale', async () => {
+        banco.db.orcamentista_fornecedor_tipologia = [org('f-wolff', 'DP-02', 'LINHA 42 (EUROPA)', null), org('f-outro', 'DP-01', 'LINHA X', '9')]
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        if (!('candidatos' in t)) throw new Error('era para ler a lista: ' + t.frase)
+        expect(t.candidatos.map((c) => [c.tipologia, c.caminho ?? null])).toEqual([['DP-01', null], ['DP-02', 'LINHA 42 (EUROPA)']])
+        expect(M().linhaDoCandidato(t.candidatos[1], false)).toMatch(/ \| caminho: LINHA 42 \(EUROPA\)$/)
+        expect(M().linhaDoCandidato(t.candidatos[0], false)).not.toContain(' | caminho:')
+    })
+
+    it('a série do alumínio vai depois da linha, com " › "', async () => {
+        banco.db.orcamentista_fornecedor_tipologia = [org('f-wolff', 'DP-02', 'LINHA 25 (BELÍSSIMA)', '40')]
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        if (!('candidatos' in t)) throw new Error('era para ler a lista: ' + t.frase)
+        expect(t.candidatos.find((c) => c.tipologia === 'DP-02')?.caminho).toBe('LINHA 25 (BELÍSSIMA) › 40')
+    })
+
+    it('o organograma ainda não aplicado (a tabela ausente): a lista sai como antes, sem caminho, e o log diz', async () => {
+        banco.ausentes.add('orcamentista_fornecedor_tipologia')
+        const aviso = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        if (!('candidatos' in t)) throw new Error('era para ler a lista: ' + t.frase)
+        expect(t.candidatos.map((c) => c.caminho ?? null)).toEqual([null, null])
+        expect(aviso.mock.calls.map((c) => String(c[0])).some((m) => m.startsWith('[IA] organograma=falhou orcamentista_fornecedor_tipologia: PGRST205'))).toBe(true)
+        aviso.mockRestore()
+    })
+
+    it('pagina de mil em mil: a tipologia na terceira página também ganha o caminho', async () => {
+        banco.db.orcamentista_fornecedor_tipologia = [
+            ...Array.from({ length: 2400 }, (_, i) => org('f-wolff', `X-${String(i).padStart(4, '0')}`, 'LINHA 60 (EUROPA)', null)),
+            org('f-wolff', 'DP-02', 'LINHA 42 (EUROPA)', null),
+        ]
+        const t = await M().lerFamiliasDaEmpresa(TENANT)
+        if (!('candidatos' in t)) throw new Error('era para ler a lista: ' + t.frase)
+        expect(t.candidatos.find((c) => c.tipologia === 'DP-02')?.caminho).toBe('LINHA 42 (EUROPA)')
+    })
+})
+
 describe('(1f) as etapas declaradas: a ação decide o papel, e toda falta é nomeada (04/11/2026)', () => {
     const falta = async () => { const t = await M().lerFamiliasDaEmpresa(TENANT); return 'frase' in t ? [t.motivo, t.frase] : ['LEU', ''] }
     const lida = async () => { const t = await M().lerFamiliasDaEmpresa(TENANT); if (!('candidatos' in t)) throw new Error('era para ler: ' + t.frase); return t }

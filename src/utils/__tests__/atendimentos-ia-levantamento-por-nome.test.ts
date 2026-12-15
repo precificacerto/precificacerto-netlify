@@ -4570,7 +4570,8 @@ describe('(32) as leituras antes do modelo vão em ondas: o que não depende de 
         ['orcamentista_familia_catalogo', 'orcamentista_familia_catalogo', 'orcamentista_familia_etapa', 'orcamentista_familia_instrucao_catalogo', 'orcamentista_fornecedor', 'orcamentista_tabela'],
         ['orcamentista_etapa_catalogo', 'orcamentista_motor'],
         ['orcamentista_fornecedor', 'orcamentista_motor_tipologia_detalhe'],
-        ['orcamentista_motor_tipologia_detalhe'],
+        // 15/12/2026: o organograma do fornecedor (o caminho de cada tipologia) vai na MESMA onda da lista: nenhuma ida em série a mais
+        ['orcamentista_fornecedor_tipologia', 'orcamentista_motor_tipologia_detalhe'],
     ]
 
     it('a primeira mensagem de uma sessão: 6 idas ao banco em série antes do modelo (a main de 04/11/2026 dava 22), cada onda com o que não depende de outra leitura', async () => {
@@ -10313,5 +10314,39 @@ describe('0137 — portas internas: o número do levantamento na frase, o comple
         await chamar('Cliente Cliente da Porta: 4 portas internas, marco normal, branca')
         const prompt = textoDoSistema(estado.chamadasDaLlm[estado.chamadasDaLlm.length - 1].corpo.system)
         for (const tip of ['PI-GIRO', 'PI-CORRER', 'PI-MARCO-LIVRE']) expect(prompt).toContain(tip)
+    })
+})
+
+// ════════════════════════════════════════════════════════════════════════
+/**
+ * O CAMINHO DO ORGANOGRAMA NA LISTA DO AGENTE (dono do produto, 15/12/2026): "Fornecedor, linha, série, tipologia [...] se o agente tiver alguma
+ * dúvida, ele pergunta a tipologia, sobre qual a linha, a série [...] ele já consegue identificar com brevidade." A tipologia que está no
+ * organograma do fornecedor do motor leva "| caminho: linha › série" (alumínio) ou "| caminho: linha" (PVC); o cabeçalho e a instrução dizem o que
+ * é. Sem organograma, a lista e o cabeçalho são os de antes (a fixture dos pedidos não mudou).
+ */
+describe('(caminho) o caminho do organograma do fornecedor na lista de tipologias ao modelo (15/12/2026)', () => {
+    const sistemaDe = (k = 0) => textoDoSistema(estado.chamadasDaLlm[k].corpo.system)
+    const LINHA_DP02 = 'DP-02 | JANELA DE CORRER 02 FOLHAS MÓVEIS | Correr | A 388-2439'
+    const LINHA_DP01 = 'DP-01 | MAXIM-AR COM "N" MÓDULOS HORIZONTAIS E 01 MÓDULO VERTICAL | Maxim-ar'
+
+    it('com o organograma: a tipologia dele leva o caminho, a de outro fornecedor não, e o cabeçalho e a instrução explicam', async () => {
+        estado.db.orcamentista_fornecedor_tipologia = [
+            { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: null },
+            { id: 'o-2', fornecedor_id: 'f-outro', tipologia: 'DP-01', linha: 'LINHA X', serie: '9' },
+        ]
+        await chamar('oi')
+        expect(sistemaDe()).toContain(`\n${LINHA_DP02} | caminho: LINHA 42 (EUROPA)\n`)
+        expect(sistemaDe()).toContain(`\n${LINHA_DP01}\n`)
+        expect(sistemaDe()).toContain(`(código | descrição | tipo | ${conversa.LEGENDA_DOS_LIMITES} | caminho):`)
+        expect(sistemaDe()).toContain(`\n${conversa.INSTRUCAO_DO_CAMINHO}\n`)
+        expect(conversa.INSTRUCAO_DO_CAMINHO).toContain('O caminho sozinho NUNCA escolhe a tipologia.')
+    })
+
+    it('sem organograma: nem o caminho, nem a coluna no cabeçalho, nem a instrução — a lista de antes', async () => {
+        estado.db.orcamentista_fornecedor_tipologia = []
+        await chamar('oi')
+        expect(sistemaDe()).toContain(`(código | descrição | tipo | ${conversa.LEGENDA_DOS_LIMITES}):`)
+        expect(sistemaDe()).toContain(`\n${LINHA_DP02}\n`)
+        expect(sistemaDe()).not.toContain(conversa.INSTRUCAO_DO_CAMINHO)
     })
 })

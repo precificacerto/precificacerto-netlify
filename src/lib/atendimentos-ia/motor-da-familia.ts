@@ -92,6 +92,11 @@ export type FonteDaFamilia = {
     rotulo: string
     /** O fornecedor do motor do levantamento (o motor tem fornecedor): entra na pergunta "de qual é" quando há mais de uma família. */
     fornecedor: string
+    /**
+     * O id do fornecedor do motor do levantamento (15/12/2026): é por ele que se lê o organograma (`orcamentista_fornecedor_tipologia`) junto com a
+     * lista de tipologias, na mesma onda. NULL = o motor não tem fornecedor gravado, e a lista sai sem caminho.
+     */
+    fornecedorId: string | null
     /** As etapas na ordem declarada, todas com executor e com motor. */
     etapas: EtapaExecutavel[]
     /** O motor da etapa com GERAR_LEVANTAMENTO. Sempre há uma: etapa sem executor é falta, e o cálculo exige um levantamento antes. */
@@ -323,6 +328,7 @@ export async function lerMotoresDaConta(tenantId: string): Promise<MotoresDaCont
         return {
             familia: chave, rotulo: rotulo(chave),
             fornecedor: nomeDoFornecedor.get(String(motorDe.get(doLevantamento.motor.id)!.fornecedor_id ?? '')) || '(fornecedor sem nome)',
+            fornecedorId: String(motorDe.get(doLevantamento.motor.id)!.fornecedor_id ?? '') || null,
             etapas, levantamento: doLevantamento.motor, calculo: doCalculo === null ? null : doCalculo.motor,
             instrucaoDoLevantamento: corrente === null ? null : { numero: corrente.numero, rotulo: corrente.rotulo, texto: corrente.instrucao, familia: rotulo(chave) },
             descricaoDoLevantamento: descricaoDa(doLevantamento),
