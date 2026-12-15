@@ -4,7 +4,10 @@
 
 ## A regra
 
-- **Todo item tem os quatro, nessa ordem:** fornecedor → linha → série → tipologia. Com a tipologia na mão, o caminho de volta é único.
+- **A árvore depende da família** (dono do produto, 15/12/2026, migração `20261216000300`):
+  - **Alumínio:** fornecedor → linha → série → tipologia.
+  - **PVC:** fornecedor → linha → tipologia. A série fica NULA: "Se não tem série, então vai direto para linha, tipologia."
+  Com a tipologia na mão, o caminho de volta é único.
 - **Linha é a espessura do perfil** (25, 30, 32, 42, 45), com o nome comercial entre parênteses quando existe: LINHA 25 (Belíssima), LINHA 32 (Romana),
   LINHA 45 (Eurodoor). Linha 30 e Linha 42 não têm nome comercial no catálogo.
 - **Série é a altura da folha** (40, 58, 60, 65, 80, 100, 125), lida no perfil da folha ("FOLHA PORTA DE GIRO (100)") ou no código (BL40, RO60).
@@ -28,10 +31,17 @@
 (MINIMALISTA-JC200 e FIXO MINIMALISTA, folha LM-055 de 55,7 × 81), e as três da Linha 30 que usam as folhas de 60 e de 100 (L30-PG106CV, L-30-PCLB2F,
 L-30-PCVZ). A mudança é um UPDATE de duas colunas, por migração.
 
-## A Wolf (170 tipologias) — NÃO decidida
+## A Wolf (170 tipologias) — PVC, sem série
 
-Semeada pelo texto da linha do arquivo do motor: EUROPA / 42 (111), EUROPA / 60 (58), DESIGN / ÚNICA (1). Falta o dono do produto dizer a linha e a série
-pela regra acima.
+| Linha | Tipologias |
+|---|---|
+| LINHA 42 (Europa) | 111 (DP-02 … DP-112, correr) |
+| LINHA 60 (Europa) | 58 (DP-113 … DP-170: giro, maxim-ar, fixo, oscilo-batente, pivotante) |
+| LINHA DESIGN | 1 (DP-01) |
+
+Antes (`20261216000200`) a Wolf tinha entrado pelo texto do arquivo (EUROPA / 42 e 60, DESIGN / ÚNICA). A `20261216000300` a pôs na regra do PVC, com
+a autorização do dono do produto para tirar a obrigatoriedade da série: "diferente do alumínio, o PVC [...] não tem tantas ramificações e, portanto,
+ele deve ser tratado diferente".
 
 ## Onde mora e por quê
 
