@@ -8,7 +8,7 @@ Linha 45 Euro Door — não `MINIMALISTA-PC501`). A leitura de 14/12 valeu para 
 (Linha VEZA | EURODOOR, 104 tipologias): CR, MA, NYL800 e NYL900 não existem na Euro Door (as linhas de insumo com CR/MA na condição saíram; NYL-800 e
 NYL-900 viram falta nomeada no cálculo); nas 6 em que o arquivo punha as opções do reforço no P (JC230, JC232, JC432, JCP310, JCP610, PCB310), elas
 são o G e o P é a altura digitada. Cada uma reproduz (±1 mm) o comprimento de cada perfil do teste do WVetro na medida deduzida. Pendência do
-WVetro: na PCT406 o PAR4265N tem a condição `(PVV-0)` (na PCT406CT, `(PVV=0)`): o cálculo o nomeia como falta.
+WVetro: na PCT406 o PAR4265N tem a condição `(PVV-0)` (na PCT406CT, `(PVV=0)`): corrigida para `(PVV=0)` pela migração `20261215000700` (dono do produto, 15/12/2026).
 
 **O que ler, por grupo:** variável sem definição → a linha de cada variável nomeada (descrição, padrão, opções com o valor, condição); NYL800/NYL900
 → se forem insumos, a regra (código, quantidade, condição); sem comprimento de teste, perfis/vidro não batem, recusa no cálculo → o relatório de

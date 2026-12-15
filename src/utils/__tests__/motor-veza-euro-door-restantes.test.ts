@@ -100,3 +100,26 @@ describe('VEZA — as 83 tipologias restantes da Euro Door', () => {
         }
     })
 })
+
+describe('PCT406 — a condição do PAR4265N corrigida (migração 20261215000700)', () => {
+    const correcao = fs.readFileSync(path.join(DIR_DAS_MIGRACOES, '20261215000700_pct406_condicao_pvv.sql'), 'utf8')
+    const nova = /SET condicao = '([^']*)'/.exec(correcao)?.[1]
+    const calcularPCT406 = (condicao: string) => {
+        const tip = tipologia('PCT406')
+        const ins = (tip.insumos ?? []).map((x) => (x.insumo === 'PAR4265N' ? { ...x, condicao } : x))
+        return avaliarTipologia({ tipologia: { ...tip, insumos: ins }, L_mm: 2400, H_mm: 2200, espessura_vidro_mm: 8, escolhas: {} })
+    }
+    it('a carga trouxe "(PVV-0)", e a correção grava "(PVV=0)", como na PCT406CT', () => {
+        expect(da('insumos', 'PCT406').filter((x) => x.insumo === 'PAR4265N').map((x) => x.condicao)).toEqual(['(PVV-0)'])
+        expect(da('insumos', 'PCT406CT').filter((x) => x.insumo === 'PAR4265N').map((x) => x.condicao)).toEqual(['(PVV=0)'])
+        expect(nova).toBe('(PVV=0)')
+    })
+    it('com a correção, os 20 parafusos entram e a falta some', () => {
+        const antes = calcularPCT406('(PVV-0)')
+        const depois = calcularPCT406(nova as string)
+        if (!('pecas' in antes) || !('pecas' in depois)) throw new Error('recusa')
+        expect(antes.faltas.map((f) => f.codigo)).toContain('PAR4265N')
+        expect(depois.faltas.map((f) => f.codigo)).not.toContain('PAR4265N')
+        expect(depois.insumos.filter((x) => x.codigo === 'PAR4265N').map((x) => x.quantidade)).toEqual([20])
+    })
+})
