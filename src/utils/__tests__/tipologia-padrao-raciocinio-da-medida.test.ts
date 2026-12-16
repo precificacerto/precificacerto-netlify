@@ -9,7 +9,7 @@ import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
     atributosDitos, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
-    seriesEmDuvida, type DecisaoDoPadrao, type SeriesDitas,
+    seriesEmDuvida, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 
@@ -133,7 +133,7 @@ describe('a pergunta e a resposta da série, lidas pelo código', () => {
         const r = seriesDaResposta('pode ser 65. Os itens 1 e 2 são 40', ['40', '65'])
         expect(r.geral).toBe('65')
         expect([...r.porItem]).toEqual([[1, '40'], [2, '40']])
-        expect(seriesDaResposta('ok', ['40', '65'])).toEqual({ geral: null, porItem: new Map() })
+        expect(seriesDaResposta('ok', ['40', '65'])).toEqual({ geral: null, porItem: new Map(), semSerie: new Set() })
     })
 })
 
@@ -182,5 +182,41 @@ describe('a linha da ficha que não diz o tipo não se presume; a sigla FE é fi
         const r = padraoDaEsquadria({ ...itemVazio(4), largura_mm: 750, altura_mm: 2350 }, null, trechosDoAcumulado([ficha], tipos), candidatos, undefined, '', [ficha])
         const escolhida = 'tipologia' in r.decisao ? r.decisao.tipologia : r.paraAutorizar?.tipologia
         expect(escolhida).toBe('BELMAX-100')
+    })
+})
+
+describe('a troca de série é do código: cada item vai para a irmã da série dita, ou para a mais parecida', () => {
+    // a BL40-PC201 existe no motor de produção (16/12/2026) e não no payload v2 da fixture: entra aqui como a da 65, na série 40
+    const pc65 = candidatos.find((c) => c.tipologia === 'BL65-PC201')!
+    const comPc40 = [...candidatos, { ...pc65, tipologia: 'BL40-PC201', descricao: 'PORTA 02 FOLHAS DE CORRER - BELÍSSIMA 40', caminho: 'LINHA 25 (BELÍSSIMA) › 40' }]
+    const itens = [
+        { ordem: 1, tipologia: 'BL65-JCI200', largura_mm: 1500, altura_mm: 1350 },
+        { ordem: 3, tipologia: 'BL65-PCI200', largura_mm: 1500, altura_mm: 2350 },
+        { ordem: 6, tipologia: 'BL65-JC200', largura_mm: 1500, altura_mm: 1450 },
+        { ordem: 10, tipologia: 'BL65-PC201', largura_mm: 1250, altura_mm: 2050 },
+        { ordem: 12, tipologia: 'FIXO L-25 (25-001)', largura_mm: 750, altura_mm: 1500 },
+        { ordem: 2, tipologia: null, largura_mm: 1500, altura_mm: 1550 },
+    ]
+    it('"mudar a série de 65 para 40": janelas e portas vão para a 40; o fixo (série FIXO) fica; o item sem tipologia fica', () => {
+        const t = trocarSerie(itens, comPc40, 'quero mudar a série de 65 para 40')!
+        expect(t.trocados).toEqual([
+            { ordem: 1, de: 'BL65-JCI200', para: 'BL40-JCI200', serie: '40' },
+            { ordem: 6, de: 'BL65-JC200', para: 'BL40-JC200', serie: '40' },
+            { ordem: 10, de: 'BL65-PC201', para: 'BL40-PC201', serie: '40' },
+        ])
+        // a porta integrada não existe na 40: a mais parecida, da mesma abertura e do mesmo tipo
+        expect(t.aproximados.map((x) => [x.ordem, x.para])).toEqual([[3, 'BL40-PC201']])
+        expect(t.semIrma).toEqual([])
+    })
+    it('por extenso, como a transcrição do áudio escreve; com a exceção por item', () => {
+        expect(trocarSerie(itens, comPc40, 'troca tudo da série sessenta e cinco para quarenta')!.trocados.map((x) => x.ordem)).toEqual([1, 6, 10])
+        const t = trocarSerie(itens, comPc40, 'série 40 em tudo, menos o 6')!
+        expect(t.trocados.map((x) => x.ordem)).toEqual([1, 10])
+    })
+    it('sem a palavra série, nada: número solto não é série', () => {
+        expect(trocarSerie(itens, comPc40, 'muda a largura de 1500 para 1400')).toBeNull()
+        expect(trocarSerie(itens, comPc40, 'série 65')).toBeNull()
+        // "40" é uma série conhecida, mas sem a palavra "série" é medida: nada muda
+        expect(trocarSerie(itens, comPc40, 'aumenta 40 no item 3')).toBeNull()
     })
 })

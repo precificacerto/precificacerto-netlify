@@ -727,7 +727,7 @@ export function seriesDaPergunta(pergunta: string): string[] {
  * conhecida vale para os itens que ele cita pelo número, ou, sem número, para todos. O trecho com itens e sem série, havendo duas séries e a de todos
  * dita, é da outra ("40 para tudo, menos o 3"). Número que é série não é item.
  */
-export function seriesDaResposta(texto: string, series: readonly string[]): { geral: string | null; porItem: Map<number, string> } {
+export function seriesDaResposta(texto: string, series: readonly string[]): { geral: string | null; porItem: Map<number, string>; semSerie: Set<number> } {
     const porItem = new Map<number, string>()
     let geral: string | null = null
     const trechos = semAcento(texto).split(/[.;\n]|\b(?=menos\b|exceto\b|fora\b|salvo\b|mas\b)/)
@@ -741,7 +741,71 @@ export function seriesDaResposta(texto: string, series: readonly string[]): { ge
     }
     const outra = geral !== null && series.length === 2 ? series.find((x) => x !== geral) ?? null : null
     if (outra) for (const lista of pendentes) for (const n of lista) if (!porItem.has(n)) porItem.set(n, outra)
-    return { geral, porItem }
+    // os itens citados num trecho sem série ("menos o 6") e que não ganharam série: a exceção que fica como está
+    const semSerie = new Set(pendentes.flat().filter((n) => !porItem.has(n)))
+    return { geral, porItem, semSerie }
+}
+
+/** Os números por extenso que a transcrição do áudio escreve ("sessenta e cinco") e as séries usam. */
+const SERIES_POR_EXTENSO: ReadonlyArray<[RegExp, string]> = [
+    [/\bcento e vinte e cinco\b/g, '125'], [/\bsessenta e cinco\b/g, '65'], [/\bcinquenta e oito\b/g, '58'], [/\bquarenta\b/g, '40'],
+    [/\bsessenta\b/g, '60'], [/\boitenta\b/g, '80'], [/\bcem\b/g, '100'],
+]
+/** A descrição da tipologia sem o número da série: a "mesma esquadria" em outra série tem a mesma chave. */
+function chaveSemSerie(c: Pick<CandidatoDeTipologia, 'descricao' | 'caminho'>): string {
+    const serie = c.caminho ? serieDoCaminho(c.caminho) ?? '' : ''
+    let t = semAcento(c.descricao ?? '')
+    if (serie) t = t.replace(new RegExp(`\\b${serie}\\b`, 'g'), ' ')
+    return t.replace(/[^a-z0-9]+/g, ' ').trim()
+}
+export type TrocaDeSerie = {
+    trocados: Array<{ ordem: number; de: string; para: string; serie: string }>
+    /** Sem a irmã exata na série: a MAIS PARECIDA dela (dono do produto, 16/12/2026: "caso ele não tenha nessa série, ele tem que pegar algo similar ou mais próximo"). */
+    aproximados: Array<{ ordem: number; de: string; para: string; serie: string; descricao: string }>
+    semIrma: Array<{ ordem: number; tipologia: string; serie: string }>
+}
+/** As palavras da chave sem a série: a semelhança é a fração de palavras em comum (Jaccard). */
+const semelhanca = (a: string, b: string): number => {
+    const x = new Set(a.split(' ').filter(Boolean)); const y = new Set(b.split(' ').filter(Boolean))
+    const comum = [...x].filter((p) => y.has(p)).length
+    return comum / Math.max(1, new Set([...x, ...y]).size)
+}
+/**
+ * A TROCA DE SÉRIE PELO CÓDIGO (dono do produto, 16/12/2026, o caso Anderson: "foi solicitado que fizesse alteração da série de 65 para 40 [...] e
+ * o agente não fez essa correção"): o modelo trocou só as portas, e as janelas foram recusadas. A mensagem que diz "série" e uma série conhecida
+ * ("série 40", "de 65 para 40", "40 em tudo, menos o 3") troca cada item pela IRMÃ na série dita — a mesma linha, a mesma descrição sem a série.
+ * O item sem irmã na série fica como está e é dito. Sem "série" na mensagem, nada (null): número solto não é série.
+ */
+export function trocarSerie(itens: ReadonlyArray<{ ordem: number; tipologia: string | null; largura_mm?: number | null; altura_mm?: number | null }>, candidatos: readonly CandidatoDeTipologia[], texto: string): TrocaDeSerie | null {
+    let t = semAcento(texto)
+    if (!/\bseries?\b/.test(t)) return null
+    for (const [de, para] of SERIES_POR_EXTENSO) t = t.replace(de, para)
+    t = t.replace(/\b(\d+)\s+(?:para|pra|por)\s+(?:a\s+)?(?:serie\s+)?(\d+)\b/g, 'serie $2')
+    const series = [...new Set(candidatos.map((c) => (c.caminho ? serieDoCaminho(c.caminho) : null)).filter((x): x is string => x !== null && /^\d+$/.test(x)))]
+    const dita = seriesDaResposta(t, series)
+    if (dita.geral === null && dita.porItem.size === 0) return null
+    const troca: TrocaDeSerie = { trocados: [], aproximados: [], semIrma: [] }
+    for (const item of itens) {
+        const alvo = dita.porItem.get(item.ordem) ?? (dita.semSerie.has(item.ordem) ? null : dita.geral)
+        if (alvo === null || item.tipologia === null) continue
+        const atual = candidatos.find((c) => c.tipologia === item.tipologia && c.caminho && /^\d+$/.test(serieDoCaminho(c.caminho) ?? ''))
+        if (!atual || serieDoCaminho(atual.caminho as string) === alvo) continue
+        const linha = linhaDoCaminho(atual.caminho as string)
+        const chave = chaveSemSerie(atual)
+        const irmas = candidatos.filter((c) => c.caminho && linhaDoCaminho(c.caminho) === linha && serieDoCaminho(c.caminho) === alvo && chaveSemSerie(c) === chave)
+        if (irmas.length === 1) { troca.trocados.push({ ordem: item.ordem, de: item.tipologia, para: irmas[0].tipologia, serie: alvo }); continue }
+        // a mais parecida na série dita: a mesma abertura (porta continua porta) e o mesmo tipo do motor; entre elas, a de mais palavras em comum,
+        // e no empate a que cabe na medida, depois o menor código. Nunca outra abertura nem outro tipo
+        const medida = { largura_mm: item.largura_mm ?? null, altura_mm: item.altura_mm ?? null }
+        const daSerie = candidatos.filter((c) => c.caminho && linhaDoCaminho(c.caminho) === linha && serieDoCaminho(c.caminho) === alvo
+            && aberturaDaDescricao(c.descricao) === aberturaDaDescricao(atual.descricao) && (c.tipo ?? '') === (atual.tipo ?? ''))
+            .map((c) => ({ c, nota: semelhanca(chave, chaveSemSerie(c)), cabe: cabeNosLimites(c, medida) }))
+            .sort((x, y) => y.nota - x.nota || Number(y.cabe) - Number(x.cabe) || x.c.tipologia.localeCompare(y.c.tipologia))
+        if (daSerie.length && daSerie[0].nota > 0) {
+            troca.aproximados.push({ ordem: item.ordem, de: item.tipologia, para: daSerie[0].c.tipologia, serie: alvo, descricao: nomesDasCandidatas([daSerie[0].c.descricao])[0] ?? daSerie[0].c.tipologia })
+        } else troca.semIrma.push({ ordem: item.ordem, tipologia: item.tipologia, serie: alvo })
+    }
+    return troca.trocados.length || troca.aproximados.length || troca.semIrma.length ? troca : null
 }
 
 export function daLinhaDita<C extends Pick<CandidatoDeTipologia, 'linha'>>(candidatos: readonly C[], doItem: readonly TrechoDoAcumulado[]): readonly C[] {
