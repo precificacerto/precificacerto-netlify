@@ -191,6 +191,16 @@ export function atributosDaDescricao(c: Pick<CandidatoDeTipologia, 'descricao' |
     }
 }
 
+/**
+ * A PERSIANA DITA NA LINHA E A TIPOLOGIA QUE NÃO A TEM (dono do produto, 16/12/2026): "Como que o agente vai gravar a janela de correr sem persiana
+ * se foi marcado como persiana, vidros de correr?". Verdadeiro quando alguma linha da esquadria diz persiana (ou integrada), sem "sem persiana",
+ * e a tipologia não a tem na descrição.
+ */
+export function persianaContrariada(c: Pick<CandidatoDeTipologia, 'descricao' | 'tipo' | 'linha'>, linhasDaEsquadria: readonly string[]): boolean {
+    const t = semAcento(linhasDaEsquadria.join(' '))
+    return EXTRAS.persiana.test(t) && !/\bsem\s+persianas?\b/.test(t) && !atributosDaDescricao(c).extras.has('persiana')
+}
+
 export type AtributosDitos = {
     folhas: number | null; modulos: number | null; extras: ReadonlySet<Extra>; semRepresentacao: boolean; tipoForaDoMotor: boolean
     /** Os panos ditos COM número: não contam em `semRepresentacao` — a tipologia escolhida decide se conferem (13/11/2026). */
@@ -431,7 +441,7 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     if (comModulos && ditos.modulos !== null && ditos.modulos !== naturalDaQuantidade(tipo)) {
         // as que existem com módulos variáveis ou exatamente os ditos, com os extras ditos: a divisão é o que se pergunta (o modelo também pode)
         const opcoes = daLinhaDita(doCaminho, doItem).map((c) => ({ c, a: atributosDaDescricao(c) }))
-            .filter(({ a }) => a.tipo === tipo && (a.abertura === abertura || (a.abertura === null && abertura === 'janela'))
+            .filter(({ a }) => a.tipo === tipo && (a.abertura === abertura || (a.abertura === null && (abertura === 'janela' || tipo === 'fixo')))
                 && (a.modulos === 'variavel' || a.modulos === ditos.modulos || a.modulos === null)
                 && mesmosExtras(semModulacao(a.extras), semModulacao(ditos.extras)))
             .map(({ c }) => c)
@@ -445,9 +455,10 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     // o tipo, a abertura e a QUANTIDADE (folhas ou módulos) — os extras vêm depois, em três passos
     const doTipoTodos = comAtributos.filter(({ a }) =>
         a.tipo === tipo
-        // porta nunca vira janela, janela nunca vira porta; a maxim-ar e o fixo (sem abertura na descrição) são o natural só da JANELA
-        // (05/11/2026: "a janela cujo trecho diz só o tipo maxim-ar")
-        && (a.abertura === abertura || (a.abertura === null && abertura === 'janela'))
+        // porta nunca vira janela, janela nunca vira porta; a maxim-ar (sem abertura na descrição) é o natural só da JANELA
+        // (05/11/2026: "a janela cujo trecho diz só o tipo maxim-ar"). O FIXO É FIXO (dono do produto, 16/12/2026: "se for fixo é fixo"): o fixo
+        // "superior à porta" diz porta na linha, e não existe porta fixa — o fixo sem abertura na descrição serve a qualquer abertura
+        && (a.abertura === abertura || (a.abertura === null && (abertura === 'janela' || tipo === 'fixo')))
         // as folhas: as ditas, ou o natural (correr 2, o resto 1). A candidata que não descreve folhas (maxim-ar, fixo) só aceita "1 folha"
         // dita — outro número dito nela nunca é ignorado em silêncio
         && (a.folhas === folhasPedidas || (a.folhas === null && (ditos.folhas === null || ditos.folhas === 1)))

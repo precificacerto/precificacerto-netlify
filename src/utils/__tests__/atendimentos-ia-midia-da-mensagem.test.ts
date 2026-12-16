@@ -12,6 +12,7 @@
  */
 import { midiaDaMensagem, type MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import {
+    EXEMPLO_DA_FICHA,
     LADO_MAXIMO_DA_IMAGEM_PX, LIMITE_DA_IMAGEM_BYTES, LIMITE_DA_IMAGEM_EM_BASE64, LIMITE_DO_PDF_BYTES, LIMITE_DO_PDF_EM_BASE64,
     conferirMidiaBaixada, dimensoesDaImagem, duracaoPorExtenso, emMB, fraseDaMidiaRecusadaPelaIa, fraseDaRecusa, leituraDaMidia, marcadorDaMidia,
     marcaNoLog, textoDaEntradaComMidia, tipoPelosBytes,
@@ -212,6 +213,10 @@ describe('(4) conferirMidiaBaixada — o anexo para o modelo, ou a recusa nomead
             expect(t).toContain('"Persiana + vidros de correr" é o item de correr COM PERSIANA (nunca sem)')
             expect(t).toContain('"6T" é vidro TEMPERADO de 6 mm')
             expect(t).toContain('a medida vai SEMPRE em milímetros')
+            // o exemplo resolvido (16/12/2026): a ficha do caso, as 14 linhas, as duas do WC Social separadas, e sem dado pessoal do cliente
+            expect(t).toContain(EXEMPLO_DA_FICHA)
+            expect(t).toContain(' 14) 1 | 200 x 60 (2000 x 600 mm) | Telhado fundos | Fixo')
+            expect(t).not.toMatch(/Anderson|Fuhr|Lucena|5017/)
             expect(t.indexOf('FICHA DE MEDIÇÃO EM GRADE')).toBeLessThan(t.indexOf('Um nome de pessoa solto'))
         }
     })
