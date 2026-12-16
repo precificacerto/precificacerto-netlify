@@ -216,7 +216,8 @@ import { CONTINUACOES_DA_LISTA_CORTADA, MAX_TOKENS_DA_PRIMEIRA_CHAMADA, PRAZO_AT
 import { lerFluxo } from '@/lib/atendimentos-ia/resposta-em-fluxo'
 import { CODIGO_DE_FORNECEDOR, PALAVRA_ESQUADRIA, redigir, type MotivoDaRedacao, type Redacao } from '@/lib/atendimentos-ia/redacao-da-resposta'
 import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
-import { CONFERE_O_LEVANTAMENTO, fraseDoLevantamentoEmArquivo, linhasDeItemDaFicha } from '@/lib/atendimentos-ia/leitura-da-ficha'
+import { CONFERE_O_LEVANTAMENTO, fraseDoLevantamentoEmArquivo, linhaDoPedido, linhasDeItemDaFicha, pedidoDaLinha } from '@/lib/atendimentos-ia/leitura-da-ficha'
+import { gravarPedidos, lerPedidos } from '@/lib/atendimentos-ia/pedido-do-item-servidor'
 import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { referenciaDaDescricao, resolverVidroDito } from '@/lib/atendimentos-ia/vidro-do-catalogo'
 import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
@@ -2166,7 +2167,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // vendedor escrevendo: o texto lido dela (nesta mensagem, ou o guardado na confirmação da foto, no turno do "sim") entra nas linhas que
         // decidem a abertura, o tipo e o padrão. A lista do prompt já foi; a decisão do padrão e a pergunta usam as linhas com a foto
         const textoDaFotoGuardado = aberta?.p.pergunta === 'CONFIRMAR_DA_IMAGEM' ? aberta.p.dadosDaImagem?.texto ?? null : null
-        const textosDaFoto = [textoDaImagem, textoDaFotoGuardado].filter((t): t is string => t !== null)
+        // O PEDIDO GUARDADO (a etapa 2, 16/12/2026): sem foto nova nesta mensagem, o que a ficha disse de cada item da montagem volta como a linha
+        // dele, no formato da ficha — é o que o motor lê depois do "sim" para decidir o tipo (a foto da ficha não volta: o texto dela não é guardado)
+        const pedidosGuardados = emMontagem && textoDaImagem === null && itensDaMontagem.length ? await lerPedidos(c.tenantId, emMontagem.id) : new Map<number, string>()
+        const textosDosPedidos = itensDaMontagem.flatMap((i) => { const p = pedidosGuardados.get(i.ordem); return p ? [linhaDoPedido(i, p)] : [] })
+        const textosDaFoto = [textoDaImagem, textoDaFotoGuardado, ...(textosDosPedidos.length ? [textosDosPedidos.join('\n')] : [])].filter((t): t is string => t !== null)
         if (textosDaFoto.length) {
             filtro = filtrarPeloAcumulado(tabela.candidatos, [...acumulado, ...textosDaFoto])
             rastro.trechos = filtro.trechos
@@ -3431,8 +3436,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // arquivo"): o mesmo arquivo do levantamento de sempre, e no corpo só a frase curta
         if (pendencia && c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2 && aplicada.itens.length >= 2 && rastro.levantamento !== '-') {
             rastro.daImagem = 'leitura'
+            // O PEDIDO DE CADA ITEM (20261216000600): o que a linha da ficha diz dele, como foi lido — é o que o arquivo mostra e o que o motor lê
+            // depois do "sim". Sem a coluna (a migração ainda não aplicada), o arquivo mostra o pedido desta vez e o log diz `pedido=sem_migracao`
+            const pedidos = new Map(aplicada.itens.flatMap((i): Array<[number, string]> => { const p = pedidoDaLinha(textoDaImagem, i); return p ? [[i.ordem, p]] : [] }))
+            const gravados = pedidos.size ? await gravarPedidos(c.tenantId, rastro.levantamento, pedidos) : 0
+            rastro.daImagem = `leitura pedido=${gravados === 'sem_migracao' ? 'sem_migracao' : `${gravados}/${aplicada.itens.length}`}`
             const { dados, folha } = await gerarArquivoDoLevantamento({ tenantId: c.tenantId, levantamentoId: rastro.levantamento, itens: aplicada.itens, definicao, detalhe, definicaoDoDesenho,
-                vidroPadrao: vidrosDaConta?.ok ? (i) => vidroNoConsiderado(vidrosDaConta!, i, tabela.candidatos) : undefined, paraConferir: true })
+                vidroPadrao: vidrosDaConta?.ok ? (i) => vidroNoConsiderado(vidrosDaConta!, i, tabela.candidatos) : undefined, paraConferir: { pedidos } })
             if ('recusas' in folha) return await responder(fraseDoArquivoRecusado(folha.recusas), 'arquivo-recusado')
             if (!dados) return await responder(fraseDoArquivoRecusado(['O levantamento não foi achado.']), 'arquivo-recusado')
             const envio = await enviarDocumento(c.wuzapiToken, c.telefone, folha.nomeDoArquivo, folha.pdf)
