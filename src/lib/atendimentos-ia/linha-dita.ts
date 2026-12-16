@@ -45,3 +45,22 @@ export function pelaLinhaDita<C extends { caminho?: string | null }>(lista: read
     const candidatos = temDaLinha(daLista) ? daLista : todas.filter(serve)
     return { candidatos: temDaLinha(candidatos) ? candidatos : [...lista], linhas: [...ditas] }
 }
+
+/**
+ * A ÁRVORE DE LINHAS E SÉRIES (bloco 3, dono do produto, 16/12/2026: "a partir de um arquivo recebido ou de qualquer informação, se gera o
+ * levantamento, que é algo muito prático e direto, sem analisar nenhum critério, parâmetro ou motor"): no lugar da lista de tipologias, uma linha
+ * por linha do organograma com as séries dela, em ordem — "LINHA 25 (BELÍSSIMA): séries 40, 58, 65, 80, FIXO, MAXIM-AR". Poucas linhas: é o que o
+ * modelo precisa para dizer de que linha e série é cada item.
+ */
+export function arvoreDasLinhas(caminhos: readonly (string | null | undefined)[]): string[] {
+    const series = new Map<string, Set<string>>()
+    for (const c of caminhos) {
+        const linha = linhaDoCaminho(c)
+        if (linha === null) continue
+        if (!series.has(linha)) series.set(linha, new Set())
+        const serie = (c ?? '').split('›').slice(1).join(' › ').trim()
+        if (serie !== '') series.get(linha)!.add(serie)
+    }
+    return [...series.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))
+        .map(([linha, s]) => (s.size ? `${linha}: séries ${[...s].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })).join(', ')}` : linha))
+}

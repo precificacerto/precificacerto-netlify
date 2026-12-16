@@ -216,7 +216,7 @@ import { CONTINUACOES_DA_LISTA_CORTADA, MAX_TOKENS_DA_PRIMEIRA_CHAMADA, PRAZO_AT
 import { lerFluxo } from '@/lib/atendimentos-ia/resposta-em-fluxo'
 import { CODIGO_DE_FORNECEDOR, PALAVRA_ESQUADRIA, redigir, type MotivoDaRedacao, type Redacao } from '@/lib/atendimentos-ia/redacao-da-resposta'
 import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
-import { pelaLinhaDita } from '@/lib/atendimentos-ia/linha-dita'
+import { arvoreDasLinhas, pelaLinhaDita } from '@/lib/atendimentos-ia/linha-dita'
 import { CONFERE_O_LEVANTAMENTO, fraseDoLevantamentoEmArquivo, linhaDoPedido, linhasDeItemDaFicha, pedidoDaLinha } from '@/lib/atendimentos-ia/leitura-da-ficha'
 import { gravarPedidos, lerPedidos } from '@/lib/atendimentos-ia/pedido-do-item-servidor'
 import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
@@ -832,6 +832,11 @@ type ContextoDoPrompt = {
     /** O contexto da empresa, ou null — e null é o prompt base sozinho, sem o bloco da empresa. */
     contexto: string | null
     candidatos: readonly CandidatoDeTipologia[]
+    /**
+     * A ÁRVORE DE LINHAS E SÉRIES no lugar da lista (bloco 3, 16/12/2026): com foto ou PDF, o modelo não recebe a lista de tipologias — lê e
+     * copia; o código escolhe a tipologia pela linha da ficha. Nula fora da foto e do PDF (a lista vai como antes).
+     */
+    arvore?: readonly string[] | null
     /** A conta tem mais de uma família: cada linha diz a família (e o fornecedor do motor), e a regra da família entra. */
     variasFamilias: boolean
     cores: readonly string[]
@@ -864,6 +869,13 @@ type ContextoDoPrompt = {
  */
 export const INSTRUCAO_DO_CAMINHO = 'O caminho é a organização do catálogo do fornecedor: linha › série (alumínio) ou só a linha (PVC); INDEPENDENTES é o que não tem linha. Quando o vendedor disser a linha ou a série ("Belíssima 40", "linha 30", "Europa 60"), procure entre as tipologias desse caminho; quando ele disser o código, o caminho diz de qual linha e série ela é. O caminho sozinho NUNCA escolhe a tipologia.'
 export const LEGENDA_DOS_LIMITES = 'limites em mm: L largura, A altura; "A 388-2439" é a faixa, "≥" só o mínimo, "≤" só o máximo; sem L ou sem A, o arquivo não traz o limite'
+/**
+ * A INSTRUÇÃO DA FOTO E DO PDF SEM A LISTA (bloco 3, dono do produto, 16/12/2026): o levantamento é a leitura do que foi recebido, sem critério
+ * nem motor; a tipologia, o código escolhe pela linha da ficha (o texto da imagem), dentro da linha e da série ditas.
+ */
+export const INSTRUCAO_SEM_A_LISTA = 'FOTO OU PDF: a lista de tipologias NÃO vem nesta mensagem. NÃO preencha `tipologia` nem `escolhas`: o sistema escolhe a tipologia pela linha que você copiar. '
+    + 'Em texto_da_imagem copie cada item como está escrito (a coluna marcada, o que está escrito na linha, a linha e a série); em cada item preencha só o que foi lido: '
+    + 'quantidade, largura e altura em mm, cor, vidro, ambiente. Diga a LINHA e a SÉRIE como a ficha ou o vendedor as dizem, usando os nomes abaixo quando casarem.'
 export type SistemaDoPedido = { estavel: string; volatil: string }
 /**
  * O sistema em DOIS blocos (05/11/2026): o ESTÁVEL — igual entre as chamadas da mesma conta enquanto o catálogo e a base de conhecimento não
@@ -884,13 +896,16 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         // o CICLO DE CONSULTA (08/12/2026; o único agente desde 09/12/2026): é do PRODUTO, igual para toda empresa — fica antes da parte da empresa (o prefixo do cache)
         '', INSTRUCAO_DO_CICLO,
         '',
-        // a lista ENXUTA (05/11/2026): a descrição sem a linha de produto no fim, e os limites compactos — o cabeçalho diz como lê-los
-        c.variasFamilias
-            ? `Tipologias dos motores das famílias da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES} | família | fornecedor${c.candidatos.some((x) => x.caminho) ? ' | caminho' : ''}):`
-            : `Tipologias do motor da família da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES}${c.candidatos.some((x) => x.caminho) ? ' | caminho' : ''}):`,
-        // o caminho do organograma (15/12/2026): só quando alguma tipologia o tem — sem ele, a lista e o cabeçalho são os de antes
-        ...(c.candidatos.some((x) => x.caminho) ? [INSTRUCAO_DO_CAMINHO] : []),
-        ...(c.candidatos.length ? c.candidatos.map((x) => linhaDoCandidato(x, c.variasFamilias)) : ['(nenhuma)']),
+        // A FOTO E O PDF SEM A LISTA (bloco 3, 16/12/2026): a árvore de linhas e séries e a instrução; a tipologia é do código
+        ...(c.arvore ? [INSTRUCAO_SEM_A_LISTA, ...(c.arvore.length ? ['Linhas e séries dos fornecedores da empresa:', ...c.arvore] : [])] : [
+            // a lista ENXUTA (05/11/2026): a descrição sem a linha de produto no fim, e os limites compactos — o cabeçalho diz como lê-los
+            c.variasFamilias
+                ? `Tipologias dos motores das famílias da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES} | família | fornecedor${c.candidatos.some((x) => x.caminho) ? ' | caminho' : ''}):`
+                : `Tipologias do motor da família da empresa (código | descrição | tipo | ${LEGENDA_DOS_LIMITES}${c.candidatos.some((x) => x.caminho) ? ' | caminho' : ''}):`,
+            // o caminho do organograma (15/12/2026): só quando alguma tipologia o tem — sem ele, a lista e o cabeçalho são os de antes
+            ...(c.candidatos.some((x) => x.caminho) ? [INSTRUCAO_DO_CAMINHO] : []),
+            ...(c.candidatos.length ? c.candidatos.map((x) => linhaDoCandidato(x, c.variasFamilias)) : ['(nenhuma)']),
+        ]),
         '',
         `Cores da empresa (cor_perfil): ${c.cores.length ? c.cores.join(', ') : '(nenhuma)'}`,
         '',
@@ -1881,8 +1896,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A LISTA PELA LINHA DITA (dono do produto, 16/12/2026): com a linha do organograma dita ("belíssima", "linha 25", "L-25"), o modelo lê só
         // as tipologias dela — e as escolhas e variáveis só dessas e das que o levantamento em montagem já tem. A validação continua com a lista inteira
         const pelaLinha = pelaLinhaDita(filtro.candidatos, tabela.candidatos, acumulado)
-        const candidatosDoPrompt = pelaLinha.candidatos
-        if (pelaLinha.linhas.length) rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length} linha=${pelaLinha.linhas.length}`
+        // A FOTO E O PDF SEM A LISTA (bloco 3, dono do produto, 16/12/2026): o modelo lê e copia; a tipologia é escolhida pelo código, pela linha da
+        // ficha. No lugar da lista (e das escolhas e variáveis dela), a árvore de linhas e séries. Texto e áudio continuam com a lista
+        const semALista = anexo !== null
+        const arvore = semALista ? arvoreDasLinhas(tabela.candidatos.map((x) => x.caminho)) : null
+        const candidatosDoPrompt = semALista ? [] : pelaLinha.candidatos
+        if (semALista) rastro.lista = `0/${tabela.candidatos.length} arvore=${arvore?.length ?? 0}`
+        else if (pelaLinha.linhas.length) rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length} linha=${pelaLinha.linhas.length}`
         else rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length}`
         const tipologiasDaMontagem = new Set(itensDaMontagem.map((i) => i.tipologia).filter((t): t is string => t !== null))
         const doPrompt = tabela.candidatos.filter((x) => candidatosDoPrompt.includes(x) || tipologiasDaMontagem.has(x.tipologia))
@@ -2098,7 +2118,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         const resposta = await chamarLlm(chave, c.texto, {
             agentes, contexto: contexto.texto, instrucoes: instrucoes.instrucoes, padroesDeAmbiente: padroesLidos.padroes, instrucoesDasEtapas, descricoesDasEtapas, textosDoCaminho,
-            candidatos: candidatosDoPrompt, variasFamilias, cores, escolhasPorTipologia, variaveisSemPadraoPorTipologia,
+            candidatos: candidatosDoPrompt, arvore, variasFamilias, cores, escolhasPorTipologia, variaveisSemPadraoPorTipologia,
             montagem: emMontagem ? { nome: emMontagem.nome, itens: itensDaMontagem.map(camposParaOPrompt) } : null,
             perguntaEmAberto: pendenciaAberta ? [...pedidosDaMontagem, perguntaDasPendencias(pendenciasAbertas, itensDaMontagem.length, null, filtro.jaDito)].join('\n')
                 : perguntaDasCondicoesAberta ?? aberta?.paraOPrompt ?? aberta?.texto ?? null,
