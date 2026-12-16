@@ -8254,6 +8254,25 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
         expect(itensDe(lev?.id).map((i) => i.vidro)).toEqual(['VIDRO TEMPERADO INCOLOR 06MM'])
         expect(enviados().join('\n')).not.toContain('não está na sua mensagem')
     })
+    /**
+     * A FICHA DO LEVANTAMENTO QUE JÁ ESTÁ EM MONTAGEM (16/12/2026, o caso Anderson, depois do #562: `vidro_nao_dito=14`): a legenda não diz o nome,
+     * o nome só está na foto, e é o do levantamento em montagem. A exceção do "nome só da foto" (18/11/2026) é para o cliente NOVO; aqui a foto é do
+     * vendedor, e o vidro dela vale nos itens.
+     */
+    it('a foto do levantamento em montagem, com o nome só nela: o vidro de cada item lido da foto vale', async () => {
+        llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
+        await chamar('Levantamento Casa do Pedro: DP-02 1200 x 1000')
+        estado.download = { bytes: FOTO }
+        llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: 'Cliente: Casa do Pedro\n1) 1 | 150 x 120 (1500 x 1200 mm) | Sala | Vidros correr | 6T (vidro temperado 6 mm)',
+            alteracao: 'substituir', itens: [{ ordem: 1, tipologia: 'DP-02', largura_mm: 1500, altura_mm: 1200, quantidade: 1, vidro: 'temperado 6 mm' }] })
+        await chamarComMidia(foto({ caption: 'Segue a ficha' }))
+        const lev = levantamentos().find((l) => /Pedro/.test(String(l.nome)))
+        expect(itensDe(lev?.id).map((i) => i.vidro)).toContain('VIDRO TEMPERADO INCOLOR 06MM')
+        // a linha [IA] da FOTO (a última): nenhum vidro caiu como não dito
+        expect(linhaIa().pop()).not.toContain('vidro_nao_dito=')
+        // e o log diz quantas linhas o texto da foto tem (a contagem, nunca o texto)
+        expect(linhaIa().pop()).toContain('linhas_imagem=2')
+    })
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════

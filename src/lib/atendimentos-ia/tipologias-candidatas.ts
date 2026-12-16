@@ -220,9 +220,20 @@ const CABECALHO_DE_ITEM = /^\s*(?:[-*•]\s*)?(?:\d{1,3}\s*[.)º°]\s|item\s*\d)
 const LARGURA_ROTULADA = /\blargura\b\s*(?:[:=-]\s*)?(\d+(?:[.,]\d+)?)/g
 const ALTURA_ROTULADA = /\baltura\b\s*(?:[:=-]\s*)?(\d+(?:[.,]\d+)?)/g
 type BlocoDaFicha = { linhas: string[]; medida: Medidas | null; texto: string }
+/**
+ * AS LINHAS NUMERADAS COLADAS (16/12/2026, o caso Anderson: `trechos=3` para uma ficha de 14 itens): o texto da foto pode vir com várias linhas
+ * "N) …" numa só. Cada "N) " depois da primeira abre uma linha nova; a linha com um só marcador (ou nenhum) fica como está.
+ */
+const MARCADOR_DE_ITEM = /(?:^|\s)\d{1,2}\)\s/g
+export function linhasNumeradas(linha: string): string[] {
+    const inicios = [...linha.matchAll(MARCADOR_DE_ITEM)].map((m) => (m.index ?? 0) + (/^\s/.test(m[0]) ? 1 : 0))
+    if (inicios.length < 2) return [linha]
+    const partes = [linha.slice(0, inicios[0]), ...inicios.map((ini, i) => linha.slice(ini, inicios[i + 1] ?? linha.length))]
+    return partes.map((x) => x.trim()).filter((x) => x !== '')
+}
 export function blocosDaFicha(texto: string): BlocoDaFicha[] {
     const blocos: string[][] = [[]]
-    for (const linha of texto.split('\n')) {
+    for (const linha of texto.split('\n').flatMap(linhasNumeradas)) {
         if (CABECALHO_DE_ITEM.test(semAcento(linha)) && blocos[blocos.length - 1].length > 0) blocos.push([])
         blocos[blocos.length - 1].push(linha)
     }
