@@ -8260,64 +8260,58 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
      * vendedor, e o vidro dela vale nos itens.
      */
     /**
-     * A ETAPA 1 É SÓ ENTENDER (dono do produto, 16/12/2026): "A leitura que vai gerar o levantamento não sofre nenhum critério de aprovação. Ela só
-     * tem que entender o que foi pedido [...] Depois da confirmação do vendedor, aí ele vai evoluir." A ficha (foto com duas linhas de item ou mais)
-     * volta como a TABELA LIDA e "Confere?"; nada é gravado, nenhum limite nem tipologia é conferido. O "sim" segue para o levantamento.
+     * A ETAPA 1: A FICHA VOLTA COMO O LEVANTAMENTO (dono do produto, 16/12/2026: "Automaticamente já vem como levantamento. Daí a pessoa confirma o
+     * levantamento e aí entra para a segunda etapa, que é verificar as medidas [...]"). A ficha (foto com duas linhas de item ou mais) é gravada, e
+     * a resposta é o levantamento e "Confere?" — nenhuma pergunta de limite nem de tipo neste turno. O "sim" leva às perguntas da etapa 2.
      */
-    describe('a ficha lida volta como tabela para conferir, antes de qualquer critério', () => {
-        const FICHA = 'Cliente: Casa do Pedro\n1) 2 | 150 x 120 (1500 x 1200 mm) | Sala | Vidros correr | 6T (vidro temperado 6 mm)\n2) 1 | 75 x 85 (750 x 850 mm) | WC | Maxim ar | MIV'
+    describe('a ficha volta como o levantamento gravado, e as perguntas ficam para depois do "Confere?"', () => {
+        const FICHA = 'Cliente: Casa do Pedro\n1) 2 | 150 x 120 (1500 x 1200 mm) | Sala | Vidros correr | 6T (vidro temperado 6 mm)\n2) 1 | 75 x 85 (750 x 850 mm) | WC | Maxim ar | MIV\nRodapé: alumínio branco'
         const LIDOS = [
-            { ordem: 1, largura_mm: 1500, altura_mm: 1200, quantidade: 2, vidro: 'temperado 6 mm', ambiente: 'Sala' },
-            { ordem: 2, largura_mm: 750, altura_mm: 850, quantidade: 1, vidro: 'MIV', ambiente: 'WC' },
+            { ordem: 1, largura_mm: 1500, altura_mm: 1200, quantidade: 2, vidro: 'temperado 6 mm' },
+            { ordem: 2, largura_mm: 750, altura_mm: 850, quantidade: 1, vidro: 'MIV' },
         ]
-        it('a foto da ficha: a tabela e "Confere?"; nada gravado', async () => {
+        const doPedro = () => levantamentos().find((l) => /Pedro/.test(String(l.nome)))
+        it('a foto da ficha: o levantamento é gravado, e a resposta é ele e "Confere?", sem pergunta', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
             await chamarComMidia(foto())
+            expect(itensDe(doPedro()?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual([[1500, 1200], [750, 850]])
             const r = ultimoEnviado()
+            expect(r).toContain('Levantamento “Casa do Pedro”: 2 itens.')
+            expect(r).toContain('1. 2 un · 1.500 x 1.200 mm · JANELA DE CORRER 02 FOLHAS MÓVEIS | EUROPA 42 · VIDRO TEMPERADO INCOLOR 06MM')
+            expect(r).toContain('2. 1 un · 750 x 850 mm · MAXIM-AR')
+            expect(r).toContain('- Rodapé: alumínio branco')
             expect(r).toContain('Confere?')
-            expect(r).toContain('1.500 x 1.200')
-            expect(r).toContain('750 x 850')
-            expect(r).toContain('Sala')
-            expect(r).not.toMatch(/limite|autoriza/i)
-            const lev = levantamentos().find((l) => /Pedro/.test(String(l.nome)))
-            expect(lev === undefined || itensDe(lev.id).length === 0).toBe(true)
+            expect(r).not.toMatch(/Qual|Me diga|limite|autoriza/i)
+            expect(linhaIa().pop()).toContain('da_imagem=leitura')
         })
-        it('o "sim" segue: as esquadrias lidas entram no levantamento', async () => {
+        it('o "sim" leva à etapa 2: as perguntas do que falta, e não o levantamento de novo', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
             await chamarComMidia(foto())
             llmResponde({ confirma: true })
             await chamar('sim')
-            const lev = levantamentos().find((l) => /Pedro/.test(String(l.nome)))
-            expect(itensDe(lev?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual([[1500, 1200], [750, 850]])
-        })
-        it('a correção do vendedor volta à tabela, corrigida, e não grava', async () => {
-            estado.download = { bytes: FOTO }
-            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
-            await chamarComMidia(foto())
-            llmResponde({ itens: [{ ordem: 2, largura_mm: 1150 }] })
-            await chamar('o item 2 é 1150 de largura')
             const r = ultimoEnviado()
-            expect(r).toContain('Confere?')
-            expect(r).toContain('1.150 x 850')
-            expect(r).not.toContain('750 x 850')
-            const lev = levantamentos().find((l) => /Pedro/.test(String(l.nome)))
-            expect(lev === undefined || itensDe(lev.id).length === 0).toBe(true)
+            expect(r).not.toContain('não me deu o que falta')
+            expect(r).toMatch(/Item 1: .*cor do perfil/)
+            expect(r).not.toContain('Confere?')
+            expect(r).not.toContain('Levantamento “Casa do Pedro”: 2 itens.')
+            expect(itensDe(doPedro()?.id)).toHaveLength(2)
         })
-        it('a ficha do levantamento em montagem: a tabela primeiro, e o "sim" grava nele', async () => {
+        it('uma linha só de item na foto (não é ficha): a pergunta de sempre', async () => {
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: '1) 2 | 150 x 120 (1500 x 1200 mm) | Sala', itens: [LIDOS[0]] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).not.toContain('Confere?')
+        })
+        it('a ficha do levantamento em montagem: gravada nele, e a resposta é o levantamento', async () => {
             llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
             await chamar('Levantamento Casa do Pedro: DP-02 1200 x 1000')
-            const antes = itensDe(levantamentos().find((l) => /Pedro/.test(String(l.nome)))?.id).length
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, alteracao: 'substituir', itens: LIDOS })
             await chamarComMidia(foto({ caption: 'Segue a ficha' }))
             expect(ultimoEnviado()).toContain('Confere?')
-            const lev = levantamentos().find((l) => /Pedro/.test(String(l.nome)))
-            expect(itensDe(lev?.id).length).toBe(antes)
-            llmResponde({ confirma: true })
-            await chamar('sim')
-            expect(itensDe(lev?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual(expect.arrayContaining([[1500, 1200], [750, 850]]))
+            expect(itensDe(doPedro()?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual(expect.arrayContaining([[1500, 1200], [750, 850]]))
         })
     })
     it('a foto do levantamento em montagem, com o nome só nela: o vidro de cada item lido da foto vale', async () => {
