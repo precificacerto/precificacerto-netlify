@@ -3034,48 +3034,10 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
             await chamar(ANA)
         }
 
-        /**
-         * A ETAPA 2 COM OPÇÕES NUMERADAS (dono do produto, 16/12/2026): a tipologia do mesmo tipo e extras que cabe na medida é oferecida pelo
-         * número, e a última opção autoriza a pedida fora do limite. "1" troca; o último número autoriza.
-         */
-        describe('as opções numeradas', () => {
-            const comA4Folhas = () => {
-                const linhas = estado.db.orcamentista_motor_tipologia_detalhe as Linha[]
-                for (const l of linhas.filter((c) => c.tipologia === 'DP-02')) linhas.push({ ...l, tipologia: 'DP-04', descricao: 'JANELA DE CORRER 04 FOLHAS MÓVEIS | EUROPA 42', alt_min_mm: 388, alt_max_mm: 3000 })
-                const tipologias = (estado.db.orcamentista_motor_tipologia ?? []) as Linha[]
-                for (const t of tipologias.filter((c) => c.tipologia === 'DP-02')) tipologias.push({ ...t, tipologia: 'DP-04' })
-            }
-            it('a pergunta lista a que cabe e, por último, a autorização', async () => {
-                comA4Folhas()
-                await pedir()
-                const r = ultimoEnviado()
-                expect(r).toContain('Escolha uma opção:\n1. ')
-                expect(r).toMatch(/1\. .*04 folhas/i)
-                expect(r).toContain('2. Fabricar como “')
-                expect(r).toContain('Responda o número da opção.')
-                expect(r).not.toContain('Autoriza fabricar')
-            })
-            it('"1" troca pela que cabe; o pedido não fica em aberto', async () => {
-                comA4Folhas()
-                await pedir()
-                llmResponde({})
-                await chamar('1')
-                expect(item(0)).toEqual(expect.objectContaining({ tipologia: 'DP-04', limite_autorizado_por: null }))
-                expect(ultimoEnviado()).not.toContain('Escolha uma opção')
-            })
-            it('o último número autoriza a pedida fora do limite, com quem', async () => {
-                comA4Folhas()
-                await pedir()
-                llmResponde({})
-                await chamar('2')
-                expect(item(0)).toEqual(expect.objectContaining({ tipologia: 'DP-02' }))
-                expect(item(0).limite_autorizado_por).not.toBeNull()
-            })
-        })
         it('a medida que passa do limite PERGUNTA a autorização, nomeando a medida e o limite, e grava o pedido no item — sem tipologia, nada se calcula', async () => {
             await pedir()
             expect(ultimoEnviado()).toBe(pedido())
-            expect(pedido()).toBe('A medida 1.200 x 2.500 mm passa do limite do motor para “Janela de correr 02 folhas móveis” (altura de 388 a 2.439 mm). Autoriza fabricar assim, fora do limite? Se a medida estiver errada, me mande a certa.')
+            expect(pedido()).toBe('A medida 1.200 x 2.500 mm passa do limite de “Janela de correr 02 folhas móveis” (altura de 388 a 2.439 mm). Posso manter assim e precificar?')
             expect(item(0)).toEqual(expect.objectContaining({ tipologia: null, limite_tipologia: 'DP-02', limite_largura_mm: 1200, limite_altura_mm: 2500, limite_autorizado_por: null, limite_autorizado_em: null }))
             expect(typeof item(0).limite_pedido_em).toBe('string')
             expect(linhaIa()[0]).toMatch(/ limite=pediu:e1(\s|$)/)
@@ -3092,7 +3054,7 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
                 expect(item(0)).toEqual(expect.objectContaining({ tipologia: null, limite_tipologia: 'DP-02', limite_largura_mm: 1200, limite_altura_mm: 2500, limite_autorizado_por: null }))
                 expect(levantamentos()[0].estado).toBe('EM_MONTAGEM')
                 expect(estado.documentos).toHaveLength(0)
-                expect(ultimoEnviado()).toContain('Autoriza fabricar assim, fora do limite?')
+                expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
                 expect(linhaIa().pop()).toContain(' tipologia_do_modelo_recusada=1')
                 expect(linhaIa().pop()).not.toMatch(/limite=\S*limpou/)
             }
@@ -3140,7 +3102,7 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
             await chamar('e aí?')
             expect(item(0)).toEqual(expect.objectContaining({ tipologia: null, limite_tipologia: 'DP-02', limite_autorizado_por: null }))
             expect(estado.documentos).toHaveLength(0)
-            expect(ultimoEnviado()).toContain('Autoriza fabricar assim, fora do limite?')
+            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
         })
         it('o contraste: a tipologia que o MODELO escolheu (o código NÃO está na mensagem) e não coube não prende o item — o padrão do código decide pelo que o vendedor escreveu', async () => {
             llmResponde({ cliente: 'Ana', itens: [{ ...FORA }], escolhas: ESCOLHAS_QUE_FECHAM })
@@ -3157,7 +3119,9 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
         it('DOIS itens fora do limite na mesma lista: os DOIS pedidos saem de uma vez, cada um com a medida do próprio item', async () => {
             llmResponde({ cliente: 'Ana', itens: [{ ...FORA }, { ...FORA, largura_mm: 1300 }], escolhas: ESCOLHAS_QUE_FECHAM })
             await chamar(`${ANA}\nJanela de correr 1300 x 2500, 1 unidade, branco, temperado 5mm`)
-            expect(ultimoEnviado()).toBe(`Item 1: ${pedido(1200, 2500)}\nItem 2: ${pedido(1300, 2500)}`)
+            // a pergunta curta sai UMA vez, depois das medidas (dono do produto, 16/12/2026)
+            const medida = (l: number) => TP.fraseDaMedidaQuePassa({ largura_mm: l, altura_mm: 2500 }, dp02() as never)
+            expect(ultimoEnviado()).toBe(`Item 1: ${medida(1200)}\nItem 2: ${medida(1300)}\nPosso manter assim e precificar?`)
             expect(linhaIa()[0]).toMatch(/ limite=pediu:e1,pediu:e2(\s|$)/)
             expect(estado.documentos).toHaveLength(0)
         })
@@ -3188,7 +3152,7 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
             llmResponde({ itens: [{ ordem: 1, ...FORA }] })
             await chamar(ANA)
             expect(item(0)).toEqual(expect.objectContaining({ tipologia: 'DP-02', limite_autorizado_por: VENDEDOR }))
-            for (const e of enviados()) expect([e, e.includes('Autoriza fabricar')]).toEqual([e, e === pedido()])
+            for (const e of enviados()) expect([e, e.includes('Posso manter')]).toEqual([e, e === pedido()])
         })
 
         it('sem resposta (a mensagem não diz sim nem não, e nada muda): o pedido se repete, e o item continua sem tipologia', async () => {
@@ -3241,7 +3205,7 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
             await chamar('não, e são 2 unidades')
             expect(item(0)).toEqual(expect.objectContaining({ tipologia: null, quantidade: 2, limite_tipologia: null }))
             expect(ultimoEnviado()).toContain(TP.fraseDoForaDoLimite({ largura_mm: 1200, altura_mm: 2500 }, dp02() as never))
-            expect(ultimoEnviado()).not.toContain('Autoriza fabricar')
+            expect(ultimoEnviado()).not.toContain('Posso manter')
         })
 
         it('o pedido que continua em aberto NÃO se regrava (o instante do pedido é o da primeira pergunta)', async () => {
@@ -3262,7 +3226,7 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
             llmResponde({ itens: [{ ordem: 1, altura_mm: 2500, vidro: 'Temperado 5mm' }] })
             await chamar('a altura é 2500, temperado 5mm')
             expect(linhaIa()[1]).toMatch(/ limite=sem_migracao(\s|$)/)
-            expect(ultimoEnviado()).not.toContain('Autoriza fabricar')
+            expect(ultimoEnviado()).not.toContain('Posso manter')
             expect(item(0)).toEqual(expect.objectContaining({ tipologia: null, altura_mm: 2500 }))
         })
 

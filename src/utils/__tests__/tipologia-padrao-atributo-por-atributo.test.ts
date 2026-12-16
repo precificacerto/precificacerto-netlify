@@ -6,7 +6,7 @@
  */
 import {
     atributosDaDescricao, atributosDitos, daLinhaDita, fraseDaJanelaSemTipo, fraseDosTiposDitos, fraseDoTipoForaDoMotor, fraseDosModulosDitos,
-    fraseDaSemCandidata, fraseDoForaDoLimite, alternativasQueCabem, fraseDoPedidoDeAutorizacao, limiteNaFrase, FRASE_SEM_ABERTURA, FRASE_DITO_SEM_REPRESENTACAO,
+    fraseDaSemCandidata, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, limiteNaFrase, FRASE_SEM_ABERTURA, FRASE_DITO_SEM_REPRESENTACAO,
     atributosNoLog, oQueAEsquadriaE, origemDaTipologiaProposta, padraoDaEsquadria, tipologiaPadrao, fraseDaLinhaSemPadrao, fraseDoPadraoQueFalta, naturalDaQuantidade, tipoCurto, tipologiaPrincipal,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { tiposDitos, trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
@@ -443,10 +443,10 @@ describe('O QUE IMPEDE O ITEM, DITO (dono do produto, 18/11/2026, decisão 2): n
         const comLimite = CANDIDATOS.filter((c) => c.tipologia !== 'DP-01' && c.tipologia !== 'DP-128').map((c) => (c.tipologia === 'DP-132' ? { ...c, alt_min_mm: 364, alt_max_mm: 1164 } : c))
         const dp132 = comLimite.filter((c) => c.tipologia === 'DP-132')
         expect(impede('janela maxim ar', 'janela', comLimite, item(700, 1200))).toEqual({ decisao: { motivo: 'LIMITES' }, atributos: [], impedimento: fraseDoForaDoLimite(item(700, 1200), dp132), avisoTecnico: null,
-            paraAutorizar: { tipologia: 'DP-132', frase: fraseDoPedidoDeAutorizacao(item(700, 1200), dp132, dp132[0], alternativasQueCabem(comLimite, item(700, 1200), dp132[0])) } })
+            paraAutorizar: { tipologia: 'DP-132', frase: fraseDoPedidoDeAutorizacao(item(700, 1200), dp132, dp132[0]) } })
         expect(fraseDoPedidoDeAutorizacao(item(700, 1200), [{ descricao: 'X | EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 }], { descricao: 'X | EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 }))
-            .toBe('A medida 700 x 1.200 mm passa do limite do motor para “X” (altura de 364 a 1.164 mm). Autoriza fabricar assim, fora do limite? Se a medida estiver errada, me mande a certa.')
-        expect(fraseDoForaDoLimite(item(700, 1200), [{ descricao: 'X | EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 }])).toBe('A medida 700 x 1.200 mm passa do limite do motor para “X” (altura de 364 a 1.164 mm). Confirme a medida.')
+            .toBe('A medida 700 x 1.200 mm passa do limite de “X” (altura de 364 a 1.164 mm). Posso manter assim e precificar?')
+        expect(fraseDoForaDoLimite(item(700, 1200), [{ descricao: 'X | EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 }])).toBe('A medida 700 x 1.200 mm passa do limite de “X” (altura de 364 a 1.164 mm). Confirme a medida.')
         expect(limiteNaFrase({ larg_min_mm: 905, larg_max_mm: 1384, alt_min_mm: null, alt_max_mm: 2032 })).toBe('largura de 905 a 1.384 mm e altura máxima de 2.032 mm')
         expect(limiteNaFrase({ larg_min_mm: 500, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })).toBe('largura mínima de 500 mm')
     })
@@ -455,13 +455,12 @@ describe('O QUE IMPEDE O ITEM, DITO (dono do produto, 18/11/2026, decisão 2): n
         const r = impede('janela maxim ar', 'janela', limitadas, item(700, 1200))
         expect(r.decisao).toEqual({ motivo: 'LIMITES' })
         expect(r.impedimento).toBe(fraseDoForaDoLimite(item(700, 1200), ['DP-132', 'DP-128'].map((t) => limitadas.find((c) => c.tipologia === t)!)))
-        expect(r.impedimento?.split(' e para ')).toHaveLength(2)
+        expect(r.impedimento?.split(' e de “')).toHaveLength(2)
         // a autorização é pedida para a PRIMEIRA do motor (a DP-132 vem antes da DP-128 na lista), e a frase nomeia a escolhida
         expect(r.paraAutorizar?.tipologia).toBe('DP-132')
-        // REVISTO em 16/12/2026 (a etapa 2 com opções numeradas): a maxim-ar que cabe é a opção 1, e a autorização da escolhida é a última
-        expect(r.paraAutorizar?.frase).toContain('Escolha uma opção:\n1. Maxim-ar\n2. Fabricar como “Maxim-ar (modulação travessa)”, fora do limite')
+        expect(r.paraAutorizar?.frase).toContain('Posso manter como “Maxim-ar (modulação travessa)” e precificar?')
         // as duas são "Maxim-ar": o tipo de modulação só entra porque é ele que as separa; a linha de perfil e o código, nunca
-        expect(r.paraAutorizar?.frase).toContain('para “Maxim-ar (modulação travessa)” (altura de 364 a 1.164 mm) e para “Maxim-ar (perfil modulação)”')
+        expect(r.paraAutorizar?.frase).toContain('de “Maxim-ar (modulação travessa)” (altura de 364 a 1.164 mm) e de “Maxim-ar (perfil modulação)”')
         expect(r.paraAutorizar?.frase).not.toMatch(/DP-1(28|32)|EUROPA|MÓDULO/i)
     })
     it('a falta de informação também se diz: sem abertura, a janela sem tipo, o dito sem representação', () => {

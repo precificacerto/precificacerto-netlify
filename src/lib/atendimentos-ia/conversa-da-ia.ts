@@ -223,7 +223,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { alternativasQueCabem, RESPONDA_O_NUMERO_DA_OPCAO, atributosNoLog, escolhaDoPedido, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, fraseDaMedidaQuePassa, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -1907,13 +1907,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // O CAMINHO ATIVO (20261121000003): a família das esquadrias em montagem que já a têm; sem nenhuma, as famílias que a conversa oferece
         const textosDoCaminho = textosDoCaminhoAtivo(textosLidos, familiasDoCaminhoAtivo(itensDaMontagem, tabela.familias))
         rastro.textosDoCaminho = textosLidos.estado === 'sem_migracao' ? 'sem_migracao' : String(textosDoCaminho.length)
-        // AS OPÇÕES NUMERADAS DA ETAPA 2 (dono do produto, 16/12/2026): as tipologias do mesmo tipo e extras que cabem na medida
-        const opcoesDoLimite = (m: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, pedida: CandidatoDeTipologia) => alternativasQueCabem(tabela.candidatos, m, pedida)
         // o pedido gravado que ainda vale para o item, dito de novo: a medida e o limite da tipologia pedida (a primeira linha do motor com o código)
         const fraseDoPedidoGravado = (l: LimiteDoItem | undefined, i: ItemDoLevantamento): string | null => {
             if (!l || !pedidoEmAberto(l, i)) return null
             const doCodigoPedido = tabela.candidatos.filter((x) => x.tipologia === l.tipologia).slice(0, 1)
-            return doCodigoPedido.length ? fraseDoPedidoDeAutorizacao(i, doCodigoPedido, doCodigoPedido[0], opcoesDoLimite(i, doCodigoPedido[0])) : null
+            return doCodigoPedido.length ? fraseDoPedidoDeAutorizacao(i, doCodigoPedido, doCodigoPedido[0]) : null
         }
         // O PEDIDO DE AUTORIZAÇÃO EM ABERTO (18/11/2026) vai ao modelo como pergunta em aberto: o "sim" do vendedor é a resposta a ele
         const pedidosDaMontagem = limitesDaMontagem === 'sem_migracao' ? [] : itensDaMontagem.flatMap((i) => {
@@ -1957,7 +1955,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             rastro.identificacao = `copia=${feita.origem.numero}->${feita.novo.numero}`
             referenciaDaCopia = { tipo: 'levantamento', numero: feita.novo.numero }
         }
-        let referencia: ReferenciaPorNumero | null = referenciaDaCopia ?? referenciaPorNumero(c.texto, { numeroNu: valida === null && !(ultimaSaida ?? '').includes(RESPONDA_O_NUMERO_DA_OPCAO) })
+        let referencia: ReferenciaPorNumero | null = referenciaDaCopia ?? referenciaPorNumero(c.texto, { numeroNu: valida === null })
         // 0140: "então pode me atualizar o arquivo do levantamento?" (sem número) é o levantamento do CONTEXTO do turno — nunca um levantamento novo
         if (!referencia && contextoDoTurno !== null && valida === null) {
             const semNumero = pedidoSemNumero(c.texto)
@@ -3059,32 +3057,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // liberação é gravada depois do levantamento, com quem e quando; o "não" pede a medida certa. Sem resposta, o item fica sem tipologia — não calcula
         const autorizados: number[] = []
         const negados: number[] = []
-        // A OPÇÃO NUMERADA (a etapa 2, 16/12/2026): "1", "item 5: 2" — o número de uma tipologia que cabe a troca; o último autoriza a pedida
-        const comPedidoAberto = proposta_.itens.filter((item) => { const l = limiteDe(item.ordem); return l !== undefined && pedidoEmAberto(l, item) })
-        const escolhas = escolhaDoPedido(c.texto, comPedidoAberto.map((i) => i.ordem))
-        const escolhidos = new Set<number>()
-        for (const item of comPedidoAberto) {
-            const n = escolhas.get(item.ordem)
-            const l = limiteDe(item.ordem)
-            const pedida = l ? tabela.candidatos.find((x) => x.tipologia === l.tipologia) : undefined
-            if (n === undefined || !l || !pedida) continue
-            const opcoes = opcoesDoLimite(item, pedida)
-            if (opcoes.length === 0) continue
-            if (n >= 1 && n <= opcoes.length) {
-                item.tipologia = opcoes[n - 1].tipologia
-                escolhidos.add(item.ordem)
-                assumir(item.ordem, [{ atributo: 'tipologia', valor: item.tipologia, origem: 'dito' }])
-            } else if (n === opcoes.length + 1) {
-                item.tipologia = l.tipologia
-                escolhidos.add(item.ordem)
-                autorizados.push(item.ordem)
-                assumir(item.ordem, [{ atributo: 'tipologia', valor: l.tipologia, origem: 'autorizado_fora_do_limite' }])
-            }
-        }
         if (confirma !== null) {
             for (const item of proposta_.itens) {
                 const l = limiteDe(item.ordem)
-                if (!l || !pedidoEmAberto(l, item) || escolhidos.has(item.ordem)) continue
+                if (!l || !pedidoEmAberto(l, item)) continue
                 if (confirma) { item.tipologia = l.tipologia; autorizados.push(item.ordem); assumir(item.ordem, [{ atributo: 'tipologia', valor: l.tipologia, origem: 'autorizado_fora_do_limite' }]) }
                 else negados.push(item.ordem)
             }
@@ -3111,7 +3087,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 filtro.lidos.filter((t) => linhaDaEsquadria(t, item)).map((t) => t.texto))
             if (item.tipologia === null && pedidoDoItem && !pedidoContrariado && pedidoEmAberto(pedidoDoItem, item) && !negados.includes(item.ordem)) {
                 const doPedido = tabela.candidatos.filter((x) => x.tipologia === pedidoDoItem.tipologia).slice(0, 1)
-                if (doPedido.length) faltasDoPadrao.push({ ordem: item.ordem, frase: fraseDoPedidoDeAutorizacao(item, doPedido, doPedido[0], opcoesDoLimite(item, doPedido[0])), motivo: 'LIMITES' })
+                if (doPedido.length) faltasDoPadrao.push({ ordem: item.ordem, frase: fraseDoPedidoDeAutorizacao(item, doPedido, doPedido[0]), motivo: 'LIMITES' })
                 pedir.set(item.ordem, pedidoDoItem.tipologia)
             } else if (item.tipologia === null && limites !== 'sem_migracao' && proposta_.recusas.some((r) => r.ordem === item.ordem && r.motivo === 'LIMITES' && origemDaTipologiaProposta(r.tipologia, textoDosCodigos) === 'dito')) {
                 // A TIPOLOGIA QUE O VENDEDOR ESCREVEU E NÃO COUBE (25/11/2026, pedido 0026: "Se a tipologia dita não couber, pergunta-se; não se escolhe
@@ -3141,7 +3117,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         faltasDoPadrao.push({ ordem: item.ordem, frase: paraAutorizar.frase, motivo: padrao.motivo })
                         pedir.set(item.ordem, paraAutorizar.tipologia)
                     } else if (anterior && doAnterior.length && !doAnterior.some((x) => cabeNosLimites(x, item))) {
-                        faltasDoPadrao.push({ ordem: item.ordem, frase: fraseDoPedidoDeAutorizacao(item, doAnterior, doAnterior[0], opcoesDoLimite(item, doAnterior[0])), motivo: 'LIMITES' })
+                        faltasDoPadrao.push({ ordem: item.ordem, frase: fraseDoPedidoDeAutorizacao(item, doAnterior, doAnterior[0]), motivo: 'LIMITES' })
                         pedir.set(item.ordem, anterior.tipologia)
                     } else if (impedimento !== null && !SO_FALTA_INFORMACAO.has(padrao.motivo)) faltasDoPadrao.push({ ordem: item.ordem, frase: impedimento, motivo: padrao.motivo })
                 }
@@ -3468,8 +3444,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const outrosSemPadrao = faltasDoPadrao.filter((x) => !dosPedidos.has(x.ordem) && aplicada.itens.some((i) => i.ordem === x.ordem && i.tipologia === null))
                 const jaDitos = new Set([...dosPedidos, ...outrosSemPadrao.map((x) => x.ordem)])
                 const resto = pendencias.filter((p) => !(p.tipo === 'CAMPO' && p.campo === 'tipologia' && jaDitos.has(p.ordem)))
+                // a pergunta curta UMA vez, depois das medidas de cada item (dono do produto, 16/12/2026)
                 const linhas = [
-                    ...pedidosDeLimite.map((r) => { const doCodigo_ = tabela.candidatos.filter((x) => x.tipologia === r.tipologia).slice(0, 1); return `Item ${r.ordem}: ${fraseDoPedidoDeAutorizacao(r.medidas, doCodigo_, doCodigo_[0], opcoesDoLimite(r.medidas, doCodigo_[0]))}` }),
+                    ...pedidosDeLimite.map((r) => `Item ${r.ordem}: ${fraseDaMedidaQuePassa(r.medidas, tabela.candidatos.filter((x) => x.tipologia === r.tipologia).slice(0, 1))}`),
+                    PERGUNTA_DO_LIMITE,
                     ...outrosSemPadrao.map((x) => `${n > 1 ? `Item ${x.ordem}: ` : ''}${x.frase}`),
                     ...(resto.length ? [perguntaDasPendencias(resto, n, null, filtro.jaDito)] : []),
                 ]
@@ -3485,7 +3463,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     // com a migração, a tipologia proposta que não cabe vira PEDIDO DE AUTORIZAÇÃO para ela (18/11/2026); sem, a faixa das que sobraram
                     const doCodigoRecusado = tabela.candidatos.filter((x) => x.tipologia === recusa.tipologia).slice(0, 1)
                     if (pedir.get(recusa.ordem) === recusa.tipologia && doCodigoRecusado.length) {
-                        return await falar(comEsquadria(fraseDoPedidoDeAutorizacao(recusa.medidas, doCodigoRecusado, doCodigoRecusado[0], opcoesDoLimite(recusa.medidas, doCodigoRecusado[0]))), 'nenhuma-cabe')
+                        return await falar(comEsquadria(fraseDoPedidoDeAutorizacao(recusa.medidas, doCodigoRecusado, doCodigoRecusado[0])), 'nenhuma-cabe')
                     }
                     return await falar(comEsquadria(fraseDeNenhumaTipologiaCabe(recusa.medidas, filtrarPorAbertura(tabela.candidatos, recusa.abertura), recusa.abertura)), 'nenhuma-cabe')
                 }
