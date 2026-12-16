@@ -40,6 +40,15 @@ export type AmbienteDoItem = { ambiente: string; quantidade: number }
 const caracteres = (t: string) => [...t].length
 const palavras = (t: string) => normalizarNome(t).split(/[^a-z0-9]+/).filter(Boolean)
 const numerosDaMensagem = (m: string) => (m.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.')))
+/**
+ * A QUANTIDADE POR EXTENSO (dono do produto, 16/12/2026, o caso Anderson): o áudio chega transcrito como se fala — "duas unidades no estar" —, e a
+ * conferência dos ambientes só aceitava o número em algarismo: "Estar 2" era recusado e nada mudava. A quantidade dita por extenso vale como a escrita.
+ */
+const POR_EXTENSO: Readonly<Record<string, number>> = {
+    um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12,
+}
+export const quantidadesDaMensagem = (m: string): number[] =>
+    [...numerosDaMensagem(m), ...palavras(m).filter((p) => p in POR_EXTENSO).map((p) => POR_EXTENSO[p])]
 
 /** O texto livre: aparado, dentro do limite, e TODA palavra dele na mensagem. */
 export function textoDito(v: unknown, mensagem: string, limite: number): string | null {
@@ -102,7 +111,7 @@ export function ambientesDitos(v: unknown, mensagem: string, croqui: string | nu
     if (!Array.isArray(v) || v.length === 0) return null
     const texto = croqui === null ? mensagem : `${mensagem}
 ${croqui}`
-    const numeros = numerosDaMensagem(mensagem)
+    const numeros = quantidadesDaMensagem(mensagem)
     const lidos: AmbienteDoItem[] = []
     for (const bruto of v) {
         const a = (bruto && typeof bruto === 'object' ? bruto : {}) as { ambiente?: unknown; quantidade?: unknown }

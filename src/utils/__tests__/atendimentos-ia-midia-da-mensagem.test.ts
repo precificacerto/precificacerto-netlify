@@ -193,6 +193,24 @@ describe('(4) conferirMidiaBaixada — o anexo para o modelo, ou a recusa nomead
             expect(r.anexo.instrucao.endsWith(' ' + PLANTA)).toBe(true)
         }
     })
+    /**
+     * A FICHA DE MEDIÇÃO EM GRADE (dono do produto, 16/12/2026, o caso Anderson): a foto do relatório de medição saiu com linhas fundidas e perdidas,
+     * e sem o X das colunas. A instrução da foto e a do PDF ensinam a ler a grade: uma linha, um item; a coluna marcada; os adicionais; as notas gerais.
+     */
+    it('a instrução da foto e a do PDF ensinam a ler a ficha de medição em grade, antes da regra do cliente', () => {
+        const doPdf_ = conferirMidiaBaixada(pdf(), 'pdf', doPdf('1 0 obj << >> endobj'))
+        const daFoto = conferirMidiaBaixada(midia(), 'imagem', png(800, 600))
+        for (const r of [doPdf_, daFoto]) {
+            if (!('anexo' in r)) throw new Error('sem anexo')
+            const t = r.anexo.instrucao
+            expect(t).toContain('CADA LINHA PREENCHIDA É UM ITEM — nunca junte duas linhas, nem as do mesmo ambiente, e nunca pule uma')
+            expect(t).toContain('150 numa ficha em centímetros é 1500 mm')
+            expect(t).toContain('a coluna marcada com X, sob o grupo do cabeçalho (PVC, Alumínio…), diz a família e a abertura daquela linha')
+            expect(t).toContain('a nota fora da grade (no rodapé, ou "Alumínio preto Linha 25") vale para TODAS as linhas')
+            expect(t).toContain('UMA LINHA POR ITEM da ficha')
+            expect(t.indexOf('FICHA DE MEDIÇÃO EM GRADE')).toBeLessThan(t.indexOf('Um nome de pessoa solto'))
+        }
+    })
     it('o PDF vira bloco document em base64', () => {
         const bytes = doPdf('1 0 obj << >> endobj')
         expect(conferirMidiaBaixada(pdf(), 'pdf', bytes)).toEqual({ ok: true, anexo: expect.objectContaining({ como: 'pdf', bloco: { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Buffer.from(bytes).toString('base64') } } }) })

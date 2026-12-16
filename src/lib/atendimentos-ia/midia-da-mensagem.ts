@@ -212,14 +212,35 @@ export const pdfComSenha = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset
  */
 const EXCECAO_DA_PLANTA = ' Numa PLANTA BAIXA (desenho com carimbo), não: o cliente é o PROPRIETÁRIO escrito no carimbo, quando o vendedor não disse outro;'
     + ' responsável técnico, arquiteto, desenhista e os outros nomes do carimbo nunca são o cliente.'
+/**
+ * A FICHA DE MEDIÇÃO EM GRADE (dono do produto, 16/12/2026, o caso Anderson): o "Relatório de medição de esquadrias" — uma tabela preenchida à mão,
+ * fotografada de lado, com uma linha por item (Qtd, Largura, Altura, Ambiente), colunas de X que dizem a abertura (agrupadas por família: PVC,
+ * Alumínio…), anotações escritas dentro das células ("LINHA 25", "BELÍSSIMA 65", "FIXO"), as colunas de Adicionais no fim (Grade, Tela, Vidros,
+ * Motor) e notas que valem para várias linhas (o rodapé "Alumínio preto Linha 25"; o círculo com "Cerejeira Real"). Lida como texto corrido, a
+ * foto saiu com linhas fundidas (as duas do WC Social viraram uma), linhas perdidas (o Estar 2000 x 2750, o fixo "superior à porta"), medidas
+ * trocadas de linha, e o X da coluna (persiana + vidros de correr) ignorado. Vale para a ficha de qualquer empresa: o guia é a forma, não a De Paula.
+ */
+const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela com Qtd, Largura, Altura, Ambiente e colunas de X), leia assim:'
+    + ' (1) gire a leitura se a foto estiver de lado; (2) CADA LINHA PREENCHIDA É UM ITEM — nunca junte duas linhas, nem as do mesmo ambiente, e nunca pule'
+    + ' uma; linha em branco não é item; conte as linhas e confira que o número de itens é o mesmo; (3) a medida está na unidade da ficha (150 numa ficha'
+    + ' em centímetros é 1500 mm); (4) a coluna marcada com X, sob o grupo do cabeçalho (PVC, Alumínio…), diz a família e a abertura daquela linha'
+    + ' ("Persiana + vidros de correr", "Vidros correr", "Maxim ar", "Fixo", "Pivotante"…); o que estiver ESCRITO numa célula da linha ("LINHA 25",'
+    + ' "BELÍSSIMA 65", "FIXO", uma seta, uma letra num quadrado) é dela; (5) as colunas de Adicionais (Grade, Tela, Vidros, Motor) dão as variáveis da'
+    + ' linha: copie a sigla do vidro como está (GT, MIV…); (6) a nota fora da grade (no rodapé, ou "Alumínio preto Linha 25") vale para TODAS as linhas'
+    + ' que não disserem outra coisa, e a nota dentro de um círculo ou chave vale para as linhas que o círculo abraça (a cor "Cerejeira Real" só nelas);'
+    + ' (7) em texto_da_imagem escreva UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
+    + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; (8) marca ou sigla que você não entende'
+    + ' (uma letra num quadrado, uma seta) entra copiada e vira pergunta — nunca escolha por ela.'
 const INSTRUCAO_DA_IMAGEM = 'A mensagem do vendedor traz uma FOTO (acima). Leia os itens dela como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível na foto NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito na foto, linha a linha, como está.'
+    + FICHA_EM_GRADE
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
     + EXCECAO_DA_PLANTA
 const INSTRUCAO_DO_PDF = 'A mensagem do vendedor traz um PDF (acima). Leia os itens dele como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito no PDF, linha a linha, como está.'
+    + FICHA_EM_GRADE
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
     + EXCECAO_DA_PLANTA
 
