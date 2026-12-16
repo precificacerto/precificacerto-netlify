@@ -696,14 +696,14 @@ export const FIM_DA_ETAPA_UM = 'Com a sua resposta, eu fecho o levantamento.'
 /**
  * A PERGUNTA DA ETAPA 1, ANTES DO ARQUIVO (dono do produto, 16/12/2026: "é proibido sair o item sem uma tipologia [...] que seja perguntado sobre o
  * item tal do papel [...] algo identificando brevemente, uma conversa bem curta e direta"): a série em dúvida e, por item que não fechou, só o número
- * e a medida — "Item 4 (750 x 2.350): como é esta esquadria?". O levantamento sai uma vez só, depois de tudo respondido.
+ * e a medida — "Item 4 (750 x 2.350): como é este item na obra?". O levantamento sai uma vez só, depois de tudo respondido.
  */
 export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>,
     itens: ReadonlyArray<{ ordem: number; largura_mm: number | null; altura_mm: number | null }>): string {
     const partes: string[] = []
     if (duvidas.length) partes.push(fraseDaSerie(duvidas))
     const mm = (n: number | null) => (n === null ? '?' : n.toLocaleString('pt-BR'))
-    for (const i of itens) partes.push(`Item ${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}: como é esta esquadria?`)
+    for (const i of itens) partes.push(`Item ${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}: como é este item na obra?`)
     return `${partes.join('\n')}\n${FIM_DA_ETAPA_UM}`
 }
 
