@@ -128,6 +128,16 @@ describe('(II) a conferência antes de produzir — recusa nomeada, nunca uma fo
         expect(conferirFolha(fecha)).toEqual([])
     })
 
+    /** A ETAPA 1 (dono do produto, 16/12/2026): o arquivo para conferir antes do "sim" não sofre critério — só quantidade e medidas. */
+    it('paraConferir: sem tipologia, sem vendedor, sem condições e com a soma dos ambientes errada, a folha SAI; sem medida, não', () => {
+        const d = dados({ itens: [item({ tipologia: '', quantidade: 4, ambientes: [{ ambiente: 'Sala', quantidade: 1 }] })] })
+        const semCondicoes: typeof d = { ...d, condicoes: { ...d.condicoes, vendedor: null as string | null, comissaoPercentual: null as number | null, comissaoModo: null, rtPercentual: null as number | null, lucroPercentual: null as number | null } }
+        expect(conferirFolha(semCondicoes).length).toBeGreaterThan(0)
+        expect(conferirFolha(semCondicoes, true)).toEqual([])
+        expect(gerarFolhaDoLevantamento(semCondicoes, true).ok).toBe(true)
+        expect(conferirFolha(dados({ itens: [item({ tipologia: '', largura_mm: 0 })] }), true)).toEqual(['Item 1: falta a largura.'])
+    })
+
     it('ambientes não informados não são recusa: a linha sai em branco (nunca um ambiente padrão)', () => {
         expect(conferirFolha(dados({ itens: [item({ ambientes: null })] }))).toEqual([])
         expect(linhaDosAmbientes(item({ ambientes: null }))).toBe('')

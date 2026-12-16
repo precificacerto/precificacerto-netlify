@@ -42,6 +42,8 @@ import { resolverPercentual } from '@/lib/atendimentos-ia/travessia-do-levantame
 
 /** A pergunta que acompanha o arquivo: a confirmação é sobre ELE. */
 export const CONFERE_O_ARQUIVO = 'Confere? Responda sim para eu fazer o levantamento com os preços, ou diga o que muda.'
+/** O nome do item sem tipologia no arquivo da etapa 1 (16/12/2026). */
+export const TIPO_A_CONFIRMAR = 'Tipo a confirmar'
 export const textoDoEnvioDoArquivo = (numero: number, nome: string) => `Levantamento ${numero} “${nome}”: o arquivo está acima, para você conferir.\n\n${CONFERE_O_ARQUIVO}`
 
 /** As colunas do levantamento que o arquivo lê (20261106000002). */
@@ -372,6 +374,8 @@ export async function gerarArquivoDoLevantamento(a: {
     tenantId: string; levantamentoId: string; itens: readonly ItemDoLevantamento[]; definicao: DefinicaoDaTipologia; detalhe: DetalheDaTipologia; geradoEm?: Date
     definicaoDoDesenho?: DefinicaoDaTipologia
     vidroPadrao?: (item: ItemDoLevantamento) => string | null
+    /** A ETAPA 1 (16/12/2026): o arquivo para o vendedor conferir antes do "sim" — sem critério; o item sem tipologia diz "Tipo a confirmar". */
+    paraConferir?: boolean
 }): Promise<{ dados: DadosDaFolha | null; folha: FolhaGerada | FolhaRecusada }> {
     const [levantamento, empresa] = await Promise.all([lerLevantamentoDoArquivo(a.tenantId, a.levantamentoId), lerNomeDaEmpresa(a.tenantId)])
     if (!levantamento) return { dados: null, folha: { ok: false, recusas: [FRASE_DO_LEVANTAMENTO_NAO_ACHADO] } }
@@ -390,5 +394,7 @@ export async function gerarArquivoDoLevantamento(a: {
     // A FALTA DA FIGURA É REGISTRADA (pedido 0037): cada item sem figura vai ao log com o motivo — sem isto, a falta só existia dentro do PDF
     const semFigura = itens.filter((i) => i.semFigura !== null)
     if (semFigura.length) console.error(`[DESENHO] levantamento=${a.levantamentoId} itens=${itens.length} sem_figura=${semFigura.length} ${semFigura.map((i) => `e${i.ordem}:"${i.semFigura}"`).join(' ')}`)
-    return { dados, folha: gerarFolhaDoLevantamento({ ...dados, itens }) }
+    const paraConferir = a.paraConferir === true
+    const nomeados = paraConferir ? itens.map((i) => (i.tipologia.trim() === '' && i.nome.trim() === '' ? { ...i, nome: TIPO_A_CONFIRMAR } : i)) : itens
+    return { dados, folha: gerarFolhaDoLevantamento({ ...dados, itens: nomeados }, paraConferir) }
 }

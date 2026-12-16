@@ -8273,17 +8273,17 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             { ordem: 2, largura_mm: 750, altura_mm: 850, quantidade: 1, vidro: 'MIV' },
         ]
         const doPedro = () => levantamentos().find((l) => /Pedro/.test(String(l.nome)))
-        it('a foto da ficha: o levantamento é gravado, e a resposta é ele e "Confere?", sem pergunta', async () => {
+        it('a foto da ficha: o levantamento é gravado e vai EM ARQUIVO; o corpo é só a frase curta e "Confere?"', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
             await chamarComMidia(foto())
             expect(itensDe(doPedro()?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual([[1500, 1200], [750, 850]])
+            // o arquivo do levantamento foi enviado
+            expect(estado.documentos.length).toBeGreaterThan(0)
             const r = ultimoEnviado()
-            expect(r).toContain('Levantamento “Casa do Pedro”: 2 itens.')
-            expect(r).toContain('1. 2 un · 1.500 x 1.200 mm · JANELA DE CORRER 02 FOLHAS MÓVEIS | EUROPA 42 · VIDRO TEMPERADO INCOLOR 06MM')
-            expect(r).toContain('2. 1 un · 750 x 850 mm · MAXIM-AR')
-            expect(r).toContain('- Rodapé: alumínio branco')
-            expect(r).toContain('Confere?')
+            expect(r).toMatch(/^Levantamento \d+ “Casa do Pedro”: o arquivo está acima\.\n\nConfere\? Responda sim, ou o número do item e o que corrigir\.$/)
+            // nunca a lista no corpo
+            expect(r).not.toContain('1.500 x 1.200')
             expect(r).not.toMatch(/Qual|Me diga|limite|autoriza/i)
             expect(linhaIa().pop()).toContain('da_imagem=leitura')
         })
@@ -8306,7 +8306,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamarComMidia(foto())
             expect(ultimoEnviado()).not.toContain('Confere?')
         })
-        it('a ficha do levantamento em montagem: gravada nele, e a resposta é o levantamento', async () => {
+        it('a ficha do levantamento em montagem: gravada nele, e a resposta é o arquivo', async () => {
             llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
             await chamar('Levantamento Casa do Pedro: DP-02 1200 x 1000')
             estado.download = { bytes: FOTO }
