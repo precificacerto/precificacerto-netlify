@@ -216,7 +216,7 @@ import { CONTINUACOES_DA_LISTA_CORTADA, MAX_TOKENS_DA_PRIMEIRA_CHAMADA, PRAZO_AT
 import { lerFluxo } from '@/lib/atendimentos-ia/resposta-em-fluxo'
 import { CODIGO_DE_FORNECEDOR, PALAVRA_ESQUADRIA, redigir, type MotivoDaRedacao, type Redacao } from '@/lib/atendimentos-ia/redacao-da-resposta'
 import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
-import { CONFERE_O_LEVANTAMENTO, fraseDoLevantamentoLido, linhasDeItemDaFicha } from '@/lib/atendimentos-ia/leitura-da-ficha'
+import { CONFERE_O_LEVANTAMENTO, fraseDoLevantamentoEmArquivo, linhasDeItemDaFicha } from '@/lib/atendimentos-ia/leitura-da-ficha'
 import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { referenciaDaDescricao, resolverVidroDito } from '@/lib/atendimentos-ia/vidro-do-catalogo'
 import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
@@ -3426,11 +3426,19 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A ETAPA 1: A FICHA VOLTA COMO O LEVANTAMENTO (dono do produto, 16/12/2026: "Automaticamente já vem como levantamento. Daí a pessoa confirma
         // o levantamento e aí entra para a segunda etapa, que é verificar as medidas, se tem medida mínima, máxima, se tem alguma correção a ser
         // feita"). A foto ou o PDF de ficha (duas linhas de item ou mais) já foi gravado acima; a resposta deste turno é o LEVANTAMENTO e "Confere?",
-        // no lugar das perguntas de limite e de tipo. Os pedidos de autorização ficam gravados, e as perguntas saem no turno seguinte (a etapa 2)
-        if (pendencia && c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2 && aplicada.itens.length >= 2) {
+        // no lugar das perguntas de limite e de tipo. Os pedidos de autorização ficam gravados, e as perguntas saem no turno seguinte (a etapa 2).
+        // O LEVANTAMENTO VAI EM ARQUIVO (dono do produto, 16/12/2026: "eu proíbo escrever no corpo da mensagem o levantamento. Ele deve ser enviado em
+        // arquivo"): o mesmo arquivo do levantamento de sempre, e no corpo só a frase curta
+        if (pendencia && c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2 && aplicada.itens.length >= 2 && rastro.levantamento !== '-') {
             rastro.daImagem = 'leitura'
-            const descricaoDe = (codigo: string | null) => (codigo === null ? null : tabela.candidatos.find((x) => x.tipologia === codigo)?.descricao ?? null)
-            return await responder(fraseDoLevantamentoLido(alvo?.nome ?? nome, aplicada.itens, textoDaImagem, descricaoDe), 'perguntou', '', false)
+            const { dados, folha } = await gerarArquivoDoLevantamento({ tenantId: c.tenantId, levantamentoId: rastro.levantamento, itens: aplicada.itens, definicao, detalhe, definicaoDoDesenho,
+                vidroPadrao: vidrosDaConta?.ok ? (i) => vidroNoConsiderado(vidrosDaConta!, i, tabela.candidatos) : undefined, paraConferir: true })
+            if ('recusas' in folha) return await responder(fraseDoArquivoRecusado(folha.recusas), 'arquivo-recusado')
+            if (!dados) return await responder(fraseDoArquivoRecusado(['O levantamento não foi achado.']), 'arquivo-recusado')
+            const envio = await enviarDocumento(c.wuzapiToken, c.telefone, folha.nomeDoArquivo, folha.pdf)
+            const doArquivo = `arquivo_paginas=${folha.paginas} arquivo_enviado=${envio.ok ? 'sim' : `nao status_arquivo=${statusDoEnvio(envio)}`}`
+            if (!envio.ok) return await responder(FALHA_NO_ENVIO_DO_ARQUIVO, 'arquivo-nao-enviado', doArquivo, false)
+            return await responder(fraseDoLevantamentoEmArquivo(dados.numero, dados.cliente.nome), 'arquivo', doArquivo, false)
         }
         if (pendencia) {
             // a tipologia que o CÓDIGO descartou (03/11/2026) tem frase própria: nenhuma cabe (a medida e a faixa das que sobraram), ou a

@@ -246,20 +246,25 @@ function textosDaFolha(d: DadosDaFolha): Array<[string, string | null]> {
     return textos
 }
 
-/** Tudo o que impede a folha, nomeado — nunca um valor aproximado no lugar (`faltou-dado-recusa-nomeada.md`). */
-export function conferirFolha(d: DadosDaFolha): string[] {
+/**
+ * Tudo o que impede a folha, nomeado — nunca um valor aproximado no lugar (`faltou-dado-recusa-nomeada.md`).
+ * `paraConferir` (a ETAPA 1, dono do produto, 16/12/2026: "A leitura que vai gerar o levantamento não sofre nenhum critério de aprovação"): o
+ * arquivo que o vendedor confere antes do "sim" sai sem o vendedor, as condições comerciais, a tipologia e a soma dos ambientes — o item sem
+ * tipologia diz "Tipo a confirmar", e o que falta é cobrado depois do "sim" (a etapa 2). Quantidade e medidas continuam exigidas.
+ */
+export function conferirFolha(d: DadosDaFolha, paraConferir = false): string[] {
     const recusas: string[] = []
     if (!d.empresa?.trim()) recusas.push('Falta o nome da empresa.')
     if (!inteiroPositivo(d.numero)) recusas.push('Falta o número do levantamento.')
     if (!d.cliente.nome?.trim()) recusas.push('Falta o nome do cliente.')
     if (d.itens.length === 0) recusas.push('O levantamento não tem nenhum item.')
-    if (!d.condicoes.vendedor?.trim()) recusas.push('Falta o vendedor do levantamento.')
+    if (!paraConferir && !d.condicoes.vendedor?.trim()) recusas.push('Falta o vendedor do levantamento.')
     const faltam: string[] = []
     if (!percentualValido(d.condicoes.comissaoPercentual)) faltam.push('a comissão (%)')
     if (d.condicoes.comissaoModo !== 'PROPORCIONAL' && d.condicoes.comissaoModo !== 'CONGELADA') faltam.push('o modo da comissão')
     if (!percentualValido(d.condicoes.rtPercentual)) faltam.push('a reserva técnica (%)')
     if (!percentualValido(d.condicoes.lucroPercentual)) faltam.push('o lucro projetado (%)')
-    if (faltam.length) recusas.push(`Faltam, nas condições comerciais: ${faltam.join(', ')}.`)
+    if (faltam.length && !paraConferir) recusas.push(`Faltam, nas condições comerciais: ${faltam.join(', ')}.`)
     if (d.cliente.dataEntrega !== null && dataCurta(d.cliente.dataEntrega) === null) recusas.push(`A data de entrega "${d.cliente.dataEntrega}" não é uma data.`)
     for (const i of d.itens) {
         const n = nomeDoItem(i)
@@ -267,9 +272,10 @@ export function conferirFolha(d: DadosDaFolha): string[] {
         if (!inteiroPositivo(i.quantidade)) campos.push('a quantidade')
         if (!inteiroPositivo(i.largura_mm)) campos.push('a largura')
         if (!inteiroPositivo(i.altura_mm)) campos.push('a altura')
-        if (!i.tipologia?.trim()) campos.push('a tipologia')
+        if (!i.tipologia?.trim() && !paraConferir) campos.push('a tipologia')
         if (campos.length) { recusas.push(`${n}: falta ${campos.join(', ')}.`); continue }
-        if (i.ambientes !== null) {
+        if (paraConferir && !i.tipologia?.trim()) continue
+        if (i.ambientes !== null && !paraConferir) {
             if (i.ambientes.some((a) => !inteiroPositivo(a.quantidade) || !a.ambiente.trim())) {
                 recusas.push(`${n}: todo ambiente precisa de nome e de quantidade inteira maior que zero.`)
             } else {
@@ -865,8 +871,8 @@ export function planoDaFolha(d: DadosDaFolha): { paginas: PaginaDaFolha[]; altur
 }
 
 /** A folha do levantamento: confere, pagina e desenha. Recusa nomeada quando falta dado — nunca uma folha aproximada. */
-export function gerarFolhaDoLevantamento(d: DadosDaFolha): FolhaGerada | FolhaRecusada {
-    const recusas = conferirFolha(d)
+export function gerarFolhaDoLevantamento(d: DadosDaFolha, paraConferir = false): FolhaGerada | FolhaRecusada {
+    const recusas = conferirFolha(d, paraConferir)
     if (recusas.length) return { ok: false, recusas }
     const itens = [...d.itens].sort((a, b) => a.ordem - b.ordem)
     const dados: DadosDaFolha = { ...d, itens }
