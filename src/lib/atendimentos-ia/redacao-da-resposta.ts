@@ -17,7 +17,7 @@
  * arremate interno" numa lista de opções) ficam por conta do modelo, instruído a manter tudo. Nenhum número da resposta
  * nasce no modelo: todos vêm do rascunho, e o que não estiver nele cai na validação.
  */
-import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
+import { MODELO_DAS_TAREFAS_SIMPLES, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
 import { prazo } from '@/lib/atendimentos-ia/prazo'
 import { blocosDoSistema } from '@/lib/atendimentos-ia/pedido-ao-modelo'
 import { temDinheiro } from '@/lib/atendimentos-ia/contexto-do-atendimento'
@@ -99,7 +99,8 @@ export async function redigir(chave: string, rascunho: string, c: ContextoDaReda
             headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': VERSAO_DA_API_ANTHROPIC },
             signal: limite.signal,
             body: JSON.stringify({
-                model: MODELO_PADRAO_DA_IA,
+                // a redação é tarefa simples e conferida (`redacaoValida`): o modelo mais barato (16/12/2026)
+                model: MODELO_DAS_TAREFAS_SIMPLES,
                 max_tokens: 400,
                 output_config: { effort: 'low' },
                 // o sistema da redação é todo estável por conta: um bloco só, marcado para o cache (05/11/2026)

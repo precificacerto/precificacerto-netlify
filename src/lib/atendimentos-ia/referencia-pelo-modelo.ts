@@ -3,7 +3,7 @@
  * MODELO, com o contexto da conversa e a LISTA do catálogo, o 3º. O modelo PROPÕE a referência; o CÓDIGO confere que ela existe na lista e que é única
  * (`validarReferenciaProposta`) — o que o modelo inventa não passa. Achou: usa e diz o que entendeu. Só pergunta se as três camadas falharem.
  */
-import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
+import { MODELO_DAS_TAREFAS_SIMPLES, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
 import { prazo } from '@/lib/atendimentos-ia/prazo'
 import { lerTextosDosAgentes } from '@/lib/atendimentos-ia/catalogo-de-agentes'
 import type { MensagemDoHistorico } from '@/lib/atendimentos-ia/conversa-gravada'
@@ -42,7 +42,8 @@ export async function proporReferencia(chave: string | undefined, palavra: strin
             headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': VERSAO_DA_API_ANTHROPIC },
             signal: limite.signal,
             body: JSON.stringify({
-                model: MODELO_PADRAO_DA_IA, max_tokens: 100, output_config: { effort: 'low' }, system: textos.referencia,
+                // a referência é escolha conferida na lista (`validarReferenciaProposta`): o modelo mais barato (16/12/2026)
+                model: MODELO_DAS_TAREFAS_SIMPLES, max_tokens: 100, output_config: { effort: 'low' }, system: textos.referencia,
                 messages: [...historico, { role: 'user', content: pedidoDaReferencia(palavra, opcoes) }],
             }),
         })
