@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, FIM_DA_PERGUNTA_DA_SERIE, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -142,5 +142,22 @@ describe('o extra negado não é dito', () => {
         expect(atributosDitos('Hall | nenhuma coluna | puxador').extras.has('coluna')).toBe(false)
         expect(atributosDitos('janela sem coluna').extras.has('coluna')).toBe(false)
         expect(atributosDitos('janela com coluna').extras.has('coluna')).toBe(true)
+    })
+})
+
+describe('a etapa 1 nunca entrega item sem tipologia: pergunta curta antes do arquivo', () => {
+    it('a série e, por item que não fechou, só o número e a medida; o fim fixo que mantém o turno seguinte na etapa 1', () => {
+        const f = fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] }],
+            [{ ordem: 4, largura_mm: 750, altura_mm: 2350 }, { ordem: 12, largura_mm: 750, altura_mm: null }])
+        expect(f.split('\n')).toEqual([
+            'Na linha Belíssima, considero a série 40 ou 65?', FIM_DA_PERGUNTA_DA_SERIE,
+            'Item 4 (750 x 2.350): como é este item na obra?',
+            'Item 12 (750 x ?): como é este item na obra?',
+            FIM_DA_ETAPA_UM,
+        ])
+        expect(seriesDaPergunta(f)).toEqual(['40', '65'])
+    })
+    it('sem dúvida de série, só os itens; sem medida, só o número', () => {
+        expect(fraseDaEtapaUm([], [{ ordem: 14, largura_mm: null, altura_mm: null }])).toBe(`Item 14: como é este item na obra?\n${FIM_DA_ETAPA_UM}`)
     })
 })

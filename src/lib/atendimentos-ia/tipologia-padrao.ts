@@ -691,6 +691,22 @@ export function linhaParaOVendedor(linha: string): string {
 /** O fim fixo da pergunta da série: é por ele que o turno seguinte sabe que a mensagem do vendedor responde a ela. */
 export const FIM_DA_PERGUNTA_DA_SERIE = 'Se algum item for de outra série, me diga o número dele.'
 const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ou ${xs[xs.length - 1]}`)
+/** O fim fixo de toda pergunta da etapa 1 (a série e os itens que não fecharam): é por ele que o turno seguinte continua na etapa 1. */
+export const FIM_DA_ETAPA_UM = 'Com a sua resposta, eu fecho o levantamento.'
+/**
+ * A PERGUNTA DA ETAPA 1, ANTES DO ARQUIVO (dono do produto, 16/12/2026: "é proibido sair o item sem uma tipologia [...] que seja perguntado sobre o
+ * item tal do papel [...] algo identificando brevemente, uma conversa bem curta e direta"): a série em dúvida e, por item que não fechou, só o número
+ * e a medida — "Item 4 (750 x 2.350): como é este item na obra?". O levantamento sai uma vez só, depois de tudo respondido.
+ */
+export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>,
+    itens: ReadonlyArray<{ ordem: number; largura_mm: number | null; altura_mm: number | null }>): string {
+    const partes: string[] = []
+    if (duvidas.length) partes.push(fraseDaSerie(duvidas))
+    const mm = (n: number | null) => (n === null ? '?' : n.toLocaleString('pt-BR'))
+    for (const i of itens) partes.push(`Item ${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}: como é este item na obra?`)
+    return `${partes.join('\n')}\n${FIM_DA_ETAPA_UM}`
+}
+
 /** A pergunta da série, antes do levantamento: uma linha por linha de produto em dúvida, e o fim fixo uma vez. */
 export function fraseDaSerie(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>): string {
     const vistas = new Map<string, Set<string>>()
