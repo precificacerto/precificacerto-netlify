@@ -9,8 +9,8 @@
  *   2. a resposta do vendedor nunca era lida pela pergunta dos tipos — só a decisão final a lia —, então a pergunta se repetia para sempre.
  */
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: { from: () => ({}) } }))
-import { atributosDaDescricao, fraseDosTiposDitos, padraoDaEsquadria, tipoCurto, type DecisaoDoPadrao } from '@/lib/atendimentos-ia/tipologia-padrao'
-import { palavrasDoTipo, serveAoTrecho, tiposDitos, trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { atributosDaDescricao, fraseDoPadraoQueFalta, fraseDosTiposDitos, padraoDaEsquadria, tipoCurto, type DecisaoDoPadrao } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { itemCitado, palavrasDoTipo, serveAoTrecho, tiposDitos, trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 
@@ -19,7 +19,7 @@ const candidatos = p.detalhes.map((d) => ({
     tipologia: d.tipologia as string, descricao: d.descricao as string, tipo: d.tipo as string | null, familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', linha: d.linha as string | null,
     larg_min_mm: d.larg_min_mm ?? null, larg_max_mm: d.larg_max_mm ?? null, alt_min_mm: d.alt_min_mm ?? null, alt_max_mm: d.alt_max_mm ?? null,
     caminho: /^BL65-/.test(d.tipologia as string) ? 'LINHA 25 (BELÍSSIMA) › 65' : /^BL(40|80)-/.test(d.tipologia as string) ? `LINHA 25 (BELÍSSIMA) › ${(d.tipologia as string).slice(2, 4)}`
-        : d.tipologia === 'FIXO L-25 (25-001)' ? 'LINHA 25 (BELÍSSIMA) › FIXO' : 'INDEPENDENTES › A DEFINIR',
+        : d.tipologia === 'FIXO L-25 (25-001)' ? 'LINHA 25 (BELÍSSIMA) › FIXO' : /^BELMAX-/.test(d.tipologia as string) ? 'LINHA 25 (BELÍSSIMA) › MAXIM-AR' : 'INDEPENDENTES › A DEFINIR',
 })).concat([
     // a porta com bandeira fixa da Belíssima 65 entrou depois do payload v2 (lote WVetro de 12/12/2026); a linha como está em produção, lida em 15/12/2026
     { tipologia: 'BL65-PCBF200', descricao: 'PORTA 02 FOLHAS DE CORRER COM BANDEIRA FIXA - BELÍSSIMA 65', tipo: 'Porta de correr', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA',
@@ -104,5 +104,43 @@ describe('porta-janela é porta de correr; fixo junto de outro tipo é a bandeir
     })
     it('o fixo sozinho continua sendo o tipo Fixo', () => {
         expect(tipologiaDe(decide('fixo 1000x500', 1000, 500))).toBe('FIXO L-25 (25-001)')
+    })
+})
+
+/**
+ * A LINHA QUE CITA O ITEM PELO NÚMERO (dono do produto, 16/12/2026) — o caso Anderson, terceira rodada (12:00 UTC): à pergunta dos itens 3 e 4 o vendedor
+ * respondeu "3 - Porta de correr 2 folhas" / "4 - Maxim ar com fixo inferior (Maxim-ar sobreposta ao fixo)". Sem medida, nenhuma das linhas se ligava a
+ * item, e o item 4 recebeu a pergunta das portas de correr de 2 folhas. E "fixo inferior" é o PEITORIL, não a bandeira.
+ */
+describe('a resposta que cita os itens pelo número', () => {
+    const RESPOSTA = '3 - Porta de correr 2 folhas\n4 - Maxim ar com fixo inferior (Maxim-ar sobreposta ao fixo)'
+    const decideItem = (ordem: number, l: number, a: number, abertura: 'porta' | 'janela' | null = null) =>
+        padraoDaEsquadria({ ...itemVazio(ordem), largura_mm: l, altura_mm: a }, abertura, trechosDoAcumulado([RESPOSTA], tipos), candidatos, undefined, RESPOSTA, [PEDIDO])
+    it('cada linha sabe o item que cita; "2 folhas" não cita item', () => {
+        expect(trechosDoAcumulado([RESPOSTA], tipos).map((t) => t.item)).toEqual([3, 4])
+        expect(itemCitado('item 4: maxim-ar')).toBe(4)
+        expect(itemCitado('4) fixo')).toBe(4)
+        expect(itemCitado('2 folhas de correr')).toBeNull()
+        expect(trechosDoAcumulado(['3 - porta de correr 1500x2350'], tipos)[0].item).toBeUndefined()
+    })
+    it('o item 4 é o maxim-ar com PEITORIL fixo da Belíssima (o limite de largura é do motor), nunca a pergunta das portas', () => {
+        const r = decideItem(4, 750, 2350, 'porta')
+        expect(fraseDoPadraoQueFalta(r.decisao) ?? '').not.toMatch(/Porta 02 folhas/i)
+        expect(r.paraAutorizar?.tipologia).toBe('BELMAX-100')
+    })
+    it('o item 3 lê só a linha dele: porta de correr', () => {
+        const r = decideItem(3, 1500, 2350)
+        expect(fraseDoPadraoQueFalta(r.decisao) ?? '').not.toMatch(/maxim/i)
+        const cs = 'candidatas' in r.decisao ? r.decisao.candidatas : 'tipologia' in r.decisao ? [r.decisao.tipologia] : []
+        expect(cs.length).toBeGreaterThan(0)
+        expect(cs.every((c) => /^BL65-PC/.test(c))).toBe(true)
+    })
+    it('o item que nenhuma linha cita não pega a linha citada de outro', () => {
+        const r = padraoDaEsquadria({ ...itemVazio(5), largura_mm: 1000, altura_mm: 1000 }, null, trechosDoAcumulado(['3 - Porta de correr 2 folhas'], tipos), candidatos, undefined, '', [PEDIDO])
+        expect('motivo' in r.decisao && r.decisao.motivo).toBe('SEM_ABERTURA')
+    })
+    it('"fixo em cima" continua sendo a bandeira', () => {
+        const r = padraoDaEsquadria({ ...itemVazio(1), largura_mm: 2000, altura_mm: 2750 }, null, trechosDoAcumulado(['porta de correr 2 folhas com fixo em cima 2000x2750'], tipos), candidatos, undefined, '', [PEDIDO])
+        expect('tipologia' in r.decisao && r.decisao.tipologia).toBe('BL65-PCBF200')
     })
 })
