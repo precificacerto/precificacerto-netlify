@@ -15,6 +15,10 @@ import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 
 const p = lerPayloadDaMigracao('v2')
+/** Os limites destas tipologias como estão em produção (lidos em 16/12/2026): no payload v2 elas vêm sem limite. */
+const LIMITES_DE_PRODUCAO: Record<string, { larg_max_mm: number; alt_max_mm: number }> = {
+    'BL65-JCI200': { larg_max_mm: 1600, alt_max_mm: 1930 }, 'BL65-JCI201': { larg_max_mm: 2200, alt_max_mm: 1930 }, 'BL65-PCI200': { larg_max_mm: 1500, alt_max_mm: 2450 },
+}
 const candidatos = p.detalhes.map((d) => ({
     tipologia: d.tipologia as string, descricao: d.descricao as string, tipo: d.tipo as string | null, familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', linha: d.linha as string | null,
     larg_min_mm: d.larg_min_mm ?? null, larg_max_mm: d.larg_max_mm ?? null, alt_min_mm: d.alt_min_mm ?? null, alt_max_mm: d.alt_max_mm ?? null,
@@ -24,7 +28,7 @@ const candidatos = p.detalhes.map((d) => ({
     // a porta com bandeira fixa da Belíssima 65 entrou depois do payload v2 (lote WVetro de 12/12/2026); a linha como está em produção, lida em 15/12/2026
     { tipologia: 'BL65-PCBF200', descricao: 'PORTA 02 FOLHAS DE CORRER COM BANDEIRA FIXA - BELÍSSIMA 65', tipo: 'Porta de correr', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA',
         linha: 'VEZA | BL65', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null, caminho: 'LINHA 25 (BELÍSSIMA) › 65' },
-])
+]).map((c) => ({ ...c, ...(LIMITES_DE_PRODUCAO[c.tipologia] ?? {}) }))
 const tipos = [...new Set(candidatos.map((c) => c.tipo).filter((t): t is string => typeof t === 'string'))]
 const PEDIDO = '[imagem] Segue dados clientes no cabeçalho, em aluminio belissima 65 preto, alguns itens em cerejeira'
 const decide = (texto: string, l: number, a: number, resposta = '') =>
@@ -94,7 +98,7 @@ describe('porta-janela é porta de correr; fixo junto de outro tipo é a bandeir
         expect(tipologiaDe(decide('porta de correr 2 folhas com bandeira fixa 2000x2750', 2000, 2750))).toBe('BL65-PCBF200')
     })
     it('"porta-janela de correr 2 folhas" é porta de correr, sem bandeira', () => {
-        const d = decide('porta-janela de correr 2 folhas 1500x2200', 1500, 2200)
+        const d = decide('porta-janela de correr 2 folhas 1200x2200', 1200, 2200)
         expect(motivo(d)).not.toBe('TIPOS_DITOS')
         expect(motivo(d)).not.toBe('SEM_ABERTURA')
         const cs = candidatasDe(d) as string[]
@@ -129,7 +133,7 @@ describe('a resposta que cita os itens pelo número', () => {
         expect(r.paraAutorizar?.tipologia).toBe('BELMAX-100')
     })
     it('o item 3 lê só a linha dele: porta de correr', () => {
-        const r = decideItem(3, 1500, 2350)
+        const r = decideItem(3, 1200, 2200)
         expect(fraseDoPadraoQueFalta(r.decisao) ?? '').not.toMatch(/maxim/i)
         const cs = 'candidatas' in r.decisao ? r.decisao.candidatas : 'tipologia' in r.decisao ? [r.decisao.tipologia] : []
         expect(cs.length).toBeGreaterThan(0)
@@ -142,5 +146,36 @@ describe('a resposta que cita os itens pelo número', () => {
     it('"fixo em cima" continua sendo a bandeira', () => {
         const r = padraoDaEsquadria({ ...itemVazio(1), largura_mm: 2000, altura_mm: 2750 }, null, trechosDoAcumulado(['porta de correr 2 folhas com fixo em cima 2000x2750'], tipos), candidatos, undefined, '', [PEDIDO])
         expect('tipologia' in r.decisao && r.decisao.tipologia).toBe('BL65-PCBF200')
+    })
+})
+
+/**
+ * A FICHA DE MEDIÇÃO DO ANDERSON (dono do produto, 16/12/2026): "Como que o agente vai gravar a janela de correr sem persiana se foi marcado como
+ * persiana, vidros de correr? E a largura e a altura vai definir se ela vai se tornar uma janela ou uma porta-janela." Na VEZA, a esquadria com
+ * persiana é a INTEGRADA (BL65-JCI200, BL65-PCI200).
+ */
+describe('a linha da ficha: "persiana + vidros de correr" e a medida que decide janela ou porta', () => {
+    const decideLinha = (texto: string, l: number, a: number) =>
+        padraoDaEsquadria({ ...itemVazio(1), largura_mm: l, altura_mm: a }, null, trechosDoAcumulado([texto], tipos), candidatos, undefined, '', [PEDIDO]).decisao
+    const opcoes = (d: DecisaoDoPadrao) => ('candidatas' in d ? d.candidatas : 'tipologia' in d ? [d.tipologia] : [])
+    it('1500 x 1350 com persiana: as janelas INTEGRADAS da Belíssima 65, nunca a de correr sem persiana', () => {
+        const cs = opcoes(decideLinha('1) 2 | 150 x 135 (1500 x 1350 mm) | Quarto | Persiana + vidros de correr | Linha 25 | 6T', 1500, 1350))
+        expect(cs.length).toBeGreaterThan(0)
+        expect(cs.every((c) => /^BL65-JCI/.test(c))).toBe(true)
+    })
+    it('1500 x 2350 com persiana: nenhuma janela integrada chega a essa altura, e a porta integrada cabe — é porta', () => {
+        const cs = opcoes(decideLinha('3) 1 | 150 x 235 (1500 x 2350 mm) | Suíte | Persiana + vidros de correr | Linha 25 | 6T', 1500, 2350))
+        expect(cs.length).toBeGreaterThan(0)
+        expect(cs.every((c) => /^BL65-PCI/.test(c))).toBe(true)
+    })
+    it('se nem a porta cabe, fica a leitura de janela (a porta não é chute)', () => {
+        const d = decideLinha('9) 1 | 300 x 300 (3000 x 3000 mm) | Sala | Persiana + vidros de correr', 3000, 3000)
+        const texto = JSON.stringify(d)
+        expect(texto).not.toMatch(/PCI/)
+        expect(texto).toMatch(/JCI/)
+    })
+    it('a palavra dita continua decidindo: "janela" alta não vira porta', () => {
+        const d = decideLinha('janela de correr com persiana 1500 x 2350', 1500, 2350)
+        expect(opcoes(d).some((c) => /-PC/.test(c))).toBe(false)
     })
 })
