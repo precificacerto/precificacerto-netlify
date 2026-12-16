@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, FIM_DA_PERGUNTA_DA_SERIE, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -142,5 +142,21 @@ describe('o extra negado não é dito', () => {
         expect(atributosDitos('Hall | nenhuma coluna | puxador').extras.has('coluna')).toBe(false)
         expect(atributosDitos('janela sem coluna').extras.has('coluna')).toBe(false)
         expect(atributosDitos('janela com coluna').extras.has('coluna')).toBe(true)
+    })
+})
+
+describe('a etapa 1 nunca entrega item sem tipologia: pergunta antes do arquivo', () => {
+    it('a série e cada item que não fechou, com o que falta nele; o fim fixo que mantém o turno seguinte na etapa 1', () => {
+        const f = fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] }], [{ ordem: 4, frase: 'Este item pode ser A ou B. Qual é?' }, { ordem: 12, frase: null }])
+        expect(f.split('\n')).toEqual([
+            'Na linha Belíssima, considero a série 40 ou 65?', FIM_DA_PERGUNTA_DA_SERIE,
+            'Item 4: Este item pode ser A ou B. Qual é?',
+            'Item 12: qual é o tipo desta esquadria (como ela abre e quantas folhas tem)?',
+            FIM_DA_ETAPA_UM,
+        ])
+        expect(seriesDaPergunta(f)).toEqual(['40', '65'])
+    })
+    it('sem dúvida de série, só os itens', () => {
+        expect(fraseDaEtapaUm([], [{ ordem: 14, frase: null }])).toBe(`Item 14: qual é o tipo desta esquadria (como ela abre e quantas folhas tem)?\n${FIM_DA_ETAPA_UM}`)
     })
 })

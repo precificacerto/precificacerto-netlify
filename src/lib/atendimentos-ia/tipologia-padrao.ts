@@ -691,6 +691,19 @@ export function linhaParaOVendedor(linha: string): string {
 /** O fim fixo da pergunta da série: é por ele que o turno seguinte sabe que a mensagem do vendedor responde a ela. */
 export const FIM_DA_PERGUNTA_DA_SERIE = 'Se algum item for de outra série, me diga o número dele.'
 const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ou ${xs[xs.length - 1]}`)
+/** O fim fixo de toda pergunta da etapa 1 (a série e os itens que não fecharam): é por ele que o turno seguinte continua na etapa 1. */
+export const FIM_DA_ETAPA_UM = 'Com a sua resposta, eu fecho o levantamento.'
+/**
+ * A PERGUNTA DA ETAPA 1, ANTES DO ARQUIVO (dono do produto, 16/12/2026): a série em dúvida e cada item que não fechou, com o que falta nele (a frase
+ * do decisor, ou, sem ela, o tipo). Nunca o arquivo com item sem tipologia.
+ */
+export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>, itens: ReadonlyArray<{ ordem: number; frase: string | null }>): string {
+    const partes: string[] = []
+    if (duvidas.length) partes.push(fraseDaSerie(duvidas))
+    for (const i of itens) partes.push(`Item ${i.ordem}: ${i.frase ?? 'qual é o tipo desta esquadria (como ela abre e quantas folhas tem)?'}`)
+    return `${partes.join('\n')}\n${FIM_DA_ETAPA_UM}`
+}
+
 /** A pergunta da série, antes do levantamento: uma linha por linha de produto em dúvida, e o fim fixo uma vez. */
 export function fraseDaSerie(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>): string {
     const vistas = new Map<string, Set<string>>()
