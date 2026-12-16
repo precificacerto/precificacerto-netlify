@@ -113,6 +113,8 @@ export const TIPO_FORA_DO_MOTOR = /\b(basculantes?|projetantes?|guilhotinas?|cam
 export const PALAVRA_DE_TIPO = /\b(correr|abrir|giro|pivotante\w*|oscilo\w*|batente|maxim\w*|fix[oa]s?)\b/
 
 /** "bandeira fixa", "peitoril fixo", "bandeira e peitoril fixo": o fixo que qualifica a bandeira ou o peitoril, não o tipo da esquadria. */
+/** O fixo dito EMBAIXO da esquadria: "fixo inferior", "fixo embaixo", "fixo abaixo", "sobreposta ao fixo" (a folha em cima do fixo). */
+const FIXO_EMBAIXO = /\bfix[oa]s?\s+(inferior(es)?|embaixo|em\s+baixo|abaixo|de\s+baixo|debaixo)\b|\bsobrepost[oa]s?\s+(a[o]?|sobre\s+o)\s+fix[oa]\b|\bsobre\s+o\s+fix[oa]\b/
 const FIXO_DE_ATRIBUTO = /\b(bandeiras?|peitor(il|is))(\s+e\s+(bandeiras?|peitor(il|is)))?\s+fix[oa]s?\b/g
 
 /** O único tipo cujo natural é DOIS: o correr (janela ou porta) = 2 folhas / 2 caixilhos (dono do produto, 05/11 e 11/11/2026). */
@@ -354,7 +356,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     const tiposDaEmpresa = [...new Set(candidatos.map((c) => c.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
     // A LINHA DA ESQUADRIA (13/11/2026): a linha cuja medida é a largura e a altura desta esquadria é dela, e só ela fala por ela — as outras
     // linhas da mensagem (a janela maxim-ar, a de correr) não lhe emprestam tipo. Sem linha ligada pela medida, o de antes: os trechos da abertura.
-    const doItem = trechos.filter((t) => linhaDaEsquadria(t, item))
+    // a linha que CITA o item pelo número também é dele (16/12/2026); a que cita OUTRO item nunca fala por este
+    const doItem = trechos.filter((t) => linhaDaEsquadria(t, item) || t.item === item.ordem)
+    trechos = trechos.filter((t) => t.item === undefined || t.item === item.ordem)
     // O CAMINHO DITO (15/12/2026): a linha e a série do organograma ditas no item (o trecho e o bloco dele) ou, sem isso, no pedido inteiro
     const textosDoCaminho = [doItem.map((t) => `${t.texto} ${t.bloco ?? ''}`).join(' '), textosDoPedido.join('\n')]
     const doCaminho = doCaminhoDito(candidatos, textosDoCaminho)
@@ -363,7 +367,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     // sem a linha da esquadria: a abertura que TODOS os trechos dizem (uma só); nenhum dizendo, JANELA (20/11/2026: "sem palavra, janela"); porta
     // numa linha e janela noutra, sem a medida que ligue a esquadria a uma delas, continua sem abertura
     const deTodos = new Set(trechos.map((t) => t.abertura).filter((a): a is Abertura => a !== null))
-    const abertura = abertura_ ?? (daLinha.size === 1 ? [...daLinha][0] : doItem.length === 0 && deTodos.size === 1 ? [...deTodos][0] : doItem.length === 0 && deTodos.size === 0 && trechos.length > 0 ? ABERTURA_SEM_PALAVRA : null)
+    // a linha que CITA o item é o vendedor falando dele agora: a abertura dela (uma só) vale sobre a que o modelo propôs (16/12/2026)
+    const daCitada = new Set(doItem.filter((t) => t.item === item.ordem).map((t) => t.abertura).filter((a): a is Abertura => a !== null))
+    const abertura = (daCitada.size === 1 ? [...daCitada][0] : null) ?? abertura_ ?? (daLinha.size === 1 ? [...daLinha][0] : doItem.length === 0 && deTodos.size === 1 ? [...deTodos][0] : doItem.length === 0 && deTodos.size === 0 && trechos.length > 0 ? ABERTURA_SEM_PALAVRA : null)
     if (abertura === null) return falta({ motivo: 'SEM_ABERTURA' }, FRASE_SEM_ABERTURA)
     const dela = (doItem.length > 0 ? doItem : trechos).filter((t) => t.abertura === abertura)
     if (dela.length === 0) return falta({ motivo: 'SEM_TRECHO' }, FRASE_SEM_TRECHO)
@@ -376,10 +382,11 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
         for (const t of [...tiposDoMotor]) if (tipoCurto(t) === 'fixo') tiposDoMotor.delete(t)
     }
     // FIXO É BANDEIRA FIXA (dono do produto, 15/12/2026: "fixo ou bandeira fixa é a mesma coisa"): o fixo dito JUNTO de outro tipo ("porta de
-    // correr com fixo") não é a esquadria fixa — é a bandeira fixa dela. Sozinho, o fixo continua sendo o tipo Fixo. E a bandeira não dita não entra
+    // correr com fixo") não é a esquadria fixa — é a bandeira fixa dela. Sozinho, o fixo continua sendo o tipo Fixo. E a bandeira não dita não entra.
+    // O FIXO EMBAIXO É O PEITORIL (16/12/2026, o caso Anderson: "Maxim ar com fixo inferior (Maxim-ar sobreposta ao fixo)"): a bandeira fica em cima
     if ([...tiposDoMotor].some((t) => tipoCurto(t) === 'fixo') && [...tiposDoMotor].some((t) => { const c = tipoCurto(t); return c !== null && c !== 'fixo' })) {
         for (const t of [...tiposDoMotor]) if (tipoCurto(t) === 'fixo') tiposDoMotor.delete(t)
-        ditos = { ...ditos, extras: new Set<Extra>([...ditos.extras, 'bandeira']) }
+        ditos = { ...ditos, extras: new Set<Extra>([...ditos.extras, FIXO_EMBAIXO.test(semAcento(texto)) ? 'peitoril' : 'bandeira']) }
     }
     // o tipo dito vale; sem tipo dito, DE CORRER — a porta (05/11/2026) e também a janela (dono do produto, 20/11/2026: "O FORMATO padrão é DE
     // CORRER. Giro/abrir só quando ele disser; se ele não disser, não pergunte")

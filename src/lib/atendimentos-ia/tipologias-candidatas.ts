@@ -190,6 +190,18 @@ export type TrechoDoAcumulado = {
      * quem precisa ler o que o vendedor disse do item fora das linhas de abertura e tipo (a linha de produto, "Europa 60"). Ausente fora de ficha.
      */
     bloco?: string
+    /**
+     * O ITEM QUE A LINHA CITA PELO NÚMERO (dono do produto, 16/12/2026, o caso Anderson): "3 - Porta de correr 2 folhas" / "4 - Maxim ar com fixo
+     * inferior", a resposta à pergunta dos itens 3 e 4. Sem medida, a linha não se ligava a item nenhum, e a porta do 3 caiu no 4. Só a linha SEM
+     * medida cita pelo número (a que tem medida se liga por ela).
+     */
+    item?: number
+}
+const ITEM_CITADO = /^\s*(?:[-*•]\s*)?(?:item\s*(\d{1,3})\b\s*[-–—:.)]?|(\d{1,3})\s*[-–—:.)])\s*\S/i
+/** O número do item que a linha cita no começo ("3 - porta", "item 4: maxim-ar", "4) fixo"), ou null. "2 folhas" não cita item. */
+export function itemCitado(linha: string): number | null {
+    const m = ITEM_CITADO.exec(semAcento(linha))
+    return m ? Number(m[1] ?? m[2]) : null
 }
 
 // ── A FICHA POR ITEM (dono do produto, 18/11/2026, o caso Daiane Pilger) ─────────────────────────────────
@@ -328,7 +340,8 @@ export function trechosDoAcumulado(textos: readonly string[], tipos: readonly st
                 // A PALAVRA DECIDE (20/11/2026): a linha que não diz porta nem janela é JANELA — com uma medida, com duas, sem nenhuma; a altura não
                 // decide. A linha que diz as duas (fora de "porta janela") fica sem abertura, como antes
                 const abertura = dita ?? (palavrasDeAbertura(linha).size === 0 ? ABERTURA_SEM_PALAVRA : null)
-                trechos.push({ abertura, tipos: ditos, texto: linha, medidas: todas, ...(bloco.medida !== null ? { bloco: bloco.texto } : {}) })
+                const citado = todas.length === 0 ? itemCitado(crua) : null
+                trechos.push({ abertura, tipos: ditos, texto: linha, medidas: todas, ...(bloco.medida !== null ? { bloco: bloco.texto } : {}), ...(citado !== null ? { item: citado } : {}) })
             }
         }
     }
