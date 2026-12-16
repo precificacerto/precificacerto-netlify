@@ -216,6 +216,7 @@ import { CONTINUACOES_DA_LISTA_CORTADA, MAX_TOKENS_DA_PRIMEIRA_CHAMADA, PRAZO_AT
 import { lerFluxo } from '@/lib/atendimentos-ia/resposta-em-fluxo'
 import { CODIGO_DE_FORNECEDOR, PALAVRA_ESQUADRIA, redigir, type MotivoDaRedacao, type Redacao } from '@/lib/atendimentos-ia/redacao-da-resposta'
 import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
+import { corrigirPelaOrdem, fraseDaLeitura, linhasDeItemDaFicha } from '@/lib/atendimentos-ia/leitura-da-ficha'
 import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { referenciaDaDescricao, resolverVidroDito } from '@/lib/atendimentos-ia/vidro-do-catalogo'
 import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
@@ -2487,6 +2488,23 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             }
             return await falar(fraseDeNaoRegistrei(textoDaPergunta), 'nao-avancou')
         }
+        // A ETAPA 1 É SÓ ENTENDER (dono do produto, 16/12/2026: "A leitura que vai gerar o levantamento não sofre nenhum critério de aprovação. Ela
+        // só tem que entender o que foi pedido [...] Depois da confirmação do vendedor, aí ele vai evoluir"). A FICHA (foto ou PDF com duas linhas de
+        // item ou mais) volta como a TABELA LIDA e "Confere?", antes de qualquer limite, tipologia ou catálogo. O lido fica na CONFIRMAR_DA_IMAGEM
+        // (o texto da foto e as esquadrias); o "sim" segue pelo caminho dela, para o levantamento
+        {
+            const itensLidos = comImagem?.itens ?? emEspera
+            const nomeDaLeitura = emMontagem !== undefined && !saiDaMontagem ? emMontagem.nome : nomeNaMensagem !== null ? nomeSemPrefixo(nomeNaMensagem) : null
+            if (c.midia && guardaLida && aberta?.p.pergunta !== 'CONFIRMAR_DA_IMAGEM' && nomeDaLeitura !== null
+                && linhasDeItemDaFicha(textoDaImagem) >= 2 && itensLidos.length >= 2) {
+                const p: PerguntaEmAberto = { pergunta: 'CONFIRMAR_DA_IMAGEM', nome: nomeDaLeitura, levantamentos: [], itens: itensLidos, dadosDaImagem: { ...(textoDaImagem ? { texto: textoDaImagem } : {}) } }
+                if (await gravarPerguntaEmAberto(c.tenantId, c.remetenteId, p)) {
+                    rastro.rota = 'DA_IMAGEM'
+                    rastro.daImagem = 'leitura'
+                    return await responder(fraseDaLeitura(nomeDaLeitura, itensLidos, textoDaImagem), 'confirmar-da-imagem', '', false)
+                }
+            }
+        }
         // O ARQUIVO DO ORÇAMENTO PEDIDO (18/11/2026): o que existe, mandado de novo pelo MESMO caminho do "sim" sem mudança (`reenviarOArquivo`) —
         // ao dono do levantamento; chegando a quem pediu, a conversa cala (só o arquivo). Sem arquivo gerado, a frase diz, com o número
         /**
@@ -2599,8 +2617,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     if (lido === null && confirma !== true) {
                         rastro.rota = 'DA_IMAGEM'
                         rastro.daImagem = 'perguntou'
-                        return await perguntar({ pergunta: 'CONFIRMAR_DA_IMAGEM', nome: nomeAberto, levantamentos: [], itens: emEspera, dadosDaImagem: dadosAbertos },
-                            fraseDeConfirmarDaImagem(nomeAberto, dadosAbertos), 'confirmar-da-imagem')
+                        // a LEITURA DA FICHA (a etapa 1, 16/12/2026): a correção volta à tabela, com o que o vendedor corrigiu, e nada se grava
+                        const daLeitura = linhasDeItemDaFicha(dadosAbertos.texto ?? null) >= 2
+                        if (daLeitura) rastro.daImagem = 'leitura'
+                        const itensDaPergunta = daLeitura ? corrigirPelaOrdem(daImagemAberta.p.itens, daMensagemBrutas) : emEspera
+                        return await perguntar({ pergunta: 'CONFIRMAR_DA_IMAGEM', nome: nomeAberto, levantamentos: [], itens: itensDaPergunta, dadosDaImagem: dadosAbertos },
+                            daLeitura ? fraseDaLeitura(nomeAberto, itensDaPergunta, dadosAbertos.texto ?? null) : fraseDeConfirmarDaImagem(nomeAberto, dadosAbertos), 'confirmar-da-imagem')
                     }
                     // o "sim": o nome da foto vale, e a cidade dela entra no cliente (a dita nesta mensagem vence)
                     lido = nomeAberto
