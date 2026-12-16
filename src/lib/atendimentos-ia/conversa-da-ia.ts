@@ -225,7 +225,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaMedidaQuePassa, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, trocarSerie, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaMedidaQuePassa, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3040,6 +3040,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
             limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i), semLimites: etapaUm,
         })
+        // A TROCA DE SÉRIE É DO CÓDIGO (16/12/2026, o caso Anderson): "série 40" no levantamento que já existe troca cada item pela irmã da série dita,
+        // por cima do que o modelo propôs (que trocou só as portas). O que não tem irmã fica, e a resposta diz
+        const trocaDeSerie = alvo ? trocarSerie(proposta_.itens, tabela.candidatos, c.texto) : null
+        for (const t of [...(trocaDeSerie?.trocados ?? []), ...(trocaDeSerie?.aproximados ?? [])]) {
+            const it = proposta_.itens.find((i) => i.ordem === t.ordem)
+            if (it) it.tipologia = t.para
+            for (let k = proposta_.recusas.length - 1; k >= 0; k--) if (proposta_.recusas[k].ordem === t.ordem) proposta_.recusas.splice(k, 1)
+        }
+        if (trocaDeSerie?.trocados.length || trocaDeSerie?.aproximados.length) proposta_.semEsquadria = false
         // A ETAPA 2, DEPOIS DO "SIM" AO LEVANTAMENTO DA FICHA: os limites do motor valem para TODOS os itens. O que não cabe perde a tipologia e vira
         // o pedido de autorização (a pergunta curta, "Posso manter assim e precificar?") — o caminho de sempre da recusa por LIMITES
         const respondeAoLevantamentoLido = ultimaSaida !== null && ultimaSaida.endsWith(CONFERE_O_LEVANTAMENTO)
@@ -3095,6 +3104,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         for (const o of proposta_.palhetasPvcRecusadas ?? []) naoFeitos.push(`${proposta_.itens.length > 1 ? `item ${o}: ` : ''}${FRASE_DA_PALHETA_DE_PVC_SO_EM_BRANCO}`)
         // 0073: o que o agente aprendeu neste turno vira linha NOVA no dicionário da empresa ("aprendida"); falha nunca derruba a conversa
         for (const v of aprendidos.values()) { const [expressao, referencia] = v.split('\u0000'); await aprenderNoDicionario(c.tenantId, 'VIDRO', expressao, referencia) }
+        if (trocaDeSerie) {
+            const porSerie = new Map<string, number[]>()
+            for (const t of trocaDeSerie.trocados) porSerie.set(t.serie, [...(porSerie.get(t.serie) ?? []), t.ordem])
+            for (const [serie, ordens] of porSerie) feitos.push(`${ordens.length === 1 ? 'o item' : 'os itens'} ${ordens.join(', ')} ${ordens.length === 1 ? 'passou' : 'passaram'} para a série ${serie}`)
+            for (const x of trocaDeSerie.aproximados) feitos.push(`o item ${x.ordem} não existe igual na série ${x.serie}: usei a mais parecida, “${x.descricao}”`)
+            for (const x of trocaDeSerie.semIrma) naoFeitos.push(`o item ${x.ordem} não tem nada parecido na série ${x.serie} e ficou como estava`)
+        }
         if (entendidos.length) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
         if (feitos.length || naoFeitos.length) relatoDoTurno = `${feitos.length ? `Feito: ${feitos.join('; ')}.` : ''}${feitos.length && naoFeitos.length ? ' ' : ''}${naoFeitos.length ? `Não consegui: ${naoFeitos.join('; ')}.` : ''}`
         // OS PADRÕES DO CÓDIGO (dono do produto, 05/11/2026), na esquadria que diz alguma coisa: a TIPOLOGIA padrão — de correr, 2 folhas, lisa —
