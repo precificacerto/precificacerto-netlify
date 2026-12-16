@@ -8260,7 +8260,10 @@ describe('(31) O CASO DAIANE PILGER (18/11/2026): a maxim-ar de UM módulo tem u
         ;(estado.db.orcamentista_tabela_item as Linha[]).push({ ...ITENS_DE_VIDRO[0], codigo: 'VBO04', codigo_wvetro: 'VBO04', descricao: 'VIDRO MINI BOREAL COMUM 04MM' })
         estado.db.orcamentista_motor_tipologia_detalhe.push(
         { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-128', descricao: 'MAXIM-AR COM "N" MÓDULOS HORIZONTAIS E 01 MÓDULO VERTICAL | PERFIL MODULAÇÃO | EUROPA 60', tipo: 'Maxim-ar', linha: 'PVC WOLFF EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null },
-        { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-132', descricao: 'MAXIM-AR COM "N" MÓDULOS HORIZONTAIS E 01 MÓDULO VERTICAL | MODULAÇÃO TRAVESSA | EUROPA 60', tipo: 'Maxim-ar', linha: 'PVC WOLFF EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 })
+        { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-132', descricao: 'MAXIM-AR COM "N" MÓDULOS HORIZONTAIS E 01 MÓDULO VERTICAL | MODULAÇÃO TRAVESSA | EUROPA 60', tipo: 'Maxim-ar', linha: 'PVC WOLFF EUROPA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: 364, alt_max_mm: 1164 },
+        // o item 3 diz "persiana integrada" (16/12/2026): a DP-02 do modelo (sem persiana) sai, e o padrão escolhe a DP-07 — a linha como está no
+        // motor Wolf de produção, lida em 16/12/2026
+        { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-07', descricao: 'JANELA DE CORRER 02 FOLHAS MÓVEIS COM PERSIANA | EUROPA 42', tipo: 'Correr', linha: 'PVC WOLFF EUROPA 42', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })
     }
     const item = (ordem: number, largura_mm: number, altura_mm: number, vidro: string, sobre: Record<string, unknown> = {}) =>
         ({ ordem, largura_mm, altura_mm, quantidade: 1, cor_perfil: 'BRANCO', vidro, abertura: 'janela', ...sobre })
@@ -8299,7 +8302,10 @@ describe('(31) O CASO DAIANE PILGER (18/11/2026): a maxim-ar de UM módulo tem u
         const tipologias = Object.fromEntries(doLevantamento().map((i) => [Number(i.ordem), i.tipologia]))
         // a primeira do motor em que a medida cabe; a DP-01 (DESIGN) não entra: o vendedor disse "Europa 60"
         expect([1, 2, 4, 5, 7].map((o) => [o, tipologias[o]])).toEqual([[1, 'DP-128'], [2, 'DP-128'], [4, 'DP-128'], [5, 'DP-128'], [7, 'DP-128']])
-        expect(linhaIa().pop()).toMatch(/ tipologia_padrao=4(\s|$)/)
+        // 16/12/2026: o item 3 diz "persiana integrada" e o modelo pôs a DP-02 (sem persiana): ela sai, e o padrão escolhe a DP-07 — 5 do padrão
+        expect(tipologias[3]).toBe('DP-07')
+        expect(linhaIa().at(-1)).toMatch(/ persiana_contrariada=1(\s|$)/)
+        expect(linhaIa().pop()).toMatch(/ tipologia_padrao=5(\s|$)/)
         semPergunta()
     })
 
@@ -8309,7 +8315,7 @@ describe('(31) O CASO DAIANE PILGER (18/11/2026): a maxim-ar de UM módulo tem u
         await chamar(MENSAGEM)
         const tipologias = Object.fromEntries(doLevantamento().map((i) => [Number(i.ordem), i.tipologia]))
         expect([1, 2, 4, 5, 7].map((o) => [o, tipologias[o]])).toEqual([[1, 'DP-128'], [2, 'DP-128'], [4, 'DP-128'], [5, 'DP-128'], [7, 'DP-128']])
-        expect(linhaIa().pop()).toMatch(/ tipologia_padrao=5(\s|$)/)
+        expect(linhaIa().pop()).toMatch(/ tipologia_padrao=6(\s|$)/)
         semPergunta()
     })
 

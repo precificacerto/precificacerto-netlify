@@ -259,3 +259,21 @@ describe('(D) o VIDRO DUPLO dito pela composição "6/9/6" (dono do produto, 07/
         expect(V().vidroPodado('6/12/6', '6/9/6')).toBeNull()
     })
 })
+
+/**
+ * A SIGLA DO VIDRO NA FICHA (dono do produto, 16/12/2026, o caso Anderson): a ficha escreve "6T" — vidro TEMPERADO de 6 mm. O agente gravou "VIDRO
+ * FLOAT (COMUM) INCOLOR 06MM": a poda tirou "temperado" (não estava escrito) e sobrou "vidro 6 mm".
+ */
+describe('(sigla) "6T" é temperado 6 mm', () => {
+    it('o temperado que o modelo leu da sigla fica', () => {
+        expect(V().vidroPodado('temperado 6 mm', '1) 2 | 150 x 135 | Quarto | Persiana + vidros de correr | 6T')).toBe('temperado 6 mm')
+        expect(V().vidroPodado('vidro temperado 8 mm', 'fixo 1000 x 500 8T')).toBe('vidro temperado 8 mm')
+    })
+    it('a sigla sozinha como vidro vale pelo que é', () => {
+        expect(V().vidroPodado('6T', 'Quarto | 6T')).toBe('temperado 6 mm')
+    })
+    it('sem a sigla, o temperado que o modelo completou continua caindo', () => {
+        expect(V().vidroPodado('temperado 6 mm', 'vidro 6 mm')).toBe('6 mm')
+        expect(V().comSiglasDoVidro('2 tela')).toBe('2 tela')
+    })
+})

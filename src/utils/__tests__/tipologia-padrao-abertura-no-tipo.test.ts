@@ -9,7 +9,7 @@
  *   2. a resposta do vendedor nunca era lida pela pergunta dos tipos — só a decisão final a lia —, então a pergunta se repetia para sempre.
  */
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: { from: () => ({}) } }))
-import { atributosDaDescricao, fraseDoPadraoQueFalta, fraseDosTiposDitos, padraoDaEsquadria, tipoCurto, type DecisaoDoPadrao } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosDaDescricao, fraseDoPadraoQueFalta, fraseDosTiposDitos, padraoDaEsquadria, persianaContrariada, tipoCurto, type DecisaoDoPadrao } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemCitado, palavrasDoTipo, serveAoTrecho, tiposDitos, trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
@@ -177,5 +177,33 @@ describe('a linha da ficha: "persiana + vidros de correr" e a medida que decide 
     it('a palavra dita continua decidindo: "janela" alta não vira porta', () => {
         const d = decideLinha('janela de correr com persiana 1500 x 2350', 1500, 2350)
         expect(opcoes(d).some((c) => /-PC/.test(c))).toBe(false)
+    })
+})
+
+/** O FIXO É FIXO (dono do produto, 16/12/2026): o item 13 da ficha, "Superior à porta | Fixo", virou "Não encontrei porta fixa de 1 folha". */
+describe('o fixo "superior à porta" é fixo', () => {
+    it('a palavra "porta" do ambiente não tira o fixo', () => {
+        const r = padraoDaEsquadria({ ...itemVazio(13), largura_mm: 1000, altura_mm: 1500 }, null,
+            trechosDoAcumulado(['13) 1 | 100 x 150 (1000 x 1500 mm) | Superior à porta | Fixo | 6T'], tipos), candidatos, undefined, '', [PEDIDO])
+        expect('tipologia' in r.decisao && r.decisao.tipologia).toBe('FIXO L-25 (25-001)')
+    })
+    it('a porta de correr continua não sendo fixo', () => {
+        const r = padraoDaEsquadria({ ...itemVazio(1), largura_mm: 1200, altura_mm: 2200 }, null,
+            trechosDoAcumulado(['porta de correr 2 folhas 1200 x 2200'], tipos), candidatos, undefined, '', [PEDIDO])
+        expect(JSON.stringify(r.decisao)).not.toMatch(/FIXO/)
+    })
+})
+
+/** A TIPOLOGIA DO MODELO QUE CONTRADIZ A PERSIANA DA LINHA (16/12/2026): o item 3 saiu "Porta 02 folhas de correr", sem persiana, escolhida pelo modelo. */
+describe('persianaContrariada', () => {
+    const de = (codigo: string) => candidatos.find((c) => c.tipologia === codigo)!
+    const LINHA = ['3) 1 | 150 x 235 (1500 x 2350 mm) | Suíte | Persiana + vidros de correr | Linha 25 | 6T']
+    it('a porta sem persiana contradiz a linha com persiana; a integrada não', () => {
+        expect(persianaContrariada(de('BL65-PC201'), LINHA)).toBe(true)
+        expect(persianaContrariada(de('BL65-PCI200'), LINHA)).toBe(false)
+    })
+    it('sem persiana na linha, ou com "sem persiana", nada contradiz', () => {
+        expect(persianaContrariada(de('BL65-PC201'), ['porta de correr 1200 x 2200'])).toBe(false)
+        expect(persianaContrariada(de('BL65-PC201'), ['porta de correr sem persiana 1200 x 2200'])).toBe(false)
     })
 })

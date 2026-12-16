@@ -226,13 +226,23 @@ const chave = (p: string) => (ehNumero(p) ? numeroNormal(p) : p)
  * caiu; o podado, em minúsculas e sem acento, quando algo caiu — "incolor temperado 8 mm" sobre "vidro 8mm" → "8 mm", "Vidro comum 4 mm" sobre
  * "vidro 4mm" → "vidro 4 mm"; ou null quando NADA do vidro está na mensagem (então cai inteiro).
  */
-export function vidroPodado(proposto: unknown, mensagem: string): string | null {
-    if (typeof proposto !== 'string') return null
+/**
+ * A SIGLA DO VIDRO NA FICHA (dono do produto, 16/12/2026, o caso Anderson): "6T" é vidro TEMPERADO de 6 mm ("8T", de 8 mm). A ficha só escreve a
+ * sigla: sem a leitura dela, "temperado" caía na poda (não estava escrito) e sobrava "vidro 6 mm", que a tabela achou como FLOAT COMUM.
+ */
+const SIGLA_DO_TEMPERADO = /\b(\d{1,2})\s*t\b/gi
+export const comSiglasDoVidro = (texto: string): string => texto.replace(SIGLA_DO_TEMPERADO, (s, n: string) => `${s} temperado ${n} mm`)
+
+export function vidroPodado(proposto_: unknown, mensagem_: string): string | null {
+    if (typeof proposto_ !== 'string') return null
+    const mensagem = comSiglasDoVidro(mensagem_)
+    // o vidro proposto que é só a sigla ("6T") vale pelo que ela é
+    const proposto = /^\s*\d{1,2}\s*t\s*$/i.test(proposto_) ? comSiglasDoVidro(proposto_).replace(/^\s*\d{1,2}\s*t\s+/i, '') : proposto_
     const daMensagem = new Set(palavrasDoVidro(mensagem).map(chave))
     const palavras = palavrasDoVidro(proposto)
     const ficam = palavras.filter((p) => ENCHIMENTO.has(p) || daMensagem.has(chave(p)))
     if (!ficam.some((p) => !ENCHIMENTO.has(p))) return null
-    return ficam.length === palavras.length ? proposto.trim() : ficam.join(' ')
+    return ficam.length === palavras.length && proposto === proposto_ ? proposto.trim() : ficam.join(' ')
 }
 
 /** O vidro proposto foi DITO INTEIRO na mensagem: nada a podar. */

@@ -234,16 +234,40 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
     + ' (7) em texto_da_imagem escreva UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
     + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; (8) marca ou sigla que você não entende'
     + ' (uma letra num quadrado, uma seta) entra copiada e vira pergunta — nunca escolha por ela.'
+/**
+ * O EXEMPLO RESOLVIDO DA FICHA (dono do produto, 16/12/2026: "aqui de primeira já foi identificado o que ele precisa ter para conseguir fazer essa
+ * leitura [...] colocar na sua base"): a ficha real do caso Anderson, lida linha por linha como o dono do produto a conferiu, sem nome nem telefone
+ * do cliente. É o gabarito que acompanha o guia `FICHA_EM_GRADE`: o modelo vê o resultado certo, não só a regra.
+ */
+export const EXEMPLO_DA_FICHA = ' EXEMPLO RESOLVIDO (uma ficha real, lida certo; use como modelo, nunca copie os números para outra ficha):'
+    + ' rodapé "ALUMÍNIO PRETO LINHA 25" (cor preta e Linha 25 para todas as linhas); círculo com "CEREJEIRA REAL" em volta das linhas 11 a 14 (a cor delas);'
+    + ' 14 linhas preenchidas = 14 itens.'
+    + ' 1) 2 | 150 x 135 (1500 x 1350 mm) | Quarto | Persiana + vidros de correr | Linha 25 | 6T (vidro temperado 6 mm)'
+    + ' 2) 1 | 150 x 155 (1500 x 1550 mm) | Suíte | Persiana + vidros de correr | Linha 25 | 6T (vidro temperado 6 mm)'
+    + ' 3) 1 | 150 x 235 (1500 x 2350 mm) | Suíte | Persiana + vidros de correr | Linha 25, letra "M" num quadrado (pergunte o que é) | 6T (vidro temperado 6 mm)'
+    + ' 4) 2 | 75 x 235 (750 x 2350 mm) | Estar | Maxim ar, seta para "FE" (fixo embaixo: maxim-ar com peitoril fixo) | 6T (vidro temperado 6 mm)'
+    + ' 5) 1 | 200 x 275 (2000 x 2750 mm) | Estar | Vidros correr | Belíssima 65 | 6T (vidro temperado 6 mm)'
+    + ' 6) 1 | 150 x 145 (1500 x 1450 mm) | Jantar | Vidros correr | — | 6T (vidro temperado 6 mm)'
+    + ' 7) 1 | 100 x 145 (1000 x 1450 mm) | Cozinha | Vidros correr | — | 6T (vidro temperado 6 mm)'
+    + ' 8) 1 | 100 x 130 (1000 x 1300 mm) | Lava-roupa | Vidros correr | — | 6T (vidro temperado 6 mm)'
+    + ' 9) 1 | 75 x 85 (750 x 850 mm) | WC Social | Maxim ar | — | MIV (sigla copiada; maxim-ar de WC é normalmente mini boreal)'
+    + ' 10) 1 | 125 x 205 (1250 x 2050 mm) | WC Social | Vidros correr | Belíssima 65 | 6T (vidro temperado 6 mm)'
+    + ' 11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | nenhuma coluna marcada | Cerejeira Real, "+ puxador 1000 mm" (pergunte a abertura) | 6T (vidro temperado 6 mm)'
+    + ' 12) 1 | 75 x 150 (750 x 1500 mm) | Telhado fundos | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm)'
+    + ' 13) 1 | 100 x 150 (1000 x 1500 mm) | Superior à porta (é o AMBIENTE: o item é um fixo, não uma porta) | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm)'
+    + ' 14) 1 | 200 x 60 (2000 x 600 mm) | Telhado fundos | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm).'
+    + ' Repare: as linhas 9 e 10 são do mesmo ambiente e continuam DOIS itens; "Persiana + vidros de correr" é com persiana (integrada) nas três;'
+    + ' a 5 e a 3 são altas e a medida decide se é janela ou porta-janela.'
 const INSTRUCAO_DA_IMAGEM = 'A mensagem do vendedor traz uma FOTO (acima). Leia os itens dela como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível na foto NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito na foto, linha a linha, como está.'
-    + FICHA_EM_GRADE
+    + FICHA_EM_GRADE + EXEMPLO_DA_FICHA
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
     + EXCECAO_DA_PLANTA
 const INSTRUCAO_DO_PDF = 'A mensagem do vendedor traz um PDF (acima). Leia os itens dele como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito no PDF, linha a linha, como está.'
-    + FICHA_EM_GRADE
+    + FICHA_EM_GRADE + EXEMPLO_DA_FICHA
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
     + EXCECAO_DA_PLANTA
 
