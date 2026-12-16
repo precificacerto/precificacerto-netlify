@@ -223,7 +223,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, fraseDaMedidaQuePassa, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3444,8 +3444,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const outrosSemPadrao = faltasDoPadrao.filter((x) => !dosPedidos.has(x.ordem) && aplicada.itens.some((i) => i.ordem === x.ordem && i.tipologia === null))
                 const jaDitos = new Set([...dosPedidos, ...outrosSemPadrao.map((x) => x.ordem)])
                 const resto = pendencias.filter((p) => !(p.tipo === 'CAMPO' && p.campo === 'tipologia' && jaDitos.has(p.ordem)))
+                // a pergunta curta UMA vez, depois das medidas de cada item (dono do produto, 16/12/2026)
                 const linhas = [
-                    ...pedidosDeLimite.map((r) => { const doCodigo_ = tabela.candidatos.filter((x) => x.tipologia === r.tipologia).slice(0, 1); return `Item ${r.ordem}: ${fraseDoPedidoDeAutorizacao(r.medidas, doCodigo_, doCodigo_[0])}` }),
+                    ...pedidosDeLimite.map((r) => `Item ${r.ordem}: ${fraseDaMedidaQuePassa(r.medidas, tabela.candidatos.filter((x) => x.tipologia === r.tipologia).slice(0, 1))}`),
+                    PERGUNTA_DO_LIMITE,
                     ...outrosSemPadrao.map((x) => `${n > 1 ? `Item ${x.ordem}: ` : ''}${x.frase}`),
                     ...(resto.length ? [perguntaDasPendencias(resto, n, null, filtro.jaDito)] : []),
                 ]

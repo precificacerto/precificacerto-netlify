@@ -364,17 +364,23 @@ export const avisoTecnicoDaSemCandidata = (esquadria: string, extrasDitos: reado
     `sem_candidata: não há tipologia de ${esquadria}${extrasDitos.length ? ` com ${eListaE(extrasDitos)}` : ''} no motor; a tipologia precisa ser cadastrada`
 type ComLimites = Pick<CandidatoDeTipologia, 'descricao' | 'larg_min_mm' | 'larg_max_mm' | 'alt_min_mm' | 'alt_max_mm'>
 const medidaQuePassa = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[]) =>
-    `A medida ${item.largura_mm !== null ? emMm(item.largura_mm) : '?'} x ${item.altura_mm !== null ? emMm(item.altura_mm) : '?'} mm passa do limite do motor para `
-    + `${fora.map((c, k) => `“${nomesDasTipologias(fora)[k]}” (${limiteNaFrase(c)})`).join(' e para ')}.`
+    `A medida ${item.largura_mm !== null ? emMm(item.largura_mm) : '?'} x ${item.altura_mm !== null ? emMm(item.altura_mm) : '?'} mm passa do limite de `
+    + `${fora.map((c, k) => `“${nomesDasTipologias(fora)[k]}” (${limiteNaFrase(c)})`).join(' e de ')}.`
 export const fraseDoForaDoLimite = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[]) =>
     `${medidaQuePassa(item, fora)} Confirme a medida.`
 /**
  * O PEDIDO DE AUTORIZAÇÃO (dono do produto, 18/11/2026, decisão 1): "Você deve questionar como pedindo autorização para fabricar da mesma forma."
  * A medida e o limite, e a tipologia que se fabrica fora dele — com mais de uma, a escolhida é nomeada (a primeira do motor, `paraAutorizar`).
  */
+/**
+ * A PERGUNTA CURTA (dono do produto, 16/12/2026: "de uma forma bem branda e direta. [...] tal item ultrapassa a medida mínima ou máxima. Posso
+ * manter da mesma forma [...] e precificar"): a medida, o limite, e "Posso manter assim e precificar?". Com vários itens fora do limite na mesma
+ * resposta, cada um diz a medida (`fraseDaMedidaQuePassa`) e a pergunta sai uma vez (`PERGUNTA_DO_LIMITE`).
+ */
+export const PERGUNTA_DO_LIMITE = 'Posso manter assim e precificar?'
+export const fraseDaMedidaQuePassa = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[]) => medidaQuePassa(item, fora)
 export const fraseDoPedidoDeAutorizacao = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[], escolhida: ComLimites) =>
-    `${medidaQuePassa(item, fora)} Autoriza fabricar ${fora.length > 1 ? `como “${nomesDasTipologias(fora)[fora.indexOf(escolhida)] ?? nomesDasTipologias([escolhida])[0]}”, ` : 'assim, '}fora do limite? `
-    + 'Se a medida estiver errada, me mande a certa.'
+    `${medidaQuePassa(item, fora)} ${fora.length > 1 ? `Posso manter como “${nomesDasTipologias(fora)[fora.indexOf(escolhida)] ?? nomesDasTipologias([escolhida])[0]}” e precificar?` : PERGUNTA_DO_LIMITE}`
 
 function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
     variaveisDe: VariaveisDaCandidata, registrar: (a: AtributoAssumido[]) => void, explicar: (frase: string) => void = () => undefined,
