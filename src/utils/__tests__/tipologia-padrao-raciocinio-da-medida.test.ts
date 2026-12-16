@@ -145,18 +145,19 @@ describe('o extra negado não é dito', () => {
     })
 })
 
-describe('a etapa 1 nunca entrega item sem tipologia: pergunta antes do arquivo', () => {
-    it('a série e cada item que não fechou, com o que falta nele; o fim fixo que mantém o turno seguinte na etapa 1', () => {
-        const f = fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] }], [{ ordem: 4, frase: 'Este item pode ser A ou B. Qual é?' }, { ordem: 12, frase: null }])
+describe('a etapa 1 nunca entrega item sem tipologia: pergunta curta antes do arquivo', () => {
+    it('a série e, por item que não fechou, só o número e a medida; o fim fixo que mantém o turno seguinte na etapa 1', () => {
+        const f = fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] }],
+            [{ ordem: 4, largura_mm: 750, altura_mm: 2350 }, { ordem: 12, largura_mm: 750, altura_mm: null }])
         expect(f.split('\n')).toEqual([
             'Na linha Belíssima, considero a série 40 ou 65?', FIM_DA_PERGUNTA_DA_SERIE,
-            'Item 4: Este item pode ser A ou B. Qual é?',
-            'Item 12: qual é o tipo desta esquadria (como ela abre e quantas folhas tem)?',
+            'Item 4 (750 x 2.350): como é esta esquadria?',
+            'Item 12 (750 x ?): como é esta esquadria?',
             FIM_DA_ETAPA_UM,
         ])
         expect(seriesDaPergunta(f)).toEqual(['40', '65'])
     })
-    it('sem dúvida de série, só os itens', () => {
-        expect(fraseDaEtapaUm([], [{ ordem: 14, frase: null }])).toBe(`Item 14: qual é o tipo desta esquadria (como ela abre e quantas folhas tem)?\n${FIM_DA_ETAPA_UM}`)
+    it('sem dúvida de série, só os itens; sem medida, só o número', () => {
+        expect(fraseDaEtapaUm([], [{ ordem: 14, largura_mm: null, altura_mm: null }])).toBe(`Item 14: como é esta esquadria?\n${FIM_DA_ETAPA_UM}`)
     })
 })

@@ -3027,8 +3027,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const daResposta = respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas) : null
         // as dúvidas de série deste turno: com elas, a etapa 1 pergunta a série no lugar de entregar o arquivo
         const duvidasDaSerie: Array<{ linha: string; series: string[] }> = []
-        // os itens que a etapa 1 não fechou, com o motivo e a frase do decisor: o levantamento não sai com item sem tipologia — pergunta-se antes
-        const semTipoNaEtapaUm = new Map<number, { motivo: string; frase: string | null }>()
+        // os itens que a etapa 1 não fechou, com o motivo do decisor (para o log): o levantamento não sai com item sem tipologia — pergunta-se antes
+        const semTipoNaEtapaUm = new Map<number, { motivo: string }>()
         const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: itensDaProposta }, {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
             limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i), semLimites: etapaUm,
@@ -3174,7 +3174,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         if (fechou(deNovo)) { decidido = deNovo; rastro.pelaLinhaDoItem = `${rastro.pelaLinhaDoItem}${rastro.pelaLinhaDoItem ? ',' : ''}e${item.ordem}` }
                     }
                 }
-                if (etapaUm && !fechou(decidido)) semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-', frase: decidido.impedimento })
+                if (etapaUm && !fechou(decidido)) semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-' })
                 const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = decidido
                 // A ETAPA 1 USA A MEDIDA PARA ENTENDER, NÃO PARA BARRAR (dono do produto, 16/12/2026: "a altura ultrapassa o padrão? Então ela se torna uma
                 // porta-janela [...] Esse critério tem que ser utilizado para definir a tipologia"): a medida escolhe a tipologia; a que ainda não cabe fica
@@ -3521,7 +3521,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // NENHUM ITEM SAI SEM TIPOLOGIA (dono do produto, 16/12/2026: "para gerar uma precificação precisa ter tipologias definidas [...] Se não tem
             // dúvida, o que vai ser colocado? Isso é grave"): o item que não fechou é perguntado, com o que falta nele, junto da série — antes do arquivo
             const semTipo = aplicada.itens.filter((i) => i.tipologia === null && dizAlgo(i))
-                .map((i) => ({ ordem: i.ordem, frase: semTipoNaEtapaUm.get(i.ordem)?.frase ?? null }))
             const motivos = aplicada.itens.filter((i) => i.tipologia === null && dizAlgo(i)).map((i) => `e${i.ordem}:${semTipoNaEtapaUm.get(i.ordem)?.motivo ?? 'sem_decisao'}`).join(',')
             if (duvidasDaSerie.length || semTipo.length) {
                 return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo), 'pergunta-da-serie', `serie_em_duvida=${duvidasDaSerie.length} sem_tipo=${motivos || '-'}`, false)

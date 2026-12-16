@@ -694,13 +694,16 @@ const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs
 /** O fim fixo de toda pergunta da etapa 1 (a série e os itens que não fecharam): é por ele que o turno seguinte continua na etapa 1. */
 export const FIM_DA_ETAPA_UM = 'Com a sua resposta, eu fecho o levantamento.'
 /**
- * A PERGUNTA DA ETAPA 1, ANTES DO ARQUIVO (dono do produto, 16/12/2026): a série em dúvida e cada item que não fechou, com o que falta nele (a frase
- * do decisor, ou, sem ela, o tipo). Nunca o arquivo com item sem tipologia.
+ * A PERGUNTA DA ETAPA 1, ANTES DO ARQUIVO (dono do produto, 16/12/2026: "é proibido sair o item sem uma tipologia [...] que seja perguntado sobre o
+ * item tal do papel [...] algo identificando brevemente, uma conversa bem curta e direta"): a série em dúvida e, por item que não fechou, só o número
+ * e a medida — "Item 4 (750 x 2.350): como é esta esquadria?". O levantamento sai uma vez só, depois de tudo respondido.
  */
-export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>, itens: ReadonlyArray<{ ordem: number; frase: string | null }>): string {
+export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>,
+    itens: ReadonlyArray<{ ordem: number; largura_mm: number | null; altura_mm: number | null }>): string {
     const partes: string[] = []
     if (duvidas.length) partes.push(fraseDaSerie(duvidas))
-    for (const i of itens) partes.push(`Item ${i.ordem}: ${i.frase ?? 'qual é o tipo desta esquadria (como ela abre e quantas folhas tem)?'}`)
+    const mm = (n: number | null) => (n === null ? '?' : n.toLocaleString('pt-BR'))
+    for (const i of itens) partes.push(`Item ${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}: como é esta esquadria?`)
     return `${partes.join('\n')}\n${FIM_DA_ETAPA_UM}`
 }
 
