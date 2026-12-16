@@ -225,7 +225,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, fraseDaMedidaQuePassa, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, FIM_DA_PERGUNTA_DA_SERIE, fraseDaMedidaQuePassa, fraseDaSerie, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -280,6 +280,8 @@ const wuzapi = () => (process.env.WUZAPI_BASE_URL || 'https://usapi.adabtech.sho
 /** Os desfechos cuja resposta diz que NADA foi gravado: a `fala` do modelo ("Ajustes lançados") não os abre (0046). */
 const DESFECHOS_SEM_FALA: ReadonlySet<string> = new Set(['contagem-nao-fecha'])
 export type DesfechoDaIa =
+    /** A série da linha em dúvida, perguntada ANTES do levantamento da ficha (16/12/2026): "considero a série 40 ou 65?" */
+    | 'pergunta-da-serie'
     | 'sem-chave' | 'sem-saldo' | 'erro-da-llm' | 'recusa' | 'sem-proposta' | 'sem-tipologias'
     /** A resposta do modelo foi cortada pelo limite de saída e as continuações não fecharam a lista (24/11/2026): nunca "não respondeu". */
     | 'lista-cortada'
@@ -3014,15 +3016,23 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A ETAPA 1 NÃO CONFERE LIMITE (dono do produto, 16/12/2026: "o critério do motor, de medida mínima, máxima ou as outras coisas serão
         // aplicadas somente depois da confirmação do vendedor"): no turno da FICHA, a tipologia entendida fica, caiba ou não na medida
         const ehFicha = !!c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2
-        const candidatosDaLeitura = ehFicha ? tabela.candidatos.map((x): CandidatoDeTipologia => ({ ...x, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })) : tabela.candidatos
+        // A RESPOSTA À PERGUNTA DA SÉRIE (16/12/2026) ainda é a ETAPA 1: a série dita fecha os itens em dúvida, e o turno entrega o levantamento.
+        // A resposta é lida pelo CÓDIGO ("40 para tudo, menos o 3 e o 5"), nunca pelo modelo
+        const respondeASerie = ultimaSaida !== null && ultimaSaida.endsWith(FIM_DA_PERGUNTA_DA_SERIE)
+        const etapaUm = ehFicha || respondeASerie
+        // as séries que a pergunta ofereceu ("considero a série 40 ou 65?"): é entre elas que a resposta escolhe
+        const seriesPerguntadas = respondeASerie ? seriesDaPergunta(ultimaSaida as string) : []
+        const daResposta = respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas) : null
+        // as dúvidas de série deste turno: com elas, a etapa 1 pergunta a série no lugar de entregar o arquivo
+        const duvidasDaSerie: Array<{ linha: string; series: string[] }> = []
         const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: itensDaProposta }, {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
-            limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i), semLimites: ehFicha,
+            limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i), semLimites: etapaUm,
         })
         // A ETAPA 2, DEPOIS DO "SIM" AO LEVANTAMENTO DA FICHA: os limites do motor valem para TODOS os itens. O que não cabe perde a tipologia e vira
         // o pedido de autorização (a pergunta curta, "Posso manter assim e precificar?") — o caminho de sempre da recusa por LIMITES
         const respondeAoLevantamentoLido = ultimaSaida !== null && ultimaSaida.endsWith(CONFERE_O_LEVANTAMENTO)
-        if (respondeAoLevantamentoLido && !ehFicha) {
+        if (respondeAoLevantamentoLido && !etapaUm) {
             for (const item of proposta_.itens) {
                 if (item.tipologia === null || (item.largura_mm === null && item.altura_mm === null)) continue
                 const doCodigo_ = tabela.candidatos.filter((x) => x.tipologia === item.tipologia)
@@ -3141,11 +3151,19 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // A TIPOLOGIA QUE O VENDEDOR ESCREVEU E NÃO COUBE (25/11/2026, pedido 0026: "Se a tipologia dita não couber, pergunta-se; não se escolhe
                 // outra"): o padrão do código não põe outra no lugar — o pedido de autorização para ELA sai adiante (`pedir`, pelas recusas)
             } else if (item.tipologia === null) {
-                const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = padraoDaEsquadria(item, proposta_.aberturas[item.ordem] ?? null, filtro.lidos, candidatosDaLeitura, variaveisDaCandidata, respostaCurta,
+                const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = padraoDaEsquadria(item, proposta_.aberturas[item.ordem] ?? null, filtro.lidos, tabela.candidatos, variaveisDaCandidata, respostaCurta,
                     // o pedido inteiro (15/12/2026): "em alumínio Belíssima 65" vale para os itens que não dizem outra linha — a foto também é o vendedor escrevendo
-                    [...acumulado, ...textosDaFoto])
+                    [...acumulado, ...textosDaFoto],
+                    // a série dada na resposta à pergunta da série: a do item pelo número, e a de todos
+                    daResposta ? { doItem: daResposta.porItem.get(item.ordem) ?? null, geral: daResposta.geral } : undefined)
+                // A ETAPA 1 USA A MEDIDA PARA ENTENDER, NÃO PARA BARRAR (dono do produto, 16/12/2026: "a altura ultrapassa o padrão? Então ela se torna uma
+                // porta-janela [...] Esse critério tem que ser utilizado para definir a tipologia"): a medida escolhe a tipologia; a que ainda não cabe fica
+                // como a entendida, e o limite se pergunta depois do "sim" (a etapa 2)
                 if (avisoTecnico !== null) rastro.semModelo = `${rastro.semModelo}${rastro.semModelo ? ' | ' : ''}e${item.ordem}:${avisoTecnico}`
-                if ('tipologia' in padrao) {
+                const entendida = etapaUm && 'motivo' in padrao && padrao.motivo === 'LIMITES' ? (paraAutorizar as { tipologia: string } | null)?.tipologia ?? null : null
+                if (etapaUm && 'motivo' in padrao && padrao.motivo === 'SERIE') duvidasDaSerie.push({ linha: padrao.linha, series: padrao.series })
+                else if (entendida !== null) { item.tipologia = entendida; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${entendida}`) }
+                else if ('tipologia' in padrao) {
                     item.tipologia = padrao.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${padrao.tipologia}`)
                     assumir(item.ordem, atributos)
                 }
@@ -3476,12 +3494,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // no lugar das perguntas de limite e de tipo. Os pedidos de autorização ficam gravados, e as perguntas saem no turno seguinte (a etapa 2).
         // O LEVANTAMENTO VAI EM ARQUIVO (dono do produto, 16/12/2026: "eu proíbo escrever no corpo da mensagem o levantamento. Ele deve ser enviado em
         // arquivo"): o mesmo arquivo do levantamento de sempre, e no corpo só a frase curta
-        if (ehFicha && aplicada.itens.length >= 2 && rastro.levantamento !== '-') {
+        if (etapaUm && aplicada.itens.length >= 2 && rastro.levantamento !== '-') {
             rastro.daImagem = 'leitura'
+            // A SÉRIE EM DÚVIDA SE PERGUNTA ANTES DO LEVANTAMENTO (dono do produto, 16/12/2026: "Se o agente tem alguma dúvida referente à série desses
+            // itens, ele pergunta antes de gerar o levantamento"): o levantamento já está gravado; a resposta fecha os itens e entrega o arquivo
+            if (duvidasDaSerie.length) return await responder(fraseDaSerie(duvidasDaSerie), 'pergunta-da-serie', `serie_em_duvida=${duvidasDaSerie.length}`, false)
             // O PEDIDO DE CADA ITEM (20261216000600): o que a linha da ficha diz dele, como foi lido — é o que o arquivo mostra e o que o motor lê
             // depois do "sim". Sem a coluna (a migração ainda não aplicada), o arquivo mostra o pedido desta vez e o log diz `pedido=sem_migracao`
-            const pedidos = new Map(aplicada.itens.flatMap((i): Array<[number, string]> => { const p = pedidoDaLinha(textoDaImagem, i); return p ? [[i.ordem, p]] : [] }))
-            const gravados = pedidos.size ? await gravarPedidos(c.tenantId, rastro.levantamento, pedidos) : 0
+            // no turno da resposta à série não há foto: os pedidos são os gravados no turno da ficha
+            const pedidos = textoDaImagem === null ? new Map(pedidosGuardados)
+                : new Map(aplicada.itens.flatMap((i): Array<[number, string]> => { const p = pedidoDaLinha(textoDaImagem, i); return p ? [[i.ordem, p]] : [] }))
+            const gravados = pedidos.size && textoDaImagem !== null ? await gravarPedidos(c.tenantId, rastro.levantamento, pedidos) : 0
             rastro.daImagem = `leitura pedido=${gravados === 'sem_migracao' ? 'sem_migracao' : `${gravados}/${aplicada.itens.length}`}`
             const { dados, folha } = await gerarArquivoDoLevantamento({ tenantId: c.tenantId, levantamentoId: rastro.levantamento, itens: aplicada.itens, definicao, detalhe, definicaoDoDesenho,
                 vidroPadrao: vidrosDaConta?.ok ? (i) => vidroNoConsiderado(vidrosDaConta!, i, tabela.candidatos) : undefined, paraConferir: { pedidos } })

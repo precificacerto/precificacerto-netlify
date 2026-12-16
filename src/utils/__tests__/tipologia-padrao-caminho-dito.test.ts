@@ -67,12 +67,13 @@ describe('o caso Anderson: "alumínio Belíssima 65" no pedido decide o fixo da 
 
 describe('a série dita escolhe dentro da linha; o item vale antes do pedido', () => {
     it('"Belíssima 65" no pedido: a janela de 2 folhas fica só entre as da Belíssima 65 (com "40", as da 40); sem o pedido, era a falta da linha padrão', () => {
-        const candidatasDe = (d: DecisaoDoPadrao) => ('candidatas' in d ? d.candidatas : [])
         // sem tipo dito, a janela é de correr (20/11/2026), e sem persiana dita não é a INTEGRADA (a com persiana, 16/12/2026): a comum DA SÉRIE dita
         expect(tipologiaDe(decide('janela 2 folhas 1500x1200', 1500, 1200).decisao)).toBe('BL65-JC200')
         expect(tipologiaDe(decide('janela 2 folhas 1500x1200', 1500, 1200, ['em aluminio belissima 40 preto']).decisao)).toBe('BL40-JC200')
-        // com a persiana dita, as integradas da série
-        expect(candidatasDe(decide('janela 2 folhas com persiana 1500x1200', 1500, 1200).decisao)).toEqual(['BL65-JCI200', 'BL65-JCI201'])
+        // com a persiana dita, a integrada da série — e a LARGURA escolhe entre a simples e a dupla (dono do produto, 16/12/2026: "a largura precisa
+        // de 1 ou 2 panos?"): 1500 cabe na simples (até 1600), que é a menor que comporta; 1800 só cabe na dupla (até 2200)
+        expect(tipologiaDe(decide('janela 2 folhas com persiana 1500x1200', 1500, 1200).decisao)).toBe('BL65-JCI200')
+        expect(tipologiaDe(decide('janela 2 folhas com persiana 1800x1200', 1800, 1200).decisao)).toBe('BL65-JCI201')
         // sem a linha no pedido: as três linhas, e a falta da linha padrão da empresa (o de antes)
         expect(decide('janela 2 folhas 1500x1200', 1500, 1200, ['preto']).decisao).toMatchObject({ motivo: 'LINHA' })
     })

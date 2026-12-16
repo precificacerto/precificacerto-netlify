@@ -1,0 +1,146 @@
+/**
+ * O RACIOCÍNIO DE QUEM MONTA O LEVANTAMENTO (dono do produto, 16/12/2026, o caso Anderson Mateus Fuhr): "É persiana. Qual é a largura? [...] 1 ou 2
+ * panos. [...] a altura, ela ultrapassa o padrão, que é até 1,93? Sim, então ela se torna uma porta-janela [...] Se o agente tem alguma dúvida
+ * referente à série desses itens, ele pergunta antes de gerar o levantamento [...] Eu vou considerar a linha 40 para tudo, mas menos tal e tal item."
+ *
+ * Os candidatos são os do motor VEZA (o payload v2 da migração, com os limites do arquivo) e o caminho do organograma de produção.
+ */
+import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
+import { trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import {
+    atributosDitos, FIM_DA_PERGUNTA_DA_SERIE, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    seriesEmDuvida, type DecisaoDoPadrao, type SeriesDitas,
+} from '@/lib/atendimentos-ia/tipologia-padrao'
+import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
+
+const caminho = (codigo: string): string => {
+    if (codigo === 'FIXO L-25 (25-001)') return 'LINHA 25 (BELÍSSIMA) › FIXO'
+    if (/^BELMAX/.test(codigo)) return 'LINHA 25 (BELÍSSIMA) › MAXIM-AR'
+    const bl = /^BL(40|58|65|80)-/.exec(codigo)
+    if (bl) return `LINHA 25 (BELÍSSIMA) › ${bl[1]}`
+    const ro = /^RO(60|80|125)-/.exec(codigo)
+    if (ro) return `LINHA 32 (ROMANA) › ${ro[1]}`
+    return 'INDEPENDENTES › A DEFINIR'
+}
+const p = lerPayloadDaMigracao('v2')
+const candidatos = p.detalhes.map((d) => ({
+    tipologia: d.tipologia as string, descricao: d.descricao as string, tipo: d.tipo as string | null, familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA',
+    linha: d.linha as string | null, larg_min_mm: d.larg_min_mm ?? null, larg_max_mm: d.larg_max_mm ?? null, alt_min_mm: d.alt_min_mm ?? null,
+    alt_max_mm: d.alt_max_mm ?? null, caminho: caminho(d.tipologia as string),
+}))
+const tipos = [...new Set(candidatos.map((c) => c.tipo).filter((t): t is string => typeof t === 'string'))]
+
+// a ficha do caso, como os pedidos gravados a escrevem (`linhaDoPedido`): número, quantidade, medida e o que a linha disse
+const FICHA = [
+    '1) 2 | 1500 x 1350 mm | Dormi | Persiana + vidros de correr | Linha 25 | 6T',
+    '3) 1 | 1500 x 2350 mm | Suíte | Persiana + vidros de correr | Linha 25 | 6T',
+    '5) 1 | 2000 x 2750 mm | Estar | Vidros correr | Belíssima 65 | 6T',
+    '6) 1 | 1500 x 1450 mm | Jantar | Vidros correr | 6T',
+    '10) 1 | 1250 x 2050 mm | WC Social | Vidros correr | Belíssima 65 | 6T',
+].join('\n')
+const decide = (ordem: number, l: number, a: number, series?: SeriesDitas, ficha = FICHA) =>
+    padraoDaEsquadria({ ...itemVazio(ordem), largura_mm: l, altura_mm: a }, null, trechosDoAcumulado([ficha], tipos), candidatos, undefined, '', [ficha], series)
+const tipologiaDe = (d: DecisaoDoPadrao) => ('tipologia' in d ? d.tipologia : null)
+const motivoDe = (d: DecisaoDoPadrao) => ('motivo' in d ? d.motivo : null)
+
+describe('a medida escolhe a tipologia: a menor que comporta', () => {
+    const c = (tipologia: string, larg_max_mm: number | null, alt_max_mm: number | null, linha = 'L') =>
+        ({ tipologia, linha, larg_min_mm: null as number | null, larg_max_mm, alt_min_mm: null as number | null, alt_max_mm })
+    const simples = c('S', 1600, 1930)
+    const dupla = c('D', 2200, 1930)
+    it('as duas cabem: a de menor capacidade; só uma cabe: ela', () => {
+        expect(menorQueComporta([dupla, simples], { largura_mm: 1500, altura_mm: 1350 })).toBe(simples)
+        expect(menorQueComporta([simples, dupla], { largura_mm: 1800, altura_mm: 1350 })).toBe(dupla)
+    })
+    it('nada se decide: nenhuma cabe, linhas diferentes, nenhuma com limite, ou a menor não é menor nas duas medidas', () => {
+        expect(menorQueComporta([simples, dupla], { largura_mm: 2500, altura_mm: 1350 })).toBeNull()
+        expect(menorQueComporta([simples, c('D', 2200, 1930, 'outra')], { largura_mm: 1500, altura_mm: 1350 })).toBeNull()
+        expect(menorQueComporta([c('A', null, null), c('B', null, null)], { largura_mm: 1500, altura_mm: 1350 })).toBeNull()
+        expect(menorQueComporta([c('A', 1600, 2400), c('B', 2200, 1930)], { largura_mm: 1500, altura_mm: 1350 })).toBeNull()
+    })
+    it('só a sem limite no arquivo cabe: ela (ausente não é zero)', () => {
+        const semLimite = c('B', null, null)
+        expect(menorQueComporta([c('A', 1000, 1000), semLimite], { largura_mm: 1500, altura_mm: 1350 })).toBe(semLimite)
+    })
+})
+
+describe('a série em dúvida se pergunta antes do levantamento', () => {
+    it('"Persiana + vidros de correr | Linha 25" sem série: pergunta 40 ou 65 — a "Belíssima 65" da linha de OUTRO item não vale para este', () => {
+        const d = decide(1, 1500, 1350).decisao
+        expect(d).toMatchObject({ motivo: 'SERIE', linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] })
+        expect(motivoDe(decide(6, 1500, 1450).decisao)).toBe('SERIE')
+    })
+    it('a série dita numa linha GERAL do pedido (sem medida e sem número de item) vale para todos', () => {
+        const comGeral = `${FICHA}\nem alumínio Belíssima 65 preto`
+        expect(tipologiaDe(decide(1, 1500, 1350, undefined, comGeral).decisao)).toBe('BL65-JCI200')
+        expect(tipologiaDe(decide(6, 1500, 1450, undefined, comGeral).decisao)).toBe('BL65-JC200')
+    })
+    it('a série dita no próprio item decide sem pergunta', () => {
+        expect(tipologiaDe(decide(10, 1250, 2050).decisao)).toBe('BL65-PC201')
+    })
+    it('seriesEmDuvida: duas séries que cabem na mesma linha; uma série só, ou linhas diferentes, não é dúvida', () => {
+        const de = (tipologia: string, cam: string) => ({ tipologia, caminho: cam, larg_min_mm: null as number | null, larg_max_mm: null as number | null, alt_min_mm: null as number | null, alt_max_mm: null as number | null })
+        expect(seriesEmDuvida([de('A', 'L › 40'), de('B', 'L › 65')], { largura_mm: 1, altura_mm: 1 })).toEqual({ linha: 'L', series: ['40', '65'], candidatas: ['A', 'B'] })
+        expect(seriesEmDuvida([de('A', 'L › 65'), de('B', 'L › 65')], { largura_mm: 1, altura_mm: 1 })).toBeNull()
+        expect(seriesEmDuvida([de('A', 'L › 40'), de('B', 'M › 65')], { largura_mm: 1, altura_mm: 1 })).toBeNull()
+        expect(seriesEmDuvida([de('A', 'L › FIXO'), de('B', 'L › 65')], { largura_mm: 1, altura_mm: 1 })).toBeNull()
+        // nenhuma cabendo na medida, a série se pergunta do mesmo jeito (o limite fica para depois do "sim")
+        const pequena = (tipologia: string, cam: string) => ({ ...de(tipologia, cam), larg_max_mm: 100 })
+        expect(seriesEmDuvida([pequena('A', 'L › 40'), pequena('B', 'L › 65')], { largura_mm: 1500, altura_mm: 1 })).toMatchObject({ series: ['40', '65'] })
+    })
+})
+
+describe('com a série respondida, cada item vai direto na tipologia', () => {
+    it('"65 para tudo": a largura escolhe a integrada simples; a altura acima da janela faz a porta integrada', () => {
+        const s: SeriesDitas = { doItem: null, geral: '65' }
+        expect(tipologiaDe(decide(1, 1500, 1350, s).decisao)).toBe('BL65-JCI200')
+        expect(tipologiaDe(decide(3, 1500, 2350, s).decisao)).toBe('BL65-PCI200')
+        expect(tipologiaDe(decide(6, 1500, 1450, s).decisao)).toBe('BL65-JC200')
+    })
+    it('"40 para tudo": a 40 onde o tipo existe; a porta integrada, que só existe na 65, fica na 65', () => {
+        const s: SeriesDitas = { doItem: null, geral: '40' }
+        expect(tipologiaDe(decide(1, 1500, 1350, s).decisao)).toBe('BL40-JCI200')
+        expect(tipologiaDe(decide(6, 1500, 1450, s).decisao)).toBe('BL40-JC200')
+        expect(tipologiaDe(decide(3, 1500, 2350, s).decisao)).toBe('BL65-PCI200')
+    })
+    it('"40 para tudo" e a janela com bandeira fixa, que só existe na 65: fica a da 65', () => {
+        const ficha = `${FICHA}\n7) 1 | 1500 x 2000 mm | Lavanderia | janela de correr com bandeira fixa | 6T`
+        expect(tipologiaDe(decide(7, 1500, 2000, { doItem: null, geral: '40' }, ficha).decisao)).toBe('BL65-JC220')
+    })
+    it('a série dita PARA O ITEM vence a de todos', () => {
+        expect(tipologiaDe(decide(6, 1500, 1450, { doItem: '65', geral: '40' }).decisao)).toBe('BL65-JC200')
+    })
+    it('nem janela nem porta cabem (2000 x 2750): a altura passa da janela, então é a porta, e o limite se pede para ela', () => {
+        const r = decide(5, 2000, 2750, { doItem: null, geral: '65' })
+        expect(motivoDe(r.decisao)).toBe('LIMITES')
+        expect(r.paraAutorizar?.tipologia).toBe('BL65-PC201')
+    })
+})
+
+describe('a pergunta e a resposta da série, lidas pelo código', () => {
+    it('a pergunta: uma linha por linha de produto, o nome como o vendedor fala, e o fim fixo', () => {
+        const f = fraseDaSerie([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['65', '40'] }, { linha: 'LINHA 25 (BELÍSSIMA)', series: ['40'] }])
+        expect(f).toBe(`Na linha Belíssima, considero a série 40 ou 65?\n${FIM_DA_PERGUNTA_DA_SERIE}`)
+        expect(seriesDaPergunta(`Olá\n\n${f}`)).toEqual(['40', '65'])
+        expect(linhaParaOVendedor('LINHA 30')).toBe('Linha 30')
+    })
+    it('"40 para tudo, menos o 5 e o 10": a de todos e a outra para os citados', () => {
+        const r = seriesDaResposta('40 para tudo, menos o 5 e o 10', ['40', '65'])
+        expect(r.geral).toBe('40')
+        expect([...r.porItem]).toEqual([[5, '65'], [10, '65']])
+    })
+    it('a série dita junto dos itens vale para eles; sem série nenhuma, nada', () => {
+        const r = seriesDaResposta('pode ser 65. Os itens 1 e 2 são 40', ['40', '65'])
+        expect(r.geral).toBe('65')
+        expect([...r.porItem]).toEqual([[1, '40'], [2, '40']])
+        expect(seriesDaResposta('ok', ['40', '65'])).toEqual({ geral: null, porItem: new Map() })
+    })
+})
+
+describe('o extra negado não é dito', () => {
+    it('"nenhuma coluna" e "sem coluna" não pedem coluna; "com coluna" pede', () => {
+        expect(atributosDitos('Hall | nenhuma coluna | puxador').extras.has('coluna')).toBe(false)
+        expect(atributosDitos('janela sem coluna').extras.has('coluna')).toBe(false)
+        expect(atributosDitos('janela com coluna').extras.has('coluna')).toBe(true)
+    })
+})
