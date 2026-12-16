@@ -196,6 +196,8 @@ export type TrechoDoAcumulado = {
      * medida cita pelo número (a que tem medida se liga por ela).
      */
     item?: number
+    /** A abertura veio por PRESUNÇÃO (a linha não diz porta nem janela, e "janela" é o padrão): a medida pode relê-la como porta (16/12/2026). */
+    aberturaPresumida?: boolean
 }
 const ITEM_CITADO = /^\s*(?:[-*•]\s*)?(?:item\s*(\d{1,3})\b\s*[-–—:.)]?|(\d{1,3})\s*[-–—:.)])\s*\S/i
 /** O número do item que a linha cita no começo ("3 - porta", "item 4: maxim-ar", "4) fixo"), ou null. "2 folhas" não cita item. */
@@ -341,7 +343,10 @@ export function trechosDoAcumulado(textos: readonly string[], tipos: readonly st
                 // decide. A linha que diz as duas (fora de "porta janela") fica sem abertura, como antes
                 const abertura = dita ?? (palavrasDeAbertura(linha).size === 0 ? ABERTURA_SEM_PALAVRA : null)
                 const citado = todas.length === 0 ? itemCitado(crua) : null
-                trechos.push({ abertura, tipos: ditos, texto: linha, medidas: todas, ...(bloco.medida !== null ? { bloco: bloco.texto } : {}), ...(citado !== null ? { item: citado } : {}) })
+                // presumida: nenhuma palavra de abertura na linha crua, e o tipo dito não afirma janela (o maxim-ar é sempre janela)
+                const presumida = palavrasDeAbertura(crua).size === 0 && ![...ditos].some((t) => palavrasDoTipo(t).includes('maxim'))
+                trechos.push({ abertura, tipos: ditos, texto: linha, medidas: todas, ...(bloco.medida !== null ? { bloco: bloco.texto } : {}), ...(citado !== null ? { item: citado } : {}),
+                    ...(presumida ? { aberturaPresumida: true } : {}) })
             }
         }
     }

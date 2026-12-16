@@ -208,6 +208,10 @@ describe('(4) conferirMidiaBaixada — o anexo para o modelo, ou a recusa nomead
             expect(t).toContain('a coluna marcada com X, sob o grupo do cabeçalho (PVC, Alumínio…), diz a família e a abertura daquela linha')
             expect(t).toContain('a nota fora da grade (no rodapé, ou "Alumínio preto Linha 25") vale para TODAS as linhas')
             expect(t).toContain('UMA LINHA POR ITEM da ficha')
+            // 16/12/2026: a coluna "Persiana + vidros de correr" é COM persiana; "6T" é temperado 6 mm; a medida sempre em milímetros
+            expect(t).toContain('"Persiana + vidros de correr" é o item de correr COM PERSIANA (nunca sem)')
+            expect(t).toContain('"6T" é vidro TEMPERADO de 6 mm')
+            expect(t).toContain('a medida vai SEMPRE em milímetros')
             expect(t.indexOf('FICHA DE MEDIÇÃO EM GRADE')).toBeLessThan(t.indexOf('Um nome de pessoa solto'))
         }
     })

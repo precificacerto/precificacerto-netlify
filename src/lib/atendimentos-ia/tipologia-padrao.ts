@@ -48,7 +48,9 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
  * que o vendedor disse (sem acento, sem caixa). A lista é o vocabulário das 164 descrições do motor 022fc55e (medido em 11/11/2026).
  */
 export const EXTRAS = {
-    persiana: /\bpersianas?\b/,
+    // a JANELA/PORTA INTEGRADA é a com persiana integrada (o nome da VEZA: BL65-JCI200 "JANELA INTEGRADA SIMPLES", 16/12/2026): a ficha que marca
+    // "Persiana + vidros de correr" é ela, nunca a janela de correr sem persiana
+    persiana: /\bpersianas?\b|\bintegrad[ao]s?\b/,
     bandeira: /\bbandeiras?\b/,
     peitoril: /\bpeitor(il|is)\b/,
     veneziana: /\b(venezianas?|vz)\b/,
@@ -284,9 +286,27 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     let avisoTecnico: string | null = null
     // a tipologia para a qual se pede a autorização, quando a medida não cabe em nenhuma (dono do produto, 18/11/2026, decisão 1)
     let paraAutorizar: { tipologia: string; frase: string } | null = null
-    const decisao = decisaoDoPadrao(item, abertura, trechos, candidatos, variaveis ?? (() => null), (a) => { atributos = a }, (f) => { impedimento = f },
-        (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t },
-        textosDoPedido)
+    const tentar = (ab: Abertura | null, trs: readonly TrechoDoAcumulado[]) => {
+        atributos = []; impedimento = null; avisoTecnico = null; paraAutorizar = null
+        return decisaoDoPadrao(item, ab, trs, candidatos, variaveis ?? (() => null), (a) => { atributos = a }, (f) => { impedimento = f },
+            (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t },
+            textosDoPedido)
+    }
+    let decisao = tentar(abertura, trechos)
+    // A MEDIDA DECIDE QUANDO A PALAVRA NÃO FOI DITA (dono do produto, 16/12/2026: "a largura e a altura vão definir se ela vai se tornar uma janela
+    // ou uma porta-janela"): a linha sem "porta" nem "janela" é janela por presunção; se nenhuma janela cabe na medida e uma porta cabe, é porta.
+    // A palavra dita continua decidindo (20/11/2026): só a linha que NÃO a diz é relida como porta
+    const presumidas = trechos.filter((t) => t.aberturaPresumida === true)
+    // nada cabe: o motivo já diz (LIMITES, SEM_CANDIDATA), ou a pergunta é entre candidatas e NENHUMA delas cabe na medida
+    const nadaCabe = (d: DecisaoDoPadrao) => 'motivo' in d && (d.motivo === 'LIMITES' || d.motivo === 'SEM_CANDIDATA'
+        || ('candidatas' in d && d.candidatas.every((t) => { const c = candidatos.find((x) => x.tipologia === t); return c !== undefined && !cabeNosLimites(c, item) })))
+    if (abertura === null && presumidas.length > 0 && nadaCabe(decisao)) {
+        const salvo = { decisao, atributos, impedimento, avisoTecnico, paraAutorizar }
+        const comoPorta = trechos.map((t) => (t.aberturaPresumida === true ? { ...t, abertura: 'porta' as const } : t))
+        const outra = tentar(null, comoPorta)
+        if (nadaCabe(outra)) ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+        else decisao = outra
+    }
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
     return { decisao, atributos, impedimento: 'motivo' in decisao ? impedimento ?? fraseDoPadraoQueFalta(decisao) : null, avisoTecnico, paraAutorizar }
