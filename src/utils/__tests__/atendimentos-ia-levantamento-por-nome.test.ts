@@ -10509,6 +10509,33 @@ describe('(caminho) o caminho do organograma do fornecedor na lista de tipologia
         expect(conversa.INSTRUCAO_DO_CAMINHO).toContain('O caminho sozinho NUNCA escolhe a tipologia.')
     })
 
+    /** A LISTA PELA LINHA DITA (dono do produto, 16/12/2026): com a linha dita, o modelo lê só as tipologias dela — menos tokens, menos confusão. */
+    it('a linha DITA encurta a lista ao modelo: "linha design" leva só a da Design; sem linha dita, as duas', async () => {
+        estado.db.orcamentista_fornecedor_tipologia = [
+            { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-01', linha: 'LINHA DESIGN', serie: null },
+            { id: 'o-2', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: null },
+        ]
+        await chamar('Levantamento Casa do João, linha design')
+        expect(sistemaDe()).toContain(`\n${LINHA_DP01} | caminho: LINHA DESIGN\n`)
+        expect(sistemaDe()).not.toContain(LINHA_DP02)
+        // nem as escolhas e variáveis da DP-02: o código dela só aparece no exemplo fixo das regras ("ex.: DP-02")
+        expect(sistemaDe().match(/\bDP-02\b/g)).toEqual(['DP-02'])
+        expect(linhaIa()[0]).toMatch(/ lista=2\/3 linha=1 /)
+        // a linha dita antes na conversa continua valendo na mensagem seguinte
+        await chamar('mais uma janela')
+        expect(sistemaDe(1)).not.toContain(LINHA_DP02)
+    })
+    it('sem linha dita, a lista inteira (as duas)', async () => {
+        estado.db.orcamentista_fornecedor_tipologia = [
+            { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-01', linha: 'LINHA DESIGN', serie: null },
+            { id: 'o-2', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: null },
+        ]
+        await chamar('Levantamento Casa do Pedro')
+        expect(sistemaDe()).toContain(LINHA_DP02)
+        expect(sistemaDe()).toContain(LINHA_DP01)
+        expect(linhaIa()[0]).not.toContain(' linha=')
+    })
+
     it('o caminho DITO NO PEDIDO decide o padrão do código (15/12/2026, o caso Anderson): "pvc linha design" numa linha sem medida escolhe a maxim-ar da Design', async () => {
         // duas maxim-ar: a da DESIGN (DP-01) e a da EUROPA 60; sem o pedido, a ordem das linhas (42, 60, DESIGN) daria a da 60
         estado.db.orcamentista_motor_tipologia_detalhe.push({ ...CANDIDATAS[0], tipologia: 'DP-128', descricao: 'MAXIM-AR COM 01 MÓDULO | EUROPA 60', linha: 'PVC WOLFF EUROPA 60' })
