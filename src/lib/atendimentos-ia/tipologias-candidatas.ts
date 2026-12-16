@@ -259,7 +259,13 @@ export function blocosDaFicha(texto: string): BlocoDaFicha[] {
  */
 const DIZ_PERSIANA = /\bpersianas?\b/
 const SEM_PERSIANA = /\bsem\s+persianas?\b/
-export function vocabularioDaObra(linha: string, tipos: readonly string[]): string {
+/**
+ * A SETA PARA "FE" (dono do produto, 16/12/2026, o caso Anderson: "o item 4 apresenta maxim-ar com fixo inferior. Existe essa tipologia"): na ficha,
+ * a sigla FE, em maiúsculas, é FIXO EMBAIXO — o maxim-ar sobre o fixo, o peitoril fixo. A linha que traz a sigla e não diz "fixo" ganha o que ela é.
+ */
+const SIGLA_FIXO_EMBAIXO = /\bFE\b/
+export function vocabularioDaObra(linhaCrua: string, tipos: readonly string[]): string {
+    const linha = SIGLA_FIXO_EMBAIXO.test(linhaCrua) && !/\bfix[oa]s?\b/.test(semAcento(linhaCrua)) ? `${linhaCrua} [fixo embaixo]` : linhaCrua
     const t = semAcento(linha)
     if (!DIZ_PERSIANA.test(t) || SEM_PERSIANA.test(t)) return linha
     if (!tipos.some((tipo) => palavrasDoTipo(tipo).includes('correr'))) return linha
@@ -268,6 +274,16 @@ export function vocabularioDaObra(linha: string, tipos: readonly string[]): stri
     if (palavrasDeAbertura(linha).size === 0) acrescimo.push(ABERTURA_SEM_PALAVRA)
     if (tiposDitos(linha, tipos).size === 0) acrescimo.push('de correr')
     return acrescimo.length === 0 ? linha : `${linha} [${acrescimo.join(' ')} com persiana]`
+}
+
+/**
+ * A LINHA DO ITEM DIZ O TIPO? (dono do produto, 16/12/2026: "é proibido sair o item sem uma tipologia [...] se tiver qualquer dúvida, que seja
+ * perguntado"): a linha da ficha que não diz tipo nenhum (a coluna marcada não foi lida, ou não havia X) nem porta ou janela não se presume —
+ * "Suíte | Linha 25 | 6T" não é "janela de correr". Com o vocabulário da obra (persiana, FE) aplicado.
+ */
+export function linhaDizOTipo(linha: string, tipos: readonly string[]): boolean {
+    const comVocabulario = vocabularioDaObra(linha, tipos)
+    return tiposDitos(comVocabulario, tipos).size > 0 || palavrasDeAbertura(comVocabulario).size > 0
 }
 
 // ── A LINHA DE ITEM: a medida "N x N" (dono do produto, 13/11/2026) ───────────────────────────────
