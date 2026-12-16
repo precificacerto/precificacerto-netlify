@@ -288,7 +288,11 @@ export function medidasDaLinha(linha: string): Medidas[] {
 }
 /** A linha é a desta esquadria: alguma medida dela é a largura E a altura que a esquadria tem (as duas lidas; nunca uma só). */
 export const linhaDaEsquadria = (t: Pick<TrechoDoAcumulado, 'medidas'>, m: Medidas): boolean =>
-    m.largura_mm !== null && m.altura_mm !== null && (t.medidas ?? []).some((x) => x.largura_mm === m.largura_mm && x.altura_mm === m.altura_mm)
+    m.largura_mm !== null && m.altura_mm !== null && (t.medidas ?? []).some((x) => (x.largura_mm === m.largura_mm && x.altura_mm === m.altura_mm)
+        // A FICHA EM CENTÍMETROS (dono do produto, 16/12/2026, o caso Anderson): a linha "150 x 135" da ficha é o item de 1.500 x 1.350 mm. Lido
+        // pela grandeza, 150 é milímetro, e a linha não se ligava a item nenhum — cada item via a ficha inteira, porta e janela juntas, e caía na
+        // pergunta genérica. Os dois lados ×10 também ligam
+        || (x.largura_mm !== null && x.altura_mm !== null && x.largura_mm * 10 === m.largura_mm && x.altura_mm * 10 === m.altura_mm))
 
 /** As palavras de um tipo do motor que contam: 3 letras ou mais, sem acento e sem caixa ("Giro / Abrir" → giro, abrir; "Maxim-ar" → maxim). */
 /**

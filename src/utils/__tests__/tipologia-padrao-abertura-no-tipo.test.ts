@@ -207,3 +207,22 @@ describe('persianaContrariada', () => {
         expect(persianaContrariada(de('BL65-PC201'), ['porta de correr sem persiana 1200 x 2200'])).toBe(false)
     })
 })
+
+/**
+ * A FICHA EM CENTÍMETROS (16/12/2026, o caso Anderson): o modelo copiou "150 x 135" da ficha, sem a medida em mm; o item gravado é 1.500 x 1.350 mm.
+ * Sem a ligação ×10, nenhuma linha era do item, a ficha inteira (com porta e janela) falava por ele, e 13 itens caíram na pergunta genérica.
+ */
+describe('a linha da ficha em centímetros liga ao item em milímetros', () => {
+    const FICHA = ['1) 2 | 150 x 135 | Quarto | Persiana + vidros de correr | Linha 25 | 6T', '11) 1 | 100 x 230 | Hall | porta pivotante | Cerejeira Real | 6T', '13) 1 | 100 x 150 | Superior à porta | Fixo | 6T']
+    const decideFicha = (ordem: number, l: number, a: number) => padraoDaEsquadria({ ...itemVazio(ordem), largura_mm: l, altura_mm: a }, null, trechosDoAcumulado(FICHA, tipos), candidatos, undefined, '', [PEDIDO]).decisao
+    it('o item 1 (1.500 x 1.350 mm) lê a linha "150 x 135": as janelas integradas da Belíssima 65', () => {
+        const d = decideFicha(1, 1500, 1350)
+        const cs = 'candidatas' in d ? d.candidatas : 'tipologia' in d ? [d.tipologia] : []
+        expect(cs.length).toBeGreaterThan(0)
+        expect(cs.every((c) => /^BL65-JCI/.test(c))).toBe(true)
+    })
+    it('o item 13 (1.000 x 1.500 mm) lê a linha "100 x 150": o fixo', () => {
+        expect(tipologiaDe13(decideFicha(13, 1000, 1500))).toBe('FIXO L-25 (25-001)')
+    })
+})
+const tipologiaDe13 = (d: DecisaoDoPadrao) => ('tipologia' in d ? d.tipologia : null)
