@@ -216,6 +216,7 @@ import { CONTINUACOES_DA_LISTA_CORTADA, MAX_TOKENS_DA_PRIMEIRA_CHAMADA, PRAZO_AT
 import { lerFluxo } from '@/lib/atendimentos-ia/resposta-em-fluxo'
 import { CODIGO_DE_FORNECEDOR, PALAVRA_ESQUADRIA, redigir, type MotivoDaRedacao, type Redacao } from '@/lib/atendimentos-ia/redacao-da-resposta'
 import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
+import { pelaLinhaDita } from '@/lib/atendimentos-ia/linha-dita'
 import { CONFERE_O_LEVANTAMENTO, fraseDoLevantamentoEmArquivo, linhaDoPedido, linhasDeItemDaFicha, pedidoDaLinha } from '@/lib/atendimentos-ia/leitura-da-ficha'
 import { gravarPedidos, lerPedidos } from '@/lib/atendimentos-ia/pedido-do-item-servidor'
 import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
@@ -1877,16 +1878,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const falaDePortaInterna = acumulado.some((t) => /\bportas?\s+internas?\b/.test(normalizarExpressao(t)))
         const dasPortasInternas = falaDePortaInterna ? tabela.candidatos.filter((x) => x.familia.startsWith('PORTA_INTERNA') && !filtro.candidatos.includes(x)) : []
         if (dasPortasInternas.length > 0) filtro = { ...filtro, candidatos: [...filtro.candidatos, ...dasPortasInternas] }
-        const candidatosDoPrompt = filtro.candidatos
-        rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length}`
+        // A LISTA PELA LINHA DITA (dono do produto, 16/12/2026): com a linha do organograma dita ("belíssima", "linha 25", "L-25"), o modelo lê só
+        // as tipologias dela — e as escolhas e variáveis só dessas e das que o levantamento em montagem já tem. A validação continua com a lista inteira
+        const pelaLinha = pelaLinhaDita(filtro.candidatos, tabela.candidatos, acumulado)
+        const candidatosDoPrompt = pelaLinha.candidatos
+        if (pelaLinha.linhas.length) rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length} linha=${pelaLinha.linhas.length}`
+        else rastro.lista = `${candidatosDoPrompt.length}/${tabela.candidatos.length}`
+        const tipologiasDaMontagem = new Set(itensDaMontagem.map((i) => i.tipologia).filter((t): t is string => t !== null))
+        const doPrompt = tabela.candidatos.filter((x) => candidatosDoPrompt.includes(x) || tipologiasDaMontagem.has(x.tipologia))
         rastro.trechos = filtro.trechos
         rastro.trechosSemCandidata = filtro.semCandidata
-        const escolhasPorTipologia = tabela.candidatos.flatMap((x) => {
+        const escolhasPorTipologia = doPrompt.flatMap((x) => {
             const def = definicao({ tipologia: x.tipologia, familia: x.familia })
             const linhas = def ? escolhasParaOPrompt(def) : []
             return linhas.length ? [{ tipologia: variasFamilias ? `${x.tipologia} de ${x.rotulo}` : x.tipologia, linhas }] : []
         })
-        const variaveisSemPadraoPorTipologia = tabela.candidatos.flatMap((x) => {
+        const variaveisSemPadraoPorTipologia = doPrompt.flatMap((x) => {
             const def = definicao({ tipologia: x.tipologia, familia: x.familia })
             const linhas = def ? variaveisSemPadraoParaOPrompt(def) : []
             return linhas.length ? [{ tipologia: variasFamilias ? `${x.tipologia} de ${x.rotulo}` : x.tipologia, linhas }] : []
