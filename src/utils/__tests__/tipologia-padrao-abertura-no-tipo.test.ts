@@ -226,3 +226,31 @@ describe('a linha da ficha em centímetros liga ao item em milímetros', () => {
     })
 })
 const tipologiaDe13 = (d: DecisaoDoPadrao) => ('tipologia' in d ? d.tipologia : null)
+
+/**
+ * A FICHA EM POUCAS LINHAS (16/12/2026, o caso Anderson depois do #562: `trechos=3`, e 11 itens com "foram ditas duas aberturas, maxim-ar ou de
+ * correr"): o texto da foto não veio uma linha por item. Duas formas: as linhas numeradas coladas numa só, e o cabeçalho das colunas (que nomeia
+ * todos os tipos e não tem medida) lido como se fosse do item.
+ */
+describe('a ficha em poucas linhas', () => {
+    const LINHAS = ['1) 2 | 150 x 135 | Quarto | Persiana + vidros de correr | Linha 25 | 6T', '4) 2 | 75 x 235 | Estar | Maxim ar | 6T', '13) 1 | 100 x 150 | Superior à porta | Fixo | 6T']
+    const decideCom = (textos: string[], ordem: number, l: number, a: number) => padraoDaEsquadria({ ...itemVazio(ordem), largura_mm: l, altura_mm: a }, null, trechosDoAcumulado(textos, tipos), candidatos, undefined, '', [PEDIDO]).decisao
+    const candidatasDe = (d: DecisaoDoPadrao) => ('candidatas' in d ? d.candidatas : 'tipologia' in d ? [d.tipologia] : [])
+    it('as linhas numeradas coladas numa só viram um trecho por item', () => {
+        expect(trechosDoAcumulado([LINHAS.join(' ')], tipos).length).toBe(3)
+        const d = decideCom([LINHAS.join(' ')], 1, 1500, 1350)
+        expect(motivo(d)).not.toBe('TIPOS_DITOS')
+        expect(candidatasDe(d).every((c) => /^BL65-JCI/.test(c))).toBe(true)
+        expect(tipologiaDe13(decideCom([LINHAS.join(' ')], 13, 1000, 1500))).toBe('FIXO L-25 (25-001)')
+    })
+    it('o cabeçalho das colunas (os tipos sem medida) não fala pelo item', () => {
+        const comCabecalho = ['Qtd | Largura | Altura | Ambiente | Persiana + vidros de correr | Vidros correr | Maxim ar | Fixo | Pivotante | Porta externa giro', ...LINHAS]
+        const d = decideCom(comCabecalho, 1, 1500, 1350)
+        expect(motivo(d)).not.toBe('TIPOS_DITOS')
+        expect(candidatasDe(d).every((c) => /^BL65-JCI/.test(c))).toBe(true)
+        expect(tipologiaDe13(decideCom(comCabecalho, 13, 1000, 1500))).toBe('FIXO L-25 (25-001)')
+    })
+    it('a linha com dois tipos e sem medida continua valendo ("maxim ar com fixo")', () => {
+        expect(trechosDoAcumulado(['4 - maxim ar com fixo inferior'], tipos).length).toBe(1)
+    })
+})

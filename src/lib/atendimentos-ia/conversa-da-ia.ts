@@ -232,7 +232,7 @@ import { lerPadroesDoAmbiente } from '@/lib/atendimentos-ia/leitura-de-croqui-se
 import { blocoDosTextosDoCaminho, familiasDoCaminhoAtivo, textosDoCaminhoAtivo, type TextoDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho'
 import { lerTextosDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho-servidor'
 import { blocoDasDescricoesDasEtapas, blocoDasInstrucoesDasEtapas, type InstrucaoDaEtapa } from '@/lib/atendimentos-ia/motor-da-familia'
-import { aberturaDita, cabeNosLimites, filtrarPeloAcumulado, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { aberturaDita, cabeNosLimites, filtrarPeloAcumulado, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { lerPoliticaDaEmpresa } from '@/lib/atendimentos-ia/politica-da-empresa-servidor'
 import { escolhasParaOPrompt, opcoesDeArremateNoPrompt, lerEscolhasDoItem, modulosNaoDitos, paraOAgente, variavelDeModulos, semAsPecasNaoPedidas, variaveisSemPadraoNoPrompt, variaveisSemPadraoParaOPrompt } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { permissaoDoRemetente, type Permissao } from '@/lib/atendimentos-ia/permissao-do-remetente'
@@ -2149,6 +2149,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const outroCliente = emMontagem !== undefined && nomeNaMensagem !== null && normalizarNome(nomeSemPrefixo(nomeNaMensagem)) !== normalizarNome(emMontagem.nome)
         const pedeNovo = emMontagem !== undefined && proposta.novo === true
         const saiDaMontagem = outroCliente || pedeNovo
+        // A FOTO DO LEVANTAMENTO EM MONTAGEM É DO VENDEDOR (16/12/2026, o caso Anderson: `vidro_nao_dito=14`): a exceção do "nome só da foto"
+        // (18/11/2026) é para o cliente NOVO. Quando o nome da foto é o do levantamento em montagem, o texto dela vale como a mensagem para o vidro
+        const fotoDoVendedor = textoDaImagem !== null && (nomeDaImagem === null || (emMontagem !== undefined && !saiDaMontagem))
+        const textoDoVidro = fotoDoVendedor ? textoComImagem : c.texto
         if (saiDaMontagem) {
             rastro.montagem = pedeNovo ? 'novo' : 'outro_cliente'
             aberta = abertaLida
@@ -2166,6 +2170,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             filtro = filtrarPeloAcumulado(tabela.candidatos, [...acumulado, ...textosDaFoto])
             rastro.trechos = filtro.trechos
             rastro.trechosSemCandidata = filtro.semCandidata
+            // quantas linhas o texto da foto tem (16/12/2026): diz se o modelo escreveu uma linha por item da ficha — a contagem, nunca o texto
+            if (textoDaImagem !== null && rastro.midia !== '-') rastro.midia += ` linhas_imagem=${textoDaImagem.split('\n').flatMap(linhasNumeradas).filter((l) => l.trim() !== '').length}`
         }
         // A ALTURA É SEMPRE A SEGUNDA MEDIDA (dono do produto, 19/11/2026): a esquadria proposta com a largura e a altura trocadas em relação a
         // uma linha do vendedor volta à ordem escrita (`medidasNaOrdemEscrita`)
@@ -2209,7 +2215,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         for (const it of Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []) {
             if (!it || typeof it !== 'object') continue
             const item = it as { vidro?: unknown; largura_mm?: unknown; altura_mm?: unknown }
-            const temVidro = typeof item.vidro === 'string' && item.vidro.trim() !== '' && vidroPodado(item.vidro, c.texto) !== null
+            const temVidro = typeof item.vidro === 'string' && item.vidro.trim() !== '' && vidroPodado(item.vidro, textoDoVidro) !== null
             if (temVidro) continue
             const doBloco = vidroDoBlocoDaMedida(c.texto, item.largura_mm as number | null, item.altura_mm as number | null)
             if (doBloco === null || doBloco === 'AMBIGUO' || doBloco.tipo === 'SIMPLES') continue
@@ -2335,9 +2341,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const palavras = new Set<string>()
             for (const it of Array.isArray(dadosDaMensagem.proposta.itens) ? dadosDaMensagem.proposta.itens : []) {
                 const v = (it as { vidro?: unknown }).vidro
-                if (typeof v === 'string' && v.trim() !== '') { const p = vidroPodado(v, c.texto); if (p) palavras.add(p) }
+                if (typeof v === 'string' && v.trim() !== '') { const p = vidroPodado(v, textoDoVidro); if (p) palavras.add(p) }
             }
-            if (vidroDeTodosDito) { const p = vidroPodado(String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim(), c.texto); if (p) palavras.add(p) }
+            if (vidroDeTodosDito) { const p = vidroPodado(String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim(), textoDoVidro); if (p) palavras.add(p) }
             const semResolver = [...palavras].filter((p) => !duploSemComposicao(p) && procurarNoDicionario('VIDRO', p, linhasDoDicionario, c.tenantId) === null && !('descricao' in resolverVidroDito(p, catalogoDoVidro, padroesDoVidroDaConta))).slice(0, 4)
             await Promise.all(semResolver.map(async (p) => {
                 const ref = await proporReferencia(process.env.ANTHROPIC_API_KEY, p, opcoes, historico)
@@ -2386,7 +2392,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // O VIDRO DA FOTO É DO VENDEDOR (dono do produto, 25/11/2026; pedido 0027 — o levantamento 28: a tabela de vidros veio numa foto com a
                 // legenda "Alterar orçamento", e os 10 vidros caíram como "não ditos"): com a foto, a poda é contra o texto da mensagem MAIS o lido
                 // da foto. A exceção é a de 18/11/2026: quando o NOME veio só da foto, o que só a foto diz espera o "sim" curto (`comImagem`)
-                const contra = comImagem || (textoDaImagem !== null && nomeDaImagem === null) ? textoComImagem : c.texto
+                const contra = comImagem || fotoDoVendedor ? textoComImagem : c.texto
                 const podado = vidroPodado(item.vidro, contra)
                 if (comImagem) item.vidro = podado ?? undefined
                 else if (podado === null) { item.vidro = undefined; rastro.vidrosNaoDitos += 1 }
@@ -2994,7 +3000,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const bruto = String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim()
             // o vidro de todos lido da FOTO é do vendedor como o do item (25/11/2026; 16/12/2026, o caso Anderson: "6T" no rodapé da ficha caía na poda
             // contra a legenda e nenhum item ficava com vidro): a poda é contra a legenda mais o texto da foto, com a mesma exceção do nome só da foto
-            const podado = vidroPodado(bruto, textoDaImagem !== null && nomeDaImagem === null ? textoComImagem : c.texto)
+            const podado = vidroPodado(bruto, textoDoVidro)
             const faltam = proposta_.itens.filter((i) => (i.vidro === null || i.vidro === undefined) && !ordensComVidroNaoResolvido.has(i.ordem))
             if (podado === null) naoFeitos.push(`o vidro “${bruto}” não está na sua mensagem`)
             else if (faltam.length === 0) naoFeitos.push('nenhum item está sem vidro')
