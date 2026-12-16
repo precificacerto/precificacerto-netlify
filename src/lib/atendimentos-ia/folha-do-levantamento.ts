@@ -71,6 +71,8 @@ export type ItemDaFolha = {
     nome: string
     /** A linha da tipologia no motor. Nula quando o motor não a traz: a folha não a escreve. */
     linha: string | null
+    /** A LINHA E A SÉRIE do organograma (16/12/2026: "uma linha que caibam as duas, que fique aparente"). Nula ou ausente: a linha não sai. */
+    linhaESerie?: string | null
     quantidade: number
     largura_mm: number
     altura_mm: number
@@ -460,6 +462,9 @@ const LARGURA_DAS_LINHAS = CONTEUDO - COLUNAS.fig
 export const ROTULO_DO_PERFIL = 'PERFIL / ACESSÓRIO:'
 export const ROTULO_DO_VIDRO = 'VIDRO:'
 
+/** O rótulo da linha da LINHA e da SÉRIE (16/12/2026). */
+export const ROTULO_DA_LINHA_E_SERIE = 'LINHA / SÉRIE'
+
 /** O rótulo da linha do que a esquadria É (11/11/2026). */
 export const ROTULO_DO_CONSIDERADO = 'CONSIDERADO'
 
@@ -467,9 +472,10 @@ export const ROTULO_DO_CONSIDERADO = 'CONSIDERADO'
  * As linhas de um item, na ordem da especificação. A CONSIDERADO vem primeiro, sempre que há tipologia (11/11/2026); a VARIÁVEIS só existe com
  * variável sem padrão respondida.
  */
-function linhasDoItem(i: ItemDaFolha): Array<{ tipo: 'uma'; rotulo: string; texto: string } | { tipo: 'duas'; esquerda: [string, string]; direita: [string, string] }> {
+export function linhasDoItem(i: ItemDaFolha): Array<{ tipo: 'uma'; rotulo: string; texto: string } | { tipo: 'duas'; esquerda: [string, string]; direita: [string, string] }> {
     const variaveis = linhaDasVariaveis(i)
     return [
+        ...(i.linhaESerie ? [{ tipo: 'uma' as const, rotulo: ROTULO_DA_LINHA_E_SERIE, texto: i.linhaESerie }] : []),
         ...(i.considerado ? [{ tipo: 'uma' as const, rotulo: ROTULO_DO_CONSIDERADO, texto: i.considerado }] : []),
         ...(variaveis !== null ? [{ tipo: 'uma' as const, rotulo: 'VARIÁVEIS', texto: variaveis }] : []),
         { tipo: 'duas' as const, esquerda: [ROTULO_DO_PERFIL, i.perfilEAcessorio ?? ''], direita: [ROTULO_DO_VIDRO, i.vidro ?? ''] },

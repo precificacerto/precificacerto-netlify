@@ -1237,7 +1237,7 @@ function definicaoEDetalhe(tabela: FamiliasDaEmpresaLidas, variaveisPorFamilia: 
     const detalhe: DetalheDaTipologia = (tipologia, familia) => {
         const d = tabela.candidatos.find((x) => x.tipologia === tipologia && (familia === null || x.familia === familia)) ?? tabela.candidatos.find((x) => x.tipologia === tipologia)
         // os marcos de correr da tipologia, da aba Perfis do motor da família (25/11/2026): é deles que sai em quantos trilhos as folhas correm
-        return d ? { descricao: d.descricao, linha: d.linha, tipo: d.tipo, fornecedor: d.fornecedor, marcos: marcosPorFamilia[d.familia]?.[tipologia] ?? null, semVidro: d.n_vidros === 0 } : null
+        return d ? { descricao: d.descricao, linha: d.linha, caminho: d.caminho ?? null, tipo: d.tipo, fornecedor: d.fornecedor, marcos: marcosPorFamilia[d.familia]?.[tipologia] ?? null, semVidro: d.n_vidros === 0 } : null
     }
     return { definicao, detalhe }
 }
@@ -2984,10 +2984,26 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 itensDaProposta = novos
             }
         }
+        // A ETAPA 1 NÃO CONFERE LIMITE (dono do produto, 16/12/2026: "o critério do motor, de medida mínima, máxima ou as outras coisas serão
+        // aplicadas somente depois da confirmação do vendedor"): no turno da FICHA, a tipologia entendida fica, caiba ou não na medida
+        const ehFicha = !!c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2
+        const candidatosDaLeitura = ehFicha ? tabela.candidatos.map((x): CandidatoDeTipologia => ({ ...x, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })) : tabela.candidatos
         const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: itensDaProposta }, {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
-            limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i),
+            limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i), semLimites: ehFicha,
         })
+        // A ETAPA 2, DEPOIS DO "SIM" AO LEVANTAMENTO DA FICHA: os limites do motor valem para TODOS os itens. O que não cabe perde a tipologia e vira
+        // o pedido de autorização (a pergunta curta, "Posso manter assim e precificar?") — o caminho de sempre da recusa por LIMITES
+        const respondeAoLevantamentoLido = ultimaSaida !== null && ultimaSaida.endsWith(CONFERE_O_LEVANTAMENTO)
+        if (respondeAoLevantamentoLido && !ehFicha) {
+            for (const item of proposta_.itens) {
+                if (item.tipologia === null || (item.largura_mm === null && item.altura_mm === null)) continue
+                const doCodigo_ = tabela.candidatos.filter((x) => x.tipologia === item.tipologia)
+                if (doCodigo_.length === 0 || doCodigo_.some((x) => cabeNosLimites(x, item)) || autorizacaoVale(limiteDe(item.ordem), item)) continue
+                proposta_.recusas.push({ ordem: item.ordem, motivo: 'LIMITES', tipologia: item.tipologia, abertura: null, medidas: { largura_mm: item.largura_mm, altura_mm: item.altura_mm } })
+                Object.assign(item, { tipologia: null, escolhas: null, familia: null, motor_id: null })
+            }
+        }
         // o vidro dito que não resolveu no catálogo (pedido 0056): o item fica SEM vidro — nem o texto livre, nem o antigo — e a conversa pergunta
         for (const ordem of ordensComVidroNaoResolvido) { const it = proposta_.itens.find((i) => i.ordem === ordem); if (it) it.vidro = null }
         // AS INSTRUÇÕES DA MENSAGEM, CADA UMA POR CONTA PRÓPRIA (dono do produto, 28/11/2026, pedido 0059): "todos incolor 6 mm / excluir item 5" — a exclusão
@@ -3098,7 +3114,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // A TIPOLOGIA QUE O VENDEDOR ESCREVEU E NÃO COUBE (25/11/2026, pedido 0026: "Se a tipologia dita não couber, pergunta-se; não se escolhe
                 // outra"): o padrão do código não põe outra no lugar — o pedido de autorização para ELA sai adiante (`pedir`, pelas recusas)
             } else if (item.tipologia === null) {
-                const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = padraoDaEsquadria(item, proposta_.aberturas[item.ordem] ?? null, filtro.lidos, tabela.candidatos, variaveisDaCandidata, respostaCurta,
+                const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = padraoDaEsquadria(item, proposta_.aberturas[item.ordem] ?? null, filtro.lidos, candidatosDaLeitura, variaveisDaCandidata, respostaCurta,
                     // o pedido inteiro (15/12/2026): "em alumínio Belíssima 65" vale para os itens que não dizem outra linha — a foto também é o vendedor escrevendo
                     [...acumulado, ...textosDaFoto])
                 if (avisoTecnico !== null) rastro.semModelo = `${rastro.semModelo}${rastro.semModelo ? ' | ' : ''}e${item.ordem}:${avisoTecnico}`
@@ -3315,7 +3331,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         // R2: com uma pergunta em aberto, a resposta que não mudou nada é ERRO e aparece — nunca a mesma pergunta de novo
         // o "sim" ao levantamento da ficha (a etapa 1) não é resposta que não mudou nada: as perguntas da etapa 2 saem como perguntas
-        const respondeAoLevantamentoLido = ultimaSaida !== null && ultimaSaida.endsWith(CONFERE_O_LEVANTAMENTO)
         if (nadaMudou && rastro.rota === 'MONTAGEM' && pendenciaAberta && !respondeAoLevantamentoLido) {
             const n = itensDaMontagem.length
             // a TIPOLOGIA não volta igual (03/11/2026): a reformulação da IA, ou outra forma de obra — nunca o "não registrei"
@@ -3434,7 +3449,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // no lugar das perguntas de limite e de tipo. Os pedidos de autorização ficam gravados, e as perguntas saem no turno seguinte (a etapa 2).
         // O LEVANTAMENTO VAI EM ARQUIVO (dono do produto, 16/12/2026: "eu proíbo escrever no corpo da mensagem o levantamento. Ele deve ser enviado em
         // arquivo"): o mesmo arquivo do levantamento de sempre, e no corpo só a frase curta
-        if (pendencia && c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2 && aplicada.itens.length >= 2 && rastro.levantamento !== '-') {
+        if (ehFicha && aplicada.itens.length >= 2 && rastro.levantamento !== '-') {
             rastro.daImagem = 'leitura'
             // O PEDIDO DE CADA ITEM (20261216000600): o que a linha da ficha diz dele, como foi lido — é o que o arquivo mostra e o que o motor lê
             // depois do "sim". Sem a coluna (a migração ainda não aplicada), o arquivo mostra o pedido desta vez e o log diz `pedido=sem_migracao`

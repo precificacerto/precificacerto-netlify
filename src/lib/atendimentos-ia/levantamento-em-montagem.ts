@@ -151,6 +151,11 @@ export function fraseDeQualFamilia(opcoes: readonly OpcaoDeFamilia[]): string {
 }
 
 export type ContextoDaProposta = {
+    /**
+     * A ETAPA 1 (dono do produto, 16/12/2026: "o critério do motor, de medida mínima, máxima ou as outras coisas serão aplicadas somente depois da
+     * confirmação do vendedor"): a ficha lida não confere os limites. Verdadeiro só no turno da ficha; o "sim" seguinte confere (a etapa 2).
+     */
+    semLimites?: boolean
     /** As tipologias candidatas, com a descrição (a abertura) e os limites: a lista de códigos é derivada delas (03/11/2026). */
     candidatos: readonly CandidatoParaAProposta[]
     /** A abertura que a MENSAGEM inteira diz (uma só das palavras), e as palavras que ela traz — o `abertura` de cada item só vale se dito. */
@@ -322,7 +327,7 @@ export function aplicarProposta(atuais: readonly ItemDoLevantamento[], proposta:
         if (obs !== null) { propostos += 1; alvo.obs = obs }
         // OS LIMITES (decisão 2): com tipologia e alguma medida no item, se NENHUMA candidata do código cabe, a tipologia sai — nunca "a mais
         // próxima"; NULL no limite nunca descarta. As medidas ficam; a conversa diz a faixa das que sobraram.
-        if (alvo.tipologia !== null && (alvo.largura_mm !== null || alvo.altura_mm !== null)) {
+        if (ctx.semLimites !== true && alvo.tipologia !== null && (alvo.largura_mm !== null || alvo.altura_mm !== null)) {
             const candidatas = candidatasDoCodigo(alvo.tipologia)
             if (candidatas.length > 0 && !candidatas.some((c) => cabeNosLimites(c, alvo)) && !ctx.limiteAutorizado(alvo)) {
                 if (tipologiaProposta) descartados += 1

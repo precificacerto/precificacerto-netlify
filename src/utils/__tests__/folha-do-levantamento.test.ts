@@ -14,10 +14,11 @@ import { join } from 'path'
 import {
     ALTURA_DA_FAIXA, ALTURA_DA_LINHA_DO_ITEM, COLUNAS, PX_DO_MOCKUP, FOLHA, caixaDaFigura, caixaDaImagem, ESCALA_DA_FIGURA, conferirFolha, linhasDoNome, nomeDaTipologiaNaFaixa, dataCurta, desenhoDaTipologia, gerarFolhaDoLevantamento, linhaDasVariaveis, linhaDosAmbientes,
     linhaDeIdentificacao, nomeDoArquivo, paginar, percentual, planoDaFolha, tracosDoDesenho, variavelNaFolha, ROTULO_DO_CONSIDERADO,
-    type AlturasDaFolha, type DadosDaFolha, type ItemDaFolha, type VariavelDita,
+    type AlturasDaFolha, type DadosDaFolha, type ItemDaFolha, type VariavelDita, linhasDoItem, ROTULO_DA_LINHA_E_SERIE,
 } from '@/lib/atendimentos-ia/folha-do-levantamento'
 import { FOLHA_DE_EXEMPLO, ITENS_DE_EXEMPLO } from './fixtures/folha-de-exemplo'
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
+import { linhaESerieNaFolha } from '@/lib/atendimentos-ia/arquivo-do-levantamento'
 import DESCRICOES from './fixtures/descricoes-do-motor-wolff.json'
 
 const EXEMPLO = join(process.cwd(), 'docs/levantamento/exemplo-levantamento.pdf')
@@ -683,5 +684,22 @@ describe('(IV) o que a folha escreve', () => {
         if ('recusas' in r) throw new Error(r.recusas.join(' | '))
         if (process.env.ATUALIZAR_EXEMPLO_DA_FOLHA === '1') writeFileSync(EXEMPLO, Buffer.from(r.pdf))
         expect(Buffer.from(r.pdf).equals(readFileSync(EXEMPLO))).toBe(true)
+    })
+})
+
+/** A LINHA E A SÉRIE (dono do produto, 16/12/2026: "uma linha que caibam as duas, que fique aparente"). */
+describe('(LS) a linha e a série no arquivo', () => {
+    it('linhaESerieNaFolha: "LINHA 25 (BELÍSSIMA) › 65" vira "LINHA 25 (BELÍSSIMA) · SÉRIE 65"; só a linha fica; sem caminho, nada', () => {
+        expect(linhaESerieNaFolha('LINHA 25 (BELÍSSIMA) › 65')).toBe('LINHA 25 (BELÍSSIMA) · SÉRIE 65')
+        expect(linhaESerieNaFolha('LINHA 25 (BELÍSSIMA) › SÉRIE 40')).toBe('LINHA 25 (BELÍSSIMA) · SÉRIE 40')
+        expect(linhaESerieNaFolha('EUROPA 42')).toBe('EUROPA 42')
+        expect(linhaESerieNaFolha(null)).toBeNull()
+        expect(linhaESerieNaFolha('  ')).toBeNull()
+    })
+    it('a linha LINHA / SÉRIE vem primeiro no item, quando há; sem ela, o item é o de antes', () => {
+        const com = linhasDoItem(item({ linhaESerie: 'LINHA 25 (BELÍSSIMA) · SÉRIE 65' }))
+        expect(com[0]).toEqual({ tipo: 'uma', rotulo: ROTULO_DA_LINHA_E_SERIE, texto: 'LINHA 25 (BELÍSSIMA) · SÉRIE 65' })
+        expect(linhasDoItem(item({})).some((l) => l.tipo === 'uma' && l.rotulo === ROTULO_DA_LINHA_E_SERIE)).toBe(false)
+        expect(gerarFolhaDoLevantamento(dados({ itens: [item({ linhaESerie: 'LINHA 25 (BELÍSSIMA) · SÉRIE 65' })] })).ok).toBe(true)
     })
 })
