@@ -8392,6 +8392,31 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(itensDe(doPedro()?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual(expect.arrayContaining([[1500, 1200], [750, 850]]))
         })
     })
+    /**
+     * A FOTO SEM A LISTA (bloco 3, dono do produto, 16/12/2026): com foto ou PDF, o modelo não recebe a lista de tipologias — recebe a árvore de
+     * linhas e séries e lê; a tipologia é escolhida pelo código, pela linha da ficha. Menos tokens, e o levantamento sem critério.
+     */
+    describe('a foto e o PDF sem a lista de tipologias', () => {
+        it('a foto: nenhuma linha de tipologia no sistema; a instrução e a árvore no lugar; o código ainda escolhe a tipologia pela linha', async () => {
+            estado.db.orcamentista_fornecedor_tipologia = [{ id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: null }]
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: 'Janela de correr 1500 x 1200', itens: [{ largura_mm: 1500, altura_mm: 1200, quantidade: 1 }] })
+            await chamarComMidia(foto())
+            const sistema = textoDoSistema(estado.chamadasDaLlm[0].corpo.system)
+            expect(sistema).not.toContain('DP-02 | JANELA DE CORRER')
+            expect(sistema).not.toContain('Tipologias do motor')
+            expect(sistema).toContain(conversa.INSTRUCAO_SEM_A_LISTA)
+            expect(sistema).toContain('Linhas e séries dos fornecedores da empresa:\nLINHA 42 (EUROPA)')
+            expect(linhaIa()[0]).toMatch(/ lista=0\/\d+ arvore=1 /)
+            expect(itensDe(levantamentos().find((l) => /Pedro/.test(String(l.nome)))?.id)[0]?.tipologia).toBe('DP-02')
+        })
+        it('o texto continua com a lista (e sem a instrução da foto)', async () => {
+            await chamar('Levantamento Casa do Pedro')
+            const sistema = textoDoSistema(estado.chamadasDaLlm[0].corpo.system)
+            expect(sistema).toContain('DP-02 | JANELA DE CORRER')
+            expect(sistema).not.toContain(conversa.INSTRUCAO_SEM_A_LISTA)
+        })
+    })
     it('a foto do levantamento em montagem, com o nome só nela: o vidro de cada item lido da foto vale', async () => {
         llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
         await chamar('Levantamento Casa do Pedro: DP-02 1200 x 1000')

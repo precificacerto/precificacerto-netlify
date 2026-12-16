@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 /** A LISTA PELA LINHA DITA (dono do produto, 16/12/2026). */
-import { linhaDoCaminho, linhasDitas, pelaLinhaDita } from '@/lib/atendimentos-ia/linha-dita'
+import { arvoreDasLinhas, linhaDoCaminho, linhasDitas, pelaLinhaDita } from '@/lib/atendimentos-ia/linha-dita'
 
 const CAMINHOS = ['LINHA 25 (BELÍSSIMA) › 65', 'LINHA 25 (BELÍSSIMA) › 40', 'LINHA 32 (ROMANA) › 60', 'LINHA 30 › 100', 'LINHA 42 (EUROPA)', 'LINHA DESIGN', 'INDEPENDENTES › ACOPLE']
 
@@ -41,5 +41,14 @@ describe('pelaLinhaDita', () => {
     })
     it('a linha dita sem tipologia nenhuma: a lista como veio (nunca vazia)', () => {
         expect(pelaLinhaDita([TODAS[3]], [TODAS[3]], ['belíssima']).candidatos.map((x) => x.tipologia)).toEqual(['PI'])
+    })
+})
+
+describe('arvoreDasLinhas', () => {
+    it('uma linha por linha do organograma, com as séries em ordem; a linha sem série sozinha; sem caminho, nada', () => {
+        expect(arvoreDasLinhas([...CAMINHOS, 'LINHA 25 (BELÍSSIMA) › 65', null])).toEqual([
+            'INDEPENDENTES: séries ACOPLE', 'LINHA 25 (BELÍSSIMA): séries 40, 65', 'LINHA 30: séries 100', 'LINHA 32 (ROMANA): séries 60', 'LINHA 42 (EUROPA)', 'LINHA DESIGN',
+        ])
+        expect(arvoreDasLinhas([null, ''])).toEqual([])
     })
 })
