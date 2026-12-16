@@ -4,7 +4,7 @@
  * E os ambientes que viajam com o item (`aplicarProposta`, `agruparIguais`): o dito substitui, a fusão soma por nome.
  */
 import {
-    ambientesDitos, condicoesComOCadastro, dataDita, descricaoDoHomonimo, emailDito, fraseDoVendedorInativo, fraseDosHomonimos, fraseDosHomonimosIndistinguiveis, homonimosDistinguiveis, nomeCasa, vendedorComIntencao, lerDadosDaMensagem, modoDito, percentualDito, perguntaDasCondicoes, telefoneDito, textoDito,
+    ambientesDitos, quantidadesDaMensagem, condicoesComOCadastro, dataDita, descricaoDoHomonimo, emailDito, fraseDoVendedorInativo, fraseDosHomonimos, fraseDosHomonimosIndistinguiveis, homonimosDistinguiveis, nomeCasa, vendedorComIntencao, lerDadosDaMensagem, modoDito, percentualDito, perguntaDasCondicoes, telefoneDito, textoDito,
     CAMPOS_DO_PERFIL, perfilComum, type CondicoesDoLevantamento, type PerfilDoVendedor,
 } from '@/lib/atendimentos-ia/dados-do-levantamento'
 import { agruparIguais, itemVazio, type ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -249,5 +249,16 @@ describe('o perfil do vendedor no levantamento, a partir do perfil de cada famí
         expect(varia.doCadastro).toEqual({})
         expect(condicoesComOCadastro(vazio, perfilComum(perfis, ['PVC', 'PORTA_INTERNA_MJ'])).faltam).toHaveLength(1)
         expect(condicoesComOCadastro(vazio, perfilComum(perfis, ['PVC'])).doCadastro).toEqual({ comissao_modo: 'PROPORCIONAL' })
+    })
+})
+
+describe('a quantidade dos ambientes dita por extenso (16/12/2026, o caso Anderson)', () => {
+    it('"duas unidades no estar", transcrito do áudio, vale como "Estar 2"', () => {
+        expect(ambientesDitos([{ ambiente: 'Estar', quantidade: 2 }], 'no item 4 são duas unidades no estar')).toEqual([{ ambiente: 'Estar', quantidade: 2 }])
+        expect(quantidadesDaMensagem('três no quarto e uma na suíte')).toEqual(expect.arrayContaining([3, 1]))
+    })
+    it('o número que não foi dito, nem por extenso, continua recusado', () => {
+        expect(ambientesDitos([{ ambiente: 'Estar', quantidade: 3 }], 'no item 4 são duas unidades no estar')).toBeNull()
+        expect(quantidadesDaMensagem('estar')).toEqual([])
     })
 })
