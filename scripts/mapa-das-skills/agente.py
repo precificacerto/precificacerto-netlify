@@ -197,7 +197,8 @@ LEITURA = ('11-leitura', 'Leitura da mensagem: texto, áudio, foto e ficha (tran
  '"2 | 150 x 135 | Quarto | X em Persiana + vidros de correr | Linha 25 | 6T" vira 2 unidades de 1.500 x 1.350 mm, Quarto, janela de correr com persiana (integrada), Linha 25, temperado 6 mm.',
  'A mesma linha virar janela sem persiana com vidro float comum, ou as duas linhas do WC Social virarem um item só.',
  'Padrão por ambiente, cores, instruções das categorias (vidro, perfil) e o motor do fornecedor (tipologias e limites).',
- ['src/lib/atendimentos-ia/midia-da-mensagem.ts (FICHA_EM_GRADE e EXEMPLO_DA_FICHA, junto da foto ou do PDF)',
+ ['BASE / Leitura da mensagem e condução (seção 11, migração 20261216000500): vai ao modelo em toda mensagem',
+  'src/lib/atendimentos-ia/midia-da-mensagem.ts (FICHA_EM_GRADE e EXEMPLO_DA_FICHA, junto da foto ou do PDF)',
   'CROQUI / Único: planta baixa e relatório de medição',
   'src/lib/atendimentos-ia/tipologia-padrao.ts, vidro.ts, dados-do-levantamento.ts, tipologias-candidatas.ts (o código que confere)'])
 

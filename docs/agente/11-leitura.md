@@ -54,6 +54,7 @@ Padrão por ambiente, cores, instruções das categorias (vidro, perfil) e o mot
 ## De onde vem o texto hoje
 O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção). Esta skill organiza o que eles já dizem; não muda o comportamento.
 
+- BASE / Leitura da mensagem e condução (seção 11, migração 20261216000500): vai ao modelo em toda mensagem
 - `src/lib/atendimentos-ia/midia-da-mensagem.ts (FICHA_EM_GRADE e EXEMPLO_DA_FICHA, junto da foto ou do PDF)`
 - CROQUI / Único: planta baixa e relatório de medição
 - `src/lib/atendimentos-ia/tipologia-padrao.ts, vidro.ts, dados-do-levantamento.ts, tipologias-candidatas.ts (o código que confere)`
