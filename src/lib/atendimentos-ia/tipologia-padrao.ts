@@ -36,7 +36,7 @@
  */
 import type { CandidatoDeTipologia } from '@/lib/atendimentos-ia/levantamento-da-conversa'
 import type { ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
-import { ABERTURA_SEM_PALAVRA, aberturaDaDescricao, cabeNosLimites, linhaDaEsquadria, tipoSoAbertura, tiposDitos, type Abertura, type TrechoDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { ABERTURA_SEM_PALAVRA, aberturaDaDescricao, cabeNosLimites, linhaDaEsquadria, medidasDaLinha, tipoSoAbertura, tiposDitos, type Abertura, type TrechoDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { posicaoDaLinha, principalDoGrupo } from '@/lib/atendimentos-ia/ordem-das-tipologias'
 import { nomesDasCandidatas } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 
@@ -207,10 +207,14 @@ export type AtributosDitos = {
     panos: number | null
 }
 /** O que o vendedor DISSE da esquadria, pelas mesmas palavras das descrições. */
+/** "sem coluna", "nenhuma coluna", "nenhum peitoril": a palavra seguinte é negada, e não conta como extra dito. */
+export const EXTRA_NEGADO = /\b(?:sem|nenhum|nenhuma|nenhuns|nenhumas)\s+\S+/g
+
 export function atributosDitos(texto: string): AtributosDitos {
     const t = semAcento(texto)
     return {
-        folhas: folhasDitas(t), modulos: modulosDitos(t), extras: extrasDe(t), tipoForaDoMotor: TIPO_FORA_DO_MOTOR.test(t),
+        // O EXTRA NEGADO NÃO É DITO (16/12/2026, o caso Anderson: a leitura da ficha escreveu "nenhuma coluna" e o item virou "janela com coluna")
+        folhas: folhasDitas(t), modulos: modulosDitos(t), extras: extrasDe(t.replace(EXTRA_NEGADO, ' ')), tipoForaDoMotor: TIPO_FORA_DO_MOTOR.test(t),
         semRepresentacao: DITO_SEM_REPRESENTACAO.test(t.replace(PANOS_COM_NUMERO_G, ' ')), panos: panosDitos(t),
     }
 }
@@ -235,6 +239,9 @@ export type DecisaoDoPadrao =
     | { motivo: 'LINHA_NA_DESCRICAO'; candidatas: string[]; nomes: string[]; sujeito: string }
     /** O dito CONTRADIZ a natureza fixa da tipologia ("3 panos" na que tem a persiana de 1 pano por construção): pergunta (13/11/2026). */
     | { motivo: 'CONTRADIZ_A_TIPOLOGIA'; tipologia: string; descricao: string; dito: string; natureza: string }
+    /** A SÉRIE EM DÚVIDA (dono do produto, 16/12/2026): o tipo existe em mais de uma série da linha, cabe na medida em mais de uma, e nada no item
+     * nem no pedido geral diz qual — pergunta-se ANTES do levantamento ("considero a série 40 ou 65?"). */
+    | { motivo: 'SERIE'; linha: string; series: string[]; candidatas: string[] }
 
 /**
  * A MODULAÇÃO (dono do produto, 11/11/2026, leitura do PO): o rótulo de como os módulos se dividem — travessa ou perfil de modulação. Com UM
@@ -289,20 +296,19 @@ export function tipologiaPadrao(item: ItemDoLevantamento, abertura: Abertura | n
 
 /** A decisão do padrão e, quando ela dá uma tipologia, os atributos dela com a origem de cada um (a mesma decisão, nunca refeita à parte). */
 export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
-    variaveis?: VariaveisDaCandidata, respostaDoVendedor = '', textosDoPedido: readonly string[] = []): { decisao: DecisaoDoPadrao; atributos: AtributoAssumido[]; impedimento: string | null; avisoTecnico: string | null; paraAutorizar: { tipologia: string; frase: string } | null } {
+    variaveis?: VariaveisDaCandidata, respostaDoVendedor = '', textosDoPedido: readonly string[] = [], seriesDitas: SeriesDitas = SEM_SERIES_DITAS): { decisao: DecisaoDoPadrao; atributos: AtributoAssumido[]; impedimento: string | null; avisoTecnico: string | null; paraAutorizar: { tipologia: string; frase: string } | null } {
     let atributos: AtributoAssumido[] = []
     let impedimento: string | null = null
     // o aviso TÉCNICO (02/12/2026, pedido 0100): o que o vendedor não precisa ler ("a tipologia precisa ser cadastrada no motor") vai para o rastro
     let avisoTecnico: string | null = null
     // a tipologia para a qual se pede a autorização, quando a medida não cabe em nenhuma (dono do produto, 18/11/2026, decisão 1)
     let paraAutorizar: { tipologia: string; frase: string } | null = null
-    const tentar = (ab: Abertura | null, trs: readonly TrechoDoAcumulado[]) => {
+    const tentar = (ab: Abertura | null, trs: readonly TrechoDoAcumulado[], sd: SeriesDitas) => {
         atributos = []; impedimento = null; avisoTecnico = null; paraAutorizar = null
         return decisaoDoPadrao(item, ab, trs, candidatos, variaveis ?? (() => null), (a) => { atributos = a }, (f) => { impedimento = f },
             (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t },
-            textosDoPedido)
+            textosDoPedido, sd)
     }
-    let decisao = tentar(abertura, trechos)
     // A MEDIDA DECIDE QUANDO A PALAVRA NÃO FOI DITA (dono do produto, 16/12/2026: "a largura e a altura vão definir se ela vai se tornar uma janela
     // ou uma porta-janela"): a linha sem "porta" nem "janela" é janela por presunção; se nenhuma janela cabe na medida e uma porta cabe, é porta.
     // A palavra dita continua decidindo (20/11/2026): só a linha que NÃO a diz é relida como porta
@@ -310,12 +316,34 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     // nada cabe: o motivo já diz (LIMITES, SEM_CANDIDATA), ou a pergunta é entre candidatas e NENHUMA delas cabe na medida
     const nadaCabe = (d: DecisaoDoPadrao) => 'motivo' in d && (d.motivo === 'LIMITES' || d.motivo === 'SEM_CANDIDATA'
         || ('candidatas' in d && d.candidatas.every((t) => { const c = candidatos.find((x) => x.tipologia === t); return c !== undefined && !cabeNosLimites(c, item) })))
-    if (abertura === null && presumidas.length > 0 && nadaCabe(decisao)) {
+    const decidirCom = (sd: SeriesDitas) => {
+        let decisao = tentar(abertura, trechos, sd)
+        if (abertura === null && presumidas.length > 0 && nadaCabe(decisao)) {
+            const salvo = { decisao, atributos, impedimento, avisoTecnico, paraAutorizar }
+            const comoPorta = trechos.map((t) => (t.aberturaPresumida === true ? { ...t, abertura: 'porta' as const } : t))
+            const outra = tentar(null, comoPorta, sd)
+            // NEM A JANELA NEM A PORTA CABEM (16/12/2026, o item 5 do caso Anderson, 2000 x 2750): a ALTURA decide (dono do produto: "a altura
+            // ultrapassa o padrão? Sim, então ela se torna uma porta-janela") — passou da altura máxima da janela, é a porta, e o limite se pede para ela
+            const pelaAltura = nadaCabe(outra) && paraAutorizar !== null && salvo.paraAutorizar !== null
+                && passaDaAltura(salvo.paraAutorizar as { tipologia: string })
+            if (nadaCabe(outra) && !pelaAltura) ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+            else decisao = outra
+        }
+        return decisao
+    }
+    // a altura do item passa da altura máxima da tipologia (ausente não é limite)
+    const passaDaAltura = (p: { tipologia: string }): boolean => {
+        const c = candidatos.find((x) => x.tipologia === p.tipologia)
+        return c !== undefined && c.alt_max_mm !== null && item.altura_mm !== null && item.altura_mm > c.alt_max_mm
+    }
+    let decisao = decidirCom(seriesDitas)
+    // A SÉRIE "PARA TUDO" É PREFERÊNCIA (16/12/2026): o tipo que não existe na série dita para todos (a porta integrada só existe na 65) fica na
+    // série em que existe. A série dita PARA O ITEM não se troca
+    if (!('tipologia' in decisao) && seriesDitas.geral !== null && seriesDitas.doItem === null) {
         const salvo = { decisao, atributos, impedimento, avisoTecnico, paraAutorizar }
-        const comoPorta = trechos.map((t) => (t.aberturaPresumida === true ? { ...t, abertura: 'porta' as const } : t))
-        const outra = tentar(null, comoPorta)
-        if (nadaCabe(outra)) ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
-        else decisao = outra
+        const sem = decidirCom(SEM_SERIES_DITAS)
+        if ('tipologia' in sem) decisao = sem
+        else ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
     }
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
@@ -385,7 +413,7 @@ export const fraseDoPedidoDeAutorizacao = (item: Pick<ItemDoLevantamento, 'largu
 function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
     variaveisDe: VariaveisDaCandidata, registrar: (a: AtributoAssumido[]) => void, explicar: (frase: string) => void = () => undefined,
     oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined, respostaDoVendedor = '',
-    tecnico: (aviso: string) => void = () => undefined, textosDoPedido: readonly string[] = []): DecisaoDoPadrao {
+    tecnico: (aviso: string) => void = () => undefined, textosDoPedido: readonly string[] = [], seriesDitas: SeriesDitas = SEM_SERIES_DITAS): DecisaoDoPadrao {
     // o motivo e a frase que diz o que impede o item, juntos (18/11/2026): nenhum motivo sai sem ela
     const falta = <D extends DecisaoDoPadrao>(d: D, frase: string): D => { explicar(frase); return d }
     const familia = familiaNaFrase(candidatos)
@@ -471,7 +499,12 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
         // os módulos: o natural é um (o vertical fixo "01", ou nenhum fixado); o número variável na descrição ("V") não é o natural
         && (!comModulos || a.modulos === null || a.modulos === naturalDaQuantidade(tipo)))
     // a SÉRIE dita (15/12/2026), entre as que já são do tipo: "Belíssima 65" escolhe a janela de correr da 65; o fixo da Belíssima continua
-    const daSerie = daSerieDita(doTipoTodos.map(({ c }) => c), textosDoCaminho)
+    // A SÉRIE DE OUTRO ITEM NÃO É DESTE (dono do produto, 16/12/2026, o caso Anderson): "Belíssima 65" na linha do item 5 não diz a série do item 1,
+    // que só diz "Linha 25". Do pedido inteiro valem só as linhas GERAIS (sem medida e sem número de item: "em alumínio Belíssima 65"). Antes do item,
+    // a série que o vendedor deu PARA ELE na resposta à pergunta da série; depois do item, a que deu para todos
+    const gerais = textosDoPedido.join('\n').split('\n').filter((l) => l.trim() !== '' && medidasDaLinha(l).length === 0 && !LINHA_DE_ITEM.test(semAcento(l)))
+    const textosDaSerie = [...(seriesDitas.doItem ? [`serie ${seriesDitas.doItem}`] : []), textosDoCaminho[0], ...(seriesDitas.geral ? [`serie ${seriesDitas.geral}`] : []), gerais.join('\n')]
+    const daSerie = daSerieDita(doTipoTodos.map(({ c }) => c), textosDaSerie)
     const doTipo = doTipoTodos.filter(({ c }) => daSerie.includes(c))
     const esquadria = `${abertura} ${TIPO_NA_FRASE[tipo] ?? tipo} de ${quantidadeNaFrase(doTipo.length ? doTipo[0].a : null, folhasPedidas)}`
     // de quem se fala quando a LINHA se pergunta: "O maxim-ar é Linha 30 ou Suprema?" (02/12/2026, pedido 0100)
@@ -558,7 +591,7 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
 /** A linha do caminho do organograma ("LINHA 25 (BELÍSSIMA) › 40" → "LINHA 25 (BELÍSSIMA)"). */
 export const linhaDoCaminho = (caminho: string): string => caminho.split(' › ')[0]
 /** A série do caminho, quando a árvore tem (alumínio); null no PVC. */
-const serieDoCaminho = (caminho: string): string | null => caminho.split(' › ')[1] ?? null
+export const serieDoCaminho = (caminho: string): string | null => caminho.split(' › ')[1] ?? null
 
 /**
  * O CAMINHO DITO (dono do produto, 15/12/2026). O caso: "em alumínio Belíssima 65 preto" e, nos itens da ficha, três fixos — o código perguntou entre
@@ -624,6 +657,75 @@ export function daSerieDita<C extends Pick<CandidatoDeTipologia, 'caminho'>>(can
         if (ditas.length === 1) return comSerie.filter((c) => serieDoCaminho(c.caminho as string) === ditas[0])
     }
     return candidatos
+}
+
+/** A série dita na resposta à pergunta da série: a do item (pelo número) e a de todos. */
+export type SeriesDitas = { doItem: string | null; geral: string | null }
+export const SEM_SERIES_DITAS: SeriesDitas = { doItem: null, geral: null }
+/** A linha que é de um item: começa pelo número dele ("5)", "Item 05", "3 -"). */
+const LINHA_DE_ITEM = /^\s*(?:item\s*)?\d+\s*[).:\-–]/
+
+/**
+ * As séries em dúvida (16/12/2026): entre as candidatas que CABEM na medida (nenhuma cabendo, entre todas), as séries numéricas de uma linha só.
+ * Duas ou mais: a dúvida, com a linha e as séries. Uma série, linhas diferentes, ou sem caminho: null (a decisão segue pelas regras de sempre).
+ */
+export function seriesEmDuvida<C extends Pick<CandidatoDeTipologia, 'tipologia' | 'caminho' | 'larg_min_mm' | 'larg_max_mm' | 'alt_min_mm' | 'alt_max_mm'>>(
+    candidatas: readonly C[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>): { linha: string; series: string[]; candidatas: string[] } | null {
+    const comSerie = candidatas.filter((c) => c.caminho && /^\d+$/.test(serieDoCaminho(c.caminho) ?? ''))
+    // as que cabem; nenhuma cabendo, todas — a série se pergunta do mesmo jeito, e o limite fica para depois do "sim"
+    const cabendo = comSerie.filter((c) => cabeNosLimites(c, item))
+    const cabem = cabendo.length ? cabendo : comSerie
+    const linhas = new Set(cabem.map((c) => linhaDoCaminho(c.caminho as string)))
+    if (linhas.size !== 1) return null
+    const series = [...new Set(cabem.map((c) => serieDoCaminho(c.caminho as string) as string))].sort((a, b) => Number(a) - Number(b))
+    return series.length < 2 ? null : { linha: [...linhas][0], series, candidatas: cabem.map((c) => c.tipologia) }
+}
+
+/** O nome da linha como o vendedor fala: "LINHA 25 (BELÍSSIMA)" → "Belíssima"; "LINHA 30" → "Linha 30". */
+export function linhaParaOVendedor(linha: string): string {
+    const nome = /\(([^)]+)\)/.exec(linha)?.[1]
+    const cap = (t: string) => t.toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase())
+    return nome ? cap(nome.trim()) : cap(linha.trim())
+}
+
+/** O fim fixo da pergunta da série: é por ele que o turno seguinte sabe que a mensagem do vendedor responde a ela. */
+export const FIM_DA_PERGUNTA_DA_SERIE = 'Se algum item for de outra série, me diga o número dele.'
+const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ou ${xs[xs.length - 1]}`)
+/** A pergunta da série, antes do levantamento: uma linha por linha de produto em dúvida, e o fim fixo uma vez. */
+export function fraseDaSerie(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>): string {
+    const vistas = new Map<string, Set<string>>()
+    for (const d of duvidas) { if (!vistas.has(d.linha)) vistas.set(d.linha, new Set()); for (const x of d.series) vistas.get(d.linha)!.add(x) }
+    const linhas = [...vistas].map(([l, xs]) => `Na linha ${linhaParaOVendedor(l)}, considero a série ${ouLista([...xs].sort((a, b) => Number(a) - Number(b)))}?`)
+    return `${linhas.join('\n')}\n${FIM_DA_PERGUNTA_DA_SERIE}`
+}
+
+/** As séries que a pergunta da série ofereceu, lidas do texto enviado ("considero a série 40 ou 65?"), sem repetir. */
+export function seriesDaPergunta(pergunta: string): string[] {
+    const series = [...pergunta.matchAll(/considero a s[ée]rie ([^?]+)\?/g)].flatMap((m): string[] => [...(m[1].match(/\d+/g) ?? [])])
+    return [...new Set(series)]
+}
+
+/**
+ * A RESPOSTA À PERGUNTA DA SÉRIE (dono do produto, 16/12/2026: "Eu vou considerar a linha 40 para tudo, mas menos tal e tal item"): lida pelo
+ * código, sem o modelo. Cada trecho (separado por ponto, ponto e vírgula, quebra de linha, "menos", "exceto", "fora", "salvo", "mas") com UMA série
+ * conhecida vale para os itens que ele cita pelo número, ou, sem número, para todos. O trecho com itens e sem série, havendo duas séries e a de todos
+ * dita, é da outra ("40 para tudo, menos o 3"). Número que é série não é item.
+ */
+export function seriesDaResposta(texto: string, series: readonly string[]): { geral: string | null; porItem: Map<number, string> } {
+    const porItem = new Map<number, string>()
+    let geral: string | null = null
+    const trechos = semAcento(texto).split(/[.;\n]|\b(?=menos\b|exceto\b|fora\b|salvo\b|mas\b)/)
+    const pendentes: number[][] = []
+    for (const t of trechos) {
+        const ditas = series.filter((x) => new RegExp(`(^|[^\\d])${x}(?![\\d])`).test(t))
+        const itens = [...t.matchAll(/\d+/g)].map((m) => m[0]).filter((n) => !series.includes(n)).map(Number).filter((n) => n > 0 && n < 1000)
+        if (ditas.length !== 1) { if (ditas.length === 0 && itens.length) pendentes.push(itens); continue }
+        if (itens.length) for (const n of itens) porItem.set(n, ditas[0])
+        else if (geral === null) geral = ditas[0]
+    }
+    const outra = geral !== null && series.length === 2 ? series.find((x) => x !== geral) ?? null : null
+    if (outra) for (const lista of pendentes) for (const n of lista) if (!porItem.has(n)) porItem.set(n, outra)
+    return { geral, porItem }
 }
 
 export function daLinhaDita<C extends Pick<CandidatoDeTipologia, 'linha'>>(candidatos: readonly C[], doItem: readonly TrechoDoAcumulado[]): readonly C[] {
@@ -695,10 +797,35 @@ export function linhasDaDescricao(cs: ReadonlyArray<Pick<CandidatoDeTipologia, '
     }
 }
 
+/**
+ * A MENOR QUE COMPORTA A MEDIDA (dono do produto, 16/12/2026): o raciocínio de quem monta o levantamento — "a largura precisa de 1 ou 2 panos?" —
+ * entre candidatas da MESMA linha. Das que cabem na medida, a de menor capacidade (a largura máxima, depois a altura máxima), quando ela é menor
+ * ou igual às outras nas duas. Sem limite no arquivo é capacidade sem fim (ausente não é zero). Nada se decide (null) quando: as linhas diferem
+ * (a linha tem a regra dela), nenhuma cabe, nenhuma das que cabem tem limite, ou a menor não é a menor nas duas medidas.
+ */
+export function menorQueComporta<C extends Pick<CandidatoDeTipologia, 'linha' | 'larg_min_mm' | 'larg_max_mm' | 'alt_min_mm' | 'alt_max_mm'>>(
+    candidatas: readonly C[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>): C | null {
+    if (candidatas.length < 2 || new Set(candidatas.map((c) => c.linha ?? '')).size > 1) return null
+    const cabem = candidatas.filter((c) => cabeNosLimites(c, item))
+    if (cabem.length === 0) return null
+    const larg = (c: C) => c.larg_max_mm ?? Infinity
+    const alt = (c: C) => c.alt_max_mm ?? Infinity
+    const menor = [...cabem].sort((x, y) => larg(x) - larg(y) || alt(x) - alt(y))[0]
+    const domina = cabem.every((c) => c === menor || (larg(menor) <= larg(c) && alt(menor) <= alt(c) && (larg(menor) < larg(c) || alt(menor) < alt(c))))
+    return domina ? menor : null
+}
+
 /** Entre as que sobraram: uma só vale (se a medida couber); mais de uma é LINHA (falta nomeada) ou SEM_NATURAL — nunca "a primeira". */
 function decidir(restantes: ReadonlyArray<{ c: CandidatoDeTipologia; a: AtributosDaTipologia }>, item: ItemDoLevantamento, explicar: (frase: string) => void = () => undefined,
     oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined, respostaDoVendedor = '', sujeito = 'O item'): DecisaoDoPadrao {
     if (restantes.length > 1) {
+        // A MEDIDA ESCOLHE (dono do produto, 16/12/2026: "Qual é a largura? [...] 2 panos, porque ela é muito larga"): na mesma linha, entre as que
+        // ainda empatam, fica a MENOR QUE COMPORTA a medida — a simples até onde ela vai, a dupla acima disso
+        // a SÉRIE em dúvida (16/12/2026): as que sobraram, na mesma linha, cabem na medida em duas séries ou mais, e nada disse qual — pergunta-se
+        const emDuvida = seriesEmDuvida(restantes.map(({ c }) => c), item)
+        if (emDuvida !== null) { explicar(fraseDaSerie([{ linha: emDuvida.linha, series: emDuvida.series }])); return { motivo: 'SERIE', ...emDuvida } }
+        const pelaMedida = menorQueComporta(restantes.map(({ c }) => c), item)
+        if (pelaMedida !== null) return decidir(restantes.filter(({ c }) => c === pelaMedida), item, explicar, oferecer, '', sujeito)
         // o que ainda as distingue: atributo sem natural, ou só a linha de produto
         const diferem: string[] = []
         if (new Set(restantes.map(({ a }) => a.folhas)).size > 1) diferem.push('folhas')
@@ -774,6 +901,7 @@ export function fraseDoPadraoQueFalta(d: DecisaoDoPadrao): string | null {
     if (d.motivo === 'SEM_TRECHO') return FRASE_SEM_TRECHO
     if (d.motivo === 'DITO_SEM_REPRESENTACAO') return FRASE_DITO_SEM_REPRESENTACAO
     if (d.motivo === 'LINHA') return fraseDaLinhaSemPadrao(d.linhas)
+    if (d.motivo === 'SERIE') return fraseDaSerie([{ linha: d.linha, series: d.series }])
     if (d.motivo === 'LINHA_NA_DESCRICAO') return `${d.sujeito} é ${eListaOu(d.nomes)}?`
     if (d.motivo === 'SEM_NATURAL') return `Este item pode ser ${d.descricoes.map((x) => `“${x}”`).join(' ou ')}, e nada do que foi dito separa uma da outra. Qual é?`
     if (d.motivo === 'MODULACAO') return `A ${d.esquadria} com ${d.extras.join(' e ')} existe com divisão por ${d.opcoes.join(' ou por ')}: qual é?`
