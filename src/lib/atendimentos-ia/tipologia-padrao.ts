@@ -299,7 +299,7 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     const tentar = (ab: Abertura | null, trs: readonly TrechoDoAcumulado[]) => {
         atributos = []; impedimento = null; avisoTecnico = null; paraAutorizar = null
         return decisaoDoPadrao(item, ab, trs, candidatos, variaveis ?? (() => null), (a) => { atributos = a }, (f) => { impedimento = f },
-            (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t },
+            (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c, alternativasQueCabem(candidatos, item, c)) } }, respostaDoVendedor, (t) => { avisoTecnico = t },
             textosDoPedido)
     }
     let decisao = tentar(abertura, trechos)
@@ -372,9 +372,61 @@ export const fraseDoForaDoLimite = (item: Pick<ItemDoLevantamento, 'largura_mm' 
  * O PEDIDO DE AUTORIZAÇÃO (dono do produto, 18/11/2026, decisão 1): "Você deve questionar como pedindo autorização para fabricar da mesma forma."
  * A medida e o limite, e a tipologia que se fabrica fora dele — com mais de uma, a escolhida é nomeada (a primeira do motor, `paraAutorizar`).
  */
-export const fraseDoPedidoDeAutorizacao = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[], escolhida: ComLimites) =>
-    `${medidaQuePassa(item, fora)} Autoriza fabricar ${fora.length > 1 ? `como “${nomesDasTipologias(fora)[fora.indexOf(escolhida)] ?? nomesDasTipologias([escolhida])[0]}”, ` : 'assim, '}fora do limite? `
-    + 'Se a medida estiver errada, me mande a certa.'
+/** A marca da pergunta de opções do limite: o turno seguinte sabe que o número sozinho é a opção, não o número de um levantamento. */
+export const RESPONDA_O_NUMERO_DA_OPCAO = 'Responda o número da opção.'
+export const fraseDoPedidoDeAutorizacao = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[], escolhida: ComLimites,
+    alternativas: readonly ComLimites[] = []) => {
+    const nomeDaEscolhida = nomesDasTipologias(fora)[fora.indexOf(escolhida)] ?? nomesDasTipologias([escolhida])[0]
+    if (alternativas.length === 0) {
+        return `${medidaQuePassa(item, fora)} Autoriza fabricar ${fora.length > 1 ? `como “${nomeDaEscolhida}”, ` : 'assim, '}fora do limite? `
+            + 'Se a medida estiver errada, me mande a certa.'
+    }
+    // A ETAPA 2 COM OPÇÕES NUMERADAS (dono do produto, 16/12/2026): as tipologias do mesmo tipo que cabem na medida, e por último a autorização
+    const nomes = nomesDasTipologias(alternativas)
+    return `${medidaQuePassa(item, fora)} Escolha uma opção:\n`
+        + [...nomes.map((n, k) => `${k + 1}. ${n}`), `${nomes.length + 1}. Fabricar como “${nomeDaEscolhida}”, fora do limite`].join('\n')
+        + `\n${RESPONDA_O_NUMERO_DA_OPCAO} Se a medida estiver errada, me mande a certa.`
+}
+
+/**
+ * AS OPÇÕES QUE CABEM (dono do produto, 16/12/2026: "Medida acima do limite da tipologia: proponha a tipologia que cabe (ex.: porta 2 folhas estoura
+ * largura -> ofereça 3 ou 4 folhas), em lista numerada"). As candidatas do MESMO tipo (correr, maxim-ar, fixo…) e com os MESMOS extras (persiana,
+ * bandeira, peitoril: nada que não foi pedido entra, nada que foi pedido sai) que cabem na medida — a palavra porta/janela não separa: a medida decide (16/12/2026). As da mesma linha primeiro, depois as que têm limite no
+ * arquivo; no máximo 3. Nunca a própria pedida.
+ */
+const MAX_DE_OPCOES = 3
+export function alternativasQueCabem<C extends CandidatoDeTipologia>(candidatos: readonly C[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>,
+    pedida: CandidatoDeTipologia): C[] {
+    const daPedida = atributosDaDescricao(pedida)
+    const tipo = daPedida.tipo
+    if (tipo === null || item.largura_mm === null || item.altura_mm === null) return []
+    const temLimite = (c: CandidatoDeTipologia) => [c.larg_min_mm, c.larg_max_mm, c.alt_min_mm, c.alt_max_mm].some((v) => v !== null && v !== undefined)
+    const vistas = new Set<string>()
+    return candidatos
+        .filter((c) => c.tipologia !== pedida.tipologia && tipoDaColuna(c.tipo, c.descricao) === tipo && mesmosExtras(atributosDaDescricao(c).extras, daPedida.extras)
+            && (c.familia ?? null) === (pedida.familia ?? null) && cabeNosLimites(c, item))
+        .filter((c) => (vistas.has(c.tipologia) ? false : (vistas.add(c.tipologia), true)))
+        .sort((a, b) => Number(b.linha === pedida.linha) - Number(a.linha === pedida.linha) || Number(temLimite(b)) - Number(temLimite(a)))
+        .slice(0, MAX_DE_OPCOES)
+}
+
+/**
+ * O NÚMERO ESCOLHIDO por item com pedido em aberto: "item 5: 1", "5 - 2", "5) 1", "5 = opção 2"; com um pedido só, também "1", "opção 2".
+ * Só o primeiro dígito da opção (até 9 opções); o que não casa não escolhe nada.
+ */
+export function escolhaDoPedido(texto: string, ordens: readonly number[]): Map<number, number> {
+    const r = new Map<number, number>()
+    const t = semAcento(texto).toLowerCase()
+    for (const ordem of ordens) {
+        const m = new RegExp(`(?:^|[^\\d])(?:item\\s*)?${ordem}\\s*(?:[:=)\\-–]|\\s)\\s*(?:opcao\\s*)?(\\d)(?!\\d|\\s*[x×.,]\\s*\\d)`).exec(t)
+        if (m) r.set(ordem, Number(m[1]))
+    }
+    if (ordens.length === 1 && !r.has(ordens[0])) {
+        const m = /^\s*(?:a\s+)?(?:opcao\s*)?(\d)\s*\.?\s*$/.exec(t)
+        if (m) r.set(ordens[0], Number(m[1]))
+    }
+    return r
+}
 
 function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, trechos: readonly TrechoDoAcumulado[], candidatos: readonly CandidatoDeTipologia[],
     variaveisDe: VariaveisDaCandidata, registrar: (a: AtributoAssumido[]) => void, explicar: (frase: string) => void = () => undefined,
