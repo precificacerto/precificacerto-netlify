@@ -44,15 +44,18 @@ import { resolverPercentual } from '@/lib/atendimentos-ia/travessia-do-levantame
 export const CONFERE_O_ARQUIVO = 'Confere? Responda sim para eu fazer o levantamento com os preços, ou diga o que muda.'
 /**
  * A LINHA E A SÉRIE no arquivo (dono do produto, 16/12/2026: "o levantamento deve apresentar além da linha, a série [...] deve ter uma linha que
- * caibam as duas, que fique aparente"): o caminho do organograma, "LINHA 25 (BELÍSSIMA) › 65" → "LINHA 25 (BELÍSSIMA) · SÉRIE 65"; só a linha
+ * caibam as duas, que fique aparente"): o caminho do organograma, "LINHA 25 (BELÍSSIMA) › 65" → "25 (BELÍSSIMA) · SÉRIE: 65", na célula
+ * "LINHA:" (dono do produto, 16/12/2026: "apresentando linha, daí no caso 2 pontos a linha, a série que seria 40, 60"); só a linha
  * (PVC) fica como está. Sem caminho, nulo: a folha não escreve a linha.
  */
 export function linhaESerieNaFolha(caminho: string | null): string | null {
     const partes = (caminho ?? '').split('›').map((x) => x.trim()).filter((x) => x !== '')
     if (partes.length === 0) return null
-    if (partes.length === 1) return partes[0]
-    const serie = partes.slice(1).join(' › ')
-    return `${partes[0]} · ${/^s[ée]rie\b/i.test(serie) ? serie : `SÉRIE ${serie}`}`
+    // o rótulo da célula já diz "LINHA:": a palavra não se repete no valor ("LINHA 25 (BELÍSSIMA)" → "25 (BELÍSSIMA)")
+    const linha = partes[0].replace(/^linha\s+/i, '')
+    if (partes.length === 1) return linha
+    const serie = partes.slice(1).join(' › ').replace(/^s[ée]rie:?\s*/i, '')
+    return `${linha} · SÉRIE: ${serie}`
 }
 /** O nome do item sem tipologia no arquivo da etapa 1 (16/12/2026). */
 export const TIPO_A_CONFIRMAR = 'Tipo a confirmar'

@@ -14,7 +14,7 @@ import { join } from 'path'
 import {
     ALTURA_DA_FAIXA, ALTURA_DA_LINHA_DO_ITEM, COLUNAS, PX_DO_MOCKUP, FOLHA, caixaDaFigura, caixaDaImagem, ESCALA_DA_FIGURA, conferirFolha, linhasDoNome, nomeDaTipologiaNaFaixa, dataCurta, desenhoDaTipologia, gerarFolhaDoLevantamento, linhaDasVariaveis, linhaDosAmbientes,
     linhaDeIdentificacao, nomeDoArquivo, paginar, percentual, planoDaFolha, tracosDoDesenho, variavelNaFolha, ROTULO_DO_CONSIDERADO,
-    type AlturasDaFolha, type DadosDaFolha, type ItemDaFolha, type VariavelDita, linhasDoItem, ROTULO_DA_LINHA_E_SERIE,
+    type AlturasDaFolha, type DadosDaFolha, type ItemDaFolha, type VariavelDita, linhasDoItem, ROTULO_DA_LINHA_E_SERIE, ROTULO_DOS_AMBIENTES,
 } from '@/lib/atendimentos-ia/folha-do-levantamento'
 import { FOLHA_DE_EXEMPLO, ITENS_DE_EXEMPLO } from './fixtures/folha-de-exemplo'
 import { descricaoParaOVendedor } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
@@ -333,7 +333,8 @@ describe('(III-b) A DENSIDADE DO MOCKUP (dono do produto, 07/11/2026): 794 px = 
         // as internas: cinza claro (200/255) e 0,25 pt — e nenhum outro traço de célula dentro do item
         const internas = retangulos.filter((x) => x.cor === '0.78' && x.largura === '0.25')
         // por item: Fig. + 4 colunas da faixa + PERFIL + VIDRO + AMBIENTES + OBS, a CONSIDERADO quando há tipologia (11/11/2026), e VARIÁVEIS quando há
-        const esperadas = ITENS_DE_EXEMPLO.reduce((s, i) => s + 9 + (i.considerado ? 1 : 0) + (i.variaveis.some((v) => v.semPadrao) ? 1 : 0), 0)
+        // (16/12/2026: a linha dos AMBIENTES virou duas células, LINHA: | AMBIENTES:)
+        const esperadas = ITENS_DE_EXEMPLO.reduce((s, i) => s + 10 + (i.considerado ? 1 : 0) + (i.variaveis.some((v) => v.semPadrao) ? 1 : 0), 0)
         expect(internas).toHaveLength(esperadas)
         // sem fundo nas células: o único preenchimento é o da faixa de títulos da tabela, um por folha com itens
         expect(fluxo.match(/ re\nf\n/g)?.length).toBe(p.paginas.filter((pg) => pg.itens.length).length)
@@ -617,9 +618,9 @@ describe('(IV) o que a folha escreve', () => {
         expect(t).toContain('(Modo: proporcional)')
         expect(t).toContain('(Arq. Paula Exemplo)')
         expect(t).toContain('(27/11/26)')
-        // as linhas do item 2: VARIÁVEIS → PERFIL / ACESSÓRIO: | VIDRO: → AMBIENTES → OBS — os rótulos exatos do mockup aprovado
+        // as linhas do item 2: VARIÁVEIS → PERFIL / ACESSÓRIO: | VIDRO: → LINHA: | AMBIENTES: (16/12/2026) → OBS
         const i2 = t.indexOf('(Item 2)')
-        const ordem = ['(VARIÁVEIS)', '(PERFIL / ACESSÓRIO:)', '(VIDRO:)', '(AMBIENTES)', '(OBS)'].map((r2) => t.indexOf(r2, i2))
+        const ordem = ['(VARIÁVEIS)', '(PERFIL / ACESSÓRIO:)', '(VIDRO:)', '(LINHA:)', '(AMBIENTES:)', '(OBS)'].map((r2) => t.indexOf(r2, i2))
         expect(t).toContain('(Branco / padrão)')
         expect(t).not.toContain('Arremate e guarnição: padrão)')
         expect(ordem.every((p) => p > i2)).toBe(true)
@@ -689,17 +690,21 @@ describe('(IV) o que a folha escreve', () => {
 
 /** A LINHA E A SÉRIE (dono do produto, 16/12/2026: "uma linha que caibam as duas, que fique aparente"). */
 describe('(LS) a linha e a série no arquivo', () => {
-    it('linhaESerieNaFolha: "LINHA 25 (BELÍSSIMA) › 65" vira "LINHA 25 (BELÍSSIMA) · SÉRIE 65"; só a linha fica; sem caminho, nada', () => {
-        expect(linhaESerieNaFolha('LINHA 25 (BELÍSSIMA) › 65')).toBe('LINHA 25 (BELÍSSIMA) · SÉRIE 65')
-        expect(linhaESerieNaFolha('LINHA 25 (BELÍSSIMA) › SÉRIE 40')).toBe('LINHA 25 (BELÍSSIMA) · SÉRIE 40')
+    it('linhaESerieNaFolha: "LINHA 25 (BELÍSSIMA) › 65" vira "25 (BELÍSSIMA) · SÉRIE: 65" (a célula diz "LINHA:"); só a linha fica; sem caminho, nada', () => {
+        expect(linhaESerieNaFolha('LINHA 25 (BELÍSSIMA) › 65')).toBe('25 (BELÍSSIMA) · SÉRIE: 65')
+        expect(linhaESerieNaFolha('LINHA 25 (BELÍSSIMA) › SÉRIE 40')).toBe('25 (BELÍSSIMA) · SÉRIE: 40')
         expect(linhaESerieNaFolha('EUROPA 42')).toBe('EUROPA 42')
         expect(linhaESerieNaFolha(null)).toBeNull()
         expect(linhaESerieNaFolha('  ')).toBeNull()
     })
-    it('a linha LINHA / SÉRIE vem primeiro no item, quando há; sem ela, o item é o de antes', () => {
-        const com = linhasDoItem(item({ linhaESerie: 'LINHA 25 (BELÍSSIMA) · SÉRIE 65' }))
-        expect(com[0]).toEqual({ tipo: 'uma', rotulo: ROTULO_DA_LINHA_E_SERIE, texto: 'LINHA 25 (BELÍSSIMA) · SÉRIE 65' })
-        expect(linhasDoItem(item({})).some((l) => l.tipo === 'uma' && l.rotulo === ROTULO_DA_LINHA_E_SERIE)).toBe(false)
+    it('abaixo de PERFIL / ACESSÓRIO | VIDRO, a linha dividida: LINHA / SÉRIE à esquerda e AMBIENTES à direita; sem linha, a metade fica em branco', () => {
+        const com = linhasDoItem(item({ linhaESerie: '25 (BELÍSSIMA) · SÉRIE: 65', ambientes: [{ ambiente: 'Sala', quantidade: 1 }] }))
+        const k = com.findIndex((l) => l.tipo === 'duas' && l.esquerda[0] === 'PERFIL / ACESSÓRIO:')
+        expect(com[k + 1]).toEqual({ tipo: 'duas', esquerda: [ROTULO_DA_LINHA_E_SERIE, '25 (BELÍSSIMA) · SÉRIE: 65'], direita: [ROTULO_DOS_AMBIENTES, 'Sala (1)'] })
+        // a linha inteira dos ambientes saiu
+        expect(com.some((l) => l.tipo === 'uma' && /AMBIENTES/.test(l.rotulo))).toBe(false)
+        const sem = linhasDoItem(item({ ambientes: null }))
+        expect(sem.find((l) => l.tipo === 'duas' && l.esquerda[0] === ROTULO_DA_LINHA_E_SERIE)).toEqual({ tipo: 'duas', esquerda: [ROTULO_DA_LINHA_E_SERIE, ''], direita: [ROTULO_DOS_AMBIENTES, ''] })
         expect(gerarFolhaDoLevantamento(dados({ itens: [item({ linhaESerie: 'LINHA 25 (BELÍSSIMA) · SÉRIE 65' })] })).ok).toBe(true)
     })
 })
