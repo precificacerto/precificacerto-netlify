@@ -463,7 +463,9 @@ export const ROTULO_DO_PERFIL = 'PERFIL / ACESSÓRIO:'
 export const ROTULO_DO_VIDRO = 'VIDRO:'
 
 /** O rótulo da linha da LINHA e da SÉRIE (16/12/2026). */
-export const ROTULO_DA_LINHA_E_SERIE = 'LINHA / SÉRIE'
+export const ROTULO_DA_LINHA_E_SERIE = 'LINHA:'
+/** O rótulo dos ambientes, na metade direita da linha da linha e série (16/12/2026). */
+export const ROTULO_DOS_AMBIENTES = 'AMBIENTES:'
 
 /** O rótulo da linha do que a esquadria É (11/11/2026). */
 export const ROTULO_DO_CONSIDERADO = 'CONSIDERADO'
@@ -475,11 +477,12 @@ export const ROTULO_DO_CONSIDERADO = 'CONSIDERADO'
 export function linhasDoItem(i: ItemDaFolha): Array<{ tipo: 'uma'; rotulo: string; texto: string } | { tipo: 'duas'; esquerda: [string, string]; direita: [string, string] }> {
     const variaveis = linhaDasVariaveis(i)
     return [
-        ...(i.linhaESerie ? [{ tipo: 'uma' as const, rotulo: ROTULO_DA_LINHA_E_SERIE, texto: i.linhaESerie }] : []),
         ...(i.considerado ? [{ tipo: 'uma' as const, rotulo: ROTULO_DO_CONSIDERADO, texto: i.considerado }] : []),
         ...(variaveis !== null ? [{ tipo: 'uma' as const, rotulo: 'VARIÁVEIS', texto: variaveis }] : []),
         { tipo: 'duas' as const, esquerda: [ROTULO_DO_PERFIL, i.perfilEAcessorio ?? ''], direita: [ROTULO_DO_VIDRO, i.vidro ?? ''] },
-        { tipo: 'uma' as const, rotulo: 'AMBIENTES', texto: linhaDosAmbientes(i) },
+        // A LINHA E A SÉRIE E OS AMBIENTES NA MESMA LINHA (dono do produto, 16/12/2026: "abaixo do perfil acessório a linha ao qual aquela
+        // tipologia, aquele item pertence, a série [...] e do meio em diante daquela linha ali vai ser o ambiente")
+        { tipo: 'duas' as const, esquerda: [ROTULO_DA_LINHA_E_SERIE, i.linhaESerie ?? ''], direita: [ROTULO_DOS_AMBIENTES, linhaDosAmbientes(i)] },
         { tipo: 'uma' as const, rotulo: 'OBS', texto: textoDaObs(i.frasesDaObs ?? [], i.obs, i.pivotante === true) },
         // a falta da figura é DITA (11/11/2026): "não se desenha nada, e a folha diz por quê, nomeado"
         ...(i.semFigura ? [{ tipo: 'uma' as const, rotulo: 'SEM FIGURA', texto: i.semFigura }] : []),
