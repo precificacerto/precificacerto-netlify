@@ -2992,7 +2992,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         if (removidos.length) { feitos.push(`${removidos.length === 1 ? `o item ${removidos[0]} foi excluído` : `os itens ${removidos.join(', ')} foram excluídos`}`); rastro.itensRemovidos = removidos.length }
         if (vidroDeTodosDito) {
             const bruto = String((dadosDaMensagem.proposta as { vidro_de_todos: string }).vidro_de_todos).trim()
-            const podado = vidroPodado(bruto, c.texto)
+            // o vidro de todos lido da FOTO é do vendedor como o do item (25/11/2026; 16/12/2026, o caso Anderson: "6T" no rodapé da ficha caía na poda
+            // contra a legenda e nenhum item ficava com vidro): a poda é contra a legenda mais o texto da foto, com a mesma exceção do nome só da foto
+            const podado = vidroPodado(bruto, textoDaImagem !== null && nomeDaImagem === null ? textoComImagem : c.texto)
             const faltam = proposta_.itens.filter((i) => (i.vidro === null || i.vidro === undefined) && !ordensComVidroNaoResolvido.has(i.ordem))
             if (podado === null) naoFeitos.push(`o vidro “${bruto}” não está na sua mensagem`)
             else if (faltam.length === 0) naoFeitos.push('nenhum item está sem vidro')
@@ -3071,7 +3073,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // o item com PEDIDO EM ABERTO e sem resposta (25/11/2026): nem o padrão do código põe outra tipologia nele — o pedido se repete, para a
             // MESMA tipologia, e o item continua sem ela (a dúvida aberta bloqueia a entrega)
             const pedidoDoItem = pedidosAbertos.get(item.ordem)
-            if (item.tipologia === null && pedidoDoItem && pedidoEmAberto(pedidoDoItem, item) && !negados.includes(item.ordem)) {
+            // o pedido em aberto cuja tipologia contradiz a persiana da linha (16/12/2026, o caso Anderson: a ficha refeita diz "Persiana + vidros de
+            // correr", e o pedido antigo era da porta sem persiana) não se repete: o padrão decide de novo, com a persiana e a medida
+            const pedidoContrariado = pedidoDoItem !== undefined && persianaContrariada(
+                tabela.candidatos.find((x) => x.tipologia === pedidoDoItem.tipologia) ?? { descricao: null, tipo: null, linha: null },
+                filtro.lidos.filter((t) => linhaDaEsquadria(t, item)).map((t) => t.texto))
+            if (item.tipologia === null && pedidoDoItem && !pedidoContrariado && pedidoEmAberto(pedidoDoItem, item) && !negados.includes(item.ordem)) {
                 const doPedido = tabela.candidatos.filter((x) => x.tipologia === pedidoDoItem.tipologia).slice(0, 1)
                 if (doPedido.length) faltasDoPadrao.push({ ordem: item.ordem, frase: fraseDoPedidoDeAutorizacao(item, doPedido, doPedido[0]), motivo: 'LIMITES' })
                 pedir.set(item.ordem, pedidoDoItem.tipologia)

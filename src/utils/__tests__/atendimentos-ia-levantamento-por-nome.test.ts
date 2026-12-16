@@ -8239,6 +8239,21 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
         expect(estado.downloads).toEqual([])
         expect(linhaIa().join('\n')).not.toContain('midia=')
     })
+
+    /**
+     * O VIDRO DE TODOS LIDO DA FOTO (16/12/2026, o caso Anderson): "6T" no rodapé da ficha. O modelo pôs o vidro de todos, e ele caía na poda
+     * contra a legenda ("Levantamento Casa do Pedro"): nenhum item ficava com vidro. Com o nome na legenda, a foto é do vendedor, e a poda é contra
+     * a legenda MAIS o texto da foto.
+     */
+    it('o vidro de todos que só a foto diz ("6T") entra nos itens sem vidro, e nada diz "não está na sua mensagem"', async () => {
+        estado.download = { bytes: FOTO }
+        llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: '1) 1 | 150 x 120 (1500 x 1200 mm) | Sala | Vidros correr | 6T (vidro temperado 6 mm)',
+            itens: [{ tipologia: 'DP-02', largura_mm: 1500, altura_mm: 1200, quantidade: 1 }], vidro_de_todos: 'temperado 6 mm' })
+        await chamarComMidia(foto())
+        const lev = levantamentos().find((l) => /Pedro/.test(String(l.nome)))
+        expect(itensDe(lev?.id).map((i) => i.vidro)).toEqual(['VIDRO TEMPERADO INCOLOR 06MM'])
+        expect(enviados().join('\n')).not.toContain('não está na sua mensagem')
+    })
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
