@@ -206,6 +206,7 @@ const estado = {
     /** O SEGUNDO pedido ao modelo (03/11/2026): a REDAÇÃO do rascunho, sem ferramenta — cada um, com o rascunho que foi. */
     redacoes: [] as Array<{ rascunho: string; corpo: Record<string, unknown> }>,
     pedidosDeReferencia: 0,
+    modelosDaReferencia: [] as unknown[],
     referenciaDoModelo: null as string | null,
     /**
      * O que o modelo falso devolve ao pedido de redação: por padrão o PRÓPRIO rascunho (a resposta fica a de sempre); uma função
@@ -340,6 +341,7 @@ function montar() {
     estado.ilikes = []
     estado.redacoes = []
     estado.pedidosDeReferencia = 0
+    estado.modelosDaReferencia = []
     estado.referenciaDoModelo = null
     estado.redacao = null
     estado.falhaAoGravarSaida = false
@@ -770,6 +772,7 @@ beforeEach(() => {
         // 0073: o pedido da 3ª CAMADA (a referência pelo modelo): o sistema é a instrução da referência; responde o JSON do estado (ou null)
         if (url === ANTHROPIC && !corpo.tools && corpo.system === require('@/utils/__tests__/fixtures/agentes-do-catalogo').INSTRUCAO_DA_REFERENCIA) {
             estado.pedidosDeReferencia += 1
+            estado.modelosDaReferencia.push(corpo.model)
             const ref = estado.referenciaDoModelo
             return { ok: true, status: 200, json: async () => ({ id: 'msg_ref', type: 'message', role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ referencia: ref }) }], usage: { input_tokens: 1, output_tokens: 1 } }) }
         }
@@ -3831,6 +3834,9 @@ describe('(28) as frases do modelo: a redação validada, o rascunho quando não
         expect(corpo.tools).toBeUndefined()
         expect(textoDoSistema(corpo.system).startsWith(`${PROMPT_BASE}\n\n${require('@/utils/__tests__/fixtures/agentes-do-catalogo').INSTRUCAO_DA_REDACAO}`)).toBe(true)
         expect(corpo.max_tokens).toBe(400)
+        // a redação vai ao modelo mais barato (16/12/2026); a leitura do pedido continua no padrão
+        expect(corpo.model).toBe('claude-haiku-5-5')
+        expect(estado.chamadasDaLlm[0].corpo.model).toBe('claude-sonnet-5-5')
         expect(corpo.messages).toEqual([{ role: 'user', content: `MENSAGEM DO VENDEDOR:\noi\n\nRASCUNHO:\n${conversa.FRASE_SEM_NOME}` }])
         expect(R().pedidoDaRedacao('oi', 'x')).toBe('MENSAGEM DO VENDEDOR:\noi\n\nRASCUNHO:\nx')
         expect(linhaIa().pop()).toMatch(/ redacao=usada(\s|$)/)
@@ -10023,6 +10029,8 @@ describe('(49) o DICIONÁRIO DO AGENTE deixou de valer (07/12/2026; pedido 0060 
             await chamar(MSG('vidro de quarto'))
             expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
             expect(ultimoEnviado()).toContain('“vidro de quarto” é VIDRO TEMPERADO INCOLOR 08MM')
+            // a referência vai ao modelo mais barato (16/12/2026)
+            expect(estado.modelosDaReferencia).toEqual(['claude-haiku-5-5'])
             expect(aprendidas().map((l) => [l.expressao, l.referencia])).toEqual([]) // o agente não grava mais no dicionário (07/12/2026)
         })
     })
