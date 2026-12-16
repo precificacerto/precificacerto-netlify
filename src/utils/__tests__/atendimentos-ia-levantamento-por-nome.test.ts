@@ -8289,6 +8289,51 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             // o PEDIDO de cada item (20261216000600): o que a linha da ficha diz dele, como foi lido
             expect(itensDe(doPedro()?.id).map((i) => i.pedido)).toEqual(['Sala | Vidros correr | 6T (vidro temperado 6 mm)', 'WC | Maxim ar | MIV'])
         })
+        /**
+         * A TIPOLOGIA ENTENDIDA NA ETAPA 1, SEM LIMITE (dono do produto, 16/12/2026: "O levantamento ele já deve trazer junto a tipologia [...] mas o
+         * critério do motor, de medida mínima, máxima [...] serão aplicadas somente depois da confirmação do vendedor").
+         */
+        it('a ficha com um item ALTO DEMAIS: a tipologia entendida fica gravada, o arquivo sai, e nenhuma pergunta de limite', async () => {
+            estado.download = { bytes: FOTO }
+            const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
+            await chamarComMidia(foto())
+            const um = itensDe(doPedro()?.id).find((i) => i.ordem === 1)
+            expect(um).toEqual(expect.objectContaining({ tipologia: 'DP-02', altura_mm: 2500 }))
+            expect(um?.limite_tipologia ?? null).toBeNull()
+            expect(estado.documentos.length).toBeGreaterThan(0)
+            expect(ultimoEnviado()).toContain('Confere?')
+            expect(ultimoEnviado()).not.toMatch(/limite|Posso manter/i)
+        })
+        it('a tipologia ESCRITA na ficha e proposta para o item alto demais também fica na etapa 1 (sem a recusa por limite)', async () => {
+            estado.download = { bytes: FOTO }
+            const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm) | Sala | Vidros correr', '150 x 250 (1500 x 2500 mm) | Sala | DP-02')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500, tipologia: 'DP-02' }, LIDOS[1]] })
+            await chamarComMidia(foto())
+            const um = itensDe(doPedro()?.id).find((i) => i.ordem === 1)
+            expect(um?.tipologia).toBe('DP-02')
+            // nenhum pedido de autorização gravado na etapa 1: o limite só é conferido depois do "sim"
+            expect(um?.limite_tipologia ?? null).toBeNull()
+            expect(ultimoEnviado()).not.toMatch(/limite|Posso manter/i)
+        })
+        it('a ficha com os itens COMPLETOS (nada a perguntar) também volta como o levantamento da etapa 1, não como o apanhado', async () => {
+            estado.download = { bytes: FOTO }
+            const completos = [{ ...DP02, ordem: 1, largura_mm: 1500, altura_mm: 1200 }, { ...DP02, ordem: 2, largura_mm: 750, altura_mm: 850 }]
+            const FICHA_COMPLETA = 'Cliente: Casa do Pedro\n1) 1 | 150 x 120 (1500 x 1200 mm) | Sala | Vidros correr | branco | Temperado 5mm\n2) 1 | 75 x 85 (750 x 850 mm) | WC | Vidros correr | branco | Temperado 5mm\nsem arremate interno, arremate externo com folga de 50'
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA_COMPLETA, itens: completos, escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toMatch(/: o arquivo está acima\.\n\nConfere\? Responda sim, ou o número do item e o que corrigir\.$/)
+        })
+        it('o "sim" a esse levantamento confere o limite: a pergunta curta sai, e o item fica com o pedido de autorização', async () => {
+            estado.download = { bytes: FOTO }
+            const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
+            await chamarComMidia(foto())
+            llmResponde({ confirma: true })
+            await chamar('sim')
+            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)).toEqual(expect.objectContaining({ tipologia: null, limite_tipologia: 'DP-02', limite_altura_mm: 2500 }))
+        })
         it('depois do "sim", o motor lê o PEDIDO guardado: o item sem tipo recebe a tipologia pela linha da ficha, sem a foto', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })

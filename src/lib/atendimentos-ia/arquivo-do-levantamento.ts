@@ -42,6 +42,18 @@ import { resolverPercentual } from '@/lib/atendimentos-ia/travessia-do-levantame
 
 /** A pergunta que acompanha o arquivo: a confirmação é sobre ELE. */
 export const CONFERE_O_ARQUIVO = 'Confere? Responda sim para eu fazer o levantamento com os preços, ou diga o que muda.'
+/**
+ * A LINHA E A SÉRIE no arquivo (dono do produto, 16/12/2026: "o levantamento deve apresentar além da linha, a série [...] deve ter uma linha que
+ * caibam as duas, que fique aparente"): o caminho do organograma, "LINHA 25 (BELÍSSIMA) › 65" → "LINHA 25 (BELÍSSIMA) · SÉRIE 65"; só a linha
+ * (PVC) fica como está. Sem caminho, nulo: a folha não escreve a linha.
+ */
+export function linhaESerieNaFolha(caminho: string | null): string | null {
+    const partes = (caminho ?? '').split('›').map((x) => x.trim()).filter((x) => x !== '')
+    if (partes.length === 0) return null
+    if (partes.length === 1) return partes[0]
+    const serie = partes.slice(1).join(' › ')
+    return `${partes[0]} · ${/^s[ée]rie\b/i.test(serie) ? serie : `SÉRIE ${serie}`}`
+}
 /** O nome do item sem tipologia no arquivo da etapa 1 (16/12/2026). */
 export const TIPO_A_CONFIRMAR = 'Tipo a confirmar'
 export const textoDoEnvioDoArquivo = (numero: number, nome: string) => `Levantamento ${numero} “${nome}”: o arquivo está acima, para você conferir.\n\n${CONFERE_O_ARQUIVO}`
@@ -162,6 +174,8 @@ export async function lerPerfilDoVendedor(tenantId: string, employeeId: string |
 /** A descrição e a linha da tipologia (a folha); o TIPO e o FORNECEDOR do motor (o arquivo do orçamento, 11/11/2026), quando o candidato os tem. */
 export type DetalheDaTipologia = (tipologia: string, familia: string | null) => {
     descricao: string | null; linha: string | null; tipo?: string | null; fornecedor?: string | null
+    /** A linha e a série da tipologia no organograma do fornecedor ("LINHA 25 (BELÍSSIMA) › 65"). Ausente ou nulo = sem organograma: nada é escrito. */
+    caminho?: string | null
     /** Os marcos de correr da tipologia (25/11/2026, `trilhos-do-marco.ts`): é deles que sai em quantos trilhos as folhas correm. Ausente = não lidos. */
     marcos?: MarcosDaTipologia | null
     /** 0074: a tipologia NÃO tem vidro no motor (n_vidros = 0): a célula do vidro diz "sem vidro" em vez de ficar em branco. Ausente = não sei (nada é dito). */
@@ -269,7 +283,7 @@ export function montarDadosDaFolha(a: {
         // a cor como está gravada (a da lista da base, 05/11/2026): o arquivo não a reescreve
         const cor = i.cor_perfil
         return {
-            ordem: i.ordem, tipologia: i.tipologia ?? '', descricao: d?.descricao ?? i.tipologia ?? '', linha: d?.linha ?? null,
+            ordem: i.ordem, tipologia: i.tipologia ?? '', descricao: d?.descricao ?? i.tipologia ?? '', linha: d?.linha ?? null, linhaESerie: linhaESerieNaFolha(d?.caminho ?? null),
             // o NOME que o vendedor lê (dono do produto, 24/11/2026, pedido 0023): a descrição RESOLVIDA com os módulos gravados no item (no antigo, o
             // Padrão do motor), sem a linha de perfil e sem o código. A tipologia que o motor não descreve fica sem nome — o código nunca entra no lugar
             // e EM QUANTOS TRILHOS as folhas correm (25/11/2026, pedido 0025), pelo marco que o motor escolhe para o item; indeterminado, nada se escreve
@@ -398,7 +412,9 @@ export async function gerarArquivoDoLevantamento(a: {
     const semFigura = itens.filter((i) => i.semFigura !== null)
     if (semFigura.length) console.error(`[DESENHO] levantamento=${a.levantamentoId} itens=${itens.length} sem_figura=${semFigura.length} ${semFigura.map((i) => `e${i.ordem}:"${i.semFigura}"`).join(' ')}`)
     const conferir = a.paraConferir
-    const nomeados = conferir ? itens.map((i): ItemDaFolha => ({ ...i, tipologia: '', descricao: '', linha: null, nome: conferir.pedidos.get(i.ordem) ?? TIPO_A_CONFIRMAR,
-        considerado: null, variaveis: [], figura: null, semFigura: null })) : itens
+    // a tipologia ENTENDIDA vai no arquivo (dono do produto, 16/12/2026: "O levantamento ele já deve trazer junto a tipologia [...] para já ficar
+    // pronto e organizado"); o item que a leitura não fechou diz o pedido (o que a ficha disse dele) ou "Tipo a confirmar"
+    const nomeados = conferir ? itens.map((i): ItemDaFolha => (i.tipologia.trim() !== '' ? i
+        : { ...i, nome: conferir.pedidos.get(i.ordem) ?? TIPO_A_CONFIRMAR, considerado: null, variaveis: [], figura: null, semFigura: null })) : itens
     return { dados, folha: gerarFolhaDoLevantamento({ ...dados, itens: nomeados }, conferir !== undefined) }
 }
