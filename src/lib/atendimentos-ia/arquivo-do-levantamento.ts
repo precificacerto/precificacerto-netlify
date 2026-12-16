@@ -374,8 +374,11 @@ export async function gerarArquivoDoLevantamento(a: {
     tenantId: string; levantamentoId: string; itens: readonly ItemDoLevantamento[]; definicao: DefinicaoDaTipologia; detalhe: DetalheDaTipologia; geradoEm?: Date
     definicaoDoDesenho?: DefinicaoDaTipologia
     vidroPadrao?: (item: ItemDoLevantamento) => string | null
-    /** A ETAPA 1 (16/12/2026): o arquivo para o vendedor conferir antes do "sim" — sem critério; o item sem tipologia diz "Tipo a confirmar". */
-    paraConferir?: boolean
+    /**
+     * A ETAPA 1 (16/12/2026): o arquivo para o vendedor conferir antes do "sim" — sem critério nem motor: cada item diz o PEDIDO (o que a ficha
+     * disse dele) no lugar da tipologia, sem figura, sem o considerado e sem as variáveis; o item sem pedido diz "Tipo a confirmar".
+     */
+    paraConferir?: { pedidos: ReadonlyMap<number, string> }
 }): Promise<{ dados: DadosDaFolha | null; folha: FolhaGerada | FolhaRecusada }> {
     const [levantamento, empresa] = await Promise.all([lerLevantamentoDoArquivo(a.tenantId, a.levantamentoId), lerNomeDaEmpresa(a.tenantId)])
     if (!levantamento) return { dados: null, folha: { ok: false, recusas: [FRASE_DO_LEVANTAMENTO_NAO_ACHADO] } }
@@ -394,7 +397,8 @@ export async function gerarArquivoDoLevantamento(a: {
     // A FALTA DA FIGURA É REGISTRADA (pedido 0037): cada item sem figura vai ao log com o motivo — sem isto, a falta só existia dentro do PDF
     const semFigura = itens.filter((i) => i.semFigura !== null)
     if (semFigura.length) console.error(`[DESENHO] levantamento=${a.levantamentoId} itens=${itens.length} sem_figura=${semFigura.length} ${semFigura.map((i) => `e${i.ordem}:"${i.semFigura}"`).join(' ')}`)
-    const paraConferir = a.paraConferir === true
-    const nomeados = paraConferir ? itens.map((i) => (i.tipologia.trim() === '' && i.nome.trim() === '' ? { ...i, nome: TIPO_A_CONFIRMAR } : i)) : itens
-    return { dados, folha: gerarFolhaDoLevantamento({ ...dados, itens: nomeados }, paraConferir) }
+    const conferir = a.paraConferir
+    const nomeados = conferir ? itens.map((i): ItemDaFolha => ({ ...i, tipologia: '', descricao: '', linha: null, nome: conferir.pedidos.get(i.ordem) ?? TIPO_A_CONFIRMAR,
+        considerado: null, variaveis: [], figura: null, semFigura: null })) : itens
+    return { dados, folha: gerarFolhaDoLevantamento({ ...dados, itens: nomeados }, conferir !== undefined) }
 }

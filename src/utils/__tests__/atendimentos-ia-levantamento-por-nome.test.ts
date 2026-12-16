@@ -8285,7 +8285,32 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             // nunca a lista no corpo
             expect(r).not.toContain('1.500 x 1.200')
             expect(r).not.toMatch(/Qual|Me diga|limite|autoriza/i)
-            expect(linhaIa().pop()).toContain('da_imagem=leitura')
+            expect(linhaIa().pop()).toContain('da_imagem=leitura pedido=2/2')
+            // o PEDIDO de cada item (20261216000600): o que a linha da ficha diz dele, como foi lido
+            expect(itensDe(doPedro()?.id).map((i) => i.pedido)).toEqual(['Sala | Vidros correr | 6T (vidro temperado 6 mm)', 'WC | Maxim ar | MIV'])
+        })
+        it('depois do "sim", o motor lê o PEDIDO guardado: o item sem tipo recebe a tipologia pela linha da ficha, sem a foto', async () => {
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto())
+            // o item 1 ficou sem tipo na etapa 1 (como os itens 1 a 5 do caso Anderson): só o pedido guardado diz o que ele é
+            const linhas = estado.db.orcamentista_levantamento_item as Linha[]
+            const um = linhas.find((l) => l.levantamento_id === doPedro()?.id && l.ordem === 1) as Linha
+            Object.assign(um, { tipologia: null, familia: null, motor_id: null, motor_familia_exigida: null })
+            llmResponde({ confirma: true })
+            await chamar('sim')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('DP-02')
+        })
+        it('sem o pedido guardado, o mesmo "sim" não chega à janela de correr (é o pedido que decide no caso acima)', async () => {
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto())
+            const linhas = estado.db.orcamentista_levantamento_item as Linha[]
+            const um = linhas.find((l) => l.levantamento_id === doPedro()?.id && l.ordem === 1) as Linha
+            Object.assign(um, { tipologia: null, familia: null, motor_id: null, motor_familia_exigida: null, pedido: null })
+            llmResponde({ confirma: true })
+            await chamar('sim')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).not.toBe('DP-02')
         })
         it('o "sim" leva à etapa 2: as perguntas do que falta, e não o levantamento de novo', async () => {
             estado.download = { bytes: FOTO }
