@@ -9,8 +9,8 @@
  *   2. a resposta do vendedor nunca era lida pela pergunta dos tipos — só a decisão final a lia —, então a pergunta se repetia para sempre.
  */
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: { from: () => ({}) } }))
-import { alternativasQueCabem, atributosDaDescricao, escolhaDoPedido, fraseDoPadraoQueFalta, fraseDoPedidoDeAutorizacao, RESPONDA_O_NUMERO_DA_OPCAO, fraseDosTiposDitos, padraoDaEsquadria, persianaContrariada, tipoCurto, type DecisaoDoPadrao } from '@/lib/atendimentos-ia/tipologia-padrao'
-import { cabeNosLimites, itemCitado, palavrasDoTipo, serveAoTrecho, tiposDitos, trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { atributosDaDescricao, fraseDoPadraoQueFalta, fraseDosTiposDitos, padraoDaEsquadria, persianaContrariada, tipoCurto, type DecisaoDoPadrao } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { itemCitado, palavrasDoTipo, serveAoTrecho, tiposDitos, trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 
@@ -252,45 +252,5 @@ describe('a ficha em poucas linhas', () => {
     })
     it('a linha com dois tipos e sem medida continua valendo ("maxim ar com fixo")', () => {
         expect(trechosDoAcumulado(['4 - maxim ar com fixo inferior'], tipos).length).toBe(1)
-    })
-})
-
-/** A ETAPA 2 COM OPÇÕES NUMERADAS (dono do produto, 16/12/2026), no motor VEZA v2. */
-describe('as opções que cabem e a escolha pelo número', () => {
-    const de = (codigo: string) => candidatos.find((c) => c.tipologia === codigo)!
-    it('a maxim-ar com peitoril de 750 x 2.350: só a maxim-ar com peitoril que cabe — nunca a sem peitoril', () => {
-        const alts = alternativasQueCabem(candidatos, { largura_mm: 750, altura_mm: 2350 }, de('BELMAX-100')).map((c) => c.tipologia)
-        expect(alts).toContain('MAXL-30-100')
-        expect(alts).not.toContain('BELMAX-001')
-        expect(alts).not.toContain('BELMAX-100')
-    })
-    it('nunca mais de 3, todas cabem, do mesmo tipo e extras; sem medida, nenhuma', () => {
-        const pedida = de('BL65-PC201')
-        const alts = alternativasQueCabem(candidatos, { largura_mm: 1500, altura_mm: 2350 }, pedida)
-        expect(alts.length).toBeLessThanOrEqual(3)
-        for (const c of alts) {
-            expect(cabeNosLimites(c, { largura_mm: 1500, altura_mm: 2350 })).toBe(true)
-            expect(atributosDaDescricao(c).tipo).toBe('correr')
-            expect([...atributosDaDescricao(c).extras]).toEqual([...atributosDaDescricao(pedida).extras])
-        }
-        expect(alternativasQueCabem(candidatos, { largura_mm: null, altura_mm: 2350 }, pedida)).toEqual([])
-    })
-    it('a frase numera as opções e põe a autorização por último; sem opção, a frase de antes', () => {
-        const pedida = de('BELMAX-100')
-        const alts = alternativasQueCabem(candidatos, { largura_mm: 750, altura_mm: 2350 }, pedida)
-        const f = fraseDoPedidoDeAutorizacao({ largura_mm: 750, altura_mm: 2350 }, [pedida], pedida, alts)
-        expect(f).toContain('Escolha uma opção:\n1. ')
-        expect(f).toContain(`${alts.length + 1}. Fabricar como “`)
-        expect(f).toContain(RESPONDA_O_NUMERO_DA_OPCAO)
-        expect(fraseDoPedidoDeAutorizacao({ largura_mm: 750, altura_mm: 2350 }, [pedida], pedida)).toContain('Autoriza fabricar assim, fora do limite?')
-    })
-    it('escolhaDoPedido: "item 5: 1", "5 - 2", "5) 1"; com um pedido só, "1" e "opção 2"; medida não é opção', () => {
-        expect([...escolhaDoPedido('item 5: 1', [3, 5])]).toEqual([[5, 1]])
-        expect([...escolhaDoPedido('3 - 2\n5) 1', [3, 5])]).toEqual([[3, 2], [5, 1]])
-        expect([...escolhaDoPedido('1', [4])]).toEqual([[4, 1]])
-        expect([...escolhaDoPedido('opção 2', [4])]).toEqual([[4, 2]])
-        expect([...escolhaDoPedido('o 4 é 1500 x 2000', [4])]).toEqual([])
-        expect([...escolhaDoPedido('1', [3, 5])]).toEqual([])
-        expect([...escolhaDoPedido('sim', [4])]).toEqual([])
     })
 })

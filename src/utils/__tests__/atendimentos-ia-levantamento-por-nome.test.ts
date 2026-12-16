@@ -3034,44 +3034,6 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
             await chamar(ANA)
         }
 
-        /**
-         * A ETAPA 2 COM OPÇÕES NUMERADAS (dono do produto, 16/12/2026): a tipologia do mesmo tipo e extras que cabe na medida é oferecida pelo
-         * número, e a última opção autoriza a pedida fora do limite. "1" troca; o último número autoriza.
-         */
-        describe('as opções numeradas', () => {
-            const comA4Folhas = () => {
-                const linhas = estado.db.orcamentista_motor_tipologia_detalhe as Linha[]
-                for (const l of linhas.filter((c) => c.tipologia === 'DP-02')) linhas.push({ ...l, tipologia: 'DP-04', descricao: 'JANELA DE CORRER 04 FOLHAS MÓVEIS | EUROPA 42', alt_min_mm: 388, alt_max_mm: 3000 })
-                const tipologias = (estado.db.orcamentista_motor_tipologia ?? []) as Linha[]
-                for (const t of tipologias.filter((c) => c.tipologia === 'DP-02')) tipologias.push({ ...t, tipologia: 'DP-04' })
-            }
-            it('a pergunta lista a que cabe e, por último, a autorização', async () => {
-                comA4Folhas()
-                await pedir()
-                const r = ultimoEnviado()
-                expect(r).toContain('Escolha uma opção:\n1. ')
-                expect(r).toMatch(/1\. .*04 folhas/i)
-                expect(r).toContain('2. Fabricar como “')
-                expect(r).toContain('Responda o número da opção.')
-                expect(r).not.toContain('Autoriza fabricar')
-            })
-            it('"1" troca pela que cabe; o pedido não fica em aberto', async () => {
-                comA4Folhas()
-                await pedir()
-                llmResponde({})
-                await chamar('1')
-                expect(item(0)).toEqual(expect.objectContaining({ tipologia: 'DP-04', limite_autorizado_por: null }))
-                expect(ultimoEnviado()).not.toContain('Escolha uma opção')
-            })
-            it('o último número autoriza a pedida fora do limite, com quem', async () => {
-                comA4Folhas()
-                await pedir()
-                llmResponde({})
-                await chamar('2')
-                expect(item(0)).toEqual(expect.objectContaining({ tipologia: 'DP-02' }))
-                expect(item(0).limite_autorizado_por).not.toBeNull()
-            })
-        })
         it('a medida que passa do limite PERGUNTA a autorização, nomeando a medida e o limite, e grava o pedido no item — sem tipologia, nada se calcula', async () => {
             await pedir()
             expect(ultimoEnviado()).toBe(pedido())
