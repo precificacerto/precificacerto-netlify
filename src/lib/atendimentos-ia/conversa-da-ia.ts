@@ -235,7 +235,7 @@ import { lerPadroesDoAmbiente } from '@/lib/atendimentos-ia/leitura-de-croqui-se
 import { blocoDosTextosDoCaminho, familiasDoCaminhoAtivo, textosDoCaminhoAtivo, type TextoDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho'
 import { lerTextosDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho-servidor'
 import { blocoDasDescricoesDasEtapas, blocoDasInstrucoesDasEtapas, type InstrucaoDaEtapa } from '@/lib/atendimentos-ia/motor-da-familia'
-import { aberturaDita, cabeNosLimites, filtrarPeloAcumulado, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { aberturaDita, cabeNosLimites, filtrarPeloAcumulado, linhaDizOTipo, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { lerPoliticaDaEmpresa } from '@/lib/atendimentos-ia/politica-da-empresa-servidor'
 import { escolhasParaOPrompt, opcoesDeArremateNoPrompt, lerEscolhasDoItem, modulosNaoDitos, paraOAgente, variavelDeModulos, semAsPecasNaoPedidas, variaveisSemPadraoNoPrompt, variaveisSemPadraoParaOPrompt } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { permissaoDoRemetente, type Permissao } from '@/lib/atendimentos-ia/permissao-do-remetente'
@@ -3029,6 +3029,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const duvidasDaSerie: Array<{ linha: string; series: string[] }> = []
         // os itens que a etapa 1 não fechou, com o motivo do decisor (para o log): o levantamento não sai com item sem tipologia — pergunta-se antes
         const semTipoNaEtapaUm = new Map<number, { motivo: string }>()
+        // a linha da ficha do item (a desta foto, ou a gravada) que não diz tipo nem porta/janela — e que o vendedor não respondeu pelo número agora
+        const tiposDoMotor = [...new Set(tabela.candidatos.map((x) => x.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
+        const linhaSemTipo = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): boolean => {
+            const pedido = textoDaImagem !== null ? pedidoDaLinha(textoDaImagem, item) : pedidosGuardados.get(item.ordem) ?? null
+            if (pedido === null || linhaDizOTipo(pedido, tiposDoMotor)) return false
+            return !(respondeASerie && new RegExp(`(^|\\D)${item.ordem}(\\D|$)`).test(c.texto))
+        }
         const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: itensDaProposta }, {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
             limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i), semLimites: etapaUm,
@@ -3154,6 +3161,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             } else if (item.tipologia === null && limites !== 'sem_migracao' && proposta_.recusas.some((r) => r.ordem === item.ordem && r.motivo === 'LIMITES' && origemDaTipologiaProposta(r.tipologia, textoDosCodigos) === 'dito')) {
                 // A TIPOLOGIA QUE O VENDEDOR ESCREVEU E NÃO COUBE (25/11/2026, pedido 0026: "Se a tipologia dita não couber, pergunta-se; não se escolhe
                 // outra"): o padrão do código não põe outra no lugar — o pedido de autorização para ELA sai adiante (`pedir`, pelas recusas)
+            } else if (item.tipologia === null && etapaUm && linhaSemTipo(item)) {
+                // A LINHA DA FICHA NÃO DIZ O TIPO (16/12/2026): nada se presume — o item é perguntado antes do arquivo, curto, pelo número e pela medida
+                semTipoNaEtapaUm.set(item.ordem, { motivo: 'LINHA_SEM_TIPO' })
             } else if (item.tipologia === null) {
                 // a série dada na resposta à pergunta da série: a do item pelo número, e a de todos
                 const seriesDoItem = daResposta ? { doItem: daResposta.porItem.get(item.ordem) ?? null, geral: daResposta.geral } : undefined

@@ -6,7 +6,7 @@
  * Os candidatos são os do motor VEZA (o payload v2 da migração, com os limites do arquivo) e o caminho do organograma de produção.
  */
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
-import { trechosDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
     atributosDitos, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, type DecisaoDoPadrao, type SeriesDitas,
@@ -159,5 +159,28 @@ describe('a etapa 1 nunca entrega item sem tipologia: pergunta curta antes do ar
     })
     it('sem dúvida de série, só os itens; sem medida, só o número', () => {
         expect(fraseDaEtapaUm([], [{ ordem: 14, largura_mm: null, altura_mm: null }])).toBe(`Item 14: como é este item na obra?\n${FIM_DA_ETAPA_UM}`)
+    })
+})
+
+describe('a linha da ficha que não diz o tipo não se presume; a sigla FE é fixo embaixo', () => {
+    it('linhaDizOTipo: "Suíte | Linha 25 | 6T" não diz; a coluna marcada, a persiana, o FE ou porta/janela dizem', () => {
+        expect(linhaDizOTipo('Suíte | Linha 25 | 6T', tipos)).toBe(false)
+        expect(linhaDizOTipo('Hall | Cerejeira Real + puxador 1000 mm | 6T', tipos)).toBe(false)
+        expect(linhaDizOTipo('Suíte | Persiana + vidros de correr | Linha 25 | 6T', tipos)).toBe(true)
+        expect(linhaDizOTipo('Jantar | Vidros correr | 6T', tipos)).toBe(true)
+        expect(linhaDizOTipo('Telhado fundos | Fixo | 6T', tipos)).toBe(true)
+        expect(linhaDizOTipo('Suíte | porta | 6T', tipos)).toBe(true)
+        // pelo vocabulário da obra: só "Persiana" é a de correr com persiana; só a seta FE é o fixo embaixo
+        expect(linhaDizOTipo('Dormi | Persiana | 6T', tipos)).toBe(true)
+        expect(linhaDizOTipo('Estar | seta FE | 6T', tipos)).toBe(true)
+    })
+    it('"Maxim ar, seta FE": o maxim-ar sobre o fixo (com peitoril fixo); "fe" minúsculo e a linha que já diz fixo não mudam', () => {
+        expect(vocabularioDaObra('Estar | Maxim ar, seta FE | 6T', tipos)).toBe('Estar | Maxim ar, seta FE | 6T [fixo embaixo]')
+        expect(vocabularioDaObra('tenho fe nisso', tipos)).toBe('tenho fe nisso')
+        expect(vocabularioDaObra('Maxim ar FE fixo inferior', tipos)).toBe('Maxim ar FE fixo inferior')
+        const ficha = '4) 2 | 750 x 2350 mm | Estar | Maxim ar, seta FE | 6T\nem alumínio Belíssima 65 preto'
+        const r = padraoDaEsquadria({ ...itemVazio(4), largura_mm: 750, altura_mm: 2350 }, null, trechosDoAcumulado([ficha], tipos), candidatos, undefined, '', [ficha])
+        const escolhida = 'tipologia' in r.decisao ? r.decisao.tipologia : r.paraAutorizar?.tipologia
+        expect(escolhida).toBe('BELMAX-100')
     })
 })

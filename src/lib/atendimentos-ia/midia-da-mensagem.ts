@@ -232,7 +232,8 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
     + ' temperado 6 mm)"); sigla que você não reconhece entra copiada e vira pergunta; (6) a nota fora da grade (no rodapé, ou "Alumínio preto Linha 25") vale para TODAS as linhas'
     + ' que não disserem outra coisa, e a nota dentro de um círculo ou chave vale para as linhas que o círculo abraça (a cor "Cerejeira Real" só nelas);'
     + ' (7) em texto_da_imagem escreva UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
-    + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; (8) marca ou sigla que você não entende'
+    + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; a COLUNA MARCADA é obrigatória em toda linha'
+    + ' (olhe o X de cada linha na horizontal, até o fim da grade; sem X, escreva "nenhuma coluna marcada") — sem ela o item não se fecha; (8) marca ou sigla que você não entende'
     + ' (uma letra num quadrado, uma seta) entra copiada e vira pergunta — nunca escolha por ela.'
 /**
  * O EXEMPLO RESOLVIDO DA FICHA (dono do produto, 16/12/2026: "aqui de primeira já foi identificado o que ele precisa ter para conseguir fazer essa
