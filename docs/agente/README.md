@@ -29,6 +29,7 @@ Princípio fixo: **a IA propõe; o código confere e grava.** A IA nunca escolhe
 | 08 | [Conferência e "sim"](08-conferencia.md) | Mostrar o levantamento e receber a confirmação do vendedor. | Código |
 | 09 | [Cálculo e entrega do orçamento](09-orcamento.md) | Calcular o orçamento e entregar o arquivo. | Código (motor do fornecedor e formação de preço) |
 | 10 | [Voz da resposta (transversal)](10-voz.md) | Dizer ao vendedor o que o sistema decidiu, do jeito que uma secretária diria. | O código escreve o rascunho; a IA (agente REDACAO) decide só a forma |
+| 11 | [Leitura da mensagem: texto, áudio, foto e ficha (transversal)](11-leitura.md) | Entender tudo o que o vendedor mandou (texto, áudio, foto, PDF e a conversa anterior), item por item, antes de anotar ou perguntar. | A IA lê e propõe (registrar_levantamento, com texto_da_imagem); o código confere cada coisa contra o que foi escrito ou dito |
 
 ## Contradições e pendências encontradas nos textos atuais
 

@@ -1,10 +1,10 @@
 # Gera docs/agente/*.md e docs/mapa-do-agente.html a partir de agente.py.
 import html, os, sys, textwrap
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from agente import NUCLEO, ETAPAS, VOZ, PENDENCIAS
+from agente import NUCLEO, ETAPAS, VOZ, LEITURA, PENDENCIAS
 repo = sys.argv[1]
 dst = os.path.join(repo, 'docs/agente'); os.makedirs(dst, exist_ok=True)
-TODAS = [NUCLEO] + ETAPAS + [VOZ]
+TODAS = [NUCLEO] + ETAPAS + [VOZ, LEITURA]
 
 def lista(xs, num=False):
     return '\n'.join((f'{i}. ' if num else '- ') + x for i, x in enumerate(xs, 1))
@@ -111,7 +111,7 @@ def titulo2(x, y, w, h, s, size, fill, cor='#fff'):
 
 GRUPOS = [('0. Núcleo', '#0f172a', [NUCLEO]), ('1. Entrada', '#2563eb', ETAPAS[0:2]),
           ('2. Levantamento', '#059669', ETAPAS[2:7]), ('3. Fechamento', '#d97706', ETAPAS[7:9]),
-          ('4. Resposta', '#7c3aed', [VOZ])]
+          ('4. Resposta', '#7c3aed', [VOZ]), ('5. Leitura', '#0891b2', [LEITURA])]
 y = 130; grupos = []
 for g, c, sks in GRUPOS:
     sk = []
