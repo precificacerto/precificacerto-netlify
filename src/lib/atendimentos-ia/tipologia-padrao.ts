@@ -324,8 +324,15 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
             const outra = tentar(null, comoPorta, sd)
             // NEM A JANELA NEM A PORTA CABEM (16/12/2026, o item 5 do caso Anderson, 2000 x 2750): a ALTURA decide (dono do produto: "a altura
             // ultrapassa o padrão? Sim, então ela se torna uma porta-janela") — passou da altura máxima da janela, é a porta, e o limite se pede para ela
-            const pelaAltura = nadaCabe(outra) && paraAutorizar !== null && salvo.paraAutorizar !== null
-                && passaDaAltura(salvo.paraAutorizar as { tipologia: string })
+            // a JANELA que passa da altura nunca é a oferecida, mesmo quando a porta não tem uma para oferecer (17/12/2026, o item 3 do caso Anderson,
+            // 1500 x 2350 na Belíssima 40: a autorização saía para a BL40-JCI200, uma janela): fica a decisão da porta
+            // — desde que haja PORTA no motor para esse item (sem nenhuma, SEM_CANDIDATA, a janela continua sendo a entendida)
+            const portaExiste = paraAutorizar !== null || !('motivo' in outra) || outra.motivo !== 'SEM_CANDIDATA'
+            // as janelas da decisão de janela: a oferecida, ou as candidatas entre as quais se perguntaria ("simples ou dupla?" entre janelas, para
+            // uma porta de 2.350) — todas passando da altura, vale a porta
+            const daJanela = salvo.paraAutorizar !== null ? [(salvo.paraAutorizar as { tipologia: string }).tipologia]
+                : 'candidatas' in salvo.decisao ? salvo.decisao.candidatas : []
+            const pelaAltura = nadaCabe(outra) && daJanela.length > 0 && daJanela.every((t) => passaDaAltura({ tipologia: t })) && portaExiste
             if (nadaCabe(outra) && !pelaAltura) ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
             else decisao = outra
         }
@@ -706,9 +713,11 @@ const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs
  * continua na etapa 1. Os fins antigos ainda valem, para a pergunta enviada antes da troca.
  */
 const FINS_ANTIGOS = ['Com a sua resposta, eu fecho o levantamento.', 'Se algum item for de outra série, me diga o número dele.']
+/** A pergunta da troca de série que não alcançou todos os itens (17/12/2026): o PDF só sai depois dela. */
+export const FICA_ASSIM = 'Fica assim?'
 export function ehPerguntaDaEtapaUm(saida: string): boolean {
     const t = saida.trim()
-    return /considero a s[ée]rie [^?\n]+\?$/i.test(t) || /como (?:ele é|eles são) na obra\?$/.test(t) || FINS_ANTIGOS.some((f) => t.endsWith(f))
+    return /considero a s[ée]rie [^?\n]+\?$/i.test(t) || /como (?:ele é|eles são) na obra\?$/.test(t) || t.endsWith(FICA_ASSIM) || FINS_ANTIGOS.some((f) => t.endsWith(f))
 }
 /** O vidro da maioria dos itens (mais da metade dos que têm vidro), como o vendedor fala: "VIDRO TEMPERADO INCOLOR 06MM" → "vidro temperado incolor 6 mm". */
 export function vidroDaMaioria(vidros: ReadonlyArray<string | null>): string | null {
@@ -806,6 +815,10 @@ function chaveSemSerie(c: Pick<CandidatoDeTipologia, 'descricao' | 'caminho'>): 
     const serie = c.caminho ? serieDoCaminho(c.caminho) ?? '' : ''
     let t = semAcento(c.descricao ?? '')
     if (serie) t = t.replace(new RegExp(`\\b${serie}\\b`, 'g'), ' ')
+    // o NOME da linha sai também (17/12/2026, o caso Anderson: a BL65-PCI202 tem a descrição cortada no motor, "… 01 PARA TELA - ", e a BL40-PCI202 a
+    // inteira, "… 01 PARA TELA - BELÍSSIMA 40": sem o nome, as duas são a mesma tipologia em séries diferentes)
+    const nome = c.caminho ? /\(([^)]+)\)/.exec(linhaDoCaminho(c.caminho))?.[1] : undefined
+    if (nome) for (const w of semAcento(nome).match(/[a-z]{4,}/g) ?? []) t = t.replace(new RegExp(`\\b${w}\\b`, 'g'), ' ')
     return t.replace(/[^a-z0-9]+/g, ' ').trim()
 }
 export type TrocaDeSerie = {

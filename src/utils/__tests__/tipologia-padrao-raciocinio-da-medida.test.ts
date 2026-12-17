@@ -12,6 +12,7 @@ import {
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
+import { filtrarPeloAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 
 const caminho = (codigo: string): string => {
     if (codigo === 'FIXO L-25 (25-001)') return 'LINHA 25 (BELÍSSIMA) › FIXO'
@@ -306,5 +307,40 @@ describe('17/12/2026: a série dita na correção, por item, sem levar o item ci
         expect(t.trocados.map((x) => x.ordem)).toEqual([1])
         const dito = trocarParaSeries(itens, comPc40, seriesDaResposta('item 11 é 40', ['40', '65']), new Set([11]))!
         expect(dito.trocados.map((x) => [x.ordem, x.para])).toEqual([[11, 'BL40-PC201']])
+    })
+})
+
+/**
+ * O CASO ANDERSON, DEPOIS DA BL40 PORTA INTEGRADA (dono do produto, 17/12/2026): a irmã da descrição cortada, e a janela alta que não é a oferecida.
+ */
+describe('17/12/2026: a BL40 porta integrada no lugar da 65', () => {
+    const pci = (tipologia: string, descricao: string, serie: string, larg: number | null, alt: number | null) => ({
+        tipologia, descricao, tipo: 'Porta', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', linha: `VEZA | BELÍSSIMA ${serie}`,
+        larg_min_mm: null as number | null, larg_max_mm: larg, alt_min_mm: null as number | null, alt_max_mm: alt, caminho: `LINHA 25 (BELÍSSIMA) › ${serie}`,
+    })
+    const bl40 = [
+        pci('BL40-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 40', '40', 1200, 2320),
+        pci('BL40-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 40', '40', 1200, 2320),
+        pci('BL40-PCI202', 'PORTA INTEGRADA SIMPLES 03 FOLHAS DE CORRER, 01 PARA TELA - BELÍSSIMA 40', '40', 1200, 2320),
+    ]
+    // como está no motor em produção (medido em 17/12/2026): a descrição cortada em 60 caracteres
+    const pci202de65 = { ...pci('BL65-PCI202', 'PORTA INTEGRADA SIMPLES 03 FOLHAS DE CORRER, 01 PARA TELA - ', '65', null, null), tipo: 'Porta de correr' }
+    const comBl40 = [...candidatos.filter((c) => c.tipologia !== 'BL65-PCI202'), pci202de65, ...bl40]
+    it('a descrição CORTADA no motor ("… 01 PARA TELA - ") acha a irmã inteira na outra série: troca exata, não a mais parecida', () => {
+        const t = trocarParaSeries([{ ordem: 3, tipologia: 'BL65-PCI202' }], comBl40, seriesDaResposta('40 em tudo', ['40', '65']))!
+        expect(t.trocados.map((x) => [x.ordem, x.para])).toEqual([[3, 'BL40-PCI202']])
+        expect(t.aproximados).toEqual([])
+    })
+    it('a porta de 2.350 de altura na Belíssima 40: nenhuma porta cabe, e mesmo assim a janela integrada NÃO é a oferecida', () => {
+        const item = { ...itemVazio(3), largura_mm: 1500, altura_mm: 2350, quantidade: 1 }
+        const linha = '3) 1 | 1500 x 2350 mm | Suíte | Persiana + vidros de correr | Linha 25 | 6T'
+        // como em produção: a Belíssima 40 com as janelas integradas e as portas integradas (e nenhuma porta que caiba em 2.350)
+        const daLinha = [...candidatos.filter((c) => /^BL40-JCI20[01]$/.test(c.tipologia)), ...bl40]
+        expect(daLinha.map((c) => c.tipologia)).toEqual(['BL40-JCI200', 'BL40-JCI201', 'BL40-PCI200', 'BL40-PCI201', 'BL40-PCI202'])
+        const d = padraoDaEsquadria(item, null, filtrarPeloAcumulado(daLinha, [linha]).lidos, daLinha, undefined, '', [linha], { doItem: null, geral: '40' })
+        expect(String(d.paraAutorizar?.tipologia ?? '')).not.toMatch(/^BL40-J/)
+        expect(String('tipologia' in d.decisao ? d.decisao.tipologia : '')).not.toMatch(/^BL40-J/)
+        // nem a pergunta entre janelas ("simples ou dupla?" de janela integrada): o que se decide é entre as portas
+        expect('candidatas' in d.decisao ? d.decisao.candidatas : []).not.toContain('BL40-JCI200')
     })
 })

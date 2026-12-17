@@ -168,11 +168,14 @@ describe('a linha da ficha: "persiana + vidros de correr" e a medida que decide 
         expect(cs.length).toBeGreaterThan(0)
         expect(cs.every((c) => /^BL65-PCI/.test(c))).toBe(true)
     })
-    it('se nem a porta cabe, fica a leitura de janela (a porta não é chute)', () => {
-        const d = decideLinha('9) 1 | 300 x 300 (3000 x 3000 mm) | Sala | Persiana + vidros de correr', 3000, 3000)
-        const texto = JSON.stringify(d)
-        expect(texto).not.toMatch(/PCI/)
-        expect(texto).toMatch(/JCI/)
+    // SUBSTITUI a regra de 16/12/2026 ("se nem a porta cabe, fica a leitura de janela"): dono do produto, 17/12/2026, o caso Anderson — "a altura
+    // ultrapassa o padrão? Então ela se torna uma porta-janela". Passando da altura máxima de TODA janela candidata, a leitura é de porta, mesmo que
+    // nenhuma porta caiba (o limite é a etapa 2, depois do sim); a janela só fica quando o motor não tem porta para o item
+    it('passou da altura de toda janela: a janela não é a entendida nem a oferecida, mesmo que nenhuma porta caiba (17/12/2026)', () => {
+        const linha = '9) 1 | 300 x 300 (3000 x 3000 mm) | Sala | Persiana + vidros de correr'
+        const r = padraoDaEsquadria({ ...itemVazio(1), largura_mm: 3000, altura_mm: 3000 }, null, trechosDoAcumulado([linha], tipos), candidatos, undefined, '', [PEDIDO])
+        // nem a decisão nem a autorização são de janela: o item fica para a pergunta (a etapa 1) ou para a porta
+        expect(JSON.stringify({ decisao: r.decisao, oferecida: r.paraAutorizar?.tipologia ?? null })).not.toMatch(/JCI|JC2/)
     })
     it('a palavra dita continua decidindo: "janela" alta não vira porta', () => {
         const d = decideLinha('janela de correr com persiana 1500 x 2350', 1500, 2350)
