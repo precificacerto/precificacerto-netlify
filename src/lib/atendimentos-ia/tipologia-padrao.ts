@@ -689,10 +689,17 @@ export function linhaParaOVendedor(linha: string): string {
 }
 
 /** O fim fixo da pergunta da série: é por ele que o turno seguinte sabe que a mensagem do vendedor responde a ela. */
-export const FIM_DA_PERGUNTA_DA_SERIE = 'Se algum item for de outra série, me diga o número dele.'
 const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ou ${xs[xs.length - 1]}`)
-/** O fim fixo de toda pergunta da etapa 1 (a série e os itens que não fecharam): é por ele que o turno seguinte continua na etapa 1. */
-export const FIM_DA_ETAPA_UM = 'Com a sua resposta, eu fecho o levantamento.'
+/**
+ * A pergunta da etapa 1 é reconhecida por ELA MESMA (dono do produto, 17/12/2026, mandou tirar "Se algum item for de outra série…" e "Com a sua
+ * resposta, eu fecho o levantamento."): termina em "Considero a série … ?" ou em "como ele é/eles são na obra?". É por isso que o turno seguinte
+ * continua na etapa 1. Os fins antigos ainda valem, para a pergunta enviada antes da troca.
+ */
+const FINS_ANTIGOS = ['Com a sua resposta, eu fecho o levantamento.', 'Se algum item for de outra série, me diga o número dele.']
+export function ehPerguntaDaEtapaUm(saida: string): boolean {
+    const t = saida.trim()
+    return /considero a s[ée]rie [^?\n]+\?$/i.test(t) || /como (?:ele é|eles são) na obra\?$/.test(t) || FINS_ANTIGOS.some((f) => t.endsWith(f))
+}
 /** O vidro da maioria dos itens (mais da metade dos que têm vidro), como o vendedor fala: "VIDRO TEMPERADO INCOLOR 06MM" → "vidro temperado incolor 6 mm". */
 export function vidroDaMaioria(vidros: ReadonlyArray<string | null>): string | null {
     const ditos = vidros.filter((v): v is string => typeof v === 'string' && v.trim() !== '')
@@ -715,13 +722,13 @@ export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: r
     const linhas = new Map<string, Set<string>>()
     for (const d of duvidas) { if (!linhas.has(d.linha)) linhas.set(d.linha, new Set()); for (const x of d.series) linhas.get(d.linha)!.add(x) }
     const ordenadas = (xs: Set<string>) => ouLista([...xs].sort((a, b) => Number(a) - Number(b)))
-    for (const [l, xs] of linhas) partes.push(`Vou montar na linha ${linhaParaOVendedor(l)}${vidro ? `, com ${vidro}` : ''}. Considero a série ${ordenadas(xs)}? ${FIM_DA_PERGUNTA_DA_SERIE}`)
+    for (const [l, xs] of linhas) partes.push(`Vou montar na linha ${linhaParaOVendedor(l)}${vidro ? `, com ${vidro}` : ''}. Considero a série ${ordenadas(xs)}?`)
     const mm = (n: number | null) => (n === null ? '?' : n.toLocaleString('pt-BR'))
     const comMedida = (i: { ordem: number; largura_mm: number | null; altura_mm: number | null }) =>
         `${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}`
     if (itens.length === 1) partes.push(`${partes.length ? 'E o' : 'O'} item ${comMedida(itens[0])}: como ele é na obra?`)
     else if (itens.length > 1) partes.push(`${partes.length ? 'E os' : 'Os'} itens ${eListaE(itens.map(comMedida))}: como eles são na obra?`)
-    return `${partes.join('\n')}\n${FIM_DA_ETAPA_UM}`
+    return partes.join('\n')
 }
 
 /** A pergunta da série, antes do levantamento: uma linha por linha de produto em dúvida, e o fim fixo uma vez. */
@@ -729,7 +736,7 @@ export function fraseDaSerie(duvidas: ReadonlyArray<{ linha: string; series: rea
     const vistas = new Map<string, Set<string>>()
     for (const d of duvidas) { if (!vistas.has(d.linha)) vistas.set(d.linha, new Set()); for (const x of d.series) vistas.get(d.linha)!.add(x) }
     const linhas = [...vistas].map(([l, xs]) => `Na linha ${linhaParaOVendedor(l)}, considero a série ${ouLista([...xs].sort((a, b) => Number(a) - Number(b)))}?`)
-    return `${linhas.join('\n')}\n${FIM_DA_PERGUNTA_DA_SERIE}`
+    return linhas.join('\n')
 }
 
 /** As séries que a pergunta da série ofereceu, lidas do texto enviado ("considero a série 40 ou 65?"), sem repetir. */

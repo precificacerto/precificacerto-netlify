@@ -225,7 +225,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, trocarSerie, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, vidroDaMaioria, fraseDaMedidaQuePassa, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, trocarSerie, ehPerguntaDaEtapaUm, fraseDaEtapaUm, vidroDaMaioria, fraseDaMedidaQuePassa, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -504,6 +504,8 @@ type Rastro = {
     medidasNaOrdem: number
     /** Os itens que a etapa 1 fechou pela linha do próprio item, quando o contexto inteiro não fechou (16/12/2026). */
     pelaLinhaDoItem: string
+    /** Quantas leituras do dicionário ("6T" é o vidro tal) o turno fez: saíram da resposta (17/12/2026) e ficam no log. */
+    entendidos: number
     /** A mídia da mensagem (18/11/2026), `<tipo>:<desfecho>` — `imagem:lida`, `audio:audio`, `pdf:pdf_grande`…; '-' sem mídia. Nunca a legenda nem o nome. */
     midia: string
     /** A rajada (pedido 0029): quantas entradas este turno juntou (`entradas=N`), e quantas mídias delas não se leram; '-' sem rajada. */
@@ -534,7 +536,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
         // a montagem e os padrões (05/11/2026)
-        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '')
+        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '')
         + (r.midia === '-' ? '' : ` midia=${r.midia}`) + (r.rajada === '-' ? '' : ` rajada=${r.rajada}`)
         + (r.complementos > 0 ? ` complementos=${r.complementos}` : '') + (r.tipologiasDoModeloNoComplemento > 0 ? ` tipologia_do_modelo_no_complemento=${r.tipologiasDoModeloNoComplemento}` : '')
     console.error(`${PREFIXO_DO_LOG_DA_IA} levantamento=${r.levantamento} rota=${r.rota} propostos=${r.propostos} descartados=${r.descartados} enviou=${r.enviou ? 'sim' : 'nao'} desfecho=${desfecho}${admin} nome=${r.nome} aberta=${r.aberta}${contexto}${ia}${detalhe ? ` ${detalhe}` : ''}`)
@@ -1610,7 +1612,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', padroesDeAmbiente: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, persianaContrariada: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, vidrosDoCabecalho: 0, vidrosPadraoRecusados: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0, pelaLinhaDoItem: '',
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', padroesDeAmbiente: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, persianaContrariada: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, vidrosDoCabecalho: 0, vidrosPadraoRecusados: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0, pelaLinhaDoItem: '', entendidos: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -3020,7 +3022,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const ehFicha = !!c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2
         // A RESPOSTA À PERGUNTA DA SÉRIE (16/12/2026) ainda é a ETAPA 1: a série dita fecha os itens em dúvida, e o turno entrega o levantamento.
         // A resposta é lida pelo CÓDIGO ("40 para tudo, menos o 3 e o 5"), nunca pelo modelo
-        const respondeASerie = ultimaSaida !== null && (ultimaSaida.endsWith(FIM_DA_ETAPA_UM) || ultimaSaida.endsWith(FIM_DA_PERGUNTA_DA_SERIE))
+        const respondeASerie = ultimaSaida !== null && ehPerguntaDaEtapaUm(ultimaSaida)
         const etapaUm = ehFicha || respondeASerie
         // as séries que a pergunta ofereceu ("considero a série 40 ou 65?"): é entre elas que a resposta escolhe
         const seriesPerguntadas = respondeASerie ? seriesDaPergunta(ultimaSaida as string) : []
@@ -3111,7 +3113,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             for (const x of trocaDeSerie.aproximados) feitos.push(`o item ${x.ordem} não existe igual na série ${x.serie}: usei a mais parecida, “${x.descricao}”`)
             for (const x of trocaDeSerie.semIrma) naoFeitos.push(`o item ${x.ordem} não tem nada parecido na série ${x.serie} e ficou como estava`)
         }
-        if (entendidos.length) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
+        // o "entendi X é Y" saiu da resposta da ETAPA 1 (dono do produto, 17/12/2026: "Remover da resposta do agente", sobre a pergunta e o arquivo da
+        // ficha); fica no log. Fora da etapa 1 continua (pedido 0073: o agente diz o que entendeu)
+        if (entendidos.length && !etapaUm) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
+        if (entendidos.length) rastro.entendidos = [...new Set(entendidos)].length
         if (feitos.length || naoFeitos.length) relatoDoTurno = `${feitos.length ? `Feito: ${feitos.join('; ')}.` : ''}${feitos.length && naoFeitos.length ? ' ' : ''}${naoFeitos.length ? `Não consegui: ${naoFeitos.join('; ')}.` : ''}`
         // OS PADRÕES DO CÓDIGO (dono do produto, 05/11/2026), na esquadria que diz alguma coisa: a TIPOLOGIA padrão — de correr, 2 folhas, lisa —
         // quando o acumulado não indica nada fora do padrão (`tipologia-padrao.ts`); e a COR não dita = a predominante da base
