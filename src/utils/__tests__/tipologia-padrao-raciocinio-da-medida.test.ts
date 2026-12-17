@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -268,5 +268,43 @@ describe('17/12/2026: a resposta da série por áudio vale para TODOS os itens c
         const t = trocarParaSeries(itens, comPc40, seriesDaResposta('quarenta, exceto o cinco que é sessenta e cinco', ['40', '65']))!
         expect(t.trocados.map((x) => [x.ordem, x.para])).toEqual([[1, 'BL40-JCI200'], [6, 'BL40-JC200']])
         expect(trocarParaSeries(itens, comPc40, seriesDaResposta('ok', ['40', '65']))).toBeNull()
+    })
+})
+
+/**
+ * A SÉRIE NA CORREÇÃO DEPOIS DO ARQUIVO (dono do produto, 17/12/2026, o caso Anderson: "Item 5 é belissima 65 / item 10 é belissima 65" não trocava
+ * nada, e "o 5 e o 10 são 65, o 11 é porta pivotante" levava o 11 junto).
+ */
+describe('17/12/2026: a série dita na correção, por item, sem levar o item citado por outra razão', () => {
+    it('"Item 5 é belissima 65 / item 10 é belissima 65": o 5 e o 10 na 65, nada geral', () => {
+        const r = seriesDaResposta('Item 5 é belissima 65\nitem 10 é belissima 65', ['40', '58', '65', '80'])
+        expect(r.geral).toBeNull()
+        expect([...r.porItem]).toEqual([[5, '65'], [10, '65']])
+    })
+    it('"item 5 e 10 são 65, item 11 é porta pivotante": o 11 não ganha a 65 e fica fora da série geral', () => {
+        const r = seriesDaResposta('item 5 e 10 são 65, item 11 é porta pivotante', ['40', '65'])
+        expect([...r.porItem]).toEqual([[5, '65'], [10, '65']])
+        expect(r.semSerie.has(11)).toBe(true)
+    })
+    it('"40 em tudo, o 11 é porta pivotante": o 11, citado sem ser exceção, não vira 65 (a outra série)', () => {
+        const r = seriesDaResposta('40 em tudo. O 11 é porta pivotante', ['40', '65'])
+        expect(r.geral).toBe('40')
+        expect(r.porItem.has(11)).toBe(false)
+        expect(r.semSerie.has(11)).toBe(true)
+    })
+    it('falaDeSerie: a palavra série, ou o nome da linha com séries (Belíssima) junto de um número; outra coisa não', () => {
+        expect(falaDeSerie('Item 5 é belissima 65', candidatos)).toBe(true)
+        expect(falaDeSerie('o item 5 vai na série 65', candidatos)).toBe(true)
+        expect(falaDeSerie('o item 2 tem 800 de largura', candidatos)).toBe(false)
+        expect(falaDeSerie('é Belíssima', candidatos)).toBe(false)
+    })
+    it('trocarParaSeries: o item que mudou de tipologia no turno não é levado pela série geral, só pela dita para ele', () => {
+        const pc65 = candidatos.find((c) => c.tipologia === 'BL65-PC201')!
+        const comPc40 = [...candidatos, { ...pc65, tipologia: 'BL40-PC201', descricao: 'PORTA 02 FOLHAS DE CORRER - BELÍSSIMA 40', caminho: 'LINHA 25 (BELÍSSIMA) › 40' }]
+        const itens = [{ ordem: 1, tipologia: 'BL65-JCI200' }, { ordem: 11, tipologia: 'BL65-PC201' }]
+        const t = trocarParaSeries(itens, comPc40, seriesDaResposta('40 em tudo', ['40', '65']), new Set([11]))!
+        expect(t.trocados.map((x) => x.ordem)).toEqual([1])
+        const dito = trocarParaSeries(itens, comPc40, seriesDaResposta('item 11 é 40', ['40', '65']), new Set([11]))!
+        expect(dito.trocados.map((x) => [x.ordem, x.para])).toEqual([[11, 'BL40-PC201']])
     })
 })

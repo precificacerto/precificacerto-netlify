@@ -35,7 +35,7 @@ export const PALAVRA_ESQUADRIA = /esquadria/i
 
 // O TEXTO da tarefa mora no catálogo de agentes (agente REDACAO, aba Agentes — 0135): o código só lê. Era a constante INSTRUCAO_DA_REDACAO.
 
-export type MotivoDaRedacao = 'usada' | 'ausente' | 'vazia' | 'longa' | 'sem_conteudo' | 'dinheiro' | 'codigo' | 'esquadria' | 'repetida' | 'erro' | 'rascunho_com_dinheiro' | 'prazo' | 'sem_agente'
+export type MotivoDaRedacao = 'desligada_no_levantamento' | 'usada' | 'ausente' | 'vazia' | 'longa' | 'sem_conteudo' | 'dinheiro' | 'codigo' | 'esquadria' | 'repetida' | 'erro' | 'rascunho_com_dinheiro' | 'prazo' | 'sem_agente'
 /** O PRAZO da redação (dono do produto, 04/11/2026): 15 s. "Estourou, cai para a frase de reserva e segue — redação é luxo, nunca pode derrubar o turno." */
 export const PRAZO_DA_REDACAO_MS = 15_000
 export type Redacao = { texto: string; motivo: 'usada' } | { texto: null; motivo: Exclude<MotivoDaRedacao, 'usada'> }

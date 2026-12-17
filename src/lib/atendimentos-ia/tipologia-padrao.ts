@@ -767,19 +767,26 @@ export function seriesDaResposta(textoCru: string, series: readonly string[]): {
     for (const [de, para] of [...SERIES_POR_EXTENSO, ...ITENS_POR_EXTENSO]) texto = texto.replace(de, para)
     const porItem = new Map<number, string>()
     let geral: string | null = null
-    const trechos = texto.split(/[.;\n]|\b(?=menos\b|exceto\b|fora\b|salvo\b|mas\b)/)
+    // cada "item N" abre um trecho (17/12/2026: "item 5 e 10 é 65, item 11 é porta pivotante" — o 11 não é 65)
+    const trechos = texto.split(/[.;\n]|\b(?=menos\b|exceto\b|fora\b|salvo\b|mas\b)|(?<=\D)\b(?=ite(?:m|ns)\b)/)
     const pendentes: number[][] = []
+    const citados: number[] = []
     for (const t of trechos) {
         const ditas = series.filter((x) => new RegExp(`(^|[^\\d])${x}(?![\\d])`).test(t))
         const itens = [...t.matchAll(/\d+/g)].map((m) => m[0]).filter((n) => !series.includes(n)).map(Number).filter((n) => n > 0 && n < 1000)
-        if (ditas.length !== 1) { if (ditas.length === 0 && itens.length) pendentes.push(itens); continue }
+        // o item citado num trecho sem série só ganha a OUTRA série quando o trecho é a exceção ("menos o 5 e o 10"); citado por outra razão
+        // ("o 11 é porta pivotante"), ele fica como está (17/12/2026, o caso Anderson)
+        if (ditas.length !== 1) {
+            if (ditas.length === 0 && itens.length) { if (/^\s*(menos|exceto|fora|salvo|mas)\b/.test(t)) pendentes.push(itens); else citados.push(...itens) }
+            continue
+        }
         if (itens.length) for (const n of itens) porItem.set(n, ditas[0])
         else if (geral === null) geral = ditas[0]
     }
     const outra = geral !== null && series.length === 2 ? series.find((x) => x !== geral) ?? null : null
     if (outra) for (const lista of pendentes) for (const n of lista) if (!porItem.has(n)) porItem.set(n, outra)
     // os itens citados num trecho sem série ("menos o 6") e que não ganharam série: a exceção que fica como está
-    const semSerie = new Set(pendentes.flat().filter((n) => !porItem.has(n)))
+    const semSerie = new Set([...pendentes.flat(), ...citados].filter((n) => !porItem.has(n)))
     return { geral, porItem, semSerie }
 }
 
@@ -819,6 +826,21 @@ const semelhanca = (a: string, b: string): number => {
  * ("série 40", "de 65 para 40", "40 em tudo, menos o 3") troca cada item pela IRMÃ na série dita — a mesma linha, a mesma descrição sem a série.
  * O item sem irmã na série fica como está e é dito. Sem "série" na mensagem, nada (null): número solto não é série.
  */
+/**
+ * A mensagem fala de SÉRIE (17/12/2026, o caso Anderson: "Item 5 é belissima 65"): a palavra série, ou o nome de uma linha do motor que tem séries
+ * (o nome entre parênteses do caminho, "LINHA 25 (BELÍSSIMA)" → "belissima"), junto de um número.
+ */
+export function falaDeSerie(texto: string, candidatos: readonly CandidatoDeTipologia[]): boolean {
+    const t = semAcento(texto)
+    if (/\bseries?\b/.test(t)) return true
+    const nomes = new Set(candidatos.flatMap((c) => {
+        if (!c.caminho || !/^\d+$/.test(serieDoCaminho(c.caminho) ?? '')) return []
+        const l = semAcento(linhaDoCaminho(c.caminho))
+        return [...l.matchAll(/[a-z]{5,}/g)].map((m) => m[0]).filter((w) => w !== 'linha')
+    }))
+    return [...nomes].some((n) => new RegExp(`\\b${n}\\b`).test(t)) && /\d|quarenta|sessenta|oitenta|cinquenta|cento/.test(t)
+}
+
 export function trocarSerie(itens: ReadonlyArray<{ ordem: number; tipologia: string | null; largura_mm?: number | null; altura_mm?: number | null }>, candidatos: readonly CandidatoDeTipologia[], texto: string): TrocaDeSerie | null {
     let t = semAcento(texto)
     if (!/\bseries?\b/.test(t)) return null
@@ -834,10 +856,12 @@ export function trocarSerie(itens: ReadonlyArray<{ ordem: number; tipologia: str
  * itens que JÁ têm tipologia — sem isso, os que tinham saído na 65 ficavam na 65, mesmo com o vendedor dizendo 40.
  */
 export function trocarParaSeries(itens: ReadonlyArray<{ ordem: number; tipologia: string | null; largura_mm?: number | null; altura_mm?: number | null }>,
-    candidatos: readonly CandidatoDeTipologia[], dita: { geral: string | null; porItem: ReadonlyMap<number, string>; semSerie: ReadonlySet<number> }): TrocaDeSerie | null {
+    candidatos: readonly CandidatoDeTipologia[], dita: { geral: string | null; porItem: ReadonlyMap<number, string>; semSerie: ReadonlySet<number> },
+    // os itens cuja tipologia o vendedor mudou neste turno (17/12/2026): a série GERAL não os leva; só a série dita para eles
+    mudadosNoTurno: ReadonlySet<number> = new Set()): TrocaDeSerie | null {
     const troca: TrocaDeSerie = { trocados: [], aproximados: [], semIrma: [] }
     for (const item of itens) {
-        const alvo = dita.porItem.get(item.ordem) ?? (dita.semSerie.has(item.ordem) ? null : dita.geral)
+        const alvo = dita.porItem.get(item.ordem) ?? (dita.semSerie.has(item.ordem) || mudadosNoTurno.has(item.ordem) ? null : dita.geral)
         if (alvo === null || item.tipologia === null) continue
         const atual = candidatos.find((c) => c.tipologia === item.tipologia && c.caminho && /^\d+$/.test(serieDoCaminho(c.caminho) ?? ''))
         if (!atual || serieDoCaminho(atual.caminho as string) === alvo) continue

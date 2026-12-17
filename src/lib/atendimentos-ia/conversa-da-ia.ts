@@ -225,7 +225,8 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, trocarSerie, trocarParaSeries, ehPerguntaDaEtapaUm, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
+import { atributosNoLog, falaDeSerie, serieDoCaminho, trocarSerie, trocarParaSeries, ehPerguntaDaEtapaUm, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -506,6 +507,8 @@ type Rastro = {
     pelaLinhaDoItem: string
     /** Quantas leituras do dicionário ("6T" é o vidro tal) o turno fez: saíram da resposta (17/12/2026) e ficam no log. */
     entendidos: number
+    /** A etapa do levantamento da ficha, lida das saídas gravadas (17/12/2026), e se a mensagem a corrige. */
+    etapaLida?: string
     /** A mídia da mensagem (18/11/2026), `<tipo>:<desfecho>` — `imagem:lida`, `audio:audio`, `pdf:pdf_grande`…; '-' sem mídia. Nunca a legenda nem o nome. */
     midia: string
     /** A rajada (pedido 0029): quantas entradas este turno juntou (`entradas=N`), e quantas mídias delas não se leram; '-' sem rajada. */
@@ -536,7 +539,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
         // a montagem e os padrões (05/11/2026)
-        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '')
+        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '') + (r.etapaLida ? ` etapa=${r.etapaLida}` : '')
         + (r.midia === '-' ? '' : ` midia=${r.midia}`) + (r.rajada === '-' ? '' : ` rajada=${r.rajada}`)
         + (r.complementos > 0 ? ` complementos=${r.complementos}` : '') + (r.tipologiasDoModeloNoComplemento > 0 ? ` tipologia_do_modelo_no_complemento=${r.tipologiasDoModeloNoComplemento}` : '')
     console.error(`${PREFIXO_DO_LOG_DA_IA} levantamento=${r.levantamento} rota=${r.rota} propostos=${r.propostos} descartados=${r.descartados} enviou=${r.enviou ? 'sim' : 'nao'} desfecho=${desfecho}${admin} nome=${r.nome} aberta=${r.aberta}${contexto}${ia}${detalhe ? ` ${detalhe}` : ''}`)
@@ -1620,6 +1623,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     // o histórico da conversa (03/11/2026): lido antes da IA; a última saída é com o que a resposta de agora não pode coincidir
     let historico: MensagemDoHistorico[] = []
     let ultimaSaida: string | null = null
+    let saidas: readonly string[] = []
     let blocoDaEmpresa: string | null = null
     /** A saída é GRAVADA depois de enviada, com o id do envio (ou nulo, quando falhou). A gravação nunca derruba a resposta: só o log. */
     const gravar = async (texto: string, idDoEnvio: string | null) => {
@@ -1634,7 +1638,14 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
     }
     let relatoDoTurno: string | null = null
-    const responder = async (textoDaResposta: string, desfecho: DesfechoDaIa, detalhe = '', comAbertura = true): Promise<DesfechoDaIa> => {
+    // NO LEVANTAMENTO, SÓ O TEXTO DO CÓDIGO (dono do produto, 17/12/2026, o caso Anderson: "As perguntas têm que ser diretas, objetivas e não trazer
+    // a suposição do elemento"): a fala do modelo e a redação reescreviam a pergunta e punham o que o código não disse — "Opções: 300, 400, 600…" no
+    // puxador, "(é porta, não janela)", "Nada foi alterado ainda. Confirma para eu aplicar?" e o eco do que ele achou que ouviu. Nas rotas do
+    // levantamento da FICHA (o turno da ficha e as etapas lidas das saídas, do arquivo até o preço), nenhum dos dois entra
+    let naEtapaDaFicha = false
+    const noLevantamento = () => naEtapaDaFicha
+    const responder = async (textoDaResposta: string, desfecho: DesfechoDaIa, detalhe = '', comAbertura_ = true): Promise<DesfechoDaIa> => {
+        const comAbertura = comAbertura_ && !noLevantamento()
         // UMA SÓ RESPOSTA, VERDADEIRA (pedido 0046): a `fala` do modelo abre a resposta do código ("Ajustes lançados…"), e o modelo não sabe o que o código
         // gravou. Onde a resposta diz que NADA foi gravado ou que falta dado, a fala não a antecede — ela contradiria o resto
         const comFala = comAbertura && abertura && !DESFECHOS_SEM_FALA.has(desfecho) ? `${abertura}\n\n${textoDaResposta}` : textoDaResposta
@@ -1657,6 +1668,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
      */
     const falar = async (rascunho: string, desfecho: DesfechoDaIa, detalhe = ''): Promise<DesfechoDaIa> => {
         const chave = process.env.ANTHROPIC_API_KEY
+        if (noLevantamento()) { rastro.redacao = 'desligada_no_levantamento'; return await responder(rascunho, desfecho, `${detalhe}${ultimaSaida !== null && rascunho === ultimaSaida ? `${detalhe ? ' ' : ''}repetida=sim` : ''}`) }
         const r: Redacao = chave ? await redigir(chave, rascunho, { blocoDaEmpresa, historico, mensagem: c.texto, ultimaSaida }) : { texto: null, motivo: 'erro' }
         rastro.redacao = r.motivo
         if (r.texto !== null) return await responder(r.texto, desfecho, detalhe, false)
@@ -1929,6 +1941,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         blocoDaEmpresa = contexto.texto === null ? null : blocoDoContexto(contexto.texto).join('\n')
         historico = lido.mensagens
         ultimaSaida = lido.ultimaSaida
+        saidas = lido.saidas ?? (lido.ultimaSaida !== null ? [lido.ultimaSaida] : [])
         rastro.historico = historico.length
         rastro.instrucoes = instrucoes.estado === 'sem_migracao' ? 'sem_migracao' : String(instrucoes.instrucoes.length)
         rastro.padroesDeAmbiente = padroesLidos.estado === 'sim' ? String(padroesLidos.padroes.length) : padroesLidos.estado === 'vazio' ? '-' : padroesLidos.estado
@@ -3022,16 +3035,29 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const ehFicha = !!c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2
         // A RESPOSTA À PERGUNTA DA SÉRIE (16/12/2026) ainda é a ETAPA 1: a série dita fecha os itens em dúvida, e o turno entrega o levantamento.
         // A resposta é lida pelo CÓDIGO ("40 para tudo, menos o 3 e o 5"), nunca pelo modelo
-        const respondeASerie = ultimaSaida !== null && ehPerguntaDaEtapaUm(ultimaSaida)
-        // O LEVANTAMENTO SÓ FECHA NO "SIM" (dono do produto, 17/12/2026: "O levantamento só é finalizado quando existe uma confirmação do vendedor. E aí
-        // ele vai aplicar as regras no motor de medida mínima e máxima"): a resposta ao arquivo que NÃO é o sim (uma correção, por texto ou áudio)
+        // A ETAPA VEM DAS SAÍDAS GRAVADAS, NÃO SÓ DA ÚLTIMA (dono do produto, 17/12/2026, o caso Anderson: "Se corrige o levantamento, se gera um novo
+        // arquivo. Caso tenha alteração, gera mais um levantamento. Somente depois da confirmação [...] o motor vai aplicar as restrições de medida"):
+        // a saída sem marca (um "não consegui", a segunda resposta a dois áudios) não apaga a etapa — `etapaDasSaidas`
+        const etapaLida = ehFicha ? null : etapaDasSaidas(saidas)
+        const respondeASerie = etapaLida?.etapa === 'responde-a-etapa-um'
+        // O LEVANTAMENTO SÓ FECHA NO "SIM" (dono do produto, 17/12/2026): a resposta ao arquivo que NÃO é o sim (uma correção, por texto ou áudio)
         // continua na etapa 1 — a correção entra e o arquivo volta atualizado, sem os limites do motor
-        const respondeAoLevantamentoLido = ultimaSaida !== null && ultimaSaida.endsWith(CONFERE_O_LEVANTAMENTO)
-        const corrigeOLevantamentoLido = respondeAoLevantamentoLido && !ehConfirmacaoCurta(c.texto)
+        const respondeAoLevantamentoLido = etapaLida?.etapa === 'aguarda-o-sim'
+        // na pergunta dos limites (a etapa 2), o sim autoriza e o não pede a medida; o que traz outra coisa ("item 5 é Belíssima 65") é CORREÇÃO do
+        // levantamento: volta à etapa 1, e o arquivo novo sai antes de qualquer limite
+        const nega = /^\s*n[aã]o\b/i.test(c.texto)
+        const corrigeNosLimites = etapaLida?.etapa === 'limites' && !ehConfirmacaoCurta(c.texto) && !nega
+        const corrigeOLevantamentoLido = (respondeAoLevantamentoLido && !ehConfirmacaoCurta(c.texto)) || corrigeNosLimites
         const etapaUm = ehFicha || respondeASerie || corrigeOLevantamentoLido
-        // as séries que a pergunta ofereceu ("considero a série 40 ou 65?"): é entre elas que a resposta escolhe
-        const seriesPerguntadas = respondeASerie ? seriesDaPergunta(ultimaSaida as string) : []
-        const daResposta = respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas) : null
+        naEtapaDaFicha = ehFicha || etapaLida !== null
+        if (etapaLida) rastro.etapaLida = `${etapaLida.etapa}${corrigeOLevantamentoLido ? ':correcao' : ''}`
+        // as séries que a pergunta ofereceu ("considero a série 40 ou 65?"): é entre elas que a resposta escolhe; na correção, as séries do motor
+        const seriesDoMotor = [...new Set(tabela.candidatos.map((x) => (x.caminho ? serieDoCaminho(x.caminho) : null)).filter((x): x is string => x !== null && /^\d+$/.test(x)))]
+        const seriesPerguntadas = respondeASerie ? seriesDaPergunta(etapaLida!.saida) : []
+        // A SÉRIE NA CORREÇÃO É LIDA COMO NA RESPOSTA (17/12/2026: "Item 5 é belissima 65 / item 10 é belissima 65" não trocava nada — faltava a
+        // palavra "série" — e "o 5 e o 10 são 65" ia para a 40): por item e geral, entre as séries do motor, quando a mensagem fala de série ou de linha
+        const daResposta = respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas)
+            : corrigeOLevantamentoLido && falaDeSerie(c.texto, tabela.candidatos) ? seriesDaResposta(c.texto, seriesDoMotor) : null
         // as dúvidas de série deste turno: com elas, a etapa 1 pergunta a série no lugar de entregar o arquivo
         const duvidasDaSerie: Array<{ ordem: number; linha: string; series: string[] }> = []
         // os itens que a etapa 1 não fechou, com o motivo do decisor (para o log): o levantamento não sai com item sem tipologia — pergunta-se antes
@@ -3060,7 +3086,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             }
         }
         // a resposta à pergunta da série vale para TODOS os itens com série, também os que já têm tipologia (17/12/2026); fora dela, "série 40" dito
-        const trocaDeSerie = alvo ? (daResposta ? trocarParaSeries(proposta_.itens, tabela.candidatos, daResposta) : trocarSerie(proposta_.itens, tabela.candidatos, c.texto)) : null
+        // o item cuja tipologia mudou NESTE turno (o vendedor disse o que ele é: "o 11 é porta pivotante") não é levado pela série geral — só pela dele
+        const mudadosNoTurno = new Set(proposta_.itens.filter((i) => i.tipologia !== null && i.tipologia !== atuais.find((a) => a.ordem === i.ordem)?.tipologia).map((i) => i.ordem))
+        const trocaDeSerie = alvo ? (daResposta ? trocarParaSeries(proposta_.itens, tabela.candidatos, daResposta, mudadosNoTurno)
+            : corrigeOLevantamentoLido ? null : trocarSerie(proposta_.itens, tabela.candidatos, c.texto)) : null
         for (const t of [...(trocaDeSerie?.trocados ?? []), ...(trocaDeSerie?.aproximados ?? [])]) {
             const it = proposta_.itens.find((i) => i.ordem === t.ordem)
             if (it) it.tipologia = t.para
@@ -3161,6 +3190,14 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // liberação é gravada depois do levantamento, com quem e quando; o "não" pede a medida certa. Sem resposta, o item fica sem tipologia — não calcula
         const autorizados: number[] = []
         const negados: number[] = []
+        // a correção feita na pergunta dos limites não é o sim nem o não a ela (17/12/2026): o item que esperava a autorização volta à etapa 1 com
+        // a tipologia entendida (a do pedido), e assim nem o sim nem o não abaixo o alcançam — o limite se pergunta de novo depois do sim ao arquivo novo
+        if (corrigeOLevantamentoLido) {
+            for (const item of proposta_.itens) {
+                const l = limiteDe(item.ordem)
+                if (item.tipologia === null && l && pedidoEmAberto(l, item)) item.tipologia = l.tipologia
+            }
+        }
         if (confirma !== null) {
             for (const item of proposta_.itens) {
                 const l = limiteDe(item.ordem)
