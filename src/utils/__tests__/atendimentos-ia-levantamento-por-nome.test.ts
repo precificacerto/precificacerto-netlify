@@ -8375,6 +8375,77 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(r).not.toContain('Levantamento “Casa do Pedro”: 2 itens.')
             expect(itensDe(doPedro()?.id)).toHaveLength(2)
         })
+        /**
+         * AS ETAPAS LIDAS DAS SAÍDAS GRAVADAS (dono do produto, 17/12/2026, o caso Anderson: "Se corrige o levantamento, se gera um novo arquivo. [...]
+         * Somente depois da confirmação que é o levantamento 100% certo, que o motor vai aplicar as restrições de medida mínima ou máxima").
+         */
+        const saidaSemMarca = (texto: string) => {
+            const ultima = [...(estado.db.orcamentista_mensagem as Linha[])].reverse().find((m) => m.direcao === 'saida') as Linha
+            estado.db.orcamentista_mensagem.push({ ...ultima, id: `neutra-${Math.random()}`, texto, wuzapi_mensagem_id: 'w-neutra', criado_em: new Date().toISOString() })
+        }
+        it('a resposta SEM MARCA depois do arquivo não apaga a etapa: a correção seguinte volta como arquivo, sem limite', async () => {
+            estado.download = { bytes: FOTO }
+            const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
+            await chamarComMidia(foto())
+            saidaSemMarca('Pode repetir o que muda no item 2?')
+            const antes = estado.documentos.length
+            llmResponde({ itens: [{ ordem: 2, largura_mm: 800 }] })
+            await chamar('o item 2 tem 800 de largura')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.largura_mm).toBe(800)
+            expect(estado.documentos.length).toBeGreaterThan(antes)
+            expect(ultimoEnviado()).toMatch(/: o arquivo está acima\.\n\nConfere\? Responda sim, ou o número do item e o que corrigir\.$/)
+            expect(ultimoEnviado()).not.toMatch(/limite|Posso manter|Confirma/i)
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.limite_tipologia ?? null).toBeNull()
+            expect(linhaIa().pop()).toContain(' etapa=aguarda-o-sim:correcao')
+        })
+        it('o "sim" depois de uma resposta sem marca ainda é o sim ao arquivo: os limites saem nele', async () => {
+            estado.download = { bytes: FOTO }
+            const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
+            await chamarComMidia(foto())
+            saidaSemMarca('Pode repetir o que muda no item 2?')
+            llmResponde({ confirma: true })
+            await chamar('sim')
+            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
+        })
+        it('na pergunta dos limites, a CORREÇÃO do levantamento volta à etapa 1: o arquivo novo sai, e ninguém é autorizado', async () => {
+            estado.download = { bytes: FOTO }
+            const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
+            await chamarComMidia(foto())
+            llmResponde({ confirma: true })
+            await chamar('sim')
+            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
+            const antes = estado.documentos.length
+            llmResponde({ confirma: true, itens: [{ ordem: 2, largura_mm: 800 }] })
+            await chamar('o item 2 tem 800 de largura')
+            expect(estado.documentos.length).toBeGreaterThan(antes)
+            expect(ultimoEnviado()).toMatch(/Confere\? Responda sim, ou o número do item e o que corrigir\.$/)
+            expect(ultimoEnviado()).not.toContain('Posso manter')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)).toEqual(expect.objectContaining({ tipologia: 'DP-02', limite_autorizado_por: null }))
+            expect(linhaIa().pop()).toContain(' etapa=limites:correcao')
+            // o sim ao arquivo novo pergunta o limite de novo
+            llmResponde({ confirma: true })
+            await chamar('sim')
+            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
+        })
+        it('no levantamento da ficha, a fala do modelo não abre a resposta (só o texto do código)', async () => {
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto())
+            // com o contexto da empresa, a fala sem número abriria a resposta (03/11/2026) — no levantamento da ficha, não
+            estado.db.orcamentista_contexto_do_atendimento = [{ tenant_id: TENANT, texto: 'Fale de forma descontraída.' }]
+            // e a redação do modelo que acrescenta o que o código não disse ("Opções: …", a suposição) não entra: nem é pedida
+            estado.redacao = (rascunho) => `${rascunho} Opções: 300, 400 ou 600 mm.`
+            llmResponde({ confirma: true, fala: 'Beleza! É porta, não janela.' })
+            await chamar('sim')
+            expect(ultimoEnviado()).not.toContain('Beleza')
+            expect(ultimoEnviado()).not.toContain('não janela')
+            expect(ultimoEnviado()).not.toContain('Opções')
+            expect(estado.redacoes).toHaveLength(0)
+            expect(linhaIa().pop()).toContain('redacao=desligada_no_levantamento')
+        })
         it('uma linha só de item na foto (não é ficha): a pergunta de sempre', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: '1) 2 | 150 x 120 (1500 x 1200 mm) | Sala', itens: [LIDOS[0]] })

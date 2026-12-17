@@ -269,6 +269,8 @@ export type Historico = {
     mensagens: MensagemDoHistorico[]
     /** O texto da última saída da conversa na janela, COMO FOI ENVIADO: é com ele que a resposta de agora não pode coincidir. */
     ultimaSaida: string | null
+    /** As saídas da janela, da mais NOVA para a mais velha (17/12/2026): a etapa do levantamento da ficha é lida delas (`etapaDasSaidas`). */
+    saidas: string[]
 }
 
 /** As últimas mensagens da conversa (sem a entrada desta vez), prontas para o modelo. */
@@ -280,5 +282,6 @@ export async function lerHistorico(tenantId: string, conversaId: string, entrada
     if (error) throw new Error(`orcamentista_mensagem: ${error.message}`)
     const linhas = ((data ?? []) as Array<{ id: string; direcao: string; texto: string | null }>).filter((l) => l.id !== entradaId)
     const ultima = linhas.find((l) => l.direcao === 'saida')
-    return { mensagens: montarHistorico(linhas), ultimaSaida: typeof ultima?.texto === 'string' ? ultima.texto : null }
+    const saidas = linhas.filter((l) => l.direcao === 'saida' && typeof l.texto === 'string').map((l) => l.texto as string)
+    return { mensagens: montarHistorico(linhas), ultimaSaida: typeof ultima?.texto === 'string' ? ultima.texto : null, saidas }
 }
