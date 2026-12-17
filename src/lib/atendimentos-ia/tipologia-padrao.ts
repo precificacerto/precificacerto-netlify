@@ -693,17 +693,34 @@ export const FIM_DA_PERGUNTA_DA_SERIE = 'Se algum item for de outra série, me d
 const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ou ${xs[xs.length - 1]}`)
 /** O fim fixo de toda pergunta da etapa 1 (a série e os itens que não fecharam): é por ele que o turno seguinte continua na etapa 1. */
 export const FIM_DA_ETAPA_UM = 'Com a sua resposta, eu fecho o levantamento.'
+/** O vidro da maioria dos itens (mais da metade dos que têm vidro), como o vendedor fala: "VIDRO TEMPERADO INCOLOR 06MM" → "vidro temperado incolor 6 mm". */
+export function vidroDaMaioria(vidros: ReadonlyArray<string | null>): string | null {
+    const ditos = vidros.filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+    const vezes = new Map<string, number>()
+    for (const v of ditos) vezes.set(v, (vezes.get(v) ?? 0) + 1)
+    const [mais] = [...vezes].sort((a, b) => b[1] - a[1])
+    if (!mais || mais[1] * 2 <= ditos.length) return null
+    return mais[0].toLowerCase().replace(/\b0*(\d+)\s*mm\b/, '$1 mm').replace(/^(?!vidro)/, 'vidro ')
+}
+
 /**
- * A PERGUNTA DA ETAPA 1, ANTES DO ARQUIVO (dono do produto, 16/12/2026: "é proibido sair o item sem uma tipologia [...] que seja perguntado sobre o
- * item tal do papel [...] algo identificando brevemente, uma conversa bem curta e direta"): a série em dúvida e, por item que não fechou, só o número
- * e a medida — "Item 4 (750 x 2.350): como é este item na obra?". O levantamento sai uma vez só, depois de tudo respondido.
+ * A PERGUNTA DA ETAPA 1, ANTES DO ARQUIVO (dono do produto, 16 e 17/12/2026: "é proibido sair o item sem uma tipologia [...] uma conversa bem curta e
+ * direta [...] Eu considero linha Belíssima, 40 ou 65 [...] vidro temperado 6 mm na maioria. Posso seguir desse modelo? [...] Não descrevendo item
+ * por item [...] como se fosse uma conversa informal do vendedor com a secretária"): UMA mensagem — a linha, o vidro da maioria e a série numa
+ * frase só; os itens que não fecharam, numa frase só, pelo número e pela medida. O levantamento sai uma vez só, depois de tudo respondido.
  */
 export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>,
-    itens: ReadonlyArray<{ ordem: number; largura_mm: number | null; altura_mm: number | null }>): string {
+    itens: ReadonlyArray<{ ordem: number; largura_mm: number | null; altura_mm: number | null }>, vidro: string | null = null): string {
     const partes: string[] = []
-    if (duvidas.length) partes.push(fraseDaSerie(duvidas))
+    const linhas = new Map<string, Set<string>>()
+    for (const d of duvidas) { if (!linhas.has(d.linha)) linhas.set(d.linha, new Set()); for (const x of d.series) linhas.get(d.linha)!.add(x) }
+    const ordenadas = (xs: Set<string>) => ouLista([...xs].sort((a, b) => Number(a) - Number(b)))
+    for (const [l, xs] of linhas) partes.push(`Vou montar na linha ${linhaParaOVendedor(l)}${vidro ? `, com ${vidro}` : ''}. Considero a série ${ordenadas(xs)}? ${FIM_DA_PERGUNTA_DA_SERIE}`)
     const mm = (n: number | null) => (n === null ? '?' : n.toLocaleString('pt-BR'))
-    for (const i of itens) partes.push(`Item ${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}: como é este item na obra?`)
+    const comMedida = (i: { ordem: number; largura_mm: number | null; altura_mm: number | null }) =>
+        `${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}`
+    if (itens.length === 1) partes.push(`${partes.length ? 'E o' : 'O'} item ${comMedida(itens[0])}: como ele é na obra?`)
+    else if (itens.length > 1) partes.push(`${partes.length ? 'E os' : 'Os'} itens ${eListaE(itens.map(comMedida))}: como eles são na obra?`)
     return `${partes.join('\n')}\n${FIM_DA_ETAPA_UM}`
 }
 
@@ -717,7 +734,7 @@ export function fraseDaSerie(duvidas: ReadonlyArray<{ linha: string; series: rea
 
 /** As séries que a pergunta da série ofereceu, lidas do texto enviado ("considero a série 40 ou 65?"), sem repetir. */
 export function seriesDaPergunta(pergunta: string): string[] {
-    const series = [...pergunta.matchAll(/considero a s[ée]rie ([^?]+)\?/g)].flatMap((m): string[] => [...(m[1].match(/\d+/g) ?? [])])
+    const series = [...pergunta.matchAll(/considero a s[ée]rie ([^?]+)\?/gi)].flatMap((m): string[] => [...(m[1].match(/\d+/g) ?? [])])
     return [...new Set(series)]
 }
 

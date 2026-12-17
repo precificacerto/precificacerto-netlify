@@ -225,7 +225,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, trocarSerie, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaMedidaQuePassa, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, trocarSerie, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, vidroDaMaioria, fraseDaMedidaQuePassa, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3026,7 +3026,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const seriesPerguntadas = respondeASerie ? seriesDaPergunta(ultimaSaida as string) : []
         const daResposta = respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas) : null
         // as dúvidas de série deste turno: com elas, a etapa 1 pergunta a série no lugar de entregar o arquivo
-        const duvidasDaSerie: Array<{ linha: string; series: string[] }> = []
+        const duvidasDaSerie: Array<{ ordem: number; linha: string; series: string[] }> = []
         // os itens que a etapa 1 não fechou, com o motivo do decisor (para o log): o levantamento não sai com item sem tipologia — pergunta-se antes
         const semTipoNaEtapaUm = new Map<number, { motivo: string }>()
         // a linha da ficha do item (a desta foto, ou a gravada) que não diz tipo nem porta/janela — e que o vendedor não respondeu pelo número agora
@@ -3207,7 +3207,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // como a entendida, e o limite se pergunta depois do "sim" (a etapa 2)
                 if (avisoTecnico !== null) rastro.semModelo = `${rastro.semModelo}${rastro.semModelo ? ' | ' : ''}e${item.ordem}:${avisoTecnico}`
                 const entendida = etapaUm && 'motivo' in padrao && padrao.motivo === 'LIMITES' ? (paraAutorizar as { tipologia: string } | null)?.tipologia ?? null : null
-                if (etapaUm && 'motivo' in padrao && padrao.motivo === 'SERIE') duvidasDaSerie.push({ linha: padrao.linha, series: padrao.series })
+                if (etapaUm && 'motivo' in padrao && padrao.motivo === 'SERIE') duvidasDaSerie.push({ ordem: item.ordem, linha: padrao.linha, series: padrao.series })
                 else if (entendida !== null) { item.tipologia = entendida; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${entendida}`) }
                 else if ('tipologia' in padrao) {
                     item.tipologia = padrao.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${padrao.tipologia}`)
@@ -3546,10 +3546,14 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // itens, ele pergunta antes de gerar o levantamento"): o levantamento já está gravado; a resposta fecha os itens e entrega o arquivo
             // NENHUM ITEM SAI SEM TIPOLOGIA (dono do produto, 16/12/2026: "para gerar uma precificação precisa ter tipologias definidas [...] Se não tem
             // dúvida, o que vai ser colocado? Isso é grave"): o item que não fechou é perguntado, com o que falta nele, junto da série — antes do arquivo
-            const semTipo = aplicada.itens.filter((i) => i.tipologia === null && dizAlgo(i))
-            const motivos = aplicada.itens.filter((i) => i.tipologia === null && dizAlgo(i)).map((i) => `e${i.ordem}:${semTipoNaEtapaUm.get(i.ordem)?.motivo ?? 'sem_decisao'}`).join(',')
+            // o item que só espera a SÉRIE não é perguntado de novo como "como é este item" (17/12/2026, o caso Anderson: a leitura estava certa, e os
+            // itens 1, 2, 6, 7 e 8 — só a série em aberto — saíram na lista dos itens sem tipo)
+            const daSerie = new Set(duvidasDaSerie.map((d) => d.ordem))
+            const semTipo = aplicada.itens.filter((i) => i.tipologia === null && dizAlgo(i) && !daSerie.has(i.ordem))
+            const motivos = semTipo.map((i) => `e${i.ordem}:${semTipoNaEtapaUm.get(i.ordem)?.motivo ?? 'sem_decisao'}`).join(',')
             if (duvidasDaSerie.length || semTipo.length) {
-                return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo), 'pergunta-da-serie', `serie_em_duvida=${duvidasDaSerie.length} sem_tipo=${motivos || '-'}`, false)
+                return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo, vidroDaMaioria(aplicada.itens.map((i) => i.vidro ?? null))), 'pergunta-da-serie',
+                    `serie_em_duvida=${duvidasDaSerie.length} sem_tipo=${motivos || '-'}`, false)
             }
             // O PEDIDO DE CADA ITEM (20261216000600): o que a linha da ficha diz dele, como foi lido — é o que o arquivo mostra e o que o motor lê
             // depois do "sim". Sem a coluna (a migração ainda não aplicada), o arquivo mostra o pedido desta vez e o log diz `pedido=sem_migracao`

@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaSerie, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -145,20 +145,27 @@ describe('o extra negado não é dito', () => {
     })
 })
 
-describe('a etapa 1 nunca entrega item sem tipologia: pergunta curta antes do arquivo', () => {
-    it('a série e, por item que não fechou, só o número e a medida; o fim fixo que mantém o turno seguinte na etapa 1', () => {
-        const f = fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] }],
-            [{ ordem: 4, largura_mm: 750, altura_mm: 2350 }, { ordem: 12, largura_mm: 750, altura_mm: null }])
+describe('a etapa 1 nunca entrega item sem tipologia: UMA pergunta, informal, antes do arquivo', () => {
+    it('a linha, o vidro da maioria e a série numa frase; os itens sem tipo numa frase só; o fim fixo que mantém o turno seguinte na etapa 1', () => {
+        const f = fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['65', '40'] }, { linha: 'LINHA 25 (BELÍSSIMA)', series: ['40'] }],
+            [{ ordem: 11, largura_mm: 1000, altura_mm: 2300 }], 'vidro temperado incolor 6 mm')
         expect(f.split('\n')).toEqual([
-            'Na linha Belíssima, considero a série 40 ou 65?', FIM_DA_PERGUNTA_DA_SERIE,
-            'Item 4 (750 x 2.350): como é este item na obra?',
-            'Item 12 (750 x ?): como é este item na obra?',
+            `Vou montar na linha Belíssima, com vidro temperado incolor 6 mm. Considero a série 40 ou 65? ${FIM_DA_PERGUNTA_DA_SERIE}`,
+            'E o item 11 (1.000 x 2.300): como ele é na obra?',
             FIM_DA_ETAPA_UM,
         ])
         expect(seriesDaPergunta(f)).toEqual(['40', '65'])
     })
-    it('sem dúvida de série, só os itens; sem medida, só o número', () => {
-        expect(fraseDaEtapaUm([], [{ ordem: 14, largura_mm: null, altura_mm: null }])).toBe(`Item 14: como é este item na obra?\n${FIM_DA_ETAPA_UM}`)
+    it('sem dúvida de série, só os itens, numa frase; sem medida, só o número', () => {
+        expect(fraseDaEtapaUm([], [{ ordem: 2, largura_mm: 1500, altura_mm: 1550 }, { ordem: 14, largura_mm: null, altura_mm: null }]))
+            .toBe(`Os itens 2 (1.500 x 1.550) e 14: como eles são na obra?\n${FIM_DA_ETAPA_UM}`)
+        expect(fraseDaEtapaUm([], [{ ordem: 4, largura_mm: 750, altura_mm: 2350 }])).toBe(`O item 4 (750 x 2.350): como ele é na obra?\n${FIM_DA_ETAPA_UM}`)
+    })
+    it('vidroDaMaioria: mais da metade dos que têm vidro; empate ou minoria, nada', () => {
+        expect(vidroDaMaioria(['VIDRO TEMPERADO INCOLOR 06MM', 'VIDRO TEMPERADO INCOLOR 06MM', 'VIDRO MINI BOREAL 04MM', null])).toBe('vidro temperado incolor 6 mm')
+        expect(vidroDaMaioria(['VIDRO TEMPERADO INCOLOR 06MM', 'VIDRO MINI BOREAL 04MM'])).toBeNull()
+        expect(vidroDaMaioria([null, null])).toBeNull()
+        expect(vidroDaMaioria(['INCOLOR 8MM', 'INCOLOR 8MM'])).toBe('vidro incolor 8 mm')
     })
 })
 

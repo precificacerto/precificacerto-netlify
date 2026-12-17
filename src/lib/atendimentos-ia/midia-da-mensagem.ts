@@ -222,7 +222,9 @@ const EXCECAO_DA_PLANTA = ' Numa PLANTA BAIXA (desenho com carimbo), não: o cli
  */
 const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela com Qtd, Largura, Altura, Ambiente e colunas de X), leia assim:'
     + ' (1) gire a leitura se a foto estiver de lado; (2) CADA LINHA PREENCHIDA É UM ITEM — nunca junte duas linhas, nem as do mesmo ambiente, e nunca pule'
-    + ' uma; linha em branco não é item; conte as linhas e confira que o número de itens é o mesmo; (3) a medida está na unidade da ficha (150 numa ficha'
+    + ' uma; linha em branco não é item; conte as linhas e confira que o número de itens é o mesmo; LEIA CADA LINHA INTEIRA, da esquerda até o fim da'
+    + ' folha: a quantidade, a largura, a altura, o ambiente, a coluna marcada (a tipologia), o que estiver escrito nela (a observação) e, no fim, os'
+    + ' adicionais (vidro, fechadura, puxador, motor…) — tudo isso é UM item; (3) a medida está na unidade da ficha (150 numa ficha'
     + ' em centímetros é 1500 mm) — e em tudo o que você escrever, a medida vai SEMPRE em milímetros ("1500 x 1550", nunca "150 x 155"); (4) a coluna'
     + ' marcada com X, sob o grupo do cabeçalho (PVC, Alumínio…), diz a família e a abertura daquela linha, e o NOME DA COLUNA inteiro descreve o item:'
     + ' "Persiana + vidros de correr" é o item de correr COM PERSIANA (nunca sem), "Vidros correr" é a de correr sem persiana, "Maxim ar", "Fixo",'
