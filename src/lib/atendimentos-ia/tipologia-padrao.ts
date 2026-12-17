@@ -406,6 +406,16 @@ export const fraseDoForaDoLimite = (item: Pick<ItemDoLevantamento, 'largura_mm' 
  * resposta, cada um diz a medida (`fraseDaMedidaQuePassa`) e a pergunta sai uma vez (`PERGUNTA_DO_LIMITE`).
  */
 export const PERGUNTA_DO_LIMITE = 'Posso manter assim e precificar?'
+/**
+ * Os limites de TODOS os itens numa frase só, depois do "sim" ao levantamento (dono do produto, 17/12/2026: "Temos alguns itens, você confirma todos
+ * os itens, mesmo que ultrapassem o limite máximo ou mínimo da medida da tipologia"): os números dos itens, e a pergunta uma vez.
+ */
+export function fraseDosLimitesDeTodos(ordens: readonly number[]): string {
+    const lista = [...ordens].sort((a, b) => a - b).map(String)
+    return lista.length === 1
+        ? `O item ${lista[0]} passa da medida mínima ou máxima da tipologia. Confirma assim mesmo?`
+        : `Os itens ${eListaE(lista)} passam da medida mínima ou máxima da tipologia. Confirma todos assim mesmo?`
+}
 export const fraseDaMedidaQuePassa = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[]) => medidaQuePassa(item, fora)
 export const fraseDoPedidoDeAutorizacao = (item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>, fora: readonly ComLimites[], escolhida: ComLimites) =>
     `${medidaQuePassa(item, fora)} ${fora.length > 1 ? `Posso manter como “${nomesDasTipologias(fora)[fora.indexOf(escolhida)] ?? nomesDasTipologias([escolhida])[0]}” e precificar?` : PERGUNTA_DO_LIMITE}`
@@ -821,8 +831,11 @@ export function trocarSerie(itens: ReadonlyArray<{ ordem: number; tipologia: str
         // a mais parecida na série dita: a mesma abertura (porta continua porta) e o mesmo tipo do motor; entre elas, a de mais palavras em comum,
         // e no empate a que cabe na medida, depois o menor código. Nunca outra abertura nem outro tipo
         const medida = { largura_mm: item.largura_mm ?? null, altura_mm: item.altura_mm ?? null }
-        const daSerie = candidatos.filter((c) => c.caminho && linhaDoCaminho(c.caminho) === linha && serieDoCaminho(c.caminho) === alvo
-            && aberturaDaDescricao(c.descricao) === aberturaDaDescricao(atual.descricao) && (c.tipo ?? '') === (atual.tipo ?? ''))
+        // sem nenhuma do mesmo tipo do motor na série (a porta integrada não existe na 40, 17/12/2026), vale a mesma abertura: porta continua porta
+        const naSerie = candidatos.filter((c) => c.caminho && linhaDoCaminho(c.caminho) === linha && serieDoCaminho(c.caminho) === alvo
+            && aberturaDaDescricao(c.descricao) === aberturaDaDescricao(atual.descricao))
+        const doMesmoTipo = naSerie.filter((c) => (c.tipo ?? '') === (atual.tipo ?? ''))
+        const daSerie = (doMesmoTipo.length ? doMesmoTipo : naSerie)
             .map((c) => ({ c, nota: semelhanca(chave, chaveSemSerie(c)), cabe: cabeNosLimites(c, medida) }))
             .sort((x, y) => y.nota - x.nota || Number(y.cabe) - Number(x.cabe) || x.c.tipologia.localeCompare(y.c.tipologia))
         if (daSerie.length && daSerie[0].nota > 0) {

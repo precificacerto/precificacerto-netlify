@@ -37,7 +37,7 @@ import { NADA_DITO, PERGUNTA_DO_CAMPO, perguntasDaTipologia, valorValido, type J
 import { formaCanonicaDoVidro } from '@/lib/atendimentos-ia/vidro'
 import type { AmbienteDoItem } from '@/lib/atendimentos-ia/dados-do-levantamento'
 import {
-    escolhaPedida, escolhasDoPuxadorAPerguntar, lerEscolhasGravadas, nomeDaVariavelSemPadrao, perguntaDaEscolha, validarEscolha, validarModulos, validarValorDaVariavel, variaveisAPerguntar,
+    escolhaPedida, escolhasDoPuxadorAPerguntar, lerEscolhasGravadas, nomeDaVariavelSemPadrao, perguntaDaEscolha, perguntaDoPuxador, validarEscolha, validarModulos, validarValorDaVariavel, variaveisAPerguntar,
     type EscolhaPendente, type VariaveisDaTipologia, type VariavelSemPadrao,
 } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
@@ -586,10 +586,14 @@ export function perguntaDasPendencias(ps: readonly Pendencia[], nItens: number, 
         if (cabeca !== null) partes.push(outros.length ? `${cabeca} E me diga ${eLista(outros.map((c) => nomeDoCampoDe(c, daPortaDaEsquadria)))}.` : cabeca)
         else if (outros.length === 1) partes.push(perguntaDoCampoDe(outros[0], daPortaDaEsquadria))
         else if (outros.length > 1) partes.push(`Me diga ${eLista(outros.map((c) => nomeDoCampoDe(c, daPortaDaEsquadria)))}.`)
+        // o tamanho e a cor do puxador numa pergunta só (17/12/2026)
+        const doPuxador = lista.flatMap((p) => (p.tipo === 'ESCOLHA' && (p.pendente.variavel === 'TPX' || p.pendente.variavel === 'APX') ? [p.pendente.variavel] : []))
+        const doPuxadorJunto = doPuxador.length > 1 ? perguntaDoPuxador(doPuxador) : null
         for (const p of lista) {
             if (p.tipo === 'FAMILIA') partes.push(fraseDeQualFamilia(p.opcoes))
-            if (p.tipo === 'ESCOLHA') partes.push(perguntaDaEscolha(p.pendente))
+            if (p.tipo === 'ESCOLHA' && !(doPuxadorJunto !== null && doPuxador.includes(p.pendente.variavel))) partes.push(perguntaDaEscolha(p.pendente))
         }
+        if (doPuxadorJunto !== null) partes.push(doPuxadorJunto)
         const valores = lista.flatMap((p) => (p.tipo === 'VARIAVEL' ? [p] : []))
         if (valores.length) partes.push(perguntaDasVariaveis(valores.map((p) => nomeDaVariavelSemPadrao(p.variavel))))
         const texto = partes.join(' ')

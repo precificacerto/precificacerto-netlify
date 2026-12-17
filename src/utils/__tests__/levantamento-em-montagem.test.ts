@@ -501,11 +501,16 @@ describe('(IX) o PUXADOR é variável do item da pivotante (dono do produto, 09/
         expect(resumo(L().pendenciasDoLevantamento([{ ...PIV }], defP('1000'), familias))).toEqual([['ESCOLHA', 1, 'TPX'], ['ESCOLHA', 1, 'APX']])
     })
 
-    it('a pergunta traz as opções por extenso (os cinco tamanhos), sem código', () => {
+    it('a pergunta é simples, SEM as opções (dono do produto, 17/12/2026: "não sugerir as opções [...] qual é o tamanho do puxador. Simples assim"), sem código', () => {
         const p = L().perguntaDasPendencias(L().pendenciasDoLevantamento([{ ...PIV, escolhas: { APX: 2 } }], defP(), familias), 1)
-        expect(p).toContain('400 mm; 600 mm; 800 mm; 1000 mm; 1200 mm')
-        expect(p).toContain('tamanho do puxador')
+        expect(p).toBe('Qual é o tamanho do puxador?')
+        expect(p).not.toContain('1000 mm')
         expect(p).not.toContain('TPX')
+    })
+    it('o tamanho e a cor do puxador numa pergunta só ("E a cor?")', () => {
+        const p = L().perguntaDasPendencias(L().pendenciasDoLevantamento([{ ...PIV, escolhas: {} }], defP(), familias), 1)
+        expect(p).toContain('Qual é o tamanho e a cor do puxador?')
+        expect(p).not.toContain('Qual é o tamanho do puxador?')
     })
 
     it('o tamanho e o acabamento ditos entram nas escolhas e a pendência some', () => {
