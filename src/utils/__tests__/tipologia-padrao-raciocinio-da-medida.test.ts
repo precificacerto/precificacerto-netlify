@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, FIM_DA_ETAPA_UM, FIM_DA_PERGUNTA_DA_SERIE, fraseDaEtapaUm, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, fraseDaEtapaUm, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -120,7 +120,7 @@ describe('com a série respondida, cada item vai direto na tipologia', () => {
 describe('a pergunta e a resposta da série, lidas pelo código', () => {
     it('a pergunta: uma linha por linha de produto, o nome como o vendedor fala, e o fim fixo', () => {
         const f = fraseDaSerie([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['65', '40'] }, { linha: 'LINHA 25 (BELÍSSIMA)', series: ['40'] }])
-        expect(f).toBe(`Na linha Belíssima, considero a série 40 ou 65?\n${FIM_DA_PERGUNTA_DA_SERIE}`)
+        expect(f).toBe('Na linha Belíssima, considero a série 40 ou 65?')
         expect(seriesDaPergunta(`Olá\n\n${f}`)).toEqual(['40', '65'])
         expect(linhaParaOVendedor('LINHA 30')).toBe('Linha 30')
     })
@@ -150,16 +150,26 @@ describe('a etapa 1 nunca entrega item sem tipologia: UMA pergunta, informal, an
         const f = fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['65', '40'] }, { linha: 'LINHA 25 (BELÍSSIMA)', series: ['40'] }],
             [{ ordem: 11, largura_mm: 1000, altura_mm: 2300 }], 'vidro temperado incolor 6 mm')
         expect(f.split('\n')).toEqual([
-            `Vou montar na linha Belíssima, com vidro temperado incolor 6 mm. Considero a série 40 ou 65? ${FIM_DA_PERGUNTA_DA_SERIE}`,
+            'Vou montar na linha Belíssima, com vidro temperado incolor 6 mm. Considero a série 40 ou 65?',
             'E o item 11 (1.000 x 2.300): como ele é na obra?',
-            FIM_DA_ETAPA_UM,
         ])
         expect(seriesDaPergunta(f)).toEqual(['40', '65'])
     })
     it('sem dúvida de série, só os itens, numa frase; sem medida, só o número', () => {
         expect(fraseDaEtapaUm([], [{ ordem: 2, largura_mm: 1500, altura_mm: 1550 }, { ordem: 14, largura_mm: null, altura_mm: null }]))
-            .toBe(`Os itens 2 (1.500 x 1.550) e 14: como eles são na obra?\n${FIM_DA_ETAPA_UM}`)
-        expect(fraseDaEtapaUm([], [{ ordem: 4, largura_mm: 750, altura_mm: 2350 }])).toBe(`O item 4 (750 x 2.350): como ele é na obra?\n${FIM_DA_ETAPA_UM}`)
+            .toBe('Os itens 2 (1.500 x 1.550) e 14: como eles são na obra?')
+        expect(fraseDaEtapaUm([], [{ ordem: 4, largura_mm: 750, altura_mm: 2350 }])).toBe('O item 4 (750 x 2.350): como ele é na obra?')
+    })
+    it('a pergunta é reconhecida por ela mesma, sem frase de fecho (17/12/2026); a fala da abertura na frente não atrapalha; outra pergunta não', () => {
+        expect(ehPerguntaDaEtapaUm(fraseDaEtapaUm([{ linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] }], []))).toBe(true)
+        expect(ehPerguntaDaEtapaUm(`Certo.\n\n${fraseDaEtapaUm([], [{ ordem: 4, largura_mm: 750, altura_mm: 2350 }])}`)).toBe(true)
+        expect(ehPerguntaDaEtapaUm(fraseDaEtapaUm([], [{ ordem: 2, largura_mm: 1, altura_mm: 1 }, { ordem: 3, largura_mm: 1, altura_mm: 1 }]))).toBe(true)
+        expect(ehPerguntaDaEtapaUm('Item 4 (750 x 2.350): qual é a cor?')).toBe(false)
+        expect(ehPerguntaDaEtapaUm('Levantamento 43: o arquivo está acima. Confere?')).toBe(false)
+        // a pergunta da série que não é a última coisa da mensagem não é a pergunta da etapa 1
+        expect(ehPerguntaDaEtapaUm('Considero a série 40 ou 65? Levantamento 43: o arquivo está acima. Confere?')).toBe(false)
+        // a pergunta enviada antes da troca (com o fecho antigo) continua reconhecida
+        expect(ehPerguntaDaEtapaUm('Item 2: como é este item na obra?\nCom a sua resposta, eu fecho o levantamento.')).toBe(true)
     })
     it('vidroDaMaioria: mais da metade dos que têm vidro; empate ou minoria, nada', () => {
         expect(vidroDaMaioria(['VIDRO TEMPERADO INCOLOR 06MM', 'VIDRO TEMPERADO INCOLOR 06MM', 'VIDRO MINI BOREAL 04MM', null])).toBe('vidro temperado incolor 6 mm')
