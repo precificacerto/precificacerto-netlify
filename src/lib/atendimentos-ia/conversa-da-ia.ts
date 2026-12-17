@@ -3113,9 +3113,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             for (const x of trocaDeSerie.aproximados) feitos.push(`o item ${x.ordem} não existe igual na série ${x.serie}: usei a mais parecida, “${x.descricao}”`)
             for (const x of trocaDeSerie.semIrma) naoFeitos.push(`o item ${x.ordem} não tem nada parecido na série ${x.serie} e ficou como estava`)
         }
-        // o "entendi X é Y" saiu da resposta da ETAPA 1 (dono do produto, 17/12/2026: "Remover da resposta do agente", sobre a pergunta e o arquivo da
-        // ficha); fica no log. Fora da etapa 1 continua (pedido 0073: o agente diz o que entendeu)
-        if (entendidos.length && !etapaUm) feitos.push(`entendi ${[...new Set(entendidos)].join('; ')}`)
+        // o "entendi X é Y" saiu de TODA resposta (dono do produto, 17/12/2026: "Remover da resposta do agente" e "Tirar de tudo"; substitui a parte
+        // do pedido 0073 em que o agente dizia o que entendeu). O que ele aprendeu continua indo ao dicionário, e o log diz quantas leituras foram
         if (entendidos.length) rastro.entendidos = [...new Set(entendidos)].length
         if (feitos.length || naoFeitos.length) relatoDoTurno = `${feitos.length ? `Feito: ${feitos.join('; ')}.` : ''}${feitos.length && naoFeitos.length ? ' ' : ''}${naoFeitos.length ? `Não consegui: ${naoFeitos.join('; ')}.` : ''}`
         // OS PADRÕES DO CÓDIGO (dono do produto, 05/11/2026), na esquadria que diz alguma coisa: a TIPOLOGIA padrão — de correr, 2 folhas, lisa —

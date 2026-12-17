@@ -851,7 +851,7 @@
    },
    {
     "role": "assistant",
-    "content": "Feito: entendi “Temperado 5mm” é VIDRO TEMPERADO INCOLOR 05MM.\n\nLevantamento 1 “Casa do João”: o arquivo está acima, para você conferir.\n\nConfere? Responda sim para eu fazer o levantamento com os preços, ou diga o que muda."
+    "content": "Levantamento 1 “Casa do João”: o arquivo está acima, para você conferir.\n\nConfere? Responda sim para eu fazer o levantamento com os preços, ou diga o que muda."
    },
    {
     "role": "user",

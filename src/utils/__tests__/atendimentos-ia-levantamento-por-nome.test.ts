@@ -8537,8 +8537,10 @@ describe('(31) O CASO DAIANE PILGER (18/11/2026): a maxim-ar de UM módulo tem u
         expect(enviados()).toHaveLength(1)
         const linhas = enviados()[0].split('\n')
         // 0059: o vidro do item 2 não está na tabela do teste, e o relato do que não foi feito abre a resposta; as frases dos itens vêm em seguida
-        // 0073: o vidro do item 2 (“Mini-boreal comum, espessura de 4 mm”) agora o LEITOR resolve: nenhum relato de vidro não alterado
-        expect(linhas[0]).not.toContain('o vidro do item 2 não foi alterado')
+        // 0073: o vidro do item 1 o LEITOR resolve (VTIN06). O do item 2 (“Mini-boreal comum, espessura de 4 mm”) NÃO existe na tabela deste teste, e
+        // o relato diz isso. Até 17/12/2026 esta linha afirmava o contrário, e passava só porque o filtro do "Feito: entendi…" apagava a linha inteira
+        // do relato, com o "Não consegui" junto; sem o "entendi" na resposta (dono do produto, 17/12/2026), o relato verdadeiro aparece
+        expect(linhas[0]).toBe('Não consegui: o vidro do item 2 não foi alterado: “Mini-boreal comum, espessura de 4 mm” não existe na tabela.')
         const doItem1 = linhas.findIndex((l) => l.startsWith('Item 1:'))
         expect(linhas.slice(doItem1, doItem1 + 2)).toEqual([`Item 1: ${TP.fraseDosTiposDitos(['Maxim-ar', 'Correr'])}`, `Item 2: ${TP.fraseDoTipoForaDoMotor(tipos)}`])
         for (const p of [...PERGUNTAS_DE_TIPOLOGIA, PERGUNTA]) expect([p, enviados()[0].includes(p)]).toEqual([p, false])
@@ -9943,7 +9945,7 @@ describe('(49) o DICIONÁRIO DO AGENTE deixou de valer (07/12/2026; pedido 0060 
         await chamar(MSG('vidro 4mm'))
         expect(gravado()).toMatchObject({ vidro: 'VIDRO COMUM INCOLOR 04MM', vidro_codigo: 'VCIN04' })
         expect(ultimoEnviado()).not.toContain('no dicionário')
-        expect(ultimoEnviado()).toContain('“vidro 4mm” é VIDRO COMUM INCOLOR 04MM') // 0073: o leitor resolve e DIZ o que entendeu
+        expect(ultimoEnviado()).not.toContain('“vidro 4mm” é VIDRO COMUM INCOLOR 04MM') // 17/12/2026 (dono do produto: "Tirar de tudo"): o agente NÃO diz mais o que entendeu; a leitura vai ao dicionário em silêncio
     })
 
     it('a mensagem real do pedido 0056 ("mini boreal 4 mm") e a do 0059 ("vidro 8mm") passam pelo dicionário e viram a referência única', async () => {
@@ -9951,7 +9953,7 @@ describe('(49) o DICIONÁRIO DO AGENTE deixou de valer (07/12/2026; pedido 0060 
         llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro 8mm' }], escolhas: ESCOLHAS_QUE_FECHAM })
         await chamar(MSG('vidro 8mm'))
         expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
-        expect(ultimoEnviado()).toContain('“vidro 8mm” é VIDRO TEMPERADO INCOLOR 08MM')
+        expect(ultimoEnviado()).not.toContain('“vidro 8mm” é VIDRO TEMPERADO INCOLOR 08MM') // 17/12/2026 (dono do produto: "Tirar de tudo"): o agente NÃO diz mais o que entendeu; a leitura vai ao dicionário em silêncio
     })
 
     // ── 0076: a COR é SEMPRE o nome canônico da lista do fornecedor ────────────────────────────────────────────────────────────────────────────
@@ -10014,7 +10016,7 @@ describe('(49) o DICIONÁRIO DO AGENTE deixou de valer (07/12/2026; pedido 0060 
             llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: dito }], escolhas: ESCOLHAS_QUE_FECHAM })
             await chamar(MSG(dito))
             expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 06MM', vidro_codigo: 'VTIN06' })
-            expect(ultimoEnviado()).toContain(`“${dito}” é VIDRO TEMPERADO INCOLOR 06MM`)
+            expect(ultimoEnviado()).not.toContain(`“${dito}” é VIDRO TEMPERADO INCOLOR 06MM`) // 17/12/2026 (dono do produto: "Tirar de tudo"): o agente NÃO diz mais o que entendeu; a leitura vai ao dicionário em silêncio
             expect(ultimoEnviado()).not.toContain('não achei')
             expect(ultimoEnviado()).not.toBe(PERGUNTA_DO_VIDRO)
         })
@@ -10053,7 +10055,7 @@ describe('(49) o DICIONÁRIO DO AGENTE deixou de valer (07/12/2026; pedido 0060 
             llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, vidro: 'vidro de quarto' }], escolhas: ESCOLHAS_QUE_FECHAM })
             await chamar(MSG('vidro de quarto'))
             expect(gravado()).toMatchObject({ vidro: 'VIDRO TEMPERADO INCOLOR 08MM', vidro_codigo: 'VTIN08' })
-            expect(ultimoEnviado()).toContain('“vidro de quarto” é VIDRO TEMPERADO INCOLOR 08MM')
+            expect(ultimoEnviado()).not.toContain('“vidro de quarto” é VIDRO TEMPERADO INCOLOR 08MM') // 17/12/2026 (dono do produto: "Tirar de tudo"): o agente NÃO diz mais o que entendeu; a leitura vai ao dicionário em silêncio
             // a referência vai ao modelo mais barato (16/12/2026)
             expect(estado.modelosDaReferencia).toEqual(['claude-haiku-5-5'])
             expect(aprendidas().map((l) => [l.expressao, l.referencia])).toEqual([]) // o agente não grava mais no dicionário (07/12/2026)
