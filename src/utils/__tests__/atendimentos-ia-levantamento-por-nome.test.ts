@@ -3119,12 +3119,11 @@ describe('(24) porta não é janela, quantidade padrão 1, os limites e o agrupa
             await chamar('a altura é 1000')
             expect(item(0)).toEqual(expect.objectContaining({ tipologia: 'DP-02', altura_mm: 1000 }))
         })
-        it('DOIS itens fora do limite na mesma lista: os DOIS pedidos saem de uma vez, cada um com a medida do próprio item', async () => {
+        it('DOIS itens fora do limite na mesma lista: os DOIS pedidos saem de uma vez, numa frase só', async () => {
             llmResponde({ cliente: 'Ana', itens: [{ ...FORA }, { ...FORA, largura_mm: 1300 }], escolhas: ESCOLHAS_QUE_FECHAM })
             await chamar(`${ANA}\nJanela de correr 1300 x 2500, 1 unidade, branco, temperado 5mm`)
-            // a pergunta curta sai UMA vez, depois das medidas (dono do produto, 16/12/2026)
-            const medida = (l: number) => TP.fraseDaMedidaQuePassa({ largura_mm: l, altura_mm: 2500 }, dp02() as never)
-            expect(ultimoEnviado()).toBe(`Item 1: ${medida(1200)}\nItem 2: ${medida(1300)}\nPosso manter assim e precificar?`)
+            // UMA FRASE PARA TODOS (dono do produto, 17/12/2026): os números dos itens e a pergunta uma vez, sem a medida de cada um
+            expect(ultimoEnviado()).toBe('Os itens 1 e 2 passam da medida mínima ou máxima da tipologia. Confirma todos assim mesmo?')
             expect(linhaIa()[0]).toMatch(/ limite=pediu:e1,pediu:e2(\s|$)/)
             expect(estado.documentos).toHaveLength(0)
         })

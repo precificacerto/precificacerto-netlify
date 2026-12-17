@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, fraseDaEtapaUm, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -235,5 +235,20 @@ describe('a troca de série é do código: cada item vai para a irmã da série 
         expect(trocarSerie(itens, comPc40, 'série 65')).toBeNull()
         // "40" é uma série conhecida, mas sem a palavra "série" é medida: nada muda
         expect(trocarSerie(itens, comPc40, 'aumenta 40 no item 3')).toBeNull()
+    })
+})
+
+describe('17/12/2026: a frase única dos limites e a mais parecida pela abertura', () => {
+    it('os limites de todos os itens numa frase, depois do "sim"', () => {
+        expect(fraseDosLimitesDeTodos([5, 4])).toBe('Os itens 4 e 5 passam da medida mínima ou máxima da tipologia. Confirma todos assim mesmo?')
+        expect(fraseDosLimitesDeTodos([4])).toBe('O item 4 passa da medida mínima ou máxima da tipologia. Confirma assim mesmo?')
+    })
+    it('sem nenhuma do mesmo tipo do motor na série, a da mesma abertura (porta continua porta), nunca nada', () => {
+        const pci = { ...candidatos.find((c) => c.tipologia === 'BL65-PCI200')!, tipo: 'Porta de correr integrada' }
+        const pc40 = { ...candidatos.find((c) => c.tipologia === 'BL65-PC201')!, tipologia: 'BL40-PC201', descricao: 'PORTA 02 FOLHAS DE CORRER - BELÍSSIMA 40', caminho: 'LINHA 25 (BELÍSSIMA) › 40', tipo: 'Porta de correr' }
+        const jci40 = candidatos.find((c) => c.tipologia === 'BL40-JCI200')!
+        const t = trocarSerie([{ ordem: 3, tipologia: 'BL65-PCI200', largura_mm: 1500, altura_mm: 2350 }], [pci, pc40, jci40], 'itens 2 e 3 na série 40')!
+        expect(t.aproximados.map((x) => [x.ordem, x.para])).toEqual([[3, 'BL40-PC201']])
+        expect(t.semIrma).toEqual([])
     })
 })

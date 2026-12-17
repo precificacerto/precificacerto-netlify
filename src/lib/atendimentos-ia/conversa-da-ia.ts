@@ -225,7 +225,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, trocarSerie, ehPerguntaDaEtapaUm, fraseDaEtapaUm, vidroDaMaioria, fraseDaMedidaQuePassa, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, PERGUNTA_DO_LIMITE, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, trocarSerie, ehPerguntaDaEtapaUm, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3023,7 +3023,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A RESPOSTA À PERGUNTA DA SÉRIE (16/12/2026) ainda é a ETAPA 1: a série dita fecha os itens em dúvida, e o turno entrega o levantamento.
         // A resposta é lida pelo CÓDIGO ("40 para tudo, menos o 3 e o 5"), nunca pelo modelo
         const respondeASerie = ultimaSaida !== null && ehPerguntaDaEtapaUm(ultimaSaida)
-        const etapaUm = ehFicha || respondeASerie
+        // O LEVANTAMENTO SÓ FECHA NO "SIM" (dono do produto, 17/12/2026: "O levantamento só é finalizado quando existe uma confirmação do vendedor. E aí
+        // ele vai aplicar as regras no motor de medida mínima e máxima"): a resposta ao arquivo que NÃO é o sim (uma correção, por texto ou áudio)
+        // continua na etapa 1 — a correção entra e o arquivo volta atualizado, sem os limites do motor
+        const respondeAoLevantamentoLido = ultimaSaida !== null && ultimaSaida.endsWith(CONFERE_O_LEVANTAMENTO)
+        const corrigeOLevantamentoLido = respondeAoLevantamentoLido && !ehConfirmacaoCurta(c.texto)
+        const etapaUm = ehFicha || respondeASerie || corrigeOLevantamentoLido
         // as séries que a pergunta ofereceu ("considero a série 40 ou 65?"): é entre elas que a resposta escolhe
         const seriesPerguntadas = respondeASerie ? seriesDaPergunta(ultimaSaida as string) : []
         const daResposta = respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas) : null
@@ -3053,7 +3058,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         if (trocaDeSerie?.trocados.length || trocaDeSerie?.aproximados.length) proposta_.semEsquadria = false
         // A ETAPA 2, DEPOIS DO "SIM" AO LEVANTAMENTO DA FICHA: os limites do motor valem para TODOS os itens. O que não cabe perde a tipologia e vira
         // o pedido de autorização (a pergunta curta, "Posso manter assim e precificar?") — o caminho de sempre da recusa por LIMITES
-        const respondeAoLevantamentoLido = ultimaSaida !== null && ultimaSaida.endsWith(CONFERE_O_LEVANTAMENTO)
         if (respondeAoLevantamentoLido && !etapaUm) {
             for (const item of proposta_.itens) {
                 if (item.tipologia === null || (item.largura_mm === null && item.altura_mm === null)) continue
@@ -3588,9 +3592,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const jaDitos = new Set([...dosPedidos, ...outrosSemPadrao.map((x) => x.ordem)])
                 const resto = pendencias.filter((p) => !(p.tipo === 'CAMPO' && p.campo === 'tipologia' && jaDitos.has(p.ordem)))
                 // a pergunta curta UMA vez, depois das medidas de cada item (dono do produto, 16/12/2026)
+                // UMA FRASE PARA TODOS (dono do produto, 17/12/2026: "questionando de uma só forma uma frase. Temos alguns itens, você confirma todos os
+                // itens, mesmo que ultrapassem o limite máximo ou mínimo da medida da tipologia")
                 const linhas = [
-                    ...pedidosDeLimite.map((r) => `Item ${r.ordem}: ${fraseDaMedidaQuePassa(r.medidas, tabela.candidatos.filter((x) => x.tipologia === r.tipologia).slice(0, 1))}`),
-                    PERGUNTA_DO_LIMITE,
+                    fraseDosLimitesDeTodos(pedidosDeLimite.map((r) => r.ordem)),
                     ...outrosSemPadrao.map((x) => `${n > 1 ? `Item ${x.ordem}: ` : ''}${x.frase}`),
                     ...(resto.length ? [perguntaDasPendencias(resto, n, null, filtro.jaDito)] : []),
                 ]

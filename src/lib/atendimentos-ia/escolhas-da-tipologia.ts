@@ -221,7 +221,20 @@ export function opcaoParaOVendedor(rotulo: string): string {
 }
 
 /** A pergunta FIXA da escolha, em português e por extenso: o nome da variável e as opções, sem código e SEM número. */
+/**
+ * O PUXADOR SE PERGUNTA SIMPLES (dono do produto, 17/12/2026: "ela tem que não sugerir as opções, ele tem que perguntar qual é o tamanho do
+ * puxador. Simples assim. E a cor?"): o tamanho e a cor (acabamento) do puxador, sem a lista; os dois juntos numa pergunta só.
+ */
+export function perguntaDoPuxador(variaveis: readonly string[]): string | null {
+    const tamanho = variaveis.includes('TPX'); const cor = variaveis.includes('APX')
+    if (tamanho && cor) return 'Qual é o tamanho e a cor do puxador?'
+    if (tamanho) return 'Qual é o tamanho do puxador?'
+    if (cor) return 'Qual é a cor do puxador?'
+    return null
+}
 export function perguntaDaEscolha(p: EscolhaPendente): string {
+    const doPuxadorSimples = perguntaDoPuxador([p.variavel])
+    if (doPuxadorSimples !== null) return doPuxadorSimples
     return `Para ${nomeDaVariavel(p.variavel, p.descricao)}, as opções são: ${p.opcoes.map((o) => opcaoParaOVendedor(o.rotulo)).join('; ')}. Qual você quer?`
 }
 
