@@ -761,10 +761,13 @@ export function seriesDaPergunta(pergunta: string): string[] {
  * conhecida vale para os itens que ele cita pelo número, ou, sem número, para todos. O trecho com itens e sem série, havendo duas séries e a de todos
  * dita, é da outra ("40 para tudo, menos o 3"). Número que é série não é item.
  */
-export function seriesDaResposta(texto: string, series: readonly string[]): { geral: string | null; porItem: Map<number, string>; semSerie: Set<number> } {
+export function seriesDaResposta(textoCru: string, series: readonly string[]): { geral: string | null; porItem: Map<number, string>; semSerie: Set<number> } {
+    // a resposta por áudio vem por extenso ("quarenta, exceto o cinco e o dez"): os números das séries e dos itens viram algarismos
+    let texto = semAcento(textoCru)
+    for (const [de, para] of [...SERIES_POR_EXTENSO, ...ITENS_POR_EXTENSO]) texto = texto.replace(de, para)
     const porItem = new Map<number, string>()
     let geral: string | null = null
-    const trechos = semAcento(texto).split(/[.;\n]|\b(?=menos\b|exceto\b|fora\b|salvo\b|mas\b)/)
+    const trechos = texto.split(/[.;\n]|\b(?=menos\b|exceto\b|fora\b|salvo\b|mas\b)/)
     const pendentes: number[][] = []
     for (const t of trechos) {
         const ditas = series.filter((x) => new RegExp(`(^|[^\\d])${x}(?![\\d])`).test(t))
@@ -780,6 +783,12 @@ export function seriesDaResposta(texto: string, series: readonly string[]): { ge
     return { geral, porItem, semSerie }
 }
 
+/** Os números de item por extenso, até vinte (a transcrição do áudio: "exceto o cinco e o dez"). */
+const ITENS_POR_EXTENSO: ReadonlyArray<[RegExp, string]> = ([
+    ['dezesseis', '16'], ['dezessete', '17'], ['dezoito', '18'], ['dezenove', '19'], ['vinte', '20'], ['onze', '11'], ['doze', '12'], ['treze', '13'],
+    ['quatorze', '14'], ['catorze', '14'], ['quinze', '15'], ['dez', '10'], ['um', '1'], ['dois', '2'], ['tres', '3'], ['quatro', '4'], ['cinco', '5'],
+    ['seis', '6'], ['sete', '7'], ['oito', '8'], ['nove', '9'],
+] as const).map(([p, n]) => [new RegExp(`\\b${p}\\b`, 'g'), n] as [RegExp, string])
 /** Os números por extenso que a transcrição do áudio escreve ("sessenta e cinco") e as séries usam. */
 const SERIES_POR_EXTENSO: ReadonlyArray<[RegExp, string]> = [
     [/\bcento e vinte e cinco\b/g, '125'], [/\bsessenta e cinco\b/g, '65'], [/\bcinquenta e oito\b/g, '58'], [/\bquarenta\b/g, '40'],
@@ -817,7 +826,15 @@ export function trocarSerie(itens: ReadonlyArray<{ ordem: number; tipologia: str
     t = t.replace(/\b(\d+)\s+(?:para|pra|por)\s+(?:a\s+)?(?:serie\s+)?(\d+)\b/g, 'serie $2')
     const series = [...new Set(candidatos.map((c) => (c.caminho ? serieDoCaminho(c.caminho) : null)).filter((x): x is string => x !== null && /^\d+$/.test(x)))]
     const dita = seriesDaResposta(t, series)
-    if (dita.geral === null && dita.porItem.size === 0) return null
+    return trocarParaSeries(itens, candidatos, dita)
+}
+
+/**
+ * A troca com as séries JÁ LIDAS (17/12/2026, o caso Anderson): a resposta à pergunta da série ("quarenta, exceto o 5 e o 10") vale também para os
+ * itens que JÁ têm tipologia — sem isso, os que tinham saído na 65 ficavam na 65, mesmo com o vendedor dizendo 40.
+ */
+export function trocarParaSeries(itens: ReadonlyArray<{ ordem: number; tipologia: string | null; largura_mm?: number | null; altura_mm?: number | null }>,
+    candidatos: readonly CandidatoDeTipologia[], dita: { geral: string | null; porItem: ReadonlyMap<number, string>; semSerie: ReadonlySet<number> }): TrocaDeSerie | null {
     const troca: TrocaDeSerie = { trocados: [], aproximados: [], semIrma: [] }
     for (const item of itens) {
         const alvo = dita.porItem.get(item.ordem) ?? (dita.semSerie.has(item.ordem) ? null : dita.geral)

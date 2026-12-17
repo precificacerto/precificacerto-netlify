@@ -9,7 +9,7 @@ import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
     atributosDitos, ehPerguntaDaEtapaUm, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
-    seriesEmDuvida, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
+    seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 
@@ -250,5 +250,23 @@ describe('17/12/2026: a frase única dos limites e a mais parecida pela abertura
         const t = trocarSerie([{ ordem: 3, tipologia: 'BL65-PCI200', largura_mm: 1500, altura_mm: 2350 }], [pci, pc40, jci40], 'itens 2 e 3 na série 40')!
         expect(t.aproximados.map((x) => [x.ordem, x.para])).toEqual([[3, 'BL40-PC201']])
         expect(t.semIrma).toEqual([])
+    })
+})
+
+describe('17/12/2026: a resposta da série por áudio vale para TODOS os itens com série, também os que já têm tipologia', () => {
+    it('seriesDaResposta lê por extenso, como a transcrição escreve ("quarenta, exceto o cinco e o dez")', () => {
+        const r = seriesDaResposta('Quarenta, exceto o cinco e o dez, que são sessenta e cinco', ['40', '65'])
+        expect(r.geral).toBe('40')
+        expect([...r.porItem]).toEqual([[5, '65'], [10, '65']])
+    })
+    it('trocarParaSeries: os itens que já estavam na 65 passam para a 40; a exceção dita fica na 65; sem série dita, nada', () => {
+        const pc65 = candidatos.find((c) => c.tipologia === 'BL65-PC201')!
+        const comPc40 = [...candidatos, { ...pc65, tipologia: 'BL40-PC201', descricao: 'PORTA 02 FOLHAS DE CORRER - BELÍSSIMA 40', caminho: 'LINHA 25 (BELÍSSIMA) › 40' }]
+        const itens = [
+            { ordem: 1, tipologia: 'BL65-JCI200' }, { ordem: 5, tipologia: 'BL65-PC201' }, { ordem: 6, tipologia: 'BL65-JC200' },
+        ]
+        const t = trocarParaSeries(itens, comPc40, seriesDaResposta('quarenta, exceto o cinco que é sessenta e cinco', ['40', '65']))!
+        expect(t.trocados.map((x) => [x.ordem, x.para])).toEqual([[1, 'BL40-JCI200'], [6, 'BL40-JC200']])
+        expect(trocarParaSeries(itens, comPc40, seriesDaResposta('ok', ['40', '65']))).toBeNull()
     })
 })
