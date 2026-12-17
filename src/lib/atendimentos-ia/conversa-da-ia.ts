@@ -225,7 +225,7 @@ import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-t
 import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
-import { atributosNoLog, trocarSerie, ehPerguntaDaEtapaUm, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, trocarSerie, trocarParaSeries, ehPerguntaDaEtapaUm, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3049,7 +3049,18 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         })
         // A TROCA DE SÉRIE É DO CÓDIGO (16/12/2026, o caso Anderson): "série 40" no levantamento que já existe troca cada item pela irmã da série dita,
         // por cima do que o modelo propôs (que trocou só as portas). O que não tem irmã fica, e a resposta diz
-        const trocaDeSerie = alvo ? trocarSerie(proposta_.itens, tabela.candidatos, c.texto) : null
+        // NA FICHA, QUEM DECIDE A TIPOLOGIA É O CÓDIGO (dono do produto, 17/12/2026, o caso Anderson: "os 3 primeiros [...] eram persiana. O agente fez
+        // o levantamento com uma de correr"): a tipologia que o MODELO propôs, ou que ficou de uma leitura anterior, sai — a linha da ficha é lida
+        // pelo decisor (persiana, medida, série). Só fica o código que o vendedor escreveu
+        if (ehFicha) {
+            for (const it of proposta_.itens) {
+                if (it.tipologia === null || origemDaTipologiaProposta(it.tipologia, textoDosCodigos) === 'dito') continue
+                it.tipologia = null
+                rastro.tipologiasDoModeloRecusadas += 1
+            }
+        }
+        // a resposta à pergunta da série vale para TODOS os itens com série, também os que já têm tipologia (17/12/2026); fora dela, "série 40" dito
+        const trocaDeSerie = alvo ? (daResposta ? trocarParaSeries(proposta_.itens, tabela.candidatos, daResposta) : trocarSerie(proposta_.itens, tabela.candidatos, c.texto)) : null
         for (const t of [...(trocaDeSerie?.trocados ?? []), ...(trocaDeSerie?.aproximados ?? [])]) {
             const it = proposta_.itens.find((i) => i.ordem === t.ordem)
             if (it) it.tipologia = t.para
