@@ -8446,6 +8446,41 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(estado.redacoes).toHaveLength(0)
             expect(linhaIa().pop()).toContain('redacao=desligada_no_levantamento')
         })
+        /**
+         * NA CORREÇÃO, SÓ O ITEM CITADO MUDA DE TIPOLOGIA, e a série que não alcança um item é dita e perguntada antes do PDF (dono do produto,
+         * 17/12/2026: "Tal item não foi porque não tinha, e aí a pergunta permanece, e se caso for confirmado que está certo, se gera o PDF").
+         */
+        it('a correção: a tipologia que o modelo propõe para um item NÃO citado sai, e o item fica com a que tinha', async () => {
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto())
+            const antes = itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia
+            llmResponde({ itens: [{ ordem: 1, tipologia: 'DP-01' }, { ordem: 2, largura_mm: 800 }] })
+            await chamar('o item 2 tem 800 de largura')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe(antes)
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.largura_mm).toBe(800)
+            expect(linhaIa().pop()).toContain('tipologia_do_modelo_recusada=1')
+        })
+        it('a série que não alcança um item: a resposta diz qual, pergunta "Fica assim?", e o PDF só sai no sim', async () => {
+            estado.db.orcamentista_fornecedor_tipologia = [
+                { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: '40' },
+                { id: 'o-2', fornecedor_id: 'f-wolff', tipologia: 'DP-01', linha: 'LINHA 42 (EUROPA)', serie: '65' },
+            ]
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto())
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('DP-02')
+            const antes = estado.documentos.length
+            llmResponde({})
+            await chamar('o item 1 é série 65')
+            expect(estado.documentos.length).toBe(antes)
+            expect(ultimoEnviado()).toBe('Feito: o item 1 não tem na série 65 e continua como estava.\n\nFica assim?')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('DP-02')
+            llmResponde({ confirma: true })
+            await chamar('sim')
+            expect(estado.documentos.length).toBeGreaterThan(antes)
+            expect(ultimoEnviado()).toMatch(/: o arquivo está acima\.\n\nConfere\? Responda sim, ou o número do item e o que corrigir\.$/)
+        })
         it('uma linha só de item na foto (não é ficha): a pergunta de sempre', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: '1) 2 | 150 x 120 (1500 x 1200 mm) | Sala', itens: [LIDOS[0]] })

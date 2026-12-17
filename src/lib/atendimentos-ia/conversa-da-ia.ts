@@ -226,7 +226,7 @@ import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tip
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
-import { atributosNoLog, falaDeSerie, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, falaDeSerie, FICA_ASSIM, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3069,6 +3069,21 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (pedido === null || linhaDizOTipo(pedido, tiposDoMotor)) return false
             return !(respondeASerie && new RegExp(`(^|\\D)${item.ordem}(\\D|$)`).test(c.texto))
         }
+        // NA ETAPA 1, SÓ O ITEM CITADO MUDA DE TIPOLOGIA (dono do produto, 17/12/2026, o caso Anderson: na correção "40 em tudo, menos o 5 e o 10", o
+        // modelo reescreveu os itens 1 e 2 — janelas com persiana — como janela de correr sem persiana, e o 3 como outra porta): a tipologia que o
+        // MODELO propõe para um item que a mensagem não cita sai, e o item fica com a que tinha (a troca de série é do código)
+        if ((respondeASerie || corrigeOLevantamentoLido) && !ehFicha) {
+            const citado = (o: number) => new RegExp(`(^|\\D)${o}(\\D|$)`).test(c.texto)
+            itensDaProposta = itensDaProposta.map((raw) => {
+                if (typeof raw !== 'object' || raw === null) return raw
+                const r = raw as Record<string, unknown>
+                if (typeof r.tipologia !== 'string' || typeof r.ordem !== 'number' || citado(r.ordem) || origemDaTipologiaProposta(r.tipologia, textoDosCodigos) === 'dito') return raw
+                rastro.tipologiasDoModeloRecusadas += 1
+                const semTipologia = { ...r }
+                delete semTipologia.tipologia
+                return semTipologia
+            })
+        }
         const proposta_ = aplicarProposta(atuais, { ...efetiva, itens: itensDaProposta }, {
             candidatos: tabela.candidatos, aberturaDaMensagem, aberturasDitas: palavrasDeAbertura(c.texto), cores, mensagem: c.texto, ordemPadrao, definicao, familiasDoCodigo: doCodigo, acrescentar,
             limiteAutorizado: (i) => autorizacaoVale(limiteDe(i.ordem), i), semLimites: etapaUm,
@@ -3155,7 +3170,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             for (const t of trocaDeSerie.trocados) porSerie.set(t.serie, [...(porSerie.get(t.serie) ?? []), t.ordem])
             for (const [serie, ordens] of porSerie) feitos.push(`${ordens.length === 1 ? 'o item' : 'os itens'} ${ordens.join(', ')} ${ordens.length === 1 ? 'passou' : 'passaram'} para a série ${serie}`)
             for (const x of trocaDeSerie.aproximados) feitos.push(`o item ${x.ordem} não existe igual na série ${x.serie}: usei a mais parecida, “${x.descricao}”`)
-            for (const x of trocaDeSerie.semIrma) naoFeitos.push(`o item ${x.ordem} não tem nada parecido na série ${x.serie} e ficou como estava`)
+            // o item que não tem a série dita fica como estava, e a resposta diz qual (dono do produto, 17/12/2026: "Tal item não foi porque não tinha")
+            for (const x of trocaDeSerie.semIrma) feitos.push(`o item ${x.ordem} não tem na série ${x.serie} e continua como estava`)
         }
         // o "entendi X é Y" saiu de TODA resposta (dono do produto, 17/12/2026: "Remover da resposta do agente" e "Tirar de tudo"; substitui a parte
         // do pedido 0073 em que o agente dizia o que entendeu). O que ele aprendeu continua indo ao dicionário, e o log diz quantas leituras foram
@@ -3478,7 +3494,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         // R2: com uma pergunta em aberto, a resposta que não mudou nada é ERRO e aparece — nunca a mesma pergunta de novo
         // o "sim" ao levantamento da ficha (a etapa 1) não é resposta que não mudou nada: as perguntas da etapa 2 saem como perguntas
-        if (nadaMudou && rastro.rota === 'MONTAGEM' && pendenciaAberta && !respondeAoLevantamentoLido) {
+        if (nadaMudou && rastro.rota === 'MONTAGEM' && pendenciaAberta && !respondeAoLevantamentoLido && !respondeASerie) {
             const n = itensDaMontagem.length
             // a TIPOLOGIA não volta igual (03/11/2026): a reformulação da IA, ou outra forma de obra — nunca o "não registrei"
             if (pendenciaAberta.tipo === 'CAMPO' && pendenciaAberta.campo === 'tipologia') {
@@ -3611,6 +3627,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo, vidroDaMaioria(aplicada.itens.map((i) => i.vidro ?? null))), 'pergunta-da-serie',
                     `serie_em_duvida=${duvidasDaSerie.length} sem_tipo=${motivos || '-'}`, false)
             }
+            // A TROCA DE SÉRIE QUE NÃO ALCANÇOU TODOS (dono do produto, 17/12/2026: "Tal item não foi porque não tinha, e aí a pergunta permanece, e
+            // se caso for confirmado que está certo, se gera o PDF. O PDF é a última instância da primeira etapa"): o item sem a série dita, ou com a
+            // mais parecida no lugar da igual, é dito (o relato do turno) e perguntado; o arquivo sai no sim
+            if (trocaDeSerie && (trocaDeSerie.semIrma.length || trocaDeSerie.aproximados.length)) return await responder(FICA_ASSIM, 'pergunta-da-serie', `serie_sem_irma=${trocaDeSerie.semIrma.length} serie_aproximada=${trocaDeSerie.aproximados.length}`, false)
             // O PEDIDO DE CADA ITEM (20261216000600): o que a linha da ficha diz dele, como foi lido — é o que o arquivo mostra e o que o motor lê
             // depois do "sim". Sem a coluna (a migração ainda não aplicada), o arquivo mostra o pedido desta vez e o log diz `pedido=sem_migracao`
             // no turno da resposta à série não há foto: os pedidos são os gravados no turno da ficha
