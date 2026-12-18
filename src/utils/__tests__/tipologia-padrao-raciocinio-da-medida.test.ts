@@ -490,6 +490,20 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         const P = ['11) 1 | 1000 x 2300 mm | Hall | porta de giro | lambri']
         expect(tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(portas, P).lidos, portas, undefined, '', P).decisao)).toEqual(['PL', 'PR', 'PV'])
     })
+    it('a folha: não dita, uma; "2 folhas" dita, a de duas (dono do produto, 18/12/2026)', () => {
+        const comPerfil = (t: string, d: string, p: string) => ({ ...c(t, d, 'LINHA 30 › 100'), perfilCitado: p })
+        // as descrições como ficam com a migração 20261218000200 (a PG203CL passa a dizer "02 FOLHAS")
+        const xs = [
+            comPerfil('L30-PG102CL', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'LAMBRI DUPLO 100 MM'),
+            comPerfil('L30-PG103CL', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'LAMBRI DUPLO 155 MM'),
+            comPerfil('L30-PG203CL', 'PORTA DE GIRO 02 FOLHAS COM LAMBRI LB-020 - LINHA 30', 'LAMBRI DUPLO 155 MM'),
+        ]
+        const dec = (textos: string[]) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(xs, textos).lidos, xs, undefined, '', textos).decisao
+        const SO_GIRO = '11) 1 | 1000 x 2300 mm | Hall | porta de giro'
+        expect(dec([`${SO_GIRO} | 155`])).toEqual({ tipologia: 'L30-PG103CL' })
+        expect(tipos(dec([SO_GIRO]))).toEqual(['L30-PG102CL', 'L30-PG103CL'])
+        expect(dec([`${SO_GIRO} 2 folhas | 155`])).toEqual({ tipologia: 'L30-PG203CL' })
+    })
     it('as opções numa frase: o comum uma vez; sem comum, a lista', () => {
         expect(opcoesEmUmaFrase(['lambri duplo 100 mm', 'lambri duplo 155 mm'])).toBe('lambri duplo 100 ou 155 mm')
         expect(opcoesEmUmaFrase(['janela', 'porta'])).toBe('janela ou porta')
