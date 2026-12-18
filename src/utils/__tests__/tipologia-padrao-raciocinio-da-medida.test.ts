@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -389,6 +389,47 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         const cinco = [...giros, c('L30-PG102RP', 'PORTA DE GIRO COM RIPADO', 'LINHA 30 › 100')]
         expect(opcoesDoItem({ motivo: 'SEM_NATURAL', atributos: [], candidatas: cinco.map((x) => x.tipologia), descricoes: [] }, cinco)).toEqual([])
         expect(opcoesDoItem({ motivo: 'SEM_NATURAL', atributos: [], candidatas: giros.map((x) => x.tipologia), descricoes: [] }, giros)).toHaveLength(4)
+    })
+    // a Linha 42 também tem a giro de vidro: a ordem é pelo número, e a mais baixa acima da dita vence (dono do produto, 18/12/2026)
+    const comA42 = [...giros, c('L42-PG201ST', 'PORTA DE GIRO PARA VIDRO SEM TRAVESSA - LINHA 42', 'LINHA 42 › 100'), c('L42-PG200CT', 'PORTA DE GIRO PARA VIDRO COM TRAVESSA - LINHA 42', 'LINHA 42 › 100')]
+    const decide42 = (textos: string[]) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(comA42, textos).lidos, comA42, undefined, '', textos).decisao
+    const tipos = (d: ReturnType<typeof decide42>) => ('candidatas' in d ? [...d.candidatas].sort() : 'tipologia' in d ? [d.tipologia] : d)
+    it('a Linha 25 não tem: vai para a próxima linha ACIMA que tem (a 30), nunca uma pergunta entre a 30 e a 42', () => {
+        expect(tipos(decide42([LINHA, 'ALUMINIO BRANCO LINHA 25']))).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+    })
+    it('a próxima linha ACIMA da dita, mesmo quando abaixo dela também há o item', () => {
+        const mesmas = [
+            c('V25', 'PORTA DE GIRO PARA VIDRO - LINHA 25', 'LINHA 25 (BELÍSSIMA) › 58'),
+            c('V30', 'PORTA DE GIRO PARA VIDRO - LINHA 30', 'LINHA 30 › 100'),
+            c('V42', 'PORTA DE GIRO PARA VIDRO - LINHA 42', 'LINHA 42 › 100'),
+            c('VZ30', 'PORTA DE GIRO COM VENEZIANA - LINHA 30', 'LINHA 30 › 100'),
+        ]
+        const d = (textos: string[]) => tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(mesmas, textos).lidos, mesmas, undefined, '', textos).decisao)
+        const VIDRO = '11) 1 | 1000 x 2300 mm | Hall | porta de giro para vidro'
+        // a 25 não tem para vidro... aqui tem: com a 25 dita, fica nela; com a 30 dita, a 30
+        expect(d([VIDRO, 'ALUMINIO BRANCO LINHA 25'])).toEqual(['V25'])
+        expect(d([VIDRO, 'ALUMINIO BRANCO LINHA 30'])).toEqual(['V30'])
+        // a 30 só tem a de veneziana: da 30 não se desce para a 25, sobe-se para a 42
+        const semV30 = mesmas.filter((x) => x.tipologia !== 'V30')
+        const d2 = (textos: string[]) => tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(semV30, textos).lidos, semV30, undefined, '', textos).decisao)
+        expect(d2([VIDRO, 'ALUMINIO BRANCO LINHA 30'])).toEqual(['V42'])
+        // a 25 só tem a de veneziana, e a 30 e a 42 têm a de vidro: a mais baixa acima da dita, a 30
+        const semV25 = [...mesmas.filter((x) => x.tipologia !== 'V25'), c('VZ25', 'PORTA DE GIRO COM VENEZIANA - LINHA 25', 'LINHA 25 (BELÍSSIMA) › 58')]
+        expect(tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(semV25, [VIDRO, 'ALUMINIO BRANCO LINHA 25']).lidos, semV25, undefined, '', [VIDRO, 'ALUMINIO BRANCO LINHA 25']).decisao)).toEqual(['V30'])
+        // sem linha dita, as duas ficam (a pergunta, ou "a mais baixa"/"a mais alta")
+        expect(d2([VIDRO])).toEqual(['V25', 'V42'])
+    })
+    it('"a linha mais alta" e "a mais baixa": a de maior e a de menor número entre as candidatas', () => {
+        const SEM = '11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | 6T | porta de giro'
+        const alta = tipos(decide42([SEM, 'a linha mais alta']))
+        expect(Array.isArray(alta) && alta.length > 0 && alta.every((t) => t.startsWith('L42-'))).toBe(true)
+        expect(tipos(decide42([SEM, 'é a mais baixa']))).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+    })
+    it('os números: da linha no caminho e da linha dita', () => {
+        expect(numeroDaLinhaDoCaminho('LINHA 25 (BELÍSSIMA) › 58')).toBe(25)
+        expect(numeroDaLinhaDoCaminho('INDEPENDENTES › A DEFINIR')).toBeNull()
+        expect(numeroDaLinhaDita('ALUMÍNIO BRANCO LINHA 25')).toBe(25)
+        expect(numeroDaLinhaDita('alumínio branco')).toBeNull()
     })
     it('a pergunta com as opções continua sendo da etapa 1, e diz o item', () => {
         const f = fraseDaEtapaUm([], [{ ordem: 11, largura_mm: 1000, altura_mm: 2300, opcoes: ['porta de giro para vidro (L30-PG100ST)', 'porta de giro para vidro (L30-PG101CT)'] }])
