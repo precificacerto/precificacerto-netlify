@@ -2002,7 +2002,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             rastro.identificacao = `copia=${feita.origem.numero}->${feita.novo.numero}`
             referenciaDaCopia = { tipo: 'levantamento', numero: feita.novo.numero }
         }
-        let referencia: ReferenciaPorNumero | null = referenciaDaCopia ?? referenciaPorNumero(c.texto, { numeroNu: valida === null })
+        // O NÚMERO NU QUE RESPONDE À PERGUNTA DO ITEM (dono do produto, 18/12/2026: "Item 11 (…): é lambri duplo 100, 155 ou 210 mm?" — "155"): com a
+        // pergunta da etapa 1 em aberto, o número é a resposta, nunca o levantamento 155
+        const respondeOItem = etapaDasSaidas(saidas)?.etapa === 'responde-a-etapa-um'
+        let referencia: ReferenciaPorNumero | null = referenciaDaCopia ?? referenciaPorNumero(c.texto, { numeroNu: valida === null && !respondeOItem })
         // 0140: "então pode me atualizar o arquivo do levantamento?" (sem número) é o levantamento do CONTEXTO do turno — nunca um levantamento novo
         if (!referencia && contextoDoTurno !== null && valida === null) {
             const semNumero = pedidoSemNumero(c.texto)
@@ -2216,7 +2219,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // O PEDIDO GUARDADO (a etapa 2, 16/12/2026): sem foto nova nesta mensagem, o que a ficha disse de cada item da montagem volta como a linha
         // dele, no formato da ficha — é o que o motor lê depois do "sim" para decidir o tipo (a foto da ficha não volta: o texto dela não é guardado)
         const pedidosGuardados = emMontagem && textoDaImagem === null && itensDaMontagem.length ? await lerPedidos(c.tenantId, emMontagem.id) : new Map<number, string>()
-        const textosDosPedidos = itensDaMontagem.flatMap((i) => { const p = pedidosGuardados.get(i.ordem); return p ? [linhaDoPedido(i, p)] : [] })
+        // A RESPOSTA À PERGUNTA DE UM ITEM SÓ É DA LINHA DELE (18/12/2026, o tamanho do lambri: "155", e "maxim ar"): com o pedido gravado no turno da
+        // ficha, a linha do item vem dele, e a resposta curta, solta, seria uma linha geral que a do item cala
+        const daPerguntaDoItem = (() => { const e = etapaDasSaidas(saidas); return e?.etapa === 'responde-a-etapa-um' ? itensDaPergunta(e.saida) : [] })()
+        const textosDosPedidos = itensDaMontagem.flatMap((i) => {
+            const p = pedidosGuardados.get(i.ordem)
+            if (!p) return []
+            const respondeEle = daPerguntaDoItem.length === 1 && daPerguntaDoItem[0] === i.ordem
+            return [linhaDoPedido(i, respondeEle ? `${p} | ${c.texto}` : p)]
+        })
         const textosDaFoto = [textoDaImagem, textoDaFotoGuardado, ...(textosDosPedidos.length ? [textosDosPedidos.join('\n')] : [])].filter((t): t is string => t !== null)
         if (textosDaFoto.length) {
             filtro = filtrarPeloAcumulado(tabela.candidatos, [...acumulado, ...textosDaFoto])
@@ -3067,7 +3078,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const linhaSemTipo = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): boolean => {
             const pedido = textoDaImagem !== null ? pedidoDaLinha(textoDaImagem, item) : pedidosGuardados.get(item.ordem) ?? null
             if (pedido === null || linhaDizOTipo(pedido, tiposDoMotor)) return false
-            return !(respondeASerie && new RegExp(`(^|\\D)${item.ordem}(\\D|$)`).test(c.texto))
+            // a resposta é dele: citado pelo número, ou o único item da pergunta ("Item 11 (…): é lambri duplo 100, 155 ou 210 mm?" — "155")
+            return !(respondeASerie && (new RegExp(`(^|\\D)${item.ordem}(\\D|$)`).test(c.texto) || itensDaPergunta(etapaLida?.saida ?? '').join() === String(item.ordem)))
         }
         // NA ETAPA 1, SÓ O ITEM CITADO MUDA DE TIPOLOGIA (dono do produto, 17/12/2026, o caso Anderson: na correção "40 em tudo, menos o 5 e o 10", o
         // modelo reescreveu os itens 1 e 2 — janelas com persiana — como janela de correr sem persiana, e o 3 como outra porta): a tipologia que o
@@ -3616,7 +3628,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // O LEVANTAMENTO VAI EM ARQUIVO (dono do produto, 16/12/2026: "eu proíbo escrever no corpo da mensagem o levantamento. Ele deve ser enviado em
         // arquivo"): o mesmo arquivo do levantamento de sempre, e no corpo só a frase curta
         if (etapaUm && aplicada.itens.length >= 2 && rastro.levantamento !== '-') {
-            rastro.daImagem = 'leitura'
             // A SÉRIE EM DÚVIDA SE PERGUNTA ANTES DO LEVANTAMENTO (dono do produto, 16/12/2026: "Se o agente tem alguma dúvida referente à série desses
             // itens, ele pergunta antes de gerar o levantamento"): o levantamento já está gravado; a resposta fecha os itens e entrega o arquivo
             // NENHUM ITEM SAI SEM TIPOLOGIA (dono do produto, 16/12/2026: "para gerar uma precificação precisa ter tipologias definidas [...] Se não tem
@@ -3626,6 +3637,14 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const daSerie = new Set(duvidasDaSerie.map((d) => d.ordem))
             const semTipo = aplicada.itens.filter((i) => i.tipologia === null && dizAlgo(i) && !daSerie.has(i.ordem))
             const motivos = semTipo.map((i) => `e${i.ordem}:${semTipoNaEtapaUm.get(i.ordem)?.motivo ?? 'sem_decisao'}`).join(',')
+            // O PEDIDO DE CADA ITEM (20261216000600): o que a linha da ficha diz dele, como foi lido — é o que o arquivo mostra e o que o motor lê
+            // depois do "sim". Gravado já no turno da ficha, ANTES da pergunta (18/12/2026: a resposta "155" à pergunta do tamanho do lambri não
+            // achava a linha do item, porque o pedido só era gravado junto com o arquivo). Sem a coluna, o log diz `pedido=sem_migracao`
+            // no turno da resposta à série não há foto: os pedidos são os gravados no turno da ficha
+            const pedidos = textoDaImagem === null ? new Map(pedidosGuardados)
+                : new Map(aplicada.itens.flatMap((i): Array<[number, string]> => { const p = pedidoDaLinha(textoDaImagem, i); return p ? [[i.ordem, p]] : [] }))
+            const gravados = pedidos.size && textoDaImagem !== null ? await gravarPedidos(c.tenantId, rastro.levantamento, pedidos) : 0
+            rastro.daImagem = `leitura pedido=${gravados === 'sem_migracao' ? 'sem_migracao' : `${gravados}/${aplicada.itens.length}`}`
             if (duvidasDaSerie.length || semTipo.length) {
                 return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo.map((i) => ({ ...i, opcoes: semTipoNaEtapaUm.get(i.ordem)?.opcoes })), vidroDaMaioria(aplicada.itens.map((i) => i.vidro ?? null))), 'pergunta-da-serie',
                     `serie_em_duvida=${duvidasDaSerie.length} sem_tipo=${motivos || '-'}`, false)
@@ -3634,13 +3653,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // se caso for confirmado que está certo, se gera o PDF. O PDF é a última instância da primeira etapa"): o item sem a série dita, ou com a
             // mais parecida no lugar da igual, é dito (o relato do turno) e perguntado; o arquivo sai no sim
             if (trocaDeSerie && (trocaDeSerie.semIrma.length || trocaDeSerie.aproximados.length)) return await responder(FICA_ASSIM, 'pergunta-da-serie', `serie_sem_irma=${trocaDeSerie.semIrma.length} serie_aproximada=${trocaDeSerie.aproximados.length}`, false)
-            // O PEDIDO DE CADA ITEM (20261216000600): o que a linha da ficha diz dele, como foi lido — é o que o arquivo mostra e o que o motor lê
-            // depois do "sim". Sem a coluna (a migração ainda não aplicada), o arquivo mostra o pedido desta vez e o log diz `pedido=sem_migracao`
-            // no turno da resposta à série não há foto: os pedidos são os gravados no turno da ficha
-            const pedidos = textoDaImagem === null ? new Map(pedidosGuardados)
-                : new Map(aplicada.itens.flatMap((i): Array<[number, string]> => { const p = pedidoDaLinha(textoDaImagem, i); return p ? [[i.ordem, p]] : [] }))
-            const gravados = pedidos.size && textoDaImagem !== null ? await gravarPedidos(c.tenantId, rastro.levantamento, pedidos) : 0
-            rastro.daImagem = `leitura pedido=${gravados === 'sem_migracao' ? 'sem_migracao' : `${gravados}/${aplicada.itens.length}`}`
             const { dados, folha } = await gerarArquivoDoLevantamento({ tenantId: c.tenantId, levantamentoId: rastro.levantamento, itens: aplicada.itens, definicao, detalhe, definicaoDoDesenho,
                 vidroPadrao: vidrosDaConta?.ok ? (i) => vidroNoConsiderado(vidrosDaConta!, i, tabela.candidatos) : undefined, paraConferir: { pedidos } })
             if ('recusas' in folha) return await responder(fraseDoArquivoRecusado(folha.recusas), 'arquivo-recusado')

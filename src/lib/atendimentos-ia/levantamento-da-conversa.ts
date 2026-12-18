@@ -146,6 +146,12 @@ export type CandidatoDeTipologia = {
      * do prompt não diz nada (nunca um caminho inventado). Não entra em cálculo nenhum: é a direção para o agente achar a tipologia.
      */
     caminho?: string | null
+    /**
+     * O PERFIL QUE A DESCRIÇÃO CITA pelo código (dono do produto, 18/12/2026: "Tamanho do lambri deve ser perguntado pelo agente"): "PORTA DE GIRO
+     * COM LAMBRI LB-020 - L-30" cita o LB-020, que no motor é "LAMBRI DUPLO 155 MM". É como a pergunta diz a opção (o vendedor não sabe o código) e
+     * como a resposta "155" a escolhe. Ausente = a descrição não cita perfil, ou a leitura não veio.
+     */
+    perfilCitado?: string
 }
 /** Uma família da conta, com os motores das etapas e as tabelas de PREÇO que valem para ela. */
 export type FamiliaLigada = FonteDaFamilia & { tabelasDePreco: string[] }
@@ -218,7 +224,42 @@ export async function lerFamiliasDaEmpresa(tenantId: string): Promise<FamiliasDa
         const caminho = f?.fornecedorId ? caminhos.get(f.fornecedorId)?.get(c.tipologia) : undefined
         if (caminho !== undefined) c.caminho = caminho
     }
+    await perfisCitados(familias.map((f) => f.levantamento.id), candidatos)
     return { ok: true, familias, candidatos: candidatos.sort(porCodigoEFamilia) }
+}
+
+/** O código de perfil citado numa descrição ("LB-020"): letras, hífen, dígitos. */
+export const CODIGO_CITADO = /\b([A-Z]{2,3}-\d{2,3})\b/
+/**
+ * Preenche `perfilCitado` (a descrição do perfil cujo código a descrição da tipologia cita), lendo do motor só os perfis citados. Falha vira log:
+ * é a palavra da pergunta, não entra em preço, e a conversa não para por ela.
+ */
+export async function perfisCitados(motorIds: readonly string[], candidatos: CandidatoDeTipologia[]): Promise<void> {
+    const codigos = [...new Set(candidatos.map((c) => CODIGO_CITADO.exec(c.descricao ?? '')?.[1]).filter((x): x is string => x !== undefined))]
+    if (codigos.length === 0 || motorIds.length === 0) return
+    try {
+        // uma leitura por código citado (poucos: os perfis que as descrições nomeiam), só os perfis que começam por ele
+        const lidas = await Promise.all(codigos.map((c) => supabaseAdmin.from('orcamentista_motor_perfil').select('perfil, descricao')
+            .in('motor_id', [...new Set(motorIds)]).ilike('perfil', `${c}%`).limit(1000)))
+        const erro = lidas.find((r) => r.error)?.error
+        if (erro) throw new Error(`orcamentista_motor_perfil: ${erro.code ?? ''} ${erro.message}`)
+        const porCodigo = new Map<string, Set<string>>()
+        for (const l of lidas.flatMap((r) => (r.data ?? []) as Array<{ perfil: unknown; descricao: unknown }>)) {
+            if (typeof l.perfil !== 'string' || typeof l.descricao !== 'string' || l.descricao.trim() === '') continue
+            const codigo = codigos.find((c) => l.perfil === c || (l.perfil as string).startsWith(`${c}/`))
+            if (codigo === undefined) continue
+            if (!porCodigo.has(codigo)) porCodigo.set(codigo, new Set())
+            porCodigo.get(codigo)!.add(l.descricao.trim())
+        }
+        for (const c of candidatos) {
+            const codigo = CODIGO_CITADO.exec(c.descricao ?? '')?.[1]
+            const ds = codigo === undefined ? undefined : porCodigo.get(codigo)
+            // uma descrição só: duas, e não sei qual é (nunca a primeira)
+            if (ds !== undefined && ds.size === 1) c.perfilCitado = [...ds][0]
+        }
+    } catch (e) {
+        console.error(`[IA] perfis_citados=falhou ${e instanceof Error ? e.message : String(e)}`)
+    }
 }
 
 /** O caminho como vai ao prompt: a linha e, quando a árvore tem série (alumínio), " › " e a série. PVC: só a linha. */

@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, travessaDasCandidatas, FECHAMENTO_DITO, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, opcoesEmUmaFrase, travessaDasCandidatas, FECHAMENTO_DITO, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -463,6 +463,43 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         for (const t of ['vidro', 'veneziana', 'lambri', 'ripado', 'temperado', 'laminado', 'incolor', 'fume', 'miv', '6t', '6 t', '8 mm']) expect(FECHAMENTO_DITO.test(t)).toBe(true)
         expect(FECHAMENTO_DITO.test('porta de giro hall')).toBe(false)
     })
+    it('o tamanho do lambri: a pergunta pelos tamanhos, informal; a resposta "155" ou "210 mm" escolhe; o vidro dito pela espessura tira o ripado', () => {
+        const comPerfil = (t: string, d: string, p: string) => ({ ...c(t, d, 'LINHA 30 › 100'), perfilCitado: p })
+        const lambris = [
+            c('L-25-PG104CLB-036', 'PORTA DE GIRO COM LAMBRI LB-036 - LINHA 25', 'LINHA 25 (BELÍSSIMA) › 58'),
+            comPerfil('L30-PG102CL', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'LAMBRI DUPLO 100 MM'),
+            comPerfil('L30-PG103CL', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'LAMBRI DUPLO 155 MM'),
+            comPerfil('L30-PG104CL', 'PORTA DE GIRO COM LAMBRI LB-030 - LINHA 30', 'LAMBRI DUPLO 210 MM'),
+            comPerfil('L30-PGVLB-10', 'PORTA DE GIRO PARA VIDRO E LAMBRI LB-010 - L-30', 'LAMBRI DUPLO 100 MM'),
+            c('L30-PG100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'LINHA 30 › 100'), c('L30-PG101CT', 'PORTA DE GIRO PARA VIDRO - L-30', 'LINHA 30 › 100'),
+            c('L30-PG102RP', 'PORTA DE GIRO COM RIPADO', 'LINHA 30 › 100'),
+        ]
+        const dec = (textos: string[]) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(lambris, textos).lidos, lambris, undefined, '', textos).decisao
+        const SO_GIRO = '11) 1 | 1000 x 2300 mm | Hall | porta de giro'
+        const d = dec([SO_GIRO])
+        // a de "vidro e lambri" sai (vidro não foi dito); as três réguas ficam
+        expect(tipos(d)).toEqual(['L30-PG102CL', 'L30-PG103CL', 'L30-PG104CL'])
+        expect(opcoesDoItem(d, lambris)).toEqual(['lambri duplo 100 mm', 'lambri duplo 155 mm', 'lambri duplo 210 mm'])
+        expect(fraseDaEtapaUm([], [{ ordem: 11, largura_mm: 1000, altura_mm: 2300, opcoes: opcoesDoItem(d, lambris) }])).toBe('Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?')
+        expect(dec([`${SO_GIRO} | 155`])).toEqual({ tipologia: 'L30-PG103CL' })
+        expect(dec([`${SO_GIRO} | 210 mm`])).toEqual({ tipologia: 'L30-PG104CL' })
+        // "6T": o vidro, sem travessa — nem o ripado, nem a de travessa
+        expect(dec([`${SO_GIRO} | 6T`])).toEqual({ tipologia: 'L30-PG100ST' })
+        // sem vidro dito (só o lambri), a de vidro continua entre as candidatas: o filtro do vidro só age quando o vidro é dito
+        const portas = [c('PV', 'PORTA DE GIRO PARA VIDRO E LAMBRI', 'LINHA 30 › 100'), c('PL', 'PORTA DE GIRO COM LAMBRI', 'LINHA 30 › 100'), c('PR', 'PORTA DE GIRO COM LAMBRI E RIPADO', 'LINHA 30 › 100')]
+        const P = ['11) 1 | 1000 x 2300 mm | Hall | porta de giro | lambri']
+        expect(tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(portas, P).lidos, portas, undefined, '', P).decisao)).toEqual(['PL', 'PR', 'PV'])
+    })
+    it('as opções numa frase: o comum uma vez; sem comum, a lista', () => {
+        expect(opcoesEmUmaFrase(['lambri duplo 100 mm', 'lambri duplo 155 mm'])).toBe('lambri duplo 100 ou 155 mm')
+        expect(opcoesEmUmaFrase(['janela', 'porta'])).toBe('janela ou porta')
+        expect(opcoesEmUmaFrase(['porta (sem travessa)', 'porta (com travessa)'])).toBe('porta sem ou com travessa')
+    })
+    it('a pergunta informal é da etapa 1, e diz o item', () => {
+        expect(ehPerguntaDaEtapaUm('Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?')).toBe(true)
+        expect(itensDaPergunta('Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?')).toEqual([11])
+        expect(ehPerguntaDaEtapaUm('Item 11: é isso mesmo.')).toBe(false)
+    })
     it('os números: da linha no caminho e da linha dita', () => {
         expect(numeroDaLinhaDoCaminho('LINHA 25 (BELÍSSIMA) › 58')).toBe(25)
         expect(numeroDaLinhaDoCaminho('INDEPENDENTES › A DEFINIR')).toBeNull()
@@ -471,7 +508,7 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
     })
     it('a pergunta com as opções continua sendo da etapa 1, e diz o item', () => {
         const f = fraseDaEtapaUm([], [{ ordem: 11, largura_mm: 1000, altura_mm: 2300, opcoes: ['porta de giro para vidro (L30-PG100ST)', 'porta de giro para vidro (L30-PG101CT)'] }])
-        expect(f).toBe('O item 11 (1.000 x 2.300): como ele é na obra — porta de giro para vidro (L30-PG100ST) ou porta de giro para vidro (L30-PG101CT)?')
+        expect(f).toBe('Item 11 (1.000 x 2.300): é porta de giro para vidro L30-PG100ST ou L30-PG101CT?')
         expect(ehPerguntaDaEtapaUm(f)).toBe(true)
         expect(itensDaPergunta(f)).toEqual([11])
         expect(itensDaPergunta('Os itens 3 (1.500 x 2.350) e 11 (1.000 x 2.300): como eles são na obra?')).toEqual([3, 11])
