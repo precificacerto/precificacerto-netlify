@@ -429,8 +429,30 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
         textos = [...textosDoPedido.map((t) => t.split('\n').filter((l) => !ehGeral(l)).map((l) => (doItem.includes(l) ? `${l} | ${FECHAMENTO_PADRAO_DO_GIRO}` : l)).join('\n')), `linha ${LINHA_PADRAO_DO_GIRO}`]
         const padrao = decidirCom(SEM_SERIES_DITAS, filtrarPeloAcumulado(candidatos, textos).lidos)
         textos = antes
-        if ('tipologia' in padrao || 'candidatas' in padrao) decisao = padrao
-        else ({ atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+        if ('tipologia' in padrao || 'candidatas' in padrao) {
+            decisao = padrao
+            // só o lambri: a de "vidro e lambri" e a de ripado não são o padrão (o vendedor não disse vidro)
+            if ('candidatas' in decisao) {
+                const soLambri = decisao.candidatas.filter((t) => !OUTRO_FECHAMENTO.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? '')))
+                if (soLambri.length > 0 && soLambri.length < decisao.candidatas.length) decisao = soLambri.length === 1 ? { tipologia: soLambri[0] } : { ...decisao, candidatas: soLambri }
+            }
+        } else ({ atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+    }
+    // O VIDRO DITO PELA ESPECIFICAÇÃO ("6T", "8 mm", "temperado"): entre as candidatas, ficam as de vidro — a de ripado não é vidro (o caso
+    // Anderson, 18/12/2026: o item 11 com "6T" ficava entre a de vidro sem travessa, a com travessa e a de ripado)
+    if ('candidatas' in decisao && VIDRO_DITO.test(textoDoItem)) {
+        const deVidro = decisao.candidatas.filter((t) => /\bvidro\b/.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? '')))
+        if (deVidro.length > 0 && deVidro.length < decisao.candidatas.length) decisao = deVidro.length === 1 ? { tipologia: deVidro[0] } : { ...decisao, candidatas: deVidro }
+    }
+    // O TAMANHO DITO ESCOLHE PELO PERFIL CITADO (dono do produto, 18/12/2026: "Tamanho do lambri deve ser perguntado pelo agente"): a resposta
+    // "155" ou "155 mm", na linha do item, fica com as candidatas cujo perfil citado tem esse tamanho ("LAMBRI DUPLO 155 MM")
+    if ('candidatas' in decisao) {
+        const numeros = [...textoDoItem.matchAll(/\b(\d{2,4})\b/g)].map((m) => m[1])
+        const doTamanho = decisao.candidatas.filter((t) => {
+            const p = candidatos.find((c) => c.tipologia === t)?.perfilCitado
+            return p !== undefined && numeros.some((n) => new RegExp(`\\b${n}\\s*mm\\b`, 'i').test(p))
+        })
+        if (doTamanho.length > 0 && doTamanho.length < decisao.candidatas.length) decisao = doTamanho.length === 1 ? { tipologia: doTamanho[0] } : { ...decisao, candidatas: doTamanho }
     }
     // A TRAVESSA PELO CÓDIGO (dono do produto, 18/12/2026: "O padrão é sempre sem travessa. [...] ST, sem travessa, e com travessa"): duas candidatas
     // com a MESMA descrição que só se distinguem pelo fim do código (L30-PG100ST e L30-PG101CT) — a ST é a padrão; "com travessa" dito, a CT
@@ -804,14 +826,30 @@ const FINS_ANTIGOS = ['Com a sua resposta, eu fecho o levantamento.', 'Se algum 
 /** Os itens que a pergunta da etapa 1 citou: "O item 11 (1.000 x 2.300): como ele é na obra?" → [11]; "Os itens 3 (…) e 11 (…)" → [3, 11]. */
 export function itensDaPergunta(saida: string): number[] {
     const ordens: number[] = []
-    for (const m of saida.matchAll(/\bite(?:m|ns) ([^:\n]+):\s*como (?:ele é|eles são) na obra/g)) for (const n of m[1].matchAll(/(?:^|,|\be\b)\s*(\d+)/g)) ordens.push(Number(n[1]))
+    for (const m of saida.matchAll(/\b[Ii]te(?:m|ns) ([^:\n]+):\s*(?:como (?:ele é|eles são) na obra|é [^\n]+\?$)/gm)) for (const n of m[1].matchAll(/(?:^|,|\be\b)\s*(\d+)/g)) ordens.push(Number(n[1]))
     return ordens
+}
+/**
+ * As opções numa frase só: as palavras que todas têm no começo e no fim são ditas uma vez, e o que muda vai no meio — "lambri duplo 100 mm",
+ * "lambri duplo 155 mm" → "lambri duplo 100, 155 ou 210 mm". Sem nada em comum, a lista como está.
+ */
+export function opcoesEmUmaFrase(opcoes: readonly string[]): string {
+    // sem os parênteses: "(sem travessa)" e "(com travessa)" dividem o "travessa"
+    const ps = opcoes.map((o) => o.replace(/[()]/g, ' ').split(/\s+/).filter((w) => w !== ''))
+    const menor = Math.min(...ps.map((p) => p.length))
+    let ini = 0
+    while (ini < menor - 1 && ps.every((p) => p[ini] === ps[0][ini])) ini += 1
+    let fim = 0
+    while (fim < menor - ini - 1 && ps.every((p) => p[p.length - 1 - fim] === ps[0][ps[0].length - 1 - fim])) fim += 1
+    if (ini === 0 && fim === 0) return ouLista([...opcoes])
+    const meios = ps.map((p) => p.slice(ini, p.length - fim).join(' '))
+    return [ps[0].slice(0, ini).join(' '), ouLista(meios), ps[0].slice(ps[0].length - fim).join(' ')].filter((x) => x !== '').join(' ')
 }
 /** A pergunta da troca de série que não alcançou todos os itens (17/12/2026): o PDF só sai depois dela. */
 export const FICA_ASSIM = 'Fica assim?'
 export function ehPerguntaDaEtapaUm(saida: string): boolean {
     const t = saida.trim()
-    return /considero a s[ée]rie [^?\n]+\?$/i.test(t) || /como (?:ele é|eles são) na obra(?: — [^\n]+)?\?$/.test(t) || t.endsWith(FICA_ASSIM) || FINS_ANTIGOS.some((f) => t.endsWith(f))
+    return /considero a s[ée]rie [^?\n]+\?$/i.test(t) || /como (?:ele é|eles são) na obra(?: — [^\n]+)?\?$/.test(t) || /^Item \d+[^:\n]*: é [^\n]+\?$/m.test(t.split('\n').pop() ?? '') || t.endsWith(FICA_ASSIM) || FINS_ANTIGOS.some((f) => t.endsWith(f))
 }
 /** O vidro da maioria dos itens (mais da metade dos que têm vidro), como o vendedor fala: "VIDRO TEMPERADO INCOLOR 06MM" → "vidro temperado incolor 6 mm". */
 export function vidroDaMaioria(vidros: ReadonlyArray<string | null>): string | null {
@@ -844,7 +882,9 @@ export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: r
     const abertos = itens.filter((i) => (i.opcoes?.length ?? 0) < 2)
     if (abertos.length === 1) partes.push(`${partes.length ? 'E o' : 'O'} item ${comMedida(abertos[0])}: como ele é na obra?`)
     else if (abertos.length > 1) partes.push(`${partes.length ? 'E os' : 'Os'} itens ${eListaE(abertos.map(comMedida))}: como eles são na obra?`)
-    for (const i of comOpcoes) partes.push(`${partes.length ? 'E o' : 'O'} item ${comMedida(i)}: como ele é na obra — ${ouLista(i.opcoes as string[])}?`)
+    // INFORMAL E DIRETA (dono do produto, 18/12/2026): "Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?" — o que as opções têm em
+    // comum é dito uma vez, e só o que muda vira a escolha
+    for (const i of comOpcoes) partes.push(`Item ${comMedida(i)}: é ${opcoesEmUmaFrase(i.opcoes as string[])}?`)
     return partes.join('\n')
 }
 
@@ -1050,7 +1090,11 @@ const nomesDasOpcoes = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'
 export const LINHA_PADRAO_DO_GIRO = 30
 export const FECHAMENTO_PADRAO_DO_GIRO = 'lambri'
 /** O fechamento dito na linha do item (sem acento, minúscula): o material ou o vidro pela espessura ("6T", "8 mm", "MIV"). */
-export const FECHAMENTO_DITO = /\b(vidro|veneziana|lambri|ripad\w*|temperad\w*|laminad\w*|incolor|fume|miv|\d+\s*t|\d+\s*mm)\b/
+/** Os fechamentos que não são o padrão da giro, na descrição da tipologia (sem acento, minúscula). */
+export const OUTRO_FECHAMENTO = /\b(vidro|veneziana|ripad\w*)\b/
+/** O vidro dito na linha do item: a palavra ou a especificação (a espessura em mm tem um ou dois dígitos: "8 mm"; "155 mm" é o lambri). */
+export const VIDRO_DITO = /\b(vidro|temperad\w*|laminad\w*|incolor|fume|miv|\d+\s*t|\d{1,2}\s*mm)\b/
+export const FECHAMENTO_DITO = new RegExp(`${VIDRO_DITO.source}|\\b(veneziana|lambri|ripad\\w*)\\b`)
 /**
  * As duas candidatas que só a travessa separa: a mesma descrição, um código terminado em ST (sem travessa) e outro em CT (com travessa). Null em
  * qualquer outro caso — mais de duas, descrições diferentes, ou o fim do código sem ST/CT.
@@ -1079,6 +1123,11 @@ export function opcoesDoItem(decisao: DecisaoDoPadrao, candidatos: readonly Cand
     if (!('candidatas' in decisao) || decisao.candidatas.length < 2 || decisao.candidatas.length > 4) return []
     const cs = decisao.candidatas.map((t) => candidatos.find((c) => c.tipologia === t)).filter((c): c is CandidatoDeTipologia => c !== undefined)
     if (cs.length !== decisao.candidatas.length) return []
+    // o perfil citado diz a opção quando TODAS o têm ("lambri duplo 155 mm"): o vendedor não sabe o código; o mesmo tamanho é uma opção só
+    if (cs.every((c) => c.perfilCitado !== undefined)) {
+        const porPerfil = [...new Set(cs.map((c) => (c.perfilCitado as string).toLowerCase()))]
+        if (porPerfil.length >= 2) return porPerfil
+    }
     const nomes = nomesDasOpcoes(cs).map((n) => n.charAt(0).toLowerCase() + n.slice(1))
     const vezes = new Map<string, number>()
     for (const n of nomes) vezes.set(n, (vezes.get(n) ?? 0) + 1)
