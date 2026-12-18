@@ -345,6 +345,30 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
         const c = candidatos.find((x) => x.tipologia === p.tipologia)
         return c !== undefined && c.alt_max_mm !== null && item.altura_mm !== null && item.altura_mm > c.alt_max_mm
     }
+    // os números das linhas das tipologias de uma decisão (o caminho "LINHA 30 › 100"; a de fora de linha numerada, INDEPENDENTES, não conta)
+    const linhasDaDecisao = (d: DecisaoDoPadrao): number[] => {
+        const ts = 'tipologia' in d ? [d.tipologia] : 'candidatas' in d ? d.candidatas : []
+        return [...new Set(ts.map((t) => numeroDaLinhaDoCaminho(candidatos.find((c) => c.tipologia === t)?.caminho ?? null)).filter((n): n is number => n !== null))].sort((a, b) => a - b)
+    }
+    // as linhas do ACIONAMENTO da decisão (o `tipo` do motor: "Porta de giro", "Janela de correr"): todas as linhas numeradas do motor que têm esse
+    // tipo, em ordem crescente — não só as das candidatas (a escolha natural pode ter deixado uma linha de fora)
+    const linhasDoAcionamento = (d: DecisaoDoPadrao): number[] => {
+        const ts = 'tipologia' in d ? [d.tipologia] : 'candidatas' in d ? d.candidatas : []
+        const tiposDela = new Set(ts.map((t) => candidatos.find((c) => c.tipologia === t)?.tipo).filter((x): x is string => typeof x === 'string' && x !== ''))
+        return [...new Set(candidatos.filter((c) => c.tipo !== null && tiposDela.has(c.tipo)).map((c) => numeroDaLinhaDoCaminho(c.caminho ?? null)).filter((n): n is number => n !== null))].sort((a, b) => a - b)
+    }
+    // decide de novo com a linha N como a linha geral; null quando nela não há o item
+    const decidirComALinha = (n: number): DecisaoDoPadrao | null => {
+        const salvo = { atributos, impedimento, avisoTecnico, paraAutorizar }
+        const antes = textos
+        textos = [...textosDoPedido.map((t) => t.split('\n').filter((l) => !ehGeral(l)).join('\n')), `linha ${n}`]
+        const d = decidirCom(seriesDitas)
+        textos = antes
+        if ('tipologia' in d || 'candidatas' in d) return d
+        ;({ atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+        return null
+    }
+    const ehGeral = (l: string) => l.trim() !== '' && medidasDaLinha(l).length === 0 && !LINHA_DE_ITEM.test(semAcento(l)) && !/\bite(?:m|ns)\s*\d/.test(semAcento(l))
     let decisao = decidirCom(seriesDitas)
     // A SÉRIE "PARA TUDO" É PREFERÊNCIA (16/12/2026): o tipo que não existe na série dita para todos (a porta integrada só existe na 65) fica na
     // série em que existe. A série dita PARA O ITEM não se troca
@@ -359,7 +383,6 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     // valia para a porta de giro do hall, e a Linha 25 só tem porta de giro com veneziana ou lambri — "Giro" e "porta de giro" não fechavam): o item
     // que não fecha DENTRO da linha geral é decidido de novo sem ela, e vai para a linha que tem o que ele é. A linha dita PARA O ITEM não se troca
     // geral: sem medida e sem item — nem o número no começo ("5)"), nem "item 11" em qualquer lugar (a resposta "Item 11 é porta de giro" é do item)
-    const ehGeral = (l: string) => l.trim() !== '' && medidasDaLinha(l).length === 0 && !LINHA_DE_ITEM.test(semAcento(l)) && !/\bite(?:m|ns)\s*\d/.test(semAcento(l))
     if (!('tipologia' in decisao) && textosDoPedido.some((t) => t.split('\n').some(ehGeral))) {
         const salvo = { decisao, atributos, impedimento, avisoTecnico, paraAutorizar }
         textos = textosDoPedido.map((t) => t.split('\n').filter((l) => !ehGeral(l)).join('\n'))
@@ -368,9 +391,31 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
         // escolher — a pergunta passa a ser entre as que existem
         const semNada = 'motivo' in salvo.decisao && (salvo.decisao.motivo === 'LACUNA' || salvo.decisao.motivo === 'SEM_CANDIDATA')
         // (quando ela TEM o item e só passa da medida — o maxim-ar alto da Belíssima —, fica nela: o limite é a etapa 2)
-        if (semNada && ('tipologia' in sem || 'candidatas' in sem)) decisao = sem
-        else ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+        if (semNada && ('tipologia' in sem || 'candidatas' in sem)) {
+            decisao = sem
+            // A ORDEM DAS LINHAS PELO ACIONAMENTO (dono do produto, 18/12/2026: "Se ela tem, é ali que vai. Caso não tenha, daí vai para a linha 30.
+            // Caso não tenha, daí vai para a linha 42 [...] A mais baixa é sempre um número menor para aquele acionamento"): fora da linha geral, a
+            // próxima linha ACIMA dela que tem o item, e só ela — nunca uma pergunta entre linhas
+            const dita = Math.min(...textosDoPedido.flatMap((t) => t.split('\n').filter(ehGeral)).map(numeroDaLinhaDita).filter((n): n is number => n !== null))
+            const acima = linhasDoAcionamento(sem).filter((n) => !Number.isFinite(dita) || n > dita)
+            if (linhasDaDecisao(sem).length > 1) {
+                for (const n of acima) {
+                    const naLinha = decidirComALinha(n)
+                    if (naLinha !== null) { decisao = naLinha; break }
+                }
+            }
+        } else ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
         textos = textosDoPedido
+    }
+    // "A LINHA MAIS BAIXA" E "A MAIS ALTA" (dono do produto, 18/12/2026: o vendedor não diz o número nem o código — "a linha mais baixa ou a linha mais
+    // alta"): entre as linhas das candidatas, a de menor ou a de maior número
+    const relativa = /\bmais\s+(baixa|alta)\b/.exec(semAcento(textosDoPedido.join(' ')))
+    if (relativa !== null && 'candidatas' in decisao) {
+        const linhas = linhasDoAcionamento(decisao)
+        for (const n of relativa[1] === 'baixa' ? linhas : [...linhas].reverse()) {
+            const naLinha = decidirComALinha(n)
+            if (naLinha !== null) { decisao = naLinha; break }
+        }
     }
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
@@ -978,6 +1023,16 @@ const nomesDasOpcoes = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'
  * levava a "Giro" em círculo): as candidatas da decisão, pelo nome; o nome que ainda se repete (a mesma descrição em dois códigos no motor, "Porta de
  * giro para vidro - L-30" na L30-PG100ST e na L30-PG101CT) ganha o código. Até quatro; acima disso, nenhuma (a pergunta aberta).
  */
+/** O número da linha no caminho do organograma ("LINHA 25 (BELÍSSIMA) › 58" → 25); null fora de linha numerada. */
+export function numeroDaLinhaDoCaminho(caminho: string | null): number | null {
+    const m = /^\s*linha\s+(\d+)/i.exec(caminho ?? '')
+    return m === null ? null : Number(m[1])
+}
+/** O número da linha dita numa linha geral ("ALUMINIO BRANCO LINHA 25" → 25); null sem "linha N". */
+export function numeroDaLinhaDita(texto: string): number | null {
+    const m = /\blinha\s+(\d+)\b/.exec(semAcento(texto))
+    return m === null ? null : Number(m[1])
+}
 export function opcoesDoItem(decisao: DecisaoDoPadrao, candidatos: readonly CandidatoDeTipologia[]): string[] {
     if (!('candidatas' in decisao) || decisao.candidatas.length < 2 || decisao.candidatas.length > 4) return []
     const cs = decisao.candidatas.map((t) => candidatos.find((c) => c.tipologia === t)).filter((c): c is CandidatoDeTipologia => c !== undefined)
