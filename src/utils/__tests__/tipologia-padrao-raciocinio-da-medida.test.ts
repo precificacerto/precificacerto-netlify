@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, travessaDasCandidatas, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, travessaDasCandidatas, FECHAMENTO_DITO, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -439,6 +439,29 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(travessaDasCandidatas(['X-CT', 'X-ST'], [st, { ...ct, descricao: 'PORTA DE GIRO COM LAMBRI' }])).toBeNull()
         // sem ST/CT no fim do código
         expect(travessaDasCandidatas(['X-A', 'X-B'], [{ ...st, tipologia: 'X-A' }, { ...ct, tipologia: 'X-B' }])).toBeNull()
+    })
+    it('a porta de giro sem o material dito: lambri, a partir da Linha 30; o dito prevalece', () => {
+        const todas = [
+            ...comA42,
+            c('L30-PG102CL', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'LINHA 30 › 100'),
+            c('L30-PG103CL', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'LINHA 30 › 100'),
+            c('L42-PG104CL', 'PORTA DE GIRO COM LAMBRI LB-030- LINHA 42', 'LINHA 42 › 100'),
+        ]
+        const d = (textos: string[]) => tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(todas, textos).lidos, todas, undefined, '', textos).decisao)
+        const SO_GIRO = '11) 1 | 1000 x 2300 mm | Hall | porta de giro'
+        // nada dito: o lambri da 30 (nunca o liso da 25, nunca a 42)
+        expect(d([SO_GIRO])).toEqual(['L30-PG102CL', 'L30-PG103CL'])
+        expect(d([SO_GIRO, 'ALUMINIO BRANCO LINHA 25'])).toEqual(['L30-PG102CL', 'L30-PG103CL'])
+        // o vidro dito (pela espessura, "6T"): a de vidro, sem travessa
+        expect(d([`${SO_GIRO} | 6T`, 'ALUMINIO BRANCO LINHA 25'])).toEqual(['L30-PG100ST'])
+        // a veneziana dita: a da 25
+        expect(d([`${SO_GIRO} com veneziana`, 'ALUMINIO BRANCO LINHA 25'])).toEqual(['L-25-PG102CTVZ'])
+        // sem "giro" na linha do item, a regra não entra
+        expect(d(['11) 1 | 1000 x 2300 mm | Hall | porta', 'ALUMINIO BRANCO LINHA 25'])).not.toEqual(['L30-PG102CL', 'L30-PG103CL'])
+    })
+    it('o fechamento dito: o material, a espessura; a medida não conta', () => {
+        for (const t of ['vidro', 'veneziana', 'lambri', 'ripado', 'temperado', 'laminado', 'incolor', 'fume', 'miv', '6t', '6 t', '8 mm']) expect(FECHAMENTO_DITO.test(t)).toBe(true)
+        expect(FECHAMENTO_DITO.test('porta de giro hall')).toBe(false)
     })
     it('os números: da linha no caminho e da linha dita', () => {
         expect(numeroDaLinhaDoCaminho('LINHA 25 (BELÍSSIMA) › 58')).toBe(25)
