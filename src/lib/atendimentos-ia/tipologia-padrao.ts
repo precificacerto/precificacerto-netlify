@@ -36,7 +36,7 @@
  */
 import type { CandidatoDeTipologia } from '@/lib/atendimentos-ia/levantamento-da-conversa'
 import type { ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
-import { ABERTURA_SEM_PALAVRA, aberturaDaDescricao, cabeNosLimites, linhaDaEsquadria, medidasDaLinha, tipoSoAbertura, tiposDitos, type Abertura, type TrechoDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { ABERTURA_SEM_PALAVRA, aberturaDaDescricao, cabeNosLimites, filtrarPeloAcumulado, linhaDaEsquadria, medidasDaLinha, tipoSoAbertura, tiposDitos, type Abertura, type TrechoDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { posicaoDaLinha, principalDoGrupo } from '@/lib/atendimentos-ia/ordem-das-tipologias'
 import { nomesDasCandidatas } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 
@@ -314,15 +314,15 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     // A MEDIDA DECIDE QUANDO A PALAVRA NÃO FOI DITA (dono do produto, 16/12/2026: "a largura e a altura vão definir se ela vai se tornar uma janela
     // ou uma porta-janela"): a linha sem "porta" nem "janela" é janela por presunção; se nenhuma janela cabe na medida e uma porta cabe, é porta.
     // A palavra dita continua decidindo (20/11/2026): só a linha que NÃO a diz é relida como porta
-    const presumidas = trechos.filter((t) => t.aberturaPresumida === true)
     // nada cabe: o motivo já diz (LIMITES, SEM_CANDIDATA), ou a pergunta é entre candidatas e NENHUMA delas cabe na medida
     const nadaCabe = (d: DecisaoDoPadrao) => 'motivo' in d && (d.motivo === 'LIMITES' || d.motivo === 'SEM_CANDIDATA'
         || ('candidatas' in d && d.candidatas.every((t) => { const c = candidatos.find((x) => x.tipologia === t); return c !== undefined && !cabeNosLimites(c, item) })))
-    const decidirCom = (sd: SeriesDitas) => {
-        let decisao = tentar(abertura, trechos, sd)
+    const decidirCom = (sd: SeriesDitas, trs: readonly TrechoDoAcumulado[] = trechos) => {
+        let decisao = tentar(abertura, trs, sd)
+        const presumidas = trs.filter((t) => t.aberturaPresumida === true)
         if (abertura === null && presumidas.length > 0 && nadaCabe(decisao)) {
             const salvo = { decisao, atributos, impedimento, avisoTecnico, paraAutorizar }
-            const comoPorta = trechos.map((t) => (t.aberturaPresumida === true ? { ...t, abertura: 'porta' as const } : t))
+            const comoPorta = trs.map((t) => (t.aberturaPresumida === true ? { ...t, abertura: 'porta' as const } : t))
             const outra = tentar(null, comoPorta, sd)
             // NEM A JANELA NEM A PORTA CABEM (16/12/2026, o item 5 do caso Anderson, 2000 x 2750): a ALTURA decide (dono do produto: "a altura
             // ultrapassa o padrão? Sim, então ela se torna uma porta-janela") — passou da altura máxima da janela, é a porta, e o limite se pede para ela
@@ -416,6 +416,21 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
             const naLinha = decidirComALinha(n)
             if (naLinha !== null) { decisao = naLinha; break }
         }
+    }
+    // A PORTA DE GIRO SEM O MATERIAL DITO (dono do produto, 18/12/2026: "Vamos adotar o padrão de linha 30. Lambri duplo. Para todas. Caso não for,
+    // aí será informado"): a linha do item diz giro e não diz o fechamento (vidro, veneziana, lambri, ripado, a espessura do vidro) — sai o lambri,
+    // a partir da Linha 30 (a 25, a Belíssima, só tem o lambri simples). O que o vendedor disser prevalece
+    const doItem = textosDoPedido.flatMap((t) => t.split('\n')).filter((l) => medidasDaLinha(l).some((m) => m.largura_mm === item.largura_mm && m.altura_mm === item.altura_mm))
+    // sem as medidas ("1000 x 2300 mm" não é a espessura do vidro)
+    const textoDoItem = semAcento(doItem.join(' ')).replace(/\d[\d.,]*\s*x\s*\d[\d.,]*(\s*mm)?/g, ' ')
+    if (/\bgiro\b/.test(textoDoItem) && !FECHAMENTO_DITO.test(textoDoItem)) {
+        const salvo = { atributos, impedimento, avisoTecnico, paraAutorizar }
+        const antes = textos
+        textos = [...textosDoPedido.map((t) => t.split('\n').filter((l) => !ehGeral(l)).map((l) => (doItem.includes(l) ? `${l} | ${FECHAMENTO_PADRAO_DO_GIRO}` : l)).join('\n')), `linha ${LINHA_PADRAO_DO_GIRO}`]
+        const padrao = decidirCom(SEM_SERIES_DITAS, filtrarPeloAcumulado(candidatos, textos).lidos)
+        textos = antes
+        if ('tipologia' in padrao || 'candidatas' in padrao) decisao = padrao
+        else ({ atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
     }
     // A TRAVESSA PELO CÓDIGO (dono do produto, 18/12/2026: "O padrão é sempre sem travessa. [...] ST, sem travessa, e com travessa"): duas candidatas
     // com a MESMA descrição que só se distinguem pelo fim do código (L30-PG100ST e L30-PG101CT) — a ST é a padrão; "com travessa" dito, a CT
@@ -1031,6 +1046,11 @@ const nomesDasOpcoes = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'
  * levava a "Giro" em círculo): as candidatas da decisão, pelo nome; o nome que ainda se repete (a mesma descrição em dois códigos no motor, "Porta de
  * giro para vidro - L-30" na L30-PG100ST e na L30-PG101CT) ganha o código. Até quatro; acima disso, nenhuma (a pergunta aberta).
  */
+/** O padrão da porta de giro quando o fechamento não é dito (dono do produto, 18/12/2026): lambri duplo, a partir da Linha 30. */
+export const LINHA_PADRAO_DO_GIRO = 30
+export const FECHAMENTO_PADRAO_DO_GIRO = 'lambri'
+/** O fechamento dito na linha do item (sem acento, minúscula): o material ou o vidro pela espessura ("6T", "8 mm", "MIV"). */
+export const FECHAMENTO_DITO = /\b(vidro|veneziana|lambri|ripad\w*|temperad\w*|laminad\w*|incolor|fume|miv|\d+\s*t|\d+\s*mm)\b/
 /**
  * As duas candidatas que só a travessa separa: a mesma descrição, um código terminado em ST (sem travessa) e outro em CT (com travessa). Null em
  * qualquer outro caso — mais de duas, descrições diferentes, ou o fim do código sem ST/CT.
