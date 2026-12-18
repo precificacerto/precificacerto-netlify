@@ -226,7 +226,7 @@ import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tip
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
-import { atributosNoLog, falaDeSerie, FICA_ASSIM, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, falaDeSerie, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3061,7 +3061,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // as dúvidas de série deste turno: com elas, a etapa 1 pergunta a série no lugar de entregar o arquivo
         const duvidasDaSerie: Array<{ ordem: number; linha: string; series: string[] }> = []
         // os itens que a etapa 1 não fechou, com o motivo do decisor (para o log): o levantamento não sai com item sem tipologia — pergunta-se antes
-        const semTipoNaEtapaUm = new Map<number, { motivo: string }>()
+        const semTipoNaEtapaUm = new Map<number, { motivo: string; opcoes?: string[] }>()
         // a linha da ficha do item (a desta foto, ou a gravada) que não diz tipo nem porta/janela — e que o vendedor não respondeu pelo número agora
         const tiposDoMotor = [...new Set(tabela.candidatos.map((x) => x.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
         const linhaSemTipo = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): boolean => {
@@ -3265,14 +3265,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 if (etapaUm && !fechou(decidido)) {
                     const pedidoProprio = textoDaImagem !== null ? pedidoDaLinha(textoDaImagem, item) : pedidosGuardados.get(item.ordem) ?? null
                     if (pedidoProprio) {
-                        const propria = linhaDoPedido(item, pedidoProprio)
+                        // A RESPOSTA É DO ITEM PERGUNTADO (dono do produto, 18/12/2026, o item 11 do caso Anderson: "O item 11 (1.000 x 2.300): como ele é na
+                        // obra?" — "Giro"): com um item só na pergunta, ou citado pelo número na resposta, a resposta entra na linha DELE
+                        const doItem = respondeASerie && (itensDaPergunta(etapaLida!.saida).join() === String(item.ordem) || new RegExp(`(^|\\D)${item.ordem}(\\D|$)`).test(c.texto))
+                        const propria = linhaDoPedido(item, doItem ? `${pedidoProprio} | ${c.texto}` : pedidoProprio)
                         const daFicha = [propria, ...(respondeASerie ? [c.texto] : [])]
                         const deNovo = padraoDaEsquadria(item, null, filtrarPeloAcumulado(tabela.candidatos, daFicha).lidos, tabela.candidatos, variaveisDaCandidata, respostaCurta,
                             [...daFicha, ...(textoDaImagem !== null ? [textoDaImagem] : textosDaFoto)], seriesDoItem)
                         if (fechou(deNovo)) { decidido = deNovo; rastro.pelaLinhaDoItem = `${rastro.pelaLinhaDoItem}${rastro.pelaLinhaDoItem ? ',' : ''}e${item.ordem}` }
                     }
                 }
-                if (etapaUm && !fechou(decidido)) semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-' })
+                if (etapaUm && !fechou(decidido)) semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-', opcoes: opcoesDoItem(decidido.decisao, tabela.candidatos) })
                 const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = decidido
                 // A ETAPA 1 USA A MEDIDA PARA ENTENDER, NÃO PARA BARRAR (dono do produto, 16/12/2026: "a altura ultrapassa o padrão? Então ela se torna uma
                 // porta-janela [...] Esse critério tem que ser utilizado para definir a tipologia"): a medida escolhe a tipologia; a que ainda não cabe fica
@@ -3624,7 +3627,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const semTipo = aplicada.itens.filter((i) => i.tipologia === null && dizAlgo(i) && !daSerie.has(i.ordem))
             const motivos = semTipo.map((i) => `e${i.ordem}:${semTipoNaEtapaUm.get(i.ordem)?.motivo ?? 'sem_decisao'}`).join(',')
             if (duvidasDaSerie.length || semTipo.length) {
-                return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo, vidroDaMaioria(aplicada.itens.map((i) => i.vidro ?? null))), 'pergunta-da-serie',
+                return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo.map((i) => ({ ...i, opcoes: semTipoNaEtapaUm.get(i.ordem)?.opcoes })), vidroDaMaioria(aplicada.itens.map((i) => i.vidro ?? null))), 'pergunta-da-serie',
                     `serie_em_duvida=${duvidasDaSerie.length} sem_tipo=${motivos || '-'}`, false)
             }
             // A TROCA DE SÉRIE QUE NÃO ALCANÇOU TODOS (dono do produto, 17/12/2026: "Tal item não foi porque não tinha, e aí a pergunta permanece, e

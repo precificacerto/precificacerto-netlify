@@ -303,11 +303,13 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     let avisoTecnico: string | null = null
     // a tipologia para a qual se pede a autorização, quando a medida não cabe em nenhuma (dono do produto, 18/11/2026, decisão 1)
     let paraAutorizar: { tipologia: string; frase: string } | null = null
+    // os textos do pedido em uso (a preferência pela linha geral, abaixo, decide de novo sem as linhas gerais)
+    let textos: readonly string[] = textosDoPedido
     const tentar = (ab: Abertura | null, trs: readonly TrechoDoAcumulado[], sd: SeriesDitas) => {
         atributos = []; impedimento = null; avisoTecnico = null; paraAutorizar = null
         return decisaoDoPadrao(item, ab, trs, candidatos, variaveis ?? (() => null), (a) => { atributos = a }, (f) => { impedimento = f },
             (c, fora) => { paraAutorizar = { tipologia: c.tipologia, frase: fraseDoPedidoDeAutorizacao(item, fora, c) } }, respostaDoVendedor, (t) => { avisoTecnico = t },
-            textosDoPedido, sd)
+            textos, sd)
     }
     // A MEDIDA DECIDE QUANDO A PALAVRA NÃO FOI DITA (dono do produto, 16/12/2026: "a largura e a altura vão definir se ela vai se tornar uma janela
     // ou uma porta-janela"): a linha sem "porta" nem "janela" é janela por presunção; se nenhuma janela cabe na medida e uma porta cabe, é porta.
@@ -351,6 +353,24 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
         const sem = decidirCom(SEM_SERIES_DITAS)
         if ('tipologia' in sem) decisao = sem
         else ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+    }
+    // A LINHA GERAL DO PEDIDO TAMBÉM É PREFERÊNCIA (dono do produto, 17/12/2026: "a linha prevalece [...] Outros, como porta de giro ou maxim-ar, nem
+    // sempre vão ter na linha 40. Então isso permanece como foi feito"; 18/12/2026, o item 11 do caso Anderson: o rodapé "ALUMÍNIO BRANCO LINHA 25"
+    // valia para a porta de giro do hall, e a Linha 25 só tem porta de giro com veneziana ou lambri — "Giro" e "porta de giro" não fechavam): o item
+    // que não fecha DENTRO da linha geral é decidido de novo sem ela, e vai para a linha que tem o que ele é. A linha dita PARA O ITEM não se troca
+    // geral: sem medida e sem item — nem o número no começo ("5)"), nem "item 11" em qualquer lugar (a resposta "Item 11 é porta de giro" é do item)
+    const ehGeral = (l: string) => l.trim() !== '' && medidasDaLinha(l).length === 0 && !LINHA_DE_ITEM.test(semAcento(l)) && !/\bite(?:m|ns)\s*\d/.test(semAcento(l))
+    if (!('tipologia' in decisao) && textosDoPedido.some((t) => t.split('\n').some(ehGeral))) {
+        const salvo = { decisao, atributos, impedimento, avisoTecnico, paraAutorizar }
+        textos = textosDoPedido.map((t) => t.split('\n').filter((l) => !ehGeral(l)).join('\n'))
+        const sem = decidirCom(seriesDitas)
+        // vale a de fora da linha geral só quando dentro dela NÃO HÁ o item (a lacuna, nenhuma candidata): fora dela, a que fecha, ou entre quais
+        // escolher — a pergunta passa a ser entre as que existem
+        const semNada = 'motivo' in salvo.decisao && (salvo.decisao.motivo === 'LACUNA' || salvo.decisao.motivo === 'SEM_CANDIDATA')
+        // (quando ela TEM o item e só passa da medida — o maxim-ar alto da Belíssima —, fica nela: o limite é a etapa 2)
+        if (semNada && ('tipologia' in sem || 'candidatas' in sem)) decisao = sem
+        else ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+        textos = textosDoPedido
     }
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
@@ -713,11 +733,17 @@ const ouLista = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs
  * continua na etapa 1. Os fins antigos ainda valem, para a pergunta enviada antes da troca.
  */
 const FINS_ANTIGOS = ['Com a sua resposta, eu fecho o levantamento.', 'Se algum item for de outra série, me diga o número dele.']
+/** Os itens que a pergunta da etapa 1 citou: "O item 11 (1.000 x 2.300): como ele é na obra?" → [11]; "Os itens 3 (…) e 11 (…)" → [3, 11]. */
+export function itensDaPergunta(saida: string): number[] {
+    const ordens: number[] = []
+    for (const m of saida.matchAll(/\bite(?:m|ns) ([^:\n]+):\s*como (?:ele é|eles são) na obra/g)) for (const n of m[1].matchAll(/(?:^|,|\be\b)\s*(\d+)/g)) ordens.push(Number(n[1]))
+    return ordens
+}
 /** A pergunta da troca de série que não alcançou todos os itens (17/12/2026): o PDF só sai depois dela. */
 export const FICA_ASSIM = 'Fica assim?'
 export function ehPerguntaDaEtapaUm(saida: string): boolean {
     const t = saida.trim()
-    return /considero a s[ée]rie [^?\n]+\?$/i.test(t) || /como (?:ele é|eles são) na obra\?$/.test(t) || t.endsWith(FICA_ASSIM) || FINS_ANTIGOS.some((f) => t.endsWith(f))
+    return /considero a s[ée]rie [^?\n]+\?$/i.test(t) || /como (?:ele é|eles são) na obra(?: — [^\n]+)?\?$/.test(t) || t.endsWith(FICA_ASSIM) || FINS_ANTIGOS.some((f) => t.endsWith(f))
 }
 /** O vidro da maioria dos itens (mais da metade dos que têm vidro), como o vendedor fala: "VIDRO TEMPERADO INCOLOR 06MM" → "vidro temperado incolor 6 mm". */
 export function vidroDaMaioria(vidros: ReadonlyArray<string | null>): string | null {
@@ -736,7 +762,7 @@ export function vidroDaMaioria(vidros: ReadonlyArray<string | null>): string | n
  * frase só; os itens que não fecharam, numa frase só, pelo número e pela medida. O levantamento sai uma vez só, depois de tudo respondido.
  */
 export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: readonly string[] }>,
-    itens: ReadonlyArray<{ ordem: number; largura_mm: number | null; altura_mm: number | null }>, vidro: string | null = null): string {
+    itens: ReadonlyArray<{ ordem: number; largura_mm: number | null; altura_mm: number | null; opcoes?: readonly string[] }>, vidro: string | null = null): string {
     const partes: string[] = []
     const linhas = new Map<string, Set<string>>()
     for (const d of duvidas) { if (!linhas.has(d.linha)) linhas.set(d.linha, new Set()); for (const x of d.series) linhas.get(d.linha)!.add(x) }
@@ -745,8 +771,12 @@ export function fraseDaEtapaUm(duvidas: ReadonlyArray<{ linha: string; series: r
     const mm = (n: number | null) => (n === null ? '?' : n.toLocaleString('pt-BR'))
     const comMedida = (i: { ordem: number; largura_mm: number | null; altura_mm: number | null }) =>
         `${i.ordem}${i.largura_mm !== null || i.altura_mm !== null ? ` (${mm(i.largura_mm)} x ${mm(i.altura_mm)})` : ''}`
-    if (itens.length === 1) partes.push(`${partes.length ? 'E o' : 'O'} item ${comMedida(itens[0])}: como ele é na obra?`)
-    else if (itens.length > 1) partes.push(`${partes.length ? 'E os' : 'Os'} itens ${eListaE(itens.map(comMedida))}: como eles são na obra?`)
+    // o item com opções no motor é perguntado sozinho, com elas; os sem opção, juntos, como antes
+    const comOpcoes = itens.filter((i) => (i.opcoes?.length ?? 0) >= 2)
+    const abertos = itens.filter((i) => (i.opcoes?.length ?? 0) < 2)
+    if (abertos.length === 1) partes.push(`${partes.length ? 'E o' : 'O'} item ${comMedida(abertos[0])}: como ele é na obra?`)
+    else if (abertos.length > 1) partes.push(`${partes.length ? 'E os' : 'Os'} itens ${eListaE(abertos.map(comMedida))}: como eles são na obra?`)
+    for (const i of comOpcoes) partes.push(`${partes.length ? 'E o' : 'O'} item ${comMedida(i)}: como ele é na obra — ${ouLista(i.opcoes as string[])}?`)
     return partes.join('\n')
 }
 
@@ -942,6 +972,20 @@ const nomesDasOpcoes = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'
     const vezes = new Map<string, number>()
     for (const n of nomes) vezes.set(n, (vezes.get(n) ?? 0) + 1)
     return nomes.map((n, i) => ((vezes.get(n) ?? 0) > 1 && cs[i]?.caminho ? `${n} — ${linhaDoCaminho(cs[i].caminho as string)}` : n))
+}
+/**
+ * As opções de um item que a etapa 1 pergunta (dono do produto, 18/12/2026, o item 11 do caso Anderson: "como ele é na obra?" sem dizer entre o quê
+ * levava a "Giro" em círculo): as candidatas da decisão, pelo nome; o nome que ainda se repete (a mesma descrição em dois códigos no motor, "Porta de
+ * giro para vidro - L-30" na L30-PG100ST e na L30-PG101CT) ganha o código. Até quatro; acima disso, nenhuma (a pergunta aberta).
+ */
+export function opcoesDoItem(decisao: DecisaoDoPadrao, candidatos: readonly CandidatoDeTipologia[]): string[] {
+    if (!('candidatas' in decisao) || decisao.candidatas.length < 2 || decisao.candidatas.length > 4) return []
+    const cs = decisao.candidatas.map((t) => candidatos.find((c) => c.tipologia === t)).filter((c): c is CandidatoDeTipologia => c !== undefined)
+    if (cs.length !== decisao.candidatas.length) return []
+    const nomes = nomesDasOpcoes(cs).map((n) => n.charAt(0).toLowerCase() + n.slice(1))
+    const vezes = new Map<string, number>()
+    for (const n of nomes) vezes.set(n, (vezes.get(n) ?? 0) + 1)
+    return nomes.map((n, i) => ((vezes.get(n) ?? 0) > 1 ? `${n} (${cs[i].tipologia})` : n))
 }
 const emPanos = (n: number) => `${n} ${n === 1 ? 'pano' : 'panos'}`
 const quantidadeNaFrase = (a: AtributosDaTipologia | null, folhas: number) =>

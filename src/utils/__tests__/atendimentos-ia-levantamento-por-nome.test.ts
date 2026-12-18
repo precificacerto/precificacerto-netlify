@@ -8481,6 +8481,52 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(estado.documentos.length).toBeGreaterThan(antes)
             expect(ultimoEnviado()).toMatch(/: o arquivo está acima\.\n\nConfere\? Responda sim, ou o número do item e o que corrigir\.$/)
         })
+        it('a resposta curta à pergunta de UM item ("maxim ar") entra na linha dele: o item fecha e o arquivo sai (18/12/2026, o item 11 do caso Anderson)', async () => {
+            estado.download = { bytes: FOTO }
+            const SEM_TIPO = FICHA.replace('WC | Maxim ar | MIV', 'WC | nenhuma coluna | MIV')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: SEM_TIPO, itens: LIDOS })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            const antes = estado.documentos.length
+            llmResponde({})
+            await chamar('maxim ar')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.tipologia).toBe('DP-01')
+            expect(estado.documentos.length).toBeGreaterThan(antes)
+            expect(ultimoEnviado()).toMatch(/Confere\? Responda sim, ou o número do item e o que corrigir\.$/)
+        })
+        it('o item com mais de uma tipologia no motor: a pergunta da etapa 1 diz entre quais, e o nome repetido leva o código (18/12/2026)', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const t of ['PGX-100ST', 'PGX-101CT']) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'PORTA DE GIRO PARA VIDRO - L-30', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'WC | porta de giro | MIV').replace('75 x 85 (750 x 850 mm)', '80 x 210 (800 x 2100 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 800, altura_mm: 2100 }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra — porta de giro para vidro - l-30 (PGX-100ST) ou porta de giro para vidro - l-30 (PGX-101CT)?')
+        })
+        it('a resposta "giro" à pergunta de UM item entra na linha dele: a próxima pergunta já é entre as portas de giro (18/12/2026)', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const t of ['PGX-100ST', 'PGX-101CT']) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'PORTA DE GIRO PARA VIDRO - L-30', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            // a árvore: a giro de vidro só na Linha 30; a Linha 25 do rodapé só tem a de veneziana
+            estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: 'L-25-PGVZ', descricao: 'PORTA DE GIRO COM VENEZIANA - LINHA 25', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                { id: 'o-g1', fornecedor_id: 'f-wolff', tipologia: 'PGX-100ST', linha: 'LINHA 30', serie: null },
+                { id: 'o-g2', fornecedor_id: 'f-wolff', tipologia: 'PGX-101CT', linha: 'LINHA 30', serie: null },
+                { id: 'o-g3', fornecedor_id: 'f-wolff', tipologia: 'L-25-PGVZ', linha: 'LINHA 25 (BELÍSSIMA)', serie: null },
+            ]
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | nenhuma coluna | MIV').replace('75 x 85 (750 x 850 mm)', '80 x 210 (800 x 2100 mm)').replace('Rodapé: alumínio branco', 'Rodapé: alumínio branco linha 25')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 800, altura_mm: 2100 }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra?')
+            llmResponde({})
+            await chamar('Giro')
+            expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra — porta de giro para vidro - l-30 — LINHA 30 (PGX-100ST) ou porta de giro para vidro - l-30 — LINHA 30 (PGX-101CT)?')
+        })
         it('uma linha só de item na foto (não é ficha): a pergunta de sempre', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: '1) 2 | 150 x 120 (1500 x 1200 mm) | Sala', itens: [LIDOS[0]] })

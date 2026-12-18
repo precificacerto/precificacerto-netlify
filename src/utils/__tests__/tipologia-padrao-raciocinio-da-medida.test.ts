@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -342,5 +342,59 @@ describe('17/12/2026: a BL40 porta integrada no lugar da 65', () => {
         expect(String('tipologia' in d.decisao ? d.decisao.tipologia : '')).not.toMatch(/^BL40-J/)
         // nem a pergunta entre janelas ("simples ou dupla?" de janela integrada): o que se decide é entre as portas
         expect('candidatas' in d.decisao ? d.decisao.candidatas : []).not.toContain('BL40-JCI200')
+    })
+})
+
+/**
+ * O ITEM 11 DO CASO ANDERSON (dono do produto, 18/12/2026): a porta de giro do hall, com o rodapé "ALUMÍNIO BRANCO LINHA 25" na ficha. A Linha 25 só tem
+ * porta de giro com veneziana ou lambri; a de vidro está na Linha 30. A linha geral é preferência, e a pergunta diz entre quais.
+ */
+describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz as opções', () => {
+    const c = (tipologia: string, descricao: string, caminho: string) => ({
+        tipologia, descricao, tipo: 'Porta de giro', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', linha: null as string | null,
+        larg_min_mm: null as number | null, larg_max_mm: null as number | null, alt_min_mm: null as number | null, alt_max_mm: 2500 as number | null, caminho,
+    })
+    const giros = [
+        c('L-25-PG102CTVZ', 'PORTA DE GIRO COM VENEZIANA - LINHA 25', 'LINHA 25 (BELÍSSIMA) › 58'),
+        c('L-25-PG104CLB-036', 'PORTA DE GIRO COM LAMBRI LB-036 - LINHA 25', 'LINHA 25 (BELÍSSIMA) › 58'),
+        c('L30-PG100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'LINHA 30 › 100'),
+        c('L30-PG101CT', 'PORTA DE GIRO PARA VIDRO - L-30', 'LINHA 30 › 100'),
+    ]
+    const item = { ...itemVazio(11), largura_mm: 1000, altura_mm: 2300, quantidade: 1 }
+    const decide = (textos: string[]) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(giros, textos).lidos, giros, undefined, '', textos).decisao
+    const LINHA = '11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | Cerejeira Real, + puxador 1000 mm | 6T | porta de giro'
+    it('com o rodapé "Linha 25", a porta de giro de vidro sai da Linha 30 (a pergunta é entre as que existem), nunca a lacuna', () => {
+        const d = decide([LINHA, 'ALUMINIO BRANCO LINHA 25'])
+        expect('candidatas' in d ? [...d.candidatas].sort() : d).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+    })
+    it('a resposta "Giro" só resolve dentro da linha do item; solta, ela é linha geral e cai na nova tentativa', () => {
+        const SEM = '11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | 6T'
+        const naLinha = decide([`${SEM} | Giro`, 'ALUMINIO BRANCO LINHA 25'])
+        expect('candidatas' in naLinha ? [...naLinha.candidatas].sort() : naLinha).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+        expect(decide([SEM, 'ALUMINIO BRANCO LINHA 25', 'Giro'])).toEqual({ motivo: 'SEM_CANDIDATA' })
+    })
+    it('a linha dita NA LINHA DO ITEM não se troca: ali, a lacuna continua', () => {
+        const d = decide([`${LINHA} | Linha 25`])
+        expect('motivo' in d && d.motivo).toBe('LACUNA')
+    })
+    it('"Item 11 é porta de giro" é do item, não é linha geral', () => {
+        const d = decide(['11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | 6T', 'ALUMINIO BRANCO LINHA 25', 'Item 11 é porta de giro'])
+        expect(JSON.stringify(d)).not.toMatch(/L-25-PG/)
+    })
+    it('as opções do item: o nome que se repete ganha o código; mais de quatro ou uma só, nenhuma', () => {
+        const d = decide([LINHA, 'ALUMINIO BRANCO LINHA 25'])
+        expect(opcoesDoItem(d, giros)).toEqual(['porta de giro para vidro - l-30 — LINHA 30 (L30-PG100ST)', 'porta de giro para vidro - l-30 — LINHA 30 (L30-PG101CT)'])
+        expect(opcoesDoItem({ motivo: 'LACUNA', esquadria: 'x', extrasDitos: [], existentes: [] }, giros)).toEqual([])
+        // mais de quatro: a pergunta aberta (a lista longa não é pergunta curta)
+        const cinco = [...giros, c('L30-PG102RP', 'PORTA DE GIRO COM RIPADO', 'LINHA 30 › 100')]
+        expect(opcoesDoItem({ motivo: 'SEM_NATURAL', atributos: [], candidatas: cinco.map((x) => x.tipologia), descricoes: [] }, cinco)).toEqual([])
+        expect(opcoesDoItem({ motivo: 'SEM_NATURAL', atributos: [], candidatas: giros.map((x) => x.tipologia), descricoes: [] }, giros)).toHaveLength(4)
+    })
+    it('a pergunta com as opções continua sendo da etapa 1, e diz o item', () => {
+        const f = fraseDaEtapaUm([], [{ ordem: 11, largura_mm: 1000, altura_mm: 2300, opcoes: ['porta de giro para vidro (L30-PG100ST)', 'porta de giro para vidro (L30-PG101CT)'] }])
+        expect(f).toBe('O item 11 (1.000 x 2.300): como ele é na obra — porta de giro para vidro (L30-PG100ST) ou porta de giro para vidro (L30-PG101CT)?')
+        expect(ehPerguntaDaEtapaUm(f)).toBe(true)
+        expect(itensDaPergunta(f)).toEqual([11])
+        expect(itensDaPergunta('Os itens 3 (1.500 x 2.350) e 11 (1.000 x 2.300): como eles são na obra?')).toEqual([3, 11])
     })
 })
