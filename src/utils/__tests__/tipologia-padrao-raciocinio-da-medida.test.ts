@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, travessaDasCandidatas, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -363,14 +363,14 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
     const item = { ...itemVazio(11), largura_mm: 1000, altura_mm: 2300, quantidade: 1 }
     const decide = (textos: string[]) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(giros, textos).lidos, giros, undefined, '', textos).decisao
     const LINHA = '11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | Cerejeira Real, + puxador 1000 mm | 6T | porta de giro'
-    it('com o rodapé "Linha 25", a porta de giro de vidro sai da Linha 30 (a pergunta é entre as que existem), nunca a lacuna', () => {
-        const d = decide([LINHA, 'ALUMINIO BRANCO LINHA 25'])
-        expect('candidatas' in d ? [...d.candidatas].sort() : d).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+    it('com o rodapé "Linha 25", a porta de giro de vidro sai da Linha 30, sem travessa (com travessa, só dita), nunca a lacuna', () => {
+        // a 30 tem duas, iguais na descrição, que só a travessa separa: a padrão é sem travessa (dono do produto, 18/12/2026)
+        expect(decide([LINHA, 'ALUMINIO BRANCO LINHA 25'])).toEqual({ tipologia: 'L30-PG100ST' })
+        expect(decide([LINHA, 'ALUMINIO BRANCO LINHA 25', 'com travessa'])).toEqual({ tipologia: 'L30-PG101CT' })
     })
     it('a resposta "Giro" só resolve dentro da linha do item; solta, ela é linha geral e cai na nova tentativa', () => {
         const SEM = '11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | 6T'
-        const naLinha = decide([`${SEM} | Giro`, 'ALUMINIO BRANCO LINHA 25'])
-        expect('candidatas' in naLinha ? [...naLinha.candidatas].sort() : naLinha).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+        expect(decide([`${SEM} | Giro`, 'ALUMINIO BRANCO LINHA 25'])).toEqual({ tipologia: 'L30-PG100ST' })
         expect(decide([SEM, 'ALUMINIO BRANCO LINHA 25', 'Giro'])).toEqual({ motivo: 'SEM_CANDIDATA' })
     })
     it('a linha dita NA LINHA DO ITEM não se troca: ali, a lacuna continua', () => {
@@ -381,9 +381,13 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         const d = decide(['11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | 6T', 'ALUMINIO BRANCO LINHA 25', 'Item 11 é porta de giro'])
         expect(JSON.stringify(d)).not.toMatch(/L-25-PG/)
     })
-    it('as opções do item: o nome que se repete ganha o código; mais de quatro ou uma só, nenhuma', () => {
-        const d = decide([LINHA, 'ALUMINIO BRANCO LINHA 25'])
-        expect(opcoesDoItem(d, giros)).toEqual(['porta de giro para vidro - l-30 — LINHA 30 (L30-PG100ST)', 'porta de giro para vidro - l-30 — LINHA 30 (L30-PG101CT)'])
+    it('as opções do item: o nome que se repete ganha a travessa (ST/CT) ou o código; mais de quatro ou uma só, nenhuma', () => {
+        const d = { motivo: 'SEM_NATURAL' as const, atributos: [] as string[], candidatas: ['L30-PG100ST', 'L30-PG101CT'], descricoes: [] as string[] }
+        // ST e CT: a palavra, nunca o código
+        expect(opcoesDoItem(d, giros)).toEqual(['porta de giro para vidro - l-30 — LINHA 30 (sem travessa)', 'porta de giro para vidro - l-30 — LINHA 30 (com travessa)'])
+        // o fim do código sem ST/CT: o código
+        const outras = [c('PGX-A', 'PORTA X', 'LINHA 30 › 100'), c('PGX-B', 'PORTA X', 'LINHA 30 › 100')]
+        expect(opcoesDoItem({ ...d, candidatas: ['PGX-A', 'PGX-B'] }, outras)).toEqual(['porta x — LINHA 30 (PGX-A)', 'porta x — LINHA 30 (PGX-B)'])
         expect(opcoesDoItem({ motivo: 'LACUNA', esquadria: 'x', extrasDitos: [], existentes: [] }, giros)).toEqual([])
         // mais de quatro: a pergunta aberta (a lista longa não é pergunta curta)
         const cinco = [...giros, c('L30-PG102RP', 'PORTA DE GIRO COM RIPADO', 'LINHA 30 › 100')]
@@ -394,8 +398,8 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
     const comA42 = [...giros, c('L42-PG201ST', 'PORTA DE GIRO PARA VIDRO SEM TRAVESSA - LINHA 42', 'LINHA 42 › 100'), c('L42-PG200CT', 'PORTA DE GIRO PARA VIDRO COM TRAVESSA - LINHA 42', 'LINHA 42 › 100')]
     const decide42 = (textos: string[]) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(comA42, textos).lidos, comA42, undefined, '', textos).decisao
     const tipos = (d: ReturnType<typeof decide42>) => ('candidatas' in d ? [...d.candidatas].sort() : 'tipologia' in d ? [d.tipologia] : d)
-    it('a Linha 25 não tem: vai para a próxima linha ACIMA que tem (a 30), nunca uma pergunta entre a 30 e a 42', () => {
-        expect(tipos(decide42([LINHA, 'ALUMINIO BRANCO LINHA 25']))).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+    it('a Linha 25 não tem: vai para a próxima linha ACIMA que tem (a 30), nunca uma pergunta entre a 30 e a 42 (e lá, sem travessa)', () => {
+        expect(tipos(decide42([LINHA, 'ALUMINIO BRANCO LINHA 25']))).toEqual(['L30-PG100ST'])
     })
     it('a próxima linha ACIMA da dita, mesmo quando abaixo dela também há o item', () => {
         const mesmas = [
@@ -423,7 +427,18 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         const SEM = '11) 1 | 1000 x 2300 mm | Hall | nenhuma coluna | 6T | porta de giro'
         const alta = tipos(decide42([SEM, 'a linha mais alta']))
         expect(Array.isArray(alta) && alta.length > 0 && alta.every((t) => t.startsWith('L42-'))).toBe(true)
-        expect(tipos(decide42([SEM, 'é a mais baixa']))).toEqual(['L30-PG100ST', 'L30-PG101CT'])
+        expect(tipos(decide42([SEM, 'é a mais baixa']))).toEqual(['L30-PG100ST'])
+    })
+    it('a travessa só separa duas, de descrição igual, ST e CT', () => {
+        const st = c('X-ST', 'PORTA DE GIRO PARA VIDRO', 'LINHA 30 › 100')
+        const ct = c('X-CT', 'porta de giro  para vidro', 'LINHA 30 › 100')
+        expect(travessaDasCandidatas(['X-CT', 'X-ST'], [st, ct])).toEqual({ st: 'X-ST', ct: 'X-CT' })
+        // três: não é a travessa que decide
+        expect(travessaDasCandidatas(['X-CT', 'X-ST', 'X-RP'], [st, ct, c('X-RP', 'PORTA DE GIRO PARA VIDRO', 'LINHA 30 › 100')])).toBeNull()
+        // descrições diferentes: a pergunta continua
+        expect(travessaDasCandidatas(['X-CT', 'X-ST'], [st, { ...ct, descricao: 'PORTA DE GIRO COM LAMBRI' }])).toBeNull()
+        // sem ST/CT no fim do código
+        expect(travessaDasCandidatas(['X-A', 'X-B'], [{ ...st, tipologia: 'X-A' }, { ...ct, tipologia: 'X-B' }])).toBeNull()
     })
     it('os números: da linha no caminho e da linha dita', () => {
         expect(numeroDaLinhaDoCaminho('LINHA 25 (BELÍSSIMA) › 58')).toBe(25)

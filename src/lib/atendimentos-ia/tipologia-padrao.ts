@@ -417,6 +417,14 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
             if (naLinha !== null) { decisao = naLinha; break }
         }
     }
+    // A TRAVESSA PELO CÓDIGO (dono do produto, 18/12/2026: "O padrão é sempre sem travessa. [...] ST, sem travessa, e com travessa"): duas candidatas
+    // com a MESMA descrição que só se distinguem pelo fim do código (L30-PG100ST e L30-PG101CT) — a ST é a padrão; "com travessa" dito, a CT
+    const travessa = 'candidatas' in decisao ? travessaDasCandidatas(decisao.candidatas, candidatos) : null
+    if (travessa !== null) {
+        const comTravessa = /\bcom\s+travessa\b/.test(semAcento(textosDoPedido.join(' ')))
+        decisao = { tipologia: comTravessa ? travessa.ct : travessa.st }
+        atributos = []; impedimento = null; paraAutorizar = null
+    }
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
     return { decisao, atributos, impedimento: 'motivo' in decisao ? impedimento ?? fraseDoPadraoQueFalta(decisao) : null, avisoTecnico, paraAutorizar }
@@ -1023,6 +1031,20 @@ const nomesDasOpcoes = (cs: ReadonlyArray<Pick<CandidatoDeTipologia, 'descricao'
  * levava a "Giro" em círculo): as candidatas da decisão, pelo nome; o nome que ainda se repete (a mesma descrição em dois códigos no motor, "Porta de
  * giro para vidro - L-30" na L30-PG100ST e na L30-PG101CT) ganha o código. Até quatro; acima disso, nenhuma (a pergunta aberta).
  */
+/**
+ * As duas candidatas que só a travessa separa: a mesma descrição, um código terminado em ST (sem travessa) e outro em CT (com travessa). Null em
+ * qualquer outro caso — mais de duas, descrições diferentes, ou o fim do código sem ST/CT.
+ */
+export function travessaDasCandidatas(candidatas: readonly string[], candidatos: readonly CandidatoDeTipologia[]): { st: string; ct: string } | null {
+    if (candidatas.length !== 2) return null
+    const cs = candidatas.map((t) => candidatos.find((c) => c.tipologia === t))
+    if (cs.some((c) => c === undefined)) return null
+    const descricoes = new Set(cs.map((c) => semAcento((c as CandidatoDeTipologia).descricao ?? '').replace(/\s+/g, ' ').trim()))
+    if (descricoes.size !== 1) return null
+    const st = candidatas.find((t) => /ST$/i.test(t))
+    const ct = candidatas.find((t) => /CT$/i.test(t))
+    return st !== undefined && ct !== undefined ? { st, ct } : null
+}
 /** O número da linha no caminho do organograma ("LINHA 25 (BELÍSSIMA) › 58" → 25); null fora de linha numerada. */
 export function numeroDaLinhaDoCaminho(caminho: string | null): number | null {
     const m = /^\s*linha\s+(\d+)/i.exec(caminho ?? '')
@@ -1040,7 +1062,8 @@ export function opcoesDoItem(decisao: DecisaoDoPadrao, candidatos: readonly Cand
     const nomes = nomesDasOpcoes(cs).map((n) => n.charAt(0).toLowerCase() + n.slice(1))
     const vezes = new Map<string, number>()
     for (const n of nomes) vezes.set(n, (vezes.get(n) ?? 0) + 1)
-    return nomes.map((n, i) => ((vezes.get(n) ?? 0) > 1 ? `${n} (${cs[i].tipologia})` : n))
+    const marca = (t: string) => (/ST$/i.test(t) ? 'sem travessa' : /CT$/i.test(t) ? 'com travessa' : t)
+    return nomes.map((n, i) => ((vezes.get(n) ?? 0) > 1 ? `${n} (${marca(cs[i].tipologia)})` : n))
 }
 const emPanos = (n: number) => `${n} ${n === 1 ? 'pano' : 'panos'}`
 const quantidadeNaFrase = (a: AtributosDaTipologia | null, folhas: number) =>

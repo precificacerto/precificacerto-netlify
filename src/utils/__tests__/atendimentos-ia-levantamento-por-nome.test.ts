@@ -8496,26 +8496,26 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
         })
         it('o item com mais de uma tipologia no motor: a pergunta da etapa 1 diz entre quais, e o nome repetido leva o código (18/12/2026)', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
-            for (const t of ['PGX-100ST', 'PGX-101CT']) {
+            for (const t of ['PGX-100A', 'PGX-101B']) {
                 estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'PORTA DE GIRO PARA VIDRO - L-30', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
             }
             estado.download = { bytes: FOTO }
             const X = FICHA.replace('WC | Maxim ar | MIV', 'WC | porta de giro | MIV').replace('75 x 85 (750 x 850 mm)', '80 x 210 (800 x 2100 mm)')
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 800, altura_mm: 2100 }] })
             await chamarComMidia(foto())
-            expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra — porta de giro para vidro - l-30 (PGX-100ST) ou porta de giro para vidro - l-30 (PGX-101CT)?')
+            expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra — porta de giro para vidro - l-30 (PGX-100A) ou porta de giro para vidro - l-30 (PGX-101B)?')
         })
         it('a resposta "giro" à pergunta de UM item entra na linha dele: a próxima pergunta já é entre as portas de giro (18/12/2026)', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
-            for (const t of ['PGX-100ST', 'PGX-101CT']) {
+            for (const t of ['PGX-100A', 'PGX-101B']) {
                 estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'PORTA DE GIRO PARA VIDRO - L-30', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
             }
             // a árvore: a giro de vidro só na Linha 30; a Linha 25 do rodapé só tem a de veneziana
             estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: 'L-25-PGVZ', descricao: 'PORTA DE GIRO COM VENEZIANA - LINHA 25', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
             estado.db.orcamentista_fornecedor_tipologia = [
                 ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
-                { id: 'o-g1', fornecedor_id: 'f-wolff', tipologia: 'PGX-100ST', linha: 'LINHA 30', serie: null },
-                { id: 'o-g2', fornecedor_id: 'f-wolff', tipologia: 'PGX-101CT', linha: 'LINHA 30', serie: null },
+                { id: 'o-g1', fornecedor_id: 'f-wolff', tipologia: 'PGX-100A', linha: 'LINHA 30', serie: null },
+                { id: 'o-g2', fornecedor_id: 'f-wolff', tipologia: 'PGX-101B', linha: 'LINHA 30', serie: null },
                 { id: 'o-g3', fornecedor_id: 'f-wolff', tipologia: 'L-25-PGVZ', linha: 'LINHA 25 (BELÍSSIMA)', serie: null },
             ]
             estado.download = { bytes: FOTO }
@@ -8525,7 +8525,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra?')
             llmResponde({})
             await chamar('Giro')
-            expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra — porta de giro para vidro - l-30 — LINHA 30 (PGX-100ST) ou porta de giro para vidro - l-30 — LINHA 30 (PGX-101CT)?')
+            expect(ultimoEnviado()).toBe('O item 2 (800 x 2.100): como ele é na obra — porta de giro para vidro - l-30 — LINHA 30 (PGX-100A) ou porta de giro para vidro - l-30 — LINHA 30 (PGX-101B)?')
         })
         it('uma linha só de item na foto (não é ficha): a pergunta de sempre', async () => {
             estado.download = { bytes: FOTO }
