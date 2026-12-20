@@ -523,6 +523,28 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(seriesDasCandidatas(['A40', 'SEM'], cs)).toBeNull()
         expect(seriesDasCandidatas(['A40'], cs)).toBeNull()
     })
+    it('O ITEM 11 DO LEVANTAMENTO 43 (20/12/2026): a "Linha 25" dos OUTROS itens é preferência — a porta de giro de vidro, que a 25 não tem, sai da 30', () => {
+        const j = (t: string, se: string) => ({ ...c(t, `JANELA DE CORRER 02 FOLHAS - BELÍSSIMA ${se}`, `LINHA 25 (BELÍSSIMA) › ${se}`), tipo: 'Janela de correr', alt_max_mm: null })
+        const xs = [
+            ...giros, c('L30-PG102RP', 'PORTA DE GIRO COM RIPADO', 'LINHA 30 › 100'),
+            c('L42-PG101ST', 'PORTA DE GIRO SEM TRAVESSA - LINHA 42', 'LINHA 42 › 100'), j('BL40-JC200', '40'), j('BL65-JC200', '65'),
+        ]
+        // as linhas dos pedidos gravados, como o turno da resposta as tem (o rodapé não está mais)
+        const PEDIDOS = [
+            '1) 2 | 1500 x 1350 mm | Quarto | Vidros correr (Alumínio) | Linha 25 | 6T',
+            '2) 1 | 1500 x 1550 mm | Suíte | Vidros correr | Linha 25 | 6T',
+            '6) 1 | 1500 x 1450 mm | Jantar | Vidros correr | 6T',
+            '11) 1 | 1000 x 2300 mm | Hall | Porta externa giro | Cerejeira Real, + puxador 1000 mm | 6T',
+        ].join('\n')
+        const dec = (it_: typeof item, textos: string[]) => padraoDaEsquadria(it_, null, filtrarPeloAcumulado(xs, textos).lidos, xs, undefined, '', textos).decisao
+        expect(dec(item, [PEDIDOS])).toEqual({ tipologia: 'L30-PG100ST' })
+        expect(dec(item, [PEDIDOS, 'Giro'])).toEqual({ tipologia: 'L30-PG100ST' })
+        // com o rodapé da ficha (a linha GERAL "Alumínio preto Linha 25") também: ele não prende o item de novo
+        expect(dec(item, [`${PEDIDOS}\nALUMÍNIO PRETO LINHA 25`])).toEqual({ tipologia: 'L30-PG100ST' })
+        // o item 6 continua herdando a Belíssima dos outros: a dúvida é a série
+        const jantar = { ...itemVazio(6), largura_mm: 1500, altura_mm: 1450, quantidade: 1 }
+        expect(dec(jantar, [PEDIDOS])).toMatchObject({ motivo: 'SERIE', linha: 'LINHA 25 (BELÍSSIMA)' })
+    })
     it('os números: da linha no caminho e da linha dita', () => {
         expect(numeroDaLinhaDoCaminho('LINHA 25 (BELÍSSIMA) › 58')).toBe(25)
         expect(numeroDaLinhaDoCaminho('INDEPENDENTES › A DEFINIR')).toBeNull()

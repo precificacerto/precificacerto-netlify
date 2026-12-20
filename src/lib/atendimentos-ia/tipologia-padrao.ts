@@ -407,6 +407,22 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
         } else ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
         textos = textosDoPedido
     }
+    // A LINHA DE OUTRO ITEM É PREFERÊNCIA (dono do produto, 20/12/2026, o item 11 do levantamento 43: "Porta externa giro" não diz linha, e o
+    // "Linha 25" escrito nas linhas dos itens 1, 2 e 3 o prendia à Linha 25, que só tem giro com veneziana ou lambri — a pergunta voltava a cada
+    // resposta). A linha que o pedido diz em OUTROS itens vale para o item que não diz a sua (o "Jantar | Vidros correr" é Belíssima, como a ficha
+    // toda) — mas, quando nela não há o item, ele é decidido só pela linha dele e pelas linhas gerais, e segue a ordem das linhas pelo acionamento
+    const semNadaAqui = 'motivo' in decisao && (decisao.motivo === 'LACUNA' || decisao.motivo === 'SEM_CANDIDATA')
+    const linhasDoPedido = textosDoPedido.flatMap((t) => t.split('\n'))
+    // só a linha do item (a resposta do vendedor entra nela); a linha geral (o rodapé "Linha 25") já teve a vez dela acima, e a prenderia de novo
+    const proprias = linhasDoPedido.filter((l) => medidasDaLinha(l).some((m) => m.largura_mm === item.largura_mm && m.altura_mm === item.altura_mm))
+    if (semNadaAqui && proprias.length < linhasDoPedido.filter((l) => l.trim() !== '').length) {
+        const salvo = { decisao, atributos, impedimento, avisoTecnico, paraAutorizar }
+        textos = [proprias.join('\n')]
+        const so = decidirCom(seriesDitas)
+        if ('tipologia' in so || 'candidatas' in so) decisao = so
+        else ({ decisao, atributos, impedimento, avisoTecnico, paraAutorizar } = salvo)
+        textos = textosDoPedido
+    }
     // "A LINHA MAIS BAIXA" E "A MAIS ALTA" (dono do produto, 18/12/2026: o vendedor não diz o número nem o código — "a linha mais baixa ou a linha mais
     // alta"): entre as linhas das candidatas, a de menor ou a de maior número
     const relativa = /\bmais\s+(baixa|alta)\b/.exec(semAcento(textosDoPedido.join(' ')))

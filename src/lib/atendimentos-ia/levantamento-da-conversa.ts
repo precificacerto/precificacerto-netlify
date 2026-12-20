@@ -201,14 +201,18 @@ export async function lerFamiliasDaEmpresa(tenantId: string): Promise<FamiliasDa
     // a lista de cada família é lida junto com as outras (04/11/2026); a primeira falta, na ordem das famílias, continua sendo a resposta
     // o organograma do fornecedor (15/12/2026) vai na MESMA onda das listas: depende só do fornecedor de cada família, que já veio
     const [listas, caminhos] = await Promise.all([Promise.all(familias.map((f) => supabaseAdmin
-        .from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao, tipo, linha, larg_min_mm, larg_max_mm, alt_min_mm, alt_max_mm, n_vidros').eq('motor_id', f.levantamento.id))),
+        .from('orcamentista_motor_tipologia_detalhe').select('tipologia, descricao, tipo, linha, larg_min_mm, larg_max_mm, alt_min_mm, alt_max_mm, n_vidros, n_perfis, n_insumos').eq('motor_id', f.levantamento.id))),
         caminhosDoOrganograma(familias.map((f) => f.fornecedorId))])
     for (const [i, f] of familias.entries()) {
         const { data, error: erroDaLista } = listas[i]
         if (erroDaLista) return { ok: false, motivo: 'SEM_LISTA_DE_TIPOLOGIAS', frase: FRASE_SEM_LISTA_DE_TIPOLOGIAS, detalhe: `codigo=${erroDaLista.code ?? '-'}` }
-        type LinhaDaDetalhe = { tipologia: unknown; descricao: string | null; tipo: string | null; linha?: unknown; larg_min_mm?: unknown; larg_max_mm?: unknown; alt_min_mm?: unknown; alt_max_mm?: unknown; n_vidros?: unknown }
+        type LinhaDaDetalhe = { tipologia: unknown; descricao: string | null; tipo: string | null; linha?: unknown; larg_min_mm?: unknown; larg_max_mm?: unknown; alt_min_mm?: unknown; alt_max_mm?: unknown; n_vidros?: unknown; n_perfis?: unknown; n_insumos?: unknown }
+        // A CASCA NÃO É OPÇÃO (20/12/2026, a L30-PG102CT: a mesma descrição da porta de giro de vidro, sem nenhuma peça e fora da lista do motor — ela
+        // fazia a pergunta entre três): a tipologia que o detalhe diz ter 0 perfis, 0 vidros e 0 insumos não se calcula, e não entra na escolha.
+        // Contagem ausente (nula) não é zero: fica
+        const ehCasca = (c: LinhaDaDetalhe) => c.n_perfis === 0 && c.n_vidros === 0 && c.n_insumos === 0
         const doMotor = ((data ?? []) as LinhaDaDetalhe[])
-            .filter((c): c is LinhaDaDetalhe & { tipologia: string } => typeof c.tipologia === 'string' && c.tipologia !== '')
+            .filter((c): c is LinhaDaDetalhe & { tipologia: string } => typeof c.tipologia === 'string' && c.tipologia !== '' && !ehCasca(c))
         // um motor sem lista não segue em silêncio: as outras famílias sozinhas esconderiam as tipologias dele
         if (doMotor.length === 0) return { ok: false, motivo: 'SEM_LISTA_DE_TIPOLOGIAS', frase: fraseSemListaDoMotor(f.levantamento.nome, f.rotulo), detalhe: 'linhas=0' }
         // os limites como estão na Detalhe: o que não é número é NULL (ausente não é zero — `tipologias-candidatas.ts`)

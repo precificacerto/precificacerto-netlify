@@ -8554,8 +8554,10 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
         const comGiros = () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const [t, d] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30'], ['PGV-101CT', 'PORTA DE GIRO PARA VIDRO - L-30']]) {
-                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500, n_perfis: 19, n_vidros: 1, n_insumos: 11 })
             }
+            // a CASCA (20/12/2026, a L30-PG102CT): a mesma descrição, sem peça nenhuma — não entra na escolha (senão a pergunta seria entre três)
+            estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: 'PGV-102CT', descricao: 'PORTA DE GIRO PARA VIDRO - L-30', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500, n_perfis: 0, n_vidros: 0, n_insumos: 0 })
         }
         it('O ITEM 11 DO LEVANTAMENTO 43 (20/12/2026): "item 2 é giro", na linha sem porta nem janela, é a PORTA de giro — nunca "não consegui aplicar"', async () => {
             comGiros()
