@@ -524,7 +524,7 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(seriesDasCandidatas(['A40'], cs)).toBeNull()
     })
     it('O ITEM 11 DO LEVANTAMENTO 43 (20/12/2026): a "Linha 25" dos OUTROS itens é preferência — a porta de giro de vidro, que a 25 não tem, sai da 30', () => {
-        const j = (t: string, se: string) => ({ ...c(t, `JANELA DE CORRER 02 FOLHAS - BELÍSSIMA ${se}`, `LINHA 25 (BELÍSSIMA) › ${se}`), tipo: 'Janela de correr', alt_max_mm: null })
+        const j = (t: string, se: string) => ({ ...c(t, `JANELA DE CORRER 02 FOLHAS - BELÍSSIMA ${se}`, `LINHA 25 (BELÍSSIMA) › ${se}`), tipo: 'Janela de correr', alt_max_mm: null as number | null })
         const xs = [
             ...giros, c('L30-PG102RP', 'PORTA DE GIRO COM RIPADO', 'LINHA 30 › 100'),
             c('L42-PG101ST', 'PORTA DE GIRO SEM TRAVESSA - LINHA 42', 'LINHA 42 › 100'), j('BL40-JC200', '40'), j('BL65-JC200', '65'),
