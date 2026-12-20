@@ -808,6 +808,19 @@ export function seriesEmDuvida<C extends Pick<CandidatoDeTipologia, 'tipologia' 
     return series.length < 2 ? null : { linha: [...linhas][0], series, candidatas: cabem.map((c) => c.tipologia) }
 }
 
+/**
+ * As candidatas que só a SÉRIE separa (dono do produto, 20/12/2026): todas no organograma, na mesma linha, em duas séries ou mais. A linha e as
+ * séries, em ordem; null em qualquer outro caso (uma sem caminho, linhas diferentes, uma série só).
+ */
+export function seriesDasCandidatas(candidatas: readonly string[], candidatos: ReadonlyArray<Pick<CandidatoDeTipologia, 'tipologia' | 'caminho'>>): { linha: string; series: string[] } | null {
+    const caminhos = candidatas.map((t) => candidatos.find((c) => c.tipologia === t)?.caminho ?? null)
+    if (caminhos.length < 2 || caminhos.some((c) => c === null || !/^\d+$/.test(serieDoCaminho(c) ?? ''))) return null
+    const linhas = new Set(caminhos.map((c) => linhaDoCaminho(c as string)))
+    if (linhas.size !== 1) return null
+    const series = [...new Set(caminhos.map((c) => serieDoCaminho(c as string) as string))].sort((a, b) => Number(a) - Number(b))
+    return series.length < 2 ? null : { linha: [...linhas][0], series }
+}
+
 /** O nome da linha como o vendedor fala: "LINHA 25 (BELÍSSIMA)" → "Belíssima"; "LINHA 30" → "Linha 30". */
 export function linhaParaOVendedor(linha: string): string {
     const nome = /\(([^)]+)\)/.exec(linha)?.[1]

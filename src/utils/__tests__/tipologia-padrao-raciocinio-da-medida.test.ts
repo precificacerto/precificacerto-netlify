@@ -8,7 +8,7 @@
 import { lerPayloadDaMigracao } from './fixtures/motor-veza/payload-da-migracao'
 import { linhaDizOTipo, trechosDoAcumulado, vocabularioDaObra } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import {
-    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, opcoesEmUmaFrase, travessaDasCandidatas, FECHAMENTO_DITO, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
+    atributosDitos, ehPerguntaDaEtapaUm, falaDeSerie, itensDaPergunta, opcoesDoItem, opcoesEmUmaFrase, seriesDasCandidatas, travessaDasCandidatas, FECHAMENTO_DITO, numeroDaLinhaDoCaminho, numeroDaLinhaDita, fraseDaEtapaUm, fraseDosLimitesDeTodos, fraseDaSerie, vidroDaMaioria, linhaParaOVendedor, menorQueComporta, padraoDaEsquadria, seriesDaPergunta, seriesDaResposta,
     seriesEmDuvida, trocarParaSeries, trocarSerie, type DecisaoDoPadrao, type SeriesDitas,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -513,6 +513,13 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(ehPerguntaDaEtapaUm('Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?')).toBe(true)
         expect(itensDaPergunta('Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?')).toEqual([11])
         expect(ehPerguntaDaEtapaUm('Item 11: é isso mesmo.')).toBe(false)
+    })
+    it('a dúvida de linha que é só de série (20/12/2026): a mesma linha do organograma, duas séries; senão nada', () => {
+        const cs = [c('A40', 'X', 'LINHA 25 (BELÍSSIMA) › 40'), c('A65', 'X', 'LINHA 25 (BELÍSSIMA) › 65'), c('B30', 'X', 'LINHA 30 › 100'), { ...c('SEM', 'X', ''), caminho: null }]
+        expect(seriesDasCandidatas(['A65', 'A40'], cs)).toEqual({ linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'] })
+        expect(seriesDasCandidatas(['A40', 'B30'], cs)).toBeNull()
+        expect(seriesDasCandidatas(['A40', 'SEM'], cs)).toBeNull()
+        expect(seriesDasCandidatas(['A40'], cs)).toBeNull()
     })
     it('os números: da linha no caminho e da linha dita', () => {
         expect(numeroDaLinhaDoCaminho('LINHA 25 (BELÍSSIMA) › 58')).toBe(25)
