@@ -216,6 +216,9 @@ describe('(4) conferirMidiaBaixada — o anexo para o modelo, ou a recusa nomead
             // o exemplo resolvido (16/12/2026): a ficha do caso, as 14 linhas, as duas do WC Social separadas, e sem dado pessoal do cliente
             expect(t).toContain(EXEMPLO_DA_FICHA)
             expect(t).toContain(' 14) 1 | 200 x 60 (2000 x 600 mm) | Telhado fundos | Fixo')
+            // 20/12/2026: a 11 tem o X em "Porta de giro" — o gabarito dizia "nenhuma coluna marcada", e a leitura copiava
+            expect(t).toContain(' 11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | Porta de giro |')
+            expect(EXEMPLO_DA_FICHA).not.toContain('nenhuma coluna marcada')
             expect(t).not.toMatch(/Anderson|Fuhr|Lucena|5017/)
             expect(t.indexOf('FICHA DE MEDIÇÃO EM GRADE')).toBeLessThan(t.indexOf('Um nome de pessoa solto'))
         }

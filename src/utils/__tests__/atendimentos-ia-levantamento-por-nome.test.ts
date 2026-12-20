@@ -8551,6 +8551,46 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
             expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 800)?.tipologia).toBe('LBX-155')
         })
+        const comGiros = () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t, d] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30'], ['PGV-101CT', 'PORTA DE GIRO PARA VIDRO - L-30']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+        }
+        it('O ITEM 11 DO LEVANTAMENTO 43 (20/12/2026): "item 2 é giro", na linha sem porta nem janela, é a PORTA de giro — nunca "não consegui aplicar"', async () => {
+            comGiros()
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | nenhuma coluna | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (1.000 x 2.300): como ele é na obra?')
+            // o modelo propõe um valor que não vale: não vira erro na etapa 1
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'JANELA DE GIRO' }] })
+            await chamar('item 2 é giro')
+            expect(ultimoEnviado()).not.toMatch(/Não consegui aplicar/)
+            expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia).toBe('PGV-100ST')
+            expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
+        })
+        it('a resposta que não fecha o item, com o modelo propondo um valor que não vale: a pergunta do item volta, nunca "não consegui aplicar" (20/12/2026)', async () => {
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'WC | nenhuma coluna | MIV')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: LIDOS })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            // o motor do teste não tem porta de giro: o item 2 continua sem tipo, e o modelo propõe um código que não existe
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'NAO-EXISTE-NO-MOTOR' }] })
+            await chamar('item 2 é giro')
+            expect(ultimoEnviado()).not.toMatch(/Não consegui aplicar/)
+            expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
+        })
+        it('"porta de abrir" é porta de giro (20/12/2026)', async () => {
+            comGiros()
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | porta de abrir | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia).toBe('PGV-100ST')
+        })
         it('uma linha só de item na foto (não é ficha): a pergunta de sempre', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: '1) 2 | 150 x 120 (1500 x 1200 mm) | Sala', itens: [LIDOS[0]] })

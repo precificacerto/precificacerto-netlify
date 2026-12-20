@@ -483,6 +483,8 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(fraseDaEtapaUm([], [{ ordem: 11, largura_mm: 1000, altura_mm: 2300, opcoes: opcoesDoItem(d, lambris) }])).toBe('Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?')
         expect(dec([`${SO_GIRO} | 155`])).toEqual({ tipologia: 'L30-PG103CL' })
         expect(dec([`${SO_GIRO} | 210 mm`])).toEqual({ tipologia: 'L30-PG104CL' })
+        // "porta de abrir" é a de giro (20/12/2026): sem material, o mesmo padrão do lambri
+        expect(tipos(dec(['11) 1 | 1000 x 2300 mm | Hall | porta de abrir']))).toEqual(['L30-PG102CL', 'L30-PG103CL', 'L30-PG104CL'])
         // "6T": o vidro, sem travessa — nem o ripado, nem a de travessa
         expect(dec([`${SO_GIRO} | 6T`])).toEqual({ tipologia: 'L30-PG100ST' })
         // sem vidro dito (só o lambri), a de vidro continua entre as candidatas: o filtro do vidro só age quando o vidro é dito
