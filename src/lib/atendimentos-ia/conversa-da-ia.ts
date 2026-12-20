@@ -180,7 +180,7 @@ import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
-import { comOTextoDaImagem, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
+import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
 import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
 export const SAIDA_SO_O_ARQUIVO = '[o arquivo do orçamento foi enviado, sem texto]'
@@ -226,7 +226,7 @@ import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tip
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
-import { atributosNoLog, falaDeSerie, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, falaDeSerie, seriesDasCandidatas, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -509,6 +509,8 @@ type Rastro = {
     entendidos: number
     /** A etapa do levantamento da ficha, lida das saídas gravadas (17/12/2026), e se a mensagem a corrige. */
     etapaLida?: string
+    /** O PASSO DO ROTEIRO DA FICHA (dono do produto, 20/12/2026): "passo1:novo", "passo2:serie", "passo3:item11", "passo4:arquivo"… — onde o agente estava. */
+    roteiro?: string
     /** A mídia da mensagem (18/11/2026), `<tipo>:<desfecho>` — `imagem:lida`, `audio:audio`, `pdf:pdf_grande`…; '-' sem mídia. Nunca a legenda nem o nome. */
     midia: string
     /** A rajada (pedido 0029): quantas entradas este turno juntou (`entradas=N`), e quantas mídias delas não se leram; '-' sem rajada. */
@@ -539,7 +541,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
         // a montagem e os padrões (05/11/2026)
-        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '') + (r.etapaLida ? ` etapa=${r.etapaLida}` : '')
+        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '') + (r.etapaLida ? ` etapa=${r.etapaLida}` : '') + (r.roteiro ? ` roteiro=${r.roteiro}` : '')
         + (r.midia === '-' ? '' : ` midia=${r.midia}`) + (r.rajada === '-' ? '' : ` rajada=${r.rajada}`)
         + (r.complementos > 0 ? ` complementos=${r.complementos}` : '') + (r.tipologiasDoModeloNoComplemento > 0 ? ` tipologia_do_modelo_no_complemento=${r.tipologiasDoModeloNoComplemento}` : '')
     console.error(`${PREFIXO_DO_LOG_DA_IA} levantamento=${r.levantamento} rota=${r.rota} propostos=${r.propostos} descartados=${r.descartados} enviou=${r.enviou ? 'sim' : 'nao'} desfecho=${desfecho}${admin} nome=${r.nome} aberta=${r.aberta}${contexto}${ia}${detalhe ? ` ${detalhe}` : ''}`)
@@ -2672,18 +2674,31 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     if (dadosAbertos.endereco && dadosDaMensagem.cliente.endereco === undefined) dadosDaMensagem.cliente.endereco = dadosAbertos.endereco
                 } else if (lido === null && nomeDaImagem !== null && comImagem !== null) {
                     const nomeLido = nomeSemPrefixo(nomeDaImagem)
-                    const endereco = dadosDaMensagem.cliente.endereco ?? lerDadosDaMensagem(proposta, textoComImagem).cliente.endereco
-                    const dados = { ...(endereco ? { endereco } : {}), ...(comImagem.vidros.length ? { vidros: comImagem.vidros } : {}), ...(textoDaImagem ? { texto: textoDaImagem } : {}) }
-                    const p: PerguntaEmAberto = { pergunta: 'CONFIRMAR_DA_IMAGEM', nome: nomeLido, levantamentos: [], itens: comImagem.itens, dadosDaImagem: dados }
-                    // sem a 20261118000004 a pergunta não fica guardada: a conversa segue como antes (pergunta de quem é), e o log diz
-                    if (guardaPergunta && await gravarPerguntaEmAberto(c.tenantId, c.remetenteId, p)) {
-                        rastro.rota = 'DA_IMAGEM'
+                    // O ROTEIRO DA FICHA, PASSO 1 (dono do produto, 20/12/2026: "existindo deve perguntar se é atualização, não existindo deve criar
+                    // questionando sobre a predominância dos perfis"): a FICHA (duas linhas de item ou mais) de um cliente sem levantamento é criada sem
+                    // pergunta; com levantamento do mesmo nome, a pergunta é se ela o atualiza. A foto que não é ficha segue com a confirmação curta
+                    const fichaDaFoto = linhasDeItemDaFicha(textoDaImagem) >= 2
+                    const doNomeLido = fichaDaFoto ? compararNome(nomeLido, doRemetente ?? await lerLevantamentos(c.tenantId, c.remetenteId, false)) : null
+                    if (doNomeLido?.tipo === 'NOVO') {
+                        lido = nomeLido
                         rastro.nome = 'da_imagem'
-                        rastro.daImagem = 'perguntou'
-                        const frase = fraseDeConfirmarDaImagem(nomeLido, dados)
-                        return await falar(aberta?.texto === frase ? fraseDeConfirmarDaImagemEmOutrasPalavras(nomeLido, dados) : frase, aberta?.texto === frase ? 'nao-avancou' : 'confirmar-da-imagem')
+                        rastro.daImagem = 'ficha_nova'
+                        rastro.roteiro = 'passo1:novo'
+                    } else {
+                        const endereco = dadosDaMensagem.cliente.endereco ?? lerDadosDaMensagem(proposta, textoComImagem).cliente.endereco
+                        const dados = { ...(endereco ? { endereco } : {}), ...(comImagem.vidros.length ? { vidros: comImagem.vidros } : {}), ...(textoDaImagem ? { texto: textoDaImagem } : {}) }
+                        const p: PerguntaEmAberto = { pergunta: 'CONFIRMAR_DA_IMAGEM', nome: nomeLido, levantamentos: [], itens: comImagem.itens, dadosDaImagem: dados }
+                        // sem a 20261118000004 a pergunta não fica guardada: a conversa segue como antes (pergunta de quem é), e o log diz
+                        if (guardaPergunta && await gravarPerguntaEmAberto(c.tenantId, c.remetenteId, p)) {
+                            rastro.rota = 'DA_IMAGEM'
+                            rastro.nome = 'da_imagem'
+                            rastro.daImagem = 'perguntou'
+                            if (doNomeLido?.tipo === 'IGUAL') { rastro.roteiro = 'passo1:existe'; return await falar(fraseDaFichaDeLevantamentoExistente(doNomeLido.existente.nome), 'confirmar-da-imagem') }
+                            const frase = fraseDeConfirmarDaImagem(nomeLido, dados)
+                            return await falar(aberta?.texto === frase ? fraseDeConfirmarDaImagemEmOutrasPalavras(nomeLido, dados) : frase, aberta?.texto === frase ? 'nao-avancou' : 'confirmar-da-imagem')
+                        }
+                        rastro.daImagem = 'sem_migracao'
                     }
-                    rastro.daImagem = 'sem_migracao'
                 }
                 // O PEDIDO DE ORÇAMENTO (dono do produto, 18/11/2026: "são DOIS PEDIDOS DIFERENTES"): a lista dos orçamentos em aberto e a escolha
                 // por `opcao` manda o arquivo dele; o nome dito com a palavra "orçamento" e nenhum item busca os ORÇAMENTOS — um, o arquivo; mais de
@@ -3043,7 +3058,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         // A ETAPA 1 NÃO CONFERE LIMITE (dono do produto, 16/12/2026: "o critério do motor, de medida mínima, máxima ou as outras coisas serão
         // aplicadas somente depois da confirmação do vendedor"): no turno da FICHA, a tipologia entendida fica, caiba ou não na medida
-        const ehFicha = !!c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2
+        // A FICHA QUE ATUALIZA O LEVANTAMENTO QUE JÁ EXISTE (o roteiro, passo 1, dono do produto, 20/12/2026): o "sim" à pergunta "A ficha é
+        // atualização dele?" traz a ficha guardada — e ela segue o MESMO roteiro da ficha nova (a série, um item por vez, o arquivo, os limites só
+        // depois do "sim"). Antes, ela caía no caminho antigo e mandava tudo junto, inclusive o limite (20/12/2026, o levantamento 43)
+        const textoDaFicha = textoDaImagem ?? (rastro.daImagem === 'confirmou' && linhasDeItemDaFicha(textoDaFotoGuardado) >= 2 ? textoDaFotoGuardado : null)
+        const ehFicha = (!!c.midia && linhasDeItemDaFicha(textoDaImagem) >= 2) || (textoDaImagem === null && textoDaFicha !== null)
+        if (textoDaImagem === null && textoDaFicha !== null) rastro.roteiro = 'passo1:atualiza'
         // A RESPOSTA À PERGUNTA DA SÉRIE (16/12/2026) ainda é a ETAPA 1: a série dita fecha os itens em dúvida, e o turno entrega o levantamento.
         // A resposta é lida pelo CÓDIGO ("40 para tudo, menos o 3 e o 5"), nunca pelo modelo
         // A ETAPA VEM DAS SAÍDAS GRAVADAS, NÃO SÓ DA ÚLTIMA (dono do produto, 17/12/2026, o caso Anderson: "Se corrige o levantamento, se gera um novo
@@ -3076,7 +3096,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // a linha da ficha do item (a desta foto, ou a gravada) que não diz tipo nem porta/janela — e que o vendedor não respondeu pelo número agora
         const tiposDoMotor = [...new Set(tabela.candidatos.map((x) => x.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
         const linhaSemTipo = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): boolean => {
-            const pedido = textoDaImagem !== null ? pedidoDaLinha(textoDaImagem, item) : pedidosGuardados.get(item.ordem) ?? null
+            const pedido = textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem) ?? null
             if (pedido === null || linhaDizOTipo(pedido, tiposDoMotor)) return false
             // a resposta é dele: citado pelo número, ou o único item da pergunta ("Item 11 (…): é lambri duplo 100, 155 ou 210 mm?" — "155")
             return !(respondeASerie && (new RegExp(`(^|\\D)${item.ordem}(\\D|$)`).test(c.texto) || itensDaPergunta(etapaLida?.saida ?? '').join() === String(item.ordem)))
@@ -3275,7 +3295,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // na etapa 1, o item que não fechou é decidido de novo só pelo que a ficha diz DELE (a linha dele) e pelas linhas gerais da ficha
                 const fechou = (d: typeof decidido) => 'tipologia' in d.decisao || d.decisao.motivo === 'SERIE' || (d.decisao.motivo === 'LIMITES' && d.paraAutorizar !== null)
                 if (etapaUm && !fechou(decidido)) {
-                    const pedidoProprio = textoDaImagem !== null ? pedidoDaLinha(textoDaImagem, item) : pedidosGuardados.get(item.ordem) ?? null
+                    const pedidoProprio = textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem) ?? null
                     if (pedidoProprio) {
                         // A RESPOSTA É DO ITEM PERGUNTADO (dono do produto, 18/12/2026, o item 11 do caso Anderson: "O item 11 (1.000 x 2.300): como ele é na
                         // obra?" — "Giro"): com um item só na pergunta, ou citado pelo número na resposta, a resposta entra na linha DELE
@@ -3283,7 +3303,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         const propria = linhaDoPedido(item, doItem ? `${pedidoProprio} | ${c.texto}` : pedidoProprio)
                         const daFicha = [propria, ...(respondeASerie ? [c.texto] : [])]
                         const deNovo = padraoDaEsquadria(item, null, filtrarPeloAcumulado(tabela.candidatos, daFicha).lidos, tabela.candidatos, variaveisDaCandidata, respostaCurta,
-                            [...daFicha, ...(textoDaImagem !== null ? [textoDaImagem] : textosDaFoto)], seriesDoItem)
+                            [...daFicha, ...(textoDaFicha !== null ? [textoDaFicha] : textosDaFoto)], seriesDoItem)
                         if (fechou(deNovo)) { decidido = deNovo; rastro.pelaLinhaDoItem = `${rastro.pelaLinhaDoItem}${rastro.pelaLinhaDoItem ? ',' : ''}e${item.ordem}` }
                     }
                 }
@@ -3294,7 +3314,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // como a entendida, e o limite se pergunta depois do "sim" (a etapa 2)
                 if (avisoTecnico !== null) rastro.semModelo = `${rastro.semModelo}${rastro.semModelo ? ' | ' : ''}e${item.ordem}:${avisoTecnico}`
                 const entendida = etapaUm && 'motivo' in padrao && padrao.motivo === 'LIMITES' ? (paraAutorizar as { tipologia: string } | null)?.tipologia ?? null : null
-                if (etapaUm && 'motivo' in padrao && padrao.motivo === 'SERIE') duvidasDaSerie.push({ ordem: item.ordem, linha: padrao.linha, series: padrao.series })
+                // A DÚVIDA DE "LINHA" QUE É SÓ DE SÉRIE (dono do produto, 20/12/2026, o item 3 do levantamento 43: "Falta de configuração — a linha de
+                // produto padrão [...] VEZA | BELÍSSIMA 40 e VEZA | BELÍSSIMA 65"): as candidatas estão na mesma linha do organograma e só a série as
+                // separa — entra na pergunta única da série, nunca como falta de configuração
+                const serieDaLinha = etapaUm && 'motivo' in padrao && padrao.motivo === 'LINHA' ? seriesDasCandidatas(padrao.candidatas, tabela.candidatos) : null
+                if (serieDaLinha !== null) duvidasDaSerie.push({ ordem: item.ordem, ...serieDaLinha })
+                else if (etapaUm && 'motivo' in padrao && padrao.motivo === 'SERIE') duvidasDaSerie.push({ ordem: item.ordem, linha: padrao.linha, series: padrao.series })
                 else if (entendida !== null) { item.tipologia = entendida; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${entendida}`) }
                 else if ('tipologia' in padrao) {
                     item.tipologia = padrao.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${padrao.tipologia}`)
@@ -3641,13 +3666,23 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // depois do "sim". Gravado já no turno da ficha, ANTES da pergunta (18/12/2026: a resposta "155" à pergunta do tamanho do lambri não
             // achava a linha do item, porque o pedido só era gravado junto com o arquivo). Sem a coluna, o log diz `pedido=sem_migracao`
             // no turno da resposta à série não há foto: os pedidos são os gravados no turno da ficha
-            const pedidos = textoDaImagem === null ? new Map(pedidosGuardados)
-                : new Map(aplicada.itens.flatMap((i): Array<[number, string]> => { const p = pedidoDaLinha(textoDaImagem, i); return p ? [[i.ordem, p]] : [] }))
-            const gravados = pedidos.size && textoDaImagem !== null ? await gravarPedidos(c.tenantId, rastro.levantamento, pedidos) : 0
+            const pedidos = textoDaFicha === null ? new Map(pedidosGuardados)
+                : new Map(aplicada.itens.flatMap((i): Array<[number, string]> => { const p = pedidoDaLinha(textoDaFicha, i); return p ? [[i.ordem, p]] : [] }))
+            const gravados = pedidos.size && textoDaFicha !== null ? await gravarPedidos(c.tenantId, rastro.levantamento, pedidos) : 0
             rastro.daImagem = `leitura pedido=${gravados === 'sem_migracao' ? 'sem_migracao' : `${gravados}/${aplicada.itens.length}`}`
-            if (duvidasDaSerie.length || semTipo.length) {
-                return await responder(fraseDaEtapaUm(duvidasDaSerie, semTipo.map((i) => ({ ...i, opcoes: semTipoNaEtapaUm.get(i.ordem)?.opcoes })), vidroDaMaioria(aplicada.itens.map((i) => i.vidro ?? null))), 'pergunta-da-serie',
+            // UMA PERGUNTA POR VEZ (o roteiro da ficha, dono do produto, 20/12/2026: "Deveria perguntar uma única vez a série, e definir como regra 1
+            // pergunta por vez"): primeiro a PREDOMINÂNCIA dos perfis (a série, uma vez, para todos os itens em dúvida); respondida, os itens que não
+            // fecharam, UM DE CADA VEZ, na ordem; nenhum, o arquivo (passo 4). Os limites só depois do "sim" (passo 5)
+            if (duvidasDaSerie.length) {
+                rastro.roteiro = 'passo2:serie'
+                return await responder(fraseDaEtapaUm(duvidasDaSerie, [], vidroDaMaioria(aplicada.itens.map((i) => i.vidro ?? null))), 'pergunta-da-serie',
                     `serie_em_duvida=${duvidasDaSerie.length} sem_tipo=${motivos || '-'}`, false)
+            }
+            if (semTipo.length) {
+                const [proximo] = semTipo
+                rastro.roteiro = `passo3:item${proximo.ordem}`
+                return await responder(fraseDaEtapaUm([], [{ ...proximo, opcoes: semTipoNaEtapaUm.get(proximo.ordem)?.opcoes }]), 'pergunta-da-serie',
+                    `serie_em_duvida=0 sem_tipo=${motivos || '-'}`, false)
             }
             // A TROCA DE SÉRIE QUE NÃO ALCANÇOU TODOS (dono do produto, 17/12/2026: "Tal item não foi porque não tinha, e aí a pergunta permanece, e
             // se caso for confirmado que está certo, se gera o PDF. O PDF é a última instância da primeira etapa"): o item sem a série dita, ou com a
@@ -3660,6 +3695,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const envio = await enviarDocumento(c.wuzapiToken, c.telefone, folha.nomeDoArquivo, folha.pdf)
             const doArquivo = `arquivo_paginas=${folha.paginas} arquivo_enviado=${envio.ok ? 'sim' : `nao status_arquivo=${statusDoEnvio(envio)}`}`
             if (!envio.ok) return await responder(FALHA_NO_ENVIO_DO_ARQUIVO, 'arquivo-nao-enviado', doArquivo, false)
+            rastro.roteiro = 'passo4:arquivo'
             return await responder(fraseDoLevantamentoEmArquivo(dados.numero, dados.cliente.nome), 'arquivo', doArquivo, false)
         }
         if (pendencia) {
@@ -3682,6 +3718,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     ...outrosSemPadrao.map((x) => `${n > 1 ? `Item ${x.ordem}: ` : ''}${x.frase}`),
                     ...(resto.length ? [perguntaDasPendencias(resto, n, null, filtro.jaDito)] : []),
                 ]
+                if (naEtapaDaFicha) rastro.roteiro = 'passo5:limites'
                 return await falar(comAsDoVendedor(linhas.join('\n')), 'nenhuma-cabe')
             }
             const recusa = aplicada.recusas[0]

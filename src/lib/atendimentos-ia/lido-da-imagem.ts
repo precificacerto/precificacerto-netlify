@@ -28,6 +28,11 @@ const doQueFoiLido = (nome: string, d: DadosDaImagem) =>
 
 /** A confirmação curta, antes de gravar: o nome, a cidade e o vidro lidos só da imagem. Entre aspas, para a redação nunca os perder. */
 export const fraseDeConfirmarDaImagem = (nome: string, d: DadosDaImagem) => `Li na foto: é do ${doQueFoiLido(nome, d)}?`
+/**
+ * A FICHA DE CLIENTE QUE JÁ TEM LEVANTAMENTO (dono do produto, 20/12/2026: "existindo deve perguntar se é atualização"): a pergunta é essa, curta.
+ * Não existindo, nada se pergunta — o levantamento é criado e o roteiro segue para a predominância dos perfis.
+ */
+export const fraseDaFichaDeLevantamentoExistente = (nome: string) => `Já existe o levantamento “${nome}”. A ficha é atualização dele?`
 /** A mesma pergunta, em outras palavras — quando a resposta não disse sim nem não. */
 export const fraseDeConfirmarDaImagemEmOutrasPalavras = (nome: string, d: DadosDaImagem) =>
     `Só para eu não anotar errado: o levantamento da foto é do ${doQueFoiLido(nome, d)}? Me responda sim ou me diga de quem é.`

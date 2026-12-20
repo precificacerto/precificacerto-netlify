@@ -8557,6 +8557,108 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamarComMidia(foto())
             expect(ultimoEnviado()).not.toContain('Confere?')
         })
+        /**
+         * O ROTEIRO DA FICHA (dono do produto, 20/12/2026): "existindo deve perguntar se é atualização, não existindo deve criar questionando sobre
+         * a predominância dos perfis" e "1 pergunta por vez".
+         */
+        it('roteiro, passo 1: a ficha de cliente SEM levantamento é criada sem perguntar de quem é', async () => {
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto({ caption: undefined }))
+            expect(ultimoEnviado()).not.toMatch(/Li na foto|Já existe/)
+            expect(itensDe(doPedro()?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual([[1500, 1200], [750, 850]])
+            expect(linhaIa().pop()).toContain('roteiro=passo4:arquivo')
+        })
+        it('roteiro, passo 1: a ficha de cliente COM levantamento pergunta se é atualização; o "sim" segue o mesmo roteiro da ficha nova', async () => {
+            llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
+            await chamar('Levantamento Casa do Pedro: DP-02 1200 x 1000')
+            // o levantamento de antes de ontem: a montagem expirou (24 h), como o 43 do caso real
+            const velho = new Date(Date.now() - 3 * 86400000).toISOString()
+            for (const l of levantamentos()) { l.criado_em = velho; l.atualizado_em = velho }
+            estado.db.orcamentista_mensagem = []
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto({ caption: undefined }))
+            expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
+            expect(linhaIa().pop()).toContain('roteiro=passo1:existe')
+            llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
+            await chamar('sim')
+            const ia = linhaIa().pop() as string
+            expect(ia).toContain('roteiro=passo4:arquivo')
+            expect(ultimoEnviado()).toMatch(/o arquivo está acima\.\n\nConfere\?/)
+            expect(itensDe(doPedro()?.id).map((i) => [i.largura_mm, i.altura_mm])).toEqual([[1500, 1200], [750, 850]])
+        })
+        it('roteiro, passo 3: UMA pergunta por vez — o primeiro item sem tipo; respondido, o seguinte', async () => {
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('Sala | Vidros correr | 6T (vidro temperado 6 mm)', 'Sala | nenhuma coluna | 6T').replace('WC | Maxim ar | MIV', 'WC | nenhuma coluna | MIV')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: LIDOS })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 1 (1.500 x 1.200): como ele é na obra?')
+            expect(linhaIa().pop()).toContain('roteiro=passo3:item1')
+            llmResponde({})
+            await chamar('janela de correr')
+            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
+        })
+        it('O CASO DO LEVANTAMENTO 43 (20/12/2026), de ponta a ponta: atualização? → a série, uma vez → um item por vez → o arquivo; nunca o limite antes do "sim"', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t] of [['BL40-JC200'], ['BL65-JC200']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'JANELA DE CORRER 02 FOLHAS - BELISSIMA', tipo: 'Janela de correr', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                { id: 'o-b40', fornecedor_id: 'f-wolff', tipologia: 'BL40-JC200', linha: 'LINHA 25 (BELÍSSIMA)', serie: '40' },
+                { id: 'o-b65', fornecedor_id: 'f-wolff', tipologia: 'BL65-JC200', linha: 'LINHA 25 (BELÍSSIMA)', serie: '65' },
+            ]
+            // o levantamento que já existia, com a montagem expirada
+            llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
+            await chamar('Levantamento Casa do Pedro: DP-02 1200 x 1000')
+            const velho = new Date(Date.now() - 3 * 86400000).toISOString()
+            for (const l of levantamentos()) { l.criado_em = velho; l.atualizado_em = velho }
+            estado.db.orcamentista_mensagem = []
+            // a ficha: o item 1 é janela de correr (a série em dúvida), o 2 não diz o tipo
+            const X = FICHA.replace('Sala | Vidros correr | 6T (vidro temperado 6 mm)', 'Sala | janela de correr 2 folhas | 6T').replace('WC | Maxim ar | MIV', 'WC | nenhuma coluna | MIV')
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: LIDOS })
+            await chamarComMidia(foto({ caption: undefined }))
+            expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
+            llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
+            await chamar('sim')
+            // passo 2: SÓ a série — o item 2 não vem junto
+            expect(ultimoEnviado()).toMatch(/^Vou montar na linha Belíssima.*Considero a série 40 ou 65\?$/)
+            expect(ultimoEnviado()).not.toMatch(/item 2/i)
+            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
+            llmResponde({})
+            await chamar('40')
+            // passo 3: o item 2, sozinho
+            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
+            llmResponde({})
+            await chamar('maxim ar')
+            // passo 4: o arquivo, sem limite nenhum
+            expect(ultimoEnviado()).toMatch(/o arquivo está acima\.\n\nConfere\?/)
+            expect(linhaIa().pop()).toContain('roteiro=passo4:arquivo')
+            expect(itensDe(doPedro()?.id).map((i) => i.tipologia)).toEqual(['BL40-JC200', 'DP-01'])
+        })
+        it('o item 3 do levantamento 43: a dúvida entre "VEZA | BELÍSSIMA 40" e "65" é a pergunta da série, nunca "falta de configuração"', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            const pci: Array<[string, string, number | null, number | null, string]> = [['BL40-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 40', 1200, 2320, '40'], ['BL40-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 40', 1200, 2320, '40'],
+                ['BL65-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 65', 1500, 2450, '65'], ['BL65-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 65', null, null, '65']]
+            for (const [t, d, lm, am, se] of pci) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo: 'Porta', linha: `VEZA | BELÍSSIMA ${se}`, larg_min_mm: null, larg_max_mm: lm, alt_min_mm: null, alt_max_mm: am })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                ...pci.map(([t, , , , se], k) => ({ id: `o-p${k}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 25 (BELÍSSIMA)', serie: se })),
+            ]
+            const X = FICHA.replace('1) 2 | 150 x 120 (1500 x 1200 mm) | Sala | Vidros correr | 6T (vidro temperado 6 mm)', '1) 1 | 150 x 235 (1500 x 2350 mm) | Suíte | Persiana + porta integrada de correr | 6T')
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [{ ordem: 1, largura_mm: 1500, altura_mm: 2350, quantidade: 1 }, LIDOS[1]] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toMatch(/Considero a série 40 ou 65\?$/)
+            expect(ultimoEnviado()).not.toMatch(/configura/i)
+            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
+        })
         it('a ficha do levantamento em montagem: gravada nele, e a resposta é o arquivo', async () => {
             llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
             await chamar('Levantamento Casa do Pedro: DP-02 1200 x 1000')
