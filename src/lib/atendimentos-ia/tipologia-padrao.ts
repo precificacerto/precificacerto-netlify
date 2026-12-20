@@ -423,7 +423,9 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     const doItem = textosDoPedido.flatMap((t) => t.split('\n')).filter((l) => medidasDaLinha(l).some((m) => m.largura_mm === item.largura_mm && m.altura_mm === item.altura_mm))
     // sem as medidas ("1000 x 2300 mm" não é a espessura do vidro)
     const textoDoItem = semAcento(doItem.join(' ')).replace(/\d[\d.,]*\s*x\s*\d[\d.,]*(\s*mm)?/g, ' ')
-    if (/\bgiro\b/.test(textoDoItem) && !FECHAMENTO_DITO.test(textoDoItem)) {
+    // "abrir" também é giro ("porta de abrir", dono do produto, 20/12/2026), menos na portinhola
+    const ditoGiro = /\bgiro\b/.test(textoDoItem) || (/\babrir\b/.test(textoDoItem) && !/\bportinhola/.test(textoDoItem))
+    if (ditoGiro && !FECHAMENTO_DITO.test(textoDoItem)) {
         const salvo = { atributos, impedimento, avisoTecnico, paraAutorizar }
         const antes = textos
         textos = [...textosDoPedido.map((t) => t.split('\n').filter((l) => !ehGeral(l)).map((l) => (doItem.includes(l) ? `${l} | ${FECHAMENTO_PADRAO_DO_GIRO}` : l)).join('\n')), `linha ${LINHA_PADRAO_DO_GIRO}`]

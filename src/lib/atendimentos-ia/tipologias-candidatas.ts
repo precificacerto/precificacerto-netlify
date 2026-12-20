@@ -265,7 +265,8 @@ const SEM_PERSIANA = /\bsem\s+persianas?\b/
  */
 const SIGLA_FIXO_EMBAIXO = /\bFE\b/
 export function vocabularioDaObra(linhaCrua: string, tipos: readonly string[]): string {
-    const linha = SIGLA_FIXO_EMBAIXO.test(linhaCrua) && !/\bfix[oa]s?\b/.test(semAcento(linhaCrua)) ? `${linhaCrua} [fixo embaixo]` : linhaCrua
+    const comFixo = SIGLA_FIXO_EMBAIXO.test(linhaCrua) && !/\bfix[oa]s?\b/.test(semAcento(linhaCrua)) ? `${linhaCrua} [fixo embaixo]` : linhaCrua
+    const linha = giroDaObra(comFixo, tipos)
     const t = semAcento(linha)
     if (!DIZ_PERSIANA.test(t) || SEM_PERSIANA.test(t)) return linha
     if (!tipos.some((tipo) => palavrasDoTipo(tipo).includes('correr'))) return linha
@@ -274,6 +275,26 @@ export function vocabularioDaObra(linhaCrua: string, tipos: readonly string[]): 
     if (palavrasDeAbertura(linha).size === 0) acrescimo.push(ABERTURA_SEM_PALAVRA)
     if (tiposDitos(linha, tipos).size === 0) acrescimo.push('de correr')
     return acrescimo.length === 0 ? linha : `${linha} [${acrescimo.join(' ')} com persiana]`
+}
+
+/**
+ * O GIRO COMO SE FALA NA OBRA (dono do produto, 20/12/2026: "Porta de abrir, ou giro são a mesma que usam dobradiça"; o item 11 do levantamento
+ * 43: "item 11 é giro" virou "janela de giro", que o motor não tem). Duas regras, só quando o motor tem um tipo com "giro":
+ * - "abrir" é giro ("porta de abrir" é "porta de giro"), menos na portinhola, que tem o tipo próprio ("Portinhola de abrir");
+ * - o giro dito sem porta nem janela é PORTA quando, no motor, todo tipo de giro é de porta (na VEZA, "Porta de giro") — nunca a janela
+ *   presumida, que o motor não tem de giro.
+ */
+export function giroDaObra(linha: string, tipos: readonly string[]): string {
+    const deGiro = tipos.filter((tipo) => palavrasDoTipo(tipo).includes('giro'))
+    if (deGiro.length === 0) return linha
+    const t = semAcento(linha)
+    const abrir = /\babrir\b/.test(t) && !/\bportinhola/.test(t) && !/\bgiro\b/.test(t)
+    const ditoGiro = abrir || /\bgiro\b/.test(t)
+    if (!ditoGiro) return linha
+    const acrescimo: string[] = []
+    if (abrir) acrescimo.push('de giro')
+    if (palavrasDeAbertura(linha).size === 0 && deGiro.every((tipo) => /\bporta\b/.test(semAcento(tipo)))) acrescimo.unshift('porta')
+    return acrescimo.length === 0 ? linha : `${linha} [${acrescimo.join(' ')}]`
 }
 
 /**

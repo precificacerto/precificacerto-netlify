@@ -3549,7 +3549,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const reenvioIgual = (aplicada.descartados === 0 && agrupamento.caminhos.length > 0 && agrupamento.caminhos.every((x) => x.caminho === 'IGNORADA_IGUAL'))
             // a lista que SUBSTITUI e deixa tudo como estava é a mesma lista, reenviada (25/11/2026)
             || (substituir && nadaMudou)
-        if (nadaMudou && aplicada.propostos > 0 && !reenvioIgual) return await falar(fraseDeNaoApliquei(nome), 'nao-avancou')
+        // NA RESPOSTA À PERGUNTA DA ETAPA 1 (o roteiro da ficha, 20/12/2026: "item 11 é giro" respondia "Não consegui aplicar [...] valor não aceito"):
+        // o que o modelo propôs e não valeu não vira erro — quem decide o item é o código, e o roteiro segue para a próxima pergunta
+        if (nadaMudou && aplicada.propostos > 0 && !reenvioIgual && !respondeASerie) return await falar(fraseDeNaoApliquei(nome), 'nao-avancou')
 
         // A CONTAGEM FINAL CONFERE COM A MENSAGEM (dono do produto, 25/11/2026; pedido 0026: "linhas lidas = itens gravados, e a soma das quantidades
         // bate. Se não bater, não entrega"). Vale para a LISTA que é o conteúdo inteiro do levantamento (o novo, ou o substituído): cada esquadria

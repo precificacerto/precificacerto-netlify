@@ -4,7 +4,7 @@
  * (DP-02 altura 388 a 2.439, largura sem limite; DP-100 altura 1.736 a 3.036).
  */
 import {
-    PEDIDO_DE_CONFIRMAR_A_MEDIDA, ABERTURA_SEM_PALAVRA, medidasNaOrdemEscrita, vocabularioDaObra, aberturaCompativel, blocosDaFicha, trechosDoAcumulado, aberturaDaDescricao, aberturaDita, aberturaDoItem, cabeNosLimites, filtrarPorAbertura,
+    PEDIDO_DE_CONFIRMAR_A_MEDIDA, ABERTURA_SEM_PALAVRA, giroDaObra, tiposDitos, medidasNaOrdemEscrita, vocabularioDaObra, aberturaCompativel, blocosDaFicha, trechosDoAcumulado, aberturaDaDescricao, aberturaDita, aberturaDoItem, cabeNosLimites, filtrarPorAbertura,
     descricaoNoPrompt, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, limitesNoPrompt, numeroOuNulo, palavrasDeAbertura, type CandidatoParaAProposta,
 } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { CRITERIOS_DO_AGRUPAMENTO, agruparIguais, itemCompleto, itemVazio, type ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -314,5 +314,24 @@ describe('A PALAVRA DECIDE ENTRE JANELA E PORTA (dono do produto, 20/11/2026 —
         expect(medidasNaOrdemEscrita(asDuas, ['1,50 x 1,20', '1,20 x 1,50'])).toBe(asDuas)
         const semLinha = { largura_mm: 1200, altura_mm: 1500 }
         expect(medidasNaOrdemEscrita(semLinha, ['sem medida'])).toBe(semLinha)
+    })
+})
+
+describe('o giro como se fala na obra (dono do produto, 20/12/2026: "Porta de abrir, ou giro são a mesma")', () => {
+    const tipos = ['Porta de giro', 'Portinhola de abrir', 'Janela de correr']
+    it('"abrir" é giro, menos na portinhola; o giro sem porta nem janela é porta quando todo giro do motor é de porta', () => {
+        expect(giroDaObra('porta de abrir', tipos)).toBe('porta de abrir [de giro]')
+        expect(giroDaObra('Hall | abrir', tipos)).toBe('Hall | abrir [porta de giro]')
+        expect(giroDaObra('item 11 é giro', tipos)).toBe('item 11 é giro [porta]')
+        expect(giroDaObra('portinhola de abrir', tipos)).toBe('portinhola de abrir')
+        expect(giroDaObra('janela de giro', tipos)).toBe('janela de giro')
+        expect(giroDaObra('porta de correr', tipos)).toBe('porta de correr')
+        // sem giro no motor, nada muda
+        expect(giroDaObra('porta de abrir', ['Janela de correr'])).toBe('porta de abrir')
+        // com janela de giro no motor, o giro solto não vira porta
+        expect(giroDaObra('é giro', ['Porta de giro', 'Janela de giro'])).toBe('é giro')
+    })
+    it('o tipo dito: "porta de abrir" diz Porta de giro', () => {
+        expect([...tiposDitos(vocabularioDaObra('porta de abrir', tipos), tipos)]).toContain('Porta de giro')
     })
 })
