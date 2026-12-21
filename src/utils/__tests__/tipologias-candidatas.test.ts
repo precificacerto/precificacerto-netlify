@@ -4,7 +4,7 @@
  * (DP-02 altura 388 a 2.439, largura sem limite; DP-100 altura 1.736 a 3.036).
  */
 import {
-    PEDIDO_DE_CONFIRMAR_A_MEDIDA, ABERTURA_SEM_PALAVRA, giroDaObra, tiposDitos, medidasNaOrdemEscrita, vocabularioDaObra, aberturaCompativel, blocosDaFicha, trechosDoAcumulado, aberturaDaDescricao, aberturaDita, aberturaDoItem, cabeNosLimites, filtrarPorAbertura,
+    PEDIDO_DE_CONFIRMAR_A_MEDIDA, ABERTURA_SEM_PALAVRA, giroDaObra, itensComTipoDito, tiposDitos, medidasNaOrdemEscrita, vocabularioDaObra, aberturaCompativel, blocosDaFicha, trechosDoAcumulado, aberturaDaDescricao, aberturaDita, aberturaDoItem, cabeNosLimites, filtrarPorAbertura,
     descricaoNoPrompt, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, limitesNoPrompt, numeroOuNulo, palavrasDeAbertura, type CandidatoParaAProposta,
 } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { CRITERIOS_DO_AGRUPAMENTO, agruparIguais, itemCompleto, itemVazio, type ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -338,3 +338,26 @@ describe('o giro como se fala na obra (dono do produto, 20/12/2026: "Porta de ab
         expect([...tiposDitos(vocabularioDaObra('porta de abrir', tipos), tipos)]).toContain('Porta de giro')
     })
 })
+
+describe('itensComTipoDito (21/12/2026, o levantamento 43)', () => {
+    const tipos = ['Porta de giro', 'Janela de correr', 'Portinhola de abrir']
+    it('o item citado com um tipo, ou com a abertura, na linha', () => {
+        expect([...itensComTipoDito('item 11 é porta de giro sem travessa', tipos)]).toEqual([11])
+        expect([...itensComTipoDito('11 - giro', tipos)]).toEqual([11])
+        expect([...itensComTipoDito('item 3: porta\nitem 4 é janela de correr', tipos)]).toEqual([3, 4])
+    })
+    it('"abrir" é giro: a linha diz o tipo', () => {
+        expect([...itensComTipoDito('item 2 é abrir', tipos)]).toEqual([2])
+    })
+    it('o fechamento, a linha, a série, a travessa e as folhas também redizem o produto', () => {
+        for (const t of ['item 5 é lambri', 'item 5 é veneziana', 'item 5 linha 30', 'item 5 série 65', 'item 5 belíssima', 'item 5 com travessa', 'item 5 é 2 folhas']) {
+            expect([...itensComTipoDito(t, tipos)]).toEqual([5])
+        }
+    })
+    it('a linha sem número, ou sem tipo nem abertura, não cita', () => {
+        expect([...itensComTipoDito('porta de giro sem travessa', tipos)]).toEqual([])
+        expect([...itensComTipoDito('item 2 é branco', tipos)]).toEqual([])
+        expect([...itensComTipoDito('2 folhas', tipos)]).toEqual([])
+    })
+})
+

@@ -631,6 +631,12 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     const folhasPedidas = ditos.folhas ?? naturalDaQuantidade(tipo)
     // A LINHA DE PRODUTO DITA (18/11/2026): "Linha: Wolff PVC – Europa 60" no bloco do item deixa só as candidatas dessa linha
     const comAtributos = daLinhaDita(doCaminho, doItem).map((c) => ({ c, a: atributosDaDescricao(c) }))
+    // A TRAVESSA PELO CÓDIGO NÃO É EXTRA DA DESCRIÇÃO (21/12/2026: "item 11 é porta de giro com travessa" não achava candidata — a VEZA diz a
+    // travessa no fim do código, ST/CT, e não na descrição): sem candidata que a descreva, e com o par ST/CT no motor, quem decide é a regra da travessa
+    if (ditos.extras.has('modulação de travessa') && !comAtributos.some(({ a }) => a.extras.has('modulação de travessa'))
+        && comAtributos.some(({ c }) => /CT$/i.test(c.tipologia)) && comAtributos.some(({ c }) => /ST$/i.test(c.tipologia))) {
+        ditos = { ...ditos, extras: new Set([...ditos.extras].filter((e) => e !== 'modulação de travessa')) }
+    }
     // o tipo, a abertura e a QUANTIDADE (folhas ou módulos) — os extras vêm depois, em três passos
     const doTipoTodos = comAtributos.filter(({ a }) =>
         a.tipo === tipo

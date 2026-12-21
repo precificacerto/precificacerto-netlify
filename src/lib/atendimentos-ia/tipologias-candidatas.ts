@@ -206,6 +206,25 @@ export function itemCitado(linha: string): number | null {
     return m ? Number(m[1] ?? m[2]) : null
 }
 
+/**
+ * OS ITENS QUE A CORREÇÃO REDIZ PELO TIPO (dono do produto, 21/12/2026, o levantamento 43: "item 11 é porta de giro sem travessa", respondido ao
+ * arquivo, dava "Não consegui aplicar" — o item tinha a tipologia gravada, e o decisor só decide o item sem tipologia). O número do item que a
+ * linha cita, quando a linha diz um tipo do motor, a abertura (porta/janela), o fechamento, a linha, a série, a travessa ou as folhas, depois do
+ * vocabulário da obra ("abrir" = giro). Dono do produto, 21/12/2026: "Qualquer item pode ser alterado, trocado, corrigido ou adicionado."
+ */
+/** O que, sem ser tipo nem abertura, muda o produto do item (21/12/2026, "qualquer item pode ser alterado"): o fechamento, a linha, a série, a travessa e as folhas. */
+const REDIZ_O_PRODUTO = /\b(lambri\w*|veneziana\w*|ripad\w*|linha\s*\d+|serie\s*\d+|belissima|travessa|folhas?)\b/
+export function itensComTipoDito(texto: string, tipos: readonly string[]): Set<number> {
+    const itens = new Set<number>()
+    for (const linha of texto.split('\n')) {
+        const n = itemCitado(linha)
+        if (n === null) continue
+        const daObra = giroDaObra(linha, tipos)
+        if (tiposDitos(daObra, tipos).size > 0 || palavrasDeAbertura(daObra).size > 0 || REDIZ_O_PRODUTO.test(semAcento(daObra))) itens.add(n)
+    }
+    return itens
+}
+
 // ── A FICHA POR ITEM (dono do produto, 18/11/2026, o caso Daiane Pilger) ─────────────────────────────────
 /**
  * MEDIDO em 18/11/2026: o vendedor mandou uma FICHA — "2. Item 02 — Janela maxim-ar", e, cada uma na sua linha, "- Largura: 700 mm." e
