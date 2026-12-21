@@ -2225,6 +2225,14 @@ describe('(17) O ARQUIVO no lugar da mensagem-resumo (dono do produto, 06/11/202
         expect(ultimoEnviado()).not.toContain('R$')
     })
 
+    it('o "sim" sozinho ao arquivo confirma mesmo sem o modelo marcar confirma (21/12/2026, a ponta a ponta do caso 07)', async () => {
+        await pedir()
+        llmResponde({})
+        await chamar('sim')
+        expect(ultimoEnviado()).not.toBe(conversa.FRASE_O_ARQUIVO_NAO_MUDOU)
+        expect((estado.db.orcamentista_orcamento ?? []).length).toBe(1)
+    })
+
     it('R2: só o nome de novo, sem mudar nada, NÃO reenvia o mesmo arquivo — a resposta diz que nada mudou', async () => {
         await pedir()
         llmResponde({ nome: 'Casa do Pedro' })
