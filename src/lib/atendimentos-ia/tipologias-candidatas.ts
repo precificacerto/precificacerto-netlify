@@ -216,13 +216,26 @@ export function itemCitado(linha: string): number | null {
 const REDIZ_O_PRODUTO = /\b(lambri\w*|veneziana\w*|ripad\w*|linha\s*\d+|serie\s*\d+|belissima|travessa|folhas?)\b/
 export function itensComTipoDito(texto: string, tipos: readonly string[]): Set<number> {
     const itens = new Set<number>()
-    for (const linha of texto.split('\n')) {
-        const n = itemCitado(linha)
-        if (n === null) continue
-        const daObra = giroDaObra(linha, tipos)
+    const numeros = new Set([...texto.split('\n').map(itemCitado), ...texto.split('\n').map(itemSozinho)].filter((n): n is number => n !== null))
+    for (const n of numeros) {
+        const daObra = giroDaObra(linhasDoItem(texto, n).join(' '), tipos)
         if (tiposDitos(daObra, tipos).size > 0 || palavrasDeAbertura(daObra).size > 0 || REDIZ_O_PRODUTO.test(semAcento(daObra))) itens.add(n)
     }
     return itens
+}
+/** A linha que é SÓ o número do item ("item 11", "o 11"): a mensagem em rajada que diz o que muda numa linha e o item na outra (21/12/2026). */
+const itemSozinho = (linha: string): number | null => {
+    const m = /^\s*(?:item|o)\s*(\d{1,3})\s*[.:!]?\s*$/i.exec(semAcento(linha))
+    return m ? Number(m[1]) : null
+}
+/**
+ * As linhas da mensagem que falam do item: as que o citam pelo número e, quando uma linha é só o número dele ("item 11", em rajada com "Porta de
+ * giro não possui vidro, somente lambri"), também as que não citam item nenhum.
+ */
+export function linhasDoItem(texto: string, n: number): string[] {
+    const linhas = texto.split('\n')
+    const sozinho = linhas.some((l) => itemSozinho(l) === n)
+    return linhas.filter((l) => itemCitado(l) === n || (sozinho && itemCitado(l) === null && itemSozinho(l) === null && l.trim() !== ''))
 }
 
 // ── A FICHA POR ITEM (dono do produto, 18/11/2026, o caso Daiane Pilger) ─────────────────────────────────

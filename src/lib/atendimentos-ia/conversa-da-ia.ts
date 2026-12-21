@@ -236,7 +236,7 @@ import { lerPadroesDoAmbiente } from '@/lib/atendimentos-ia/leitura-de-croqui-se
 import { blocoDosTextosDoCaminho, familiasDoCaminhoAtivo, textosDoCaminhoAtivo, type TextoDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho'
 import { lerTextosDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho-servidor'
 import { blocoDasDescricoesDasEtapas, blocoDasInstrucoesDasEtapas, type InstrucaoDaEtapa } from '@/lib/atendimentos-ia/motor-da-familia'
-import { aberturaDita, cabeNosLimites, itemCitado, itensComTipoDito, filtrarPeloAcumulado, linhaDizOTipo, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { aberturaDita, cabeNosLimites, itemCitado, itensComTipoDito, linhasDoItem, filtrarPeloAcumulado, linhaDizOTipo, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { lerPoliticaDaEmpresa } from '@/lib/atendimentos-ia/politica-da-empresa-servidor'
 import { escolhasParaOPrompt, opcoesDeArremateNoPrompt, lerEscolhasDoItem, modulosNaoDitos, paraOAgente, variavelDeModulos, semAsPecasNaoPedidas, variaveisSemPadraoNoPrompt, variaveisSemPadraoParaOPrompt } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { permissaoDoRemetente, type Permissao } from '@/lib/atendimentos-ia/permissao-do-remetente'
@@ -3253,7 +3253,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const linhaDaCorrecao = (item: ItemDoLevantamento): string[] => {
             const pedido = reditos.has(item.ordem) ? pedidosDaCorrecao.get(item.ordem) : undefined
             if (!pedido) return []
-            const ditas = c.texto.split('\n').filter((l) => itemCitado(l) === item.ordem).join(' ')
+            const ditas = linhasDoItem(c.texto, item.ordem).join(' ')
             return [linhaDoPedido(item, `${pedido} | ${ditas}`)]
         }
         for (const item of proposta_.itens) {

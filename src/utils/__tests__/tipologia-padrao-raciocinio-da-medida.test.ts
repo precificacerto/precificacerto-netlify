@@ -492,10 +492,13 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(tipos(dec(['11) 1 | 1000 x 2300 mm | Hall | porta de abrir']))).toEqual(['L30-PG102CL', 'L30-PG103CL', 'L30-PG104CL'])
         // "6T": o vidro, sem travessa — nem o ripado, nem a de travessa
         expect(dec([`${SO_GIRO} | 6T`])).toEqual({ tipologia: 'L30-PG100ST' })
-        // sem vidro dito (só o lambri), a de vidro continua entre as candidatas: o filtro do vidro só age quando o vidro é dito
+        // só o lambri dito: a giro só com lambri (dono do produto, 21/12/2026: "Porta de giro não possui vidro, somente lambri") — a de vidro e lambri e a
+        // de lambri e ripado só ficam quando ditas. Até 21/12 a de vidro ficava entre as candidatas, e o "155" escolhia a de vidro e lambri
         const portas = [c('PV', 'PORTA DE GIRO PARA VIDRO E LAMBRI', 'LINHA 30 › 100'), c('PL', 'PORTA DE GIRO COM LAMBRI', 'LINHA 30 › 100'), c('PR', 'PORTA DE GIRO COM LAMBRI E RIPADO', 'LINHA 30 › 100')]
         const P = ['11) 1 | 1000 x 2300 mm | Hall | porta de giro | lambri']
-        expect(tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(portas, P).lidos, portas, undefined, '', P).decisao)).toEqual(['PL', 'PR', 'PV'])
+        expect(padraoDaEsquadria(item, null, filtrarPeloAcumulado(portas, P).lidos, portas, undefined, '', P).decisao).toEqual({ tipologia: 'PL' })
+        const PV = ['11) 1 | 1000 x 2300 mm | Hall | porta de giro | vidro e lambri']
+        expect(padraoDaEsquadria(item, null, filtrarPeloAcumulado(portas, PV).lidos, portas, undefined, '', PV).decisao).toEqual({ tipologia: 'PV' })
     })
     it('a folha: não dita, uma; "2 folhas" dita, a de duas (dono do produto, 18/12/2026)', () => {
         const comPerfil = (t: string, d: string, p: string) => ({ ...c(t, d, 'LINHA 30 › 100'), perfilCitado: p })
@@ -590,6 +593,20 @@ describe('a porta de giro com lambri do item 11 (21/12/2026)', () => {
         const r = daPorta(resposta)
         expect(r.paraAutorizar).toBeNull()
         expect('candidatas' in r.decisao ? [...r.decisao.candidatas].sort() : r.decisao).toEqual(['L30-PG102CL', 'L30-PG103CL', 'L30-PG104CL'])
+    })
+    it('"155" à pergunta do tamanho, com o lambri dito antes: a giro COM lambri LB-020, nunca a "para vidro e lambri" (o "6T" da ficha não a traz)', () => {
+        const comPerfil = naLinha.map((c) => {
+            const lb = /LB-0(1|2|3)0/.exec(c.descricao ?? '')
+            return lb ? { ...c, perfilCitado: `LAMBRI DUPLO ${({ 1: 100, 2: 155, 3: 210 } as Record<string, number>)[lb[1]]} MM` } : c
+        })
+        const ficha = `${FICHA}\n11) 1 | 1000 x 2300 mm | Hall | Porta externa giro | Cerejeira Real, + puxador 1000 mm | 6T | 155`
+        const r = padraoDaEsquadria({ ...itemVazio(11), largura_mm: 1000, altura_mm: 2300 }, null, trechosDoAcumulado(['item 11 é porta de giro com lambri sem travessa', ficha], tiposDaLinha), comPerfil,
+            undefined, '155', ['item 11 é porta de giro com lambri sem travessa', ficha])
+        expect(tipologiaDe(r.decisao)).toBe('L30-PG103CL')
+    })
+    it('"vidro e lambri" dito: a para vidro e lambri fica', () => {
+        const r = daPorta('vidro e lambri sem travessa')
+        expect('candidatas' in r.decisao ? r.decisao.candidatas : [tipologiaDe(r.decisao)]).toEqual(expect.arrayContaining([expect.stringMatching(/^L30-PGVLB/)]))
     })
     it('sem o lambri dito, a de vidro sem travessa (o "6T" da ficha)', () => {
         expect(tipologiaDe(daPorta('Porta de giro').decisao)).toBe('L30-PG100ST')

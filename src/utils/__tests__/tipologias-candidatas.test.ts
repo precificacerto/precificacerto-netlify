@@ -4,7 +4,7 @@
  * (DP-02 altura 388 a 2.439, largura sem limite; DP-100 altura 1.736 a 3.036).
  */
 import {
-    PEDIDO_DE_CONFIRMAR_A_MEDIDA, ABERTURA_SEM_PALAVRA, giroDaObra, itensComTipoDito, tiposDitos, medidasNaOrdemEscrita, vocabularioDaObra, aberturaCompativel, blocosDaFicha, trechosDoAcumulado, aberturaDaDescricao, aberturaDita, aberturaDoItem, cabeNosLimites, filtrarPorAbertura,
+    PEDIDO_DE_CONFIRMAR_A_MEDIDA, ABERTURA_SEM_PALAVRA, giroDaObra, itensComTipoDito, linhasDoItem, tiposDitos, medidasNaOrdemEscrita, vocabularioDaObra, aberturaCompativel, blocosDaFicha, trechosDoAcumulado, aberturaDaDescricao, aberturaDita, aberturaDoItem, cabeNosLimites, filtrarPorAbertura,
     descricaoNoPrompt, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, limitesNoPrompt, numeroOuNulo, palavrasDeAbertura, type CandidatoParaAProposta,
 } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { CRITERIOS_DO_AGRUPAMENTO, agruparIguais, itemCompleto, itemVazio, type ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -353,6 +353,16 @@ describe('itensComTipoDito (21/12/2026, o levantamento 43)', () => {
         for (const t of ['item 5 é lambri', 'item 5 é veneziana', 'item 5 linha 30', 'item 5 série 65', 'item 5 belíssima', 'item 5 com travessa', 'item 5 é 2 folhas']) {
             expect([...itensComTipoDito(t, tipos)]).toEqual([5])
         }
+    })
+    it('em rajada, a linha que é só o número do item vale para as outras linhas (21/12/2026)', () => {
+        const rajada = 'Porta de giro não possui vidro, somente lambri\nitem 11'
+        expect([...itensComTipoDito(rajada, tipos)]).toEqual([11])
+        expect(linhasDoItem(rajada, 11)).toEqual(['Porta de giro não possui vidro, somente lambri'])
+        expect([...itensComTipoDito('o 11\nlambri', tipos)]).toEqual([11])
+        expect([...itensComTipoDito('item 11\nbranco', tipos)]).toEqual([])
+        expect(linhasDoItem('item 3: porta de giro\nsem travessa', 3)).toEqual(['item 3: porta de giro'])
+        // a linha de OUTRO item não entra no item sozinho
+        expect(linhasDoItem('item 11\nlambri\nitem 3: porta de correr', 11)).toEqual(['lambri'])
     })
     it('a linha sem número, ou sem tipo nem abertura, não cita', () => {
         expect([...itensComTipoDito('porta de giro sem travessa', tipos)]).toEqual([])

@@ -473,9 +473,16 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     }
     // O FECHAMENTO DA RESPOSTA VALE MAIS QUE O DA FICHA (dono do produto, 21/12/2026, o item 11 do levantamento 43: a ficha diz "6T", e o vendedor
     // responde "lambri sem travessa"): o lambri dito agora, sem vidro na resposta, tira as de vidro, e o "6T" da ficha não as traz de volta
-    const resposta = semAcento(respostaDoVendedor)
+    // o vidro NEGADO não é vidro dito ("Porta de giro não possui vidro, somente lambri", 21/12/2026)
+    const resposta = semAcento(respostaDoVendedor).replace(/\b(?:sem|nao\s+(?:possui|tem|leva|vai|e|usa))\s+(?:o\s+|de\s+)?vidros?\b/g, ' ')
     // ("labri", escrito às pressas, é o lambri)
-    const lambriNaResposta = /\bla(?:m)?bris?\b/.test(resposta) && !VIDRO_DITO.test(resposta)
+    // E a PORTA DE GIRO COM LAMBRI NÃO TEM VIDRO (dono do produto, 21/12/2026: "Porta de giro não possui vidro, somente lambri" — o "155" à pergunta do
+    // tamanho escolhia a "para vidro e lambri", porque o "6T" da ficha valia): com todas as candidatas de lambri (o lambri foi dito antes), a de vidro e
+    // lambri só fica quando "vidro e lambri" é dito
+    const comLambri = (t: string) => /\blambri/.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? ''))
+    const vidroELambriDito = /\bvidro\s+e\s+la(?:m)?bri/.test(semAcento(`${textosDoPedido.join(' ')} ${respostaDoVendedor}`))
+    const lambriNaResposta = !vidroELambriDito && ((/\bla(?:m)?bris?\b/.test(resposta) && !VIDRO_DITO.test(resposta))
+        || ('candidatas' in decisao && decisao.candidatas.length > 1 && decisao.candidatas.every(comLambri)))
     if ('candidatas' in decisao && lambriNaResposta) {
         const soLambri = decisao.candidatas.filter((t) => !OUTRO_FECHAMENTO.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? '')))
         if (soLambri.length > 0 && soLambri.length < decisao.candidatas.length) decisao = soLambri.length === 1 ? { tipologia: soLambri[0] } : { ...decisao, candidatas: soLambri }
