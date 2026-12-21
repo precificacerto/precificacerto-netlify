@@ -19,7 +19,7 @@
  * ia_parada=max_tokens` — o teto era 2.000 (de 05/11, calibrado para "dez esquadrias"), 871 foram para o raciocínio, a chamada da ferramenta
  * veio cortada no meio do JSON, a etapa 1 devolveu `faltou=ia` e o vendedor leu "o serviço de IA não respondeu". Às 20h03, uma de 9 passou.
  *
- * 128.000 é o teto de saída do `claude-sonnet-5-5` (`MODELO_PADRAO_DA_IA`); a chamada já é em fluxo, que é o que esse tamanho pede. O teto não
+ * 128.000 é o teto de saída do `claude-haiku-5-5` (`MODELO_PADRAO_DA_IA`), como era o do `claude-sonnet-5-5`; a chamada já é em fluxo, que é o que esse tamanho pede. O teto não
  * é gasto: só se paga o que o modelo escreve. Trocando o modelo, este número acompanha o do modelo novo.
  *
  * O RACIOCÍNIO NÃO DISPUTA MAIS O ORÇAMENTO DA LISTA: neste modelo o raciocínio é adaptativo e sai do MESMO `max_tokens` — a API não aceita

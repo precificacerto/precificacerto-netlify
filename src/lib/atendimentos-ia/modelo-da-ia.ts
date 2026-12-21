@@ -9,12 +9,13 @@
  * Um modelo por conta precisaria de coluna própria — ver o ponto marcado em `conversa-da-ia.ts`.
  *
  * ══ POR QUE ESTE MODELO ══
- * `claude-sonnet-5-5`, decisão do dono do produto (22/10/2026): nesta geração o ID sem data É o
- * snapshot fixo, não um apelido que escorrega. US$ 2 / US$ 10 por milhão de tokens (entrada /
- * saída); a diferença para o Haiku numa conversa de WhatsApp é de centavos, e a extração de campos
- * é onde errar custa caro.
+ * `claude-haiku-5-5`, decisão do dono do produto (21/12/2026: "Vamos mudar para o haiku [...] economizando"; SUBSTITUI a de 22/10/2026,
+ * que era o `claude-sonnet-5-5`). US$ 0,10 / US$ 0,50 por milhão de tokens (entrada / saída, até 100 mil de prompt; acima disso, 0,50 / 2,50)
+ * — 20 vezes menos que o Sonnet 5.5. O mês de dezembro custou US$ 27,72 até o dia 21 com o Sonnet. A leitura do pedido (foto, ficha, texto)
+ * passa a usar o mesmo modelo das tarefas simples; a avaliação (`npm run avaliacao:agente`) é a régua para voltar atrás se a leitura piorar.
+ * Nesta geração o ID sem data É o snapshot fixo, não um apelido que escorrega.
  */
-export const MODELO_PADRAO_DA_IA = 'claude-sonnet-5-5'
+export const MODELO_PADRAO_DA_IA = 'claude-haiku-5-5'
 
 /**
  * O MODELO DAS TAREFAS SIMPLES (dono do produto, 16/12/2026: "a premissa é sempre usar a mais barata que é adequada para cada situação"):

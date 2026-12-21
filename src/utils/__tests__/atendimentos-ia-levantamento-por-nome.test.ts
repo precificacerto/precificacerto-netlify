@@ -1495,7 +1495,8 @@ describe('(9) o contrato da chamada à Anthropic', () => {
         expect(c.headers['anthropic-version']).toBe(modelo.VERSAO_DA_API_ANTHROPIC)
         expect(modelo.VERSAO_DA_API_ANTHROPIC).toBe('2026-10-21')
         expect(c.corpo.model).toBe(modelo.MODELO_PADRAO_DA_IA)
-        expect(modelo.MODELO_PADRAO_DA_IA).toBe('claude-sonnet-5-5')
+        // 21/12/2026 (dono do produto): a leitura do pedido também vai ao Haiku, para economizar
+        expect(modelo.MODELO_PADRAO_DA_IA).toBe('claude-haiku-5-5')
         expect(c.corpo.model).not.toBe('FABRICACAO')
     })
 
@@ -3833,9 +3834,9 @@ describe('(28) as frases do modelo: a redação validada, o rascunho quando não
         expect(corpo.tools).toBeUndefined()
         expect(textoDoSistema(corpo.system).startsWith(`${PROMPT_BASE}\n\n${require('@/utils/__tests__/fixtures/agentes-do-catalogo').INSTRUCAO_DA_REDACAO}`)).toBe(true)
         expect(corpo.max_tokens).toBe(400)
-        // a redação vai ao modelo mais barato (16/12/2026); a leitura do pedido continua no padrão
+        // a redação vai ao modelo mais barato (16/12/2026); desde 21/12/2026 a leitura do pedido também
         expect(corpo.model).toBe('claude-haiku-5-5')
-        expect(estado.chamadasDaLlm[0].corpo.model).toBe('claude-sonnet-5-5')
+        expect(estado.chamadasDaLlm[0].corpo.model).toBe('claude-haiku-5-5')
         expect(corpo.messages).toEqual([{ role: 'user', content: `MENSAGEM DO VENDEDOR:\noi\n\nRASCUNHO:\n${conversa.FRASE_SEM_NOME}` }])
         expect(R().pedidoDaRedacao('oi', 'x')).toBe('MENSAGEM DO VENDEDOR:\noi\n\nRASCUNHO:\nx')
         expect(linhaIa().pop()).toMatch(/ redacao=usada(\s|$)/)
