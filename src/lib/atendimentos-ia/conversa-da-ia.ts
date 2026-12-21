@@ -180,6 +180,7 @@ import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
+import { irmaPedida, pedidosDaCorrecao as pedidosDoAplicadorDaMensagem, type PedidoDoItem } from '@/lib/atendimentos-ia/aplicador'
 import { fotoDePe } from '@/lib/atendimentos-ia/foto-de-pe'
 import { linhasDoMotor, secoesComFuncionamento, secoesDaFicha } from '@/lib/atendimentos-ia/secao-do-item'
 import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
@@ -507,6 +508,8 @@ type Rastro = {
     medidasNaOrdem: number
     /** Os itens que a etapa 1 fechou pela linha do próprio item, quando o contexto inteiro não fechou (16/12/2026). */
     pelaLinhaDoItem: string
+    /** O aplicador da correção em campos (21/12/2026): pedidos/aplicados e os itens sem irmã no motor. */
+    aplicador: string
     /** Quantas leituras do dicionário ("6T" é o vidro tal) o turno fez: saíram da resposta (17/12/2026) e ficam no log. */
     entendidos: number
     /** A etapa do levantamento da ficha, lida das saídas gravadas (17/12/2026), e se a mensagem a corrige. */
@@ -543,7 +546,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
         // a montagem e os padrões (05/11/2026)
-        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '') + (r.etapaLida ? ` etapa=${r.etapaLida}` : '') + (r.roteiro ? ` roteiro=${r.roteiro}` : '')
+        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.aplicador ? ` aplicador=${r.aplicador}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '') + (r.etapaLida ? ` etapa=${r.etapaLida}` : '') + (r.roteiro ? ` roteiro=${r.roteiro}` : '')
         + (r.midia === '-' ? '' : ` midia=${r.midia}`) + (r.rajada === '-' ? '' : ` rajada=${r.rajada}`)
         + (r.complementos > 0 ? ` complementos=${r.complementos}` : '') + (r.tipologiasDoModeloNoComplemento > 0 ? ` tipologia_do_modelo_no_complemento=${r.tipologiasDoModeloNoComplemento}` : '')
     console.error(`${PREFIXO_DO_LOG_DA_IA} levantamento=${r.levantamento} rota=${r.rota} propostos=${r.propostos} descartados=${r.descartados} enviou=${r.enviou ? 'sim' : 'nao'} desfecho=${desfecho}${admin} nome=${r.nome} aberta=${r.aberta}${contexto}${ia}${detalhe ? ` ${detalhe}` : ''}`)
@@ -781,6 +784,7 @@ export const FERRAMENTA = {
             },
             remover: { type: 'array', items: inteiro, description: 'Os NÚMEROS dos itens que o vendedor pediu para EXCLUIR/REMOVER/TIRAR do levantamento ("excluir item 5", "tira o 3 e o 4"). Cada instrução vale por conta própria. Omita se ele não pediu.' },
             vidro_de_todos: { ...texto, description: 'O vidro que o vendedor deu PARA TODOS os itens que ainda estão sem vidro ("todos incolor 6 mm", "todos com vidro 8mm"), copiado como ele escreveu, sem acrescentar têmpera, cor ou palavra que ele não disse. Omita se ele não disse "todos".' },
+            serie_de_todos: { ...texto, description: 'SÓ na CORREÇÃO de um levantamento que já existe: a SÉRIE que o vendedor disse para TODOS os itens ("Série 40, exceto item 5 e 10" → 40; os itens da exceção levam a deles em itens[].serie), só o número. Omita se ele não disse.' },
             confirma: { type: 'boolean', description: 'Só quando a pergunta em aberto pede confirmação: true se o vendedor confirmou, false se negou. Senão, omita.' },
             itens: {
                 type: 'array',
@@ -795,6 +799,9 @@ export const FERRAMENTA = {
                         modulos_verticais: { ...inteiro, description: 'SÓ quando a linha DESTE item escreve quantos módulos VERTICAIS ele tem ("e 05 módulos verticais"): o número escrito. Omita se não está escrito.' },
                         vidro: { ...texto, description: 'O vidro COMO o vendedor o escreveu NESTA mensagem ("vidro 4mm" → vidro 4mm), sem acrescentar têmpera, cor ou qualquer palavra que ele não disse. Omita se ele não disse. O CABEÇALHO DO BLOCO vale para as linhas abaixo dele: em "Janelas PVC Amadeirado Vidro DUPLO" seguido de linhas de medida, cada um desses itens tem o vidro "Vidro DUPLO" (copiado do cabeçalho), até o próximo cabeçalho. A composição com três números e "/" ("6/9/6") é o vidro DUPLO — vidro de 6 mm + câmara de ar de 9 mm + vidro de 6 mm —: copie a composição inteira como ele escreveu; o tipo ou a cor dita junto ("6/9/6 temperado", "6/9/6 fumê") é do SEGUNDO vidro, e o primeiro é incolor comum; sem cor dita, o duplo é incolor, e a cor não se pergunta.' },
                         vidro_padrao: { ...texto, description: 'SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO, ou o padrão do AMBIENTE dela, define um padrão: o padrão, copiado de lá. Senão, omita.' },
+                        // A CORREÇÃO EM CAMPOS (21/12/2026, o aplicador): o código acha a irmã no motor com o que foi pedido (`aplicador.ts`)
+                        serie: { ...texto, description: 'SÓ na CORREÇÃO de um levantamento que já existe: a SÉRIE que o vendedor disse PARA ESTE ITEM ("item 5 e 10 que serão 65" → 65 nos itens 5 e 10), só o número. Omita se ele não disse a série deste item.' },
+                        extras: { type: 'array', items: { type: 'string', enum: ['persiana'] }, description: 'SÓ na CORREÇÃO: ["persiana"] quando o vendedor disse que ESTE item tem persiana (integrada). "Itens 1 a 3 com persiana" → nos itens 1, 2 e 3. Omita se ele não disse.' },
                         abertura: { type: 'string', enum: ['porta', 'janela'], description: 'A PALAVRA que o vendedor usou para esta esquadria: "porta" (também porta-janela e porta janela) ou "janela". SÓ se ele a escreveu; senão, omita.' },
                         fornecedor: { ...texto, description: 'O nome do FORNECEDOR como está na lista, SÓ quando o vendedor disse de qual fornecedor é a tipologia.' },
                         familia: { ...texto, description: 'A FAMÍLIA (ex.: PVC, Alumínio) como está na lista, SÓ quando o vendedor disse de qual família é a tipologia.' },
@@ -1624,7 +1631,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', padroesDeAmbiente: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, persianaContrariada: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, vidrosDoCabecalho: 0, vidrosPadraoRecusados: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0, pelaLinhaDoItem: '', entendidos: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', padroesDeAmbiente: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, persianaContrariada: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, vidrosDoCabecalho: 0, vidrosPadraoRecusados: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0, pelaLinhaDoItem: '', aplicador: '', entendidos: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -3125,7 +3132,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const seriesPerguntadas = respondeASerie ? seriesDaPergunta(etapaLida!.saida) : []
         // A SÉRIE NA CORREÇÃO É LIDA COMO NA RESPOSTA (17/12/2026: "Item 5 é belissima 65 / item 10 é belissima 65" não trocava nada — faltava a
         // palavra "série" — e "o 5 e o 10 são 65" ia para a 40): por item e geral, entre as séries do motor, quando a mensagem fala de série ou de linha
-        const daResposta = respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas)
+        // O APLICADOR (dono do produto, 21/12/2026: "o código vai ler o que ele receber do agente"): a correção que veio EM CAMPOS (a série de todos,
+        // a série, a abertura e a persiana de cada item citado) é aplicada pela irmã no motor; a leitura da frase por expressão regular fica só para
+        // a correção que veio sem campos
+        const pedidosDoAplicador = (respondeASerie || corrigeOLevantamentoLido) && !ehFicha
+            ? pedidosDoAplicadorDaMensagem(dadosDaMensagem.proposta, c.texto, seriesDoMotor, atuais.map((i) => i.ordem)) : new Map<number, PedidoDoItem>()
+        const daResposta = pedidosDoAplicador.size ? null : respondeASerie ? seriesDaResposta(c.texto, seriesPerguntadas)
             : corrigeOLevantamentoLido && falaDeSerie(c.texto, tabela.candidatos) ? seriesDaResposta(c.texto, seriesDoMotor) : null
         // as dúvidas de série deste turno: com elas, a etapa 1 pergunta a série no lugar de entregar o arquivo
         const duvidasDaSerie: Array<{ ordem: number; linha: string; series: string[] }> = []
@@ -3173,7 +3185,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // a resposta à pergunta da série vale para TODOS os itens com série, também os que já têm tipologia (17/12/2026); fora dela, "série 40" dito
         // o item cuja tipologia mudou NESTE turno (o vendedor disse o que ele é: "o 11 é porta pivotante") não é levado pela série geral — só pela dele
         const mudadosNoTurno = new Set(proposta_.itens.filter((i) => i.tipologia !== null && i.tipologia !== atuais.find((a) => a.ordem === i.ordem)?.tipologia).map((i) => i.ordem))
-        const trocaDeSerie = alvo ? (daResposta ? trocarParaSeries(proposta_.itens, tabela.candidatos, daResposta, mudadosNoTurno)
+        // com a correção em campos, a troca é do aplicador (abaixo): a "mais parecida" por expressão regular não roda — ela trocava o fixo por janela
+        const trocaDeSerie = alvo && !pedidosDoAplicador.size ? (daResposta ? trocarParaSeries(proposta_.itens, tabela.candidatos, daResposta, mudadosNoTurno)
             : corrigeOLevantamentoLido ? null : trocarSerie(proposta_.itens, tabela.candidatos, c.texto)) : null
         for (const t of [...(trocaDeSerie?.trocados ?? []), ...(trocaDeSerie?.aproximados ?? [])]) {
             const it = proposta_.itens.find((i) => i.ordem === t.ordem)
@@ -3181,6 +3194,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             for (let k = proposta_.recusas.length - 1; k >= 0; k--) if (proposta_.recusas[k].ordem === t.ordem) proposta_.recusas.splice(k, 1)
         }
         if (trocaDeSerie?.trocados.length || trocaDeSerie?.aproximados.length) proposta_.semEsquadria = false
+        // a correção em campos, item por item: a irmã pedida no motor; sem irmã, o item fica como estava e o log diz
+        if (pedidosDoAplicador.size) {
+            let aplicados = 0
+            const semIrma: number[] = []
+            for (const it of proposta_.itens) {
+                const pedido = pedidosDoAplicador.get(it.ordem)
+                if (!pedido || it.tipologia === null) continue
+                const r = irmaPedida(it.tipologia, tabela.candidatos, pedido, it)
+                if ('para' in r) {
+                    if (r.para !== it.tipologia) { it.tipologia = r.para; aplicados += 1 }
+                    for (let k = proposta_.recusas.length - 1; k >= 0; k--) if (proposta_.recusas[k].ordem === it.ordem) proposta_.recusas.splice(k, 1)
+                } else semIrma.push(it.ordem)
+            }
+            rastro.aplicador = `${pedidosDoAplicador.size}/${aplicados}${semIrma.length ? ` sem_irma=${semIrma.join(',')}` : ''}`
+            if (aplicados) proposta_.semEsquadria = false
+        }
         // A ETAPA 2, DEPOIS DO "SIM" AO LEVANTAMENTO DA FICHA: os limites do motor valem para TODOS os itens. O que não cabe perde a tipologia e vira
         // o pedido de autorização (a pergunta curta, "Posso manter assim e precificar?") — o caminho de sempre da recusa por LIMITES
         if (respondeAoLevantamentoLido && !etapaUm) {
@@ -3346,7 +3375,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 semTipoNaEtapaUm.set(item.ordem, { motivo: 'LINHA_SEM_TIPO' })
             } else if (item.tipologia === null) {
                 // a série dada na resposta à pergunta da série: a do item pelo número, e a de todos
-                const seriesDoItem = daResposta ? { doItem: daResposta.porItem.get(item.ordem) ?? null, geral: daResposta.geral } : undefined
+                // e a série pedida em campos (o aplicador): a do item, que já leva a de todos
+                const serieDoAplicador = pedidosDoAplicador.get(item.ordem)?.serie
+                const seriesDoItem = daResposta ? { doItem: daResposta.porItem.get(item.ordem) ?? null, geral: daResposta.geral }
+                    : serieDoAplicador ? { doItem: serieDoAplicador, geral: null } : undefined
                 const corrigida = linhaDaCorrecao(item)
                 const lidosDoItem = corrigida.length ? filtrarPeloAcumulado(tabela.candidatos, [...acumulado, ...textosDaFoto, ...corrigida]).lidos : filtro.lidos
                 let decidido = padraoDaEsquadria(item, proposta_.aberturas[item.ordem] ?? null, lidosDoItem, tabela.candidatos, variaveisDaCandidata, respostaCurta,
