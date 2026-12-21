@@ -41,7 +41,8 @@ import {
     type EscolhaPendente, type VariaveisDaTipologia, type VariavelSemPadrao,
 } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
-import { aberturaCompativel, aberturaDoItem, cabeNosLimites, type Abertura, type CandidatoParaAProposta, type Medidas } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { frasesDoItem, itensCitados } from '@/lib/atendimentos-ia/aplicador'
+import { aberturaCompativel, aberturaDita, aberturaDoItem, cabeNosLimites, type Abertura, type CandidatoParaAProposta, type Medidas } from '@/lib/atendimentos-ia/tipologias-candidatas'
 
 /** Os campos de uma esquadria, na ordem em que são perguntados. */
 export const CAMPOS_DA_ESQUADRIA = ['tipologia', 'largura_mm', 'altura_mm', 'quantidade', 'cor_perfil', 'vidro'] as const
@@ -305,7 +306,10 @@ export function aplicarProposta(atuais: readonly ItemDoLevantamento[], proposta:
 
         // PORTA × JANELA (decisão 1): a palavra do vendedor — a do item, se ele a escreveu, senão a da mensagem — contra a PRIMEIRA palavra
         // da descrição; nenhuma candidata do código compatível descarta a tipologia proposta. Maxim-ar e fixo não declaram, e passam.
-        const abertura = aberturaDoItem(b.abertura, ctx.aberturasDitas, ctx.aberturaDaMensagem)
+        // a mensagem que CITA itens ("Item 10 é janela. Item 11 é pivotante", 21/12/2026): a palavra vale só para o item da frase — o "janela" do 10
+        // não passa à porta do 11; a mensagem que não cita item nenhum vale para todos, como antes
+        const daMensagem = itensCitados(ctx.mensagem).size > 0 ? aberturaDita(frasesDoItem(ctx.mensagem, alvo.ordem)) : ctx.aberturaDaMensagem
+        const abertura = aberturaDoItem(b.abertura, ctx.aberturasDitas, daMensagem)
         aberturas[alvo.ordem] = abertura
         if (validos.tipologia !== undefined && abertura !== null && !candidatasDoCodigo(String(validos.tipologia)).some((c) => aberturaCompativel(c.descricao, abertura))) {
             descartados += 1

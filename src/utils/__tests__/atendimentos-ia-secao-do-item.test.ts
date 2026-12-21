@@ -2,7 +2,7 @@
  * A SEÇÃO DO ITEM (dono do produto, 21/12/2026): na foto e no PDF, a linha fixa que a leitura escreve por item é a seção; o código a lê coluna
  * por coluna e traduz a coluna marcada pelo dicionário. Nada de padrão: ausente fica ausente.
  */
-import { DICIONARIO_GERAL, linhasDoMotor, secaoDaLinha, secoesComFuncionamento, secoesDaFicha, traduzirColuna } from '@/lib/atendimentos-ia/secao-do-item'
+import { DICIONARIO_GERAL, linhasDoMotor, secaoDaLinha, secoesComFuncionamento, secoesDaFicha, linhaComOEscritoPrevalecendo, textoComOEscritoPrevalecendo, traduzirColuna } from '@/lib/atendimentos-ia/secao-do-item'
 
 // o organograma do motor da Veza, como os caminhos das tipologias o escrevem
 const LINHAS = linhasDoMotor(['LINHA 25 (BELÍSSIMA) › 40', 'LINHA 25 (BELÍSSIMA) › 65', 'LINHA 30 › 100', null, 'LINHA 30 › 100'])
@@ -76,5 +76,54 @@ describe('a seção da linha fixa da ficha', () => {
         expect(traduzirColuna('Persiana + vidros de correr')?.extras).toEqual(['persiana'])
         expect(traduzirColuna('Porta interna correr')).toMatchObject({ funcionamento: 'correr', abertura: 'porta' })
         expect(DICIONARIO_GERAL.findIndex((e) => e.extras?.includes('persiana'))).toBeLessThan(DICIONARIO_GERAL.findIndex((e) => e.funcionamento === 'correr' && !e.extras && !e.abertura))
+    })
+})
+
+describe('o escrito à mão prevalece sobre a coluna marcada (dono do produto, 21/12/2026: "esses 5 deveriam trazer a observação manual")', () => {
+    // as linhas como o agente as leu na ficha do levantamento 43 (caso 07)
+    const L4 = '4) 2 | 75 x 235 (750 x 2350 mm) | Estar | Alumínio Maxim ar | seta apontando para quadro com M (em cima) e F (embaixo) | 6T'
+    const L11 = '11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | asterisco na coluna Porta externa giro (circulado) | CEREJEIRA REAL | + puxador 1000 mm | sem vidro dito'
+    const L12 = '12) 1 | 75 x 150 (750 x 1500 mm) | Telhado Fundos | Alumínio Vidros Correr | FIXO | 6T | circulado cerejeira real'
+    const L6 = '6) 1 | 150 x 145 (1500 x 1450 mm) | Jantar | Alumínio Vidros Correr | — | 6T'
+
+    it('"FIXO" escrito tira o correr da coluna: a seção é fixa e a linha não diz mais correr', () => {
+        expect(secaoDaLinha(L12)!.funcionamento).toBe('fixo')
+        const nova = linhaComOEscritoPrevalecendo(L12)
+        expect(nova).not.toMatch(/correr/i)
+        expect(nova).toMatch(/\bFIXO\b/)
+        expect(nova).toMatch(/Alumínio/)
+    })
+    it('o "F (embaixo)" escrito é o peitoril fixo, e a linha passa a dizê-lo', () => {
+        expect(secaoDaLinha(L4)!.extras).toContain('peitoril')
+        expect(secaoDaLinha(L4)!.funcionamento).toBe('maxim-ar')
+        expect(linhaComOEscritoPrevalecendo(L4)).toMatch(/peitoril fixo/)
+    })
+    it('"asterisco na coluna" é a marca, não o extra coluna: sai da linha, e o giro fica', () => {
+        const nova = linhaComOEscritoPrevalecendo(L11)
+        expect(nova).not.toMatch(/\bcoluna\b/i)
+        expect(nova).not.toMatch(/asterisco|circulado/i)
+        expect(nova).toMatch(/Porta externa giro/)
+        expect(secaoDaLinha(L11)!.funcionamento).toBe('giro')
+    })
+    it('sem escrito que mude, a linha volta igual', () => {
+        expect(linhaComOEscritoPrevalecendo(L6)).toBe(L6)
+        expect(linhaComOEscritoPrevalecendo('texto sem item')).toBe('texto sem item')
+    })
+    it('o texto inteiro: cada linha de item passa pela regra, as outras ficam', () => {
+        const t = `Cliente: X\n${L12}\n${L6}`
+        const nova = textoComOEscritoPrevalecendo(t).split('\n')
+        expect(nova[0]).toBe('Cliente: X')
+        expect(nova[1]).not.toMatch(/correr/i)
+        expect(nova[2]).toBe(L6)
+    })
+})
+
+describe('a resposta do vendedor sobre o item prevalece sobre a coluna e o escrito', () => {
+    const L11 = '11) 1 | 1000 x 2300 mm | Hall | asterisco na coluna Porta externa giro (circulado) | CEREJEIRA REAL | + puxador 1000 mm'
+    it('"Item 11 é pivotante" tira o giro da coluna', () => {
+        const nova = linhaComOEscritoPrevalecendo(`${L11} | Item 11 é pivotante com puxador de 1000 mm`)
+        expect(nova).not.toMatch(/giro/i)
+        expect(nova).toMatch(/pivotante/)
+        expect(nova).toMatch(/Porta externa/)
     })
 })

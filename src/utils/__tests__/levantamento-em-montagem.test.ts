@@ -561,3 +561,18 @@ describe('(X) a fechadura rolete da pivotante (RLT, 14/12/2026): só quando o ve
         expect(L().pendenciasDoLevantamento([{ ...PIV }], def, familias)).toEqual([])
     })
 })
+
+describe('a palavra porta/janela da mensagem que cita itens vale só para o item da frase (21/12/2026, o item 11 do caso 07)', () => {
+    const msg = 'Item 10 é janela. Item 11 é pivotante com puxador de 1000 mm.'
+    const c = { ...ctx(null), aberturaDaMensagem: 'janela' as Abertura, aberturasDitas: new Set<'porta' | 'janela'>(['janela']), mensagem: msg }
+    it('o item 11 não herda o "janela" do item 10', () => {
+        const itens = [10, 11].map((n) => ({ ...L().itemVazio(n) }))
+        const r = L().aplicarProposta(itens, { itens: [{ ordem: 10, obs: 'x' }, { ordem: 11, obs: 'pivotante' }] }, c)
+        expect(r.aberturas[10]).toBe('janela')
+        expect(r.aberturas[11]).toBeNull()
+    })
+    it('a mensagem que não cita item continua valendo para todos', () => {
+        const r = L().aplicarProposta([L().itemVazio(1)], { itens: [{ largura_mm: 800 }] }, { ...c, mensagem: 'janela de correr 800 x 1000' })
+        expect(r.aberturas[1]).toBe('janela')
+    })
+})

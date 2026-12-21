@@ -387,3 +387,19 @@ describe('o lambri é fechamento, não tipo (21/12/2026, o item 11 do levantamen
     })
 })
 
+
+describe('a correção numa linha só, frase a frase (21/12/2026, o item 11 do caso 07)', () => {
+    const { itensComTipoDito: itens, linhasDoItem: doItem } = jest.requireActual('@/lib/atendimentos-ia/tipologias-candidatas') as typeof import('@/lib/atendimentos-ia/tipologias-candidatas')
+    const R = 'Série 40, exceto item 5 e 10 que serão 65. Itens 1 a 3 com persiana integrada simples. Item 3 pode passar do limite, autorizo. Item 4 é maxim-ar com fixo inferior. Item 10 é janela. Item 11 é pivotante com puxador de 1000 mm.'
+    const TIPOS = ['correr', 'abrir', 'pivotante', 'maxim-ar', 'fixo', 'oscilo-batente']
+    it('o item 11 e o 4, ditos em frases da mesma linha, são reditos', () => {
+        const r = itens(R, TIPOS)
+        expect(r.has(11)).toBe(true)
+        expect(r.has(4)).toBe(true)
+        expect(r.has(10)).toBe(true)
+    })
+    it('a linha do item é só a frase dele', () => {
+        expect(doItem(R, 11)).toEqual(['Item 11 é pivotante com puxador de 1000 mm.'])
+        expect(doItem(R, 4)).toEqual(['Item 4 é maxim-ar com fixo inferior.'])
+    })
+})

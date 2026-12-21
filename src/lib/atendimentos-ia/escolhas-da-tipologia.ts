@@ -603,3 +603,18 @@ export function traduzirVocabulario(texto: string, tipologia: VariaveisDaTipolog
     }
     return saida
 }
+
+/**
+ * O TAMANHO DO PUXADOR ESCRITO (21/12/2026, o item 11 do caso 07: "pivotante com puxador de 1000 mm", na ficha e na mensagem, e a pergunta "Qual
+ * é o tamanho do puxador?" voltava a cada turno): o número em mm junto da palavra puxador, quando é uma opção da TPX desta tipologia, é a escolha.
+ * O que não é opção não vale (nunca o mais próximo).
+ */
+export function puxadorDito(texto: string, tipologia: VariaveisDaTipologia): Record<string, number> {
+    const v = tipologia.variaveis.find((x) => x.variavel === 'TPX')
+    if (!v) return {}
+    const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    const m = t.match(/\bpuxador\b[^|.\d]{0,15}(\d{3,4})\s*mm\b/) ?? t.match(/\b(\d{3,4})\s*mm\b[^|.\d]{0,15}\bpuxador\b/)
+    if (!m) return {}
+    const n = Number(m[1])
+    return (opcoesDaVariavel(v.opcoes) ?? []).some((o) => o.valor === n) ? { TPX: n } : {}
+}
