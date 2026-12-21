@@ -239,14 +239,19 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
     + ' (olhe o X de cada linha na horizontal, até o fim da grade; sem X, escreva "nenhuma coluna marcada") — sem ela o item não se fecha; (8) marca ou sigla que você não entende'
     + ' (uma letra num quadrado, uma seta) entra copiada e vira pergunta — nunca escolha por ela.'
 /**
- * A ETAPA 1 É LEITURA (dono do produto, 21/12/2026): "a primeira etapa [...] é regra. Ele deve fazer uma leitura do arquivo ou da mensagem recebida,
- * para então colocar no levantamento. Haverá uma confirmação [...] e aí, então, esse levantamento torna uma referência para [...] aplicar as
- * pré-definições [...]. A gente não pode ficar já jogando tudo de cara." O exemplo resolvido da ficha saiu do prompt no mesmo dia: era ele que o modelo
- * copiava (o 6T na porta, o rodapé preto).
+ * A ETAPA 1 É O APANHADO PELA REGRA (dono do produto, 21/12/2026): "A gente vai fazer um apanhado do que ele entendeu. Só que já existe uma
+ * pré-definição de tipologias. Então, largura, altura, a tipologia e as variáveis. E aí aquilo ali se torna o levantamento. [...] Não é transcrever
+ * exatamente o que foi enviado, porque senão vira uma salada de fruta. [...] está marcado porta de giro. Opa, porta de giro se encaixa na linha 30,
+ * lambri ou vidro. Não tem marcado o vidro, então é lambri. [...] marcado uma persiana. Pega a largura, a altura, se identifica que é uma porta ou uma
+ * janela, persiana, vidro temperado 6. Opa, já sei que existe uma tipologia para ela." O exemplo resolvido da ficha saiu do prompt no mesmo dia: era ele
+ * que o modelo copiava (o 6T na porta, o rodapé preto).
  */
-export const ETAPA_DA_LEITURA = ' ETAPA 1 É LEITURA: transcreva o arquivo para o levantamento como ele está — cada item com o que está escrito e marcado na linha'
-    + ' dele, e nada além disso. Não aplique padrão, limite nem pré-definição nesta etapa: o vendedor confere a leitura primeiro, e só depois o'
-    + ' levantamento confirmado é usado para as definições.'
+export const ETAPA_DA_LEITURA = ' ETAPA 1 — O LEVANTAMENTO É O APANHADO PELA REGRA, não a cópia solta do arquivo: de cada item, o que você entendeu na linha'
+    + ' dele, já na forma do sistema — largura, altura, a tipologia e as variáveis. A tipologia sai do que está marcado (o funcionamento: giro,'
+    + ' correr, pivotante, maxim-ar, fixo, persiana), da medida (porta ou janela) e do que está escrito (linha, série, vidro). As pré-definições:'
+    + ' porta de giro é da Linha 30, com lambri — vidro só quando a linha marca vidro; persiana marcada é o item de correr com persiana integrada,'
+    + ' janela ou porta pela medida; o vidro marcado ("6T" = temperado 6 mm) é a variável do vidro daquele item. O que está marcado ou escrito na'
+    + ' linha nunca é trocado; o que a regra não resolve vira pergunta. O vendedor confirma esse levantamento.'
 const INSTRUCAO_DA_IMAGEM = 'A mensagem do vendedor traz uma FOTO (acima). Leia os itens dela como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível na foto NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito na foto, linha a linha, como está.'

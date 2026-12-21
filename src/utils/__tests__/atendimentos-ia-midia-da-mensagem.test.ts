@@ -216,7 +216,10 @@ describe('(4) conferirMidiaBaixada — o anexo para o modelo, ou a recusa nomead
             expect(t).toContain('"Persiana + vidros de correr" é o item de correr COM PERSIANA (nunca sem)')
             expect(t).toContain('"6T" é vidro TEMPERADO de 6 mm')
             expect(t).toContain('a medida vai SEMPRE em milímetros')
-            // 21/12/2026 (dono do produto): o exemplo resolvido saiu — o modelo o copiava; a etapa 1 é leitura, e o marcado na linha prevalece
+            // 21/12/2026 (dono do produto): o exemplo resolvido saiu — o modelo o copiava; a etapa 1 é o apanhado pela regra (pré-definição), e o
+            // marcado na linha prevalece
+            expect(t).toContain('porta de giro é da Linha 30, com lambri — vidro só quando a linha marca vidro')
+            expect(t).not.toContain('Não aplique padrão, limite nem pré-definição nesta etapa')
             expect(t).toContain(ETAPA_DA_LEITURA)
             expect(t).not.toContain('EXEMPLO RESOLVIDO')
             expect(t).not.toMatch(/Cerejeira|Telhado fundos|6T \(vidro temperado 6 mm\) 2\)/)
