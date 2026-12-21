@@ -1485,7 +1485,7 @@ describe('(8) a ferramenta NÃO vai strict; o esquema continua restrito por addi
 // e a lista de cores por empresa), e por isso foram portados em vez de perdidos.
 describe('(9) o contrato da chamada à Anthropic', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const modelo = require('@/lib/atendimentos-ia/modelo-da-ia') as { MODELO_PADRAO_DA_IA: string; VERSAO_DA_API_ANTHROPIC: string }
+    const modelo = require('@/lib/atendimentos-ia/modelo-da-ia') as { MODELO_PADRAO_DA_IA: string; VERSAO_DA_API_ANTHROPIC: string; modeloDaPrimeiraChamada: (comAnexo: boolean) => string }
 
     it('POST com a chave no header, anthropic-version, o modelo da CONSTANTE — não o config.modelo, que é o modelo de atendimento', async () => {
         await chamar('oi')
@@ -1494,9 +1494,11 @@ describe('(9) o contrato da chamada à Anthropic', () => {
         expect(c.headers['x-api-key']).toBe(CHAVE)
         expect(c.headers['anthropic-version']).toBe(modelo.VERSAO_DA_API_ANTHROPIC)
         expect(modelo.VERSAO_DA_API_ANTHROPIC).toBe('2026-10-21')
-        expect(c.corpo.model).toBe(modelo.MODELO_PADRAO_DA_IA)
-        // 21/12/2026 (dono do produto): a leitura do pedido também vai ao Haiku, para economizar
-        expect(modelo.MODELO_PADRAO_DA_IA).toBe('claude-haiku-5-5')
+        expect(c.corpo.model).toBe(modelo.modeloDaPrimeiraChamada(false))
+        // 21/12/2026 (dono do produto, "medir o menor custo"): a mensagem de TEXTO vai ao Haiku; foto e PDF ficam no Sonnet (o padrão)
+        expect(modelo.MODELO_PADRAO_DA_IA).toBe('claude-sonnet-5-5')
+        expect(modelo.modeloDaPrimeiraChamada(false)).toBe('claude-haiku-5-5')
+        expect(modelo.modeloDaPrimeiraChamada(true)).toBe('claude-sonnet-5-5')
         expect(c.corpo.model).not.toBe('FABRICACAO')
     })
 
@@ -4658,8 +4660,8 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         const [{ corpo }] = estado.chamadasDaLlm
         expect(corpo).not.toHaveProperty('thinking')
         expect(JSON.stringify(corpo)).not.toContain('between_tools')
-        // o único agente (09/12/2026): sem anexo, raciocina mais (high); com foto/PDF, low (`agente-novo.ts`)
-        expect(corpo.output_config).toEqual({ effort: 'high' })
+        // 21/12/2026: o texto vai ao Haiku, com esforço low (o high passou do prazo nele); com foto/PDF, o Sonnet, também low (`agente-novo.ts`)
+        expect(corpo.output_config).toEqual({ effort: 'low' })
         expect(corpo.max_tokens).toBe(128000)
         expect(P().MAX_TOKENS_DA_PRIMEIRA_CHAMADA).toBe(128000)
         // o caso de produção de 24/11: 14 esquadrias não couberam em 2.000 com 871 de raciocínio; 40 esquadrias a ~90 tokens cada cabem com folga
@@ -4668,11 +4670,12 @@ describe('(33) o pedido ao modelo: SEM thinking (o between_tools do #226 saiu em
         expect(estado.redacoes[0].corpo.max_tokens).toBe(400)
     })
 
-    it('o único agente (09/12/2026): a 1ª chamada raciocina mais (effort high) sem anexo; a redação continua low', async () => {
+    it('o modelo pelo que chega (21/12/2026): a mensagem de texto vai ao Haiku com effort low; a redação continua no Haiku, low', async () => {
         llmResponde({})
         await chamar('oi')
         const [{ corpo }] = estado.chamadasDaLlm
-        expect(corpo.output_config).toEqual({ effort: 'high' })
+        expect(corpo.model).toBe('claude-haiku-5-5')
+        expect(corpo.output_config).toEqual({ effort: 'low' })
         expect(corpo).not.toHaveProperty('thinking')
         expect(estado.redacoes[0].corpo.output_config).toEqual({ effort: 'low' })
     })
@@ -7444,6 +7447,9 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             ],
         })
         expect(linhaIa().join('\n')).toContain('midia=imagem:lida')
+        // o modelo pelo que chega (21/12/2026): a foto vai ao Sonnet, com effort low — o Haiku lê foto e PDF pior (avaliação, casos 05 a 07)
+        expect(pedido.corpo.model).toBe('claude-sonnet-5-5')
+        expect(pedido.corpo.output_config).toEqual({ effort: 'low' })
     })
 
     it('a conversa grava o MARCADOR, nunca o arquivo: nenhum byte da foto no banco nem no log', async () => {

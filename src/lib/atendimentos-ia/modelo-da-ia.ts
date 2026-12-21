@@ -9,13 +9,10 @@
  * Um modelo por conta precisaria de coluna própria — ver o ponto marcado em `conversa-da-ia.ts`.
  *
  * ══ POR QUE ESTE MODELO ══
- * `claude-haiku-5-5`, decisão do dono do produto (21/12/2026: "Vamos mudar para o haiku [...] economizando"; SUBSTITUI a de 22/10/2026,
- * que era o `claude-sonnet-5-5`). US$ 0,10 / US$ 0,50 por milhão de tokens (entrada / saída, até 100 mil de prompt; acima disso, 0,50 / 2,50)
- * — 20 vezes menos que o Sonnet 5.5. O mês de dezembro custou US$ 27,72 até o dia 21 com o Sonnet. A leitura do pedido (foto, ficha, texto)
- * passa a usar o mesmo modelo das tarefas simples; a avaliação (`npm run avaliacao:agente`) é a régua para voltar atrás se a leitura piorar.
- * Nesta geração o ID sem data É o snapshot fixo, não um apelido que escorrega.
+ * `claude-sonnet-5-5`, decisão do dono do produto (22/10/2026): nesta geração o ID sem data É o snapshot fixo. US$ 2 / US$ 10 por milhão
+ * de tokens (entrada / saída). Desde 21/12/2026 ele lê SÓ a mensagem com FOTO ou PDF — ver `modeloDaPrimeiraChamada`.
  */
-export const MODELO_PADRAO_DA_IA = 'claude-haiku-5-5'
+export const MODELO_PADRAO_DA_IA = 'claude-sonnet-5-5'
 
 /**
  * O MODELO DAS TAREFAS SIMPLES (dono do produto, 16/12/2026: "a premissa é sempre usar a mais barata que é adequada para cada situação"):
@@ -25,6 +22,14 @@ export const MODELO_PADRAO_DA_IA = 'claude-haiku-5-5'
  * `MODELO_PADRAO_DA_IA`: errar uma medida lida custa mais que a diferença de preço.
  */
 export const MODELO_DAS_TAREFAS_SIMPLES = 'claude-haiku-5-5'
+
+/**
+ * O MODELO DA LEITURA DO PEDIDO, PELO QUE CHEGA (dono do produto, 21/12/2026: "Vamos mudar para o haiku [...] economizando"; "medir o menor custo").
+ * Medido na avaliação (`docs/agente/avaliacao/2026-12-21-modelo-misto.md`): em TEXTO o Haiku 5.5 com esforço baixo empata com o Sonnet (casos 01 a 04:
+ * 97 / 85,7 / 100 / 100); em FOTO e PDF ele cai (planta 61,9 e 74,1, ficha 86,3, contra 95 a 100 do Sonnet). Por isso: a mensagem só de texto (o áudio
+ * chega transcrito, como texto) vai ao Haiku, 20 vezes mais barato; a que traz foto ou PDF vai ao Sonnet.
+ */
+export const modeloDaPrimeiraChamada = (comAnexo: boolean): string => (comAnexo ? MODELO_PADRAO_DA_IA : MODELO_DAS_TAREFAS_SIMPLES)
 
 /**
  * O header `anthropic-version`. Sem o SDK ele é obrigatório: sem ele a API recusa. Nesta versão a

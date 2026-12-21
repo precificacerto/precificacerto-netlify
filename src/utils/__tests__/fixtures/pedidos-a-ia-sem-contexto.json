@@ -3,7 +3,7 @@
   "model": "claude-haiku-5-5",
   "max_tokens": 128000,
   "output_config": {
-   "effort": "high"
+   "effort": "low"
   },
   "stream": true,
   "system": [
@@ -429,7 +429,7 @@
   "model": "claude-haiku-5-5",
   "max_tokens": 128000,
   "output_config": {
-   "effort": "high"
+   "effort": "low"
   },
   "stream": true,
   "system": [

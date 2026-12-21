@@ -117,8 +117,8 @@ describe('conferir_proposta', () => {
 describe('esforcoDaPrimeiraChamada', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { esforcoDaPrimeiraChamada } = require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
-    it('sem anexo raciocina mais; com foto ou PDF, low', () => {
-        expect(esforcoDaPrimeiraChamada(false)).toBe('high')
+    it('21/12/2026: low nos dois — o texto vai ao Haiku, onde o high passou do prazo; com foto ou PDF, o Sonnet, low', () => {
+        expect(esforcoDaPrimeiraChamada(false)).toBe('low')
         expect(esforcoDaPrimeiraChamada(true)).toBe('low')
     })
 })
