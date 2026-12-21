@@ -2804,8 +2804,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         return await falar(fraseDoAcrescimoRecusado(citado.nome), 'nao-acrescentou')
                     }
                 }
-                // o "sim" ou o "não" SOLTO: nenhuma pergunta em aberto, nenhum nome, nenhuma esquadria — não há o que confirmar, e não se escolhe um
-                if (lido === null && confirma !== null && aberta === null && emEspera.length === 0) {
+                // o "sim" ou o "não" SOLTO: nenhuma pergunta em aberto, nenhum nome, nenhuma esquadria — não há o que confirmar, e não se escolhe um.
+                // O 2º TURNO NÃO SE PERDE (21/12/2026, o caso 07 da avaliação, 1 em 3 rodadas): a CORREÇÃO com conteúdo ("Série 40, exceto item 5 e 10…")
+                // que o modelo marcou como `confirma` não é um sim solto — com o levantamento que a conversa acabou de tratar, ela segue ao contexto, abaixo.
+                // Só a confirmação curta de verdade ("sim", "ok") ou a conversa sem levantamento no contexto caem aqui
+                if (lido === null && confirma !== null && aberta === null && emEspera.length === 0 && (contextoDoTurno === null || ehConfirmacaoCurta(c.texto) || /^\s*n[aã]o\b/i.test(c.texto))) {
                     rastro.rota = 'SEM_NOME'
                     return await falar(FRASE_RESPOSTA_SEM_PERGUNTA, 'nao-avancou')
                 }
