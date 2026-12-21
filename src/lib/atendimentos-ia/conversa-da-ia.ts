@@ -180,6 +180,8 @@ import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
+import { fotoDePe } from '@/lib/atendimentos-ia/foto-de-pe'
+import { secoesComFuncionamento, secoesDaFicha } from '@/lib/atendimentos-ia/secao-do-item'
 import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
 import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
@@ -1742,10 +1744,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 rastro.midia = `${marcaNoLog(c.midia, 'lida', 'audio')} transcricao=${t.provider} segundos=${t.segundos ?? '-'} uso=${t.uso}`
                 c = { ...c, texto: [c.texto, t.texto].filter((x) => x && x.trim()).join('\n') }
             } else {
-            const conferida = conferirMidiaBaixada(c.midia, leitura.como, baixada.bytes)
+            // A FOTO DE PÉ (21/12/2026): a ficha de lado é lida errado; a foto vai ao modelo da leitura já girada (`foto-de-pe.ts`)
+            const dePe = leitura.como === 'imagem' ? await fotoDePe(process.env.ANTHROPIC_API_KEY, baixada.bytes) : null
+            const conferida = conferirMidiaBaixada(c.midia, leitura.como, dePe?.bytes ?? baixada.bytes)
             if ('motivo' in conferida) { rastro.midia = marcaNoLog(c.midia, conferida.motivo, leitura.como); return await falar(conferida.frase, 'midia-nao-lida') }
             anexo = conferida.anexo
-            rastro.midia = marcaNoLog(c.midia, 'lida', leitura.como)
+            rastro.midia = `${marcaNoLog(c.midia, 'lida', leitura.como)}${dePe ? ` giro=${dePe.graus ?? dePe.detalhe}` : ''}`
             }
         }
         // AS OUTRAS MÍDIAS DA RAJADA (pedido 0029): baixadas e conferidas como a do turno, e entregues ao modelo NA MESMA chamada; a que não se lê
@@ -1768,7 +1772,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     transcritos.push(t.texto)
                     continue
                 }
-                const conferida = conferirMidiaBaixada(m, leitura.como, baixada.bytes)
+                const dePe = leitura.como === 'imagem' ? await fotoDePe(process.env.ANTHROPIC_API_KEY, baixada.bytes) : null
+                const conferida = conferirMidiaBaixada(m, leitura.como, dePe?.bytes ?? baixada.bytes)
                 if ('motivo' in conferida) { naoLidas += 1; continue }
                 daRajada.push(conferida.anexo)
             }
@@ -2238,6 +2243,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             rastro.trechosSemCandidata = filtro.semCandidata
             // quantas linhas o texto da foto tem (16/12/2026): diz se o modelo escreveu uma linha por item da ficha — a contagem, nunca o texto
             if (textoDaImagem !== null && rastro.midia !== '-') rastro.midia += ` linhas_imagem=${textoDaImagem.split('\n').flatMap(linhasNumeradas).filter((l) => l.trim() !== '').length}`
+            // A SEÇÃO DO ITEM (21/12/2026): a linha fixa de cada item, lida coluna por coluna; por ora só medida — o aplicador a lê na etapa seguinte
+            if (textoDaImagem !== null && rastro.midia !== '-') {
+                const secoes = secoesDaFicha(textoDaImagem)
+                if (secoes.length) rastro.midia += ` secoes=${secoes.length}/${secoesComFuncionamento(secoes)}`
+            }
         }
         // A ALTURA É SEMPRE A SEGUNDA MEDIDA (dono do produto, 19/11/2026): a esquadria proposta com a largura e a altura trocadas em relação a
         // uma linha do vendedor volta à ordem escrita (`medidasNaOrdemEscrita`)

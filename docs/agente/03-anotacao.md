@@ -46,3 +46,32 @@ O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção).
 - LEVANTAMENTO / Passo 3: anotação dos itens (campos)
 - LEVANTAMENTO (depois da lista) / Códigos internos
 - `src/lib/atendimentos-ia/levantamento-em-montagem.ts`
+
+## A seção do item — o contrato entre o agente e o código (dono do produto, 21/12/2026)
+
+> "Nós vamos fazer o código decidindo [...] e nós temos que entregar as informações corretas ao código. [...] Cada item, lendo o arquivo em PDF,
+> cada item ele é um bloco, é uma seção."
+
+O agente **entende**; o código **decide**. Na foto e no PDF, a seção é a **linha fixa** que a leitura já escreve por item:
+
+`N) qtd | largura x altura (em mm) | ambiente | coluna marcada | o que está escrito | adicionais`
+
+O código (`src/lib/atendimentos-ia/secao-do-item.ts`) a lê coluna por coluna, sem pedir nada a mais ao modelo. A primeira tentativa (campos
+novos por item na ferramenta) foi medida e descartada no mesmo dia: a ficha de 14 itens estourou o prazo de 45 s e a leitura caiu para 9 itens.
+
+| campo da seção | de onde sai |
+|---|---|
+| ordem, quantidade, largura, altura, ambiente | as três primeiras colunas (a medida em mm é a última da coluna) |
+| funcionamento, extras, abertura | a coluna marcada, traduzida pelo **dicionário de colunas** ("Persiana + vidros de correr" → correr + persiana; "Porta externa giro" → giro, porta) |
+| abertura | a palavra porta ou janela escrita na linha vence a do dicionário ("porta janela" é porta) |
+| linha, série | o escrito: "Linha 25"; o nome de linha do motor com o número ("Belíssima 65" → Belíssima, 65) |
+| extras do escrito | bandeira; peitoril ("FE", fixo embaixo) |
+| variáveis | puxador com mm, lambri com o tamanho, travessa com ou sem |
+| vidro | a sigla dos adicionais ("6T", "MIV", "8 mm") |
+| família | Alumínio ou PVC escritos na coluna ou na linha |
+
+**Regras do contrato:** nenhum padrão na seção (ausente fica ausente); o dicionário geral só tem nomes de abertura — o da empresa vem antes dele
+(etapa 2); as pré-definições são do aplicador (etapa 4, a tabela de regras por empresa).
+
+**Estado em 21/12/2026:** a seção é lida e medida no rastro (`secoes=N/com funcionamento`). A tipologia continua escolhida pelo caminho de
+antes até o aplicador.
