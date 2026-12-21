@@ -58,7 +58,7 @@ export const EXTRAS = {
     'trilho de alumínio': /\btrilhos?\s+(de\s+)?alumini\w*/,
     'fechamento central': /\bfech\w*\s+central\b/,
     tela: /\btelas?\b/,
-    lambri: /\blambris?\b/,
+    lambri: /\bla(?:m)?bris?\b/,
     pinázio: /\bpinazios?\b/,
     'veneziana japonesa': /\bjaponesa\b/,
     'veneziana ventilada': /\bvent(ilad[oa]s?)?\b/,
@@ -458,7 +458,38 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     }
     // O VIDRO DITO PELA ESPECIFICAÇÃO ("6T", "8 mm", "temperado"): entre as candidatas, ficam as de vidro — a de ripado não é vidro (o caso
     // Anderson, 18/12/2026: o item 11 com "6T" ficava entre a de vidro sem travessa, a com travessa e a de ripado)
-    if ('candidatas' in decisao && VIDRO_DITO.test(textoDoItem)) {
+    // A PORTA DE GIRO QUE NÃO CABE NA LINHA DE BAIXO SOBE (dono do produto, 18/12/2026: "Se ela tem, é ali que vai. Caso não tenha, daí vai para a
+    // linha 30. Caso não tenha, daí vai para a linha 42"; 21/12/2026, o item 11 do levantamento 43: a giro com lambri da Linha 25 vai até 800 x 2.100,
+    // e a porta de 1.000 x 2.300 pedia autorização para ela): sem linha dita para o item, a medida fora do limite tenta as linhas acima, em ordem
+    const linhaDitaNoItem = /\blinha\s*\d+|\bmais\s+(baixa|alta)\b/.test(`${textoDoItem} ${semAcento(respostaDoVendedor)}`)
+    if (ditoGiro && !linhaDitaNoItem && 'motivo' in decisao && decisao.motivo === 'LIMITES' && paraAutorizar !== null) {
+        const atual = numeroDaLinhaDoCaminho(candidatos.find((c) => c.tipologia === (paraAutorizar as { tipologia: string }).tipologia)?.caminho ?? null)
+        const acima = [...new Set(candidatos.filter((c) => /\bgiro\b/.test(semAcento(c.tipo ?? ''))).map((c) => numeroDaLinhaDoCaminho(c.caminho ?? null))
+            .filter((n): n is number => n !== null && atual !== null && n > atual))].sort((a, b) => a - b)
+        for (const n of acima) {
+            const naLinha = decidirComALinha(n)
+            if (naLinha !== null) { decisao = naLinha; paraAutorizar = null; impedimento = null; break }
+        }
+    }
+    // O FECHAMENTO DA RESPOSTA VALE MAIS QUE O DA FICHA (dono do produto, 21/12/2026, o item 11 do levantamento 43: a ficha diz "6T", e o vendedor
+    // responde "lambri sem travessa"): o lambri dito agora, sem vidro na resposta, tira as de vidro, e o "6T" da ficha não as traz de volta
+    const resposta = semAcento(respostaDoVendedor)
+    // ("labri", escrito às pressas, é o lambri)
+    const lambriNaResposta = /\bla(?:m)?bris?\b/.test(resposta) && !VIDRO_DITO.test(resposta)
+    if ('candidatas' in decisao && lambriNaResposta) {
+        const soLambri = decisao.candidatas.filter((t) => !OUTRO_FECHAMENTO.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? '')))
+        if (soLambri.length > 0 && soLambri.length < decisao.candidatas.length) decisao = soLambri.length === 1 ? { tipologia: soLambri[0] } : { ...decisao, candidatas: soLambri }
+    }
+    // A PORTA DE GIRO COMEÇA NA LINHA 30 (dono do produto, 18/12/2026), também com o fechamento dito: a dúvida só de linha, sem linha dita para o item,
+    // fica com as da Linha 30 (21/12/2026, o item 11 do levantamento 43: "lambri sem travessa" perguntava entre a 25, a 30 e a 42)
+    if ('candidatas' in decisao && ditoGiro && !linhaDitaNoItem) {
+        const na30 = decisao.candidatas.filter((t) => numeroDaLinhaDoCaminho(candidatos.find((c) => c.tipologia === t)?.caminho ?? null) === LINHA_PADRAO_DO_GIRO)
+        if (na30.length > 0 && na30.length < decisao.candidatas.length) {
+            decisao = na30.length === 1 ? { tipologia: na30[0] }
+                : { motivo: 'SEM_NATURAL', atributos: ['descrição'], candidatas: na30, descricoes: nomesDasOpcoes(na30.map((t) => candidatos.find((c) => c.tipologia === t) as CandidatoDeTipologia)) }
+        }
+    }
+    if ('candidatas' in decisao && VIDRO_DITO.test(textoDoItem) && !lambriNaResposta) {
         const deVidro = decisao.candidatas.filter((t) => /\bvidro\b/.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? '')))
         if (deVidro.length > 0 && deVidro.length < decisao.candidatas.length) decisao = deVidro.length === 1 ? { tipologia: deVidro[0] } : { ...decisao, candidatas: deVidro }
     }
@@ -1131,7 +1162,7 @@ export const FECHAMENTO_PADRAO_DO_GIRO = 'lambri'
 export const OUTRO_FECHAMENTO = /\b(vidro|veneziana|ripad\w*)\b/
 /** O vidro dito na linha do item: a palavra ou a especificação (a espessura em mm tem um ou dois dígitos: "8 mm"; "155 mm" é o lambri). */
 export const VIDRO_DITO = /\b(vidro|temperad\w*|laminad\w*|incolor|fume|miv|\d+\s*t|\d{1,2}\s*mm)\b/
-export const FECHAMENTO_DITO = new RegExp(`${VIDRO_DITO.source}|\\b(veneziana|lambri|ripad\\w*)\\b`)
+export const FECHAMENTO_DITO = new RegExp(`${VIDRO_DITO.source}|\\b(veneziana|lam?bri|ripad\\w*)\\b`)
 /**
  * As duas candidatas que só a travessa separa: a mesma descrição, um código terminado em ST (sem travessa) e outro em CT (com travessa). Null em
  * qualquer outro caso — mais de duas, descrições diferentes, ou o fim do código sem ST/CT.

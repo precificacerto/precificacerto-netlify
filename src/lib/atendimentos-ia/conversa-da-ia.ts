@@ -3245,6 +3245,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             item.tipologia = null
             item.escolhas = null
         }
+        // a linha da ficha do item redito, com a medida e a correção (21/12/2026: com a montagem expirada, o pedido guardado não era lido, e o "6T" da
+        // ficha não chegava ao decisor — a porta de giro voltava entre a de vidro, a com travessa e a de ripado)
+        const levantamentoDaCorrecao = alvo?.id ?? emMontagem?.id ?? null
+        const pedidosDaCorrecao = reditos.size === 0 || levantamentoDaCorrecao === null ? new Map<number, string>()
+            : pedidosGuardados.size > 0 ? pedidosGuardados : await lerPedidos(c.tenantId, levantamentoDaCorrecao)
+        const linhaDaCorrecao = (item: ItemDoLevantamento): string[] => {
+            const pedido = reditos.has(item.ordem) ? pedidosDaCorrecao.get(item.ordem) : undefined
+            if (!pedido) return []
+            const ditas = c.texto.split('\n').filter((l) => itemCitado(l) === item.ordem).join(' ')
+            return [linhaDoPedido(item, `${pedido} | ${ditas}`)]
+        }
         for (const item of proposta_.itens) {
             if (item.tipologia !== null && item.tipologia !== tipologiaAntes.get(item.ordem)) {
                 assumir(item.ordem, [{ atributo: 'tipologia', valor: item.tipologia, origem: origemDaTipologiaProposta(item.tipologia, textoDosCodigos) }])
@@ -3303,9 +3314,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             } else if (item.tipologia === null) {
                 // a série dada na resposta à pergunta da série: a do item pelo número, e a de todos
                 const seriesDoItem = daResposta ? { doItem: daResposta.porItem.get(item.ordem) ?? null, geral: daResposta.geral } : undefined
-                let decidido = padraoDaEsquadria(item, proposta_.aberturas[item.ordem] ?? null, filtro.lidos, tabela.candidatos, variaveisDaCandidata, respostaCurta,
+                const corrigida = linhaDaCorrecao(item)
+                const lidosDoItem = corrigida.length ? filtrarPeloAcumulado(tabela.candidatos, [...acumulado, ...textosDaFoto, ...corrigida]).lidos : filtro.lidos
+                let decidido = padraoDaEsquadria(item, proposta_.aberturas[item.ordem] ?? null, lidosDoItem, tabela.candidatos, variaveisDaCandidata, respostaCurta,
                     // o pedido inteiro (15/12/2026): "em alumínio Belíssima 65" vale para os itens que não dizem outra linha — a foto também é o vendedor escrevendo
-                    [...acumulado, ...textosDaFoto], seriesDoItem)
+                    [...acumulado, ...textosDaFoto, ...corrigida], seriesDoItem)
                 // A LINHA DO PRÓPRIO ITEM, QUANDO O CONTEXTO INTEIRO NÃO FECHA (dono do produto, 16/12/2026, o caso Anderson: os fixos 12 e 14, iguais ao 13,
                 // e o maxim-ar do 4 saíram sem tipologia — o histórico da conversa, com áudios e mensagens de outras fichas, atrapalhou a leitura do item):
                 // na etapa 1, o item que não fechou é decidido de novo só pelo que a ficha diz DELE (a linha dele) e pelas linhas gerais da ficha
