@@ -174,7 +174,22 @@ export const CABECALHO_DA_DESCRICAO_DA_ETAPA =
     + 'desta etapa, não faça nem prometa.'
 export function blocoDasDescricoesDasEtapas(descricoes: readonly InstrucaoDaEtapa[], variasFamilias: boolean): string[] {
     if (descricoes.length === 0) return []
-    return [CABECALHO_DA_DESCRICAO_DA_ETAPA, ...descricoes.flatMap((d) => [`[Etapa ${d.numero} — ${d.rotulo}${variasFamilias ? ` — família ${d.familia}` : ''}]`, d.texto])]
+    return [CABECALHO_DA_DESCRICAO_DA_ETAPA, ...juntarAsIguais(descricoes).flatMap((d) => [`[Etapa ${d.numero} — ${d.rotulo}${variasFamilias ? ` — ${d.familias.length > 1 ? 'famílias' : 'família'} ${d.familias.join(', ')}` : ''}]`, d.texto])]
+}
+
+/**
+ * O TEXTO IGUAL VAI UMA VEZ (dono do produto, 21/12/2026: "otimizar os prompts [...] diminuindo o ruído de referência"): a descrição da etapa vem do
+ * catálogo e é a mesma em toda família que a usa — medido no prompt de 21/12/2026, o mesmo parágrafo ia três vezes. A mesma etapa (número e
+ * rótulo) com o mesmo texto vira uma entrada só, com as famílias juntas, na ordem em que apareceram.
+ */
+export function juntarAsIguais(xs: readonly InstrucaoDaEtapa[]): Array<InstrucaoDaEtapa & { familias: string[] }> {
+    const porChave = new Map<string, InstrucaoDaEtapa & { familias: string[] }>()
+    for (const x of xs) {
+        const chave = `${x.numero}\u0000${x.rotulo}\u0000${x.texto}`
+        const ja = porChave.get(chave)
+        if (ja) { if (!ja.familias.includes(x.familia)) ja.familias.push(x.familia) } else porChave.set(chave, { ...x, familias: [x.familia] })
+    }
+    return [...porChave.values()]
 }
 
 /**
