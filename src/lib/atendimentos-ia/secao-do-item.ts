@@ -11,6 +11,7 @@
  * cabeçalho → o funcionamento e os extras); as pré-definições (a linha pelo funcionamento, porta ou janela pela altura, o lambri da porta de
  * giro) são do aplicador, a etapa seguinte. Mapa: `docs/agente/03-anotacao.md`, "A seção do item".
  */
+import { linhaDoCaminho } from '@/lib/atendimentos-ia/linha-dita'
 import { linhasNumeradas, medidasDaLinha } from '@/lib/atendimentos-ia/tipologias-candidatas'
 
 /** Como a folha se move. É o primeiro critério da tipologia ("o funcionamento como prioridade", 21/12/2026). */
@@ -31,7 +32,10 @@ export type SecaoDoItem = {
     ambiente: string | null
     /** A coluna marcada, como foi lida ("Persiana + vidros de correr"). */
     coluna: string | null
+    /** A chave da família no catálogo (ALUMINIO, PVC, PORTA_INTERNA_MJ), pelo grupo escrito na coluna ou na linha. */
     familia: string | null
+    /** A coluna que não é esquadria do orçamento (portão contrapeso, marco livre): o item fica fora, dito ao vendedor. */
+    foraDoOrcamento: boolean
     funcionamento: Funcionamento | null
     abertura: 'porta' | 'janela' | null
     linha: string | null
@@ -48,17 +52,23 @@ export type SecaoDoItem = {
  * UMA ENTRADA DO DICIONÁRIO DE COLUNAS: o nome do cabeçalho (ou o termo do vendedor) → o que ele diz. A primeira que casa vence, então a mais
  * específica vem antes ("Persiana + vidros de correr" antes de "correr").
  */
-export type EntradaDoDicionario = { casa: RegExp; funcionamento: Funcionamento | null; extras?: readonly Extra[]; abertura?: 'porta' | 'janela' }
+export type EntradaDoDicionario = { casa: RegExp; funcionamento: Funcionamento | null; extras?: readonly Extra[]; abertura?: 'porta' | 'janela'; fora?: true }
 
 /**
- * O DICIONÁRIO GERAL: os nomes de coluna e os termos de obra comuns a toda ficha. A empresa terá o seu (etapa 2 do plano de 21/12/2026: a tabela
- * por empresa), que vem ANTES deste. Só nomes de abertura: nenhum nome de linha ou de fornecedor mora aqui.
+ * O DICIONÁRIO GERAL (dono do produto, 21/12/2026): o vocabulário de obra comum a toda ficha e a todo fornecedor — "não se ater à De Paula". Mora
+ * aqui, com teste, e não numa tabela (o Dicionário do banco saiu em 07/12/2026, PR #500: o contexto mora no prompt e no motor). O que é de cada
+ * família — os nomes de linha e de série — vem do ORGANOGRAMA do motor (`linhasDoMotor`), o padrão do fornecedor (Wolff, Veza) que toda empresa
+ * herda. Respostas do dono do produto, 21/12/2026: "Porta externa" (sem mais nada) é porta de giro; "Portinhola" é de giro; "Portão contrapeso" e
+ * "Marco livre" ficam fora do orçamento.
  */
 export const DICIONARIO_GERAL: readonly EntradaDoDicionario[] = [
+    { casa: /\bport[aã]o\s+(?:de\s+)?contrapeso\b|\bmarco\s+livre\b/, funcionamento: null, fora: true },
     { casa: /\bpersiana\b.*\bcorrer\b|\bcorrer\b.*\bpersiana\b|\bpersiana\s*\+\s*vidros?\b/, funcionamento: 'correr', extras: ['persiana'] },
     { casa: /\bporta\s+(?:externa\s+|interna\s+)?(?:de\s+)?(?:giro|abrir)\b/, funcionamento: 'giro', abertura: 'porta' },
     { casa: /\bporta\s+(?:externa\s+|interna\s+)?(?:de\s+)?correr\b/, funcionamento: 'correr', abertura: 'porta' },
     { casa: /\bpivotante\b/, funcionamento: 'pivotante', abertura: 'porta' },
+    { casa: /\bportinhola\b/, funcionamento: 'giro' },
+    { casa: /\bporta\s+(?:externa|interna)\b/, funcionamento: 'giro', abertura: 'porta' },
     { casa: /\bmaxi?m[\s-]?ar\b|\bmaximar\b/, funcionamento: 'maxim-ar' },
     { casa: /\boscilo[\s-]?batente\b/, funcionamento: 'oscilobatente' },
     { casa: /\bbasculante\b/, funcionamento: 'basculante' },
@@ -78,11 +88,38 @@ export function traduzirColuna(coluna: string, dicionario: readonly EntradaDoDic
     return dicionario.find((e) => e.casa.test(t)) ?? null
 }
 
-/** A família escrita na coluna ou no texto ("(Alumínio)", "PVC"). */
+/**
+ * A família pelo GRUPO escrito na coluna ou na linha, como a chave do catálogo. "Pet" é a Porta Interna MJ (dono do produto, 21/12/2026: o grupo
+ * "Pet" da ficha, sobre Marco Livre, Porta interna giro e Porta interna correr).
+ */
 function familiaDe(t: string): string | null {
-    if (/\balumini?o\b/.test(t)) return 'Alumínio'
+    if (/\balumini?o\b/.test(t)) return 'ALUMINIO'
     if (/\bpvc\b/.test(t)) return 'PVC'
+    if (/\bpet\b/.test(t)) return 'PORTA_INTERNA_MJ'
     return null
+}
+
+/** Uma linha do organograma do motor: o nome como o motor o escreve, os apelidos pelos quais a ficha a chama, e as séries dela. */
+export type LinhaDoMotor = { nome: string; apelidos: string[]; series: string[] }
+
+/**
+ * AS LINHAS DO MOTOR, pelo organograma (os caminhos das tipologias: "LINHA 25 (BELÍSSIMA) › 40"). Apelidos: o nome inteiro, o de fora do
+ * parêntese ("LINHA 25") e o de dentro ("BELÍSSIMA"). É o padrão do fornecedor: a ficha de qualquer empresa que usa a família casa por ele.
+ */
+export function linhasDoMotor(caminhos: readonly (string | null | undefined)[]): LinhaDoMotor[] {
+    const porNome = new Map<string, Set<string>>()
+    for (const c of caminhos) {
+        const nome = linhaDoCaminho(c ?? null)
+        if (nome === null) continue
+        if (!porNome.has(nome)) porNome.set(nome, new Set())
+        const serie = (c ?? '').split('›').slice(1).join(' › ').trim()
+        if (serie !== '') porNome.get(nome)!.add(serie)
+    }
+    return [...porNome.entries()].map(([nome, series]) => {
+        const dentro = nome.match(/\(([^)]+)\)/)?.[1]?.trim()
+        const fora = nome.replace(/\([^)]*\)/g, '').trim()
+        return { nome, apelidos: [...new Set([nome, fora, dentro].filter((x): x is string => !!x && x.length >= 3))], series: [...series] }
+    })
 }
 
 /** As variáveis que a linha escreve: o puxador e o lambri com o número, a travessa com "com" ou "sem". */
@@ -97,16 +134,19 @@ function variaveisDe(t: string): VariavelDita[] {
     return v
 }
 
-/** A linha e a série escritas ("Linha 25" → linha 25; "Belíssima 65" → linha Belíssima, série 65). Os nomes de linha vêm do motor da empresa. */
-function linhaESerieDe(texto: string, nomesDeLinha: readonly string[]): { linha: string | null; serie: string | null } {
+/**
+ * A linha e a série escritas, pelo organograma do motor: "Linha 25" e "Belíssima" → a linha "LINHA 25 (BELÍSSIMA)"; o número depois do apelido é a
+ * série quando é uma série dela ("Belíssima 65" → 65). O apelido mais longo casa primeiro. Fora do motor, "Linha N" fica como foi escrito.
+ */
+function linhaESerieDe(texto: string, linhas: readonly LinhaDoMotor[]): { linha: string | null; serie: string | null } {
     const t = semAcentoMinusculo(texto)
-    const numero = t.match(/\blinha\s*(\d{1,3})\b/)
-    for (const nome of nomesDeLinha) {
-        const n = semAcentoMinusculo(nome).trim()
-        if (n === '') continue
-        const m = t.match(new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b(?:\\s*(\\d{2,3})\\b)?`))
-        if (m) return { linha: nome, serie: m[1] ?? null }
+    const escapar = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const apelidos = linhas.flatMap((l) => l.apelidos.map((a) => ({ l, a: semAcentoMinusculo(a).trim() }))).sort((x, y) => y.a.length - x.a.length)
+    for (const { l, a } of apelidos) {
+        const m = t.match(new RegExp(`(?<![a-z0-9])${escapar(a)}(?![a-z0-9])(?:\\s*(\\d{2,3})\\b)?`))
+        if (m) return { linha: l.nome, serie: m[1] !== undefined && l.series.includes(m[1]) ? m[1] : null }
     }
+    const numero = t.match(/\blinha\s*(\d{1,3})\b/)
     return { linha: numero ? `Linha ${numero[1]}` : null, serie: null }
 }
 
@@ -115,7 +155,7 @@ function linhaESerieDe(texto: string, nomesDeLinha: readonly string[]): { linha:
  * a medida, o ambiente, a coluna marcada, o que está escrito, os adicionais. A medida é a em milímetros (a última da coluna: "150 x 135 (1500 x 1350
  * mm)").
  */
-export function secaoDaLinha(linha: string, nomesDeLinha: readonly string[] = [], dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): SecaoDoItem | null {
+export function secaoDaLinha(linha: string, linhas: readonly LinhaDoMotor[] = [], dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): SecaoDoItem | null {
     const m = linha.match(ITEM)
     if (!m) return null
     const colunas = m[2].split('|').map((c) => c.trim())
@@ -136,19 +176,19 @@ export function secaoDaLinha(linha: string, nomesDeLinha: readonly string[] = []
     if (/\bpeitoril\b|\bfixo\s+(?:embaixo|inferior)\b|"fe"|\bfe\b/.test(doEscrito)) extras.add('peitoril')
     // a palavra porta ou janela ESCRITA na linha vence a do dicionário; "porta janela" é porta
     const abertura = /\bporta[\s-]?janela\b|\bporta\b/.test(doEscrito) ? 'porta' : /\bjanela\b/.test(doEscrito) ? 'janela' : traducao?.abertura ?? null
-    const { linha: linhaDita, serie } = linhaESerieDe(escrito ?? '', nomesDeLinha)
+    const { linha: linhaDita, serie } = linhaESerieDe(escrito ?? '', linhas)
     const vidro = adicionais?.match(/\b\d{1,2}\s*[tT]\b|\bMIV\b|\b\d{1,2}\s*mm\b/i)?.[0].replace(/\s+/g, '') ?? null
     return {
         ordem, quantidade, largura_mm: medida?.largura_mm ?? null, altura_mm: medida?.altura_mm ?? null, ambiente, coluna,
-        familia: familiaDe(tudo), funcionamento: traducao?.funcionamento ?? null, abertura, linha: linhaDita, serie,
+        familia: familiaDe(tudo), foraDoOrcamento: traducao?.fora === true, funcionamento: traducao?.funcionamento ?? null, abertura, linha: linhaDita, serie,
         extras: EXTRAS.filter((x) => extras.has(x)), variaveis: variaveisDe(tudo), vidro, resto: escrito,
     }
 }
 
 /** As seções do texto lido da foto ou do PDF: uma por linha de item, na ordem em que vieram. */
-export function secoesDaFicha(texto: string | null, nomesDeLinha: readonly string[] = [], dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): SecaoDoItem[] {
+export function secoesDaFicha(texto: string | null, linhas: readonly LinhaDoMotor[] = [], dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): SecaoDoItem[] {
     if (texto === null) return []
-    return texto.split('\n').flatMap(linhasNumeradas).map((l) => secaoDaLinha(l, nomesDeLinha, dicionario)).filter((s): s is SecaoDoItem => s !== null)
+    return texto.split('\n').flatMap(linhasNumeradas).map((l) => secaoDaLinha(l, linhas, dicionario)).filter((s): s is SecaoDoItem => s !== null)
 }
 
 /** Quantas seções saíram com o funcionamento entendido (para o rastro: mede se a leitura entrega o contrato). */
