@@ -107,8 +107,9 @@ describe('conferir_proposta', () => {
     it('a ferramenta está no ciclo, e a instrução manda conferir antes de gravar', () => {
         expect(FERRAMENTAS_DE_CONSULTA.map((f) => f.name)).toContain(CONFERIR_PROPOSTA)
         expect(INSTRUCAO_DO_CICLO).toContain('chame conferir_proposta com o rascunho e corrija o que ela apontar')
-        // 21/12/2026: a ficha vale mais que a legenda (o levantamento 43: a legenda dizia preto, o rodapé da ficha dizia branco)
-        expect(INSTRUCAO_DO_CICLO).toContain('A FICHA VALE MAIS QUE A LEGENDA')
+        // 21/12/2026: o mais específico vale mais (o levantamento 43: a legenda dizia preto, o rodapé da ficha, à mão, dizia branco; a cerejeira circulada nos itens 11 a 14)
+        expect(INSTRUCAO_DO_CICLO).toContain('O MAIS ESPECÍFICO VALE MAIS')
+        expect(INSTRUCAO_DO_CICLO.indexOf('a observação escrita à mão para a ficha toda')).toBeLessThan(INSTRUCAO_DO_CICLO.indexOf('a legenda da mensagem'))
     })
 })
 
