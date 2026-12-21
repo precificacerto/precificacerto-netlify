@@ -196,7 +196,7 @@ export const FRASE_DO_ARQUIVO_SEM_A_CONFIRMACAO = 'O arquivo do orçamento não 
 const SEM_ID_DO_ARQUIVO = 'documento-sem-id'
 import { supabaseAdmin } from '@/supabase/admin'
 import { fraseDoArquivoQueNaoChegou } from '@/lib/atendimentos-ia/arquivo-que-nao-chegou'
-import { MODELO_PADRAO_DA_IA, URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC } from '@/lib/atendimentos-ia/modelo-da-ia'
+import { URL_DA_API_ANTHROPIC, VERSAO_DA_API_ANTHROPIC, modeloDaPrimeiraChamada } from '@/lib/atendimentos-ia/modelo-da-ia'
 import { esforcoDaPrimeiraChamada } from '@/lib/atendimentos-ia/agente-novo'
 import { AVISO_DA_ULTIMA_RODADA, FERRAMENTAS_DE_CONSULTA, INSTRUCAO_DO_CICLO, NOMES_DE_CONSULTA, RODADAS_DE_CONSULTA, executarConsulta, type DadosDaConsulta } from '@/lib/atendimentos-ia/ciclo-de-consulta'
 import { paraOLog } from '@/utils/atendimentos-ia-mascara-do-log'
@@ -1051,7 +1051,8 @@ async function umaChamadaALlm(chave: string, mensagem: string, contexto: Context
     const corpoDoPedido = JSON.stringify({
         // O MODELO POR CONTA entraria aqui, junto do teto: hoje não há coluna para ele —
         // `orcamentista_config.modelo` é o modelo de ATENDIMENTO (ver `modelo-da-ia.ts`).
-        model: MODELO_PADRAO_DA_IA,
+        // o modelo pelo que chega (21/12/2026): texto no Haiku, foto ou PDF no Sonnet — ver `modeloDaPrimeiraChamada`
+        model: modeloDaPrimeiraChamada(anexo !== null),
         // o teto é o MÁXIMO DO MODELO (24/11/2026): a lista do vendedor não é cortada por uma constante nossa — ver `pedido-ao-modelo.ts`
         max_tokens: MAX_TOKENS_DA_PRIMEIRA_CHAMADA,
         // SEM `thinking` (dono do produto, 05/11/2026): o `between_tools` do #226 saiu — medido com a ferramenta sem strict, a chamada sem o

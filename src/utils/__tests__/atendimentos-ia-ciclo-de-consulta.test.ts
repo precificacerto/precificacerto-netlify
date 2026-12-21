@@ -107,6 +107,9 @@ describe('conferir_proposta', () => {
     it('a ferramenta está no ciclo, e a instrução manda conferir antes de gravar', () => {
         expect(FERRAMENTAS_DE_CONSULTA.map((f) => f.name)).toContain(CONFERIR_PROPOSTA)
         expect(INSTRUCAO_DO_CICLO).toContain('chame conferir_proposta com o rascunho e corrija o que ela apontar')
+        // 21/12/2026: o mais específico vale mais (o levantamento 43: a legenda dizia preto, o rodapé da ficha, à mão, dizia branco; a cerejeira circulada nos itens 11 a 14)
+        expect(INSTRUCAO_DO_CICLO).toContain('O MAIS ESPECÍFICO VALE MAIS')
+        expect(INSTRUCAO_DO_CICLO.indexOf('a observação escrita à mão para a ficha toda')).toBeLessThan(INSTRUCAO_DO_CICLO.indexOf('a legenda da mensagem'))
     })
 })
 
@@ -114,8 +117,8 @@ describe('conferir_proposta', () => {
 describe('esforcoDaPrimeiraChamada', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { esforcoDaPrimeiraChamada } = require('@/lib/atendimentos-ia/agente-novo') as typeof import('@/lib/atendimentos-ia/agente-novo')
-    it('sem anexo raciocina mais; com foto ou PDF, low', () => {
-        expect(esforcoDaPrimeiraChamada(false)).toBe('high')
+    it('21/12/2026: low nos dois — o texto vai ao Haiku, onde o high passou do prazo; com foto ou PDF, o Sonnet, low', () => {
+        expect(esforcoDaPrimeiraChamada(false)).toBe('low')
         expect(esforcoDaPrimeiraChamada(true)).toBe('low')
     })
 })
