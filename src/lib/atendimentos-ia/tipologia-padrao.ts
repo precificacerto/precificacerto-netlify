@@ -1098,11 +1098,13 @@ export function trocarParaSeries(itens: ReadonlyArray<{ ordem: number; tipologia
         // a mais parecida na série dita: a mesma abertura (porta continua porta) e o mesmo tipo do motor; entre elas, a de mais palavras em comum,
         // e no empate a que cabe na medida, depois o menor código. Nunca outra abertura nem outro tipo
         const medida = { largura_mm: item.largura_mm ?? null, altura_mm: item.altura_mm ?? null }
-        // sem nenhuma do mesmo tipo do motor na série (a porta integrada não existe na 40, 17/12/2026), vale a mesma abertura: porta continua porta
-        const naSerie = candidatos.filter((c) => c.caminho && linhaDoCaminho(c.caminho) === linha && serieDoCaminho(c.caminho) === alvo
-            && aberturaDaDescricao(c.descricao) === aberturaDaDescricao(atual.descricao))
-        const doMesmoTipo = naSerie.filter((c) => (c.tipo ?? '') === (atual.tipo ?? ''))
-        const daSerie = (doMesmoTipo.length ? doMesmoTipo : naSerie)
+        // O FUNCIONAMENTO É A PRIORIDADE (dono do produto, 21/12/2026: "A gente se atém sempre ao funcionamento como prioridade"; o levantamento 43: a
+        // porta de giro do item 11 virava "Porta 03 folhas de correr" da série 40): a mais parecida tem a MESMA abertura e o MESMO funcionamento (correr,
+        // giro, pivotante, maxim-ar, fixo), lido da descrição — a coluna Tipo do motor não serve: ela diz "Porta" numa série e "Porta de correr" na outra.
+        // Sem nenhuma do mesmo funcionamento na série, o item fica como está e a resposta diz (nunca outro funcionamento)
+        const funcionamento = atributosDaDescricao(atual).tipo
+        const daSerie = candidatos.filter((c) => c.caminho && linhaDoCaminho(c.caminho) === linha && serieDoCaminho(c.caminho) === alvo
+            && aberturaDaDescricao(c.descricao) === aberturaDaDescricao(atual.descricao) && atributosDaDescricao(c).tipo === funcionamento)
             .map((c) => ({ c, nota: semelhanca(chave, chaveSemSerie(c)), cabe: cabeNosLimites(c, medida) }))
             .sort((x, y) => y.nota - x.nota || Number(y.cabe) - Number(x.cabe) || x.c.tipologia.localeCompare(y.c.tipologia))
         if (daSerie.length && daSerie[0].nota > 0) {
