@@ -510,6 +510,18 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(tipos(dec(['11) 1 | 1000 x 2300 mm | Hall | porta de abrir']))).toEqual(['L30-PG102CL', 'L30-PG103CL', 'L30-PG104CL'])
         // "6T": o vidro, sem travessa — nem o ripado, nem a de travessa
         expect(dec([`${SO_GIRO} | 6T`])).toEqual({ tipologia: 'L30-PG100ST' })
+        // O ITEM 11 DO LEVANTAMENTO 43 (21/12/2026): a ficha diz "6T" para a ficha toda, a IA pergunta o tamanho do lambri, e o vendedor responde
+        // "155" — o tamanho do lambri é lambri dito, e o "6T" geral não traz de volta a porta de vidro (o item vale mais que a ficha)
+        const decR = (textos: string[], resposta: string) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(lambris, textos).lidos, lambris, undefined, resposta, textos).decisao
+        expect(decR([`${SO_GIRO} | 6T | 155`], '155')).toEqual({ tipologia: 'L30-PG103CL' })
+        expect(decR([`${SO_GIRO} | 6T | 210 mm`], '210 mm')).toEqual({ tipologia: 'L30-PG104CL' })
+        // o número que não é tamanho de lambri nenhum não é lambri dito: o "6T" segue valendo
+        expect(decR([`${SO_GIRO} | 6T | 2`], '2')).toEqual({ tipologia: 'L30-PG100ST' })
+        // o tamanho com o vidro dito na resposta não é lambri dito; e o número só vale quando é o tamanho de um perfil de LAMBRI
+        expect(decR([`${SO_GIRO} | 6T | 155 com vidro`], '155 com vidro')).toEqual({ tipologia: 'L30-PG100ST' })
+        const semLambri = lambris.map((x) => (x.tipologia === 'L30-PG100ST' ? { ...x, perfilCitado: 'MONTANTE 120 MM' } : x))
+        expect(padraoDaEsquadria(item, null, filtrarPeloAcumulado(semLambri, [`${SO_GIRO} | 6T | 120`]).lidos, semLambri, undefined, '120', [`${SO_GIRO} | 6T | 120`]).decisao)
+            .toEqual({ tipologia: 'L30-PG100ST' })
         // só o lambri dito: a giro só com lambri (dono do produto, 21/12/2026: "Porta de giro não possui vidro, somente lambri") — a de vidro e lambri e a
         // de lambri e ripado só ficam quando ditas. Até 21/12 a de vidro ficava entre as candidatas, e o "155" escolhia a de vidro e lambri
         const portas = [c('PV', 'PORTA DE GIRO PARA VIDRO E LAMBRI', 'LINHA 30 › 100'), c('PL', 'PORTA DE GIRO COM LAMBRI', 'LINHA 30 › 100'), c('PR', 'PORTA DE GIRO COM LAMBRI E RIPADO', 'LINHA 30 › 100')]

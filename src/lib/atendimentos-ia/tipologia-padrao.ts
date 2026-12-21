@@ -441,7 +441,14 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     const textoDoItem = semAcento(doItem.join(' ')).replace(/\d[\d.,]*\s*x\s*\d[\d.,]*(\s*mm)?/g, ' ')
     // "abrir" também é giro ("porta de abrir", dono do produto, 20/12/2026), menos na portinhola
     const ditoGiro = /\bgiro\b/.test(textoDoItem) || (/\babrir\b/.test(textoDoItem) && !/\bportinhola/.test(textoDoItem))
-    if (ditoGiro && !FECHAMENTO_DITO.test(textoDoItem)) {
+    // O TAMANHO DO LAMBRI RESPONDIDO É LAMBRI DITO (dono do produto, 21/12/2026, o item 11 do levantamento 43: a linha do item diz "6T", a IA pergunta
+    // "é lambri duplo 100, 155 ou 210 mm?", e o vendedor responde "155"): o número que é o tamanho do perfil citado de uma tipologia de lambri, sem
+    // vidro dito na resposta, troca o fechamento do item para o lambri — o que o vendedor responde sobre o item vale mais que a ficha
+    const tamanhoDeLambri = (texto: string) => !VIDRO_DITO.test(texto.replace(/\b(?:sem|nao\s+(?:possui|tem|leva|vai|e|usa))\s+(?:o\s+|de\s+)?vidros?\b/g, ' '))
+        && [...texto.matchAll(/\b(\d{2,4})\b/g)].some(([, n]) => candidatos.some((c) =>
+            c.perfilCitado !== undefined && /\blambri/.test(semAcento(c.perfilCitado)) && new RegExp(`\\b${n}\\s*mm\\b`, 'i').test(c.perfilCitado)))
+    const lambriPeloTamanho = tamanhoDeLambri(semAcento(respostaDoVendedor))
+    if (ditoGiro && (!FECHAMENTO_DITO.test(textoDoItem) || lambriPeloTamanho)) {
         const salvo = { atributos, impedimento, avisoTecnico, paraAutorizar }
         const antes = textos
         textos = [...textosDoPedido.map((t) => t.split('\n').filter((l) => !ehGeral(l)).map((l) => (doItem.includes(l) ? `${l} | ${FECHAMENTO_PADRAO_DO_GIRO}` : l)).join('\n')), `linha ${LINHA_PADRAO_DO_GIRO}`]
