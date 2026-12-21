@@ -79,6 +79,11 @@ export const DICIONARIO_GERAL: readonly EntradaDoDicionario[] = [
 ]
 
 const semAcentoMinusculo = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** O peitoril escrito: "peitoril", "fixo embaixo", "FE", e o desenho lido "M (em cima) e F (embaixo)" — o F embaixo é o fixo inferior. */
+const PEITORIL_ESCRITO = /\bpeitoril\b|\bfixo\s+(?:embaixo|em baixo|inferior)\b|"fe"|\bfe\b|\bf\s*\(?\s*(?:embaixo|em baixo|inferior)\b/
+/** A MARCA na coluna ("asterisco na coluna X (circulado)") não é esquadria: sem ela, "coluna" viraria o extra coluna (o item 11 do caso 07). */
+const MARCA_NA_COLUNA = /^\s*(?:(?:um|o)\s+)?(?:asterisco|x|marca(?:do|da)?|tique|check)\s+(?:na|em)\s+coluna\s+|\s*\((?:circulad[oa]|marcad[oa])\)/gi
+const semAMarca = (coluna: string) => coluna.replace(MARCA_NA_COLUNA, '').trim()
 const ITEM = /^\s*(\d{1,3})\)\s*(.*)$/
 const VAZIO = /^[\s—–\-.]*$|^nenhuma coluna marcada$/i
 
@@ -168,12 +173,15 @@ export function secaoDaLinha(linha: string, linhas: readonly LinhaDoMotor[] = []
     const coluna = util(colunas[3])
     const escrito = util(colunas[4])
     const adicionais = util(colunas.slice(5).join(' | ') || undefined)
-    const traducao = coluna ? traduzirColuna(coluna, dicionario) : null
+    // O ESCRITO À MÃO PREVALECE SOBRE A COLUNA (dono do produto, 21/12/2026): "FIXO" escrito na linha da coluna "Vidros Correr" é fixo
+    const doEscritoTraduzido = escrito ? traduzirColuna(escrito, dicionario) : null
+    const daColuna = coluna ? traduzirColuna(semAMarca(coluna), dicionario) : null
+    const traducao = doEscritoTraduzido?.funcionamento || doEscritoTraduzido?.fora ? doEscritoTraduzido : daColuna
     const doEscrito = escrito ? semAcentoMinusculo(escrito) : ''
     const tudo = semAcentoMinusculo([coluna, escrito, adicionais].filter(Boolean).join(' | '))
     const extras = new Set<Extra>(traducao?.extras ?? [])
     if (/\bbandeira\b/.test(doEscrito)) extras.add('bandeira')
-    if (/\bpeitoril\b|\bfixo\s+(?:embaixo|inferior)\b|"fe"|\bfe\b/.test(doEscrito)) extras.add('peitoril')
+    if (PEITORIL_ESCRITO.test(doEscrito)) extras.add('peitoril')
     // a palavra porta ou janela ESCRITA na linha vence a do dicionário; "porta janela" é porta
     const abertura = /\bporta[\s-]?janela\b|\bporta\b/.test(doEscrito) ? 'porta' : /\bjanela\b/.test(doEscrito) ? 'janela' : traducao?.abertura ?? null
     const { linha: linhaDita, serie } = linhaESerieDe(escrito ?? '', linhas)
@@ -193,3 +201,47 @@ export function secoesDaFicha(texto: string | null, linhas: readonly LinhaDoMoto
 
 /** Quantas seções saíram com o funcionamento entendido (para o rastro: mede se a leitura entrega o contrato). */
 export const secoesComFuncionamento = (ss: readonly SecaoDoItem[]) => ss.filter((s) => s.funcionamento !== null).length
+
+/** As palavras de funcionamento que a coluna traz e que o escrito à mão desmente (a família — "Alumínio" — fica). */
+const FUNCIONAMENTO_NA_COLUNA = /\b(?:vidros?\s+)?(?:de\s+)?(?:correr|giro|abrir|pivotante|maxi?m[\s-]?ar|maximar|fix[oa]|basculante|oscilo[\s-]?batente|camar[aã]o)\b/gi
+
+/**
+ * A LINHA COM O ESCRITO PREVALECENDO (dono do produto, 21/12/2026: "esses 5 deveriam trazer a observação manual, que daí faria com que o
+ * entendimento acontecesse"). É a linha que o padrão lê para decidir o tipo:
+ *  · a marca da coluna sai ("asterisco na coluna … (circulado)" — senão "coluna" vira o extra coluna);
+ *  · o funcionamento que vale é o ÚLTIMO dito depois da coluna: o escrito à mão vence a coluna, e a resposta do vendedor sobre o item (que vem
+ *    depois, `linha | resposta`) vence os dois; nas outras células, as palavras de funcionamento que o desmentem saem (a família, "Alumínio", e a
+ *    abertura, "Porta externa", ficam);
+ *  · o fixo inferior escrito ("F (embaixo)", "fixo inferior") vira "com peitoril fixo".
+ * O resto volta como veio; a linha que não é de item, ou que não muda, volta igual.
+ */
+export function linhaComOEscritoPrevalecendo(linha: string, dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): string {
+    const m = linha.match(ITEM)
+    if (!m) return linha
+    const colunas = m[2].split('|')
+    if (colunas.length < 5) return linha
+    const celulas = colunas.map((c) => c.trim())
+    const novas = [...celulas]
+    novas[3] = semAMarca(celulas[3])
+    const funcionamentoDe = (c: string) => (VAZIO.test(c) ? null : traduzirColuna(c, dicionario)?.funcionamento ?? null)
+    let decisiva = -1
+    for (let k = 4; k < novas.length; k++) if (funcionamentoDe(novas[k]) !== null) decisiva = k
+    if (decisiva >= 0) {
+        const vale = funcionamentoDe(novas[decisiva])
+        for (let k = 3; k < novas.length; k++) {
+            if (k === decisiva) continue
+            const f = funcionamentoDe(novas[k])
+            if (f !== null && f !== vale) novas[k] = novas[k].replace(FUNCIONAMENTO_NA_COLUNA, '').replace(/\s{2,}/g, ' ').trim()
+        }
+    }
+    for (let k = 4; k < novas.length; k++) {
+        if (!VAZIO.test(novas[k]) && PEITORIL_ESCRITO.test(semAcentoMinusculo(novas[k])) && !/\bpeitoril\b/i.test(novas[k])) novas[k] = `${novas[k]}, com peitoril fixo`
+    }
+    if (novas.every((c, k) => c === celulas[k])) return linha
+    const lado = (orig: string, novo: string) => (orig.trim() === '' ? orig : orig.replace(orig.trim(), novo))
+    return `${linha.slice(0, linha.length - m[2].length)}${colunas.map((c, k) => lado(c, novas[k])).join('|')}`
+}
+
+/** O texto inteiro (o lido da foto, os pedidos guardados): cada linha de item pela regra, as outras como vieram. */
+export const textoComOEscritoPrevalecendo = (texto: string, dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): string =>
+    texto.split('\n').map((l) => linhaComOEscritoPrevalecendo(l, dicionario)).join('\n')

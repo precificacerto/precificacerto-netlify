@@ -136,3 +136,15 @@ export function pedidosDaCorrecao(proposta: unknown, texto: string, seriesDoMoto
     }
     return pedidos
 }
+
+/**
+ * AS FRASES DA RESPOSTA QUE SÃO DO ITEM (21/12/2026, o item 11 do caso 07): a resposta que fala de vários itens ("Item 4 é maxim-ar com fixo
+ * inferior. [...] Item 11 é pivotante") entra na linha de cada um só pela frase que o cita — senão a maxim-ar do item 4 entrava na linha do 11, e
+ * o padrão via dois tipos ditos. A resposta que não cita item nenhum é toda do item perguntado ("Giro").
+ */
+export function frasesDoItem(texto: string, ordem: number): string {
+    const frases = texto.split(/[.;\n]+/).map((f) => f.trim()).filter((f) => f !== '')
+    const comItem = frases.filter((f) => itensCitados(f).size > 0)
+    if (comItem.length === 0) return texto.trim()
+    return comItem.filter((f) => itensCitados(f).has(ordem)).join('. ')
+}

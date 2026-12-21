@@ -180,9 +180,9 @@ import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
-import { irmaPedida, pedidosDaCorrecao as pedidosDoAplicadorDaMensagem, type PedidoDoItem } from '@/lib/atendimentos-ia/aplicador'
+import { frasesDoItem, irmaPedida, pedidosDaCorrecao as pedidosDoAplicadorDaMensagem, type PedidoDoItem } from '@/lib/atendimentos-ia/aplicador'
 import { fotoDePe } from '@/lib/atendimentos-ia/foto-de-pe'
-import { linhasDoMotor, secoesComFuncionamento, secoesDaFicha } from '@/lib/atendimentos-ia/secao-do-item'
+import { linhasDoMotor, secoesComFuncionamento, secoesDaFicha, linhaComOEscritoPrevalecendo, textoComOEscritoPrevalecendo } from '@/lib/atendimentos-ia/secao-do-item'
 import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
 import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
@@ -241,7 +241,7 @@ import { lerTextosDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho-serv
 import { blocoDasDescricoesDasEtapas, blocoDasInstrucoesDasEtapas, type InstrucaoDaEtapa } from '@/lib/atendimentos-ia/motor-da-familia'
 import { aberturaDita, cabeNosLimites, itemCitado, itensComTipoDito, linhasDoItem, filtrarPeloAcumulado, linhaDizOTipo, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { lerPoliticaDaEmpresa } from '@/lib/atendimentos-ia/politica-da-empresa-servidor'
-import { escolhasParaOPrompt, opcoesDeArremateNoPrompt, lerEscolhasDoItem, modulosNaoDitos, paraOAgente, variavelDeModulos, semAsPecasNaoPedidas, variaveisSemPadraoNoPrompt, variaveisSemPadraoParaOPrompt } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
+import { escolhasParaOPrompt, puxadorDito, opcoesDeArremateNoPrompt, lerEscolhasDoItem, modulosNaoDitos, paraOAgente, variavelDeModulos, semAsPecasNaoPedidas, variaveisSemPadraoNoPrompt, variaveisSemPadraoParaOPrompt } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { permissaoDoRemetente, type Permissao } from '@/lib/atendimentos-ia/permissao-do-remetente'
 import {
     gerarArquivoDoLevantamento, lerLevantamentoDoArquivo, type Funcionario, lerNomeDaEmpresa, lerPerfilDoVendedor, lerVendedorDoRemetente, funcionariosPeloNome,
@@ -2247,7 +2247,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const respondeEle = daPerguntaDoItem.length === 1 && daPerguntaDoItem[0] === i.ordem
             return [linhaDoPedido(i, respondeEle ? `${p} | ${c.texto}` : p)]
         })
-        const textosDaFoto = [textoDaImagem, textoDaFotoGuardado, ...(textosDosPedidos.length ? [textosDosPedidos.join('\n')] : [])].filter((t): t is string => t !== null)
+        // O ESCRITO À MÃO PREVALECE SOBRE A COLUNA (dono do produto, 21/12/2026): a linha que o padrão lê já vem com ele ("FIXO" escrito na
+        // coluna "Vidros Correr" é fixo; o "F (embaixo)" é o peitoril; a marca "asterisco na coluna" não é o extra coluna)
+        const textosDaFoto = [textoDaImagem, textoDaFotoGuardado, ...(textosDosPedidos.length ? [textosDosPedidos.join('\n')] : [])]
+            .filter((t): t is string => t !== null).map((t) => textoComOEscritoPrevalecendo(t))
         if (textosDaFoto.length) {
             filtro = filtrarPeloAcumulado(tabela.candidatos, [...acumulado, ...textosDaFoto])
             rastro.trechos = filtro.trechos
@@ -3316,7 +3319,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const pedido = reditos.has(item.ordem) ? pedidosDaCorrecao.get(item.ordem) : undefined
             if (!pedido) return []
             const ditas = linhasDoItem(c.texto, item.ordem).join(' ')
-            return [linhaDoPedido(item, `${pedido} | ${ditas}`)]
+            // o tipo dito agora prevalece sobre a coluna da ficha ("Item 11 é pivotante" na linha da coluna "Porta externa giro")
+            return [linhaComOEscritoPrevalecendo(linhaDoPedido(item, `${pedido} | ${ditas}`))]
         }
         for (const item of proposta_.itens) {
             if (item.tipologia !== null && item.tipologia !== tipologiaAntes.get(item.ordem)) {
@@ -3394,7 +3398,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         // A RESPOSTA É DO ITEM PERGUNTADO (dono do produto, 18/12/2026, o item 11 do caso Anderson: "O item 11 (1.000 x 2.300): como ele é na
                         // obra?" — "Giro"): com um item só na pergunta, ou citado pelo número na resposta, a resposta entra na linha DELE
                         const doItem = respondeASerie && (itensDaPergunta(etapaLida!.saida).join() === String(item.ordem) || new RegExp(`(^|\\D)${item.ordem}(\\D|$)`).test(c.texto))
-                        const propria = linhaDoPedido(item, doItem ? `${pedidoProprio} | ${c.texto}` : pedidoProprio)
+                        // só as frases da resposta que citam o item (21/12/2026): a maxim-ar do item 4 não entra na linha do 11; e o funcionamento dito por
+                        // último na linha (a resposta, depois o escrito à mão) prevalece sobre a coluna
+                        const daResposta_ = doItem ? frasesDoItem(c.texto, item.ordem) : ''
+                        const propria = linhaComOEscritoPrevalecendo(linhaDoPedido(item, daResposta_ ? `${pedidoProprio} | ${daResposta_}` : pedidoProprio))
                         const daFicha = [propria, ...(respondeASerie ? [c.texto] : [])]
                         const deNovo = padraoDaEsquadria(item, null, filtrarPeloAcumulado(tabela.candidatos, daFicha).lidos, tabela.candidatos, variaveisDaCandidata, respostaCurta,
                             [...daFicha, ...(textoDaFicha !== null ? [textoDaFicha] : textosDaFoto)], seriesDoItem)
@@ -3509,6 +3516,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const quantos = proposta_.modulosDitos[item.ordem]?.[sentido]
                 const variavel = quantos !== undefined ? variavelDeModulos(def, sentido) : null
                 if (variavel !== null && quantos !== undefined) escritos[variavel] = quantos
+            }
+            // O PUXADOR ESCRITO (21/12/2026, o item 11 do caso 07): "puxador de 1000 mm" na linha da ficha, na obs ou na frase do item é a TPX
+            if (item.escolhas?.TPX === undefined) {
+                const pedidoDoItem = textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem) ?? null
+                Object.assign(escritos, puxadorDito([item.obs ?? '', pedidoDoItem ?? '', frasesDoItem(c.texto, item.ordem)].join(' | '), def))
             }
             if (Object.keys(escritos).length > 0) assumir(item.ordem, Object.entries(escritos).map(([atributo, valor]) => ({ atributo, valor: String(valor), origem: 'dito' as const })))
             const modulos = modulosNaoDitos(def, { ...(item.escolhas ?? {}), ...escritos })
@@ -3881,7 +3893,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // O APANHADO (dono do produto, 26/10/2026): a primeira resposta é conversa, não orçamento. O levantamento
         // formal, com o preço, só sai com o "sim" do vendedor à pergunta que citou ESTE levantamento. Sem exceção:
         // o admin que altera o de outro vendedor também recebe o apanhado (dono do produto, 26/10/2026).
-        const confirmouApanhado = confirma === true && aberta?.p.pergunta === 'CONFIRMAR_APANHADO' && alvo?.id === aberta.citados[0]?.id
+        // o "sim" SOZINHO ao arquivo confirma, mesmo que o modelo não marque `confirma` (21/12/2026, a ponta a ponta do caso 07: dava "não mudou nada").
+        // Só aqui: a autorização do limite continua pedindo o sim do modelo ("ok" não autoriza)
+        const confirmouApanhado = (confirma === true || (confirma === null && ehConfirmacaoCurta(c.texto))) && aberta?.p.pergunta === 'CONFIRMAR_APANHADO' && alvo?.id === aberta.citados[0]?.id
         // O "SIM" QUE CONTINUA VALENDO (dono do produto, 08/11/2026): o "sim" já foi dado, o cálculo recusou, e a definição gravada é a MESMA que ele
         // aprovou — só o cadastro mudou do lado de fora, ou nada mudou. O cálculo roda direto, sem arquivo novo e sem nova confirmação. A definição
         // que mudou (vidro, medida, tipologia, quantidade) cai no arquivo de novo, e pede novo "sim"

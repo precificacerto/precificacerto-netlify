@@ -214,9 +214,16 @@ export function itemCitado(linha: string): number | null {
  */
 /** O que, sem ser tipo nem abertura, muda o produto do item (21/12/2026, "qualquer item pode ser alterado"): o fechamento, a linha, a série, a travessa e as folhas. */
 const REDIZ_O_PRODUTO = /\b(lambri\w*|veneziana\w*|ripad\w*|linha\s*\d+|serie\s*\d+|belissima|travessa|folhas?)\b/
+/**
+ * AS PARTES DA MENSAGEM: as linhas e, dentro de cada linha, as FRASES que começam por "item N" (21/12/2026, o caso 07: "Item 4 é maxim-ar com fixo
+ * inferior. Item 10 é janela. Item 11 é pivotante", tudo numa linha — só o 4 era lido, e a pivotante do 11 se perdia). O corte é no ponto antes de
+ * "item", para "1.500" e "Série 40, exceto item 5" ficarem inteiros.
+ */
+export const partesDaMensagem = (texto: string): string[] => texto.split('\n').flatMap((l) => l.split(/(?<=[.;!])\s+(?=ite(?:m|ns)\b)/i))
 export function itensComTipoDito(texto: string, tipos: readonly string[]): Set<number> {
     const itens = new Set<number>()
-    const numeros = new Set([...texto.split('\n').map(itemCitado), ...texto.split('\n').map(itemSozinho)].filter((n): n is number => n !== null))
+    const partes = partesDaMensagem(texto)
+    const numeros = new Set([...partes.map(itemCitado), ...partes.map(itemSozinho)].filter((n): n is number => n !== null))
     for (const n of numeros) {
         const daObra = giroDaObra(linhasDoItem(texto, n).join(' '), tipos)
         if (tiposDitos(daObra, tipos).size > 0 || palavrasDeAbertura(daObra).size > 0 || REDIZ_O_PRODUTO.test(semAcento(daObra))) itens.add(n)
@@ -233,7 +240,7 @@ const itemSozinho = (linha: string): number | null => {
  * giro não possui vidro, somente lambri"), também as que não citam item nenhum.
  */
 export function linhasDoItem(texto: string, n: number): string[] {
-    const linhas = texto.split('\n')
+    const linhas = partesDaMensagem(texto)
     const sozinho = linhas.some((l) => itemSozinho(l) === n)
     return linhas.filter((l) => itemCitado(l) === n || (sozinho && itemCitado(l) === null && itemSozinho(l) === null && l.trim() !== ''))
 }

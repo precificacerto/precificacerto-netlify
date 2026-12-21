@@ -213,6 +213,7 @@ async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
             const entrada = await gravarEntrada(caso.tenant_id, conversaId, turno.texto, `avaliacao-${caso.id}-${i}`, midia)
             await conduzirMensagem({ tenantId: caso.tenant_id, remetenteId: caso.remetente_id, telefone, texto: turno.texto, wuzapiToken, conversaId, entrada, ...(midia ? { midia } : {}) })
             respostas.push([...capturadas])
+            if (process.env.AVALIACAO_MEMORIA) writeFileSync(join(process.env.AVALIACAO_MEMORIA, `${caso.id}-turno${i + 1}.json`), JSON.stringify(estado.banco.memoria, null, 1))
         }
         // a sobreposição pedida que não alcançou a leitura: a rodada estaria medindo o texto de produção achando que mede o da migração
         if (sobreposicoes.some((x) => x.aplicadas === 0)) throw new Error('a seção CROQUI/UNICO não foi lida: a sobreposição do texto da migração não se aplicou')
