@@ -8705,6 +8705,17 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(daPorta()).toBe('L30-PG100ST')
             expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
         })
+        it('O ITEM 11, 10:32 (21/12/2026): em rajada, "Porta de giro não possui vidro, somente lambri" e "item 2" — a giro com lambri, nunca "não consegui aplicar"', async () => {
+            comGirosDaVeza()
+            await chamarComMidia(foto())
+            expect(daPorta()).toBe('L30-PG100ST')
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'L30-PG100ST' }] })
+            await chamar('Porta de giro não possui vidro, somente lambri\nitem 2')
+            expect(ultimoEnviado()).not.toMatch(/Não consegui aplicar/)
+            expect(daPorta()).toBeNull()
+            expect(ultimoEnviado()).toMatch(/lb-010[\s\S]*lb-020[\s\S]*lb-030/i)
+            expect(ultimoEnviado()).not.toMatch(/para vidro/i)
+        })
         it.each(['lambri sem travessa', 'Sem travessa com lambri', 'Porta de abrir, com labri sem travessa'])('O ITEM 11, 09:16 a 09:24 (21/12/2026): "%s" — o lambri é o fechamento da giro (nunca o revestimento), vale mais que o "6T" da ficha, e fica na Linha 30', async (resposta) => {
             comGirosDaVeza()
             await chamarComMidia(foto())
