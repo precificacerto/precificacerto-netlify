@@ -240,3 +240,13 @@ describe('o RESUMO SIMPLES depois dos arquivos (dono do produto, 07/12/2026)', (
         expect(avisoSemOsPercentuaisMantidos(null)).toBeNull()
     })
 })
+
+describe('ponta a ponta (21/12/2026) — "autorizo" responde à pergunta dos limites', () => {
+    const { ehConfirmacaoCurta } = jest.requireActual('@/lib/atendimentos-ia/referencia-por-numero') as typeof import('@/lib/atendimentos-ia/referencia-por-numero')
+    it.each(['autorizo', 'Autorizo.', 'autorizado', 'pode fabricar', 'pode seguir', 'pode manter'])('"%s" é confirmação', (t) => {
+        expect(ehConfirmacaoCurta(t)).toBe(true)
+    })
+    it.each(['autorizo o item 3', 'item 5 é belíssima 65', 'não autorizo'])('"%s" não é confirmação curta', (t) => {
+        expect(ehConfirmacaoCurta(t)).toBe(false)
+    })
+})
