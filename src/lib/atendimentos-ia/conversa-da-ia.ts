@@ -226,7 +226,7 @@ import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tip
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
-import { atributosNoLog, falaDeSerie, seriesDasCandidatas, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, falaDeSerie, seriesDasCandidatas, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, travessaDasCandidatas, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -236,7 +236,7 @@ import { lerPadroesDoAmbiente } from '@/lib/atendimentos-ia/leitura-de-croqui-se
 import { blocoDosTextosDoCaminho, familiasDoCaminhoAtivo, textosDoCaminhoAtivo, type TextoDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho'
 import { lerTextosDoCaminho } from '@/lib/atendimentos-ia/textos-do-caminho-servidor'
 import { blocoDasDescricoesDasEtapas, blocoDasInstrucoesDasEtapas, type InstrucaoDaEtapa } from '@/lib/atendimentos-ia/motor-da-familia'
-import { aberturaDita, cabeNosLimites, itensComTipoDito, filtrarPeloAcumulado, linhaDizOTipo, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
+import { aberturaDita, cabeNosLimites, itemCitado, itensComTipoDito, filtrarPeloAcumulado, linhaDizOTipo, filtrarPorAbertura, fraseDaAberturaRecusada, fraseDeNenhumaTipologiaCabe, linhaDaEsquadria, linhasNumeradas, medidasDaLinha, medidasNaOrdemEscrita, numeroOuNulo, palavrasDeAbertura } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { lerPoliticaDaEmpresa } from '@/lib/atendimentos-ia/politica-da-empresa-servidor'
 import { escolhasParaOPrompt, opcoesDeArremateNoPrompt, lerEscolhasDoItem, modulosNaoDitos, paraOAgente, variavelDeModulos, semAsPecasNaoPedidas, variaveisSemPadraoNoPrompt, variaveisSemPadraoParaOPrompt } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 import { permissaoDoRemetente, type Permissao } from '@/lib/atendimentos-ia/permissao-do-remetente'
@@ -3017,8 +3017,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // A ORDEM DETERMINANTE (20/11/2026): o texto em que o vendedor PEDIU as variações para esta esquadria — as da linha dela (ligada pela medida); sem a
             // linha, as da mensagem inteira (um conjunto MAIOR: só sai a variação que ninguém citou em lugar nenhum)
             const daEsquadria = filtro.lidos.filter((t) => linhaDaEsquadria(t, medidas))
-            const pedidas = daEsquadria.length ? daEsquadria.map((t) => t.texto).join(' ') : c.texto
-            const principal = tipologiaPrincipal(r.tipologia, tabela.candidatos, medidas, pedidas)
+            // a linha desta mensagem que cita o item pelo número também pede (21/12/2026: "item 11 é porta de giro com travessa" voltava sem a travessa)
+            const citadas = ordem !== null ? c.texto.split('\n').filter((l) => itemCitado(l) === ordem) : []
+            const pedidas = [...(daEsquadria.length ? daEsquadria.map((t) => t.texto) : [c.texto]), ...citadas].join(' ')
+            let principal = tipologiaPrincipal(r.tipologia, tabela.candidatos, medidas, pedidas)
+            // o par que só a travessa separa (L30-PG100ST / L30-PG101CT) não se resolve pela ordem: a travessa dita decide (21/12/2026)
+            const travessa = principal !== null && principal !== r.tipologia ? travessaDasCandidatas([r.tipologia, principal], tabela.candidatos) : null
+            if (travessa !== null) principal = /\bcom\s+travessa\b/i.test(pedidas.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? (travessa.ct.includes(r.tipologia) ? r.tipologia : travessa.ct[0]) : travessa.st
             if (principal === null) return raw
             rastro.linhaPadrao += 1
             return { ...r, tipologia: principal }

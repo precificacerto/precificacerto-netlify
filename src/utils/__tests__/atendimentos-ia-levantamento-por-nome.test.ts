@@ -8645,6 +8645,25 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamar('item 1 é porta de giro')
             expect(daPorta()).toBe('PORT-PV')
         })
+        it.each([
+            ['o modelo propõe o código com travessa', { alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PGV-101CT' }] }],
+            ['o modelo repete a gravada', { alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PORT-PV' }] }],
+            ['o modelo não propõe tipologia', { alteracao: 'alterar', itens: [{ ordem: 2 }] }],
+        ])('"item N é porta de giro COM travessa" na correção: a com travessa — %s (21/12/2026)', async (_n, resposta) => {
+            await comPortinhola()
+            llmResponde(resposta)
+            await chamar('item 2 é porta de giro com travessa')
+            expect(daPorta()).toBe('PGV-101CT')
+        })
+        it('qualquer item pode ser trocado de novo: a porta de giro corrigida volta a ser a portinhola pelo código dito (21/12/2026)', async () => {
+            await comPortinhola()
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2 }] })
+            await chamar('item 2 é porta de giro sem travessa')
+            expect(daPorta()).toBe('PGV-100ST')
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PORT-PV' }] })
+            await chamar('item 2 é PORT-PV')
+            expect(daPorta()).toBe('PORT-PV')
+        })
         it('"porta de abrir" é porta de giro (20/12/2026)', async () => {
             comGiros()
             estado.download = { bytes: FOTO }

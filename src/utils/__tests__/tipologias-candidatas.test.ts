@@ -349,6 +349,11 @@ describe('itensComTipoDito (21/12/2026, o levantamento 43)', () => {
     it('"abrir" é giro: a linha diz o tipo', () => {
         expect([...itensComTipoDito('item 2 é abrir', tipos)]).toEqual([2])
     })
+    it('o fechamento, a linha, a série, a travessa e as folhas também redizem o produto', () => {
+        for (const t of ['item 5 é lambri', 'item 5 é veneziana', 'item 5 linha 30', 'item 5 série 65', 'item 5 belíssima', 'item 5 com travessa', 'item 5 é 2 folhas']) {
+            expect([...itensComTipoDito(t, tipos)]).toEqual([5])
+        }
+    })
     it('a linha sem número, ou sem tipo nem abertura, não cita', () => {
         expect([...itensComTipoDito('porta de giro sem travessa', tipos)]).toEqual([])
         expect([...itensComTipoDito('item 2 é branco', tipos)]).toEqual([])
