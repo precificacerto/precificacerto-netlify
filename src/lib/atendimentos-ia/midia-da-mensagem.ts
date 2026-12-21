@@ -228,52 +228,35 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
     + ' em centímetros é 1500 mm) — e em tudo o que você escrever, a medida vai SEMPRE em milímetros ("1500 x 1550", nunca "150 x 155"); (4) a coluna'
     + ' marcada NA LINHA DO ITEM (com X, asterisco ou outro sinal), sob o grupo do cabeçalho (PVC, Alumínio…), é a TIPOLOGIA DAQUELA LINHA: diz a família e a abertura dela, e o NOME DA COLUNA inteiro descreve o item:'
     + ' "Persiana + vidros de correr" é o item de correr COM PERSIANA (nunca sem), "Vidros correr" é a de correr sem persiana, "Maxim ar", "Fixo",'
-    + ' "Pivotante"…; a coluna não diz porta nem janela: quem decide é a medida e o motor; o que estiver ESCRITO numa célula da linha ("LINHA 25",'
+    + ' "Pivotante"…; O QUE ESTÁ MARCADO OU ESCRITO NA LINHA PREVALECE: a coluna marcada e o que está escrito à mão na linha dizem a esquadria daquela linha como ela é — porta de giro é porta de giro, porta de correr é porta de correr, pivotante é pivotante —, e você copia isso como está, sem trocar por outra nem completar pela medida; o que estiver ESCRITO numa célula da linha ("LINHA 25",'
     + ' "BELÍSSIMA 65", "FIXO", uma seta, uma letra num quadrado) é dela; (5) as colunas de Adicionais (Grade, Tela, Vidros, Motor) dão as variáveis da'
     + ' linha. O VIDRO DE UM ITEM É SÓ O QUE ESTÁ ESCRITO NA CÉLULA "VIDROS" DA LINHA DELE: célula vazia, ou ocupada por outra anotação (um puxador'
     + ' escrito por cima), é item SEM vidro dito — nunca repita o vidro da linha de cima nem o da maioria das linhas. A sigla do vidro é número + letra: "6T" é vidro TEMPERADO de 6 mm, "8T" temperado de 8 mm — escreva a sigla e o que ela é ("6T (vidro'
-    + ' temperado 6 mm)"); sigla que você não reconhece entra copiada e vira pergunta; (6) a nota fora da grade (no rodapé, ou "Alumínio branco Linha 25") vale para TODAS as linhas'
-    + ' que não disserem outra coisa, e a nota dentro de um círculo ou chave vale para as linhas que o círculo abraça (a cor "Cerejeira Real" só nelas);'
+    + ' temperado 6 mm)"); sigla que você não reconhece entra copiada e vira pergunta; (6) a nota fora da grade (no rodapé ou no cabeçalho: a cor, a linha) vale para TODAS as linhas'
+    + ' que não disserem outra coisa, e a nota dentro de um círculo ou chave vale para as linhas que o círculo abraça (a cor escrita no círculo só nelas);'
     + ' (7) em texto_da_imagem escreva UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
     + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; a COLUNA MARCADA é obrigatória em toda linha'
     + ' (olhe o X de cada linha na horizontal, até o fim da grade; sem X, escreva "nenhuma coluna marcada") — sem ela o item não se fecha; (8) marca ou sigla que você não entende'
     + ' (uma letra num quadrado, uma seta) entra copiada e vira pergunta — nunca escolha por ela.'
 /**
- * O EXEMPLO RESOLVIDO DA FICHA (dono do produto, 16/12/2026: "aqui de primeira já foi identificado o que ele precisa ter para conseguir fazer essa
- * leitura [...] colocar na sua base"): a ficha real do caso Anderson, lida linha por linha como o dono do produto a conferiu, sem nome nem telefone
- * do cliente. É o gabarito que acompanha o guia `FICHA_EM_GRADE`: o modelo vê o resultado certo, não só a regra.
+ * A ETAPA 1 É LEITURA (dono do produto, 21/12/2026): "a primeira etapa [...] é regra. Ele deve fazer uma leitura do arquivo ou da mensagem recebida,
+ * para então colocar no levantamento. Haverá uma confirmação [...] e aí, então, esse levantamento torna uma referência para [...] aplicar as
+ * pré-definições [...]. A gente não pode ficar já jogando tudo de cara." O exemplo resolvido da ficha saiu do prompt no mesmo dia: era ele que o modelo
+ * copiava (o 6T na porta, o rodapé preto).
  */
-export const EXEMPLO_DA_FICHA = ' EXEMPLO RESOLVIDO (uma ficha real, lida certo; use como modelo, nunca copie os números para outra ficha):'
-    + ' rodapé "ALUMÍNIO BRANCO LINHA 25" (cor branca e Linha 25 para todas as linhas); círculo com "CEREJEIRA REAL" em volta das linhas 11 a 14 (a cor delas);'
-    + ' 14 linhas preenchidas = 14 itens.'
-    + ' 1) 2 | 150 x 135 (1500 x 1350 mm) | Quarto | Persiana + vidros de correr | Linha 25 | 6T (vidro temperado 6 mm)'
-    + ' 2) 1 | 150 x 155 (1500 x 1550 mm) | Suíte | Persiana + vidros de correr | Linha 25 | 6T (vidro temperado 6 mm)'
-    + ' 3) 1 | 150 x 235 (1500 x 2350 mm) | Suíte | Persiana + vidros de correr | Linha 25, letra "M" num quadrado (pergunte o que é) | 6T (vidro temperado 6 mm)'
-    + ' 4) 2 | 75 x 235 (750 x 2350 mm) | Estar | Maxim ar, seta para "FE" (fixo embaixo: maxim-ar com peitoril fixo) | 6T (vidro temperado 6 mm)'
-    + ' 5) 1 | 200 x 275 (2000 x 2750 mm) | Estar | Vidros correr | Belíssima 65 | 6T (vidro temperado 6 mm)'
-    + ' 6) 1 | 150 x 145 (1500 x 1450 mm) | Jantar | Vidros correr | — | 6T (vidro temperado 6 mm)'
-    + ' 7) 1 | 100 x 145 (1000 x 1450 mm) | Cozinha | Vidros correr | — | 6T (vidro temperado 6 mm)'
-    + ' 8) 1 | 100 x 130 (1000 x 1300 mm) | Lava-roupa | Vidros correr | — | 6T (vidro temperado 6 mm)'
-    + ' 9) 1 | 75 x 85 (750 x 850 mm) | WC Social | Maxim ar | — | MIV (sigla copiada; maxim-ar de WC é normalmente mini boreal)'
-    + ' 10) 1 | 125 x 205 (1250 x 2050 mm) | WC Social | Vidros correr | Belíssima 65 | 6T (vidro temperado 6 mm)'
-    + ' 11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | Porta externa giro (a marca é um asterisco) | Cerejeira Real, "+ puxador 1000 mm" escrito sobre os adicionais | sem vidro (a célula Vidros desta linha não tem sigla)'
-    + ' 12) 1 | 75 x 150 (750 x 1500 mm) | Telhado fundos | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm)'
-    + ' 13) 1 | 100 x 150 (1000 x 1500 mm) | Superior à porta (é o AMBIENTE: o item é um fixo, não uma porta) | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm)'
-    + ' 14) 1 | 200 x 60 (2000 x 600 mm) | Telhado fundos | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm).'
-    // a 11 (dono do produto, 20/12/2026): o gabarito dizia que ela não tinha coluna marcada, e a leitura o copiava em vez de olhar o X
-    + ' Repare: a 11 tem a marca (um asterisco, não um X) na coluna "Porta externa giro" — olhe a marca de cada linha, nunca copie a coluna deste exemplo; porta de giro e porta de abrir'
-    + ' são a mesma, de dobradiça; as linhas 9 e 10 são do mesmo ambiente e continuam DOIS itens; "Persiana + vidros de correr" é com persiana (integrada) nas três;'
-    + ' a 5 e a 3 são altas e a medida decide se é janela ou porta-janela.'
+export const ETAPA_DA_LEITURA = ' ETAPA 1 É LEITURA: transcreva o arquivo para o levantamento como ele está — cada item com o que está escrito e marcado na linha'
+    + ' dele, e nada além disso. Não aplique padrão, limite nem pré-definição nesta etapa: o vendedor confere a leitura primeiro, e só depois o'
+    + ' levantamento confirmado é usado para as definições.'
 const INSTRUCAO_DA_IMAGEM = 'A mensagem do vendedor traz uma FOTO (acima). Leia os itens dela como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível na foto NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito na foto, linha a linha, como está.'
-    + FICHA_EM_GRADE + EXEMPLO_DA_FICHA
+    + ETAPA_DA_LEITURA + FICHA_EM_GRADE
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
     + EXCECAO_DA_PLANTA
 const INSTRUCAO_DO_PDF = 'A mensagem do vendedor traz um PDF (acima). Leia os itens dele como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
     + ' Medida ou número que não estiver legível NÃO entra: pergunte. Nunca complete, arredonde nem adivinhe um número.'
     + ' Copie em texto_da_imagem todo o texto escrito no PDF, linha a linha, como está.'
-    + FICHA_EM_GRADE + EXEMPLO_DA_FICHA
+    + ETAPA_DA_LEITURA + FICHA_EM_GRADE
     + ' Um nome de pessoa solto, numa linha à parte da lista de itens, é o CLIENTE (cliente e nome); o lugar escrito junto dele é a cidade (dados_do_cliente.endereco).'
     + EXCECAO_DA_PLANTA
 
