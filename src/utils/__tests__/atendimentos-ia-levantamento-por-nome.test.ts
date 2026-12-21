@@ -8406,6 +8406,20 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.limite_tipologia ?? null).toBeNull()
             expect(linhaIa().pop()).toContain(' etapa=aguarda-o-sim:correcao')
         })
+        it('O 2º TURNO NÃO SE PERDE (21/12/2026, o caso 07): a correção com conteúdo que o modelo marcou como "confirma", sem itens nem nome, é do levantamento do arquivo — nunca "não tenho nenhuma pergunta esperando"', async () => {
+            estado.download = { bytes: FOTO }
+            // a ficha COMPLETA (como a do caso 07): o levantamento sai do "em montagem", e o 2º turno depende do contexto da conversa
+            const completos = [{ ...DP02, ordem: 1, largura_mm: 1500, altura_mm: 1200 }, { ...DP02, ordem: 2, largura_mm: 750, altura_mm: 850 }]
+            const FICHA_COMPLETA = 'Cliente: Casa do Pedro\n1) 1 | 150 x 120 (1500 x 1200 mm) | Sala | Vidros correr | branco | Temperado 5mm\n2) 1 | 75 x 85 (750 x 850 mm) | WC | Vidros correr | branco | Temperado 5mm\nsem arremate interno, arremate externo com folga de 50'
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA_COMPLETA, itens: completos, escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamarComMidia(foto())
+            expect(linhaIa().pop()).not.toContain('rota=MONTAGEM')
+            // o que o modelo devolveu em produção para a resposta à ficha: só o "confirma", nenhum item, nenhum nome
+            llmResponde({ confirma: true })
+            await chamar('Série 40, exceto item 5 e 10 que serão 65. Item 10 é janela.')
+            expect(ultimoEnviado()).not.toBe(conversa.FRASE_RESPOSTA_SEM_PERGUNTA)
+            expect(linhaIa().pop()).toMatch(/ rota=ALTERACAO .* nome=do_contexto/)
+        })
         it('o "sim" depois de uma resposta sem marca ainda é o sim ao arquivo: os limites saem nele', async () => {
             estado.download = { bytes: FOTO }
             const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
