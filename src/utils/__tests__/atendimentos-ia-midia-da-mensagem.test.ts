@@ -12,7 +12,7 @@
  */
 import { midiaDaMensagem, type MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import {
-    EXEMPLO_DA_FICHA,
+    ETAPA_DA_LEITURA,
     LADO_MAXIMO_DA_IMAGEM_PX, LIMITE_DA_IMAGEM_BYTES, LIMITE_DA_IMAGEM_EM_BASE64, LIMITE_DO_PDF_BYTES, LIMITE_DO_PDF_EM_BASE64,
     conferirMidiaBaixada, dimensoesDaImagem, duracaoPorExtenso, emMB, fraseDaMidiaRecusadaPelaIa, fraseDaRecusa, leituraDaMidia, marcadorDaMidia,
     marcaNoLog, textoDaEntradaComMidia, tipoPelosBytes,
@@ -207,23 +207,24 @@ describe('(4) conferirMidiaBaixada — o anexo para o modelo, ou a recusa nomead
             expect(t).toContain('CADA LINHA PREENCHIDA É UM ITEM — nunca junte duas linhas, nem as do mesmo ambiente, e nunca pule uma')
             expect(t).toContain('150 numa ficha em centímetros é 1500 mm')
             expect(t).toContain('a coluna marcada NA LINHA DO ITEM (com X, asterisco ou outro sinal), sob o grupo do cabeçalho (PVC, Alumínio…), é a TIPOLOGIA DAQUELA LINHA')
-            expect(t).toContain('a nota fora da grade (no rodapé, ou "Alumínio branco Linha 25") vale para TODAS as linhas')
+            expect(t).toContain('a nota fora da grade (no rodapé ou no cabeçalho: a cor, a linha) vale para TODAS as linhas')
             expect(t).toContain('UMA LINHA POR ITEM da ficha')
             // 21/12/2026 (dono do produto: "a linha da porta não apresenta vidro temperado 6 mm"): o vidro é só o da célula da linha; o exemplo
             // não ensina mais o 6T na 11 nem o rodapé preto
             expect(t).toContain('O VIDRO DE UM ITEM É SÓ O QUE ESTÁ ESCRITO NA CÉLULA "VIDROS" DA LINHA DELE')
-            expect(EXEMPLO_DA_FICHA).toContain('rodapé "ALUMÍNIO BRANCO LINHA 25"')
-            expect(EXEMPLO_DA_FICHA.split(' 11) ')[1].split(' 12) ')[0]).not.toContain('6T')
             // 16/12/2026: a coluna "Persiana + vidros de correr" é COM persiana; "6T" é temperado 6 mm; a medida sempre em milímetros
             expect(t).toContain('"Persiana + vidros de correr" é o item de correr COM PERSIANA (nunca sem)')
             expect(t).toContain('"6T" é vidro TEMPERADO de 6 mm')
             expect(t).toContain('a medida vai SEMPRE em milímetros')
-            // o exemplo resolvido (16/12/2026): a ficha do caso, as 14 linhas, as duas do WC Social separadas, e sem dado pessoal do cliente
-            expect(t).toContain(EXEMPLO_DA_FICHA)
-            expect(t).toContain(' 14) 1 | 200 x 60 (2000 x 600 mm) | Telhado fundos | Fixo')
-            // 20/12/2026: a 11 tem a marca na coluna de giro — o gabarito dizia "nenhuma coluna marcada", e a leitura copiava; 21/12: a marca é um asterisco, na "Porta externa giro"
-            expect(t).toContain(' 11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | Porta externa giro (a marca é um asterisco) |')
-            expect(EXEMPLO_DA_FICHA).not.toContain('nenhuma coluna marcada')
+            // 21/12/2026 (dono do produto): o exemplo resolvido saiu — o modelo o copiava; a etapa 1 é o apanhado pela regra (pré-definição), e o
+            // marcado na linha prevalece
+            expect(t).toContain('porta de giro é da Linha 30, com lambri — vidro só quando a linha marca vidro')
+            expect(t).not.toContain('Não aplique padrão, limite nem pré-definição nesta etapa')
+            expect(t).toContain(ETAPA_DA_LEITURA)
+            expect(t).not.toContain('EXEMPLO RESOLVIDO')
+            expect(t).not.toMatch(/Cerejeira|Telhado fundos|6T \(vidro temperado 6 mm\) 2\)/)
+            expect(t).toContain('porta de giro é porta de giro, porta de correr é porta de correr, pivotante é pivotante')
+            expect(t).not.toContain('quem decide é a medida e o motor')
             expect(t).not.toMatch(/Anderson|Fuhr|Lucena|5017/)
             expect(t.indexOf('FICHA DE MEDIÇÃO EM GRADE')).toBeLessThan(t.indexOf('Um nome de pessoa solto'))
         }
