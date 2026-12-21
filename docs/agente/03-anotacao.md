@@ -52,26 +52,26 @@ O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção).
 > "Nós vamos fazer o código decidindo [...] e nós temos que entregar as informações corretas ao código. [...] Cada item, lendo o arquivo em PDF,
 > cada item ele é um bloco, é uma seção."
 
-O agente **entende**; o código **decide**. De cada item, o agente entrega em campos o que está marcado ou escrito na linha dele, e o que vale
-para todos vai em `notas_gerais`. O código confere cada campo contra a fonte (a mensagem e o texto lido da foto ou do PDF) em
-`src/lib/atendimentos-ia/secao-do-item.ts`, e depois aplica as pré-definições.
+O agente **entende**; o código **decide**. Na foto e no PDF, a seção é a **linha fixa** que a leitura já escreve por item:
 
-| campo do item | o que é | exemplo |
-|---|---|---|
-| `funcionamento` | como a folha se move, marcado ou escrito | correr, giro, pivotante, maxim-ar, fixo, oscilobatente, basculante, camarao |
-| `abertura` | a palavra dita | porta, janela |
-| `linha`, `serie` | escritas na linha do item | "Belíssima", "65" |
-| `extras` | marcados ou escritos | persiana, bandeira, peitoril |
-| `variaveis_ditas` | o dito que não tem campo próprio | puxador = 1000 mm; lambri = 155; travessa = com |
-| `largura_mm`, `altura_mm`, `quantidade`, `cor_perfil`, `vidro`, `ambientes` | como antes | |
+`N) qtd | largura x altura (em mm) | ambiente | coluna marcada | o que está escrito | adicionais`
 
-`notas_gerais`: família, linha, série, cor e vidro escritos para a ficha toda (rodapé, cabeçalho, legenda).
+O código (`src/lib/atendimentos-ia/secao-do-item.ts`) a lê coluna por coluna, sem pedir nada a mais ao modelo. A primeira tentativa (campos
+novos por item na ferramenta) foi medida e descartada no mesmo dia: a ficha de 14 itens estourou o prazo de 45 s e a leitura caiu para 9 itens.
 
-**Regras do contrato:**
-- campo que não está na fonte cai (a IA não marca o que não está escrito);
-- nenhum padrão é aplicado na seção: ausente fica ausente;
-- as pré-definições (a linha pelo funcionamento, porta ou janela pela altura, o lambri da porta de giro, a persiana integrada) são do aplicador,
-  a etapa seguinte, numa tabela de regras por empresa.
+| campo da seção | de onde sai |
+|---|---|
+| ordem, quantidade, largura, altura, ambiente | as três primeiras colunas (a medida em mm é a última da coluna) |
+| funcionamento, extras, abertura | a coluna marcada, traduzida pelo **dicionário de colunas** ("Persiana + vidros de correr" → correr + persiana; "Porta externa giro" → giro, porta) |
+| abertura | a palavra porta ou janela escrita na linha vence a do dicionário ("porta janela" é porta) |
+| linha, série | o escrito: "Linha 25"; o nome de linha do motor com o número ("Belíssima 65" → Belíssima, 65) |
+| extras do escrito | bandeira; peitoril ("FE", fixo embaixo) |
+| variáveis | puxador com mm, lambri com o tamanho, travessa com ou sem |
+| vidro | a sigla dos adicionais ("6T", "MIV", "8 mm") |
+| família | Alumínio ou PVC escritos na coluna ou na linha |
 
-**Estado em 21/12/2026:** o contrato está na ferramenta e é conferido e medido no rastro (`secoes=N/campos`). O aplicador que o lê é a próxima
-etapa; até ela, a tipologia continua sendo escolhida pelo caminho de antes.
+**Regras do contrato:** nenhum padrão na seção (ausente fica ausente); o dicionário geral só tem nomes de abertura — o da empresa vem antes dele
+(etapa 2); as pré-definições são do aplicador (etapa 4, a tabela de regras por empresa).
+
+**Estado em 21/12/2026:** a seção é lida e medida no rastro (`secoes=N/com funcionamento`). A tipologia continua escolhida pelo caminho de
+antes até o aplicador.

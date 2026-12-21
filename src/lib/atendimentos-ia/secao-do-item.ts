@@ -1,97 +1,155 @@
 /**
- * A SEÇÃO DO ITEM — o contrato entre o agente e o código (dono do produto, 21/12/2026).
+ * A SEÇÃO DO ITEM — o contrato entre o agente e o código (dono do produto, 21/12/2026). Puro.
  *
  * "Nós vamos fazer o código decidindo [...] e nós temos que entregar as informações corretas ao código. [...] Cada item, lendo o arquivo em PDF,
- * cada item ele é um bloco, é uma seção." O agente ENTENDE e entrega, de cada item, o que foi dito ou marcado, em campos; o código aplica as
- * pré-definições (a linha, a série, a tipologia e as variáveis) sobre esses campos, e não sobre o texto solto relido por expressão regular.
+ * cada item ele é um bloco, é uma seção." O agente ENTENDE; o código DECIDE. Na foto e no PDF, o agente já escreve uma LINHA FIXA por item
+ * (`N) qtd | largura x altura | ambiente | coluna marcada | o que está escrito | adicionais`, o guia `FICHA_EM_GRADE`). Esta é a seção: o
+ * código a lê COLUNA POR COLUNA, sem nada a mais na saída do modelo (21/12/2026: os campos por item na ferramenta pesaram — a ficha de 14 itens
+ * estourou o prazo e leu 9).
  *
- * Este módulo é a leitura CONFERIDA da seção: o que a IA propõe só vale quando está na fonte (a mensagem e o texto lido da foto ou do PDF).
- * Nenhum padrão é aplicado aqui — ausente fica ausente (`ausente-vs-falso.md`). Quem aplica as pré-definições é o aplicador (etapa seguinte).
- * Mapa: `docs/agente/03-anotacao.md`, seção "A seção do item".
+ * Nada de padrão aqui: ausente fica ausente (`ausente-vs-falso.md`). A coluna marcada é traduzida pelo DICIONÁRIO DE COLUNAS (o nome do
+ * cabeçalho → o funcionamento e os extras); as pré-definições (a linha pelo funcionamento, porta ou janela pela altura, o lambri da porta de
+ * giro) são do aplicador, a etapa seguinte. Mapa: `docs/agente/03-anotacao.md`, "A seção do item".
  */
+import { linhasNumeradas, medidasDaLinha } from '@/lib/atendimentos-ia/tipologias-candidatas'
 
-/** O funcionamento marcado ou dito: como a folha se move. É o primeiro critério da tipologia ("o funcionamento como prioridade", 21/12/2026). */
+/** Como a folha se move. É o primeiro critério da tipologia ("o funcionamento como prioridade", 21/12/2026). */
 export const FUNCIONAMENTOS = ['correr', 'giro', 'pivotante', 'maxim-ar', 'fixo', 'oscilobatente', 'basculante', 'camarao'] as const
 export type Funcionamento = (typeof FUNCIONAMENTOS)[number]
 
-/** Os extras marcados ou ditos, que mudam a tipologia dentro do mesmo funcionamento. */
+/** Os extras que mudam a tipologia dentro do mesmo funcionamento. */
 export const EXTRAS = ['persiana', 'bandeira', 'peitoril'] as const
 export type Extra = (typeof EXTRAS)[number]
 
 export type VariavelDita = { nome: string; valor: string }
 
 export type SecaoDoItem = {
-    ordem: number | null
+    ordem: number
+    quantidade: number | null
+    largura_mm: number | null
+    altura_mm: number | null
+    ambiente: string | null
+    /** A coluna marcada, como foi lida ("Persiana + vidros de correr"). */
+    coluna: string | null
+    familia: string | null
     funcionamento: Funcionamento | null
     abertura: 'porta' | 'janela' | null
     linha: string | null
     serie: string | null
     extras: Extra[]
     variaveis: VariavelDita[]
+    /** O vidro dos adicionais, como foi lido ("6T", "MIV"). */
+    vidro: string | null
+    /** O que estava escrito na linha e não virou campo: fica para o vendedor ver e para a pergunta. */
+    resto: string | null
 }
 
-/** As notas que valem para a ficha toda (o rodapé, o cabeçalho, a legenda), como foram escritas. */
-export type NotasGerais = { familia: string | null; linha: string | null; serie: string | null; cor: string | null; vidro: string | null }
+/**
+ * UMA ENTRADA DO DICIONÁRIO DE COLUNAS: o nome do cabeçalho (ou o termo do vendedor) → o que ele diz. A primeira que casa vence, então a mais
+ * específica vem antes ("Persiana + vidros de correr" antes de "correr").
+ */
+export type EntradaDoDicionario = { casa: RegExp; funcionamento: Funcionamento | null; extras?: readonly Extra[]; abertura?: 'porta' | 'janela' }
 
-/** A palavra que, na fonte, sustenta cada funcionamento: a IA não marca um funcionamento que não está escrito. */
-const SINAL_DO_FUNCIONAMENTO: Record<Funcionamento, RegExp> = {
-    correr: /\bcorrer\b|\bcorredi[cç]/,
-    giro: /\bgiro\b|\babrir\b/,
-    pivotante: /\bpivot/,
-    'maxim-ar': /\bmaxi?m[\s-]?ar\b|\bmaximar\b/,
-    fixo: /\bfixo\b|\bfixa\b/,
-    oscilobatente: /\boscilo[\s-]?batente\b/,
-    basculante: /\bbascul/,
-    camarao: /\bcamar[aã]o\b/,
+/**
+ * O DICIONÁRIO GERAL: os nomes de coluna e os termos de obra comuns a toda ficha. A empresa terá o seu (etapa 2 do plano de 21/12/2026: a tabela
+ * por empresa), que vem ANTES deste. Só nomes de abertura: nenhum nome de linha ou de fornecedor mora aqui.
+ */
+export const DICIONARIO_GERAL: readonly EntradaDoDicionario[] = [
+    { casa: /\bpersiana\b.*\bcorrer\b|\bcorrer\b.*\bpersiana\b|\bpersiana\s*\+\s*vidros?\b/, funcionamento: 'correr', extras: ['persiana'] },
+    { casa: /\bporta\s+(?:externa\s+|interna\s+)?(?:de\s+)?(?:giro|abrir)\b/, funcionamento: 'giro', abertura: 'porta' },
+    { casa: /\bporta\s+(?:externa\s+|interna\s+)?(?:de\s+)?correr\b/, funcionamento: 'correr', abertura: 'porta' },
+    { casa: /\bpivotante\b/, funcionamento: 'pivotante', abertura: 'porta' },
+    { casa: /\bmaxi?m[\s-]?ar\b|\bmaximar\b/, funcionamento: 'maxim-ar' },
+    { casa: /\boscilo[\s-]?batente\b/, funcionamento: 'oscilobatente' },
+    { casa: /\bbasculante\b/, funcionamento: 'basculante' },
+    { casa: /\bcamar[aã]o\b/, funcionamento: 'camarao' },
+    { casa: /\bvidros?\s+(?:de\s+)?correr\b|\bcorrer\b/, funcionamento: 'correr' },
+    { casa: /\bgiro\b|\babrir\b/, funcionamento: 'giro' },
+    { casa: /\bfixo\b|\bfixa\b/, funcionamento: 'fixo' },
+]
+
+const semAcentoMinusculo = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const ITEM = /^\s*(\d{1,3})\)\s*(.*)$/
+const VAZIO = /^[\s—–\-.]*$|^nenhuma coluna marcada$/i
+
+/** O que a coluna marcada (ou o termo) diz, pelo dicionário: a primeira entrada que casa. */
+export function traduzirColuna(coluna: string, dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): EntradaDoDicionario | null {
+    const t = semAcentoMinusculo(coluna)
+    return dicionario.find((e) => e.casa.test(t)) ?? null
 }
-const SINAL_DO_EXTRA: Record<Extra, RegExp> = { persiana: /\bpersiana/, bandeira: /\bbandeira/, peitoril: /\bpeitoril|\bfixo\s+(embaixo|inferior)|\bfe\b/ }
 
-const minusculoSemAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-/** As palavras (letras e números) de um texto, para conferir que o dito está na fonte palavra por palavra. */
-const palavras = (s: string) => minusculoSemAcento(s).match(/[a-z0-9]+/g) ?? []
-/** O texto proposto vale quando cada palavra dele está na fonte (a ordem não importa; a pontuação não conta). */
-export function ditoNaFonte(proposto: string, fonte: string): boolean {
-    const p = palavras(proposto)
-    if (p.length === 0) return false
-    const f = new Set(palavras(fonte))
-    return p.every((x) => f.has(x))
+/** A família escrita na coluna ou no texto ("(Alumínio)", "PVC"). */
+function familiaDe(t: string): string | null {
+    if (/\balumini?o\b/.test(t)) return 'Alumínio'
+    if (/\bpvc\b/.test(t)) return 'PVC'
+    return null
 }
 
-const textoOuNulo = (v: unknown, fonte: string): string | null => (typeof v === 'string' && v.trim() !== '' && ditoNaFonte(v, fonte) ? v.trim() : null)
+/** As variáveis que a linha escreve: o puxador e o lambri com o número, a travessa com "com" ou "sem". */
+function variaveisDe(t: string): VariavelDita[] {
+    const v: VariavelDita[] = []
+    const puxador = t.match(/\bpuxador\s*(?:de\s*)?(\d{2,4})\s*mm\b|\b(\d{2,4})\s*mm\b[^|]*\bpuxador\b/)
+    if (puxador) v.push({ nome: 'puxador', valor: `${puxador[1] ?? puxador[2]} mm` })
+    const lambri = t.match(/\bla(?:m)?bri\b(?:\s*(?:duplo|simples))?\s*(\d{2,3})?/)
+    if (lambri) v.push({ nome: 'lambri', valor: lambri[1] ?? 'sim' })
+    const travessa = t.match(/\b(com|sem)\s+travessa\b/)
+    if (travessa) v.push({ nome: 'travessa', valor: travessa[1] })
+    return v
+}
 
-/** A seção de UM item proposto pela IA, conferida contra a fonte. */
-export function secaoDoItem(entrada: unknown, fonte: string): SecaoDoItem {
-    const e = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>
-    const f = minusculoSemAcento(fonte)
-    const funcionamento = FUNCIONAMENTOS.find((x) => x === e.funcionamento && SINAL_DO_FUNCIONAMENTO[x].test(f)) ?? null
-    const abertura = (e.abertura === 'porta' || e.abertura === 'janela') && new RegExp(`\\b${e.abertura}\\b`).test(f) ? e.abertura : null
-    const extras = Array.isArray(e.extras) ? [...new Set(EXTRAS.filter((x) => (e.extras as unknown[]).includes(x) && SINAL_DO_EXTRA[x].test(f)))] : []
-    const variaveis = Array.isArray(e.variaveis_ditas)
-        ? (e.variaveis_ditas as unknown[]).flatMap((v) => {
-            const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
-            const nome = typeof o.nome === 'string' ? o.nome.trim() : ''
-            const valor = textoOuNulo(o.valor, fonte)
-            return nome !== '' && valor !== null ? [{ nome, valor }] : []
-        })
-        : []
+/** A linha e a série escritas ("Linha 25" → linha 25; "Belíssima 65" → linha Belíssima, série 65). Os nomes de linha vêm do motor da empresa. */
+function linhaESerieDe(texto: string, nomesDeLinha: readonly string[]): { linha: string | null; serie: string | null } {
+    const t = semAcentoMinusculo(texto)
+    const numero = t.match(/\blinha\s*(\d{1,3})\b/)
+    for (const nome of nomesDeLinha) {
+        const n = semAcentoMinusculo(nome).trim()
+        if (n === '') continue
+        const m = t.match(new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b(?:\\s*(\\d{2,3})\\b)?`))
+        if (m) return { linha: nome, serie: m[1] ?? null }
+    }
+    return { linha: numero ? `Linha ${numero[1]}` : null, serie: null }
+}
+
+/**
+ * A SEÇÃO DE UMA LINHA FIXA DA FICHA. Nula quando a linha não é de item ("N) …"). As colunas, na ordem do guia: a quantidade (junto do número),
+ * a medida, o ambiente, a coluna marcada, o que está escrito, os adicionais. A medida é a em milímetros (a última da coluna: "150 x 135 (1500 x 1350
+ * mm)").
+ */
+export function secaoDaLinha(linha: string, nomesDeLinha: readonly string[] = [], dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): SecaoDoItem | null {
+    const m = linha.match(ITEM)
+    if (!m) return null
+    const colunas = m[2].split('|').map((c) => c.trim())
+    const ordem = Number(m[1])
+    const quantidade = /^\d{1,3}$/.test(colunas[0] ?? '') ? Number(colunas[0]) : null
+    const medidas = medidasDaLinha(colunas[1] ?? '')
+    const medida = medidas.length ? medidas[medidas.length - 1] : null
+    const util = (c: string | undefined) => (c === undefined || VAZIO.test(c) ? null : c)
+    const ambiente = util(colunas[2])
+    const coluna = util(colunas[3])
+    const escrito = util(colunas[4])
+    const adicionais = util(colunas.slice(5).join(' | ') || undefined)
+    const traducao = coluna ? traduzirColuna(coluna, dicionario) : null
+    const doEscrito = escrito ? semAcentoMinusculo(escrito) : ''
+    const tudo = semAcentoMinusculo([coluna, escrito, adicionais].filter(Boolean).join(' | '))
+    const extras = new Set<Extra>(traducao?.extras ?? [])
+    if (/\bbandeira\b/.test(doEscrito)) extras.add('bandeira')
+    if (/\bpeitoril\b|\bfixo\s+(?:embaixo|inferior)\b|"fe"|\bfe\b/.test(doEscrito)) extras.add('peitoril')
+    // a palavra porta ou janela ESCRITA na linha vence a do dicionário; "porta janela" é porta
+    const abertura = /\bporta[\s-]?janela\b|\bporta\b/.test(doEscrito) ? 'porta' : /\bjanela\b/.test(doEscrito) ? 'janela' : traducao?.abertura ?? null
+    const { linha: linhaDita, serie } = linhaESerieDe(escrito ?? '', nomesDeLinha)
+    const vidro = adicionais?.match(/\b\d{1,2}\s*[tT]\b|\bMIV\b|\b\d{1,2}\s*mm\b/i)?.[0].replace(/\s+/g, '') ?? null
     return {
-        ordem: Number.isInteger(e.ordem) && (e.ordem as number) > 0 ? (e.ordem as number) : null,
-        funcionamento, abertura, linha: textoOuNulo(e.linha, fonte), serie: textoOuNulo(e.serie, fonte), extras, variaveis,
+        ordem, quantidade, largura_mm: medida?.largura_mm ?? null, altura_mm: medida?.altura_mm ?? null, ambiente, coluna,
+        familia: familiaDe(tudo), funcionamento: traducao?.funcionamento ?? null, abertura, linha: linhaDita, serie,
+        extras: EXTRAS.filter((x) => extras.has(x)), variaveis: variaveisDe(tudo), vidro, resto: escrito,
     }
 }
 
-/** As seções de todos os itens propostos, na ordem. */
-export function secoesDaProposta(itens: unknown, fonte: string): SecaoDoItem[] {
-    return Array.isArray(itens) ? itens.map((i) => secaoDoItem(i, fonte)) : []
+/** As seções do texto lido da foto ou do PDF: uma por linha de item, na ordem em que vieram. */
+export function secoesDaFicha(texto: string | null, nomesDeLinha: readonly string[] = [], dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): SecaoDoItem[] {
+    if (texto === null) return []
+    return texto.split('\n').flatMap(linhasNumeradas).map((l) => secaoDaLinha(l, nomesDeLinha, dicionario)).filter((s): s is SecaoDoItem => s !== null)
 }
 
-/** As notas gerais propostas, conferidas contra a fonte. */
-export function notasGerais(entrada: unknown, fonte: string): NotasGerais {
-    const e = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>
-    return { familia: textoOuNulo(e.familia, fonte), linha: textoOuNulo(e.linha, fonte), serie: textoOuNulo(e.serie, fonte), cor: textoOuNulo(e.cor, fonte), vidro: textoOuNulo(e.vidro, fonte) }
-}
-
-/** Quantos campos de seção vieram preenchidos (para o rastro: mede se o modelo está entregando o contrato). */
-export function camposDaSecao(s: SecaoDoItem): number {
-    return [s.funcionamento, s.abertura, s.linha, s.serie].filter((x) => x !== null).length + s.extras.length + s.variaveis.length
-}
+/** Quantas seções saíram com o funcionamento entendido (para o rastro: mede se a leitura entrega o contrato). */
+export const secoesComFuncionamento = (ss: readonly SecaoDoItem[]) => ss.filter((s) => s.funcionamento !== null).length
