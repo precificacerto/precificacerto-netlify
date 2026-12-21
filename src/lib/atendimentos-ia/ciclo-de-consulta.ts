@@ -96,6 +96,7 @@ export const INSTRUCAO_DO_CICLO = [
     'CONSULTA ANTES DE PROPOR (as ferramentas consultar_tipologias, conferir_tipologia, consultar_cores e conferir_proposta leem o sistema da empresa e não gravam nada):',
     '- Antes de chamar registrar_levantamento, feche a TIPOLOGIA de cada esquadria: com o que o vendedor disse (a palavra porta ou janela, o formato, as folhas) e o natural no que ele não disse, procure no catálogo e confira a medida. Havendo uma que serve, ponha o código dela em tipologia — não deixe vazio nem pergunte o que o catálogo e o dito já fecham.',
     '- O que o vendedor já disse (vidro, cor, medida, quantidade) nunca se pergunta de novo: copie.',
+    '- A FICHA VALE MAIS QUE A LEGENDA (dono do produto, 21/12/2026): com foto ou PDF de ficha, quando a legenda da mensagem e o que está escrito na ficha discordam (a cor, a linha, a série), vale a ficha — a cor geral escrita no rodapé ou no cabeçalho vale para todos os itens, menos os que a ficha marca com outra. Diga a discordância em uma frase curta.',
     '- QUANTIDADE: "2 janelas de 0,80 x 0,80" é UMA esquadria com quantidade 2 — nunca duas esquadrias de 1.',
     '- A lista do prompt pode vir filtrada pela mensagem: quando a tipologia certa não está nela, procure no catálogo completo.',
     '- CONFIRA ANTES DE GRAVAR: com mais de uma esquadria, ou com foto/PDF, chame conferir_proposta com o rascunho e corrija o que ela apontar (junte as medidas repetidas, acerte a soma dos ambientes, tire a tipologia que não serve) antes de registrar.',
