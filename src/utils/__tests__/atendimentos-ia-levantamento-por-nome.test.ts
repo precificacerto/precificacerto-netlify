@@ -1475,7 +1475,8 @@ describe('(8) a ferramenta NÃO vai strict; o esquema continua restrito por addi
         expect(unioes).toBe(0)
         // 44 desde 25/11/2026 (pedido 0026): os módulos escritos na linha de cada esquadria (`modulos_horizontais`, `modulos_verticais`)
         // 46 desde 28/11/2026 (pedido 0059): `remover` (os itens a excluir) e `vidro_de_todos`
-        expect(opcionais).toBe(46)
+        // 49 desde 21/12/2026 (o aplicador): a correção em campos — `serie_de_todos`, e `serie` e `extras` no item
+        expect(opcionais).toBe(49)
     })
 })
 
@@ -1528,7 +1529,7 @@ describe('(9) o contrato da chamada à Anthropic', () => {
         // `abertura` (03/11/2026): a palavra do vendedor por esquadria — porta ou janela, só essas duas
         // `vidro_padrao` (04/11/2026): o padrão da instrução, só quando o vendedor não disse o vidro
         // `ambientes` e `obs` (06/11/2026): o que vai às linhas AMBIENTES e OBS do arquivo
-        expect(Object.keys(item.properties).sort()).toEqual(['abertura', 'altura_mm', 'ambientes', 'cor_perfil', 'familia', 'fornecedor', 'largura_mm', 'modulos_horizontais', 'modulos_verticais', 'obs', 'ordem', 'quantidade', 'tipologia', 'vidro', 'vidro_padrao'])
+        expect(Object.keys(item.properties).sort()).toEqual(['abertura', 'altura_mm', 'ambientes', 'cor_perfil', 'extras', 'familia', 'fornecedor', 'largura_mm', 'modulos_horizontais', 'modulos_verticais', 'obs', 'ordem', 'quantidade', 'serie', 'tipologia', 'vidro', 'vidro_padrao'])
         const ambiente = item.properties.ambientes.items as Esquema
         expect(ambiente.additionalProperties).toBe(false)
         expect(ambiente.properties.quantidade.type).toBe('integer')

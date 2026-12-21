@@ -138,6 +138,10 @@
        "type": "string",
        "description": "O vidro que o vendedor deu PARA TODOS os itens que ainda estão sem vidro (\"todos incolor 6 mm\", \"todos com vidro 8mm\"), copiado como ele escreveu, sem acrescentar têmpera, cor ou palavra que ele não disse. Omita se ele não disse \"todos\"."
       },
+      "serie_de_todos": {
+       "type": "string",
+       "description": "SÓ na CORREÇÃO de um levantamento que já existe: a SÉRIE que o vendedor disse para TODOS os itens (\"Série 40, exceto item 5 e 10\" → 40; os itens da exceção levam a deles em itens[].serie), só o número. Omita se ele não disse."
+      },
       "confirma": {
        "type": "boolean",
        "description": "Só quando a pergunta em aberto pede confirmação: true se o vendedor confirmou, false se negou. Senão, omita."
@@ -183,6 +187,20 @@
          "vidro_padrao": {
           "type": "string",
           "description": "SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO, ou o padrão do AMBIENTE dela, define um padrão: o padrão, copiado de lá. Senão, omita."
+         },
+         "serie": {
+          "type": "string",
+          "description": "SÓ na CORREÇÃO de um levantamento que já existe: a SÉRIE que o vendedor disse PARA ESTE ITEM (\"item 5 e 10 que serão 65\" → 65 nos itens 5 e 10), só o número. Omita se ele não disse a série deste item."
+         },
+         "extras": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "persiana"
+           ]
+          },
+          "description": "SÓ na CORREÇÃO: [\"persiana\"] quando o vendedor disse que ESTE item tem persiana (integrada). \"Itens 1 a 3 com persiana\" → nos itens 1, 2 e 3. Omita se ele não disse."
          },
          "abertura": {
           "type": "string",
@@ -564,6 +582,10 @@
        "type": "string",
        "description": "O vidro que o vendedor deu PARA TODOS os itens que ainda estão sem vidro (\"todos incolor 6 mm\", \"todos com vidro 8mm\"), copiado como ele escreveu, sem acrescentar têmpera, cor ou palavra que ele não disse. Omita se ele não disse \"todos\"."
       },
+      "serie_de_todos": {
+       "type": "string",
+       "description": "SÓ na CORREÇÃO de um levantamento que já existe: a SÉRIE que o vendedor disse para TODOS os itens (\"Série 40, exceto item 5 e 10\" → 40; os itens da exceção levam a deles em itens[].serie), só o número. Omita se ele não disse."
+      },
       "confirma": {
        "type": "boolean",
        "description": "Só quando a pergunta em aberto pede confirmação: true se o vendedor confirmou, false se negou. Senão, omita."
@@ -609,6 +631,20 @@
          "vidro_padrao": {
           "type": "string",
           "description": "SÓ quando o vendedor NÃO disse o vidro desta esquadria e a instrução da categoria VIDRO, ou o padrão do AMBIENTE dela, define um padrão: o padrão, copiado de lá. Senão, omita."
+         },
+         "serie": {
+          "type": "string",
+          "description": "SÓ na CORREÇÃO de um levantamento que já existe: a SÉRIE que o vendedor disse PARA ESTE ITEM (\"item 5 e 10 que serão 65\" → 65 nos itens 5 e 10), só o número. Omita se ele não disse a série deste item."
+         },
+         "extras": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "persiana"
+           ]
+          },
+          "description": "SÓ na CORREÇÃO: [\"persiana\"] quando o vendedor disse que ESTE item tem persiana (integrada). \"Itens 1 a 3 com persiana\" → nos itens 1, 2 e 3. Omita se ele não disse."
          },
          "abertura": {
           "type": "string",
