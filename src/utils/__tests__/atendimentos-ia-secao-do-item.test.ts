@@ -117,3 +117,13 @@ describe('o escrito à mão prevalece sobre a coluna marcada (dono do produto, 2
         expect(nova[2]).toBe(L6)
     })
 })
+
+describe('a resposta do vendedor sobre o item prevalece sobre a coluna e o escrito', () => {
+    const L11 = '11) 1 | 1000 x 2300 mm | Hall | asterisco na coluna Porta externa giro (circulado) | CEREJEIRA REAL | + puxador 1000 mm'
+    it('"Item 11 é pivotante" tira o giro da coluna', () => {
+        const nova = linhaComOEscritoPrevalecendo(`${L11} | Item 11 é pivotante com puxador de 1000 mm`)
+        expect(nova).not.toMatch(/giro/i)
+        expect(nova).toMatch(/pivotante/)
+        expect(nova).toMatch(/Porta externa/)
+    })
+})

@@ -119,3 +119,19 @@ describe('os pedidos da correção, conferidos contra o texto', () => {
         expect(pedidosDaCorrecao({ serie_de_todos: '40' }, TEXTO, ['40'], []).size).toBe(0)
     })
 })
+
+describe('as frases da resposta que são do item (21/12/2026, o item 11 do caso 07)', () => {
+    const { frasesDoItem } = jest.requireActual('@/lib/atendimentos-ia/aplicador') as typeof import('@/lib/atendimentos-ia/aplicador')
+    const R = 'Série 40, exceto item 5 e 10 que serão 65. Itens 1 a 3 com persiana integrada simples. Item 3 pode passar do limite, autorizo. Item 4 é maxim-ar com fixo inferior. Item 10 é janela. Item 11 é pivotante com puxador de 1000 mm.'
+    it('só a frase que cita o item entra na linha dele', () => {
+        expect(frasesDoItem(R, 11)).toBe('Item 11 é pivotante com puxador de 1000 mm')
+        expect(frasesDoItem(R, 4)).toBe('Item 4 é maxim-ar com fixo inferior')
+        expect(frasesDoItem(R, 2)).toBe('Itens 1 a 3 com persiana integrada simples')
+    })
+    it('a resposta que não cita item nenhum é toda do item perguntado', () => {
+        expect(frasesDoItem('Giro', 11)).toBe('Giro')
+    })
+    it('a resposta que cita outros itens e não este não entra', () => {
+        expect(frasesDoItem('Item 10 é janela.', 11)).toBe('')
+    })
+})
