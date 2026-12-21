@@ -270,6 +270,24 @@ describe('17/12/2026: a resposta da série por áudio vale para TODOS os itens c
         expect(t.trocados.map((x) => [x.ordem, x.para])).toEqual([[1, 'BL40-JCI200'], [6, 'BL40-JC200']])
         expect(trocarParaSeries(itens, comPc40, seriesDaResposta('ok', ['40', '65']))).toBeNull()
     })
+    it('O FUNCIONAMENTO É A PRIORIDADE (21/12/2026, o levantamento 43): a porta de GIRO da Linha 25 com "série 40" não vira porta de CORRER — fica, e é dita', () => {
+        const giro = candidatos.find((c) => c.tipologia === 'L-25-PG104CLB-036')!
+        expect(giro.caminho).toBe('INDEPENDENTES › A DEFINIR')
+        // como em produção: a Linha 25 é a série 58 do caminho da Belíssima
+        // e com uma porta de CORRER na 40 — a que a regra de antes escolhia ("Porta 03 folhas de correr" em produção)
+        const pc65 = candidatos.find((c) => c.tipologia === 'BL65-PC201')!
+        const comGiroNaBelissima = [...candidatos.map((c) => (c.tipologia === 'L-25-PG104CLB-036' ? { ...c, caminho: 'LINHA 25 (BELÍSSIMA) › 58' } : c)),
+            { ...pc65, tipologia: 'BL40-PC300', descricao: 'PORTA 03 FOLHAS DE CORRER COM TRAVESSA - BELÍSSIMA 40', caminho: 'LINHA 25 (BELÍSSIMA) › 40' }]
+        const t = trocarParaSeries([{ ordem: 11, tipologia: 'L-25-PG104CLB-036', largura_mm: 1000, altura_mm: 2300 }], comGiroNaBelissima, seriesDaResposta('40', ['40', '58', '65']))!
+        expect(t.aproximados).toEqual([])
+        expect(t.semIrma).toEqual([{ ordem: 11, tipologia: 'L-25-PG104CLB-036', serie: '40' }])
+    })
+    it('a mais parecida continua valendo DENTRO do mesmo funcionamento: a porta de correr da 65 sem irmã exata vai para uma porta de correr da 40', () => {
+        const pc65 = candidatos.find((c) => c.tipologia === 'BL65-PC201')!
+        const comPc40 = [...candidatos, { ...pc65, tipologia: 'BL40-PC201', descricao: 'PORTA 02 FOLHAS DE CORRER - BELÍSSIMA 40', caminho: 'LINHA 25 (BELÍSSIMA) › 40' }]
+        const t = trocarParaSeries([{ ordem: 5, tipologia: 'BL65-PC409', largura_mm: 3000, altura_mm: 2200 }], comPc40, seriesDaResposta('40', ['40', '65']))!
+        expect(t.aproximados.map((x) => [x.ordem, x.para])).toEqual([[5, 'BL40-PC201']])
+    })
 })
 
 /**
