@@ -2326,6 +2326,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         /** a cor que o MODELO propôs (3ª camada, conferida pelo código) para a palavra que o dicionário e o leitor não resolveram */
         const corViaModelo = new Map<string, string>()
+        /**
+         * A COR DA EMPRESA FORA DA LISTA DO FORNECEDOR (dono do produto, 21/12/2026; o caso do levantamento 43): a lista canônica é a do fornecedor de PVC,
+         * mas a empresa também tem cores de outra família — o alumínio da Veza ("PINTURA MADEIRA CEREJEIRA REAL"). A cor dita que É uma cor da empresa
+         * (as mesmas palavras, sem caixa nem acento) e que o fornecedor de PVC não tem fica como a empresa a escreve: nunca vira a "mais parecida" do PVC
+         * (a cerejeira virava AMADEIRADO NOGUEIRA). A cor que o fornecedor tem continua pelo nome canônico, como sempre.
+         */
+        const chaveDaCor = (t: string) => [...palavrasDaCor(t)].sort().join(' ')
+        const corDaEmpresaForaDoFornecedor = (dito: string): string | null => {
+            const daEmpresa = cores.find((x) => chaveDaCor(x) === chaveDaCor(dito))
+            return daEmpresa !== undefined && !coresCanonicas.some((x) => chaveDaCor(x) === chaveDaCor(daEmpresa)) ? daEmpresa : null
+        }
         /** 0076: as cores ditas que servem para mais de uma canônica ("preto": liso ou texturado) — a conversa pergunta, nunca escolhe */
         const coresAmbiguas = new Map<string, { dito: string; candidatas: string[] }>()
         /** a pergunta da cor dita que não vale: a ambígua nomeia as candidatas; a que a empresa não tem, as cores da empresa */
@@ -2340,6 +2351,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 const dito = (it as { cor_perfil?: unknown }).cor_perfil
                 const listaDoItem = listaDaCorDoItem(it as Record<string, unknown>)
                 if (typeof dito !== 'string' || dito.trim() === '' || listaDoItem.some((x) => x === dito)) continue
+                if (corDaEmpresaForaDoFornecedor(dito) !== null) continue
                 if (procurarNoDicionario('COR', dito, linhasDoDicionario, c.tenantId) !== null) continue
                 const r = resolverCorCanonica(dito, listaDoItem)
                 if ('motivo' in r && r.motivo === 'NENHUMA' && palavrasDaCor(dito).length > 0) palavrasDeCor.add(dito.trim())
@@ -2431,6 +2443,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         const daPorta = resolverCorDaPorta(dito, listaDaPorta)
                         if (daPorta.ok) { if (daPorta.cor !== dito) entendidos.push(fraseDoQueEntendi(dito, daPorta.cor)); item.cor_perfil = daPorta.cor; continue }
                     }
+                    // a cor que é da EMPRESA e o fornecedor de PVC não tem (21/12/2026): fica como a empresa a escreve, sem dicionário, leitor nem modelo
+                    const daEmpresa = corDaEmpresaForaDoFornecedor(dito)
+                    if (daEmpresa !== null) { item.cor_perfil = daEmpresa; continue }
                 }
                 const achado = procurarNoDicionario(tipoDoDicionario, dito, linhasDoDicionario, c.tenantId)
                 if (achado !== null && achado.referencia !== dito) { entendidos.push(fraseDoQueEntendi(dito, achado.referencia)); item[campo] = achado.referencia }

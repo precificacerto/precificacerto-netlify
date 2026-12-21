@@ -10459,6 +10459,17 @@ describe('(49) o DICIONÁRIO DO AGENTE deixou de valer (07/12/2026; pedido 0060 
             expect(estado.documentos).toHaveLength(1)
             expect(ultimoEnviado()).toContain('o arquivo está acima')
         })
+        it('A COR DA EMPRESA FORA DA LISTA DO FORNECEDOR (21/12/2026, levantamento 43): a cerejeira do alumínio fica como a empresa a escreve — nunca vira AMADEIRADO NOGUEIRA do PVC', async () => {
+            comCoresCanonicas()
+            ;(estado.db.orcamentista_mp_categoria as Linha[]).forEach((m) => { if (m.config && typeof m.config === 'object') (m.config as Linha).cores = ['Branco', 'Nogueira', 'PINTURA MADEIRA CEREJEIRA REAL'] })
+            // o modelo da referência responde o que respondeu em produção: a "mais parecida" do PVC
+            estado.referenciaDoModelo = 'AMADEIRADO NOGUEIRA'
+            llmResponde({ nome: 'Casa do João', itens: [{ ...DP02, cor_perfil: 'pintura madeira cerejeira real' }], escolhas: ESCOLHAS_QUE_FECHAM })
+            await chamar('Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, pintura madeira cerejeira real, vidro 4mm, sem arremate interno, arremate externo com folga de 50')
+            expect(gravado().cor_perfil).toBe('PINTURA MADEIRA CEREJEIRA REAL')
+            // a cor da empresa nem vai ao modelo da referência
+            expect(estado.pedidosDeReferencia).toBe(0)
+        })
         it.each([['golden oak externo', 'EXTERNO GOLDEN OAK'], ['nogueira', 'AMADEIRADO NOGUEIRA'], ['Preto Liso', 'PRETO LISO']])('"%s" → %s', async (dito, canonica) => {
             comCoresCanonicas()
             ;(estado.db.orcamentista_mp_categoria as Linha[]).forEach((m) => { if (m.config && typeof m.config === 'object') (m.config as Linha).cores = ['Branco', 'Golden OAK', 'Preto liso', 'Nogueira', 'Golden OAK externo'] })
