@@ -8598,6 +8598,53 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamar('Abrir')
             expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia).toBe('PGV-100ST')
         })
+        /** O item 11 do levantamento 43 (21/12/2026): a portinhola gravada, corrigida no arquivo por "item 11 é porta de giro sem travessa". */
+        const comPortinhola = async () => {
+            comGiros()
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: 'PORT-PV', descricao: 'PORTINHOLA DE ABRIR PARA VIDRO - L-30', tipo: 'Portinhola de abrir', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500, n_perfis: 9, n_vidros: 1, n_insumos: 4 })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | nenhuma coluna | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PORT-PV' }] })
+            await chamar('portinhola PORT-PV')
+            expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia).toBe('PORT-PV')
+            expect(ultimoEnviado()).toMatch(/Confere\?/)
+        }
+        const daPorta = () => itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia
+        it.each([
+            ['o modelo repete a tipologia gravada', { alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PORT-PV' }] }],
+            ['o modelo não propõe tipologia', { alteracao: 'alterar', itens: [{ ordem: 2 }] }],
+        ])('O LEVANTAMENTO 43 (21/12/2026): o item gravado como portinhola, corrigido por "item N é porta de giro sem travessa", vira a porta de giro — %s', async (_n, resposta) => {
+            await comPortinhola()
+            llmResponde(resposta)
+            await chamar('item 2 é porta de giro sem travessa')
+            expect(ultimoEnviado()).not.toMatch(/Não consegui aplicar/)
+            expect(daPorta()).toBe('PGV-100ST')
+            expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
+        })
+        it('o mesmo, com a montagem expirada (a rota de ALTERAÇÃO, como na produção)', async () => {
+            await comPortinhola()
+            const velho = new Date(Date.now() - 3 * 86400000).toISOString()
+            for (const l of levantamentos()) { l.criado_em = velho; l.atualizado_em = velho }
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PORT-PV' }] })
+            await chamar('item 2 é porta de giro sem travessa')
+            expect(ultimoEnviado()).not.toMatch(/Não consegui aplicar/)
+            expect(daPorta()).toBe('PGV-100ST')
+        })
+        it('a correção que não rediz o tipo deixa a tipologia gravada (só a cor)', async () => {
+            await comPortinhola()
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, cor_perfil: 'BRANCO' }] })
+            await chamar('item 2 é branco')
+            expect(daPorta()).toBe('PORT-PV')
+        })
+        it('a correção que cita OUTRO item não mexe na tipologia deste', async () => {
+            await comPortinhola()
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PORT-PV' }] })
+            await chamar('item 1 é porta de giro')
+            expect(daPorta()).toBe('PORT-PV')
+        })
         it('"porta de abrir" é porta de giro (20/12/2026)', async () => {
             comGiros()
             estado.download = { bytes: FOTO }
