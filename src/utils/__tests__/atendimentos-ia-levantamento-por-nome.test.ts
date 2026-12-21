@@ -8888,6 +8888,8 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(sistema).not.toContain('Tipologias do motor')
             expect(sistema).toContain(conversa.INSTRUCAO_SEM_A_LISTA)
             expect(sistema).toContain('Linhas e séries dos fornecedores da empresa:\nLINHA 42 (EUROPA)')
+            // 21/12/2026 (o prompt em blocos): as escolhas de arremate não vão na foto — a instrução manda não preenchê-las
+            expect(sistema).not.toContain('Escolhas de arremate e de fechamento')
             expect(linhaIa()[0]).toMatch(/ lista=0\/\d+ arvore=1 /)
             expect(itensDe(levantamentos().find((l) => /Pedro/.test(String(l.nome)))?.id)[0]?.tipologia).toBe('DP-02')
         })
@@ -8895,6 +8897,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamar('Levantamento Casa do Pedro')
             const sistema = textoDoSistema(estado.chamadasDaLlm[0].corpo.system)
             expect(sistema).toContain('DP-02 | JANELA DE CORRER')
+            expect(sistema).toContain('Escolhas de arremate e de fechamento')
             expect(sistema).not.toContain(conversa.INSTRUCAO_SEM_A_LISTA)
         })
     })

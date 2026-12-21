@@ -77,11 +77,14 @@ function perguntaNormalizada(corpo: string): string {
 }
 {
     const fetchDeAntes = globalThis.fetch
+    let despejadas = 0
     globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url
         if (!url.startsWith('https://api.anthropic.com/') || typeof init?.body !== 'string') return fetchDeAntes(entrada, init)
         const chave = createHash('sha256').update(perguntaNormalizada(init.body)).digest('hex').slice(0, 32)
         const arquivo = join(DIR_GRAVACOES, `${chave}.json`)
+        // O DESPEJO (21/12/2026): com AVALIACAO_DESPEJO=<pasta>, cada pergunta vai inteira para a pasta — para medir o prompt bloco a bloco
+        if (process.env.AVALIACAO_DESPEJO) writeFileSync(join(process.env.AVALIACAO_DESPEJO, `${String(++despejadas).padStart(3, '0')}-${chave}.json`), init.body)
         if (MODO_DA_GRAVACAO !== 'nova' && existsSync(arquivo)) {
             const g = JSON.parse(readFileSync(arquivo, 'utf8')) as { status: number; tipo: string; corpo: string }
             contagem.repetidas += 1

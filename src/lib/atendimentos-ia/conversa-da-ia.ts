@@ -922,10 +922,14 @@ function sistema(c: ContextoDoPrompt): SistemaDoPedido {
         '',
         `Cores da empresa (cor_perfil): ${c.cores.length ? c.cores.join(', ') : '(nenhuma)'}`,
         '',
-        'Escolhas de arremate e de fechamento (USO INTERNO — código = descrição: número = opção). Cada linha de opções vai UMA vez, com o número entre colchetes; a tipologia diz quais usa:',
-        ...opcoesDeArremateNoPrompt(c.escolhasPorTipologia),
-        // as variáveis sem padrão (06/11/2026): só quando alguma tipologia tem — nenhuma linha quando não há
-        ...variaveisSemPadraoNoPrompt(c.variaveisSemPadraoPorTipologia),
+        // AS ESCOLHAS SÓ ONDE O MODELO AS PREENCHE (21/12/2026, o prompt em blocos): na foto e no PDF a instrução manda NÃO preencher `escolhas`
+        // (`INSTRUCAO_SEM_A_LISTA`) — o bloco (6,7 mil caracteres medidos) era ruído; no texto e no áudio, vai como antes
+        ...(c.arvore ? [] : [
+            'Escolhas de arremate e de fechamento (USO INTERNO — código = descrição: número = opção). Cada linha de opções vai UMA vez, com o número entre colchetes; a tipologia diz quais usa:',
+            ...opcoesDeArremateNoPrompt(c.escolhasPorTipologia),
+            // as variáveis sem padrão (06/11/2026): só quando alguma tipologia tem — nenhuma linha quando não há
+            ...variaveisSemPadraoNoPrompt(c.variaveisSemPadraoPorTipologia),
+        ]),
         // a instrução de cada categoria preenchida (03/11/2026): nenhuma linha quando não há
         ...(c.instrucoes.length ? ['', ...blocoDasInstrucoes(c.instrucoes)] : []),
         // o padrão por ambiente da empresa (08/12/2026): só as linhas preenchidas — nenhuma linha quando não há
