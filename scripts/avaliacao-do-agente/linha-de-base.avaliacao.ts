@@ -217,6 +217,8 @@ async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
         // a sobreposição pedida que não alcançou a leitura: a rodada estaria medindo o texto de produção achando que mede o da migração
         if (sobreposicoes.some((x) => x.aplicadas === 0)) throw new Error('a seção CROQUI/UNICO não foi lida: a sobreposição do texto da migração não se aplicou')
         const mem = estado.banco.memoria
+        // A MEMÓRIA (21/12/2026): com AVALIACAO_MEMORIA=<pasta>, o que a conversa gravou vai inteiro para <pasta>/<caso>.json — para conferir o orçamento item a item
+        if (process.env.AVALIACAO_MEMORIA) writeFileSync(join(process.env.AVALIACAO_MEMORIA, `${caso.id}.json`), JSON.stringify(mem, null, 1))
         const lev = [...(mem.orcamentista_levantamento ?? [])].sort((a, b) => String(b.atualizado_em).localeCompare(String(a.atualizado_em)))[0]
         const itens = lev ? (mem.orcamentista_levantamento_item ?? []).filter((x) => x.levantamento_id === lev.id) : []
         // as esquadrias que ficaram retidas numa pergunta em aberto também contam como gravadas: o agente as anotou
