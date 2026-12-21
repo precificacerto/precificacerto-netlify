@@ -320,8 +320,11 @@ describe('A PALAVRA DECIDE ENTRE JANELA E PORTA (dono do produto, 20/11/2026 —
 describe('o giro como se fala na obra (dono do produto, 20/12/2026: "Porta de abrir, ou giro são a mesma")', () => {
     const tipos = ['Porta de giro', 'Portinhola de abrir', 'Janela de correr']
     it('"abrir" é giro, menos na portinhola; o giro sem porta nem janela é porta quando todo giro do motor é de porta', () => {
-        expect(giroDaObra('porta de abrir', tipos)).toBe('porta de abrir [de giro]')
-        expect(giroDaObra('Hall | abrir', tipos)).toBe('Hall | abrir [porta de giro]')
+        expect(giroDaObra('porta de abrir', tipos)).toBe('porta de giro')
+        expect(giroDaObra('Hall | abrir', tipos)).toBe('Hall | giro [porta]')
+        // o "Abrir" solto (a resposta que fica no histórico) não diz mais a portinhola (21/12/2026)
+        expect(giroDaObra('Abrir', tipos)).toBe('giro [porta]')
+        expect([...tiposDitos(vocabularioDaObra('Abrir', tipos), tipos)]).toEqual(['Porta de giro'])
         expect(giroDaObra('item 11 é giro', tipos)).toBe('item 11 é giro [porta]')
         expect(giroDaObra('portinhola de abrir', tipos)).toBe('portinhola de abrir')
         expect(giroDaObra('janela de giro', tipos)).toBe('janela de giro')

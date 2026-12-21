@@ -432,9 +432,14 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
     it('a travessa só separa duas, de descrição igual, ST e CT', () => {
         const st = c('X-ST', 'PORTA DE GIRO PARA VIDRO', 'LINHA 30 › 100')
         const ct = c('X-CT', 'porta de giro  para vidro', 'LINHA 30 › 100')
-        expect(travessaDasCandidatas(['X-CT', 'X-ST'], [st, ct])).toEqual({ st: 'X-ST', ct: 'X-CT' })
-        // três: não é a travessa que decide
+        expect(travessaDasCandidatas(['X-CT', 'X-ST'], [st, ct])).toEqual({ st: 'X-ST', ct: ['X-CT'] })
+        // um código sem ST/CT entre elas: não é a travessa que decide
         expect(travessaDasCandidatas(['X-CT', 'X-ST', 'X-RP'], [st, ct, c('X-RP', 'PORTA DE GIRO PARA VIDRO', 'LINHA 30 › 100')])).toBeNull()
+        // 21/12/2026: uma ST e duas CT, com a linha escrita de dois jeitos ("- L-30" e "- LINHA 30"): a ST decide
+        const ct2 = c('Y-CT', 'PORTA DE GIRO PARA VIDRO - LINHA 30', 'LINHA 30 › 100')
+        expect(travessaDasCandidatas(['X-ST', 'X-CT', 'Y-CT'], [{ ...st, descricao: 'PORTA DE GIRO PARA VIDRO - L-30' }, { ...ct, descricao: 'PORTA DE GIRO PARA VIDRO - L-30' }, ct2])).toEqual({ st: 'X-ST', ct: ['X-CT', 'Y-CT'] })
+        // duas ST: não decide
+        expect(travessaDasCandidatas(['X-ST', 'Z-ST', 'X-CT'], [st, { ...st, tipologia: 'Z-ST' }, ct])).toBeNull()
         // descrições diferentes: a pergunta continua
         expect(travessaDasCandidatas(['X-CT', 'X-ST'], [st, { ...ct, descricao: 'PORTA DE GIRO COM LAMBRI' }])).toBeNull()
         // sem ST/CT no fim do código

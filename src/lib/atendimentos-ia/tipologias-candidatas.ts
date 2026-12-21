@@ -291,10 +291,11 @@ export function giroDaObra(linha: string, tipos: readonly string[]): string {
     const abrir = /\babrir\b/.test(t) && !/\bportinhola/.test(t) && !/\bgiro\b/.test(t)
     const ditoGiro = abrir || /\bgiro\b/.test(t)
     if (!ditoGiro) return linha
-    const acrescimo: string[] = []
-    if (abrir) acrescimo.push('de giro')
-    if (palavrasDeAbertura(linha).size === 0 && deGiro.every((tipo) => /\bporta\b/.test(semAcento(tipo)))) acrescimo.unshift('porta')
-    return acrescimo.length === 0 ? linha : `${linha} [${acrescimo.join(' ')}]`
+    // o "abrir" é TROCADO por "giro" (21/12/2026, o levantamento 43: acrescentado ao lado, o "Abrir" que ficou no histórico continuava dizendo o
+    // tipo "Portinhola de abrir", e o item 11 saiu portinhola) — só a palavra "portinhola" diz a portinhola
+    const texto = abrir ? linha.replace(/\babrir\b/gi, 'giro') : linha
+    const porta = palavrasDeAbertura(texto).size === 0 && deGiro.every((tipo) => /\bporta\b/.test(semAcento(tipo)))
+    return porta ? `${texto} [porta]` : texto
 }
 
 /**

@@ -477,7 +477,7 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     const travessa = 'candidatas' in decisao ? travessaDasCandidatas(decisao.candidatas, candidatos) : null
     if (travessa !== null) {
         const comTravessa = /\bcom\s+travessa\b/.test(semAcento(textosDoPedido.join(' ')))
-        decisao = { tipologia: comTravessa ? travessa.ct : travessa.st }
+        decisao = !comTravessa ? { tipologia: travessa.st } : travessa.ct.length === 1 ? { tipologia: travessa.ct[0] } : { ...(decisao as { candidatas: string[] }), candidatas: travessa.ct } as DecisaoDoPadrao
         atributos = []; impedimento = null; paraAutorizar = null
     }
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
@@ -1130,15 +1130,18 @@ export const FECHAMENTO_DITO = new RegExp(`${VIDRO_DITO.source}|\\b(veneziana|la
  * As duas candidatas que só a travessa separa: a mesma descrição, um código terminado em ST (sem travessa) e outro em CT (com travessa). Null em
  * qualquer outro caso — mais de duas, descrições diferentes, ou o fim do código sem ST/CT.
  */
-export function travessaDasCandidatas(candidatas: readonly string[], candidatos: readonly CandidatoDeTipologia[]): { st: string; ct: string } | null {
-    if (candidatas.length !== 2) return null
+export function travessaDasCandidatas(candidatas: readonly string[], candidatos: readonly CandidatoDeTipologia[]): { st: string; ct: string[] } | null {
+    if (candidatas.length < 2) return null
     const cs = candidatas.map((t) => candidatos.find((c) => c.tipologia === t))
     if (cs.some((c) => c === undefined)) return null
-    const descricoes = new Set(cs.map((c) => semAcento((c as CandidatoDeTipologia).descricao ?? '').replace(/\s+/g, ' ').trim()))
+    // a mesma descrição, sem o nome da linha no fim ("- L-30" e "- LINHA 30" são a mesma linha escrita de dois jeitos)
+    const semALinha = (d: string) => semAcento(d).replace(/\s+/g, ' ').replace(/\s*-\s*(?:l-?\s*\d+|linha\s+\d+)\s*$/, '').trim()
+    const descricoes = new Set(cs.map((c) => semALinha((c as CandidatoDeTipologia).descricao ?? '')))
     if (descricoes.size !== 1) return null
-    const st = candidatas.find((t) => /ST$/i.test(t))
-    const ct = candidatas.find((t) => /CT$/i.test(t))
-    return st !== undefined && ct !== undefined ? { st, ct } : null
+    // todas são ST ou CT, e uma só é ST (a padrão): mais de uma ST, ou um código sem ST/CT, e a travessa não decide
+    const st = candidatas.filter((t) => /ST$/i.test(t))
+    const ct = candidatas.filter((t) => /CT$/i.test(t))
+    return st.length === 1 && ct.length >= 1 && st.length + ct.length === candidatas.length ? { st: st[0], ct } : null
 }
 /** O número da linha no caminho do organograma ("LINHA 25 (BELÍSSIMA) › 58" → 25); null fora de linha numerada. */
 export function numeroDaLinhaDoCaminho(caminho: string | null): number | null {

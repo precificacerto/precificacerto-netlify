@@ -8585,6 +8585,19 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).not.toMatch(/Não consegui aplicar/)
             expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
         })
+        it('O LEVANTAMENTO 43 (21/12/2026): "Abrir" respondido ao item não traz a PORTINHOLA de abrir — é a porta de giro', async () => {
+            comGiros()
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: 'PORT-PV', descricao: 'PORTINHOLA DE ABRIR PARA VIDRO - L-30', tipo: 'Portinhola de abrir', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500, n_perfis: 9, n_vidros: 1, n_insumos: 4 })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | nenhuma coluna | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (1.000 x 2.300): como ele é na obra?')
+            llmResponde({})
+            await chamar('Abrir')
+            expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia).toBe('PGV-100ST')
+        })
         it('"porta de abrir" é porta de giro (20/12/2026)', async () => {
             comGiros()
             estado.download = { bytes: FOTO }
