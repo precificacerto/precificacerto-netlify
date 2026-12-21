@@ -70,8 +70,16 @@ novos por item na ferramenta) foi medida e descartada no mesmo dia: a ficha de 1
 | vidro | a sigla dos adicionais ("6T", "MIV", "8 mm") |
 | família | Alumínio ou PVC escritos na coluna ou na linha |
 
-**Regras do contrato:** nenhum padrão na seção (ausente fica ausente); o dicionário geral só tem nomes de abertura — o da empresa vem antes dele
-(etapa 2); as pré-definições são do aplicador (etapa 4, a tabela de regras por empresa).
+**Onde mora o vocabulário (dono do produto, 21/12/2026, passo 2):** a estrutura é PADRÃO, não da De Paula — "a referência é o nosso agente e a
+família de cada fornecedor (Wolff, Veza), e a gente replica para os outros".
+- **O vocabulário de obra comum** (os nomes de coluna e os termos: persiana + vidros de correr, porta externa giro, maxim ar, fixo…) mora no
+  `DICIONARIO_GERAL`, no código, com teste. Não é tabela: o Dicionário do banco saiu em 07/12/2026 (PR #500).
+- **O que é de cada família** — os nomes de linha e de série — vem do **organograma do motor** (`linhasDoMotor`): "Linha 25" e "Belíssima"
+  casam com "LINHA 25 (BELÍSSIMA)", e o número depois é a série quando é uma série dela. Toda empresa que usa a família herda.
+- Respostas do dono do produto, 21/12/2026: "Porta externa" (sem mais nada) é porta de giro; "Portinhola" é de giro; "Portão contrapeso" e
+  "Marco livre" ficam **fora do orçamento**; o grupo "Pet" é a família Porta Interna MJ.
+
+**Regras do contrato:** nenhum padrão na seção (ausente fica ausente); as pré-definições são do aplicador (etapa 4).
 
 **Estado em 21/12/2026:** a seção é lida e medida no rastro (`secoes=N/com funcionamento`). A tipologia continua escolhida pelo caminho de
 antes até o aplicador.

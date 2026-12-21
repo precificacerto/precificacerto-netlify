@@ -181,7 +181,7 @@ import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
 import { fotoDePe } from '@/lib/atendimentos-ia/foto-de-pe'
-import { secoesComFuncionamento, secoesDaFicha } from '@/lib/atendimentos-ia/secao-do-item'
+import { linhasDoMotor, secoesComFuncionamento, secoesDaFicha } from '@/lib/atendimentos-ia/secao-do-item'
 import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
 import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
@@ -2245,7 +2245,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (textoDaImagem !== null && rastro.midia !== '-') rastro.midia += ` linhas_imagem=${textoDaImagem.split('\n').flatMap(linhasNumeradas).filter((l) => l.trim() !== '').length}`
             // A SEÇÃO DO ITEM (21/12/2026): a linha fixa de cada item, lida coluna por coluna; por ora só medida — o aplicador a lê na etapa seguinte
             if (textoDaImagem !== null && rastro.midia !== '-') {
-                const secoes = secoesDaFicha(textoDaImagem)
+                const secoes = secoesDaFicha(textoDaImagem, linhasDoMotor(tabela.candidatos.map((x) => x.caminho)))
                 if (secoes.length) rastro.midia += ` secoes=${secoes.length}/${secoesComFuncionamento(secoes)}`
             }
         }

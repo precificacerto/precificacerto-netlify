@@ -2,19 +2,20 @@
  * A SEÇÃO DO ITEM (dono do produto, 21/12/2026): na foto e no PDF, a linha fixa que a leitura escreve por item é a seção; o código a lê coluna
  * por coluna e traduz a coluna marcada pelo dicionário. Nada de padrão: ausente fica ausente.
  */
-import { DICIONARIO_GERAL, secaoDaLinha, secoesComFuncionamento, secoesDaFicha, traduzirColuna } from '@/lib/atendimentos-ia/secao-do-item'
+import { DICIONARIO_GERAL, linhasDoMotor, secaoDaLinha, secoesComFuncionamento, secoesDaFicha, traduzirColuna } from '@/lib/atendimentos-ia/secao-do-item'
 
-const LINHAS = ['LINHA 25 (BELÍSSIMA)', 'BELÍSSIMA', 'LINHA 30']
+// o organograma do motor da Veza, como os caminhos das tipologias o escrevem
+const LINHAS = linhasDoMotor(['LINHA 25 (BELÍSSIMA) › 40', 'LINHA 25 (BELÍSSIMA) › 65', 'LINHA 30 › 100', null, 'LINHA 30 › 100'])
 
 describe('a seção da linha fixa da ficha', () => {
     it('a persiana com vidros de correr: correr com persiana, a medida em mm, a linha escrita, o vidro dos adicionais', () => {
         expect(secaoDaLinha('1) 2 | 150 x 135 (1500 x 1350 mm) | Quarto | Persiana + vidros de correr | Linha 25 | 6T (vidro temperado 6 mm)', LINHAS)).toEqual({
             ordem: 1, quantidade: 2, largura_mm: 1500, altura_mm: 1350, ambiente: 'Quarto', coluna: 'Persiana + vidros de correr', familia: null,
-            funcionamento: 'correr', abertura: null, linha: 'Linha 25', serie: null, extras: ['persiana'], variaveis: [], vidro: '6T', resto: 'Linha 25',
+            foraDoOrcamento: false, funcionamento: 'correr', abertura: null, linha: 'LINHA 25 (BELÍSSIMA)', serie: null, extras: ['persiana'], variaveis: [], vidro: '6T', resto: 'Linha 25',
         })
     })
     it('a linha escrita pelo nome dá a linha e a série ("Belíssima 65")', () => {
-        expect(secaoDaLinha('5) 1 | 200 x 275 (2000 x 2750 mm) | Estar | Vidros correr | Belíssima 65 | 6T', LINHAS)).toMatchObject({ funcionamento: 'correr', linha: 'BELÍSSIMA', serie: '65', extras: [] })
+        expect(secaoDaLinha('5) 1 | 200 x 275 (2000 x 2750 mm) | Estar | Vidros correr | Belíssima 65 | 6T', LINHAS)).toMatchObject({ funcionamento: 'correr', linha: 'LINHA 25 (BELÍSSIMA)', serie: '65', extras: [] })
     })
     it('a porta externa giro: giro, porta, e o puxador escrito vira variável; sem vidro nos adicionais, sem vidro', () => {
         expect(secaoDaLinha('11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | Porta externa giro | Cerejeira Real, "+ puxador 1000 mm" | sem vidro', LINHAS)).toMatchObject({
@@ -28,7 +29,7 @@ describe('a seção da linha fixa da ficha', () => {
     })
     it('a palavra escrita vence a do dicionário; "porta janela" é porta; o lambri, a travessa e a família', () => {
         expect(secaoDaLinha('2) 1 | 1500 x 2100 mm | Sala | Vidros correr | porta janela | 8T')).toMatchObject({ funcionamento: 'correr', abertura: 'porta' })
-        expect(secaoDaLinha('2) 1 | 1500 x 1200 mm | Sala | Vidros correr (Alumínio) | janela | 8T')).toMatchObject({ abertura: 'janela', familia: 'Alumínio' })
+        expect(secaoDaLinha('2) 1 | 1500 x 1200 mm | Sala | Vidros correr (Alumínio) | janela | 8T')).toMatchObject({ abertura: 'janela', familia: 'ALUMINIO' })
         expect(secaoDaLinha('7) 1 | 900 x 2100 mm | Hall | Porta de abrir | lambri 155, com travessa | —')).toMatchObject({
             funcionamento: 'giro', variaveis: [{ nome: 'lambri', valor: '155' }, { nome: 'travessa', valor: 'com' }],
         })
@@ -47,10 +48,33 @@ describe('a seção da linha fixa da ficha', () => {
         expect(secoesComFuncionamento(ss)).toBe(1)
         expect(secoesDaFicha(null)).toEqual([])
     })
+    it('o organograma do motor: os apelidos de cada linha e as séries; a série que não é da linha não vale; "Linha N" fora do motor fica como escrito', () => {
+        expect(LINHAS).toEqual([
+            { nome: 'LINHA 25 (BELÍSSIMA)', apelidos: ['LINHA 25 (BELÍSSIMA)', 'LINHA 25', 'BELÍSSIMA'], series: ['40', '65'] },
+            { nome: 'LINHA 30', apelidos: ['LINHA 30'], series: ['100'] },
+        ])
+        expect(secaoDaLinha('1) 1 | 1000 x 1000 mm | Sala | Vidros correr | Belíssima 50 | 6T', LINHAS)).toMatchObject({ linha: 'LINHA 25 (BELÍSSIMA)', serie: null })
+        expect(secaoDaLinha('1) 1 | 1000 x 2100 mm | Sala | Porta externa giro | linha 30 | —', LINHAS)).toMatchObject({ linha: 'LINHA 30' })
+        expect(secaoDaLinha('1) 1 | 1000 x 2100 mm | Sala | Porta externa giro | linha 42 | —', LINHAS)).toMatchObject({ linha: 'Linha 42' })
+        // o apelido mais longo casa primeiro ("Suprema Plus" não é a "Suprema"); apelido curto (menos de 3 letras) não vale; linha sem série
+        const outras = linhasDoMotor(['SUPREMA › 30', 'SUPREMA PLUS › 40', 'LX (AB) › 1', 'LINHA 50'])
+        expect(secaoDaLinha('1) 1 | 1000 x 1000 mm | Sala | Vidros correr | Suprema Plus 40 | —', outras)).toMatchObject({ linha: 'SUPREMA PLUS', serie: '40' })
+        expect(outras.find((l) => l.nome === 'LX (AB)')?.apelidos).toEqual(['LX (AB)'])
+        expect(outras.find((l) => l.nome === 'LINHA 50')?.series).toEqual([])
+        // "linha 250" não é a "linha 25": o apelido casa inteiro
+        expect(secaoDaLinha('1) 1 | 1000 x 1000 mm | Sala | Vidros correr | linha 250 | —', LINHAS)).toMatchObject({ linha: 'Linha 250' })
+    })
+    it('as respostas do dono do produto (21/12/2026): porta externa é giro; portinhola é giro; portão contrapeso e marco livre fora; Pet é a Porta Interna MJ', () => {
+        expect(traduzirColuna('Porta externa')).toMatchObject({ funcionamento: 'giro', abertura: 'porta' })
+        expect(traduzirColuna('Portinhola')).toMatchObject({ funcionamento: 'giro' })
+        expect(secaoDaLinha('8) 1 | 3000 x 2400 mm | Garagem | Portão Contrapeso | — | —')).toMatchObject({ foraDoOrcamento: true, funcionamento: null })
+        expect(secaoDaLinha('8) 1 | 900 x 2100 mm | Quarto | Pet - Marco Livre | — | —')).toMatchObject({ foraDoOrcamento: true, familia: 'PORTA_INTERNA_MJ' })
+        expect(secaoDaLinha('8) 1 | 800 x 2100 mm | Quarto | Pet - Porta interna giro | — | —')).toMatchObject({ foraDoOrcamento: false, funcionamento: 'giro', familia: 'PORTA_INTERNA_MJ' })
+        expect(secaoDaLinha('8) 1 | 800 x 2100 mm | Hall | PVC - Porta externa | — | —')).toMatchObject({ funcionamento: 'giro', abertura: 'porta', familia: 'PVC' })
+    })
     it('o dicionário: a mais específica antes (a persiana antes do correr; a porta de correr é porta)', () => {
         expect(traduzirColuna('Persiana + vidros de correr')?.extras).toEqual(['persiana'])
         expect(traduzirColuna('Porta interna correr')).toMatchObject({ funcionamento: 'correr', abertura: 'porta' })
-        expect(traduzirColuna('Portinhola')).toBeNull()
         expect(DICIONARIO_GERAL.findIndex((e) => e.extras?.includes('persiana'))).toBeLessThan(DICIONARIO_GERAL.findIndex((e) => e.funcionamento === 'correr' && !e.extras && !e.abertura))
     })
 })
