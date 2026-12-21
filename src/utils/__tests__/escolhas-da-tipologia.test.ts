@@ -373,3 +373,19 @@ describe('0082 — a escolha do item vale pela CHAVE da opção (PP: 37, 57, 45)
         expect(E().lerEscolhasGravadas({ PP: 57 })).toEqual({})
     })
 })
+
+describe('(5) o tamanho do puxador escrito vira a escolha TPX (21/12/2026, o item 11 do caso 07)', () => {
+    const { puxadorDito } = jest.requireActual('@/lib/atendimentos-ia/escolhas-da-tipologia') as typeof import('@/lib/atendimentos-ia/escolhas-da-tipologia')
+    const PIV = { variaveis: [{ variavel: 'TPX', descricao: 'TAMANHO DO PUXADOR', padrao: null, opcoes: '300 = 300 MM [300]; 1000 = 1000 MM [1000]; 1200 = 1200 MM [1200]' }] } as never
+    it('"puxador de 1000 mm" e "+ puxador 1000 mm" dão TPX = 1000', () => {
+        expect(puxadorDito('Item 11 é pivotante com puxador de 1000 mm', PIV)).toEqual({ TPX: 1000 })
+        expect(puxadorDito('Hall | Porta externa | + puxador 1000 mm', PIV)).toEqual({ TPX: 1000 })
+    })
+    it('o tamanho que não é opção do motor não vale', () => {
+        expect(puxadorDito('puxador de 900 mm', PIV)).toEqual({})
+    })
+    it('sem puxador escrito, ou sem TPX na tipologia, nada', () => {
+        expect(puxadorDito('1000 x 2300 mm', PIV)).toEqual({})
+        expect(puxadorDito('puxador de 1000 mm', { variaveis: [] } as never)).toEqual({})
+    })
+})
