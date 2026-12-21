@@ -1,0 +1,143 @@
+{
+  "id": "07-ficha-belissima",
+  "descricao": "Ficha de medição em foto (o levantamento 43 de produção, 15/12/2026), alumínio Veza: 14 itens, Belíssima 40/65, maxim-ar, pivotante e fixos; e a resposta do vendedor às dúvidas no 2º turno.",
+  "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+  "remetente_id": "4d1e0f2e-c036-44fe-ad3c-2420e2ad19d2",
+  "turnos": [
+    {
+      "texto": "Segue dados clientes no cabeçalho, em aluminio belissima 65 preto, alguns itens  em cerejeira. Cliente: Rafael Teste",
+      "arquivo": {
+        "caminho": "scripts/avaliacao-do-agente/casos/arquivos/ficha-belissima-anonima.jpg",
+        "mime": "image/jpeg",
+        "tipo": "imagem"
+      }
+    },
+    {
+      "texto": "Série 40, exceto item 5 e 10 que serão 65. Itens 1 a 3 com persiana integrada simples. Item 3 pode passar do limite, autorizo. Item 4 é maxim-ar com fixo inferior. Item 10 é janela. Item 11 é pivotante com puxador de 1000 mm."
+    }
+  ],
+  "gabarito": {
+    "cliente": "Rafael Teste",
+    "esquadrias": [
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1350,
+        "quantidade": 2,
+        "tipologia": "BL40-JCI200",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1550,
+        "quantidade": 1,
+        "tipologia": "BL40-JCI200",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 2350,
+        "quantidade": 1,
+        "tipologia": "BL40-PCI200",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 750,
+        "altura_mm": 2350,
+        "quantidade": 2,
+        "tipologia": null,
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 2750,
+        "quantidade": 1,
+        "tipologia": "BL65-PC201",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1450,
+        "quantidade": 1,
+        "tipologia": "BL40-JC200",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1450,
+        "quantidade": 1,
+        "tipologia": "BL40-JC200",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1300,
+        "quantidade": 1,
+        "tipologia": "BL40-JC200",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 750,
+        "altura_mm": 850,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1250,
+        "altura_mm": 2050,
+        "quantidade": 1,
+        "tipologia": "BL65-JC200",
+        "cor_perfil": "BRANCO",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 2300,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 750,
+        "altura_mm": 1500,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1500,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+        "vidro_codigo": null
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "tipologia": null,
+        "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+        "vidro_codigo": null
+      }
+    ]
+  },
+  "observacoes": [
+    "Gabarito do dono do produto, 21/12/2026: a cor é alumínio BRANCO (o rodapé da ficha diz 'alumínio branco linha 25'); os itens 11 a 14, circulados, são cerejeira. A legenda do vendedor diz 'preto' e foi mantida como veio: o agente tem de resolver a contradição pela ficha.",
+    "Largura de 1,50 m caracteriza persiana integrada SIMPLES (um recolhedor): itens 1 a 3. O item 3 passa do limite da BL40-PCI200 e está autorizado.",
+    "Regra do dono do produto: quando a tipologia não existe naquela linha ou série, vale a mais próxima. O item 10 é janela (BL65-JC200), mesmo passando da altura.",
+    "Tipologia nula (não conferida): item 4 (maxim-ar com fixo inferior: a linha da maxim-ar decide), item 9 (maxim-ar), item 11 (pivotante com puxador de 1000 mm) e itens 12 a 14 (fixos): a linha não está fechada no gabarito.",
+    "Foto: nome, telefone, endereço e representante cobertos; o cliente vai na legenda com nome trocado."
+  ]
+}
