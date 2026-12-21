@@ -24,4 +24,9 @@ npm run avaliacao:agente
   vale 1. Campo nulo no gabarito não é conferido.
 - **Proxy da nuvem:** o script liga `NODE_USE_ENV_PROXY=1`. Sem isso o `fetch` do Node não passa pelo proxy da sessão, o segredo de
   rede do banco não é injetado e todo caso falha com `Invalid API key`.
+- **Sem gasto (dono do produto, 21/12/2026):** cada resposta do modelo é gravada em `gravacoes/`, pela pergunta exata (o corpo do pedido, com ids,
+  datas e horas trocados por marcas). A mesma pergunta repete a resposta gravada, sem chamar a Anthropic; só a pergunta nova (outro texto do agente,
+  outro modelo, código que muda o pedido) chama de verdade e é gravada. `AVALIACAO_GRAVACAO=so-gravado` garante custo zero (pergunta nova é erro);
+  `AVALIACAO_GRAVACAO=nova` chama sempre e regrava. `AVALIACAO_TETO_DE_CHAMADAS` (padrão 60) limita as chamadas reais por rodada. O relatório diz
+  quantas foram reais e quantas repetidas. Os testes do sistema (`npm test`) nunca chamam a Anthropic: a rede fica fechada neles.
 - **Relatório:** `docs/agente/avaliacao/<data>-<rótulo>.md` e `.json`.

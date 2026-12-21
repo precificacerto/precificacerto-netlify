@@ -13,6 +13,11 @@
  *                               que o proxy troca
  *   AVALIACAO_ROTULO            opcional: o nome da rodada no relatório (padrão "linha-de-base")
  *   AVALIACAO_CASOS             opcional: ids separados por vírgula
+ *   AVALIACAO_GRAVACAO          opcional (dono do produto, 21/12/2026: "organizar a estrutura para não gastar token do console"): "repetir" (o padrão)
+ *                               repete a resposta gravada quando a MESMA pergunta volta ao modelo, e só chama a Anthropic (e grava) quando ela
+ *                               mudou; "so-gravado" nunca chama a Anthropic (a pergunta nova é erro, custo zero garantido); "nova" chama sempre e
+ *                               regrava. As gravações ficam em `scripts/avaliacao-do-agente/gravacoes/`, uma por pergunta
+ *   AVALIACAO_TETO_DE_CHAMADAS  opcional: quantas chamadas REAIS à Anthropic a rodada pode fazer (padrão 60); passou, a chamada falha com a frase do teto
  *   AVALIACAO_VIA_GATEWAY       opcional: "1" manda as chamadas do modelo ao AI Gateway da Vercel (ai-gateway.vercel.sh), com o mesmo
  *                               modelo (anthropic/claude-sonnet-5.5). A chave vem do segredo de rede do ambiente (cabeçalho x-api-key);
  *                               o código do agente não muda, só o fetch desta rodada é desviado
@@ -20,7 +25,8 @@
  *                               produção. O texto entre $t$…$t$ dela substitui, SÓ NA LEITURA desta rodada e em memória (`Sobreposicao` do banco
  *                               híbrido), o texto lido de produção; nada é escrito. O caso cuja leitura não passou pela seção sai com erro
  */
-import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { criarBancoHibrido, type BancoHibrido, type Sobreposicao } from '@/lib/atendimentos-ia/avaliacao/banco-hibrido'
 import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
@@ -49,6 +55,51 @@ if (VIA_GATEWAY) {
     }) as typeof fetch
 }
 
+
+/**
+ * GRAVAR E REPETIR (dono do produto, 21/12/2026, a proposta aprovada: "Aprovo a proposta"). A pergunta ao modelo é o corpo do pedido à Anthropic,
+ * com o que muda de uma rodada para outra sem mudar a pergunta trocado por marcas fixas: os ids gerados (uuid), as datas e as horas. A mesma pergunta
+ * repete a resposta gravada, sem custo e sem a variação do modelo; a pergunta nova (outro texto do agente, outro modelo, outro código que muda o
+ * pedido) chama a Anthropic de verdade e é gravada. O teto conta só as chamadas reais.
+ */
+const MODO_DA_GRAVACAO = (process.env.AVALIACAO_GRAVACAO ?? 'repetir') as 'repetir' | 'so-gravado' | 'nova'
+if (!['repetir', 'so-gravado', 'nova'].includes(MODO_DA_GRAVACAO)) throw new Error(`AVALIACAO_GRAVACAO: "${MODO_DA_GRAVACAO}" não é repetir, so-gravado nem nova`)
+const TETO_DE_CHAMADAS = Number(process.env.AVALIACAO_TETO_DE_CHAMADAS ?? 60)
+const DIR_GRAVACOES = join(__dirname, 'gravacoes')
+const contagem = { reais: 0, repetidas: 0 }
+/** A pergunta sem o que varia sem mudar o sentido: uuid, data e hora viram marcas fixas. */
+function perguntaNormalizada(corpo: string): string {
+    return corpo
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>')
+        .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?/g, '<instante>')
+        .replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '<data>')
+        .replace(/\b\d{2}:\d{2}(:\d{2})?\b/g, '<hora>')
+}
+{
+    const fetchDeAntes = globalThis.fetch
+    globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url
+        if (!url.startsWith('https://api.anthropic.com/') || typeof init?.body !== 'string') return fetchDeAntes(entrada, init)
+        const chave = createHash('sha256').update(perguntaNormalizada(init.body)).digest('hex').slice(0, 32)
+        const arquivo = join(DIR_GRAVACOES, `${chave}.json`)
+        if (MODO_DA_GRAVACAO !== 'nova' && existsSync(arquivo)) {
+            const g = JSON.parse(readFileSync(arquivo, 'utf8')) as { status: number; tipo: string; corpo: string }
+            contagem.repetidas += 1
+            return new Response(g.corpo, { status: g.status, headers: { 'content-type': g.tipo, 'request-id': `gravado-${chave}` } })
+        }
+        if (MODO_DA_GRAVACAO === 'so-gravado') throw new Error(`avaliação sem gasto (AVALIACAO_GRAVACAO=so-gravado): a pergunta ${chave} não está gravada`)
+        if (contagem.reais >= TETO_DE_CHAMADAS) throw new Error(`avaliação: o teto de ${TETO_DE_CHAMADAS} chamadas reais à Anthropic foi atingido nesta rodada (AVALIACAO_TETO_DE_CHAMADAS)`)
+        contagem.reais += 1
+        const r = await fetchDeAntes(entrada, init)
+        const corpo = await r.text()
+        // só a resposta boa é gravada: o erro (sem saldo, prazo) não vira resposta repetida
+        if (r.ok) {
+            mkdirSync(DIR_GRAVACOES, { recursive: true })
+            writeFileSync(arquivo, JSON.stringify({ status: r.status, tipo: r.headers.get('content-type') ?? 'application/json', corpo }) + '\n')
+        }
+        return new Response(corpo, { status: r.status, headers: r.headers })
+    }) as typeof fetch
+}
 
 /** O texto do CROQUI de uma migração ainda não aplicada (o único bloco $t$…$t$ dela), ou nulo. Mais de um bloco: recusa, para não medir o texto errado. */
 const CROQUI_DA_MIGRACAO = ((): { caminho: string; texto: string } | null => {
@@ -177,7 +228,7 @@ function relatorio(rotulo: string, resultados: ResultadoDoCaso[]): string {
     const media = comNota.length ? comNota.reduce((s, r) => s + (r.placar as Placar).nota, 0) / comNota.length : 0
     const linhas = [
         `# Avaliação do agente — ${rotulo}`, '',
-        `Data: ${new Date().toISOString()}. Casos: ${resultados.length}. Nota média: **${media.toFixed(1)}**.${CROQUI_DA_MIGRACAO ? ` Texto do CROQUI: o da migração \`${CROQUI_DA_MIGRACAO.caminho}\` (sobreposto na leitura, nada escrito em produção).` : ''}`, '',
+        `Data: ${new Date().toISOString()}. Casos: ${resultados.length}. Nota média: **${media.toFixed(1)}**. Chamadas ao modelo: ${contagem.reais} reais, ${contagem.repetidas} repetidas da gravação (modo ${MODO_DA_GRAVACAO}).${CROQUI_DA_MIGRACAO ? ` Texto do CROQUI: o da migração \`${CROQUI_DA_MIGRACAO.caminho}\` (sobreposto na leitura, nada escrito em produção).` : ''}`, '',
         '| caso | nota | achadas | inventadas | cliente | escritas bloqueadas | tempo |', '|---|---:|---:|---:|---|---:|---:|',
         ...resultados.map((r) => r.placar
             ? `| ${r.id} | ${r.placar.nota} | ${r.placar.achadas}/${r.placar.esperadas} | ${r.placar.inventadas.length} | ${r.placar.cliente ? (r.placar.cliente.certo ? 'certo' : 'errado') : '—'} | ${r.escritasBloqueadas} | ${(r.ms / 1000).toFixed(0)} s |`
@@ -213,7 +264,7 @@ rodar('linha de base do agente orçamentista', async () => {
     const resultados: ResultadoDoCaso[] = []
     for (const caso of lerCasos()) {
         const r = await rodarCaso(caso)
-        console.log(`[AVALIACAO] caso=${r.id} nota=${r.placar?.nota ?? 'erro'} ms=${r.ms}${r.erro ? ` erro=${r.erro}` : ''}`)
+        console.log(`[AVALIACAO] caso=${r.id} nota=${r.placar?.nota ?? 'erro'} ms=${r.ms} reais=${contagem.reais} repetidas=${contagem.repetidas}${r.erro ? ` erro=${r.erro}` : ''}`)
         resultados.push(r)
     }
     const dir = join(RAIZ, 'docs/agente/avaliacao')
