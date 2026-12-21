@@ -109,6 +109,8 @@ describe('conferir_proposta', () => {
         expect(INSTRUCAO_DO_CICLO).toContain('chame conferir_proposta com o rascunho e corrija o que ela apontar')
         // 21/12/2026: o mais específico vale mais (o levantamento 43: a legenda dizia preto, o rodapé da ficha, à mão, dizia branco; a cerejeira circulada nos itens 11 a 14)
         expect(INSTRUCAO_DO_CICLO).toContain('O MAIS ESPECÍFICO VALE MAIS')
+        // a cor, dita de forma direta: com só a ordem, a cor da legenda venceu o rodapé em 3 de 4 rodadas do caso 07 (21/12/2026)
+        expect(INSTRUCAO_DO_CICLO).toContain('a cor da legenda da mensagem NÃO a substitui')
         expect(INSTRUCAO_DO_CICLO.indexOf('a observação escrita à mão para a ficha toda')).toBeLessThan(INSTRUCAO_DO_CICLO.indexOf('a legenda da mensagem'))
     })
 })
