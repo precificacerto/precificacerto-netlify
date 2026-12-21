@@ -216,7 +216,7 @@ const EXCECAO_DA_PLANTA = ' Numa PLANTA BAIXA (desenho com carimbo), não: o cli
  * A FICHA DE MEDIÇÃO EM GRADE (dono do produto, 16/12/2026, o caso Anderson): o "Relatório de medição de esquadrias" — uma tabela preenchida à mão,
  * fotografada de lado, com uma linha por item (Qtd, Largura, Altura, Ambiente), colunas de X que dizem a abertura (agrupadas por família: PVC,
  * Alumínio…), anotações escritas dentro das células ("LINHA 25", "BELÍSSIMA 65", "FIXO"), as colunas de Adicionais no fim (Grade, Tela, Vidros,
- * Motor) e notas que valem para várias linhas (o rodapé "Alumínio preto Linha 25"; o círculo com "Cerejeira Real"). Lida como texto corrido, a
+ * Motor) e notas que valem para várias linhas (o rodapé "Alumínio branco Linha 25"; o círculo com "Cerejeira Real"). Lida como texto corrido, a
  * foto saiu com linhas fundidas (as duas do WC Social viraram uma), linhas perdidas (o Estar 2000 x 2750, o fixo "superior à porta"), medidas
  * trocadas de linha, e o X da coluna (persiana + vidros de correr) ignorado. Vale para a ficha de qualquer empresa: o guia é a forma, não a De Paula.
  */
@@ -226,12 +226,13 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
     + ' folha: a quantidade, a largura, a altura, o ambiente, a coluna marcada (a tipologia), o que estiver escrito nela (a observação) e, no fim, os'
     + ' adicionais (vidro, fechadura, puxador, motor…) — tudo isso é UM item; (3) a medida está na unidade da ficha (150 numa ficha'
     + ' em centímetros é 1500 mm) — e em tudo o que você escrever, a medida vai SEMPRE em milímetros ("1500 x 1550", nunca "150 x 155"); (4) a coluna'
-    + ' marcada com X, sob o grupo do cabeçalho (PVC, Alumínio…), diz a família e a abertura daquela linha, e o NOME DA COLUNA inteiro descreve o item:'
+    + ' marcada NA LINHA DO ITEM (com X, asterisco ou outro sinal), sob o grupo do cabeçalho (PVC, Alumínio…), é a TIPOLOGIA DAQUELA LINHA: diz a família e a abertura dela, e o NOME DA COLUNA inteiro descreve o item:'
     + ' "Persiana + vidros de correr" é o item de correr COM PERSIANA (nunca sem), "Vidros correr" é a de correr sem persiana, "Maxim ar", "Fixo",'
     + ' "Pivotante"…; a coluna não diz porta nem janela: quem decide é a medida e o motor; o que estiver ESCRITO numa célula da linha ("LINHA 25",'
     + ' "BELÍSSIMA 65", "FIXO", uma seta, uma letra num quadrado) é dela; (5) as colunas de Adicionais (Grade, Tela, Vidros, Motor) dão as variáveis da'
-    + ' linha. A sigla do vidro é número + letra: "6T" é vidro TEMPERADO de 6 mm, "8T" temperado de 8 mm — escreva a sigla e o que ela é ("6T (vidro'
-    + ' temperado 6 mm)"); sigla que você não reconhece entra copiada e vira pergunta; (6) a nota fora da grade (no rodapé, ou "Alumínio preto Linha 25") vale para TODAS as linhas'
+    + ' linha. O VIDRO DE UM ITEM É SÓ O QUE ESTÁ ESCRITO NA CÉLULA "VIDROS" DA LINHA DELE: célula vazia, ou ocupada por outra anotação (um puxador'
+    + ' escrito por cima), é item SEM vidro dito — nunca repita o vidro da linha de cima nem o da maioria das linhas. A sigla do vidro é número + letra: "6T" é vidro TEMPERADO de 6 mm, "8T" temperado de 8 mm — escreva a sigla e o que ela é ("6T (vidro'
+    + ' temperado 6 mm)"); sigla que você não reconhece entra copiada e vira pergunta; (6) a nota fora da grade (no rodapé, ou "Alumínio branco Linha 25") vale para TODAS as linhas'
     + ' que não disserem outra coisa, e a nota dentro de um círculo ou chave vale para as linhas que o círculo abraça (a cor "Cerejeira Real" só nelas);'
     + ' (7) em texto_da_imagem escreva UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
     + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; a COLUNA MARCADA é obrigatória em toda linha'
@@ -243,7 +244,7 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
  * do cliente. É o gabarito que acompanha o guia `FICHA_EM_GRADE`: o modelo vê o resultado certo, não só a regra.
  */
 export const EXEMPLO_DA_FICHA = ' EXEMPLO RESOLVIDO (uma ficha real, lida certo; use como modelo, nunca copie os números para outra ficha):'
-    + ' rodapé "ALUMÍNIO PRETO LINHA 25" (cor preta e Linha 25 para todas as linhas); círculo com "CEREJEIRA REAL" em volta das linhas 11 a 14 (a cor delas);'
+    + ' rodapé "ALUMÍNIO BRANCO LINHA 25" (cor branca e Linha 25 para todas as linhas); círculo com "CEREJEIRA REAL" em volta das linhas 11 a 14 (a cor delas);'
     + ' 14 linhas preenchidas = 14 itens.'
     + ' 1) 2 | 150 x 135 (1500 x 1350 mm) | Quarto | Persiana + vidros de correr | Linha 25 | 6T (vidro temperado 6 mm)'
     + ' 2) 1 | 150 x 155 (1500 x 1550 mm) | Suíte | Persiana + vidros de correr | Linha 25 | 6T (vidro temperado 6 mm)'
@@ -255,12 +256,12 @@ export const EXEMPLO_DA_FICHA = ' EXEMPLO RESOLVIDO (uma ficha real, lida certo;
     + ' 8) 1 | 100 x 130 (1000 x 1300 mm) | Lava-roupa | Vidros correr | — | 6T (vidro temperado 6 mm)'
     + ' 9) 1 | 75 x 85 (750 x 850 mm) | WC Social | Maxim ar | — | MIV (sigla copiada; maxim-ar de WC é normalmente mini boreal)'
     + ' 10) 1 | 125 x 205 (1250 x 2050 mm) | WC Social | Vidros correr | Belíssima 65 | 6T (vidro temperado 6 mm)'
-    + ' 11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | Porta de giro | Cerejeira Real, "+ puxador 1000 mm" | 6T (vidro temperado 6 mm)'
+    + ' 11) 1 | 100 x 230 (1000 x 2300 mm) | Hall | Porta externa giro (a marca é um asterisco) | Cerejeira Real, "+ puxador 1000 mm" escrito sobre os adicionais | sem vidro (a célula Vidros desta linha não tem sigla)'
     + ' 12) 1 | 75 x 150 (750 x 1500 mm) | Telhado fundos | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm)'
     + ' 13) 1 | 100 x 150 (1000 x 1500 mm) | Superior à porta (é o AMBIENTE: o item é um fixo, não uma porta) | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm)'
     + ' 14) 1 | 200 x 60 (2000 x 600 mm) | Telhado fundos | Fixo | Cerejeira Real | 6T (vidro temperado 6 mm).'
     // a 11 (dono do produto, 20/12/2026): o gabarito dizia que ela não tinha coluna marcada, e a leitura o copiava em vez de olhar o X
-    + ' Repare: a 11 tem o X na coluna "Porta de giro" — olhe o X de cada linha, nunca copie a coluna deste exemplo; porta de giro e porta de abrir'
+    + ' Repare: a 11 tem a marca (um asterisco, não um X) na coluna "Porta externa giro" — olhe a marca de cada linha, nunca copie a coluna deste exemplo; porta de giro e porta de abrir'
     + ' são a mesma, de dobradiça; as linhas 9 e 10 são do mesmo ambiente e continuam DOIS itens; "Persiana + vidros de correr" é com persiana (integrada) nas três;'
     + ' a 5 e a 3 são altas e a medida decide se é janela ou porta-janela.'
 const INSTRUCAO_DA_IMAGEM = 'A mensagem do vendedor traz uma FOTO (acima). Leia os itens dela como leria o texto: tipologia, medidas, quantidade, cor e vidro.'
