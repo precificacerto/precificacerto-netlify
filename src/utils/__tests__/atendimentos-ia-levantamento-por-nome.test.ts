@@ -8664,6 +8664,57 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamar('item 2 é PORT-PV')
             expect(daPorta()).toBe('PORT-PV')
         })
+        /** As portas de giro da VEZA como estão no motor (21/12/2026): a de vidro ST e CT, a de ripado, as de lambri da 30, a de lambri da 25 (até 800 x 2.100) e o revestimento. */
+        const comGirosDaVeza = () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            const giro = (tipologia: string, descricao: string, caminho: string, extra: Partial<Linha> = {}) => ({ tipologia, descricao, caminho, tipo: 'Porta de giro', ...extra })
+            const linhas = [
+                giro('L30-PG100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'LINHA 30 › 100'),
+                giro('L30-PG101CT', 'PORTA DE GIRO PARA VIDRO - L-30', 'LINHA 30 › 100'),
+                giro('L30-PG102RP', 'PORTA DE GIRO COM RIPADO', 'LINHA 30 › 100'),
+                giro('L30-PG102CL', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'LINHA 30 › 100'),
+                giro('L30-PG103CL', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'LINHA 30 › 100'),
+                giro('L30-PG104CL', 'PORTA DE GIRO COM LAMBRI LB-030 - LINHA 30', 'LINHA 30 › 100'),
+                giro('L30-PGVLB-10', 'PORTA DE GIRO PARA VIDRO E LAMBRI LB-010 - L-30', 'LINHA 30 › 100'),
+                giro('L-25-PG104CLB-036', 'PORTA DE GIRO COM LAMBRI LB-036 - LINHA 25', 'LINHA 25 (BELÍSSIMA) › 58', { larg_max_mm: 800, alt_max_mm: 2100 }),
+                { tipologia: 'REVESTIMENTO', descricao: 'REVESTIMENTO COM LAMBRI EXTERNO (NA HORIZONTAL )', caminho: null, tipo: 'Revestimento lambri' },
+                { tipologia: 'PORT-PV', descricao: 'PORTINHOLA DE ABRIR PARA VIDRO - L-30', caminho: 'LINHA 30 › 100', tipo: 'Portinhola de abrir' },
+            ]
+            for (const { caminho, ...l } of linhas) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500, n_perfis: 19, n_vidros: 1, n_insumos: 4, ...l })
+                if (caminho) {
+                    const [linha, serie] = String(caminho).split(' › ')
+                    estado.db.orcamentista_fornecedor_tipologia = [...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []), { id: `o-${l.tipologia}`, fornecedor_id: 'f-wolff', tipologia: l.tipologia, linha, serie }]
+                }
+            }
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | Porta externa giro | Cerejeira Real, + puxador 1000 mm | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+        }
+        it('O ITEM 11 DO LEVANTAMENTO 43, 09:12 (21/12/2026): a correção com a montagem EXPIRADA lê a linha da ficha ("6T") — a porta de giro de vidro sem travessa, sem perguntar entre a de ripado', async () => {
+            comGirosDaVeza()
+            await chamarComMidia(foto())
+            expect(daPorta()).toBe('L30-PG100ST')
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, tipologia: 'PORT-PV' }] })
+            await chamar('item 2 é PORT-PV')
+            expect(daPorta()).toBe('PORT-PV')
+            const velho = new Date(Date.now() - 3 * 86400000).toISOString()
+            for (const l of levantamentos()) { l.criado_em = velho; l.atualizado_em = velho }
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2 }] })
+            await chamar('item 2 é porta de giro sem travessa')
+            expect(daPorta()).toBe('L30-PG100ST')
+            expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
+        })
+        it.each(['lambri sem travessa', 'Sem travessa com lambri', 'Porta de abrir, com labri sem travessa'])('O ITEM 11, 09:16 a 09:24 (21/12/2026): "%s" — o lambri é o fechamento da giro (nunca o revestimento), vale mais que o "6T" da ficha, e fica na Linha 30', async (resposta) => {
+            comGirosDaVeza()
+            await chamarComMidia(foto())
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2 }] })
+            await chamar(`item 2: ${resposta}`)
+            const pergunta = ultimoEnviado()
+            expect(daPorta()).toBeNull()
+            expect(pergunta).toMatch(/lb-010[\s\S]*lb-020[\s\S]*lb-030/i)
+            expect(pergunta).not.toMatch(/revestimento|lb-036|Posso manter assim|para vidro|ripado/i)
+        })
         it('"porta de abrir" é porta de giro (20/12/2026)', async () => {
             comGiros()
             estado.download = { bytes: FOTO }

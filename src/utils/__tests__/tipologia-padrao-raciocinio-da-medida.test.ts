@@ -564,3 +564,34 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(itensDaPergunta('Os itens 3 (1.500 x 2.350) e 11 (1.000 x 2.300): como eles são na obra?')).toEqual([3, 11])
     })
 })
+
+/**
+ * O ITEM 11 DO LEVANTAMENTO 43 (dono do produto, 21/12/2026): "Sem travessa com lambri", "lambri sem travessa" — a porta de giro com lambri, na Linha 30.
+ * O lambri não é o tipo "Revestimento lambri"; o "6T" da ficha não traz a de vidro de volta; e a giro com lambri da Linha 25 (até 800 x 2.100), que
+ * a Belíssima das outras linhas prefere, não cabe na porta de 1.000 x 2.300 — a linha sobe, nunca a autorização para ela.
+ */
+describe('a porta de giro com lambri do item 11 (21/12/2026)', () => {
+    // a descrição da L30-PG203CL como está em produção desde a 20261218000200 (o "02 FOLHAS" que o payload v2 não tem)
+    const naLinha = candidatos.map((c) => ({
+        ...c,
+        descricao: c.tipologia === 'L30-PG203CL' ? 'PORTA DE GIRO 02 FOLHAS COM LAMBRI LB-020 - LINHA 30' : c.descricao,
+        caminho: /^L30-/.test(c.tipologia) ? 'LINHA 30 › 100' : /^L42-/.test(c.tipologia) ? 'LINHA 42 › 100' : /^L-25-/.test(c.tipologia) ? 'LINHA 25 (BELÍSSIMA) › 58' : c.caminho,
+    }))
+    const tiposDaLinha = [...new Set(naLinha.map((c) => c.tipo).filter((t): t is string => typeof t === 'string'))]
+    const daPorta = (resposta: string) => {
+        const ficha = `${FICHA}\n11) 1 | 1000 x 2300 mm | Hall | Porta externa giro | Cerejeira Real, + puxador 1000 mm | 6T | ${resposta}`
+        return padraoDaEsquadria({ ...itemVazio(11), largura_mm: 1000, altura_mm: 2300 }, null, trechosDoAcumulado([ficha], tiposDaLinha), naLinha, undefined, resposta, [ficha])
+    }
+    it('o motor tem o que o caso precisa (a de lambri da 25, as da 30 e o revestimento)', () => {
+        expect(naLinha.map((c) => c.tipologia)).toEqual(expect.arrayContaining(['L-25-PG104CLB-036', 'L30-PG102CL', 'L30-PG103CL', 'L30-PG104CL']))
+        expect(tiposDaLinha).toContain('Revestimento lambri')
+    })
+    it.each(['lambri sem travessa', 'Sem travessa com lambri', 'Porta de abrir, com labri sem travessa'])('"%s": as de lambri da Linha 30, nenhuma de vidro, nenhuma da 25', (resposta) => {
+        const r = daPorta(resposta)
+        expect(r.paraAutorizar).toBeNull()
+        expect('candidatas' in r.decisao ? [...r.decisao.candidatas].sort() : r.decisao).toEqual(['L30-PG102CL', 'L30-PG103CL', 'L30-PG104CL'])
+    })
+    it('sem o lambri dito, a de vidro sem travessa (o "6T" da ficha)', () => {
+        expect(tipologiaDe(daPorta('Porta de giro').decisao)).toBe('L30-PG100ST')
+    })
+})

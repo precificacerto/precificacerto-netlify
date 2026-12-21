@@ -382,7 +382,11 @@ export function tiposDitos(texto: string, tipos: readonly string[]): Set<string>
     const ditos = new Set<string>()
     const comGenero = (p: string) => (p.endsWith('o') ? `${p.slice(0, -1)}[oa]` : p)
     for (const tipo of tipos) {
-        if (palavrasDoTipo(tipo).some((p) => new RegExp(`\\b${comGenero(p)}`).test(t))) ditos.add(tipo)
+        const palavras = palavrasDoTipo(tipo)
+        const ditas = palavras.filter((p) => new RegExp(`\\b${comGenero(p)}`).test(t))
+        // O LAMBRI É FECHAMENTO, NÃO TIPO (dono do produto, 21/12/2026, o item 11 do levantamento 43: "lambri sem travessa" virava o tipo
+        // "Revestimento lambri" e a porta de giro com lambri não achava candidata): o tipo só é dito pelo lambri quando a outra palavra dele também é
+        if (ditas.length > 0 && !(ditas.every((p) => /^lambris?$/.test(p)) && ditas.length < palavras.length)) ditos.add(tipo)
     }
     return ditos
 }

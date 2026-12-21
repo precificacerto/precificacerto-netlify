@@ -361,3 +361,19 @@ describe('itensComTipoDito (21/12/2026, o levantamento 43)', () => {
     })
 })
 
+describe('o lambri é fechamento, não tipo (21/12/2026, o item 11 do levantamento 43)', () => {
+    const tipos = ['Porta de giro', 'Revestimento lambri', 'Janela veneziana']
+    it('"lambri" sozinho não diz o tipo Revestimento lambri; "revestimento" diz', () => {
+        expect([...tiposDitos('lambri sem travessa', tipos)]).toEqual([])
+        expect([...tiposDitos('porta de giro com lambri', tipos)]).toEqual(['Porta de giro'])
+        expect([...tiposDitos('revestimento lambri', tipos)]).toEqual(['Revestimento lambri'])
+        expect([...tiposDitos('revestimento', tipos)]).toEqual(['Revestimento lambri'])
+    })
+    it('o tipo que é SÓ "Lambri" continua dito pelo lambri', () => {
+        expect([...tiposDitos('lambri', ['Lambri', 'Porta de giro'])]).toEqual(['Lambri'])
+    })
+    it('a regra é só do lambri: "veneziana" continua dizendo o tipo', () => {
+        expect([...tiposDitos('veneziana', tipos)]).toEqual(['Janela veneziana'])
+    })
+})
+
