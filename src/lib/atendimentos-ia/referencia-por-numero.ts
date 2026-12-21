@@ -198,9 +198,10 @@ export function fraseDoNumeroInexistente(ref: ReferenciaPorNumero, ultimos: read
 
 /** A marca da pergunta em aberto que o "levantamento N" deixa esperando o "sim" (0063): só o "sim" a ELA calcula o orçamento. */
 export const MARCA_DO_LEVANTAMENTO_MOSTRADO = 'levantamento-mostrado'
-/** "sim", "confirmo", "pode gerar" — a confirmação curta, sozinha na mensagem. */
+/** "sim", "confirmo", "pode gerar" — a confirmação curta, sozinha na mensagem. "autorizo", "pode fabricar" (ponta a ponta, 21/12/2026): a resposta
+ *  à pergunta dos limites ("Posso manter assim e precificar?") — sem elas, o "autorizo" virava correção e o arquivo saía de novo. */
 export const ehConfirmacaoCurta = (texto: string): boolean =>
-    /^\s*(sim|s|confirmo|confirmado|pode gerar|pode|gera|gerar|isso|isso mesmo|ok|certo|claro|positivo)[\s.!]*$/.test(semAcento(texto))
+    /^\s*(sim|s|confirmo|confirmado|autorizo|autorizado|pode gerar|pode fabricar|pode seguir|pode manter|pode|gera|gerar|isso|isso mesmo|ok|certo|claro|positivo)[\s.!]*$/.test(semAcento(texto))
 
 /** O cabeçalho do resumo: "Levantamento 13 (Marinez Flores):" — sem quantidade de itens nem cor (a obra pode ter cores diferentes ou bicolor; pedido 0061). */
 export const fraseDoResumoDoLevantamento = (l: { numero: number; nome: string }) => `Levantamento ${l.numero} (${nomeComIniciais(l.nome)}):`
