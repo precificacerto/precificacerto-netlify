@@ -105,6 +105,14 @@ function perguntaNormalizada(corpo: string): string {
 }
 
 /** O texto do CROQUI de uma migração ainda não aplicada (o único bloco $t$…$t$ dela), ou nulo. Mais de um bloco: recusa, para não medir o texto errado. */
+/**
+ * AS SOBREPOSIÇÕES DE UM ARQUIVO (21/12/2026, o texto único do agente): AVALIACAO_SOBREPOSICOES=<arquivo .json> com uma lista de
+ * { tabela, onde, campos } — o texto novo de uma seção ou da instrução de uma família, SÓ NA LEITURA desta rodada e em memória, para medir o
+ * texto antes da migração que o grava. Nada é escrito.
+ */
+const SOBREPOSICOES_DO_ARQUIVO: Array<Omit<Sobreposicao, 'aplicadas'>> = process.env.AVALIACAO_SOBREPOSICOES
+    ? (JSON.parse(readFileSync(resolve(process.env.AVALIACAO_SOBREPOSICOES), 'utf8')) as Array<Omit<Sobreposicao, 'aplicadas'>>)
+    : []
 const CROQUI_DA_MIGRACAO = ((): { caminho: string; texto: string } | null => {
     const caminho = process.env.AVALIACAO_CROQUI_DA_MIGRACAO
     if (!caminho) return null
@@ -168,9 +176,10 @@ function instalarWhatsApp(capturadas: string[], arquivo: () => Turno['arquivo'] 
 async function rodarCaso(caso: Caso): Promise<ResultadoDoCaso> {
     const inicio = Date.now()
     const real = (jest.requireActual('@supabase/supabase-js') as { createClient: CriarCliente }).createClient(URL_DO_BANCO, process.env.SUPABASE_LEITURA_AVALIACAO || 'trocada-pelo-segredo-de-rede', { auth: { autoRefreshToken: false, persistSession: false } })
-    const sobreposicoes: Sobreposicao[] = CROQUI_DA_MIGRACAO
-        ? [{ tabela: 'orcamentista_agente_secao', onde: { agente: 'CROQUI', slot: 'UNICO' }, campos: { texto: CROQUI_DA_MIGRACAO.texto }, aplicadas: 0 }]
-        : []
+    const sobreposicoes: Sobreposicao[] = [
+        ...(CROQUI_DA_MIGRACAO ? [{ tabela: 'orcamentista_agente_secao', onde: { agente: 'CROQUI', slot: 'UNICO' }, campos: { texto: CROQUI_DA_MIGRACAO.texto }, aplicadas: 0 }] : []),
+        ...SOBREPOSICOES_DO_ARQUIVO.map((x) => ({ ...x, aplicadas: 0 })),
+    ]
     estado.banco = criarBancoHibrido(real, {}, sobreposicoes)
     const respostas: string[][] = []
     let turnoAtual: Turno | undefined
