@@ -138,6 +138,28 @@
        "type": "string",
        "description": "O vidro que o vendedor deu PARA TODOS os itens que ainda estão sem vidro (\"todos incolor 6 mm\", \"todos com vidro 8mm\"), copiado como ele escreveu, sem acrescentar têmpera, cor ou palavra que ele não disse. Omita se ele não disse \"todos\"."
       },
+      "notas_gerais": {
+       "type": "object",
+       "additionalProperties": false,
+       "description": "O que a ficha ou a mensagem diz PARA TODOS os itens (o rodapé, o cabeçalho, a legenda: \"alumínio branco linha 25\"), copiado. O que um item diz diferente fica no item. Omita o que não foi dito.",
+       "properties": {
+        "familia": {
+         "type": "string"
+        },
+        "linha": {
+         "type": "string"
+        },
+        "serie": {
+         "type": "string"
+        },
+        "cor": {
+         "type": "string"
+        },
+        "vidro": {
+         "type": "string"
+        }
+       }
+      },
       "confirma": {
        "type": "boolean",
        "description": "Só quando a pergunta em aberto pede confirmação: true se o vendedor confirmou, false se negou. Senão, omita."
@@ -223,6 +245,60 @@
          "obs": {
           "type": "string",
           "description": "Uma observação DESTA esquadria que o vendedor escreveu NESTA mensagem, copiada. Omita se não houver."
+         },
+         "funcionamento": {
+          "type": "string",
+          "enum": [
+           "correr",
+           "giro",
+           "pivotante",
+           "maxim-ar",
+           "fixo",
+           "oscilobatente",
+           "basculante",
+           "camarao"
+          ],
+          "description": "Como a folha se move, SÓ quando está marcado (a coluna da ficha) ou escrito na linha deste item: correr, giro (porta de abrir, de dobradiça), pivotante, maxim-ar, fixo, oscilobatente, basculante, camarao. Omita se não está."
+         },
+         "linha": {
+          "type": "string",
+          "description": "A LINHA de produto escrita NA LINHA DESTE item (\"Linha 25\", \"Belíssima\"), copiada. A linha das notas gerais vai em notas_gerais, não aqui. Omita se não está escrita no item."
+         },
+         "serie": {
+          "type": "string",
+          "description": "A SÉRIE escrita NA LINHA DESTE item (\"65\" em \"Belíssima 65\"), copiada. Omita se não está escrita no item."
+         },
+         "extras": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "persiana",
+            "bandeira",
+            "peitoril"
+           ]
+          },
+          "description": "Os extras marcados ou escritos para este item: persiana (a coluna \"Persiana + vidros\"), bandeira (fixo em cima), peitoril (fixo embaixo). Omita se nenhum."
+         },
+         "variaveis_ditas": {
+          "type": "array",
+          "description": "O que foi dito deste item e não tem campo acima, como está escrito: o puxador (\"puxador\", \"1000 mm\"), o lambri (\"lambri\", \"155\"), a travessa (\"travessa\", \"com\"), a fechadura. Nunca o padrão: só o escrito. Omita se nada.",
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "required": [
+            "nome",
+            "valor"
+           ],
+           "properties": {
+            "nome": {
+             "type": "string"
+            },
+            "valor": {
+             "type": "string"
+            }
+           }
+          }
          }
         }
        }
@@ -564,6 +640,28 @@
        "type": "string",
        "description": "O vidro que o vendedor deu PARA TODOS os itens que ainda estão sem vidro (\"todos incolor 6 mm\", \"todos com vidro 8mm\"), copiado como ele escreveu, sem acrescentar têmpera, cor ou palavra que ele não disse. Omita se ele não disse \"todos\"."
       },
+      "notas_gerais": {
+       "type": "object",
+       "additionalProperties": false,
+       "description": "O que a ficha ou a mensagem diz PARA TODOS os itens (o rodapé, o cabeçalho, a legenda: \"alumínio branco linha 25\"), copiado. O que um item diz diferente fica no item. Omita o que não foi dito.",
+       "properties": {
+        "familia": {
+         "type": "string"
+        },
+        "linha": {
+         "type": "string"
+        },
+        "serie": {
+         "type": "string"
+        },
+        "cor": {
+         "type": "string"
+        },
+        "vidro": {
+         "type": "string"
+        }
+       }
+      },
       "confirma": {
        "type": "boolean",
        "description": "Só quando a pergunta em aberto pede confirmação: true se o vendedor confirmou, false se negou. Senão, omita."
@@ -649,6 +747,60 @@
          "obs": {
           "type": "string",
           "description": "Uma observação DESTA esquadria que o vendedor escreveu NESTA mensagem, copiada. Omita se não houver."
+         },
+         "funcionamento": {
+          "type": "string",
+          "enum": [
+           "correr",
+           "giro",
+           "pivotante",
+           "maxim-ar",
+           "fixo",
+           "oscilobatente",
+           "basculante",
+           "camarao"
+          ],
+          "description": "Como a folha se move, SÓ quando está marcado (a coluna da ficha) ou escrito na linha deste item: correr, giro (porta de abrir, de dobradiça), pivotante, maxim-ar, fixo, oscilobatente, basculante, camarao. Omita se não está."
+         },
+         "linha": {
+          "type": "string",
+          "description": "A LINHA de produto escrita NA LINHA DESTE item (\"Linha 25\", \"Belíssima\"), copiada. A linha das notas gerais vai em notas_gerais, não aqui. Omita se não está escrita no item."
+         },
+         "serie": {
+          "type": "string",
+          "description": "A SÉRIE escrita NA LINHA DESTE item (\"65\" em \"Belíssima 65\"), copiada. Omita se não está escrita no item."
+         },
+         "extras": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "persiana",
+            "bandeira",
+            "peitoril"
+           ]
+          },
+          "description": "Os extras marcados ou escritos para este item: persiana (a coluna \"Persiana + vidros\"), bandeira (fixo em cima), peitoril (fixo embaixo). Omita se nenhum."
+         },
+         "variaveis_ditas": {
+          "type": "array",
+          "description": "O que foi dito deste item e não tem campo acima, como está escrito: o puxador (\"puxador\", \"1000 mm\"), o lambri (\"lambri\", \"155\"), a travessa (\"travessa\", \"com\"), a fechadura. Nunca o padrão: só o escrito. Omita se nada.",
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "required": [
+            "nome",
+            "valor"
+           ],
+           "properties": {
+            "nome": {
+             "type": "string"
+            },
+            "valor": {
+             "type": "string"
+            }
+           }
+          }
          }
         }
        }

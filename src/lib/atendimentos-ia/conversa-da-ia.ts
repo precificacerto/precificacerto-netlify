@@ -180,6 +180,7 @@ import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
+import { camposDaSecao, EXTRAS, FUNCIONAMENTOS, secoesDaProposta } from '@/lib/atendimentos-ia/secao-do-item'
 import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
 import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
@@ -779,6 +780,12 @@ export const FERRAMENTA = {
             },
             remover: { type: 'array', items: inteiro, description: 'Os NÚMEROS dos itens que o vendedor pediu para EXCLUIR/REMOVER/TIRAR do levantamento ("excluir item 5", "tira o 3 e o 4"). Cada instrução vale por conta própria. Omita se ele não pediu.' },
             vidro_de_todos: { ...texto, description: 'O vidro que o vendedor deu PARA TODOS os itens que ainda estão sem vidro ("todos incolor 6 mm", "todos com vidro 8mm"), copiado como ele escreveu, sem acrescentar têmpera, cor ou palavra que ele não disse. Omita se ele não disse "todos".' },
+            notas_gerais: {
+                type: 'object',
+                additionalProperties: false,
+                description: 'O que a ficha ou a mensagem diz PARA TODOS os itens (o rodapé, o cabeçalho, a legenda: "alumínio branco linha 25"), copiado. O que um item diz diferente fica no item. Omita o que não foi dito.',
+                properties: { familia: texto, linha: texto, serie: texto, cor: texto, vidro: texto },
+            },
             confirma: { type: 'boolean', description: 'Só quando a pergunta em aberto pede confirmação: true se o vendedor confirmou, false se negou. Senão, omita.' },
             itens: {
                 type: 'array',
@@ -802,6 +809,17 @@ export const FERRAMENTA = {
                             items: { type: 'object', additionalProperties: false, required: ['ambiente', 'quantidade'], properties: { ambiente: texto, quantidade: inteiro } },
                         },
                         obs: { ...texto, description: 'Uma observação DESTA esquadria que o vendedor escreveu NESTA mensagem, copiada. Omita se não houver.' },
+                        // A SEÇÃO DO ITEM (dono do produto, 21/12/2026): o que foi marcado ou dito, em campos, para o código aplicar as pré-definições
+                        // (`secao-do-item.ts`; `docs/agente/03-anotacao.md`). Cada campo só vale quando está escrito na fonte
+                        funcionamento: { type: 'string', enum: [...FUNCIONAMENTOS], description: 'Como a folha se move, SÓ quando está marcado (a coluna da ficha) ou escrito na linha deste item: correr, giro (porta de abrir, de dobradiça), pivotante, maxim-ar, fixo, oscilobatente, basculante, camarao. Omita se não está.' },
+                        linha: { ...texto, description: 'A LINHA de produto escrita NA LINHA DESTE item ("Linha 25", "Belíssima"), copiada. A linha das notas gerais vai em notas_gerais, não aqui. Omita se não está escrita no item.' },
+                        serie: { ...texto, description: 'A SÉRIE escrita NA LINHA DESTE item ("65" em "Belíssima 65"), copiada. Omita se não está escrita no item.' },
+                        extras: { type: 'array', items: { type: 'string', enum: [...EXTRAS] }, description: 'Os extras marcados ou escritos para este item: persiana (a coluna "Persiana + vidros"), bandeira (fixo em cima), peitoril (fixo embaixo). Omita se nenhum.' },
+                        variaveis_ditas: {
+                            type: 'array',
+                            description: 'O que foi dito deste item e não tem campo acima, como está escrito: o puxador ("puxador", "1000 mm"), o lambri ("lambri", "155"), a travessa ("travessa", "com"), a fechadura. Nunca o padrão: só o escrito. Omita se nada.',
+                            items: { type: 'object', additionalProperties: false, required: ['nome', 'valor'], properties: { nome: texto, valor: texto } },
+                        },
                     },
                 },
             },
@@ -886,7 +904,9 @@ export const LEGENDA_DOS_LIMITES = 'limites em mm: L largura, A altura; "A 388-2
  */
 export const INSTRUCAO_SEM_A_LISTA = 'FOTO OU PDF: a lista de tipologias NÃO vem nesta mensagem. NÃO preencha `tipologia` nem `escolhas`: o sistema escolhe a tipologia pela linha que você copiar. '
     + 'Em texto_da_imagem copie cada item como está escrito (a coluna marcada, o que está escrito na linha, a linha e a série); em cada item preencha só o que foi lido: '
-    + 'quantidade, largura e altura em mm, cor, vidro, ambiente. Diga a LINHA e a SÉRIE como a ficha ou o vendedor as dizem, usando os nomes abaixo quando casarem.'
+    + 'quantidade, largura e altura em mm, cor, vidro, ambiente — e a SEÇÃO do item: o funcionamento marcado, a linha e a série escritas nele, os extras'
+    + ' (persiana, bandeira, peitoril) e as variáveis ditas (puxador, lambri, travessa); o que vale para todos vai em notas_gerais. Diga a LINHA e a'
+    + ' SÉRIE como a ficha ou o vendedor as dizem, usando os nomes abaixo quando casarem.'
 export type SistemaDoPedido = { estavel: string; volatil: string }
 /**
  * O sistema em DOIS blocos (05/11/2026): o ESTÁVEL — igual entre as chamadas da mesma conta enquanto o catálogo e a base de conhecimento não
@@ -2186,6 +2206,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // vier SÓ dele espera um "sim" curto antes de gravar (`lido-da-imagem.ts`). Só existe com a foto ou o PDF; nunca vai ao log
         const textoDaImagem = textoDaImagemDaProposta(proposta, anexo !== null)
         const textoComImagem = comOTextoDaImagem(c.texto, textoDaImagem)
+        // A SEÇÃO DO ITEM (21/12/2026): o contrato conferido contra a fonte; por ora só medido no rastro — o aplicador das pré-definições o lê na
+        // etapa seguinte
+        const secoes = secoesDaProposta(proposta.itens, textoComImagem)
+        const camposDasSecoes = secoes.reduce((n, s) => n + camposDaSecao(s), 0)
+        if (camposDasSecoes > 0) rastro.midia = `${rastro.midia === '-' ? '' : `${rastro.midia} `}secoes=${secoes.length}/${camposDasSecoes}`
         /** O nome lido SÓ da imagem: o que não passa no texto da mensagem e passa no texto da imagem. */
         const nomeDaImagem = textoDaImagem === null || nomeDaMensagem(proposta.nome, c.texto) !== null || nomeDoCliente(proposta, c.texto) !== null ? null
             : nomeDaMensagem(proposta.nome, textoComImagem) ?? nomeDoCliente(proposta, textoComImagem)
