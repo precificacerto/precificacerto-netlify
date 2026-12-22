@@ -438,9 +438,12 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
     // a partir da Linha 30 (a 25, a Belíssima, só tem o lambri simples). O que o vendedor disser prevalece
     const doItem = textosDoPedido.flatMap((t) => t.split('\n')).filter((l) => medidasDaLinha(l).some((m) => m.largura_mm === item.largura_mm && m.altura_mm === item.altura_mm))
     // sem as medidas ("1000 x 2300 mm" não é a espessura do vidro)
+    // e sem o vidro NEGADO ("sem vidro dito", "não tem vidro" não é vidro dito — 22/12/2026, o item 11 do caso 07)
     const textoDoItem = semAcento(doItem.join(' ')).replace(/\d[\d.,]*\s*x\s*\d[\d.,]*(\s*mm)?/g, ' ')
-    // "abrir" também é giro ("porta de abrir", dono do produto, 20/12/2026), menos na portinhola
-    const ditoGiro = /\bgiro\b/.test(textoDoItem) || (/\babrir\b/.test(textoDoItem) && !/\bportinhola/.test(textoDoItem))
+        .replace(/\b(?:sem|nao\s+(?:possui|tem|leva|vai|e|usa))\s+(?:o\s+|de\s+)?vidros?\b/g, ' ')
+    // "abrir" também é giro ("porta de abrir", dono do produto, 20/12/2026), menos na portinhola; e a PIVOTANTE segue a mesma regra do material
+    // (dono do produto, 22/12/2026, perguntado sobre a pivotante sem vidro marcado: "Sim, lambri")
+    const ditoGiro = /\bgiro\b/.test(textoDoItem) || /\bpivotante/.test(textoDoItem) || (/\babrir\b/.test(textoDoItem) && !/\bportinhola/.test(textoDoItem))
     // O TAMANHO DO LAMBRI RESPONDIDO É LAMBRI DITO (dono do produto, 21/12/2026, o item 11 do levantamento 43: a linha do item diz "6T", a IA pergunta
     // "é lambri duplo 100, 155 ou 210 mm?", e o vendedor responde "155"): o número que é o tamanho do perfil citado de uma tipologia de lambri, sem
     // vidro dito na resposta, troca o fechamento do item para o lambri — o que o vendedor responde sobre o item vale mais que a ficha
