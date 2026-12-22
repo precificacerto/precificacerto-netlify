@@ -3167,6 +3167,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const semTipoNaEtapaUm = new Map<number, { motivo: string; opcoes?: string[] }>()
         // a linha da ficha do item (a desta foto, ou a gravada) que não diz tipo nem porta/janela — e que o vendedor não respondeu pelo número agora
         const tiposDoMotor = [...new Set(tabela.candidatos.map((x) => x.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
+        // os funcionamentos que a linha do item diz, quando são de dois a quatro: a pergunta nomeia a dúvida ("é de giro ou pivotante?")
+        const funcionamentosDitos = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): string[] => {
+            const ditos = funcionamentosDaLinha((textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem)) ?? '')
+            return ditos.length >= 2 && ditos.length <= 4 ? ditos : []
+        }
         const linhaSemTipo = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): boolean => {
             const pedido = textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem) ?? null
             if (pedido === null || linhaDizOTipo(pedido, tiposDoMotor)) return false
@@ -3396,7 +3401,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // outra"): o padrão do código não põe outra no lugar — o pedido de autorização para ELA sai adiante (`pedir`, pelas recusas)
             } else if (item.tipologia === null && etapaUm && linhaSemTipo(item)) {
                 // A LINHA DA FICHA NÃO DIZ O TIPO (16/12/2026): nada se presume — o item é perguntado antes do arquivo, curto, pelo número e pela medida
-                semTipoNaEtapaUm.set(item.ordem, { motivo: 'LINHA_SEM_TIPO' })
+                // dois funcionamentos na linha (a marca entre duas colunas) nomeiam a dúvida também aqui: "é de giro ou pivotante?"
+                semTipoNaEtapaUm.set(item.ordem, { motivo: 'LINHA_SEM_TIPO', opcoes: funcionamentosDitos(item) })
             } else if (item.tipologia === null) {
                 // a série dada na resposta à pergunta da série: a do item pelo número, e a de todos
                 // e a série pedida em campos (o aplicador): a do item, que já leva a de todos
@@ -3433,9 +3439,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     // sem candidatas a oferecer, a pergunta nomeia os funcionamentos que a linha do item diz, quando são dois ou mais (22/12/2026, o item 11:
                     // "é de giro ou pivotante?", não "como ele é na obra?" — a dúvida é a da linha, e o vendedor responde com uma palavra)
                     const doMotor = opcoesDoItem(decidido.decisao, tabela.candidatos)
-                    const linhaDoItem = textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem) ?? null
-                    const ditos = doMotor.length ? [] : funcionamentosDaLinha(linhaDoItem ?? '')
-                    semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-', opcoes: doMotor.length ? doMotor : ditos.length >= 2 && ditos.length <= 4 ? ditos : [] })
+                    semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-', opcoes: doMotor.length ? doMotor : funcionamentosDitos(item) })
                 }
                 const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = decidido
                 // A ETAPA 1 USA A MEDIDA PARA ENTENDER, NÃO PARA BARRAR (dono do produto, 16/12/2026: "a altura ultrapassa o padrão? Então ela se torna uma
