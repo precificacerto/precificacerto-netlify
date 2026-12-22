@@ -686,9 +686,34 @@ describe('22/12/2026: a resposta do vendedor escolhe a candidata pela palavra qu
     it('"simples" escolhe a simples, "dupla" a dupla', () => {
         expect('tipologia' in decide('simples') && decide('simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
         expect('tipologia' in decide('Dupla') && decide('Dupla')).toMatchObject({ tipologia: 'BL40-PCI201' })
+        // a palavra que nenhuma descrição tem ("sim", "é") não atrapalha
+        expect('tipologia' in decide('sim, é simples') && decide('sim, é simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
     })
     it('a palavra que as duas têm ("integrada", "sim") não escolhe', () => {
         expect('motivo' in decide('integrada') && decide('integrada').motivo).toBe('SEM_NATURAL')
         expect('motivo' in decide('Sim') && decide('Sim').motivo).toBe('SEM_NATURAL')
+        // a palavra que NENHUMA descrição tem ("mesmo") não atrapalha
+        expect('tipologia' in decide('simples mesmo') && decide('simples mesmo')).toMatchObject({ tipologia: 'BL40-PCI200' })
+        // a palavra negada não escolhe: "não é dupla" não escolhe a dupla
+        expect('motivo' in decide('não é dupla') && decide('não é dupla').motivo).toBe('SEM_NATURAL')
+    })
+})
+
+describe('22/12/2026: com três candidatas, a resposta escolhe a que tem TODAS as palavras que separam', () => {
+    const c = (tipologia: string, descricao: string) => ({
+        tipologia, descricao, tipo: 'Porta de correr', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', linha: null as string | null,
+        larg_min_mm: null as number | null, larg_max_mm: null as number | null, alt_min_mm: null as number | null, alt_max_mm: null as number | null, caminho: 'LINHA 25 (BELÍSSIMA) › 40',
+    })
+    const tres = [c('PX-200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 40'), c('PX-201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 40'),
+        c('PX-202', 'PORTA INTEGRADA SIMPLES REFORÇADA PARA VENTO 02 FOLHAS DE CORRER - BELÍSSIMA 40')]
+    const item = { ...itemVazio(3), largura_mm: 1500, altura_mm: 2350, quantidade: 1 }
+    const LINHA = '3) 1 | 1500 x 2350 mm | Suíte | Persiana + vidros de correr | LINHA 25 | 6T'
+    const decide = (resposta: string) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(tres, [LINHA]).lidos, tres, undefined, resposta, [LINHA]).decisao
+    it('"simples reforçada": a única com as duas', () => {
+        expect('tipologia' in decide('simples reforçada') && decide('simples reforçada')).toMatchObject({ tipologia: 'PX-202' })
+    })
+    it('"simples" sozinha fica entre duas; "para" não é palavra que separa', () => {
+        expect('motivo' in decide('simples') && decide('simples').motivo).toBe('SEM_NATURAL')
+        expect('motivo' in decide('para simples') && decide('para simples').motivo).toBe('SEM_NATURAL')
     })
 })

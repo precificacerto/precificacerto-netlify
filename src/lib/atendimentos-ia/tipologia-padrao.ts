@@ -1301,6 +1301,16 @@ function decidir(restantes: ReadonlyArray<{ c: CandidatoDeTipologia; a: Atributo
                 if (ditas.length === 1) return decidir(ditas, item, explicar, oferecer, '', sujeito)
                 return { motivo: 'LINHA_NA_DESCRICAO', candidatas: restantes.map(({ c }) => c.tipologia), nomes: [...q.nomes].sort((x, y) => Number(!/^Linha/.test(x)) - Number(!/^Linha/.test(y)) || x.localeCompare(y, 'pt-BR')), sujeito }
             }
+            // A RESPOSTA ESCOLHE PELA PALAVRA QUE SÓ UMA TEM (22/12/2026, o item 3 do Felipe: "é simples ou dupla (porta integrada…)?" — "simples", duas
+            // vezes, e a pergunta voltava): a palavra da resposta que está em umas descrições e não em todas separa; a que todas têm ("integrada") não
+            // de quatro letras ou mais, sem as de ligação: "com" de "sem travessa com lambri" casava com "PORTA DE GIRO COM RIPADO" (21/12/2026)
+            const palavras = (t: string) => new Set(semAcento(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && w !== 'para'))
+            const descricoes = restantes.map(({ c }) => palavras(c.descricao ?? ''))
+            // a palavra NEGADA não escolhe ("não possui vidro", "sem travessa"): a negação e as duas palavras seguintes saem da resposta
+            const respostaSemNegacao = semAcento(respostaDoVendedor).replace(/\b(?:nao|sem|nem)\s+\S+(?:\s+\S+)?/g, ' ')
+            const separam = [...palavras(respostaSemNegacao)].filter((w) => descricoes.some((d) => d.has(w)) && !descricoes.every((d) => d.has(w)))
+            const pelaResposta = separam.length ? restantes.filter((_, k) => separam.every((w) => descricoes[k].has(w))) : []
+            if (pelaResposta.length === 1) return decidir(pelaResposta, item, explicar, oferecer, '', sujeito)
             diferem.push('descrição')
         }
         const codigos = restantes.map(({ c }) => c.tipologia)
