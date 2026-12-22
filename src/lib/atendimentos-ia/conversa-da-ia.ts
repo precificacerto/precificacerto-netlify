@@ -182,7 +182,7 @@ import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar,
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
 import { frasesDoItem, irmaPedida, itensCitados, pedidosDaCorrecao as pedidosDoAplicadorDaMensagem, type PedidoDoItem } from '@/lib/atendimentos-ia/aplicador'
 import { fotoDePe } from '@/lib/atendimentos-ia/foto-de-pe'
-import { linhasDoMotor, secoesComFuncionamento, secoesDaFicha, linhaComOEscritoPrevalecendo, pedidoComAResposta, textoComOEscritoPrevalecendo } from '@/lib/atendimentos-ia/secao-do-item'
+import { linhasDoMotor, secoesComFuncionamento, padronizarColunas, funcionamentosDaLinha, secoesDaFicha, linhaComOEscritoPrevalecendo, pedidoComAResposta, textoComOEscritoPrevalecendo } from '@/lib/atendimentos-ia/secao-do-item'
 import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
 import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
@@ -510,6 +510,8 @@ type Rastro = {
     pelaLinhaDoItem: string
     /** O aplicador da correção em campos (21/12/2026): pedidos/aplicados e os itens sem irmã no motor. */
     aplicador: string
+    /** A coluna em lista fechada (22/12/2026): `conferidas/itens`, ou `sem_cabecalho` quando o modelo não escreveu a linha COLUNAS. */
+    colunasDaFicha: string
     /** Quantas leituras do dicionário ("6T" é o vidro tal) o turno fez: saíram da resposta (17/12/2026) e ficam no log. */
     entendidos: number
     /** A etapa do levantamento da ficha, lida das saídas gravadas (17/12/2026), e se a mensagem a corrige. */
@@ -546,7 +548,7 @@ function anotar(r: Rastro, desfecho: DesfechoDaIa, detalhe = '') {
         + (r.lista === '-' ? '' : ` lista=${r.lista} trechos=${r.trechos}`) + (r.trechosSemCandidata > 0 ? ` trechos_sem_candidata=${r.trechosSemCandidata}` : '')
         + (r.itensSemCampos > 0 ? ` itens_sem_campos=${r.itensSemCampos}` : '')
         // a montagem e os padrões (05/11/2026)
-        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.aplicador ? ` aplicador=${r.aplicador}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '') + (r.etapaLida ? ` etapa=${r.etapaLida}` : '') + (r.roteiro ? ` roteiro=${r.roteiro}` : '')
+        + (r.montagem === '-' ? '' : ` montagem=${r.montagem}`) + (r.contextoDoTurno === '-' ? '' : ` contexto_do_turno=${r.contextoDoTurno}`) + (r.coresPadrao > 0 ? ` cor_padrao=${r.coresPadrao}` : '') + (r.tipologiasPadrao > 0 ? ` tipologia_padrao=${r.tipologiasPadrao}` : '') + (r.linhaPadrao > 0 ? ` principal=${r.linhaPadrao}` : '') + (r.pecasNaoPedidas > 0 ? ` sem_peca_nao_pedida=${r.pecasNaoPedidas}` : '') + (r.limite === '-' ? '' : ` limite=${r.limite}`) + (r.qualOrcamento === '-' ? '' : ` qual_orcamento=${r.qualOrcamento}`) + (r.daImagem === '-' ? '' : ` da_imagem=${r.daImagem}`) + (r.medidasNaOrdem > 0 ? ` medidas_na_ordem=${r.medidasNaOrdem}` : '') + (r.pelaLinhaDoItem ? ` pela_linha_do_item=${r.pelaLinhaDoItem}` : '') + (r.aplicador ? ` aplicador=${r.aplicador}` : '') + (r.colunasDaFicha ? ` colunas=${r.colunasDaFicha}` : '') + (r.entendidos > 0 ? ` entendidos=${r.entendidos}` : '') + (r.etapaLida ? ` etapa=${r.etapaLida}` : '') + (r.roteiro ? ` roteiro=${r.roteiro}` : '')
         + (r.midia === '-' ? '' : ` midia=${r.midia}`) + (r.rajada === '-' ? '' : ` rajada=${r.rajada}`)
         + (r.complementos > 0 ? ` complementos=${r.complementos}` : '') + (r.tipologiasDoModeloNoComplemento > 0 ? ` tipologia_do_modelo_no_complemento=${r.tipologiasDoModeloNoComplemento}` : '')
     console.error(`${PREFIXO_DO_LOG_DA_IA} levantamento=${r.levantamento} rota=${r.rota} propostos=${r.propostos} descartados=${r.descartados} enviou=${r.enviou ? 'sim' : 'nao'} desfecho=${desfecho}${admin} nome=${r.nome} aberta=${r.aberta}${contexto}${ia}${detalhe ? ` ${detalhe}` : ''}`)
@@ -994,7 +996,9 @@ const tokens = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && 
  * primeira mensagem de uma sessão; em 04/11 uma delas passou de 49 s e a função morreu aos 60 s. Estourado, o vendedor recebe
  * `FALHA_PRAZO_DA_IA` e a linha `[IA]` sai ANTES do fim do turno, com o motivo.
  */
-export const PRAZO_DA_PRIMEIRA_CHAMADA_MS = 45_000
+// 90 s desde 22/12/2026: aos 45 s a resposta do vendedor à ficha (série, item 11, persiana — o modelo pensa 2 a 4 mil tokens nela) se perdia
+// por prazo-esgotado em 4 de 7 avaliações; os 45 s eram de quando a função morria aos 60 s, e a rota tem 300 s desde 04/11/2026
+export const PRAZO_DA_PRIMEIRA_CHAMADA_MS = 90_000
 
 /**
  * A 1ª CHAMADA, COM A CONTINUAÇÃO DA LISTA CORTADA (dono do produto, 24/11/2026): `stop_reason=max_tokens` nunca vira "não respondeu". As
@@ -1631,7 +1635,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
     const rastro: Rastro = {
         etapas: { coletar: null, casar: null, montar: null, calcular: null },
         levantamento: '-', rota: '-', propostos: 0, descartados: 0, enviou: false, admin: null, nome: '-', aberta: '-', ia: { ms: null, entrada: null, saida: null, raciocinio: null, parada: null, cacheLido: null, cacheEscrito: null, cabecalhosMs: null, primeiroTokenMs: null, tentativas: null, requestId: null },
-        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', padroesDeAmbiente: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, persianaContrariada: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, vidrosDoCabecalho: 0, vidrosPadraoRecusados: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0, pelaLinhaDoItem: '', aplicador: '', entendidos: 0,
+        midia: '-', rajada: '-', complementos: 0, tipologiasDoModeloNoComplemento: 0, contexto: '-', fala: '-', instrucoes: '-', padroesDeAmbiente: '-', instrucoesDasEtapas: '-', intencao: '-', estadoRecalculado: '-', descricoesDasEtapas: '-', textosDoCaminho: '-', instrucoesSemEfeito: '', fundidos: 0, caminhos: [], reenviadas: 0, historico: '-', gravacao: '-', redacao: '-', vidrosNaoDitos: 0, vidrosPodados: 0, persianaContrariada: 0, vidrosPadrao: 0, vidrosSemCodigo: 0, itensRemovidos: 0, jaEstavam: 0, vidrosDeTodos: 0, vidrosDoCabecalho: 0, vidrosPadraoRecusados: 0, contagem: '-', tipologiasDoModeloRecusadas: 0, vidrosForaDaTabela: 0, vidroPadraoLeitura: '-', semModelo: '', lista: '-', trechos: 0, trechosSemCandidata: 0, itensSemCampos: 0, montagem: '-', contextoDoTurno: '-', coresPadrao: 0, tipologiasPadrao: 0, linhaPadrao: 0, pecasNaoPedidas: 0, limite: '-', qualOrcamento: '-', daImagem: '-', medidasNaOrdem: 0, pelaLinhaDoItem: '', aplicador: '', colunasDaFicha: '', entendidos: 0,
     }
     const fim = (desfecho: DesfechoDaIa, detalhe = ''): DesfechoDaIa => { anotar(rastro, desfecho, detalhe); return desfecho }
     // a fala da IA, já filtrada: abre a resposta do código. Sem contexto, ou com o filtro disparado, não há
@@ -2200,7 +2204,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const textoDoNome = citado ? `${c.texto}\n${citado.nome}` : c.texto
         // O TEXTO LIDO DA IMAGEM (dono do produto, 18/11/2026): conta como texto do vendedor para conferir o nome, a cidade e o vidro — mas o que
         // vier SÓ dele espera um "sim" curto antes de gravar (`lido-da-imagem.ts`). Só existe com a foto ou o PDF; nunca vai ao log
-        const textoDaImagem = textoDaImagemDaProposta(proposta, anexo !== null)
+        // A COLUNA EM LISTA FECHADA (22/12/2026): a coluna de cada item é conferida contra os cabeçalhos da ficha (a linha COLUNAS) logo na entrada —
+        // tudo o que vem depois (os pedidos gravados, o padrão, o arquivo) lê a coluna pelo nome da lista, nunca pela frase que o modelo escreveu
+        const lidaDaImagem = textoDaImagemDaProposta(proposta, anexo !== null)
+        const padronizada = lidaDaImagem === null ? null : padronizarColunas(lidaDaImagem)
+        const textoDaImagem = padronizada ? padronizada.texto : lidaDaImagem
+        if (padronizada && padronizada.itens > 0) rastro.colunasDaFicha = padronizada.comCabecalho ? `${padronizada.conferidas}/${padronizada.itens}` : 'sem_cabecalho'
         const textoComImagem = comOTextoDaImagem(c.texto, textoDaImagem)
         /** O nome lido SÓ da imagem: o que não passa no texto da mensagem e passa no texto da imagem. */
         const nomeDaImagem = textoDaImagem === null || nomeDaMensagem(proposta.nome, c.texto) !== null || nomeDoCliente(proposta, c.texto) !== null ? null
@@ -3158,6 +3167,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         const semTipoNaEtapaUm = new Map<number, { motivo: string; opcoes?: string[] }>()
         // a linha da ficha do item (a desta foto, ou a gravada) que não diz tipo nem porta/janela — e que o vendedor não respondeu pelo número agora
         const tiposDoMotor = [...new Set(tabela.candidatos.map((x) => x.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
+        // os funcionamentos que a linha do item diz, quando são de dois a quatro: a pergunta nomeia a dúvida ("é de giro ou pivotante?")
+        const funcionamentosDitos = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): string[] => {
+            const ditos = funcionamentosDaLinha((textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem)) ?? '')
+            return ditos.length >= 2 && ditos.length <= 4 ? ditos : []
+        }
         const linhaSemTipo = (item: { ordem: number; largura_mm: number | null; altura_mm: number | null }): boolean => {
             const pedido = textoDaFicha !== null ? pedidoDaLinha(textoDaFicha, item) : pedidosGuardados.get(item.ordem) ?? null
             if (pedido === null || linhaDizOTipo(pedido, tiposDoMotor)) return false
@@ -3169,8 +3183,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // MODELO propõe para um item que a mensagem não cita sai, e o item fica com a que tinha (a troca de série é do código)
         if ((respondeASerie || corrigeOLevantamentoLido) && !ehFicha) {
             const citado = (o: number) => new RegExp(`(^|\\D)${o}(\\D|$)`).test(c.texto)
+            // A COR TAMBÉM (22/12/2026, o caso 07: o "preto" da legenda antiga, no histórico, pintava os 14 itens na resposta à série): a cor que o
+            // modelo propõe só entra se a mensagem a diz — alguma palavra dela, de quatro letras ou mais, está no texto
+            const palavrasDaMensagem = new Set(normalizarExpressao(c.texto).split(/[^a-z0-9]+/))
+            const corDita = (cor: string) => normalizarExpressao(cor).split(/[^a-z0-9]+/).some((w) => w.length >= 4 && w !== 'pintura' && palavrasDaMensagem.has(w))
             itensDaProposta = itensDaProposta.map((raw) => {
                 if (typeof raw !== 'object' || raw === null) return raw
+                if (typeof (raw as Record<string, unknown>).cor_perfil === 'string' && !corDita((raw as Record<string, unknown>).cor_perfil as string)) {
+                    const semCor = { ...(raw as Record<string, unknown>) }
+                    delete semCor.cor_perfil
+                    raw = semCor
+                }
                 const r = raw as Record<string, unknown>
                 if (typeof r.tipologia !== 'string' || typeof r.ordem !== 'number' || citado(r.ordem) || origemDaTipologiaProposta(r.tipologia, textoDosCodigos) === 'dito') return raw
                 rastro.tipologiasDoModeloRecusadas += 1
@@ -3387,7 +3410,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // outra"): o padrão do código não põe outra no lugar — o pedido de autorização para ELA sai adiante (`pedir`, pelas recusas)
             } else if (item.tipologia === null && etapaUm && linhaSemTipo(item)) {
                 // A LINHA DA FICHA NÃO DIZ O TIPO (16/12/2026): nada se presume — o item é perguntado antes do arquivo, curto, pelo número e pela medida
-                semTipoNaEtapaUm.set(item.ordem, { motivo: 'LINHA_SEM_TIPO' })
+                // dois funcionamentos na linha (a marca entre duas colunas) nomeiam a dúvida também aqui: "é de giro ou pivotante?"
+                semTipoNaEtapaUm.set(item.ordem, { motivo: 'LINHA_SEM_TIPO', opcoes: funcionamentosDitos(item) })
             } else if (item.tipologia === null) {
                 // a série dada na resposta à pergunta da série: a do item pelo número, e a de todos
                 // e a série pedida em campos (o aplicador): a do item, que já leva a de todos
@@ -3420,7 +3444,12 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         if (fechou(deNovo)) { decidido = deNovo; rastro.pelaLinhaDoItem = `${rastro.pelaLinhaDoItem}${rastro.pelaLinhaDoItem ? ',' : ''}e${item.ordem}` }
                     }
                 }
-                if (etapaUm && !fechou(decidido)) semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-', opcoes: opcoesDoItem(decidido.decisao, tabela.candidatos) })
+                if (etapaUm && !fechou(decidido)) {
+                    // sem candidatas a oferecer, a pergunta nomeia os funcionamentos que a linha do item diz, quando são dois ou mais (22/12/2026, o item 11:
+                    // "é de giro ou pivotante?", não "como ele é na obra?" — a dúvida é a da linha, e o vendedor responde com uma palavra)
+                    const doMotor = opcoesDoItem(decidido.decisao, tabela.candidatos)
+                    semTipoNaEtapaUm.set(item.ordem, { motivo: 'motivo' in decidido.decisao ? decidido.decisao.motivo : '-', opcoes: doMotor.length ? doMotor : funcionamentosDitos(item) })
+                }
                 const { decisao: padrao, atributos, impedimento, avisoTecnico, paraAutorizar } = decidido
                 // A ETAPA 1 USA A MEDIDA PARA ENTENDER, NÃO PARA BARRAR (dono do produto, 16/12/2026: "a altura ultrapassa o padrão? Então ela se torna uma
                 // porta-janela [...] Esse critério tem que ser utilizado para definir a tipologia"): a medida escolhe a tipologia; a que ainda não cabe fica

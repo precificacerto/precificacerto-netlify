@@ -139,3 +139,74 @@ describe('a marca da coluna, como o modelo a escreve em outra leitura (22/12/202
         expect(linhaComOEscritoPrevalecendo('12) 1 | 750 x 1500 mm | Fundos | X na coluna Fixo | — | 6T')).not.toMatch(/\bcoluna\b/i)
     })
 })
+
+describe('a coluna marcada em LISTA FECHADA (22/12/2026: a mesma linha da ficha saiu de três jeitos em três leituras)', () => {
+    const { colunasDaFicha, padronizarColunas } = jest.requireActual('@/lib/atendimentos-ia/secao-do-item') as typeof import('@/lib/atendimentos-ia/secao-do-item')
+    const CAB = 'COLUNAS: Persiana + vidros de correr (Alumínio); Vidros correr (Alumínio); Maxim ar (Alumínio); Fixo (Alumínio); Porta externa giro (PVC); Pivotante (PVC)'
+    it('lê os cabeçalhos com o grupo', () => {
+        expect(colunasDaFicha(CAB)).toEqual([
+            { nome: 'Persiana + vidros de correr', grupo: 'Alumínio' }, { nome: 'Vidros correr', grupo: 'Alumínio' }, { nome: 'Maxim ar', grupo: 'Alumínio' },
+            { nome: 'Fixo', grupo: 'Alumínio' }, { nome: 'Porta externa giro', grupo: 'PVC' }, { nome: 'Pivotante', grupo: 'PVC' },
+        ])
+        expect(colunasDaFicha('sem cabeçalho')).toEqual([])
+    })
+    it('a célula com o sinal e o ruído em volta de UM nome vira o nome da lista', () => {
+        const t = `${CAB}\n11) 1 | 1000 x 2300 mm | Hall | asterisco na coluna Porta externa giro (circulado) | CEREJEIRA REAL\n4) 2 | 750 x 2350 mm | Estar | Alumínio Maxim ar (X) | seta, M/F | 6T`
+        const r = padronizarColunas(t)
+        expect(r.texto.split('\n')[1]).toBe('11) 1 | 1000 x 2300 mm | Hall | PVC Porta externa giro | CEREJEIRA REAL')
+        expect(r.texto.split('\n')[2]).toBe('4) 2 | 750 x 2350 mm | Estar | Alumínio Maxim ar | seta, M/F | 6T')
+        expect(r).toEqual(expect.objectContaining({ conferidas: 2, itens: 2 }))
+    })
+    it('a célula com DOIS funcionamentos ("pivotante/giro") não é escolhida: fica como veio, e não conta como conferida', () => {
+        const linha = '11) 1 | 1000 x 2300 mm | Hall | * pivotante/giro + puxador 1000 mm | CEREJEIRA REAL | 6T'
+        const r = padronizarColunas(`${CAB}\n${linha}`)
+        expect(r.texto.split('\n')[1]).toBe(linha)
+        expect(r).toEqual(expect.objectContaining({ conferidas: 0, itens: 1 }))
+    })
+    it('a célula que já é um nome da lista fica (com o grupo); "nenhuma coluna marcada" fica', () => {
+        const r = padronizarColunas(`${CAB}\n6) 1 | 1500 x 1450 mm | Jantar | Vidros correr (Alumínio) | 6T\n9) 1 | 750 x 850 mm | WC | nenhuma coluna marcada | MIN`)
+        expect(r.texto.split('\n')[1]).toBe('6) 1 | 1500 x 1450 mm | Jantar | Alumínio Vidros correr | 6T')
+        expect(r.texto.split('\n')[2]).toBe('9) 1 | 750 x 850 mm | WC | nenhuma coluna marcada | MIN')
+    })
+    it('sem a linha COLUNAS, o texto volta igual', () => {
+        const t = '11) 1 | 1000 x 2300 mm | Hall | asterisco coluna pivotante | x'
+        expect(padronizarColunas(t)).toEqual({ texto: t, conferidas: 0, itens: 1, comCabecalho: false })
+    })
+})
+
+describe('o mesmo nome de coluna em dois grupos (22/12/2026, a leitura real: "Vidros Correr" no PVC e no Alumínio)', () => {
+    const { padronizarColunas } = jest.requireActual('@/lib/atendimentos-ia/secao-do-item') as typeof import('@/lib/atendimentos-ia/secao-do-item')
+    const CAB = 'COLUNAS: Vidros Correr (PVC); Fixo (PVC); Vidros Correr (Alumínio); Pivotante (Alumínio)'
+    it('sem grupo na célula: o nome é conferido, sem grupo (a família sai do resto da ficha)', () => {
+        const r = padronizarColunas(`${CAB}\n12) 1 | 750 x 1500 mm | Fundos | Vidros Correr | FIXO | 6T`)
+        expect(r.texto.split('\n')[1]).toBe('12) 1 | 750 x 1500 mm | Fundos | Vidros Correr | FIXO | 6T')
+        expect(r.conferidas).toBe(1)
+    })
+    it('com o grupo na célula: o grupo dela vale', () => {
+        const r = padronizarColunas(`${CAB}\n6) 1 | 1500 x 1450 mm | Jantar | Alumínio Vidros Correr (X) | 6T`)
+        expect(r.texto.split('\n')[1]).toBe('6) 1 | 1500 x 1450 mm | Jantar | Alumínio Vidros Correr | 6T')
+    })
+})
+
+describe('os funcionamentos que a linha do item diz (22/12/2026, o item 11: a pergunta nomeia a dúvida, não "como ele é na obra?")', () => {
+    const { funcionamentosDaLinha } = jest.requireActual('@/lib/atendimentos-ia/secao-do-item') as typeof import('@/lib/atendimentos-ia/secao-do-item')
+    it('giro e pivotante na mesma linha: as duas, na ordem', () => {
+        expect(funcionamentosDaLinha('11) 1 | 1000 x 2300 mm | Sala | Porta externa giro | pivotante')).toEqual(['de giro', 'pivotante'])
+    })
+    it('um só: nenhuma dúvida a nomear', () => {
+        expect(funcionamentosDaLinha('4) 1 | 600 x 600 mm | Banho | Maxim ar | 4mm')).toEqual(['maxim-ar'])
+    })
+    it('o mesmo dito duas vezes conta uma', () => {
+        expect(funcionamentosDaLinha('9) 1 | 800 x 2100 | giro | porta de giro')).toEqual(['de giro'])
+    })
+})
+
+describe('dois nomes DIFERENTES da lista na célula (22/12/2026): nenhum é escolhido', () => {
+    const { padronizarColunas } = jest.requireActual('@/lib/atendimentos-ia/secao-do-item') as typeof import('@/lib/atendimentos-ia/secao-do-item')
+    it('"Porta interna" e "Persiana" juntas: a linha fica como veio', () => {
+        const t = 'COLUNAS: Porta interna (PVC); Persiana (Alumínio)\n3) 1 | 800 x 2100 mm | Quarto | Porta interna Persiana | 6T'
+        const r = padronizarColunas(t)
+        expect(r.texto).toBe(t)
+        expect(r.conferidas).toBe(0)
+    })
+})

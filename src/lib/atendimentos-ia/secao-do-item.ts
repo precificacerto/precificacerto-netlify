@@ -258,3 +258,80 @@ export function pedidoComAResposta(pedido: string, frase: string): string {
     const partes = pedido.split('|').map((p) => semAcentoMinusculo(p.trim()))
     return partes.includes(semAcentoMinusculo(f)) ? pedido : `${pedido} | ${f}`
 }
+
+/** Uma coluna da ficha como o cabeçalho a imprime: o nome e o grupo (PVC, Alumínio…). */
+export type ColunaDaFicha = { nome: string; grupo: string | null }
+
+/**
+ * OS CABEÇALHOS DA FICHA (dono do produto, 22/12/2026: "existem colunas e linhas que devem ser respeitadas nos arquivos recebidos [...] que
+ * determinam a largura, a altura e a tipologia"). O modelo escreve, antes dos itens, a linha `COLUNAS: nome (grupo); nome (grupo); …` com as colunas
+ * de X exatamente como a ficha as imprime. É a LISTA FECHADA de onde a coluna de cada item é escolhida.
+ */
+export function colunasDaFicha(texto: string | null): ColunaDaFicha[] {
+    const linha = (texto ?? '').split('\n').find((l) => /^\s*COLUNAS\s*:/i.test(l))
+    if (!linha) return []
+    return linha.replace(/^\s*COLUNAS\s*:/i, '').split(';').map((p) => p.trim()).filter((p) => p !== '').map((p) => {
+        const m = p.match(/^(.*?)\s*\(([^()]+)\)\s*$/)
+        return m ? { nome: m[1].trim(), grupo: m[2].trim() } : { nome: p, grupo: null }
+    })
+}
+
+const comparavel = (s: string) => semAcentoMinusculo(s).replace(/[^a-z0-9+]+/g, ' ').trim()
+
+/**
+ * A COLUNA DE CADA ITEM, CONFERIDA CONTRA A LISTA (22/12/2026: o item 11 saiu "asterisco na coluna Porta externa giro (circulado)", "asterisco
+ * coluna pivotante" e "* pivotante/giro" em três leituras da mesma foto). A célula que contém UM nome da lista, e nenhum outro funcionamento
+ * além dele, vira esse nome, com o grupo na frente ("PVC Porta externa giro"). A que contém dois funcionamentos, ou nenhum nome, fica como veio:
+ * o código não escolhe por ela, e a dúvida vira pergunta. Sem a linha COLUNAS, nada muda.
+ */
+export function padronizarColunas(texto: string): { texto: string; conferidas: number; itens: number; comCabecalho: boolean } {
+    const colunas = colunasDaFicha(texto)
+    let conferidas = 0
+    let itens = 0
+    const linhas = texto.split('\n').map((linha) => {
+        const m = linha.match(ITEM)
+        if (!m) return linha
+        const celulas = m[2].split('|')
+        if (celulas.length < 4) return linha
+        itens += 1
+        if (colunas.length === 0) return linha
+        const crua = celulas[3].trim()
+        if (/^nenhuma coluna marcada$/i.test(crua)) return linha
+        const c = ` ${comparavel(semAMarca(crua))} `
+        const achadas = colunas.filter((k) => c.includes(` ${comparavel(k.nome)} `))
+        // a mais longa vence a contida nela ("Persiana + vidros de correr" contém "vidros de correr")
+        const unicas = achadas.filter((k) => !achadas.some((o) => o !== k && comparavel(o.nome).length > comparavel(k.nome).length && ` ${comparavel(o.nome)} `.includes(` ${comparavel(k.nome)} `)))
+        // o mesmo nome em dois grupos ("Vidros Correr" no PVC e no Alumínio): vale o grupo escrito na célula; sem ele, o nome sem grupo
+        const nomes = new Set(unicas.map((k) => comparavel(k.nome)))
+        if (nomes.size !== 1) return linha
+        const doGrupo = unicas.filter((k) => k.grupo !== null && c.includes(` ${comparavel(k.grupo)} `))
+        const escolhida = unicas.length === 1 ? unicas[0] : doGrupo.length === 1 ? doGrupo[0] : { nome: unicas[0].nome, grupo: null }
+        const resto = c.replace(` ${comparavel(escolhida.nome)} `, ' ')
+        if (FUNCIONAMENTO_NA_COLUNA.test(resto)) { FUNCIONAMENTO_NA_COLUNA.lastIndex = 0; return linha }
+        FUNCIONAMENTO_NA_COLUNA.lastIndex = 0
+        conferidas += 1
+        celulas[3] = ` ${escolhida.grupo ? `${escolhida.grupo} ` : ''}${escolhida.nome} `
+        return `${linha.slice(0, linha.length - m[2].length)}${celulas.join('|')}`
+    })
+    return { texto: linhas.join('\n'), conferidas, itens, comCabecalho: colunas.length > 0 }
+}
+
+/**
+ * Os funcionamentos que a linha do item diz, na ordem e sem repetir (22/12/2026, o item 11: "Porta externa giro" na coluna e "pivotante" na legenda —
+ * com dois, a pergunta nomeia a dúvida, "é de giro ou pivotante?", em vez de "como ele é na obra?"). O nome é o de obra, nunca o código.
+ */
+export function funcionamentosDaLinha(linha: string): string[] {
+    const nome = (w: string) => {
+        const s = w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^vidros?\s+/, '').replace(/^de\s+/, '')
+        if (/^(giro|abrir)$/.test(s)) return 'de giro'
+        if (/^maxi?m[\s-]?ar$|^maximar$/.test(s)) return 'maxim-ar'
+        if (/^fix[oa]$/.test(s)) return 'fixo'
+        if (s === 'correr') return 'de correr'
+        if (/^oscilo/.test(s)) return 'oscilo-batente'
+        if (/^camar/.test(s)) return 'camarão'
+        return s
+    }
+    const vistos: string[] = []
+    for (const m of linha.matchAll(FUNCIONAMENTO_NA_COLUNA)) { const n = nome(m[0]); if (!vistos.includes(n)) vistos.push(n) }
+    return vistos
+}

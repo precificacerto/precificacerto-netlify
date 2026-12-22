@@ -412,6 +412,11 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(opcoesDoItem({ motivo: 'SEM_NATURAL', atributos: [], candidatas: cinco.map((x) => x.tipologia), descricoes: [] }, cinco)).toEqual([])
         expect(opcoesDoItem({ motivo: 'SEM_NATURAL', atributos: [], candidatas: giros.map((x) => x.tipologia), descricoes: [] }, giros)).toHaveLength(4)
     })
+    it('o mesmo código em dois motores (PI-MARCO-LIVRE na MJ e na NV, 22/12/2026): uma opção só, e então nenhuma — nunca "X ou X"', () => {
+        const d = { motivo: 'SEM_NATURAL' as const, atributos: [] as string[], candidatas: ['PI-MARCO-LIVRE', 'PI-MARCO-LIVRE'], descricoes: [] as string[] }
+        const dois = [c('PI-MARCO-LIVRE', 'MARCO LIVRE INSTALADO, COM KIT DE GUARNIÇÃO 2 LADOS', null as unknown as string), c('PI-MARCO-LIVRE', 'MARCO LIVRE INSTALADO, COM KIT DE GUARNIÇÃO 2 LADOS', null as unknown as string)]
+        expect(opcoesDoItem(d, dois)).toEqual([])
+    })
     // a Linha 42 também tem a giro de vidro: a ordem é pelo número, e a mais baixa acima da dita vence (dono do produto, 18/12/2026)
     const comA42 = [...giros, c('L42-PG201ST', 'PORTA DE GIRO PARA VIDRO SEM TRAVESSA - LINHA 42', 'LINHA 42 › 100'), c('L42-PG200CT', 'PORTA DE GIRO PARA VIDRO COM TRAVESSA - LINHA 42', 'LINHA 42 › 100')]
     const decide42 = (textos: string[]) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(comA42, textos).lidos, comA42, undefined, '', textos).decisao

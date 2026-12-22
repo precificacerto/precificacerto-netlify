@@ -4365,10 +4365,12 @@ describe('(30) as etapas declaradas na conversa: a ação manda, a falta é nome
  * 1ª chamada 45 s → a falha nomeada ao vendedor e a linha [IA] ANTES do fim do turno; redação 15 s → cai para o rascunho e segue;
  * envio 30 s → o turno termina com log e a saída gravada sem id. O critério de aceitação: NENHUM caminho termina sem resposta ao vendedor.
  */
-describe('(31) os prazos das chamadas externas: 45 s no modelo, 15 s na redação, 30 s no envio — nenhum caminho termina sem resposta', () => {
+describe('(31) os prazos das chamadas externas: 90 s no modelo, 15 s na redação, 30 s no envio — nenhum caminho termina sem resposta', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const R = () => require('@/lib/atendimentos-ia/redacao-da-resposta') as typeof import('@/lib/atendimentos-ia/redacao-da-resposta')
-    const PRAZO_DO_MODELO = 45_000
+    // 90 s desde 22/12/2026: a avaliação do caso 07 (a ficha) perdeu a resposta do vendedor por prazo-esgotado aos 45 s em 4 de 7 rodadas
+    // (o modelo pensa 2 a 4 mil tokens nela); os 45 s eram de quando a função morria aos 60 s, e a rota tem 300 s desde 04/11/2026
+    const PRAZO_DO_MODELO = 90_000
     const PRAZO_DA_REDACAO = 15_000
     const PRAZO_DO_ENVIO = 30_000
     /** Deixa as promessas em curso andarem (o banco falso e o fetch são microtarefas) sem avançar o relógio. */
@@ -5205,9 +5207,9 @@ describe('(36) a 1ª chamada em fluxo: stream, 10 s até os cabeçalhos, uma rep
         expect(estado.chamadasDaLlm[1].corpo).toEqual(estado.chamadasDaLlm[0].corpo)
     })
 
-    it('os cabeçalhos chegam, mas o corpo em fluxo não termina: o prazo GERAL de 45 s derruba a leitura — prazo-esgotado com os cabeçalhos medidos', async () => {
+    it('os cabeçalhos chegam, mas o corpo em fluxo não termina: o prazo GERAL de 90 s derruba a leitura — prazo-esgotado com os cabeçalhos medidos', async () => {
         const { turno } = await turnoPendurado(() => { estado.corpoPendura = true }, 'Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, temperado 5mm')
-        await avancar(44_999)
+        await avancar(89_999)
         expect(enviados()).toEqual([])
         await avancar(1)
         expect((await turno).status).toBe(200)
@@ -5215,9 +5217,9 @@ describe('(36) a 1ª chamada em fluxo: stream, 10 s até os cabeçalhos, uma rep
         expect(escritasNoEstado()).toEqual([])
         const [noEstouro] = linhaIa()
         expect(noEstouro).toContain('desfecho=prazo-esgotado')
-        expect(noEstouro).toContain('limite_ms=45000 cabecalhos_ms=')
+        expect(noEstouro).toContain('limite_ms=90000 cabecalhos_ms=')
         expect(noEstouro).toContain('corpo=interrompido')
-        expect(noEstouro).toMatch(/ia_ms=45000 .* ia_cabecalhos_ms=\d+ ia_primeiro_token_ms=- ia_tentativas=1 ia_request_id=req_teste_\d+/)
+        expect(noEstouro).toMatch(/ia_ms=90000 .* ia_cabecalhos_ms=\d+ ia_primeiro_token_ms=- ia_tentativas=1 ia_request_id=req_teste_\d+/)
     })
 
     it('o evento error no meio do fluxo é a falha da IA (erro-da-llm), com o tipo no log — nunca uma proposta pela metade', async () => {
@@ -8491,6 +8493,27 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.largura_mm).toBe(800)
             expect(linhaIa().pop()).toContain('tipologia_do_modelo_recusada=1')
         })
+        it('a correção: a COR que o modelo propõe e a mensagem não diz sai, e o item fica com a que tinha (22/12/2026, o caso 07: o "preto" da legenda antiga, no histórico, pintava todos os itens)', async () => {
+            ((estado.db.orcamentista_mp_categoria as Linha[]).find((x) => x.categoria_chave === 'PERFIL') as { config: { cores: string[] } }).config.cores = ['BRANCO', 'PRETO', 'PINTURA PRETO FOSCO']
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto())
+            const antes = itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil
+            expect(antes).not.toBe('PRETO')
+            llmResponde({ itens: [{ ordem: 1, cor_perfil: 'PRETO' }, { ordem: 2, largura_mm: 800, cor_perfil: 'PRETO' }] })
+            await chamar('o item 2 tem 800 de largura')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil).toBe(antes)
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.cor_perfil).not.toBe('PRETO')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.largura_mm).toBe(800)
+            // "pintura" sozinha não diz a cor (é a palavra de todo acabamento), nem uma palavra curta como "de"
+            llmResponde({ itens: [{ ordem: 1, cor_perfil: 'PINTURA PRETO FOSCO' }] })
+            await chamar('item 1: a pintura da parede de 800')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil).toBe(antes)
+            // a cor DITA na mensagem entra
+            llmResponde({ itens: [{ ordem: 1, cor_perfil: 'PRETO' }] })
+            await chamar('o item 1 é preto')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil).toBe('PRETO')
+        })
         it('a série que não alcança um item: a resposta diz qual, pergunta "Fica assim?", e o PDF só sai no sim', async () => {
             estado.db.orcamentista_fornecedor_tipologia = [
                 { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: '40' },
@@ -8581,6 +8604,69 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
             expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 800)?.tipologia).toBe('LBX-155')
         })
+        it('UM funcionamento só, que o motor não tem, não vira escolha de uma opção: a pergunta aberta continua (22/12/2026) (22/12/2026, o item 11 lido como "nenhuma coluna clara (asterisco entre Porta externa giro e Pivotante)": a pergunta é "giro ou pivotante?", não "como ele é na obra?")', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
+                ['LBX-155', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'Porta de giro'], ['PPV-VID', 'PORTA PIVOTANTE PARA VIDRO - LINHA 30', 'Porta pivotante']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null as string | null })),
+            ]
+            const motor = (estado.db.orcamentista_motor_perfil as Linha[])[0]?.motor_id ?? MOTOR
+            estado.db.orcamentista_motor_perfil.push(
+                { motor_id: motor, tipologia: 'LBX-100', perfil: 'LB-010/VEZA', descricao: 'LAMBRI DUPLO 100 MM' },
+                { motor_id: motor, tipologia: 'LBX-155', perfil: 'LB-020/VEZA', descricao: 'LAMBRI DUPLO 155 MM' })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | basculante | CEREJEIRA REAL | sem vidro').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (1.000 x 2.300): como ele é na obra?')
+        })
+
+        it('A LINHA SEM TIPO DO MOTOR, COM DOIS FUNCIONAMENTOS, TAMBÉM NOMEIA A DÚVIDA (22/12/2026: "camarão" e "basculante", que o motor não tem, perguntam "é basculante ou camarão?") (22/12/2026, o item 11 lido como "nenhuma coluna clara (asterisco entre Porta externa giro e Pivotante)": a pergunta é "giro ou pivotante?", não "como ele é na obra?")', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
+                ['LBX-155', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'Porta de giro'], ['PPV-VID', 'PORTA PIVOTANTE PARA VIDRO - LINHA 30', 'Porta pivotante']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null as string | null })),
+            ]
+            const motor = (estado.db.orcamentista_motor_perfil as Linha[])[0]?.motor_id ?? MOTOR
+            estado.db.orcamentista_motor_perfil.push(
+                { motor_id: motor, tipologia: 'LBX-100', perfil: 'LB-010/VEZA', descricao: 'LAMBRI DUPLO 100 MM' },
+                { motor_id: motor, tipologia: 'LBX-155', perfil: 'LB-020/VEZA', descricao: 'LAMBRI DUPLO 155 MM' })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | asterisco entre basculante e camarão | CEREJEIRA REAL | sem vidro').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toMatch(/^Item 2 \(1\.000 x 2\.300\): é (basculante ou camarão|camarão ou basculante)\?$/)
+        })
+
+        it('A MARCA ENTRE DUAS COLUNAS NOMEIA A DÚVIDA (22/12/2026, o item 11 lido como "nenhuma coluna clara (asterisco entre Porta externa giro e Pivotante)": a pergunta é "giro ou pivotante?", não "como ele é na obra?")', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
+                ['LBX-155', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'Porta de giro'], ['PPV-VID', 'PORTA PIVOTANTE PARA VIDRO - LINHA 30', 'Porta pivotante']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null as string | null })),
+            ]
+            const motor = (estado.db.orcamentista_motor_perfil as Linha[])[0]?.motor_id ?? MOTOR
+            estado.db.orcamentista_motor_perfil.push(
+                { motor_id: motor, tipologia: 'LBX-100', perfil: 'LB-010/VEZA', descricao: 'LAMBRI DUPLO 100 MM' },
+                { motor_id: motor, tipologia: 'LBX-155', perfil: 'LB-020/VEZA', descricao: 'LAMBRI DUPLO 155 MM' })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | nenhuma coluna clara (asterisco entre Porta externa giro e Pivotante) | CEREJEIRA REAL, * + puxador 1000 mm | sem vidro').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toMatch(/^Item 2 \(1\.000 x 2\.300\): é (de giro ou pivotante|pivotante ou de giro)\?$/)
+        })
+
         it('A RESPOSTA SOBRE O ITEM FICA GRAVADA NELE (22/12/2026, o item 11 do levantamento 43: a ficha diz "pivotante/giro", o vendedor responde "porta de giro", e a correção "trocar para lambri 155" voltava a perguntar "como ele é na obra?")', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
@@ -8599,7 +8685,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | * pivotante/giro + puxador 1000 mm | CEREJEIRA REAL | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
             await chamarComMidia(foto())
-            expect(ultimoEnviado()).toBe('O item 2 (1.000 x 2.300): como ele é na obra?')
+            expect(ultimoEnviado()).toBe('Item 2 (1.000 x 2.300): é pivotante ou de giro?')
             llmResponde({})
             await chamar('porta de giro')
             expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
