@@ -403,3 +403,19 @@ describe('a correção numa linha só, frase a frase (21/12/2026, o item 11 do c
         expect(doItem(R, 4)).toEqual(['Item 4 é maxim-ar com fixo inferior.'])
     })
 })
+
+describe('a leitura da ficha de 22/12/2026 (o levantamento 43 de novo): "M/F" é fixo embaixo; pivotante é porta', () => {
+    const { vocabularioDaObra: voc, palavrasDeAbertura: pa } = jest.requireActual('@/lib/atendimentos-ia/tipologias-candidatas') as typeof import('@/lib/atendimentos-ia/tipologias-candidatas')
+    const TIPOS = ['Janela de correr', 'Porta de giro', 'Porta pivotante', 'Maxim-ar', 'Fixo']
+    it('"seta, M/F" ganha o fixo embaixo', () => {
+        expect(voc('4) 2 | 750 x 2350 mm | Estar | Maxim ar (X) | seta, M/F | 6T', TIPOS)).toMatch(/fixo embaixo/)
+    })
+    it('"pivotante" sem porta nem janela é porta', () => {
+        expect([...pa(voc('11) 1 | 1000 x 2300 mm | Hall | pivotante | + puxador 1000 mm', TIPOS))]).toEqual(['porta'])
+    })
+    it('o contraste: a janela dita não vira porta', () => {
+        expect([...pa(voc('janela de correr 1500 x 1200', TIPOS))]).toEqual(['janela'])
+        // a linha que já diz a abertura não ganha outra (a pivotante dita "janela" fica como foi dita, e a pergunta decide)
+        expect([...pa(voc('janela pivotante 1000 x 1200', TIPOS))]).toEqual(['janela'])
+    })
+})

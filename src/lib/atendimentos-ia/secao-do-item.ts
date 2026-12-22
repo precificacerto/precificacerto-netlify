@@ -82,7 +82,8 @@ const semAcentoMinusculo = (s: string) => s.normalize('NFD').replace(/[\u0300-\u
 /** O peitoril escrito: "peitoril", "fixo embaixo", "FE", e o desenho lido "M (em cima) e F (embaixo)" — o F embaixo é o fixo inferior. */
 const PEITORIL_ESCRITO = /\bpeitoril\b|\bfixo\s+(?:embaixo|em baixo|inferior)\b|"fe"|\bfe\b|\bf\s*\(?\s*(?:embaixo|em baixo|inferior)\b/
 /** A MARCA na coluna ("asterisco na coluna X (circulado)") não é esquadria: sem ela, "coluna" viraria o extra coluna (o item 11 do caso 07). */
-const MARCA_NA_COLUNA = /^\s*(?:(?:um|o)\s+)?(?:asterisco|x|marca(?:do|da)?|tique|check)\s+(?:na|em)\s+coluna\s+|\s*\((?:circulad[oa]|marcad[oa])\)/gi
+// ("asterisco coluna pivotante", sem o "na", 22/12/2026: outra leitura da mesma ficha)
+const MARCA_NA_COLUNA = /^\s*(?:(?:um|o)\s+)?(?:asterisco|x|marca(?:do|da)?|tique|check)\s+(?:(?:na|em|da)\s+)?coluna\s+|\s*\((?:circulad[oa]|marcad[oa])\)/gi
 const semAMarca = (coluna: string) => coluna.replace(MARCA_NA_COLUNA, '').trim()
 const ITEM = /^\s*(\d{1,3})\)\s*(.*)$/
 const VAZIO = /^[\s—–\-.]*$|^nenhuma coluna marcada$/i
