@@ -14,7 +14,7 @@ import sharp from 'sharp'
 import { alturaDaTarja } from './tarja-do-desenho'
 import { supabaseAdmin } from '@/supabase/admin'
 import { BUCKET_DO_CATALOGO } from '@/utils/atendimentos-ia-catalogo'
-import { escolherDesenho, fraseDoDesenhoAproximado, type DesenhoDoCatalogo, type EscolhaDoDesenho } from './desenho-do-catalogo'
+import { escolherDesenho, fraseDoDesenhoAproximado, soFigurasProprias, type DesenhoDoCatalogo, type EscolhaDoDesenho } from './desenho-do-catalogo'
 
 export const TABELA_DOS_DESENHOS = 'orcamentista_tipologia_desenho'
 /** As colunas que a escolha lê. `codigo_dp` NÃO está aqui: é dado, nunca chave (12/11/2026). */
@@ -40,7 +40,8 @@ export async function lerCatalogoDeDesenhos(): Promise<CatalogoDeDesenhos> {
         if (error) return { ok: false, motivo: semTabela(error.code) ? 'sem_migracao' : 'falhou', detalhe: `${TABELA_DOS_DESENHOS}: ${error.code ?? error.message}` }
         const pagina = (data ?? []) as DesenhoDoCatalogo[]
         linhas.push(...pagina)
-        if (pagina.length < PAGINA) return { ok: true, linhas }
+        // só as figuras refeitas (22/12/2026): a do WVetro nunca chega ao PDF
+        if (pagina.length < PAGINA) return { ok: true, linhas: soFigurasProprias(linhas) }
     }
 }
 

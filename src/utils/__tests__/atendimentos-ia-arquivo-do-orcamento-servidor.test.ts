@@ -246,11 +246,23 @@ describe('a figura do catálogo nos itens do arquivo', () => {
     /** O objeto no bucket, como se a importação o tivesse subido. */
     const noStorage = (caminho: string) => estado.uploads.push({ bucket: 'atendimentos-ia', caminho, bytes: PNG, opcoes: null })
 
+    it('a figura do WVetro (fora de tipologias/proprio-…) NÃO sai no PDF, mesmo no Storage: o item sai SEM FIGURA, nomeado (22/12/2026)', async () => {
+        estado.db.orcamentista_tipologia_desenho = [
+            { fonte: 'principal', grupo: 'pvc', codigo: 'DP-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/pvc/00001__ESQ_058.jpg' },
+        ]
+        noStorage('tipologias/pvc/00001__ESQ_058.jpg')
+        const r = await S.itensDoArquivo(T, ORC)
+        if ('recusa' in r) throw new Error(r.recusa)
+        const itens = await S.comOsDesenhos(r.itens, r.paraODesenho)
+        expect(itens[0].figura).toBeNull()
+        expect(itens[0].semFigura).toBe(fraseSemCandidata())
+    })
+
     it('a do ÍNDICE PRINCIPAL com a mesma descrição vira FIGURA; a tipologia sem candidata sai SEM FIGURA, com a frase que a nomeia', async () => {
         estado.db.orcamentista_tipologia_desenho = [
-            { fonte: 'principal', grupo: 'pvc', codigo: 'DP-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/pvc/porta.png' },
+            { fonte: 'principal', grupo: 'pvc', codigo: 'DP-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/proprio-pvc/porta.png' },
         ]
-        noStorage('tipologias/pvc/porta.png')
+        noStorage('tipologias/proprio-pvc/porta.png')
         const r = await S.itensDoArquivo(T, ORC)
         if ('recusa' in r) throw new Error(r.recusa)
         const itens = await S.comOsDesenhos(r.itens, r.paraODesenho)
@@ -273,7 +285,7 @@ describe('a figura do catálogo nos itens do arquivo', () => {
 
     it('o arquivo que o índice aponta e o Storage não entrega: a falta diz isso, e o item não leva figura', async () => {
         estado.db.orcamentista_tipologia_desenho = [
-            { fonte: 'principal', grupo: 'pvc', codigo: 'DP-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/pvc/sumiu.png' },
+            { fonte: 'principal', grupo: 'pvc', codigo: 'DP-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/proprio-pvc/sumiu.png' },
         ]
         const r = await S.itensDoArquivo(T, ORC)
         if ('recusa' in r) throw new Error(r.recusa)
@@ -300,11 +312,11 @@ describe('a figura do catálogo nos itens do arquivo', () => {
         // o PostgREST corta em mil; parar na primeira página deixaria tipologia sem figura sem razão nenhuma
         const enchimento = Array.from({ length: 1200 }, (_, k): Linha => ({
             fonte: 'principal', grupo: 'pvc', codigo: `AAA-${String(k).padStart(4, '0')}`, descricao: `OUTRA FORMA ${k} | EUROPA 60`, condicao: null,
-            caminho_no_storage: `tipologias/pvc/outra-${k}.png`,
+            caminho_no_storage: `tipologias/proprio-pvc/outra-${k}.png`,
         }))
         // a ordem da leitura é por `codigo`: com o código começando por Z, esta linha cai na SEGUNDA página
-        estado.db.orcamentista_tipologia_desenho = [...enchimento, { fonte: 'principal', grupo: 'pvc', codigo: 'ZZZ-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/pvc/porta.png' }]
-        noStorage('tipologias/pvc/porta.png')
+        estado.db.orcamentista_tipologia_desenho = [...enchimento, { fonte: 'principal', grupo: 'pvc', codigo: 'ZZZ-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/proprio-pvc/porta.png' }]
+        noStorage('tipologias/proprio-pvc/porta.png')
         const r = await S.itensDoArquivo(T, ORC)
         if ('recusa' in r) throw new Error(r.recusa)
         const itens = await S.comOsDesenhos(r.itens, r.paraODesenho)
@@ -313,9 +325,9 @@ describe('a figura do catálogo nos itens do arquivo', () => {
 
     it('a figura entra nos DADOS do arquivo (o PDF a recebe), pelo mesmo caminho', async () => {
         estado.db.orcamentista_tipologia_desenho = [
-            { fonte: 'principal', grupo: 'pvc', codigo: 'DP-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/pvc/porta.png' },
+            { fonte: 'principal', grupo: 'pvc', codigo: 'DP-39', descricao: 'DP-39 DA PVC | EUROPA 60', condicao: null, caminho_no_storage: 'tipologias/proprio-pvc/porta.png' },
         ]
-        noStorage('tipologias/pvc/porta.png')
+        noStorage('tipologias/proprio-pvc/porta.png')
         const rt = ratearOperacaoInterna(7000, [{ ordem: 1, quantidade: 1, peso: 2594.15 }, { ordem: 2, quantidade: 2, peso: 2225.04 }])
         if ('recusa' in rt) throw new Error(rt.recusa)
         const lido = await S.lerDadosDoArquivo(T, ORC, { operacaoInterna: 7000, valorVenda: 7000, rateio: rt.itens, geradoEm: new Date('2026-11-16T15:00:00Z') })

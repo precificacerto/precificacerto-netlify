@@ -216,3 +216,25 @@ describe('a figura da porta interna segue a cor', () => {
         expect(escolherDesenho(item('PRETO'), so)).toMatchObject({ caminho: 'tipologias/proprio-porta-interna/3d3af412c8.png' })
     })
 })
+
+describe('nenhuma figura do WVetro sai no levantamento nem no orçamento (dono do produto, 22/12/2026: "Todas figuras [...] foram refeitas, portanto não podem ter marcas do Wvetro")', () => {
+    const { soFigurasProprias, figuraPropria } = jest.requireActual('@/lib/atendimentos-ia/desenho-do-catalogo') as typeof import('@/lib/atendimentos-ia/desenho-do-catalogo')
+    const linha = (codigo: string, caminho: string | null) => ({ fonte: 'principal', grupo: 'Alumínio', codigo, descricao: codigo, condicao: null as string | null, caminho_no_storage: caminho })
+    it('a refeita (tipologias/proprio-…) fica; a do zip do WVetro sai — o caso: a BL40-PC201 do levantamento 43, com o logo W', () => {
+        const linhas = [
+            linha('BL40-PC201', 'tipologias/aluminio/00001__ESQ_058.jpg'),
+            linha('BL40-JC200', 'tipologias/proprio-aluminio/BL65-JC200__padrao__5a10fc6b93.png'),
+            linha('DP-01', 'tipologias/proprio-pvc/DP-01__N2__2515732f95.png'),
+            linha('X', 'tipologias/blindex-vidro-temperado/a.jpg'),
+            linha('Y', 'tipologias/pvc/b.jpg'),
+            linha('Z', null),
+        ]
+        expect(soFigurasProprias(linhas).map((l) => l.codigo)).toEqual(['BL40-JC200', 'DP-01', 'Z'])
+    })
+    it('a pasta só conta no começo do caminho', () => {
+        expect(figuraPropria('tipologias/proprio-aluminio/a.png')).toBe(true)
+        expect(figuraPropria('tipologias/aluminio/proprio-a.png')).toBe(false)
+        expect(figuraPropria('proprio-aluminio/a.png')).toBe(false)
+        expect(figuraPropria(null)).toBe(false)
+    })
+})
