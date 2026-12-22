@@ -1,0 +1,941 @@
+[
+  {
+    "id": "06-croqui-pdf-completo",
+    "descricao": "A mesma planta baixa do caso 05, com TODAS as aberturas: as 13 externas e as 6 portas internas (a leitura de referência do dono do produto, 08/12/2026).",
+    "respostas": [
+      [
+        "Item 1: Como ela abre: de correr, de abrir, maxim-ar, pivotante ou fixa?\nItem 3: Como ela abre: de correr, de abrir, maxim-ar, pivotante ou fixa?\nItem 6: Como ela abre: de correr, de abrir, maxim-ar, pivotante ou fixa?\nItem 10: Como ela abre: de correr, de abrir, maxim-ar, pivotante ou fixa?\nItem 11: Como ela abre: de correr, de abrir, maxim-ar, pivotante ou fixa?\nItem 12: Como ela abre: de correr, de abrir, maxim-ar, pivotante ou fixa?"
+      ]
+    ],
+    "placar": {
+      "nota": 100,
+      "acertos": 25,
+      "checagens": 25,
+      "achadas": 12,
+      "esperadas": 12,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Elisa Teste",
+        "obtido": "Elisa Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1600,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 800,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 1200,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 900,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1400,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1600,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 1600,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 2400,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 800,
+            "altura_mm": 2100,
+            "quantidade": 4,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 4,
+              "obtido": 4,
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 700,
+            "altura_mm": 2100,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": null,
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 40008,
+    "ambientes": [
+      {
+        "largura_mm": 2000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1600,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 800,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Banho",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1200,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Área de Serviço",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 900,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Área de Serviço",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1400,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Escritório",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1600,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 1600,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 2400,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Sala de Estar",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 700,
+        "altura_mm": 2100,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Banho",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 800,
+        "altura_mm": 2100,
+        "quantidade": 4,
+        "ambientes": [
+          {
+            "ambiente": "Banho",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Área de Serviço",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Dormitório",
+            "quantidade": 1
+          },
+          {
+            "ambiente": "Escritório",
+            "quantidade": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "07-ficha-belissima",
+    "descricao": "Ficha de medição em foto (o levantamento 43 de produção, 15/12/2026), alumínio Veza: 14 itens, Belíssima 40/65, maxim-ar, pivotante e fixos; e a resposta do vendedor às dúvidas no 2º turno.",
+    "respostas": [
+      [
+        "Item 11 (1.000 x 2.300): é marco livre instalado, com kit de guarnição 2 lados PI-MARCO-LIVRE ou PI-MARCO-LIVRE?"
+      ],
+      []
+    ],
+    "placar": {
+      "nota": 86.3,
+      "acertos": 44,
+      "checagens": 51,
+      "achadas": 14,
+      "esperadas": 14,
+      "inventadas": [],
+      "cliente": {
+        "esperado": "Rafael Teste",
+        "obtido": "Rafael Teste",
+        "certo": true
+      },
+      "conferencias": [
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1350,
+            "quantidade": 2,
+            "tipologia": "BL40-JCI200",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL40-JCI200",
+              "obtido": "BL65-JCI200",
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1550,
+            "quantidade": 1,
+            "tipologia": "BL40-JCI200",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL40-JCI200",
+              "obtido": "BL65-JCI200",
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 2350,
+            "quantidade": 1,
+            "tipologia": "BL40-PCI200",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL40-PCI200",
+              "obtido": "BL65-PCI200",
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 750,
+            "altura_mm": 2350,
+            "quantidade": 2,
+            "tipologia": null,
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 2,
+              "obtido": 2,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 2750,
+            "quantidade": 1,
+            "tipologia": "BL65-PC201",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL65-PC201",
+              "obtido": "BL65-PC201",
+              "certo": true
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1500,
+            "altura_mm": 1450,
+            "quantidade": 1,
+            "tipologia": "BL40-JC200",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL40-JC200",
+              "obtido": "BL65-JC200",
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 1450,
+            "quantidade": 1,
+            "tipologia": "BL40-JC200",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL40-JC200",
+              "obtido": "BL65-JC200",
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 1300,
+            "quantidade": 1,
+            "tipologia": "BL40-JC200",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL40-JC200",
+              "obtido": "BL65-JC200",
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 750,
+            "altura_mm": 850,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1250,
+            "altura_mm": 2050,
+            "quantidade": 1,
+            "tipologia": "BL65-JC200",
+            "cor_perfil": "BRANCO",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "tipologia": {
+              "esperado": "BL65-JC200",
+              "obtido": "BL65-PC201",
+              "certo": false
+            },
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "BRANCO",
+              "obtido": "BRANCO",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 2300,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "PINTURA MADEIRA CEREJEIRA REAL",
+              "obtido": "PINTURA MADEIRA CEREJEIRA REAL",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 750,
+            "altura_mm": 1500,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "PINTURA MADEIRA CEREJEIRA REAL",
+              "obtido": "PINTURA MADEIRA CEREJEIRA REAL",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 1000,
+            "altura_mm": 1500,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "PINTURA MADEIRA CEREJEIRA REAL",
+              "obtido": "PINTURA MADEIRA CEREJEIRA REAL",
+              "certo": true
+            }
+          }
+        },
+        {
+          "esquadria": {
+            "largura_mm": 2000,
+            "altura_mm": 600,
+            "quantidade": 1,
+            "tipologia": null,
+            "cor_perfil": "PINTURA MADEIRA CEREJEIRA REAL",
+            "vidro_codigo": null
+          },
+          "achada": true,
+          "campos": {
+            "quantidade": {
+              "esperado": 1,
+              "obtido": 1,
+              "certo": true
+            },
+            "cor_perfil": {
+              "esperado": "PINTURA MADEIRA CEREJEIRA REAL",
+              "obtido": "PINTURA MADEIRA CEREJEIRA REAL",
+              "certo": true
+            }
+          }
+        }
+      ]
+    },
+    "erro": null,
+    "escritasBloqueadas": 0,
+    "ms": 83186,
+    "ambientes": [
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1350,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Dorm",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1550,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Suíte",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 2350,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Suíte",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 750,
+        "altura_mm": 2350,
+        "quantidade": 2,
+        "ambientes": [
+          {
+            "ambiente": "Estar",
+            "quantidade": 2
+          }
+        ]
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 2750,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Estar",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1500,
+        "altura_mm": 1450,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Jantar",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1450,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Cozinha",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1300,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Lava-Depir",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 750,
+        "altura_mm": 850,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "WC Social",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1250,
+        "altura_mm": 2050,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "WC Social",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 2300,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Hall",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 750,
+        "altura_mm": 1500,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Telhado Fundos",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 1000,
+        "altura_mm": 1500,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Superior A Porta",
+            "quantidade": 1
+          }
+        ]
+      },
+      {
+        "largura_mm": 2000,
+        "altura_mm": 600,
+        "quantidade": 1,
+        "ambientes": [
+          {
+            "ambiente": "Telhado Fundos",
+            "quantidade": 1
+          }
+        ]
+      }
+    ]
+  }
+]
