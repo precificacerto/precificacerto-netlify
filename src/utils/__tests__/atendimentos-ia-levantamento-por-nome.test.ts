@@ -8577,8 +8577,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             // a terceira, se a resposta ainda não decide, também não repete a segunda
             llmResponde({})
             await chamar('porta')
-            expect(ultimoEnviado()).not.toBe(segunda)
-            expect(ultimoEnviado()).toMatch(/PGX-100A ou PGX-101B\?$/)
+            expect(ultimoEnviado()).toBe(`Ainda não consegui escolher. Me diga só a opção:\n${primeira}`)
         })
         it('a resposta "giro" à pergunta de UM item entra na linha dele: a próxima pergunta já é entre as portas de giro (18/12/2026)', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha

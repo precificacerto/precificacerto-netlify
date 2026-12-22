@@ -3839,7 +3839,13 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (semTipo.length) {
                 const [proximo] = semTipo
                 rastro.roteiro = `passo3:item${proximo.ordem}`
-                return await responder(fraseDaEtapaUm([], [{ ...proximo, opcoes: semTipoNaEtapaUm.get(proximo.ordem)?.opcoes }]), 'pergunta-da-serie',
+                // A RESPOSTA QUE NÃO DECIDE NÃO RECEBE A MESMA FRASE (22/12/2026, o item 3 do Felipe: "Sim" e "integrada" receberam três vezes "é porta
+                // integrada simples ou dupla…?"): a pergunta igual à última que saiu ganha a frase que diz que não deu para escolher; igual de novo, outra
+                const pergunta = fraseDaEtapaUm([], [{ ...proximo, opcoes: semTipoNaEtapaUm.get(proximo.ordem)?.opcoes }])
+                const anterior = (etapaLida?.saida ?? '').trim()
+                const naoDecidiu = `Com essa resposta não deu para escolher. Só falta isto:\n${pergunta}`
+                const frase = anterior === pergunta ? naoDecidiu : anterior === naoDecidiu ? `Ainda não consegui escolher. Me diga só a opção:\n${pergunta}` : pergunta
+                return await responder(frase, 'pergunta-da-serie',
                     `serie_em_duvida=0 sem_tipo=${motivos || '-'}`, false)
             }
             // A TROCA DE SÉRIE QUE NÃO ALCANÇOU TODOS (dono do produto, 17/12/2026: "Tal item não foi porque não tinha, e aí a pergunta permanece, e
