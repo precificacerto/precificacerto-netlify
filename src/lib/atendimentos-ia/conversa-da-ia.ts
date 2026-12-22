@@ -3183,8 +3183,17 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // MODELO propõe para um item que a mensagem não cita sai, e o item fica com a que tinha (a troca de série é do código)
         if ((respondeASerie || corrigeOLevantamentoLido) && !ehFicha) {
             const citado = (o: number) => new RegExp(`(^|\\D)${o}(\\D|$)`).test(c.texto)
+            // A COR TAMBÉM (22/12/2026, o caso 07: o "preto" da legenda antiga, no histórico, pintava os 14 itens na resposta à série): a cor que o
+            // modelo propõe só entra se a mensagem a diz — alguma palavra dela, de quatro letras ou mais, está no texto
+            const palavrasDaMensagem = new Set(normalizarExpressao(c.texto).split(/[^a-z0-9]+/))
+            const corDita = (cor: string) => normalizarExpressao(cor).split(/[^a-z0-9]+/).some((w) => w.length >= 4 && w !== 'pintura' && palavrasDaMensagem.has(w))
             itensDaProposta = itensDaProposta.map((raw) => {
                 if (typeof raw !== 'object' || raw === null) return raw
+                if (typeof (raw as Record<string, unknown>).cor_perfil === 'string' && !corDita((raw as Record<string, unknown>).cor_perfil as string)) {
+                    const semCor = { ...(raw as Record<string, unknown>) }
+                    delete semCor.cor_perfil
+                    raw = semCor
+                }
                 const r = raw as Record<string, unknown>
                 if (typeof r.tipologia !== 'string' || typeof r.ordem !== 'number' || citado(r.ordem) || origemDaTipologiaProposta(r.tipologia, textoDosCodigos) === 'dito') return raw
                 rastro.tipologiasDoModeloRecusadas += 1

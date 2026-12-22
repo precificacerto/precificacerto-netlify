@@ -8494,7 +8494,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(linhaIa().pop()).toContain('tipologia_do_modelo_recusada=1')
         })
         it('a correção: a COR que o modelo propõe e a mensagem não diz sai, e o item fica com a que tinha (22/12/2026, o caso 07: o "preto" da legenda antiga, no histórico, pintava todos os itens)', async () => {
-            ((estado.db.orcamentista_mp_categoria as Linha[]).find((x) => x.categoria_chave === 'PERFIL') as { config: { cores: string[] } }).config.cores = ['BRANCO', 'PRETO']
+            ((estado.db.orcamentista_mp_categoria as Linha[]).find((x) => x.categoria_chave === 'PERFIL') as { config: { cores: string[] } }).config.cores = ['BRANCO', 'PRETO', 'PINTURA PRETO FOSCO']
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
             await chamarComMidia(foto())
@@ -8505,6 +8505,10 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil).toBe(antes)
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.cor_perfil).not.toBe('PRETO')
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.largura_mm).toBe(800)
+            // "pintura" sozinha não diz a cor (é a palavra de todo acabamento), nem uma palavra curta como "de"
+            llmResponde({ itens: [{ ordem: 1, cor_perfil: 'PINTURA PRETO FOSCO' }] })
+            await chamar('item 1: a pintura da parede de 800')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil).toBe(antes)
             // a cor DITA na mensagem entra
             llmResponde({ itens: [{ ordem: 1, cor_perfil: 'PRETO' }] })
             await chamar('o item 1 é preto')
