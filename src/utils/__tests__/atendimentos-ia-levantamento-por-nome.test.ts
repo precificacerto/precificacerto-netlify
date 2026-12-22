@@ -8581,6 +8581,36 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
             expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 800)?.tipologia).toBe('LBX-155')
         })
+        it('A RESPOSTA SOBRE O ITEM FICA GRAVADA NELE (22/12/2026, o item 11 do levantamento 43: a ficha diz "pivotante/giro", o vendedor responde "porta de giro", e a correção "trocar para lambri 155" voltava a perguntar "como ele é na obra?")', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
+                ['LBX-155', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'Porta de giro'], ['PPV-VID', 'PORTA PIVOTANTE PARA VIDRO - LINHA 30', 'Porta pivotante']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null as string | null })),
+            ]
+            const motor = (estado.db.orcamentista_motor_perfil as Linha[])[0]?.motor_id ?? MOTOR
+            estado.db.orcamentista_motor_perfil.push(
+                { motor_id: motor, tipologia: 'LBX-100', perfil: 'LB-010/VEZA', descricao: 'LAMBRI DUPLO 100 MM' },
+                { motor_id: motor, tipologia: 'LBX-155', perfil: 'LB-020/VEZA', descricao: 'LAMBRI DUPLO 155 MM' })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | * pivotante/giro + puxador 1000 mm | CEREJEIRA REAL | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toBe('O item 2 (1.000 x 2.300): como ele é na obra?')
+            llmResponde({})
+            await chamar('porta de giro')
+            expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
+            expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia).toBe('PGV-100ST')
+            // a resposta ficou na linha do item
+            expect(String(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.pedido)).toMatch(/porta de giro/)
+            llmResponde({ alteracao: 'alterar', itens: [{ ordem: 2, obs: 'lambri 155' }] })
+            await chamar('item 2: trocar para  lambri 155')
+            expect(ultimoEnviado()).not.toMatch(/como ele é na obra/)
+            expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 1000)?.tipologia).toBe('LBX-155')
+        })
         const comGiros = () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const [t, d] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30'], ['PGV-101CT', 'PORTA DE GIRO PARA VIDRO - L-30']]) {
