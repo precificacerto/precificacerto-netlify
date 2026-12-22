@@ -222,7 +222,8 @@ export function fraseDoResumoCalculado(l: { numero: number; nome: string }, quai
     // a resposta sobre ORÇAMENTO abre pelo orçamento (pedido 0065), sem repetir "Levantamento N" nem "calculado com as regras e os preços de hoje"
     const cab = `${quais.charAt(0).toUpperCase()}${quais.slice(1)} (${nomeComIniciais(l.nome)})`
     if (!saiu) return `${cab} não saiu.`
-    const estado = faltas && faltas.total > 0 ? `PARCIAL, faltam ${faltas.total}: ${faltas.codigos.join(', ')}` : 'completo'
+    // o que falta não vai à conversa (dono do produto, 22/12/2026): fica em Conectividade › Atualizações
+    const estado = faltas && faltas.total > 0 ? 'PARCIAL: as pendências estão em Conectividade › Atualizações' : 'completo'
     return `${cab} — ${estado}.`
 }
 

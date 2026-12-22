@@ -243,6 +243,13 @@ describe('(4) a página /conectividade-ia (antes /atendimentos-ia/orcamentista)'
         expect(host.querySelector('[data-lista-vazia]')).toBeNull()
     })
 
+    it('as abas: Conexão do orquestrador, Agentes e setores e, depois delas, Atualizações (dono do produto, 22/12/2026)', async () => {
+        servidor.painel = { status: 200, corpo: PAINEL_VAZIO }
+        const host = await montar(<Pagina />)
+        const abas = Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent?.trim())
+        expect(abas).toEqual(['Conexão do orquestrador', 'Agentes e setores', 'Atualizações'])
+    })
+
     // 03/12/2026 (dono do produto, à tarde): a célula do orçamentista SAIU de Conectividade e veio para esta página (uma seção só). Até então
     // este caso afirmava o link para Conectividade e a célula ausente daqui — a regra mudou (`decisao-sob-regra-da-epoca.md`).
     it('sem conexão: uma linha dizendo isso, apontando a célula que agora fica nesta página — e nenhum link para a Conectividade antiga', async () => {
@@ -304,7 +311,8 @@ describe('a aba "Conexão do orquestrador" (dono do produto, 03/12/2026, noite)'
         servidor.painel = { status: 200, corpo: PAINEL_VAZIO }
         const host = await montar(<Pagina />)
         const rotulos = Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)
-        expect(rotulos).toEqual(['Conexão do orquestrador', 'Agentes e setores'])
+        // 22/12/2026 (dono do produto): a aba Atualizações depois de Agentes e setores
+        expect(rotulos).toEqual(['Conexão do orquestrador', 'Agentes e setores', 'Atualizações'])
         const painel = host.querySelector('[data-painel]') as Element
         const atribuicoes = host.querySelector('[data-atribuicoes-por-setor]') as Element
         expect(atribuicoes).not.toBeNull()

@@ -32,6 +32,7 @@ import { PAGE_TITLES } from '@/constants/page-titles'
 import { CelulaDoOrcamentista } from '@/page-parts/conectividade/celula-do-orcamentista.component'
 import { AtribuicoesPorSetor } from '@/page-parts/conectividade/atribuicoes-por-setor.component'
 import { SetoresDosAgentesDaEmpresa } from '@/page-parts/conectividade/setores-dos-agentes-da-empresa.component'
+import { AtualizacoesDoAgente } from '@/page-parts/conectividade/atualizacoes-do-agente.component'
 
 export const TEXTO_SEM_CONEXAO = 'O WhatsApp do orçamentista ainda não foi conectado.'
 interface Levantamento { id: string; codigo: string; quemPediu: string | null; quando: string; estado: string | null }
@@ -75,7 +76,8 @@ function Conexao({ painel }: { painel: Painel }) {
 
 function Orcamentista() {
     const router = useRouter()
-    const aba = router.query.aba === 'agentes' ? 'agentes' : 'conexao'
+    // a aba Atualizações depois de Agentes e setores (dono do produto, 22/12/2026)
+    const aba = router.query.aba === 'agentes' || router.query.aba === 'atualizacoes' ? router.query.aba : 'conexao'
     const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' })
 
     useEffect(() => {
@@ -105,7 +107,7 @@ function Orcamentista() {
                 {estado.tipo === 'erro' && <Alert type="error" showIcon message={estado.mensagem} />}
                 {estado.tipo === 'pronto' && (
                     <Tabs activeKey={aba} tabBarStyle={{ paddingInline: 16 }}
-                        onChange={(k) => { void router.replace({ pathname: router.pathname, query: k === 'agentes' ? { aba: 'agentes' } : {} }, undefined, { shallow: true }) }}
+                        onChange={(k) => { void router.replace({ pathname: router.pathname, query: k === 'conexao' ? {} : { aba: k } }, undefined, { shallow: true }) }}
                         items={[
                             {
                                 key: 'conexao', label: 'Conexão do orquestrador',
@@ -122,6 +124,7 @@ function Orcamentista() {
                                 ),
                             },
                             { key: 'agentes', label: 'Agentes e setores', children: <SetoresDosAgentesDaEmpresa /> },
+                            { key: 'atualizacoes', label: 'Atualizações', children: <div style={{ padding: 16 }}><AtualizacoesDoAgente /></div> },
                         ]} />
                 )}
             </div>
