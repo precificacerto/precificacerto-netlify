@@ -1245,6 +1245,27 @@ describe('(18) a sessão que CAI: o texto do erro vai para o log, e 500 depois d
             expect(String(r.corpo.error)).toMatch(/caiu/)
         })
 
+        it('a sessão REUSADA que cai antes do QR é descartada, e uma instância nova traz o código (22/12/2026: o aparelho desvinculado — "Connected!" com o jid antigo, QR vazio e "no session")', async () => {
+            conexaoExistente()
+            estado.sequenciaDoQr = [VAZIO, SEM_SESSAO, COM_CODIGO]
+            const r = await chamar(rotaQr, 'POST')
+            const criacoes = estado.fetches.filter((f) => f.url.endsWith('/admin/users'))
+            expect(criacoes).toHaveLength(1)
+            expect(r.status).toBe(200)
+            expect(r.corpo.qr).toBe('data:image/png;base64,QRTARDIO')
+            expect(estado.db.whatsapp_conexao).toHaveLength(1)
+            expect(estado.db.whatsapp_conexao[0].wuzapi_token).not.toBe(TOKEN_DA_CONEXAO)
+        })
+
+        it('a instância RECÉM-CRIADA que cai não recria de novo: UMA criação por clique, sem laço', async () => {
+            conexaoExistente()
+            estado.sequenciaDoQr = [VAZIO, SEM_SESSAO, VAZIO, SEM_SESSAO, COM_CODIGO]
+            const r = await chamar(rotaQr, 'POST')
+            expect(estado.fetches.filter((f) => f.url.endsWith('/admin/users'))).toHaveLength(1)
+            expect(r.status).toBe(502)
+            expect(String(r.corpo.error)).toMatch(/caiu/)
+        })
+
         it('o contraste: 500 ANTES de qualquer 200 é o socket subindo — continua esperando, e o código vem', async () => {
             conexaoExistente()
             estado.sequenciaDoQr = [NAO_CONECTADO, NAO_CONECTADO, VAZIO, COM_CODIGO]
