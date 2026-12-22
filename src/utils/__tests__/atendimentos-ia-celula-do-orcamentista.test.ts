@@ -1225,7 +1225,8 @@ describe('(18) a sessão que CAI: o texto do erro vai para o log, e 500 depois d
 
     describe('(2) 500 depois de 200 é a sessão caindo: para na hora, e a tela diz isso', () => {
         it('o caso de produção: 200, 200, 200 e 500 — para na QUARTA, sem gastar o resto do teto', async () => {
-            conexaoExistente()
+            // a instância RECÉM-CRIADA (a reusada que cai é recriada uma vez — 22/12/2026, a sessão presa)
+            montar()
             estado.sequenciaDoQr = [VAZIO, VAZIO, VAZIO, NAO_CONECTADO, COM_CODIGO]
             const r = await chamar(rotaQr, 'POST')
             expect(consultasDoQr()).toHaveLength(4)
@@ -1238,10 +1239,34 @@ describe('(18) a sessão que CAI: o texto do erro vai para o log, e 500 depois d
         })
 
         it('"no session" depois de 200 também encerra', async () => {
-            conexaoExistente()
+            montar()
             estado.sequenciaDoQr = [VAZIO, SEM_SESSAO, COM_CODIGO]
             const r = await chamar(rotaQr, 'POST')
             expect(consultasDoQr()).toHaveLength(2)
+            expect(String(r.corpo.error)).toMatch(/caiu/)
+        })
+
+        it('a sessão REUSADA que cai antes do QR é descartada, e uma instância nova traz o código (22/12/2026: o aparelho desvinculado — "Connected!" com o jid antigo, QR vazio e "no session")', async () => {
+            conexaoExistente()
+            estado.sequenciaDoQr = [VAZIO, SEM_SESSAO, COM_CODIGO]
+            const r = await chamar(rotaQr, 'POST')
+            const criacoes = estado.fetches.filter((f) => f.url.endsWith('/admin/users'))
+            expect(criacoes).toHaveLength(1)
+            expect(r.status).toBe(200)
+            expect(r.corpo.qr).toBe('data:image/png;base64,QRTARDIO')
+            expect(estado.db.whatsapp_conexao).toHaveLength(1)
+            expect(estado.db.whatsapp_conexao[0].wuzapi_token).not.toBe(TOKEN_DA_CONEXAO)
+            // a conexão presa sai por DELETE dela mesma (o canal e o token), antes da nova — e o rastro diz por quê
+            expect(estado.ops.filter((o) => o.op === 'delete' && o.tabela === 'whatsapp_conexao')).toHaveLength(1)
+            expect(linhas.some((l) => l.includes('sessão presa'))).toBe(true)
+        })
+
+        it('a instância RECÉM-CRIADA que cai não recria de novo: UMA criação por clique, sem laço', async () => {
+            conexaoExistente()
+            estado.sequenciaDoQr = [VAZIO, SEM_SESSAO, VAZIO, SEM_SESSAO, COM_CODIGO]
+            const r = await chamar(rotaQr, 'POST')
+            expect(estado.fetches.filter((f) => f.url.endsWith('/admin/users'))).toHaveLength(1)
+            expect(r.status).toBe(502)
             expect(String(r.corpo.error)).toMatch(/caiu/)
         })
 

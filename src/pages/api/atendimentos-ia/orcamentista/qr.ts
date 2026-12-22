@@ -194,8 +194,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let resultado = await qrDaInstancia(token)
     // O reuso tem saída, UMA vez: o token reusado deu 401 no connect ou no qr. Um token recém-criado
     // (reusado = false) nunca entra aqui — não há laço.
-    if (reusado && resultado.naoAutorizado) {
-      await descartarFantasma(token, 'session-connect/session-qr')
+    // E a SESSÃO PRESA (22/12/2026, medido em produção: o aparelho foi desvinculado, e o WUZAPI responde "Connected!" com o jid ANTIGO, o QR
+    // vem vazio e a sessão cai em "no session" — a instância tenta retomar a credencial morta e nunca gera código): a instância reusada que cai
+    // antes do QR também é trocada por uma nova, UMA vez. A recém-criada que cai não recria (sem laço): a tela diz que caiu
+    if (reusado && (resultado.naoAutorizado || (resultado.sessaoCaiu && !resultado.qr))) {
+      if (resultado.naoAutorizado) await descartarFantasma(token, 'session-connect/session-qr')
+      else {
+        anotarPassoDoQr('instancia', 'sessão presa: a instância reusada caiu antes do QR (credencial do aparelho anterior); a conexão gravada foi descartada e uma instância nova será criada', [token])
+        await descartarConexao(tenantId, token)
+      }
       const recriada = await criarEGravar()
       if (!recriada) return
       token = recriada.token
