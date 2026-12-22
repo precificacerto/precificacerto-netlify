@@ -219,7 +219,7 @@ describe('a figura da porta interna segue a cor', () => {
 
 describe('nenhuma figura do WVetro sai no levantamento nem no orçamento (dono do produto, 22/12/2026: "Todas figuras [...] foram refeitas, portanto não podem ter marcas do Wvetro")', () => {
     const { soFigurasProprias, figuraPropria } = jest.requireActual('@/lib/atendimentos-ia/desenho-do-catalogo') as typeof import('@/lib/atendimentos-ia/desenho-do-catalogo')
-    const linha = (codigo: string, caminho: string | null) => ({ fonte: 'principal', grupo: 'Alumínio', codigo, descricao: codigo, condicao: null, caminho_no_storage: caminho })
+    const linha = (codigo: string, caminho: string | null) => ({ fonte: 'principal', grupo: 'Alumínio', codigo, descricao: codigo, condicao: null as string | null, caminho_no_storage: caminho })
     it('a refeita (tipologias/proprio-…) fica; a do zip do WVetro sai — o caso: a BL40-PC201 do levantamento 43, com o logo W', () => {
         const linhas = [
             linha('BL40-PC201', 'tipologias/aluminio/00001__ESQ_058.jpg'),
