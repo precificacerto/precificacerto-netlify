@@ -3250,17 +3250,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             rastro.aplicador = `${pedidosDoAplicador.size}/${aplicados}${semIrma.length ? ` sem_irma=${semIrma.join(',')}` : ''}`
             if (aplicados) proposta_.semEsquadria = false
         }
-        // A ETAPA 2, DEPOIS DO "SIM" AO LEVANTAMENTO DA FICHA: os limites do motor valem para TODOS os itens. O que não cabe perde a tipologia e vira
-        // o pedido de autorização (a pergunta curta, "Posso manter assim e precificar?") — o caminho de sempre da recusa por LIMITES
-        if (respondeAoLevantamentoLido && !etapaUm) {
-            for (const item of proposta_.itens) {
-                if (item.tipologia === null || (item.largura_mm === null && item.altura_mm === null)) continue
-                const doCodigo_ = tabela.candidatos.filter((x) => x.tipologia === item.tipologia)
-                if (doCodigo_.length === 0 || doCodigo_.some((x) => cabeNosLimites(x, item)) || autorizacaoVale(limiteDe(item.ordem), item)) continue
-                proposta_.recusas.push({ ordem: item.ordem, motivo: 'LIMITES', tipologia: item.tipologia, abertura: null, medidas: { largura_mm: item.largura_mm, altura_mm: item.altura_mm } })
-                Object.assign(item, { tipologia: null, escolhas: null, familia: null, motor_id: null })
-            }
-        }
+        // DEPOIS DO "SIM" AO LEVANTAMENTO DA FICHA, OS LIMITES NÃO SE CONFEREM MAIS (dono do produto, 22/12/2026: "Quero remover as limitações de máximo
+        // e mínimo do agente [...] Após a confirmação do levantamento, não será mais aplicado o filtro e parâmetros, evoluindo direto à precificação").
+        // Até 22/12/2026, aqui o item que não cabia perdia a tipologia e virava "Posso manter assim e precificar?" (16/12/2026). O aviso LIMITE do cálculo
+        // continua, porque é aviso e não trava
         // o vidro dito que não resolveu no catálogo (pedido 0056): o item fica SEM vidro — nem o texto livre, nem o antigo — e a conversa pergunta
         for (const ordem of ordensComVidroNaoResolvido) { const it = proposta_.itens.find((i) => i.ordem === ordem); if (it) it.vidro = null }
         // AS INSTRUÇÕES DA MENSAGEM, CADA UMA POR CONTA PRÓPRIA (dono do produto, 28/11/2026, pedido 0059): "todos incolor 6 mm / excluir item 5" — a exclusão

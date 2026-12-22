@@ -8347,15 +8347,22 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamarComMidia(foto())
             expect(ultimoEnviado()).toMatch(/: o arquivo está acima\.\n\nConfere\? Responda sim, ou o número do item e o que corrigir\.$/)
         })
-        it('o "sim" a esse levantamento confere o limite: a pergunta curta sai, e o item fica com o pedido de autorização', async () => {
+        it('O "SIM" AO LEVANTAMENTO NÃO CONFERE MAIS O LIMITE (dono do produto, 22/12/2026: "Após a confirmação do levantamento, não será mais aplicado o filtro e parâmetros, evoluindo direto à precificação"): o item fora do limite fica com a tipologia, sem "Posso manter assim e precificar?"', async () => {
             estado.download = { bytes: FOTO }
             const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
             await chamarComMidia(foto())
             llmResponde({ confirma: true })
             await chamar('sim')
-            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
-            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)).toEqual(expect.objectContaining({ tipologia: null, limite_tipologia: 'DP-02', limite_altura_mm: 2500 }))
+            // a frase vem da função, não de um literal escrito aqui (assercao-negativa-que-nunca-falha)
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { PERGUNTA_DO_LIMITE } = require('@/lib/atendimentos-ia/tipologia-padrao') as typeof import('@/lib/atendimentos-ia/tipologia-padrao')
+            expect(ultimoEnviado()).not.toContain(PERGUNTA_DO_LIMITE)
+            expect(ultimoEnviado()).not.toMatch(/passa do limite/)
+            const um = itensDe(doPedro()?.id).find((i) => i.ordem === 1)
+            expect(um?.tipologia).toBe('DP-02')
+            expect(um?.limite_tipologia ?? null).toBeNull()
+            expect(linhaIa().pop()).not.toContain('roteiro=passo5:limites')
         })
         it('depois do "sim", o motor lê o PEDIDO guardado: o item sem tipo recebe a tipologia pela linha da ficha, sem a foto', async () => {
             estado.download = { bytes: FOTO }
@@ -8431,37 +8438,21 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).not.toBe(conversa.FRASE_RESPOSTA_SEM_PERGUNTA)
             expect(linhaIa().pop()).toMatch(/ rota=ALTERACAO .* nome=do_contexto/)
         })
-        it('o "sim" depois de uma resposta sem marca ainda é o sim ao arquivo: os limites saem nele', async () => {
+        it('o "sim" depois de uma resposta sem marca ainda é o sim ao arquivo: segue para a etapa 2 (sem o arquivo de novo e, desde 22/12/2026, sem limite)', async () => {
             estado.download = { bytes: FOTO }
             const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
             await chamarComMidia(foto())
             saidaSemMarca('Pode repetir o que muda no item 2?')
-            llmResponde({ confirma: true })
-            await chamar('sim')
-            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
-        })
-        it('na pergunta dos limites, a CORREÇÃO do levantamento volta à etapa 1: o arquivo novo sai, e ninguém é autorizado', async () => {
-            estado.download = { bytes: FOTO }
-            const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
-            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
-            await chamarComMidia(foto())
-            llmResponde({ confirma: true })
-            await chamar('sim')
-            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
             const antes = estado.documentos.length
-            llmResponde({ confirma: true, itens: [{ ordem: 2, largura_mm: 800 }] })
-            await chamar('o item 2 tem 800 de largura')
-            expect(estado.documentos.length).toBeGreaterThan(antes)
-            expect(ultimoEnviado()).toMatch(/Confere\? Responda sim, ou o número do item e o que corrigir\.$/)
-            expect(ultimoEnviado()).not.toContain('Posso manter')
-            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)).toEqual(expect.objectContaining({ tipologia: 'DP-02', limite_autorizado_por: null }))
-            expect(linhaIa().pop()).toContain(' etapa=limites:correcao')
-            // o sim ao arquivo novo pergunta o limite de novo
             llmResponde({ confirma: true })
             await chamar('sim')
-            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
+            expect(estado.documentos.length).toBe(antes)
+            expect(ultimoEnviado()).not.toContain('Confere?')
+            expect(ultimoEnviado()).toMatch(/Item 1: .*cor do perfil/)
         })
+        // "na pergunta dos limites, a CORREÇÃO do levantamento volta à etapa 1" saiu em 22/12/2026: depois do "sim" da ficha não há mais pergunta dos
+        // limites (dono do produto: "Após a confirmação do levantamento, não será mais aplicado o filtro e parâmetros, evoluindo direto à precificação")
         it('no levantamento da ficha, a fala do modelo não abre a resposta (só o texto do código)', async () => {
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
