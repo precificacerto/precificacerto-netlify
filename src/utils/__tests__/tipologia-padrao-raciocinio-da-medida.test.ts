@@ -681,21 +681,21 @@ describe('22/12/2026: a resposta do vendedor escolhe a candidata pela palavra qu
     const LINHA = '3) 1 | 1500 x 2350 mm | Suíte | Persiana + vidros de correr | LINHA 25 | 6T'
     const decide = (resposta: string) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(integradas, [LINHA]).lidos, integradas, undefined, resposta, [LINHA]).decisao
     it('sem resposta, as duas ficam em aberto (SEM_NATURAL)', () => {
-        expect('motivo' in decide('') && decide('').motivo).toBe('SEM_NATURAL')
+        expect(motivoDe(decide(''))).toBe('SEM_NATURAL')
     })
     it('"simples" escolhe a simples, "dupla" a dupla', () => {
-        expect('tipologia' in decide('simples') && decide('simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
-        expect('tipologia' in decide('Dupla') && decide('Dupla')).toMatchObject({ tipologia: 'BL40-PCI201' })
+        expect(decide('simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
+        expect(decide('Dupla')).toMatchObject({ tipologia: 'BL40-PCI201' })
         // a palavra que nenhuma descrição tem ("sim", "é") não atrapalha
-        expect('tipologia' in decide('sim, é simples') && decide('sim, é simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
+        expect(decide('sim, é simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
     })
     it('a palavra que as duas têm ("integrada", "sim") não escolhe', () => {
-        expect('motivo' in decide('integrada') && decide('integrada').motivo).toBe('SEM_NATURAL')
-        expect('motivo' in decide('Sim') && decide('Sim').motivo).toBe('SEM_NATURAL')
+        expect(motivoDe(decide('integrada'))).toBe('SEM_NATURAL')
+        expect(motivoDe(decide('Sim'))).toBe('SEM_NATURAL')
         // a palavra que NENHUMA descrição tem ("mesmo") não atrapalha
-        expect('tipologia' in decide('simples mesmo') && decide('simples mesmo')).toMatchObject({ tipologia: 'BL40-PCI200' })
+        expect(decide('simples mesmo')).toMatchObject({ tipologia: 'BL40-PCI200' })
         // a palavra negada não escolhe: "não é dupla" não escolhe a dupla
-        expect('motivo' in decide('não é dupla') && decide('não é dupla').motivo).toBe('SEM_NATURAL')
+        expect(motivoDe(decide('não é dupla'))).toBe('SEM_NATURAL')
     })
 })
 
@@ -710,10 +710,10 @@ describe('22/12/2026: com três candidatas, a resposta escolhe a que tem TODAS a
     const LINHA = '3) 1 | 1500 x 2350 mm | Suíte | Persiana + vidros de correr | LINHA 25 | 6T'
     const decide = (resposta: string) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(tres, [LINHA]).lidos, tres, undefined, resposta, [LINHA]).decisao
     it('"simples reforçada": a única com as duas', () => {
-        expect('tipologia' in decide('simples reforçada') && decide('simples reforçada')).toMatchObject({ tipologia: 'PX-202' })
+        expect(decide('simples reforçada')).toMatchObject({ tipologia: 'PX-202' })
     })
     it('"simples" sozinha fica entre duas; "para" não é palavra que separa', () => {
-        expect('motivo' in decide('simples') && decide('simples').motivo).toBe('SEM_NATURAL')
-        expect('motivo' in decide('para simples') && decide('para simples').motivo).toBe('SEM_NATURAL')
+        expect(motivoDe(decide('simples'))).toBe('SEM_NATURAL')
+        expect(motivoDe(decide('para simples'))).toBe('SEM_NATURAL')
     })
 })
