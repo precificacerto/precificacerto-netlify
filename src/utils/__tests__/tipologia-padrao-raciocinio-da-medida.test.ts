@@ -482,6 +482,21 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         // sem "giro" na linha do item, a regra não entra
         expect(d(['11) 1 | 1000 x 2300 mm | Hall | porta', 'ALUMINIO BRANCO LINHA 25'])).not.toEqual(['L30-PG102CL', 'L30-PG103CL'])
     })
+    it('a porta PIVOTANTE sem o material dito também é lambri, da Linha 30 (dono do produto, 22/12/2026: "Sim, lambri"); "sem vidro" não é vidro dito', () => {
+        const piv = (t: string, d: string, cam: string) => ({ ...c(t, d, cam), tipo: 'Porta pivotante' })
+        const todas = [
+            piv('L30-PPIVVID', 'PORTA PIVOTANTE PARA VIDRO - LINHA 30', 'LINHA 30 › 100'),
+            piv('L30-PPILB-020', 'PORTA PIVOTANTE COM LAMBRI LB-020 - LINHA 30', 'LINHA 30 › 100'),
+            piv('L30-PPILB-075', 'PORTA PIVOTANTE COM LAMBRI RIPADO - LINHA 30', 'LINHA 30 › 100'),
+            piv('L42-PPVLB-020', 'PORTA PIVOTANTE COM LB-020 - LINHA 42', 'LINHA 42 › 100'),
+        ]
+        const d = (textos: string[]) => tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(todas, textos).lidos, todas, undefined, '', textos).decisao)
+        const PIV = '11) 1 | 1000 x 2300 mm | Hall | Porta externa | CEREJEIRA REAL | + puxador 1000 mm'
+        expect(d([PIV, 'Item 11 é pivotante com puxador de 1000 mm'])).toEqual(['L30-PPILB-020'])
+        expect(d([`${PIV} | sem vidro dito | Item 11 é pivotante`])).toEqual(['L30-PPILB-020'])
+        // o vidro dito continua valendo
+        expect(d([`${PIV} | 6T | Item 11 é pivotante`])).toEqual(['L30-PPIVVID'])
+    })
     it('o fechamento dito: o material, a espessura; a medida não conta', () => {
         for (const t of ['vidro', 'veneziana', 'lambri', 'ripado', 'temperado', 'laminado', 'incolor', 'fume', 'miv', '6t', '6 t', '8 mm']) expect(FECHAMENTO_DITO.test(t)).toBe(true)
         expect(FECHAMENTO_DITO.test('porta de giro hall')).toBe(false)
