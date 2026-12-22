@@ -31,6 +31,15 @@ export type DesenhoDoCatalogo = {
     condicao: string | null
     caminho_no_storage: string | null
 }
+/**
+ * A FIGURA PRÓPRIA (dono do produto, 22/12/2026: "Todas figuras levantamento e orçamentos, foram refeitas, portanto não podem ter marcas do
+ * Wvetro"): só a figura refeita, gravada em `tipologias/proprio-…/` (a 0110, 02/12/2026, e as seguintes), sai no levantamento e no orçamento. As
+ * dos zips do WVetro (`tipologias/aluminio/`, `pvc/`, `blindex-…/`, `portas-revestidas-…/`, `portoes-…/`) trazem a marca — a do item 2 do
+ * levantamento 43, a BL40-PC201, saiu com o logo W numa faixa cinza que a tarja (azul) não alcança. A tipologia sem figura própria sai SEM
+ * FIGURA, nomeada (a regra de 11/11/2026), até a figura ser refeita.
+ */
+export const figuraPropria = (caminho: string | null | undefined): boolean => /^tipologias\/proprio-[a-z0-9-]+\//.test(caminho ?? '')
+export const soFigurasProprias = <T extends Pick<DesenhoDoCatalogo, 'caminho_no_storage'>>(linhas: readonly T[]): T[] => linhas.filter((l) => figuraPropria(l.caminho_no_storage))
 export const FONTE_POR_VARIAVEL = 'por_variavel'
 export const FONTE_PRINCIPAL = 'principal'
 
