@@ -3151,7 +3151,11 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         if (etapaLida) rastro.etapaLida = `${etapaLida.etapa}${corrigeOLevantamentoLido ? ':correcao' : ''}`
         // as séries que a pergunta ofereceu ("considero a série 40 ou 65?"): é entre elas que a resposta escolhe; na correção, as séries do motor
         const seriesDoMotor = [...new Set(tabela.candidatos.map((x) => (x.caminho ? serieDoCaminho(x.caminho) : null)).filter((x): x is string => x !== null && /^\d+$/.test(x)))]
-        const seriesPerguntadas = respondeASerie ? seriesDaPergunta(etapaLida!.saida) : []
+        // A SÉRIE DITA NA RESPOSTA A OUTRA PERGUNTA (22/12/2026, o levantamento 43 do Felipe: "item 3 é simples / item 5 e 10 fazer na linha/série 65"
+        // respondia à pergunta do item 3, que não oferecia série; a lista ficava vazia e o 65 se perdia): sem série na pergunta, valem as do motor,
+        // quando a mensagem fala de série ou de linha — como na correção
+        const seriesDaUltimaPergunta = respondeASerie ? seriesDaPergunta(etapaLida!.saida) : []
+        const seriesPerguntadas = seriesDaUltimaPergunta.length || !respondeASerie || !falaDeSerie(c.texto, tabela.candidatos) ? seriesDaUltimaPergunta : seriesDoMotor
         // A SÉRIE NA CORREÇÃO É LIDA COMO NA RESPOSTA (17/12/2026: "Item 5 é belissima 65 / item 10 é belissima 65" não trocava nada — faltava a
         // palavra "série" — e "o 5 e o 10 são 65" ia para a 40): por item e geral, entre as séries do motor, quando a mensagem fala de série ou de linha
         // O APLICADOR (dono do produto, 21/12/2026: "o código vai ler o que ele receber do agente"): a correção que veio EM CAMPOS (a série de todos,
