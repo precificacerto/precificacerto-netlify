@@ -1033,3 +1033,13 @@ describe('juntarResultados: a falha de uma família não some quando a outra env
         expect(juntarResultados([{ familia: 'PVC', r: x }])).toBe(x)
     })
 })
+
+describe('22/12/2026: o que falta não vai à conversa — a frase das pendências aponta para Conectividade › Atualizações', () => {
+    const { fraseDasPendencias } = jest.requireActual('@/lib/atendimentos-ia/travessia-do-levantamento') as typeof import('@/lib/atendimentos-ia/travessia-do-levantamento')
+    it('com pendências, uma linha só, sem código nem frase do que falta', () => {
+        expect(fraseDasPendencias('43-ALU', 1)).toBe('O orçamento 43-ALU tem pendências: elas estão em Conectividade › Atualizações.')
+    })
+    it('sem pendência, nada', () => {
+        expect(fraseDasPendencias('43-ALU', 0)).toBeNull()
+    })
+})

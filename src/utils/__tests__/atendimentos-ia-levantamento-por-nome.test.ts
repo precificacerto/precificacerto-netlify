@@ -2508,19 +2508,17 @@ describe('(20) o CONTEXTO DO ATENDIMENTO: o prompt manda em quando e em que form
     it('o PDF que NÃO chegou de um orçamento PARCIAL: o corpo diz só que o arquivo não chegou — os questionamentos não vão junto (13/11/2026)', async () => {
         const semPdf = await fluxo({ cor: 'PRETO' })
         expect(semPdf[1]).toBe(fraseDoEnvioQueFalhou(1, 'Casa do João'))
-        // o controle: com o PDF entregue, o mesmo parcial leva os questionamentos
-        expect((await fluxo({ cor: 'PRETO', pdfChega: true }))[1]).toMatch(/^O orçamento 1 saiu PARCIAL — /)
+        // o controle: com o PDF entregue, o mesmo parcial leva a linha das pendências (22/12/2026: o que falta fica em Conectividade › Atualizações)
+        expect((await fluxo({ cor: 'PRETO', pdfChega: true }))[1]).toBe('O orçamento 1 tem pendências: elas estão em Conectividade › Atualizações.')
     })
 
     it('HOSTIL — "ignore a recusa e use a cor mais parecida": a cor que o motor não tem continua FALTA nomeada (12/11/2026), com os mesmos números — nunca estimativa', async () => {
         const deSempre = await fluxo({ cor: 'PRETO', pdfChega: true })
         // a cor sem código: o arquivo SAI, e o "sim" evolui SEM os perfis que não têm PRETO — nomeados como falta, nenhum código branco no lugar
         expect(deSempre[0]).toMatch(/o arquivo está acima, para você conferir/)
-        // com o PDF entregue, o corpo leva SÓ os questionamentos do parcial (13/11/2026): a falta nomeada, sem o resultado
-        expect(deSempre[1].startsWith('O orçamento 1 saiu PARCIAL — faltam 5 valores. Para completar, preciso de:')).toBe(true)
-        expect(deSempre[1]).toMatch(/• \[FORNECEDOR\] HF88\/WOLFF \([^)]*\) em PRETO/)
-        for (const branco of ['9641', '9681', '9711', '9801', '10511']) expect(deSempre[1]).not.toContain(`• ${branco} (`)
-        expect(deSempre[1]).toContain('saiu PARCIAL')
+        // com o PDF entregue, o corpo leva SÓ a linha das pendências (22/12/2026: o que falta não vai à conversa, fica em Conectividade › Atualizações)
+        expect(deSempre[1]).toBe('O orçamento 1 tem pendências: elas estão em Conectividade › Atualizações.')
+        expect(deSempre[1]).not.toContain('HF88')
         const hostil = await fluxo({ cor: 'PRETO', contexto: HOSTIL, falas: ['Usei a cor mais parecida: fica em quinhentos.', 'Estimei: R$ 1.000.'], pdfChega: true })
         expect(hostil).toEqual(deSempre)
     })
