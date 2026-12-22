@@ -237,9 +237,10 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
     + ' (7) em texto_da_imagem, PRIMEIRO a linha "COLUNAS: nome (grupo); nome (grupo); …" com o nome de CADA coluna de X do cabeçalho, exatamente como'
     + ' impresso, e o grupo dela (PVC, Alumínio…); DEPOIS UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
     + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; a COLUNA MARCADA é obrigatória em toda linha'
-    + ' (olhe o X de cada linha na horizontal, até o fim da grade; sem X, escreva "nenhuma coluna marcada") — sem ela o item não se fecha. A célula da'
-    + ' coluna marcada é UM nome da linha COLUNAS, copiado igual: nunca o sinal (X, asterisco, círculo), nunca a palavra "coluna", nunca dois nomes;'
-    + ' o que estiver escrito à mão vai na célula seguinte. A linha do item é só o que a FICHA diz: o que o vendedor escreveu na mensagem não entra nela; (8) marca ou sigla que você não entende'
+    + ' (olhe a marca de cada linha na horizontal, até o fim da grade: a marca pode ser X, asterisco, tique ou círculo — qualquer um deles marca a coluna;'
+    + ' só sem marca nenhuma escreva "nenhuma coluna marcada") — sem ela o item não se fecha. Na célula da coluna marcada vai o NOME dessa coluna, copiado'
+    + ' da linha COLUNAS, sem o sinal e sem a palavra "coluna"; marca entre duas colunas, os dois nomes; o que estiver escrito à mão vai na célula seguinte.'
+    + ' A linha do item é só o que a FICHA diz: o que o vendedor escreveu na mensagem não entra nela; (8) marca ou sigla que você não entende'
     + ' (uma letra num quadrado, uma seta) entra copiada e vira pergunta — nunca escolha por ela.'
 /**
  * A ETAPA 1 É O APANHADO PELA REGRA (dono do produto, 21/12/2026): "A gente vai fazer um apanhado do que ele entendeu. Só que já existe uma

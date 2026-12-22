@@ -1222,7 +1222,9 @@ export function opcoesDoItem(decisao: DecisaoDoPadrao, candidatos: readonly Cand
     const vezes = new Map<string, number>()
     for (const n of nomes) vezes.set(n, (vezes.get(n) ?? 0) + 1)
     const marca = (t: string) => (/ST$/i.test(t) ? 'sem travessa' : /CT$/i.test(t) ? 'com travessa' : t)
-    return nomes.map((n, i) => ((vezes.get(n) ?? 0) > 1 ? `${n} (${marca(cs[i].tipologia)})` : n))
+    // o mesmo código em dois motores (PI-MARCO-LIVRE na MJ e na NV, 22/12/2026) é UMA opção: "X ou X" não é pergunta; uma só, nenhuma
+    const opcoes = [...new Set(nomes.map((n, i) => ((vezes.get(n) ?? 0) > 1 ? `${n} (${marca(cs[i].tipologia)})` : n)))]
+    return opcoes.length >= 2 ? opcoes : []
 }
 const emPanos = (n: number) => `${n} ${n === 1 ? 'pano' : 'panos'}`
 const quantidadeNaFrase = (a: AtributosDaTipologia | null, folhas: number) =>
