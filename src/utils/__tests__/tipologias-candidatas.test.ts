@@ -415,5 +415,7 @@ describe('a leitura da ficha de 22/12/2026 (o levantamento 43 de novo): "M/F" é
     })
     it('o contraste: a janela dita não vira porta', () => {
         expect([...pa(voc('janela de correr 1500 x 1200', TIPOS))]).toEqual(['janela'])
+        // a linha que já diz a abertura não ganha outra (a pivotante dita "janela" fica como foi dita, e a pergunta decide)
+        expect([...pa(voc('janela pivotante 1000 x 1200', TIPOS))]).toEqual(['janela'])
     })
 })

@@ -302,10 +302,13 @@ const SEM_PERSIANA = /\bsem\s+persianas?\b/
  * A SETA PARA "FE" (dono do produto, 16/12/2026, o caso Anderson: "o item 4 apresenta maxim-ar com fixo inferior. Existe essa tipologia"): na ficha,
  * a sigla FE, em maiúsculas, é FIXO EMBAIXO — o maxim-ar sobre o fixo, o peitoril fixo. A linha que traz a sigla e não diz "fixo" ganha o que ela é.
  */
-const SIGLA_FIXO_EMBAIXO = /\bFE\b/
+// e "M/F" (22/12/2026, outra leitura da mesma ficha: "seta, M/F" — o M em cima, o F embaixo)
+const SIGLA_FIXO_EMBAIXO = /\bFE\b|\bM\s*\/\s*F\b/
 export function vocabularioDaObra(linhaCrua: string, tipos: readonly string[]): string {
     const comFixo = SIGLA_FIXO_EMBAIXO.test(linhaCrua) && !/\bfix[oa]s?\b/.test(semAcento(linhaCrua)) ? `${linhaCrua} [fixo embaixo]` : linhaCrua
-    const linha = giroDaObra(comFixo, tipos)
+    // a PIVOTANTE é sempre porta (22/12/2026: "asterisco coluna pivotante" ficava sem abertura, e o item era perguntado)
+    const giro = giroDaObra(comFixo, tipos)
+    const linha = /\bpivotante/.test(semAcento(giro)) && palavrasDeAbertura(giro).size === 0 ? `${giro} [porta]` : giro
     const t = semAcento(linha)
     if (!DIZ_PERSIANA.test(t) || SEM_PERSIANA.test(t)) return linha
     if (!tipos.some((tipo) => palavrasDoTipo(tipo).includes('correr'))) return linha
