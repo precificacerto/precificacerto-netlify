@@ -8589,7 +8589,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             }
             estado.db.orcamentista_fornecedor_tipologia = [
                 ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
-                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null })),
+                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null as string | null })),
             ]
             const motor = (estado.db.orcamentista_motor_perfil as Linha[])[0]?.motor_id ?? MOTOR
             estado.db.orcamentista_motor_perfil.push(

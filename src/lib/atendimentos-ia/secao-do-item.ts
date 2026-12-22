@@ -246,3 +246,15 @@ export function linhaComOEscritoPrevalecendo(linha: string, dicionario: readonly
 /** O texto inteiro (o lido da foto, os pedidos guardados): cada linha de item pela regra, as outras como vieram. */
 export const textoComOEscritoPrevalecendo = (texto: string, dicionario: readonly EntradaDoDicionario[] = DICIONARIO_GERAL): string =>
     texto.split('\n').map((l) => linhaComOEscritoPrevalecendo(l, dicionario)).join('\n')
+
+/**
+ * A RESPOSTA DO VENDEDOR SOBRE O ITEM FICA NA LINHA DELE (dono do produto, 22/12/2026, o item 11 do levantamento 43: "porta de giro" respondido
+ * às 09:38 não valia na correção das 09:48, e o agente perguntava de novo "como ele é na obra?"). A frase entra no fim do pedido gravado, depois
+ * da ficha — e o funcionamento dito por último na linha prevalece (`linhaComOEscritoPrevalecendo`). A mesma frase não entra duas vezes.
+ */
+export function pedidoComAResposta(pedido: string, frase: string): string {
+    const f = frase.replace(/\s+/g, ' ').replace(/[|]/g, '/').trim()
+    if (f === '') return pedido
+    const partes = pedido.split('|').map((p) => semAcentoMinusculo(p.trim()))
+    return partes.includes(semAcentoMinusculo(f)) ? pedido : `${pedido} | ${f}`
+}

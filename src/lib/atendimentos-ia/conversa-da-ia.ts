@@ -180,9 +180,9 @@ import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente
 import { acharReferencia, levantamentosParaIdentificar } from './referencia-por-numero-servidor'
 import { dependenciasDoServidor, destinosDoWhatsApp, enviarAoPrimeiroQueAceitar, etapaDoPreco, reenviarOArquivo } from './cadeia-do-sim'
 import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
-import { frasesDoItem, irmaPedida, pedidosDaCorrecao as pedidosDoAplicadorDaMensagem, type PedidoDoItem } from '@/lib/atendimentos-ia/aplicador'
+import { frasesDoItem, irmaPedida, itensCitados, pedidosDaCorrecao as pedidosDoAplicadorDaMensagem, type PedidoDoItem } from '@/lib/atendimentos-ia/aplicador'
 import { fotoDePe } from '@/lib/atendimentos-ia/foto-de-pe'
-import { linhasDoMotor, secoesComFuncionamento, secoesDaFicha, linhaComOEscritoPrevalecendo, textoComOEscritoPrevalecendo } from '@/lib/atendimentos-ia/secao-do-item'
+import { linhasDoMotor, secoesComFuncionamento, secoesDaFicha, linhaComOEscritoPrevalecendo, pedidoComAResposta, textoComOEscritoPrevalecendo } from '@/lib/atendimentos-ia/secao-do-item'
 import { comOTextoDaImagem, fraseDaFichaDeLevantamentoExistente, fraseDaImagemRecusada, fraseDeConfirmarDaImagem, fraseDeConfirmarDaImagemEmOutrasPalavras, textoDaImagemDaProposta } from '@/lib/atendimentos-ia/lido-da-imagem'
 import { criteriosQueSeparam, fraseDeQualOrcamento, fraseDeQualOrcamentoEmOutrasPalavras, type CriterioDoDesempate, fraseDoOrcamentoSemArquivo, lerOrcamentosDosLevantamentos, ordemDoOrcamento, orcamentosDaLista, pedidoDeAtualizar, pedidoDoResgate, type OpcaoDoOrcamento } from '@/lib/atendimentos-ia/resgate-do-orcamento'
 /** A saída gravada quando depois do "sim" só o arquivo foi enviado (12/11/2026, 4.3): o texto não sai ao vendedor, é a marca da resposta. */
@@ -2241,6 +2241,16 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // A RESPOSTA À PERGUNTA DE UM ITEM SÓ É DA LINHA DELE (18/12/2026, o tamanho do lambri: "155", e "maxim ar"): com o pedido gravado no turno da
         // ficha, a linha do item vem dele, e a resposta curta, solta, seria uma linha geral que a do item cala
         const daPerguntaDoItem = (() => { const e = etapaDasSaidas(saidas); return e?.etapa === 'responde-a-etapa-um' ? itensDaPergunta(e.saida) : [] })()
+        // as frases do vendedor sobre cada item neste turno, para gravar na linha dele depois do levantamento (22/12/2026: a resposta não se perde).
+        // A resposta à pergunta de UM item é dele inteira; a que cita itens vale, por frase, para cada item citado
+        const respostasDoItem = new Map<number, { pedido: string; frase: string }>()
+        if (daPerguntaDoItem.length) {
+            for (const [ordem, pedido] of pedidosGuardados) {
+                const frase = frasesDoItem(c.texto, ordem)
+                const cita = itensCitados(c.texto).size > 0
+                if (frase.trim() && (cita || (daPerguntaDoItem.length === 1 && daPerguntaDoItem[0] === ordem))) respostasDoItem.set(ordem, { pedido, frase })
+            }
+        }
         const textosDosPedidos = itensDaMontagem.flatMap((i) => {
             const p = pedidosGuardados.get(i.ordem)
             if (!p) return []
@@ -3319,6 +3329,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             const pedido = reditos.has(item.ordem) ? pedidosDaCorrecao.get(item.ordem) : undefined
             if (!pedido) return []
             const ditas = linhasDoItem(c.texto, item.ordem).join(' ')
+            if (ditas.trim()) respostasDoItem.set(item.ordem, { pedido, frase: ditas })
             // o tipo dito agora prevalece sobre a coluna da ficha ("Item 11 é pivotante" na linha da coluna "Porta externa giro")
             return [linhaComOEscritoPrevalecendo(linhaDoPedido(item, `${pedido} | ${ditas}`))]
         }
@@ -3401,6 +3412,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                         // só as frases da resposta que citam o item (21/12/2026): a maxim-ar do item 4 não entra na linha do 11; e o funcionamento dito por
                         // último na linha (a resposta, depois o escrito à mão) prevalece sobre a coluna
                         const daResposta_ = doItem ? frasesDoItem(c.texto, item.ordem) : ''
+                        if (daResposta_.trim()) respostasDoItem.set(item.ordem, { pedido: pedidoProprio, frase: daResposta_ })
                         const propria = linhaComOEscritoPrevalecendo(linhaDoPedido(item, daResposta_ ? `${pedidoProprio} | ${daResposta_}` : pedidoProprio))
                         const daFicha = [propria, ...(respondeASerie ? [c.texto] : [])]
                         const deNovo = padraoDaEsquadria(item, null, filtrarPeloAcumulado(tabela.candidatos, daFicha).lidos, tabela.candidatos, variaveisDaCandidata, respostaCurta,
@@ -3730,6 +3742,15 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         }
         gravado = true
         rastro.etapas.montar = montagemNoLog(aplicada.itens.length)
+        // A RESPOSTA DO VENDEDOR FICA NA LINHA DO ITEM (22/12/2026): "porta de giro", "lambri 155" — o próximo turno relê a linha com ela, e não
+        // pergunta de novo o que já foi respondido. Só fora do turno da ficha (lá o pedido inteiro é regravado da foto)
+        if (respostasDoItem.size && textoDaFicha === null && rastro.levantamento !== '-') {
+            const comResposta = new Map([...respostasDoItem].map(([o, r]): [number, string] => [o, pedidoComAResposta(r.pedido, r.frase)]).filter(([o, p]) => p !== respostasDoItem.get(o)!.pedido))
+            if (comResposta.size) {
+                const n = await gravarPedidos(c.tenantId, rastro.levantamento, comResposta)
+                rastro.etapas.montar = `${rastro.etapas.montar} respostas_no_item=${n}`
+            }
+        }
         // A AUTORIZAÇÃO, gravada no item DEPOIS do levantamento (18/11/2026): o "sim" com quem e quando, os pedidos novos, e o que venceu (a medida
         // ou a tipologia mudou) — pedido e liberação saem juntos. O pedido que já está em aberto, com a mesma medida, não se regrava
         for (const r of aplicada.recusas) {
