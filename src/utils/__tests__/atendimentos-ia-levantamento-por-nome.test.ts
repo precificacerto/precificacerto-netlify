@@ -8599,7 +8599,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | * pivotante/giro + puxador 1000 mm | CEREJEIRA REAL | 6T').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
             await chamarComMidia(foto())
-            expect(ultimoEnviado()).toBe('O item 2 (1.000 x 2.300): como ele é na obra?')
+            expect(ultimoEnviado()).toBe('Item 2 (1.000 x 2.300): é pivotante ou de giro?')
             llmResponde({})
             await chamar('porta de giro')
             expect(ultimoEnviado()).toMatch(/o arquivo está acima/)

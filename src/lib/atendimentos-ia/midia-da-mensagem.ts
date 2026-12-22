@@ -234,9 +234,12 @@ const FICHA_EM_GRADE = ' Se a foto for uma FICHA DE MEDIÇÃO EM GRADE (tabela c
     + ' escrito por cima), é item SEM vidro dito — nunca repita o vidro da linha de cima nem o da maioria das linhas. A sigla do vidro é número + letra: "6T" é vidro TEMPERADO de 6 mm, "8T" temperado de 8 mm — escreva a sigla e o que ela é ("6T (vidro'
     + ' temperado 6 mm)"); sigla que você não reconhece entra copiada e vira pergunta; (6) a nota fora da grade (no rodapé ou no cabeçalho: a cor, a linha) vale para TODAS as linhas'
     + ' que não disserem outra coisa, e a nota dentro de um círculo ou chave vale para as linhas que o círculo abraça (a cor escrita no círculo só nelas);'
-    + ' (7) em texto_da_imagem escreva UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
+    + ' (7) em texto_da_imagem, PRIMEIRO a linha "COLUNAS: nome (grupo); nome (grupo); …" com o nome de CADA coluna de X do cabeçalho, exatamente como'
+    + ' impresso, e o grupo dela (PVC, Alumínio…); DEPOIS UMA LINHA POR ITEM da ficha, na ordem, assim: "N) qtd | largura x altura como na ficha (largura x altura em mm) |'
     + ' ambiente | coluna marcada | o que está escrito na linha | adicionais", e depois as notas gerais; a COLUNA MARCADA é obrigatória em toda linha'
-    + ' (olhe o X de cada linha na horizontal, até o fim da grade; sem X, escreva "nenhuma coluna marcada") — sem ela o item não se fecha; (8) marca ou sigla que você não entende'
+    + ' (olhe o X de cada linha na horizontal, até o fim da grade; sem X, escreva "nenhuma coluna marcada") — sem ela o item não se fecha. A célula da'
+    + ' coluna marcada é UM nome da linha COLUNAS, copiado igual: nunca o sinal (X, asterisco, círculo), nunca a palavra "coluna", nunca dois nomes;'
+    + ' o que estiver escrito à mão vai na célula seguinte. A linha do item é só o que a FICHA diz: o que o vendedor escreveu na mensagem não entra nela; (8) marca ou sigla que você não entende'
     + ' (uma letra num quadrado, uma seta) entra copiada e vira pergunta — nunca escolha por ela.'
 /**
  * A ETAPA 1 É O APANHADO PELA REGRA (dono do produto, 21/12/2026): "A gente vai fazer um apanhado do que ele entendeu. Só que já existe uma

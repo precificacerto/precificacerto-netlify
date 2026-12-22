@@ -200,3 +200,13 @@ describe('os funcionamentos que a linha do item diz (22/12/2026, o item 11: a pe
         expect(funcionamentosDaLinha('9) 1 | 800 x 2100 | giro | porta de giro')).toEqual(['de giro'])
     })
 })
+
+describe('dois nomes DIFERENTES da lista na célula (22/12/2026): nenhum é escolhido', () => {
+    const { padronizarColunas } = jest.requireActual('@/lib/atendimentos-ia/secao-do-item') as typeof import('@/lib/atendimentos-ia/secao-do-item')
+    it('"Porta interna" e "Persiana" juntas: a linha fica como veio', () => {
+        const t = 'COLUNAS: Porta interna (PVC); Persiana (Alumínio)\n3) 1 | 800 x 2100 mm | Quarto | Porta interna Persiana | 6T'
+        const r = padronizarColunas(t)
+        expect(r.texto).toBe(t)
+        expect(r.conferidas).toBe(0)
+    })
+})
