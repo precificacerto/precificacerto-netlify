@@ -928,6 +928,11 @@ export function opcoesEmUmaFrase(opcoes: readonly string[]): string {
     while (fim < menor - ini - 1 && ps.every((p) => p[p.length - 1 - fim] === ps[0][ps[0].length - 1 - fim])) fim += 1
     if (ini === 0 && fim === 0) return ouLista([...opcoes])
     const meios = ps.map((p) => p.slice(ini, p.length - fim).join(' '))
+    // A ESCOLHA PRIMEIRO quando o que muda são palavras e o comum é longo (22/12/2026, o item 3 do Felipe: "é porta integrada simples ou dupla 02
+    // folhas de correr - belíssima 40?" foi lido como "é porta integrada?" e respondido "Sim"): "simples ou dupla (porta integrada 02 folhas…)".
+    // Número ou código no meio ("lambri duplo 100, 155 ou 210 mm", "PGX-100A ou PGX-101B") e comum curto ("porta sem ou com travessa") ficam como estavam
+    const comum = [...ps[0].slice(0, ini), ...ps[0].slice(ps[0].length - fim)]
+    if (comum.length >= 4 && !meios.some((m) => /\d/.test(m))) return `${ouLista(meios)} (${comum.join(' ')})`
     return [ps[0].slice(0, ini).join(' '), ouLista(meios), ps[0].slice(ps[0].length - fim).join(' ')].filter((x) => x !== '').join(' ')
 }
 /** A pergunta da troca de série que não alcançou todos os itens (17/12/2026): o PDF só sai depois dela. */
