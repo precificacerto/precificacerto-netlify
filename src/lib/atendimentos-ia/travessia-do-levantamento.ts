@@ -577,7 +577,7 @@ async function simDaFamilia(
     try {
         const c = await calcularOrcamento(tenantId, r.orcamento.id, undefined, undefined, escolha)
         doCalculo = `${travessia} calculo=ok liquido=${c.valor_total_liquido.toFixed(2)}${c.parcial ? ` parcial=sim faltas_de_preco=${c.faltas.length}` : ''}`
-        questionamentos = fraseDasPendencias(n, c.faltas.length + (c.aproximados?.length ?? 0))
+        questionamentos = null
         faltasDePreco = resumoDasFaltas(c.faltas)
         // a resposta diz o modo, em uma linha, quando não é o padrão (0034-B)
         if (escolha?.modo === 'pedido_total') questionamentos = [fraseDoPedidoTotal(n), questionamentos].filter(Boolean).join('\n\n')
@@ -619,7 +619,7 @@ export async function atualizarPeloPedido(
     try {
         const c = await calcularOrcamento(tenantId, orcamento.id)
         doCalculo = `orcamento=${orcamento.numero} atualizacao=pedido calculo=ok liquido=${c.valor_total_liquido.toFixed(2)}${c.parcial ? ` parcial=sim faltas_de_preco=${c.faltas.length}` : ''}${c.aproximados?.length ? ` aproximados=${c.aproximados.length}` : ''}`
-        questionamentos = fraseDasPendencias(n, c.faltas.length + (c.aproximados?.length ?? 0))
+        questionamentos = null
         faltasDePreco = resumoDasFaltas(c.faltas)
     } catch (e) {
         if (e instanceof ErroDoCalculo) return { calculoOk: false, rastro: `orcamento=${orcamento.numero} atualizacao=pedido calculo=recusou recusas=${e.recusas.length} parou=calculo motivo="${e.recusas.join(' | ').slice(0, 120)}"`, paraOVendedor: naoChegou(null, `o cálculo do orçamento ${n} recusou. Falta: ${e.recusas.join('; ')}`) }
@@ -660,16 +660,12 @@ export function fraseDoQueMudou(n: string, antes: FotoDoOrcamento, depois: FotoD
         pct('comissão', antes.comissao, depois.comissao), pct('reserva técnica', antes.reserva, depois.reserva), pct('lucro', antes.lucro, depois.lucro)].filter((x): x is string => x !== null)
     return partes.length === 0 ? null : `Atualizei o orçamento ${n} com os dados de hoje: ${partes.join('; ')}.`
 }
-/** Onde ficam as pendências dos orçamentos (dono do produto, 22/12/2026): a aba Atualizações da Conectividade. */
-export const ONDE_FICAM_AS_ATUALIZACOES = 'Conectividade › Atualizações'
 /**
- * O QUE FALTA NÃO VAI À CONVERSA (dono do produto, 22/12/2026: "todas as dúvidas, todos os materiais que não tiver preço [...] deverão estar ali,
- * nessas atualizações [...] fazendo com que o agente não envie na conversa o que está faltando"): a falta de preço e o valor aproximado ficam na
- * aba Atualizações; a conversa leva só esta linha, sem código nem frase — para o vendedor saber que o orçamento tem pendência. Sem nenhuma, nulo.
+ * NENHUMA OBSERVAÇÃO NA CONVERSA (dono do produto, 22/12/2026: "automaticamente já vai para a precificação [...] Caso tenha algum item sem preço
+ * ou qualquer correção [...] deve ir automaticamente para aquela seção de atualizações lá dentro da conectividade. Mas isso não impede do produto
+ * ser precificado sem nenhuma observação ali no agente"): a falta de preço e o valor aproximado ficam só na aba Atualizações; o "sim" não leva
+ * os questionamentos (as frases abaixo seguem para o arquivo e para quem as lê fora da conversa).
  */
-export function fraseDasPendencias(numero: number | string, quantas: number): string | null {
-    return quantas > 0 ? `O orçamento ${numero} tem pendências: elas estão em ${ONDE_FICAM_AS_ATUALIZACOES}.` : null
-}
 /** 0117: os VALORES APROXIMADOS do cálculo, uma linha por código; sem nenhum, nulo. A resposta de toda atualização os diz. */
 export function fraseDosAproximados(numero: number | string, aproximados: ReadonlyArray<{ codigo_do_motor: string; frase: string; esquadria: number }>): string | null {
     if (aproximados.length === 0) return null

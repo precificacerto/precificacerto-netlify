@@ -7261,8 +7261,10 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             await chamar('Gerson Boss, tenta de novo')
             llmResponde({ confirma: true })
             await chamar('sim')
-            // 0077: o "sim" sem mudança refaz a cadeia inteira também no parcial — o texto diz o que mudou (custo e preço), nunca "sem recálculo"
-            expect(ultimoEnviado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ \(igual\); preço de venda R\$ [\d.,]+ \(igual\)/)
+            // 0077: o "sim" sem mudança refaz a cadeia inteira também no parcial — o texto diz o que mudou (custo e preço), nunca "sem recálculo";
+            // desde 22/12/2026 o parcial sai como o completo: o resumo e, depois, o que mudou — sem observação do que falta
+            expect(ultimoEnviado()).toMatch(/\n\nAtualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ \(igual\); preço de venda R\$ [\d.,]+ \(igual\)/)
+            expect(ultimoEnviado()).not.toMatch(SEM_OBSERVACAO)
             expect(ultimoEnviado()).not.toContain('sem recálculo')
             expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
             expect(erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).pop()).toMatch(/ atualizacao=sim .*calculo=ok /)

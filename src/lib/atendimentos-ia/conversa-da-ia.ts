@@ -173,7 +173,7 @@ import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import { conferirMidiaBaixada, fraseDaMidiaRecusadaPelaIa, fraseDaRecusa, instrucaoDaRajada, leituraDaMidia, marcaNoLog, type AnexoParaOModelo } from '@/lib/atendimentos-ia/midia-da-mensagem'
 import { baixarMidia } from '@/lib/atendimentos-ia/midia-do-wuzapi'
 import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
-import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDasPendencias, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
+import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
 import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoSimples, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, pedidoSemNumero, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
@@ -2121,7 +2121,6 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     const calc = await calcularOrcamento(c.tenantId, achado.orc.id)
                     const etapa = await etapaDoPreco(c.tenantId, achado.orc.id, deps)
                     sim = { rastro: `orcamento=${n} calculo=ok ${etapa.rastro}`, paraOVendedor: etapa.paraOVendedor, ...(etapa.enviadoPara ? { enviadoPara: etapa.enviadoPara, idDoEnvio: etapa.idDoEnvio ?? null } : {}),
-                        ...(fraseDasPendencias(exibido, calc.faltas.length + (calc.aproximados?.length ?? 0)) ? { questionamentos: fraseDasPendencias(exibido, calc.faltas.length + (calc.aproximados?.length ?? 0)) as string } : {}),
                         ...(resumoDasFaltas(calc.faltas) ? { faltasDePreco: resumoDasFaltas(calc.faltas) } : {}) }
                 } catch (e) {
                     sim = e instanceof ErroDoCalculo
@@ -2149,7 +2148,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             // o resumo do 0061: só o orçamento pelo NOME, o estado (completo ou PARCIAL com o que falta) e o arquivo; nada de quantidade de itens nem cor.
             // O que falta já vai NOMEADO no resumo: o texto dos questionamentos não se repete
             // O RESUMO SIMPLES (07/12/2026): arquivo entregue, nada faltando e todos com valor — o nome do cliente, uma linha por orçamento e o total. Senão, o resumo de sempre
-            const simples = entregue && !(sim.faltasDePreco && sim.faltasDePreco.total > 0) && feitos.length > 0
+            // sem observação na conversa (dono do produto, 22/12/2026): o parcial também sai no resumo simples; o que falta fica em Atualizações
+            const simples = entregue && feitos.length > 0
                 ? fraseDoResumoSimples(lev.nome, feitos.map((o) => ({ numeroExibido: numeroDoResumo(o), familias: o.familias, valor: o.valor }))) : null
             const cabeca = simples ?? (quais ? fraseDoResumoCalculado(lev, quais, entregue, sim.faltasDePreco ?? null) : resumo)
             const resto = entregue ? [simples ? avisoSemOsPercentuaisMantidos(sim.aviso) : sim.aviso] : [sim.paraOVendedor ?? fraseDoArquivoQueNaoChegou(null, 'o orçamento não foi gerado'), sim.aviso]
@@ -4022,8 +4022,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // o AVISO da atualização (o orçamento já atualizado; a edição manual substituída) vai junto do arquivo, por texto — nunca em silêncio
                 // O RESUMO SIMPLES (07/12/2026, dono do produto): depois do PDF, o cliente, uma linha por orçamento (número, família e valor) e o total; sem a frase dos percentuais mantidos
                 const doLevantamento = ordemDoOrcamento(await lerOrcamentosDosLevantamentos(c.tenantId, [{ id: rastro.levantamento, nome }]).catch((): never[] => []))
-                const simples = !(sim.faltasDePreco && sim.faltasDePreco.total > 0)
-                    ? fraseDoResumoSimples(nome, doLevantamento.map((o) => ({ numeroExibido: numeroDoResumo(o), familias: o.familias, valor: o.valor }))) : null
+                // sem observação na conversa (dono do produto, 22/12/2026): o parcial também sai no resumo simples; o que falta fica em Atualizações
+                const simples = fraseDoResumoSimples(nome, doLevantamento.map((o) => ({ numeroExibido: numeroDoResumo(o), familias: o.familias, valor: o.valor })))
                 const texto = [simples, simples ? avisoSemOsPercentuaisMantidos(sim.aviso) : sim.aviso, sim.questionamentos].filter(Boolean).join('\n\n')
                 if (texto) return await responder(texto, levantamento.desfecho, `${semApanhado ? `${semApanhado} ` : ''}so_arquivo=sim`, false)
                 // a SAÍDA é gravada mesmo sem texto: é ela que marca a entrada como respondida (o reenvio do WUZAPI não conduz de novo) e diz ao
