@@ -4365,10 +4365,12 @@ describe('(30) as etapas declaradas na conversa: a ação manda, a falta é nome
  * 1ª chamada 45 s → a falha nomeada ao vendedor e a linha [IA] ANTES do fim do turno; redação 15 s → cai para o rascunho e segue;
  * envio 30 s → o turno termina com log e a saída gravada sem id. O critério de aceitação: NENHUM caminho termina sem resposta ao vendedor.
  */
-describe('(31) os prazos das chamadas externas: 45 s no modelo, 15 s na redação, 30 s no envio — nenhum caminho termina sem resposta', () => {
+describe('(31) os prazos das chamadas externas: 90 s no modelo, 15 s na redação, 30 s no envio — nenhum caminho termina sem resposta', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const R = () => require('@/lib/atendimentos-ia/redacao-da-resposta') as typeof import('@/lib/atendimentos-ia/redacao-da-resposta')
-    const PRAZO_DO_MODELO = 45_000
+    // 90 s desde 22/12/2026: a avaliação do caso 07 (a ficha) perdeu a resposta do vendedor por prazo-esgotado aos 45 s em 4 de 7 rodadas
+    // (o modelo pensa 2 a 4 mil tokens nela); os 45 s eram de quando a função morria aos 60 s, e a rota tem 300 s desde 04/11/2026
+    const PRAZO_DO_MODELO = 90_000
     const PRAZO_DA_REDACAO = 15_000
     const PRAZO_DO_ENVIO = 30_000
     /** Deixa as promessas em curso andarem (o banco falso e o fetch são microtarefas) sem avançar o relógio. */
