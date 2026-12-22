@@ -8493,6 +8493,23 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.largura_mm).toBe(800)
             expect(linhaIa().pop()).toContain('tipologia_do_modelo_recusada=1')
         })
+        it('a correção: a COR que o modelo propõe e a mensagem não diz sai, e o item fica com a que tinha (22/12/2026, o caso 07: o "preto" da legenda antiga, no histórico, pintava todos os itens)', async () => {
+            ((estado.db.orcamentista_mp_categoria as Linha[]).find((x) => x.categoria_chave === 'PERFIL') as { config: { cores: string[] } }).config.cores = ['BRANCO', 'PRETO']
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: FICHA, itens: LIDOS })
+            await chamarComMidia(foto())
+            const antes = itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil
+            expect(antes).not.toBe('PRETO')
+            llmResponde({ itens: [{ ordem: 1, cor_perfil: 'PRETO' }, { ordem: 2, largura_mm: 800, cor_perfil: 'PRETO' }] })
+            await chamar('o item 2 tem 800 de largura')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil).toBe(antes)
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.cor_perfil).not.toBe('PRETO')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 2)?.largura_mm).toBe(800)
+            // a cor DITA na mensagem entra
+            llmResponde({ itens: [{ ordem: 1, cor_perfil: 'PRETO' }] })
+            await chamar('o item 1 é preto')
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.cor_perfil).toBe('PRETO')
+        })
         it('a série que não alcança um item: a resposta diz qual, pergunta "Fica assim?", e o PDF só sai no sim', async () => {
             estado.db.orcamentista_fornecedor_tipologia = [
                 { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: '40' },
