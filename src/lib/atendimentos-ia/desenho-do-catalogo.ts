@@ -39,7 +39,9 @@ export type DesenhoDoCatalogo = {
  * FIGURA, nomeada (a regra de 11/11/2026), até a figura ser refeita.
  */
 export const figuraPropria = (caminho: string | null | undefined): boolean => /^tipologias\/proprio-[a-z0-9-]+\//.test(caminho ?? '')
-export const soFigurasProprias = <T extends Pick<DesenhoDoCatalogo, 'caminho_no_storage'>>(linhas: readonly T[]): T[] => linhas.filter((l) => figuraPropria(l.caminho_no_storage))
+// a linha SEM arquivo fica: a falta dela já é nomeada ("está no índice sem arquivo no Storage"); sai só a que aponta um arquivo do WVetro
+export const soFigurasProprias = <T extends Pick<DesenhoDoCatalogo, 'caminho_no_storage'>>(linhas: readonly T[]): T[] =>
+    linhas.filter((l) => l.caminho_no_storage === null || figuraPropria(l.caminho_no_storage))
 export const FONTE_POR_VARIAVEL = 'por_variavel'
 export const FONTE_PRINCIPAL = 'principal'
 
