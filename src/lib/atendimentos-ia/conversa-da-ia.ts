@@ -996,7 +996,9 @@ const tokens = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && 
  * primeira mensagem de uma sessão; em 04/11 uma delas passou de 49 s e a função morreu aos 60 s. Estourado, o vendedor recebe
  * `FALHA_PRAZO_DA_IA` e a linha `[IA]` sai ANTES do fim do turno, com o motivo.
  */
-export const PRAZO_DA_PRIMEIRA_CHAMADA_MS = 45_000
+// 90 s desde 22/12/2026: aos 45 s a resposta do vendedor à ficha (série, item 11, persiana — o modelo pensa 2 a 4 mil tokens nela) se perdia
+// por prazo-esgotado em 4 de 7 avaliações; os 45 s eram de quando a função morria aos 60 s, e a rota tem 300 s desde 04/11/2026
+export const PRAZO_DA_PRIMEIRA_CHAMADA_MS = 90_000
 
 /**
  * A 1ª CHAMADA, COM A CONTINUAÇÃO DA LISTA CORTADA (dono do produto, 24/11/2026): `stop_reason=max_tokens` nunca vira "não respondeu". As

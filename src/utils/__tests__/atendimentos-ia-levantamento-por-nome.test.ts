@@ -5207,9 +5207,9 @@ describe('(36) a 1ª chamada em fluxo: stream, 10 s até os cabeçalhos, uma rep
         expect(estado.chamadasDaLlm[1].corpo).toEqual(estado.chamadasDaLlm[0].corpo)
     })
 
-    it('os cabeçalhos chegam, mas o corpo em fluxo não termina: o prazo GERAL de 45 s derruba a leitura — prazo-esgotado com os cabeçalhos medidos', async () => {
+    it('os cabeçalhos chegam, mas o corpo em fluxo não termina: o prazo GERAL de 90 s derruba a leitura — prazo-esgotado com os cabeçalhos medidos', async () => {
         const { turno } = await turnoPendurado(() => { estado.corpoPendura = true }, 'Levantamento Casa do João: DP-02 1200 x 1000, 1 unidade, branco, temperado 5mm')
-        await avancar(44_999)
+        await avancar(89_999)
         expect(enviados()).toEqual([])
         await avancar(1)
         expect((await turno).status).toBe(200)
@@ -5217,9 +5217,9 @@ describe('(36) a 1ª chamada em fluxo: stream, 10 s até os cabeçalhos, uma rep
         expect(escritasNoEstado()).toEqual([])
         const [noEstouro] = linhaIa()
         expect(noEstouro).toContain('desfecho=prazo-esgotado')
-        expect(noEstouro).toContain('limite_ms=45000 cabecalhos_ms=')
+        expect(noEstouro).toContain('limite_ms=90000 cabecalhos_ms=')
         expect(noEstouro).toContain('corpo=interrompido')
-        expect(noEstouro).toMatch(/ia_ms=45000 .* ia_cabecalhos_ms=\d+ ia_primeiro_token_ms=- ia_tentativas=1 ia_request_id=req_teste_\d+/)
+        expect(noEstouro).toMatch(/ia_ms=90000 .* ia_cabecalhos_ms=\d+ ia_primeiro_token_ms=- ia_tentativas=1 ia_request_id=req_teste_\d+/)
     })
 
     it('o evento error no meio do fluxo é a falha da IA (erro-da-llm), com o tipo no log — nunca uma proposta pela metade', async () => {
