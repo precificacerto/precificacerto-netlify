@@ -127,3 +127,15 @@ describe('a resposta do vendedor sobre o item prevalece sobre a coluna e o escri
         expect(nova).toMatch(/Porta externa/)
     })
 })
+
+describe('a marca da coluna, como o modelo a escreve em outra leitura (22/12/2026)', () => {
+    it('"asterisco coluna pivotante" (sem o "na") também perde a marca: "coluna" não é o extra', () => {
+        const nova = linhaComOEscritoPrevalecendo('11) 1 | 1000 x 2300 mm | Hall | asterisco coluna pivotante | + puxador 1000 mm | circulado CEREJEIRA REAL')
+        expect(nova).not.toMatch(/\bcoluna\b/i)
+        expect(nova).not.toMatch(/asterisco/i)
+        expect(nova).toMatch(/pivotante/)
+    })
+    it('"marcado (X)" e "X na coluna Fixo" também', () => {
+        expect(linhaComOEscritoPrevalecendo('12) 1 | 750 x 1500 mm | Fundos | X na coluna Fixo | — | 6T')).not.toMatch(/\bcoluna\b/i)
+    })
+})
