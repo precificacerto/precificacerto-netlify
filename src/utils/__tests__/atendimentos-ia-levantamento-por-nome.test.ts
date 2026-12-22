@@ -8347,15 +8347,20 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamarComMidia(foto())
             expect(ultimoEnviado()).toMatch(/: o arquivo está acima\.\n\nConfere\? Responda sim, ou o número do item e o que corrigir\.$/)
         })
-        it('o "sim" a esse levantamento confere o limite: a pergunta curta sai, e o item fica com o pedido de autorização', async () => {
+        it('O "SIM" AO LEVANTAMENTO NÃO CONFERE MAIS O LIMITE (dono do produto, 22/12/2026: "Após a confirmação do levantamento, não será mais aplicado o filtro e parâmetros, evoluindo direto à precificação"): o item fora do limite fica com a tipologia, sem "Posso manter assim e precificar?"', async () => {
             estado.download = { bytes: FOTO }
             const ALTO = FICHA.replace('150 x 120 (1500 x 1200 mm)', '150 x 250 (1500 x 2500 mm)')
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: ALTO, itens: [{ ...LIDOS[0], altura_mm: 2500 }, LIDOS[1]] })
             await chamarComMidia(foto())
             llmResponde({ confirma: true })
             await chamar('sim')
-            expect(ultimoEnviado()).toContain('Posso manter assim e precificar?')
-            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)).toEqual(expect.objectContaining({ tipologia: null, limite_tipologia: 'DP-02', limite_altura_mm: 2500 }))
+            // a frase vem da função, não de um literal escrito aqui (assercao-negativa-que-nunca-falha)
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { PERGUNTA_DO_LIMITE } = require('@/lib/atendimentos-ia/tipologia-padrao') as typeof import('@/lib/atendimentos-ia/tipologia-padrao')
+            expect(ultimoEnviado()).not.toContain(PERGUNTA_DO_LIMITE)
+            expect(ultimoEnviado()).not.toMatch(/passa do limite/)
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)).toEqual(expect.objectContaining({ tipologia: 'DP-02', limite_tipologia: null }))
+            expect(linhaIa().pop()).not.toContain('roteiro=passo5:limites')
         })
         it('depois do "sim", o motor lê o PEDIDO guardado: o item sem tipo recebe a tipologia pela linha da ficha, sem a foto', async () => {
             estado.download = { bytes: FOTO }
