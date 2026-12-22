@@ -8583,6 +8583,48 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toMatch(/o arquivo está acima/)
             expect(itensDe(doPedro()?.id).find((i) => i.largura_mm === 800)?.tipologia).toBe('LBX-155')
         })
+        it('A LINHA SEM TIPO DO MOTOR, COM DOIS FUNCIONAMENTOS, TAMBÉM NOMEIA A DÚVIDA (22/12/2026: "camarão" e "basculante", que o motor não tem, perguntam "é basculante ou camarão?") (22/12/2026, o item 11 lido como "nenhuma coluna clara (asterisco entre Porta externa giro e Pivotante)": a pergunta é "giro ou pivotante?", não "como ele é na obra?")', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
+                ['LBX-155', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'Porta de giro'], ['PPV-VID', 'PORTA PIVOTANTE PARA VIDRO - LINHA 30', 'Porta pivotante']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null as string | null })),
+            ]
+            const motor = (estado.db.orcamentista_motor_perfil as Linha[])[0]?.motor_id ?? MOTOR
+            estado.db.orcamentista_motor_perfil.push(
+                { motor_id: motor, tipologia: 'LBX-100', perfil: 'LB-010/VEZA', descricao: 'LAMBRI DUPLO 100 MM' },
+                { motor_id: motor, tipologia: 'LBX-155', perfil: 'LB-020/VEZA', descricao: 'LAMBRI DUPLO 155 MM' })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | asterisco entre basculante e camarão | CEREJEIRA REAL | sem vidro').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toMatch(/^Item 2 \(1\.000 x 2\.300\): é (basculante ou camarão|camarão ou basculante)\?$/)
+        })
+
+        it('A MARCA ENTRE DUAS COLUNAS NOMEIA A DÚVIDA (22/12/2026, o item 11 lido como "nenhuma coluna clara (asterisco entre Porta externa giro e Pivotante)": a pergunta é "giro ou pivotante?", não "como ele é na obra?")', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
+                ['LBX-155', 'PORTA DE GIRO COM LAMBRI LB-020 - L-30', 'Porta de giro'], ['PPV-VID', 'PORTA PIVOTANTE PARA VIDRO - LINHA 30', 'Porta pivotante']]) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: d, tipo, larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                ...['PGV-100ST', 'LBX-100', 'LBX-155', 'PPV-VID'].map((t, i) => ({ id: `o-r${i}`, fornecedor_id: 'f-wolff', tipologia: t, linha: 'LINHA 30', serie: null as string | null })),
+            ]
+            const motor = (estado.db.orcamentista_motor_perfil as Linha[])[0]?.motor_id ?? MOTOR
+            estado.db.orcamentista_motor_perfil.push(
+                { motor_id: motor, tipologia: 'LBX-100', perfil: 'LB-010/VEZA', descricao: 'LAMBRI DUPLO 100 MM' },
+                { motor_id: motor, tipologia: 'LBX-155', perfil: 'LB-020/VEZA', descricao: 'LAMBRI DUPLO 155 MM' })
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'Hall | nenhuma coluna clara (asterisco entre Porta externa giro e Pivotante) | CEREJEIRA REAL, * + puxador 1000 mm | sem vidro').replace('75 x 85 (750 x 850 mm)', '100 x 230 (1000 x 2300 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 1000, altura_mm: 2300, vidro: '6T' }] })
+            await chamarComMidia(foto())
+            expect(ultimoEnviado()).toMatch(/^Item 2 \(1\.000 x 2\.300\): é (de giro ou pivotante|pivotante ou de giro)\?$/)
+        })
+
         it('A RESPOSTA SOBRE O ITEM FICA GRAVADA NELE (22/12/2026, o item 11 do levantamento 43: a ficha diz "pivotante/giro", o vendedor responde "porta de giro", e a correção "trocar para lambri 155" voltava a perguntar "como ele é na obra?")', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const [t, d, tipo] of [['PGV-100ST', 'PORTA DE GIRO PARA VIDRO - L-30', 'Porta de giro'], ['LBX-100', 'PORTA DE GIRO COM LAMBRI LB-010 - L-30', 'Porta de giro'],
