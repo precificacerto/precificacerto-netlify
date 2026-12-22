@@ -6927,8 +6927,25 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
      * uma linha por código. Devolve as linhas dos códigos.
      */
     const ABERTURA_DO_PARCIAL = 'O orçamento 1 saiu PARCIAL — falta 1 valor. Para completar, preciso de:'
+    /**
+     * O QUE FALTA NÃO VAI À CONVERSA (dono do produto, 22/12/2026): a conversa leva só a linha das pendências, e a falta nomeada fica gravada
+     * (`orcamentista_orcamento_falta`, o que a aba Atualizações mostra). O texto das faltas é montado do que foi gravado no cálculo vigente.
+     */
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const TL = () => require('@/lib/atendimentos-ia/travessia-do-levantamento') as typeof import('@/lib/atendimentos-ia/travessia-do-levantamento')
+    const PENDENCIAS_DO_1 = () => TL().fraseDasPendencias(1, 1) as string
+    const doQueFalta = () => {
+        const itens = (estado.db.orcamentista_orcamento_item ?? []) as Linha[]
+        const vigente = new Map(itens.map((i) => [String(i.id), String(i.calculo_id)]))
+        const faltas = ((estado.db.orcamentista_orcamento_falta ?? []) as Linha[])
+            .filter((f) => vigente.get(String(f.orcamento_item_id)) === String(f.calculo_id))
+            .map((f) => ({ codigo_do_motor: String(f.codigo_do_motor), frase: String(f.frase), esquadria: Number(f.esquadria) }))
+        return TL().fraseDosQuestionamentos(1, faltas) ?? ''
+    }
     const questionamento = (t: string) => {
-        const [abertura, ...linhas] = t.split('\n')
+        expect(t).toContain(PENDENCIAS_DO_1())
+        expect(t).not.toContain('saiu PARCIAL')
+        const [abertura, ...linhas] = doQueFalta().split('\n')
         expect(abertura).toBe(ABERTURA_DO_PARCIAL)
         expect(estado.documentosDoOrcamento).toHaveLength(1)
         expect(textoDoOrcamentoEnviado()).toContain('PARCIAL — falta 1 valor')
@@ -7100,7 +7117,8 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         llmResponde({ nome: 'Gerson Boss', itens: ESQUADRIAS.map((e) => ({ ...e, cor_perfil: 'Roxo' })) })
         await chamar(MENSAGEM.replace('perfil branco', 'perfil roxo'))
         expect(ehConfirmacaoDoArquivo(ultimoEnviado(), 'Gerson Boss')).toBe(true)
-        const r = await confirmarApanhado()
+        expect(await confirmarApanhado()).toContain(PENDENCIAS_DO_1())
+        const r = doQueFalta()
         expect(r.split('\n')[0]).toMatch(/^O orçamento 1 saiu PARCIAL — faltam \d+ valores\. Para completar, preciso de:$/)
         // os OITO perfis com variante de cor — e também o BZ0006 e o BZ0010, de variante única BRANCO: a variante única só serve para a cor que é
         const codigos = r.split('\n').filter((l) => l.startsWith('• ')).map((l) => /^• (?:\[[A-Z]+\] )?(\S+)/.exec(l)?.[1]).sort()
@@ -7200,8 +7218,9 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             expect(linhaIa().pop()).toMatch(/ fala=descartada_sobre_valor(\s|$)/)
             llmResponde({ confirma: true, fala: FALA_DO_VALOR })
             await chamar('sim')
-            expect(ultimoEnviado().split('\n')[0]).toBe(ABERTURA_DO_PARCIAL)
-            expect(ultimoEnviado()).toMatch(/• \[FORNECEDOR\] 1023\/WOLFF \(CLICK GUIA [^\n]* \(item 1\)\./)
+            expect(ultimoEnviado()).toContain(PENDENCIAS_DO_1())
+            expect(doQueFalta().split('\n')[0]).toBe(ABERTURA_DO_PARCIAL)
+            expect(doQueFalta()).toMatch(/• \[FORNECEDOR\] 1023\/WOLFF \(CLICK GUIA [^\n]* \(item 1\)\./)
             estado.db.orcamentista_tabela_item.push(ITEM_1023(36.54, 6.09))
             // o "sim" que evoluiu fechou a pergunta em aberto: o vendedor volta ao levantamento PELO NOME, e o arquivo sai de novo para conferir
             llmResponde({ nome: 'Gerson Boss', fala: FALA_DO_VALOR })
@@ -7232,7 +7251,8 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             await chamar(MENSAGEM)
             llmResponde({ confirma: true })
             await chamar('sim')
-            expect(ultimoEnviado().split('\n')[0]).toBe(ABERTURA_DO_PARCIAL)
+            expect(ultimoEnviado()).toContain(PENDENCIAS_DO_1())
+            expect(doQueFalta().split('\n')[0]).toBe(ABERTURA_DO_PARCIAL)
             const materiaisAntes = (estado.db.orcamentista_orcamento_item_material ?? []).length
             const faltasAntes = (estado.db.orcamentista_orcamento_falta ?? []).length
             const doOrcamentoAntes = estado.documentosDoOrcamento.length
@@ -10833,7 +10853,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         semNumeroInterno(ultimoEnviado(), 14)
     })
 
-    it('PARCIAL: o resumo diz quantos valores faltam e quais — "— PARCIAL, faltam N: <lista>" — e o texto dos questionamentos não se repete', async () => {
+    it('PARCIAL: o resumo diz PARCIAL e aponta para Atualizações — sem os códigos que faltam (22/12/2026: o que falta não vai à conversa)', async () => {
         await fecharDp02('Casa do João')
         comSigla()
         lev('Casa do João').numero = 31
@@ -10845,7 +10865,8 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await comPerguntaPendente()
         await chamar('orçamento 31-PVC')
         semModelo()
-        expect(ultimoEnviado()).toBe('Orçamento 31-PVC (Casa do João) — PARCIAL, faltam 1: 1023/WOLFF.')
+        expect(ultimoEnviado()).toBe('Orçamento 31-PVC (Casa do João) — PARCIAL: as pendências estão em Conectividade › Atualizações.')
+        expect(ultimoEnviado()).not.toContain('1023')
         expect(ultimoEnviado()).not.toContain('Para completar')
     })
 

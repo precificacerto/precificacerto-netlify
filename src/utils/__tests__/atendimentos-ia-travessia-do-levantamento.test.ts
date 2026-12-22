@@ -484,7 +484,7 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         expect(calculo.chamadas).toEqual([[T, id]])
         expect(etapa.chamadas).toEqual([id])
     })
-    it('4.3 (12/11/2026): o cálculo PARCIAL leva os QUESTIONAMENTOS ao "sim", e o número que recebeu o arquivo segue junto', async () => {
+    it('4.3 (12/11/2026; 22/12/2026): o cálculo PARCIAL leva ao "sim" só a linha das pendências (o que falta fica em Atualizações), e o número que recebeu o arquivo segue junto', async () => {
         calculo.resposta = () => ({ valor_total_liquido: 100, valor_total_bruto: 120, parcial: true, faltas: [
             { codigo_do_motor: 'SF92/WOLFF', frase: 'SF92/WOLFF não está na tabela de preço.', esquadria: 1 },
             { codigo_do_motor: 'SF92/WOLFF', frase: 'SF92/WOLFF não está na tabela de preço.', esquadria: 3 },
@@ -494,12 +494,8 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         const r = await atravessarNoSim(T, LEV, naEtapa)
         expect(r.rastro).toContain('calculo=ok liquido=100.00 parcial=sim faltas_de_preco=3')
         expect(r.enviadoPara).toBe('5551999990000')
-        expect(r.questionamentos).toBe([
-            'O orçamento 1 saiu PARCIAL — faltam 2 valores. Para completar, preciso de:',
-            // a frase que começa pelo código não o repete: o código uma vez, e as esquadrias no fim
-            '• SF92/WOLFF não está na tabela de preço (itens 1, 3).',
-            '• VIDRO (item 2): o vidro “mini boreal” bate com 5 itens.',
-        ].join('\n'))
+        expect(r.questionamentos).toBe('O orçamento 1 tem pendências: elas estão em Conectividade › Atualizações.')
+        expect(r.questionamentos).not.toContain('SF92')
     })
     it('os questionamentos: um valor é "falta 1 valor"; sem falta, nada a perguntar', () => {
         expect(fraseDosQuestionamentos(4, [{ codigo_do_motor: 'X', frase: 'x', esquadria: 1 }])).toBe('O orçamento 4 saiu PARCIAL — falta 1 valor. Para completar, preciso de:\n• X (item 1): x.')

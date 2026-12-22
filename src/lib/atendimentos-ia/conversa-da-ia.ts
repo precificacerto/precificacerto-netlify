@@ -173,7 +173,7 @@ import type { MidiaDaMensagem } from '@/lib/atendimentos-ia/payload-wuzapi'
 import { conferirMidiaBaixada, fraseDaMidiaRecusadaPelaIa, fraseDaRecusa, instrucaoDaRajada, leituraDaMidia, marcaNoLog, type AnexoParaOModelo } from '@/lib/atendimentos-ia/midia-da-mensagem'
 import { baixarMidia } from '@/lib/atendimentos-ia/midia-do-wuzapi'
 import { transcreverAudio } from '@/lib/atendimentos-ia/transcricao-do-audio'
-import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDosQuestionamentos, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
+import { atravessarNoSim, atualizarPeloPedido, fraseDoErroDoSistema, fraseDasPendencias, resumoDasFaltas, type ResultadoDoSim } from './travessia-do-levantamento'
 import { calcularOrcamento, ErroDoCalculo, faltaDoParcial } from './orcamento-calculado'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
 import { avisoSemOsPercentuaisMantidos, numeroDoResumo, fraseDoNumeroInexistente, fraseDoResumoCalculado, fraseDoResumoSimples, fraseDoResumoDoLevantamento, ehConfirmacaoCurta, MARCA_DO_LEVANTAMENTO_MOSTRADO, nomeDoOrcamento, numeroCitado, numeroDoComplemento, pedidoSemNumero, referenciaPorNumero, travaDeCoerencia, type ReferenciaPorNumero } from './referencia-por-numero'
@@ -2121,7 +2121,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     const calc = await calcularOrcamento(c.tenantId, achado.orc.id)
                     const etapa = await etapaDoPreco(c.tenantId, achado.orc.id, deps)
                     sim = { rastro: `orcamento=${n} calculo=ok ${etapa.rastro}`, paraOVendedor: etapa.paraOVendedor, ...(etapa.enviadoPara ? { enviadoPara: etapa.enviadoPara, idDoEnvio: etapa.idDoEnvio ?? null } : {}),
-                        ...(fraseDosQuestionamentos(exibido, calc.faltas) ? { questionamentos: fraseDosQuestionamentos(exibido, calc.faltas) as string } : {}),
+                        ...(fraseDasPendencias(exibido, calc.faltas.length + (calc.aproximados?.length ?? 0)) ? { questionamentos: fraseDasPendencias(exibido, calc.faltas.length + (calc.aproximados?.length ?? 0)) as string } : {}),
                         ...(resumoDasFaltas(calc.faltas) ? { faltasDePreco: resumoDasFaltas(calc.faltas) } : {}) }
                 } catch (e) {
                     sim = e instanceof ErroDoCalculo
