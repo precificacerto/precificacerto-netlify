@@ -492,7 +492,7 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         ]
         const d = (textos: string[]) => tipos(padraoDaEsquadria(item, null, filtrarPeloAcumulado(todas, textos).lidos, todas, undefined, '', textos).decisao)
         const PIV = '11) 1 | 1000 x 2300 mm | Hall | Porta externa | CEREJEIRA REAL | + puxador 1000 mm'
-        expect(d([PIV, 'Item 11 é pivotante com puxador de 1000 mm'])).toEqual(['L30-PPILB-020'])
+        expect(d([`${PIV} | Item 11 é pivotante com puxador de 1000 mm`])).toEqual(['L30-PPILB-020'])
         expect(d([`${PIV} | sem vidro dito | Item 11 é pivotante`])).toEqual(['L30-PPILB-020'])
         // o vidro dito continua valendo
         expect(d([`${PIV} | 6T | Item 11 é pivotante`])).toEqual(['L30-PPIVVID'])
