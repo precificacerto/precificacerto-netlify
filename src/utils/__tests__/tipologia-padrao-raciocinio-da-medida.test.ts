@@ -666,3 +666,54 @@ describe('a porta de giro com lambri do item 11 (21/12/2026)', () => {
         expect(tipologiaDe(daPorta('Porta de giro').decisao)).toBe('L30-PG100ST')
     })
 })
+
+/**
+ * A RESPOSTA ESCOLHE ENTRE AS QUE SÓ A DESCRIÇÃO SEPARA (22/12/2026, o item 3 do Felipe): a pergunta foi "é simples ou dupla (porta integrada 02 folhas…)?",
+ * o vendedor respondeu "simples" duas vezes, e o decisor devolvia SEM_NATURAL — a resposta só era lida quando a diferença era a linha.
+ */
+describe('22/12/2026: a resposta do vendedor escolhe a candidata pela palavra que só ela tem', () => {
+    const c = (tipologia: string, descricao: string) => ({
+        tipologia, descricao, tipo: 'Porta de correr', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', linha: null as string | null,
+        larg_min_mm: null as number | null, larg_max_mm: null as number | null, alt_min_mm: null as number | null, alt_max_mm: null as number | null, caminho: 'LINHA 25 (BELÍSSIMA) › 40',
+    })
+    const integradas = [c('BL40-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 40'), c('BL40-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 40')]
+    const item = { ...itemVazio(3), largura_mm: 1500, altura_mm: 2350, quantidade: 1 }
+    const LINHA = '3) 1 | 1500 x 2350 mm | Suíte | Persiana + vidros de correr | LINHA 25 | 6T'
+    const decide = (resposta: string) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(integradas, [LINHA]).lidos, integradas, undefined, resposta, [LINHA]).decisao
+    it('sem resposta, as duas ficam em aberto (SEM_NATURAL)', () => {
+        expect(motivoDe(decide(''))).toBe('SEM_NATURAL')
+    })
+    it('"simples" escolhe a simples, "dupla" a dupla', () => {
+        expect(decide('simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
+        expect(decide('Dupla')).toMatchObject({ tipologia: 'BL40-PCI201' })
+        // a palavra que nenhuma descrição tem ("sim", "é") não atrapalha
+        expect(decide('sim, é simples')).toMatchObject({ tipologia: 'BL40-PCI200' })
+    })
+    it('a palavra que as duas têm ("integrada", "sim") não escolhe', () => {
+        expect(motivoDe(decide('integrada'))).toBe('SEM_NATURAL')
+        expect(motivoDe(decide('Sim'))).toBe('SEM_NATURAL')
+        // a palavra que NENHUMA descrição tem ("mesmo") não atrapalha
+        expect(decide('simples mesmo')).toMatchObject({ tipologia: 'BL40-PCI200' })
+        // a palavra negada não escolhe: "não é dupla" não escolhe a dupla
+        expect(motivoDe(decide('não é dupla'))).toBe('SEM_NATURAL')
+    })
+})
+
+describe('22/12/2026: com três candidatas, a resposta escolhe a que tem TODAS as palavras que separam', () => {
+    const c = (tipologia: string, descricao: string) => ({
+        tipologia, descricao, tipo: 'Porta de correr', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA', linha: null as string | null,
+        larg_min_mm: null as number | null, larg_max_mm: null as number | null, alt_min_mm: null as number | null, alt_max_mm: null as number | null, caminho: 'LINHA 25 (BELÍSSIMA) › 40',
+    })
+    const tres = [c('PX-200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 40'), c('PX-201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 40'),
+        c('PX-202', 'PORTA INTEGRADA SIMPLES REFORÇADA PARA VENTO 02 FOLHAS DE CORRER - BELÍSSIMA 40')]
+    const item = { ...itemVazio(3), largura_mm: 1500, altura_mm: 2350, quantidade: 1 }
+    const LINHA = '3) 1 | 1500 x 2350 mm | Suíte | Persiana + vidros de correr | LINHA 25 | 6T'
+    const decide = (resposta: string) => padraoDaEsquadria(item, null, filtrarPeloAcumulado(tres, [LINHA]).lidos, tres, undefined, resposta, [LINHA]).decisao
+    it('"simples reforçada": a única com as duas', () => {
+        expect(decide('simples reforçada')).toMatchObject({ tipologia: 'PX-202' })
+    })
+    it('"simples" sozinha fica entre duas; "para" não é palavra que separa', () => {
+        expect(motivoDe(decide('simples'))).toBe('SEM_NATURAL')
+        expect(motivoDe(decide('para simples'))).toBe('SEM_NATURAL')
+    })
+})
