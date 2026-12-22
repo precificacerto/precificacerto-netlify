@@ -173,3 +173,30 @@ describe('a coluna marcada em LISTA FECHADA (22/12/2026: a mesma linha da ficha 
         expect(padronizarColunas(t)).toEqual({ texto: t, conferidas: 0, itens: 1, comCabecalho: false })
     })
 })
+
+describe('o mesmo nome de coluna em dois grupos (22/12/2026, a leitura real: "Vidros Correr" no PVC e no Alumínio)', () => {
+    const { padronizarColunas } = jest.requireActual('@/lib/atendimentos-ia/secao-do-item') as typeof import('@/lib/atendimentos-ia/secao-do-item')
+    const CAB = 'COLUNAS: Vidros Correr (PVC); Fixo (PVC); Vidros Correr (Alumínio); Pivotante (Alumínio)'
+    it('sem grupo na célula: o nome é conferido, sem grupo (a família sai do resto da ficha)', () => {
+        const r = padronizarColunas(`${CAB}\n12) 1 | 750 x 1500 mm | Fundos | Vidros Correr | FIXO | 6T`)
+        expect(r.texto.split('\n')[1]).toBe('12) 1 | 750 x 1500 mm | Fundos | Vidros Correr | FIXO | 6T')
+        expect(r.conferidas).toBe(1)
+    })
+    it('com o grupo na célula: o grupo dela vale', () => {
+        const r = padronizarColunas(`${CAB}\n6) 1 | 1500 x 1450 mm | Jantar | Alumínio Vidros Correr (X) | 6T`)
+        expect(r.texto.split('\n')[1]).toBe('6) 1 | 1500 x 1450 mm | Jantar | Alumínio Vidros Correr | 6T')
+    })
+})
+
+describe('os funcionamentos que a linha do item diz (22/12/2026, o item 11: a pergunta nomeia a dúvida, não "como ele é na obra?")', () => {
+    const { funcionamentosDaLinha } = jest.requireActual('@/lib/atendimentos-ia/secao-do-item') as typeof import('@/lib/atendimentos-ia/secao-do-item')
+    it('giro e pivotante na mesma linha: as duas, na ordem', () => {
+        expect(funcionamentosDaLinha('11) 1 | 1000 x 2300 mm | Sala | Porta externa giro | pivotante')).toEqual(['de giro', 'pivotante'])
+    })
+    it('um só: nenhuma dúvida a nomear', () => {
+        expect(funcionamentosDaLinha('4) 1 | 600 x 600 mm | Banho | Maxim ar | 4mm')).toEqual(['maxim-ar'])
+    })
+    it('o mesmo dito duas vezes conta uma', () => {
+        expect(funcionamentosDaLinha('9) 1 | 800 x 2100 | giro | porta de giro')).toEqual(['de giro'])
+    })
+})
