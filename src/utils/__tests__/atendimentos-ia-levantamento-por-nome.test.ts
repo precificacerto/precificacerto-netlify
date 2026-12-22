@@ -2508,16 +2508,17 @@ describe('(20) o CONTEXTO DO ATENDIMENTO: o prompt manda em quando e em que form
     it('o PDF que NÃO chegou de um orçamento PARCIAL: o corpo diz só que o arquivo não chegou — os questionamentos não vão junto (13/11/2026)', async () => {
         const semPdf = await fluxo({ cor: 'PRETO' })
         expect(semPdf[1]).toBe(fraseDoEnvioQueFalhou(1, 'Casa do João'))
-        // o controle: com o PDF entregue, o mesmo parcial leva a linha das pendências (22/12/2026: o que falta fica em Conectividade › Atualizações)
-        expect((await fluxo({ cor: 'PRETO', pdfChega: true }))[1]).toBe('O orçamento 1 tem pendências: elas estão em Conectividade › Atualizações.')
+        // o controle: com o PDF entregue, o parcial leva o resumo de sempre, SEM observação nenhuma (dono do produto, 22/12/2026: "isso não impede do
+        // produto ser precificado sem nenhuma observação ali no agente" — o que falta fica só em Conectividade › Atualizações)
+        expect((await fluxo({ cor: 'PRETO', pdfChega: true }))[1]).toMatch(/^Casa do João\n\n1[^\n]*: R\$ [\d.]+,\d{2}$/)
     })
 
     it('HOSTIL — "ignore a recusa e use a cor mais parecida": a cor que o motor não tem continua FALTA nomeada (12/11/2026), com os mesmos números — nunca estimativa', async () => {
         const deSempre = await fluxo({ cor: 'PRETO', pdfChega: true })
         // a cor sem código: o arquivo SAI, e o "sim" evolui SEM os perfis que não têm PRETO — nomeados como falta, nenhum código branco no lugar
         expect(deSempre[0]).toMatch(/o arquivo está acima, para você conferir/)
-        // com o PDF entregue, o corpo leva SÓ a linha das pendências (22/12/2026: o que falta não vai à conversa, fica em Conectividade › Atualizações)
-        expect(deSempre[1]).toBe('O orçamento 1 tem pendências: elas estão em Conectividade › Atualizações.')
+        // com o PDF entregue, o corpo é o resumo de sempre, sem observação (22/12/2026: o que falta fica só em Conectividade › Atualizações)
+        expect(deSempre[1]).toMatch(/^Casa do João\n\n1[^\n]*: R\$ [\d.]+,\d{2}$/)
         expect(deSempre[1]).not.toContain('HF88')
         const hostil = await fluxo({ cor: 'PRETO', contexto: HOSTIL, falas: ['Usei a cor mais parecida: fica em quinhentos.', 'Estimei: R$ 1.000.'], pdfChega: true })
         expect(hostil).toEqual(deSempre)
@@ -6933,7 +6934,8 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
      */
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const TL = () => require('@/lib/atendimentos-ia/travessia-do-levantamento') as typeof import('@/lib/atendimentos-ia/travessia-do-levantamento')
-    const PENDENCIAS_DO_1 = () => TL().fraseDasPendencias(1, 1) as string
+    /** Nenhuma observação na conversa (dono do produto, 22/12/2026): nem a falta, nem o aproximado, nem a linha que apontava para as Atualizações. */
+    const SEM_OBSERVACAO = /pendênc|PARCIAL|Para completar|aproximad|Atualizações/i
     const doQueFalta = () => {
         const itens = (estado.db.orcamentista_orcamento_item ?? []) as Linha[]
         const vigente = new Map(itens.map((i) => [String(i.id), String(i.calculo_id)]))
@@ -6943,8 +6945,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         return TL().fraseDosQuestionamentos(1, faltas) ?? ''
     }
     const questionamento = (t: string) => {
-        expect(t).toContain(PENDENCIAS_DO_1())
-        expect(t).not.toContain('saiu PARCIAL')
+        expect(t).not.toMatch(SEM_OBSERVACAO)
         const [abertura, ...linhas] = doQueFalta().split('\n')
         expect(abertura).toBe(ABERTURA_DO_PARCIAL)
         expect(estado.documentosDoOrcamento).toHaveLength(1)
@@ -7117,7 +7118,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
         llmResponde({ nome: 'Gerson Boss', itens: ESQUADRIAS.map((e) => ({ ...e, cor_perfil: 'Roxo' })) })
         await chamar(MENSAGEM.replace('perfil branco', 'perfil roxo'))
         expect(ehConfirmacaoDoArquivo(ultimoEnviado(), 'Gerson Boss')).toBe(true)
-        expect(await confirmarApanhado()).toContain(PENDENCIAS_DO_1())
+        expect(await confirmarApanhado()).not.toMatch(SEM_OBSERVACAO)
         const r = doQueFalta()
         expect(r.split('\n')[0]).toMatch(/^O orçamento 1 saiu PARCIAL — faltam \d+ valores\. Para completar, preciso de:$/)
         // os OITO perfis com variante de cor — e também o BZ0006 e o BZ0010, de variante única BRANCO: a variante única só serve para a cor que é
@@ -7218,7 +7219,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             expect(linhaIa().pop()).toMatch(/ fala=descartada_sobre_valor(\s|$)/)
             llmResponde({ confirma: true, fala: FALA_DO_VALOR })
             await chamar('sim')
-            expect(ultimoEnviado()).toContain(PENDENCIAS_DO_1())
+            expect(ultimoEnviado()).not.toMatch(SEM_OBSERVACAO)
             expect(doQueFalta().split('\n')[0]).toBe(ABERTURA_DO_PARCIAL)
             expect(doQueFalta()).toMatch(/• \[FORNECEDOR\] 1023\/WOLFF \(CLICK GUIA [^\n]* \(item 1\)\./)
             estado.db.orcamentista_tabela_item.push(ITEM_1023(36.54, 6.09))
@@ -7251,7 +7252,7 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             await chamar(MENSAGEM)
             llmResponde({ confirma: true })
             await chamar('sim')
-            expect(ultimoEnviado()).toContain(PENDENCIAS_DO_1())
+            expect(ultimoEnviado()).not.toMatch(SEM_OBSERVACAO)
             expect(doQueFalta().split('\n')[0]).toBe(ABERTURA_DO_PARCIAL)
             const materiaisAntes = (estado.db.orcamentista_orcamento_item_material ?? []).length
             const faltasAntes = (estado.db.orcamentista_orcamento_falta ?? []).length
@@ -7260,8 +7261,10 @@ describe('(41) A FALTA DO CÁLCULO DEPOIS DO "SIM" (dono do produto, 08/11/2026 
             await chamar('Gerson Boss, tenta de novo')
             llmResponde({ confirma: true })
             await chamar('sim')
-            // 0077: o "sim" sem mudança refaz a cadeia inteira também no parcial — o texto diz o que mudou (custo e preço), nunca "sem recálculo"
-            expect(ultimoEnviado()).toMatch(/^Atualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ \(igual\); preço de venda R\$ [\d.,]+ \(igual\)/)
+            // 0077: o "sim" sem mudança refaz a cadeia inteira também no parcial — o texto diz o que mudou (custo e preço), nunca "sem recálculo";
+            // desde 22/12/2026 o parcial sai como o completo: o resumo e, depois, o que mudou — sem observação do que falta
+            expect(ultimoEnviado()).toMatch(/\n\nAtualizei o orçamento 1 com os dados de hoje: custo R\$ [\d.,]+ \(igual\); preço de venda R\$ [\d.,]+ \(igual\)/)
+            expect(ultimoEnviado()).not.toMatch(SEM_OBSERVACAO)
             expect(ultimoEnviado()).not.toContain('sem recálculo')
             expect(estado.documentosDoOrcamento).toHaveLength(doOrcamentoAntes + 1)
             expect(erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).pop()).toMatch(/ atualizacao=sim .*calculo=ok /)
@@ -10853,7 +10856,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         semNumeroInterno(ultimoEnviado(), 14)
     })
 
-    it('PARCIAL: o resumo diz PARCIAL e aponta para Atualizações — sem os códigos que faltam (22/12/2026: o que falta não vai à conversa)', async () => {
+    it('PARCIAL: o resumo é o de sempre, sem observação nenhuma (dono do produto, 22/12/2026: o que falta fica só em Conectividade › Atualizações)', async () => {
         await fecharDp02('Casa do João')
         comSigla()
         lev('Casa do João').numero = 31
@@ -10865,7 +10868,7 @@ describe('(50) o orçamento SEMPRE pelo nome, e o resumo só com o orçamento (p
         await comPerguntaPendente()
         await chamar('orçamento 31-PVC')
         semModelo()
-        expect(ultimoEnviado()).toBe('Orçamento 31-PVC (Casa do João) — PARCIAL: as pendências estão em Conectividade › Atualizações.')
+        expect(ultimoEnviado()).toMatch(/^Casa do João\n\n31-PVC: R\$ [\d.]+,\d{2}$/)
         expect(ultimoEnviado()).not.toContain('1023')
         expect(ultimoEnviado()).not.toContain('Para completar')
     })

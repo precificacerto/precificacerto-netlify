@@ -494,8 +494,8 @@ describe('(7) o gatilho do "sim" ENCADEIA travessia -> cálculo -> etapa do pre�
         const r = await atravessarNoSim(T, LEV, naEtapa)
         expect(r.rastro).toContain('calculo=ok liquido=100.00 parcial=sim faltas_de_preco=3')
         expect(r.enviadoPara).toBe('5551999990000')
-        expect(r.questionamentos).toBe('O orçamento 1 tem pendências: elas estão em Conectividade › Atualizações.')
-        expect(r.questionamentos).not.toContain('SF92')
+        // nenhuma observação ao vendedor (dono do produto, 22/12/2026): o que falta fica só em Conectividade › Atualizações
+        expect(r.questionamentos).toBeUndefined()
     })
     it('os questionamentos: um valor é "falta 1 valor"; sem falta, nada a perguntar', () => {
         expect(fraseDosQuestionamentos(4, [{ codigo_do_motor: 'X', frase: 'x', esquadria: 1 }])).toBe('O orçamento 4 saiu PARCIAL — falta 1 valor. Para completar, preciso de:\n• X (item 1): x.')
@@ -1027,15 +1027,5 @@ describe('juntarResultados: a falha de uma família não some quando a outra env
     it('uma família só: o resultado volta intacto', () => {
         const x = { rastro: 'a', paraOVendedor: 'ok', aviso: 'av' }
         expect(juntarResultados([{ familia: 'PVC', r: x }])).toBe(x)
-    })
-})
-
-describe('22/12/2026: o que falta não vai à conversa — a frase das pendências aponta para Conectividade › Atualizações', () => {
-    const { fraseDasPendencias } = jest.requireActual('@/lib/atendimentos-ia/travessia-do-levantamento') as typeof import('@/lib/atendimentos-ia/travessia-do-levantamento')
-    it('com pendências, uma linha só, sem código nem frase do que falta', () => {
-        expect(fraseDasPendencias('43-ALU', 1)).toBe('O orçamento 43-ALU tem pendências: elas estão em Conectividade › Atualizações.')
-    })
-    it('sem pendência, nada', () => {
-        expect(fraseDasPendencias('43-ALU', 0)).toBeNull()
     })
 })
