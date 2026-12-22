@@ -229,7 +229,7 @@ describe('nenhuma figura do WVetro sai no levantamento nem no orçamento (dono d
             linha('Y', 'tipologias/pvc/b.jpg'),
             linha('Z', null),
         ]
-        expect(soFigurasProprias(linhas as never).map((l) => l.codigo)).toEqual(['BL40-JC200', 'DP-01', 'Z'])
+        expect(soFigurasProprias(linhas).map((l) => l.codigo)).toEqual(['BL40-JC200', 'DP-01', 'Z'])
     })
     it('a pasta só conta no começo do caminho', () => {
         expect(figuraPropria('tipologias/proprio-aluminio/a.png')).toBe(true)
