@@ -568,6 +568,10 @@ describe('18/12/2026: a linha geral é preferência, e a pergunta da etapa 1 diz
         expect(opcoesEmUmaFrase(['lambri duplo 100 mm', 'lambri duplo 155 mm'])).toBe('lambri duplo 100 ou 155 mm')
         expect(opcoesEmUmaFrase(['janela', 'porta'])).toBe('janela ou porta')
         expect(opcoesEmUmaFrase(['porta (sem travessa)', 'porta (com travessa)'])).toBe('porta sem ou com travessa')
+        // a escolha PRIMEIRO, e o que as opções têm em comum entre parênteses (22/12/2026, o item 3 do Felipe: "é porta integrada simples ou dupla 02
+        // folhas…?" foi lido como "é porta integrada?", e o vendedor respondeu "Sim" e depois "integrada")
+        expect(opcoesEmUmaFrase(['porta integrada simples 02 folhas de correr - belíssima 40', 'porta integrada dupla 02 folhas de correr - belíssima 40']))
+            .toBe('simples ou dupla (porta integrada 02 folhas de correr - belíssima 40)')
     })
     it('a pergunta informal é da etapa 1, e diz o item', () => {
         expect(ehPerguntaDaEtapaUm('Item 11 (1.000 x 2.300): é lambri duplo 100, 155 ou 210 mm?')).toBe(true)

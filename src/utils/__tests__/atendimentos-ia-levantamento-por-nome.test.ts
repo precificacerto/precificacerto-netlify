@@ -8558,6 +8558,28 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamarComMidia(foto())
             expect(ultimoEnviado()).toBe('Item 2 (800 x 2.100): é porta de giro para vidro - l-30 PGX-100A ou PGX-101B?')
         })
+        it('A RESPOSTA QUE NÃO DECIDE não recebe a mesma pergunta idêntica: o agente diz que não deu para escolher e repete só a escolha (22/12/2026, o item 3 do Felipe: "Sim" e "integrada" receberam três vezes a mesma frase)', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            for (const t of ['PGX-100A', 'PGX-101B']) {
+                estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'PORTA DE GIRO PARA VIDRO - L-30', tipo: 'Porta de giro', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: 2500 })
+            }
+            estado.download = { bytes: FOTO }
+            const X = FICHA.replace('WC | Maxim ar | MIV', 'WC | porta de giro | MIV').replace('75 x 85 (750 x 850 mm)', '80 x 210 (800 x 2100 mm)')
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [LIDOS[0], { ...LIDOS[1], largura_mm: 800, altura_mm: 2100 }] })
+            await chamarComMidia(foto())
+            const primeira = ultimoEnviado()
+            expect(primeira).toBe('Item 2 (800 x 2.100): é porta de giro para vidro - l-30 PGX-100A ou PGX-101B?')
+            llmResponde({})
+            await chamar('Sim')
+            const segunda = ultimoEnviado()
+            expect(segunda).not.toBe(primeira)
+            expect(segunda).toBe(`Com essa resposta não deu para escolher. Só falta isto:\n${primeira}`)
+            // a terceira, se a resposta ainda não decide, também não repete a segunda
+            llmResponde({})
+            await chamar('porta')
+            expect(ultimoEnviado()).not.toBe(segunda)
+            expect(ultimoEnviado()).toMatch(/PGX-100A ou PGX-101B\?$/)
+        })
         it('a resposta "giro" à pergunta de UM item entra na linha dele: a próxima pergunta já é entre as portas de giro (18/12/2026)', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const t of ['PGX-100A', 'PGX-101B']) {
