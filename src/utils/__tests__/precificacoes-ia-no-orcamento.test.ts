@@ -75,15 +75,22 @@ describe('a fiação no Novo Orçamento', () => {
         expect(corpo('handleAddPrecificacoes')).toContain('secoesComAsTabelas(')
         expect(corpo('handleAddPrecificacoes')).toContain('quantity: 1')
     })
-    it('a lista sai das tabelas do vendedor do orçamento, filtradas pelo usuário', () => {
-        const lista = fonte.slice(fonte.indexOf('const precificacoesIA = '), fonte.indexOf('const precificacoesIA = ') + 600)
+    it('a lista sai das tabelas do vendedor do orçamento, filtradas pelo usuário — TODAS, nos itens ou não', () => {
+        const lista = fonte.slice(fonte.indexOf('const todasAsPrecificacoes = '), fonte.indexOf('const todasAsPrecificacoes = ') + 600)
         expect(lista).toContain('tabelasQueOUsuarioVe(empProductTables')
         expect(lista).toContain('selectedEmployeeId')
         expect(lista).toContain('vendedorId: currentUser?.employee_id')
-        expect(lista).toContain('budgetItems.map(i => i.product_id)')
-        // a seleção mora DENTRO da seção da tabela de produtos (23/12/2026: "podem ser unificadas, já começando com o produto")
-        expect(fonte).toContain('handleAddPrecificacoes(precificacoesIA.disponiveis.filter(d => d.tabelaId === section.tableId && precificacoesMarcadas.includes(d.id)))')
-        expect(fonte.match(/data-precificacoes-ia/g)).toHaveLength(1)
+        expect(lista).toContain('[],\n    ).disponiveis')
+    })
+    it('o seletor mora DENTRO da seção da tabela de produtos, e a seleção é o conjunto de linhas', () => {
+        expect(fonte).toContain('opcoes={precificacoesDaTabela(section.tableId!)}')
+        expect(fonte).toContain('selecionadas={precificacoesNaSecao(section.tableId!)}')
+        expect(fonte).toContain('onTrocar={(ids) => trocarPrecificacoes(section.tableId!, ids)}')
+        expect(fonte.match(/<SeletorDePrecificacoes/g)).toHaveLength(1)
+        const t = corpo('trocarPrecificacoes')
+        // as que entram viram linhas pelo caminho de sempre; as que saem tiram as linhas DELAS, só nesta tabela
+        expect(t).toContain('if (entram.length) void handleAddPrecificacoes(entram)')
+        expect(t).toContain('!(i.commission_table_id === tableId && i.product_id && saem.includes(i.product_id))')
     })
     it('o vendedor começa pela tabela que tem precificação I.A.', () => {
         expect(fonte).toContain('const firstTable = comPrecificacaoIA || productTables[0] || serviceTables[0]')
