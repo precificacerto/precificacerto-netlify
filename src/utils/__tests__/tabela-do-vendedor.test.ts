@@ -33,8 +33,10 @@ describe('decidirTabela', () => {
 })
 
 describe('o código e o nome do produto do orçamento', () => {
-    it('IA-<número> e "Orçamento I.A. Nº <número> — <cliente>"', () => {
-        expect(codigoDoProdutoDoOrcamento(7)).toBe('IA-7')
-        expect(nomeDoProdutoDoOrcamento(7, '  Augusto Anschau ')).toBe('Orçamento I.A. Nº 7 — Augusto Anschau')
+    it('IA-<número próprio> e "<número exibido> — <cliente>" (23/12/2026: o número que o vendedor usa, 43-ALU)', () => {
+        expect(codigoDoProdutoDoOrcamento(24)).toBe('IA-24')
+        expect(nomeDoProdutoDoOrcamento('43-ALU', '  Anderson Mateus Fuhr ')).toBe('43-ALU — Anderson Mateus Fuhr')
+        // o orçamento manual ou de antes (sem família) exibe o número próprio
+        expect(nomeDoProdutoDoOrcamento('7', 'Augusto Anschau')).toBe('7 — Augusto Anschau')
     })
 })
