@@ -340,8 +340,15 @@ export type GravacaoDaPrecificacao = FiscalDaTela & {
     tributos_manuais?: TributosManuais | null
 }
 
-/** Para onde o orçamento salvo vai como produto: a tabela do vendedor da conversa, ou o aviso nomeado de por que não vai (16/11/2026). */
-export type DestinoDoProdutoDoOrcamento = { tabela: { id: string; nome: string } | null; aviso: string | null }
+/**
+ * Para onde o orçamento salvo vai como produto: a tabela do vendedor da conversa, ou o aviso nomeado de por que não vai (16/11/2026). Desde 23/12/2026
+ * o servidor JÁ GRAVOU o produto quando responde: `produto` é o que ele gravou (nulo quando não gravou, e então `aviso` diz por quê).
+ */
+export type DestinoDoProdutoDoOrcamento = {
+    tabela: { id: string; nome: string } | null
+    aviso: string | null
+    produto?: { id: string; code: string; sale_price: number; commission_table_id: string } | null
+}
 
 // ── A OPERAÇÃO INTERNA (20261110000001, dono do produto, 10/11/2026) ─────────────────────────────────────────────────────────────
 const emCentavos = (v: number) => Math.round(v * 100)

@@ -75,12 +75,13 @@ export function PrecificacaoDoOrcamento({ id, sinal = 0, aoMudarOArquivo, comLin
         const corpo = (await r.json().catch(() => ({}))) as {
             arquivo?: { nomeDoArquivo: string } | null; recusas_do_arquivo?: string[]; fiscal_sobrescrito?: CampoDivergente[]
             tabela_do_vendedor?: { id: string; nome: string } | null; aviso_da_tabela?: string | null
+            produto_do_orcamento?: DestinoDoProdutoDoOrcamento['produto']
         }
         if (corpo.arquivo) messageApi.success(`Arquivo gerado: ${corpo.arquivo.nomeDoArquivo}`)
         if (corpo.fiscal_sobrescrito?.length) messageApi.info(`O fiscal gravado voltou ao padrão (registrado): ${rastroDoFiscalSobrescrito(corpo.fiscal_sobrescrito)}`)
         setRecusasDoArquivo(corpo.recusas_do_arquivo ?? [])
-        // a releitura vem DEPOIS de a tela gravar o produto do orçamento na tabela (`onOrcamentoSalvo`): reler antes remontaria a tela no meio
-        return { tabela: corpo.tabela_do_vendedor ?? null, aviso: corpo.aviso_da_tabela ?? null }
+        // o produto do orçamento já foi gravado pelo servidor nesta mesma rota (23/12/2026): a tela só diz o que houve
+        return { tabela: corpo.tabela_do_vendedor ?? null, aviso: corpo.aviso_da_tabela ?? null, produto: corpo.produto_do_orcamento ?? null }
     }, [id, messageApi])
 
     const recalcular = useCallback(async () => {
