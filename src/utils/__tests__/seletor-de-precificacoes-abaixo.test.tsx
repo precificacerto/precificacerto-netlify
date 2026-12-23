@@ -8,7 +8,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 
 const recebidas: Array<Record<string, unknown>> = []
-jest.mock('@/components/ui/app-select.component', () => ({ Select: (props: Record<string, unknown>) => { recebidas.push(props); return null } }))
+jest.mock('@/components/ui/app-select.component', () => ({ Select: (props: Record<string, unknown>): null => { recebidas.push(props); return null } }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -18,7 +18,7 @@ const { SeletorDePrecificacoes, ALINHAMENTO_ABAIXO, alturaDaLista } = require('@
 it('o Select recebe o alinhamento que nunca vira para cima, a colocação embaixo e a lista alta', () => {
     const host = document.createElement('div')
     const root = createRoot(host)
-    const opcao = { orcamentoId: 'o1', codigo: 'IA-1', numeroExibido: '1', cliente: 'x', valorVenda: 1, rotulo: '1 — x', produtoId: 'p1', tabelaId: 'T', bloqueio: null, gerar: false }
+    const opcao = { orcamentoId: 'o1', codigo: 'IA-1', numeroExibido: '1', cliente: 'x', valorVenda: 1, rotulo: '1 — x', produtoId: 'p1', tabelaId: 'T', bloqueio: null as string | null, gerar: false }
     act(() => root.render(<SeletorDePrecificacoes opcoes={[opcao]} selecionadas={[]} onTrocar={() => {}} urlDaPrecificacao={() => ''} />))
     const p = recebidas[recebidas.length - 1]
     expect(p.dropdownAlign).toBe(ALINHAMENTO_ABAIXO)
