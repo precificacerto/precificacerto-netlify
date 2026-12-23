@@ -52,8 +52,8 @@ const ORCAMENTO: OrcamentoNaPrecificacao = {
 }
 const EMPRESA: EmpresaDoPreco = { usuario: USUARIO, calcBase: CALC_BASE, icmsDaUf: 17, ibsDaEmpresa: 0.1, cbsDaEmpresa: 0.9 }
 
-function formar() {
-    const r = formarPrecoDoOrcamento(ORCAMENTO, EMPRESA)
+function formar(orcamento: OrcamentoNaPrecificacao = ORCAMENTO) {
+    const r = formarPrecoDoOrcamento(orcamento, EMPRESA)
     if ('faltas' in r) throw new Error(r.faltas.join('; '))
     return r
 }
@@ -132,6 +132,17 @@ describe('a decupagem do produto do orçamento devolve a precificação', () => 
         expect(aviso).toMatch(/^A decupagem de "43-ALU — Anderson Mateus Fuhr" usa as despesas da configuração de hoje — a precificação não guardou as dela: sem desconto, o lucro sai R\$ [\d.]+,\d\d, e a precificação formou R\$ [\d.]+,\d\d\.$/)
         // o produto que não é de precificação não ganha aviso
         expect(avisosDaDecupagem([{ ...item(comoATela)[0], ehPrecificacao: false }], lucroDe(comoATela))).toEqual([])
+    })
+
+    it('o IA-14 medido: IBS 1 e CBS 11 À MÃO, com 50% de redução — o produto leva as reduções, e a decupagem devolve o por fora e o lucro', () => {
+        const r = formar({ ...ORCAMENTO, tributos_manuais: { icms: { pct: 10 }, pis_cofins: { pct: 0 }, ibs: { pct: 1 }, cbs: { pct: 11 }, reducao_ibs: { pct: 50 }, reducao_cbs: { pct: 50 } } })
+        const prod = produtoGravado(r)
+        expect([prod.ibs_pct, prod.cbs_pct, prod.iva_reduction_ibs_pct, prod.iva_reduction_cbs_pct]).toEqual([1, 11, 50, 50])
+        const { linha } = decupar(prod, 0)
+        const { p } = r.conta
+        expect([centavos(linha('por_fora_ibs')), centavos(linha('por_fora_cbs')), centavos(linha('lucro'))])
+            .toEqual([centavos(p.taxIbsValue), centavos(p.taxCbsValue), centavos(p.valorDa('profit'))])
+        expect(p.taxCbsValue).toBeGreaterThan(0)
     })
 
     it('COM DESCONTO (5%): decompõe a partir da precificação — o lucro cai, os congelados ficam, o residual segue zero', () => {
