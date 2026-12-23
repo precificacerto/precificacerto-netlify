@@ -70,3 +70,38 @@ export function tabelasQueOUsuarioVe(
     if (!usuario.vendedorId || vendedorDoOrcamento !== usuario.vendedorId) return []
     return [...tabelasDoVendedorDoOrcamento]
 }
+
+const normalizado = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+export type ClienteDaPrecificacao = { nome: string; telefone: string | null }
+export type DecisaoDoCliente =
+    | { tipo: 'cadastrado'; customerId: string }
+    | { tipo: 'novo'; nome: string; telefone: string | null }
+    | { tipo: 'nada'; aviso: string | null }
+
+/**
+ * O CLIENTE que o orçamento carrega das precificações (dono do produto, 23/12/2026: "carrega automaticamente ali o nome do cliente"). Só quando o
+ * orçamento ainda não tem cliente, e todas as precificações são do MESMO cliente (pelo nome, sem caixa nem acento):
+ * - um cadastro de Clientes com esse nome → ele;
+ * - nenhum → cliente novo com o nome (e o telefone, quando o levantamento tem), pelo caminho manual que já existe;
+ * - mais de um cadastro com o nome → nada, e o aviso diz quantos (escolher um seria adivinhar).
+ * Clientes diferentes entre as precificações também não preenchem nada: o aviso nomeia os dois primeiros.
+ */
+export function clienteDasPrecificacoes(
+    clientes: readonly ClienteDaPrecificacao[],
+    cadastrados: readonly { id: string; name?: string | null }[],
+    jaTemCliente: boolean,
+): DecisaoDoCliente {
+    if (jaTemCliente || clientes.length === 0) return { tipo: 'nada', aviso: null }
+    const nomes = [...new Set(clientes.map((c) => normalizado(c.nome)).filter(Boolean))]
+    if (nomes.length === 0) return { tipo: 'nada', aviso: null }
+    if (nomes.length > 1) {
+        const exibidos = [...new Set(clientes.map((c) => c.nome.trim()))]
+        return { tipo: 'nada', aviso: `As precificações são de clientes diferentes (${exibidos.slice(0, 2).join(' e ')}${exibidos.length > 2 ? ' e outros' : ''}): escolha o cliente do orçamento.` }
+    }
+    const iguais = cadastrados.filter((c) => normalizado(String(c.name ?? '')) === nomes[0])
+    if (iguais.length === 1) return { tipo: 'cadastrado', customerId: iguais[0].id }
+    const nome = clientes[0].nome.trim()
+    if (iguais.length > 1) return { tipo: 'nada', aviso: `Há ${iguais.length} clientes cadastrados com o nome "${nome}": escolha o do orçamento.` }
+    return { tipo: 'novo', nome, telefone: clientes.find((c) => c.telefone)?.telefone ?? null }
+}

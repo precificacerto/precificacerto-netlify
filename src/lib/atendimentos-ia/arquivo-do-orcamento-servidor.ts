@@ -232,9 +232,9 @@ async function lerEmpresa(tenantId: string): Promise<{ empresa: EmpresaDoArquivo
     }
 }
 
-async function lerClienteEVendedor(tenantId: string, levantamentoId: string | null, nomeDoOrcamento: string) {
+export async function lerClienteEVendedor(tenantId: string, levantamentoId: string | null, nomeDoOrcamento: string) {
     const vazio: Omit<ClienteDoArquivo, 'nome'> = { telFixo: null, celular: null, email: null, tel2: null, endereco: null, ieRg: null, cep: null, cnpjCpf: null }
-    if (!levantamentoId) return { cliente: { nome: nomeDoOrcamento, ...vazio } as ClienteDoArquivo, vendedor: null, emailDoVendedor: null, dataEntrega: null }
+    if (!levantamentoId) return { cliente: { nome: nomeDoOrcamento, ...vazio } as ClienteDoArquivo, vendedor: null, vendedorEmployeeId: null as string | null, emailDoVendedor: null, dataEntrega: null }
     const l = ((await ler('orcamentista_levantamento', db().from('orcamentista_levantamento').select('nome, telefone, email, endereco, data_entrega, vendedor_nome, vendedor_employee_id')
         .eq('tenant_id', tenantId).eq('id', levantamentoId).maybeSingle())) ?? {}) as Linha
     const telefone = texto(l.telefone)
@@ -247,7 +247,7 @@ async function lerClienteEVendedor(tenantId: string, levantamentoId: string | nu
     }
     return {
         cliente: { ...vazio, nome: texto(l.nome) ?? nomeDoOrcamento, telFixo: tipo === 'fixo' ? telefone : null, celular: tipo === 'celular' ? telefone : null, email: texto(l.email), endereco: texto(l.endereco) },
-        vendedor: texto(l.vendedor_nome), emailDoVendedor, dataEntrega: texto(l.data_entrega),
+        vendedor: texto(l.vendedor_nome), vendedorEmployeeId: funcionario, emailDoVendedor, dataEntrega: texto(l.data_entrega),
     }
 }
 
