@@ -9,8 +9,9 @@ const estado: {
     caller: { user_id: string; tenant_id: string; role: string; is_super_admin: boolean } | null
     funcionario: { id: string } | null
     orcamentos: Array<Record<string, unknown>>
+    levantamentos: Array<Record<string, unknown>>
     consultas: Array<{ tabela: string; filtros: Array<[string, string, unknown]> }>
-} = { caller: null, funcionario: null, orcamentos: [], consultas: [] }
+} = { caller: null, funcionario: null, orcamentos: [], levantamentos: [], consultas: [] }
 
 jest.mock('@/lib/get-caller-tenant', () => ({
     getCallerContext: async (_req: unknown, res: { status(n: number): { json(b: unknown): unknown } }) => {
@@ -26,9 +27,10 @@ jest.mock('@/supabase/admin', () => ({
             const q: Record<string, unknown> = {}
             const encadeia = (op: string) => (col: string, v: unknown) => { c.filtros.push([op, col, v]); return q }
             Object.assign(q, {
-                select: () => q, eq: encadeia('eq'), in: encadeia('in'), is: encadeia('is'),
+                select: () => q, eq: encadeia('eq'), in: encadeia('in'), is: encadeia('is'), not: (col: string, op: string, v: unknown) => { c.filtros.push(['not', `${col} ${op}`, v]); return q },
+                order: encadeia('order'),
                 maybeSingle: () => Promise.resolve({ data: tabela === 'employees' ? estado.funcionario : null, error: null }),
-                then: (ok: (r: unknown) => unknown) => Promise.resolve({ data: tabela === 'orcamentista_orcamento' ? estado.orcamentos : [], error: null }).then(ok),
+                then: (ok: (r: unknown) => unknown) => Promise.resolve({ data: tabela === 'orcamentista_orcamento' ? estado.orcamentos : tabela === 'orcamentista_levantamento' ? estado.levantamentos : [], error: null }).then(ok),
             })
             return q
         },
@@ -57,11 +59,12 @@ beforeEach(() => {
     estado.caller = { user_id: 'u1', tenant_id: 't1', role: 'admin', is_super_admin: false }
     estado.funcionario = null
     estado.consultas = []
+    estado.levantamentos = [{ id: 'lev-43', nome: 'Anderson Mateus Fuhr', vendedor_employee_id: 'emp-cristiano' }, { id: 'lev-9', nome: 'Evandro', vendedor_employee_id: 'emp-outro' }]
     estado.orcamentos = [
-        { id: 'o24', numero: 24, nome: 'Anderson', levantamento_id: 'lev-43', familia: 'ALUMINIO' },
-        { id: 'o9', numero: 9, nome: 'Outro', levantamento_id: 'lev-9', familia: null },
+        { id: 'o24', numero: 24, nome: 'Anderson', levantamento_id: 'lev-43', familia: 'ALUMINIO', valor_venda: 41102.04 },
+        { id: 'o9', numero: 9, nome: 'Outro', levantamento_id: 'lev-9', familia: null, valor_venda: '9567.48' },
         // o orçamento MANUAL (sem levantamento) não tem vendedor: nenhum vendedor o lê
-        { id: 'o5', numero: 5, nome: 'Manual', levantamento_id: null, familia: null },
+        { id: 'o5', numero: 5, nome: 'Manual', levantamento_id: null, familia: null, valor_venda: 10 },
     ]
 })
 
@@ -77,7 +80,7 @@ describe('a rota das precificações I.A. do Novo Orçamento', () => {
         estado.caller = null
         expect((await chamar({ codigos: 'IA-24' })).status).toBe(401)
         estado.caller = { user_id: 'u1', tenant_id: 't1', role: 'admin', is_super_admin: false }
-        expect((await chamar({})).status).toBe(400)
+        expect((await chamar({ codigos: '' })).status).toBe(400)
         const out: { status: number } = { status: 0 }
         const res = { status(n: number) { out.status = n; return res }, json() { return res }, setHeader() { return res } } as unknown as NextApiResponse
         await handler({ method: 'POST', query: {} } as unknown as NextApiRequest, res)
@@ -117,5 +120,28 @@ describe('a rota das precificações I.A. do Novo Orçamento', () => {
         estado.caller = { user_id: 'u4', tenant_id: 't1', role: 'user', is_super_admin: true }
         const r = await chamar({ codigos: 'IA-24,IA-9,IA-5' })
         expect((r.body as { precificacoes: unknown[] }).precificacoes).toHaveLength(3)
+    })
+
+    it('SEM códigos: lista TODAS as precificações da conta (com valor, não apagadas), no tenant, com número exibido e cliente do levantamento', async () => {
+        estado.orcamentos.push({ id: 'o3', numero: 3, nome: 'Sem valor', levantamento_id: null, familia: null, valor_venda: null })
+        const r = await chamar({})
+        expect(r.status).toBe(200)
+        const lista = (r.body as { precificacoes: Array<Record<string, unknown>> }).precificacoes
+        expect(lista).toEqual([
+            { orcamentoId: 'o24', codigo: 'IA-24', numeroExibido: '43-ALU', cliente: 'Anderson Mateus Fuhr', valorVenda: 41102.04, vendedorEmployeeId: 'emp-cristiano' },
+            { orcamentoId: 'o9', codigo: 'IA-9', numeroExibido: '9', cliente: 'Evandro', valorVenda: 9567.48, vendedorEmployeeId: 'emp-outro' },
+            { orcamentoId: 'o5', codigo: 'IA-5', numeroExibido: '5', cliente: 'Manual', valorVenda: 10, vendedorEmployeeId: null },
+        ])
+        const orc = estado.consultas.find((c) => c.tabela === 'orcamentista_orcamento')!
+        expect(orc.filtros).toEqual(expect.arrayContaining([['eq', 'tenant_id', 't1'], ['is', 'deleted_at', null], ['not', 'valor_venda is', null], ['order', 'numero', { ascending: false }]]))
+        const lev = estado.consultas.find((c) => c.tabela === 'orcamentista_levantamento')!
+        expect(lev.filtros).toEqual(expect.arrayContaining([['eq', 'tenant_id', 't1'], ['in', 'id', ['lev-43', 'lev-9']]]))
+    })
+
+    it('SEM códigos, o vendedor só recebe as dele', async () => {
+        estado.caller = { user_id: 'u2', tenant_id: 't1', role: 'user', is_super_admin: false }
+        estado.funcionario = { id: 'emp-cristiano' }
+        const r = await chamar({})
+        expect((r.body as { precificacoes: Array<{ codigo: string }> }).precificacoes.map((p) => p.codigo)).toEqual(['IA-24'])
     })
 })

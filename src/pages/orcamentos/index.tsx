@@ -10,6 +10,7 @@ import { usePreSelecaoDeCliente, type ClientePreSelecionado } from '@/hooks/use-
 import { SeletorDePrecificacoes } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
+import { ROUTES } from '@/constants/routes'
 import { CardKPI } from '@/components/ui/card-kpi.component'
 import { supabase } from '@/supabase/client'
 import type { BudgetStatus } from '@/supabase/types'
@@ -39,7 +40,7 @@ import {
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
 import { formatBRL } from '@/utils/formatters'
-import { clienteDasPrecificacoes, ehPrecificacaoIA, precificacoesDisponiveis, secoesComAsTabelas, tabelasQueOUsuarioVe, type PrecificacaoDisponivel, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
+import { clienteDasPrecificacoes, ehPrecificacaoIA, opcoesDasPrecificacoes, secoesComAsTabelas, tabelasQueOUsuarioVe, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
@@ -230,6 +231,8 @@ function Budgets() {
     const [paymentModalOpen, setPaymentModalOpen] = useState(false)
     const [selectedBudget, setSelectedBudget] = useState<any>(null)
     const [budgetItems, setBudgetItems] = useState<BudgetItemRow[]>([])
+    /** Todas as precificações da conta que este usuário vê (23/12/2026), lidas ao escolher o vendedor. */
+    const [precificacoesDaConta, setPrecificacoesDaConta] = useState<PrecificacaoListada[]>([])
     // Doc 29/07 (item 1.1.6): o menu ⋮ deve fechar automaticamente ao rolar a lista.
     const [openKebabId, setOpenKebabId] = useState<string | null>(null)
     const [detailItems, setDetailItems] = useState<any[]>([])
@@ -780,6 +783,12 @@ function Budgets() {
             return
         }
         latestEmployeeIdRef.current = selectedEmployeeId
+        // as precificações da conta (23/12/2026): a lista do seletor; falhando, a lista fica vazia e o aviso diz por quê
+        fetch('/api/orcamentos/precificacoes-ia').then(async (r) => {
+            const corpo = await r.json().catch(() => ({})) as { precificacoes?: PrecificacaoListada[]; error?: string }
+            if (!r.ok || !corpo.precificacoes) { setPrecificacoesDaConta([]); messageApi.warning(`As precificações não foram lidas: ${corpo.error ?? `falha ${r.status}`}`); return }
+            setPrecificacoesDaConta(corpo.precificacoes)
+        }).catch(() => { setPrecificacoesDaConta([]); messageApi.warning('As precificações não foram lidas.') })
         if (skipTableAutoSelectRef.current) {
             skipTableAutoSelectRef.current = false
             return
@@ -808,27 +817,23 @@ function Budgets() {
     }, [selectedEmployeeId])
 
     const allEmpTables = useMemo(() => [...empProductTables, ...empServiceTables], [empProductTables, empServiceTables])
-    // As precificações I.A. que este usuário pode pôr no orçamento (23/12/2026): as das tabelas de produto do vendedor do orçamento — e, para o
-    // vendedor, só quando o orçamento é dele (`tabelasQueOUsuarioVe`). Todas, nos itens ou não: a seleção da seção mostra as que já são linhas.
-    const todasAsPrecificacoes = precificacoesDisponiveis(
+    // AS OPÇÕES DO SELETOR (23/12/2026): todas as precificações da conta (a rota já entrega ao vendedor só as dele), cada uma pelo produto dela
+    // numa tabela do vendedor do orçamento — e, para o vendedor, só quando o orçamento é dele (`tabelasQueOUsuarioVe`). Ver `opcoesDasPrecificacoes`.
+    const opcoesDePrecificacao = opcoesDasPrecificacoes(
+        precificacoesDaConta,
         products as unknown as ProdutoParaOOrcamento[],
         tabelasQueOUsuarioVe(empProductTables.map((t: { id: string }) => t.id), selectedEmployeeId, {
             administrador: isAdmin || currentUser?.is_super_admin === true, vendedorId: currentUser?.employee_id ?? null,
         }),
-        [],
-    ).disponiveis
-    const precificacoesDaTabela = (tableId: string) => todasAsPrecificacoes.filter(d => d.tabelaId === tableId)
-    const precificacoesNaSecao = (tableId: string) => {
-        const daTabela = new Set(precificacoesDaTabela(tableId).map(d => d.id))
-        return [...new Set(budgetItems.filter(i => i.commission_table_id === tableId && i.product_id && daTabela.has(i.product_id)).map(i => i.product_id as string))]
-    }
-    /** A seleção nova da seção: as que entraram viram linhas (`handleAddPrecificacoes`); as que saíram tiram as linhas delas. */
-    const trocarPrecificacoes = (tableId: string, ids: string[]) => {
-        const atuais = precificacoesNaSecao(tableId)
-        const entram = precificacoesDaTabela(tableId).filter(d => ids.includes(d.id) && !atuais.includes(d.id))
-        const saem = atuais.filter(id => !ids.includes(id))
-        if (saem.length) setBudgetItems(prev => prev.filter(i => !(i.commission_table_id === tableId && i.product_id && saem.includes(i.product_id))))
-        if (entram.length) void handleAddPrecificacoes(entram)
+    )
+    const produtosDasPrecificacoes = new Set(opcoesDePrecificacao.map(o => o.produtoId).filter((x): x is string => x !== null))
+    const precificacoesNasLinhas = [...new Set(budgetItems.map(i => i.product_id).filter((x): x is string => !!x && produtosDasPrecificacoes.has(x)))]
+    /** A seleção nova: as escolhíveis que entraram viram linhas (`handleAddPrecificacoes`); as que saíram tiram as linhas delas. */
+    const trocarPrecificacoes = (ids: string[]) => {
+        const entram = opcoesDePrecificacao.filter(o => o.bloqueio === null && o.produtoId && ids.includes(o.produtoId) && !precificacoesNasLinhas.includes(o.produtoId))
+        const saem = precificacoesNasLinhas.filter(id => !ids.includes(id))
+        if (saem.length) setBudgetItems(prev => prev.filter(i => !(i.product_id && saem.includes(i.product_id))))
+        if (entram.length) void handleAddPrecificacoes(entram.map(o => ({ id: o.produtoId as string, rotulo: o.rotulo, valor: o.valorVenda, tabelaId: o.tabelaId as string })))
     }
     const usedTableIds = tableSections.map(s => s.tableId).filter(Boolean) as string[]
     const employeeHasNoTables = !!selectedEmployeeId && empProductTables.length === 0 && empServiceTables.length === 0
@@ -3318,11 +3323,12 @@ function Budgets() {
                                             <>
                                                 {/* 23/12/2026 — as PRECIFICAÇÕES I.A. desta tabela: busca com lista e "Selecionar todas"; cada escolhida é UMA LINHA
                                                     da tabela de itens, e tirar da seleção tira a linha. O resto (desconto, decomposição) segue igual. */}
-                                                {isProduct && (
+                                                {isProduct && tableSections.find(sec => (allEmpTables.find(t => t.id === sec.tableId) as { type?: string } | undefined)?.type === 'PRODUCT')?.key === section.key && (
                                                     <SeletorDePrecificacoes
-                                                        opcoes={precificacoesDaTabela(section.tableId!)}
-                                                        selecionadas={precificacoesNaSecao(section.tableId!)}
-                                                        onTrocar={(ids) => trocarPrecificacoes(section.tableId!, ids)}
+                                                        opcoes={opcoesDePrecificacao}
+                                                        selecionadas={precificacoesNasLinhas}
+                                                        onTrocar={trocarPrecificacoes}
+                                                        urlDaPrecificacao={(id) => `${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}/${id}/precificacao`}
                                                     />
                                                 )}
                                                 {isMobile ? (

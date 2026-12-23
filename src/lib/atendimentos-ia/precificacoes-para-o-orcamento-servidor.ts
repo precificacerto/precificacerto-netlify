@@ -52,3 +52,45 @@ export function filtrarPeloChamador<T extends { vendedorEmployeeId: string | nul
     if (!chamador.employeeId) return []
     return lista.filter((p) => p.vendedorEmployeeId === chamador.employeeId)
 }
+
+/** Uma precificação da conta, como o Novo Orçamento a lista (23/12/2026: "tem que aparecer tudo que foi precificado"). */
+export type PrecificacaoDaConta = {
+    orcamentoId: string
+    codigo: string
+    numeroExibido: string
+    cliente: string
+    /** O valor de venda que a precificação gravou; nulo = ainda não precificado (não entra na lista). */
+    valorVenda: number
+    vendedorEmployeeId: string | null
+}
+
+/**
+ * TODAS as precificações da conta: os orçamentos I.A. (não apagados) com valor de venda gravado, do mais novo ao mais antigo, com o número
+ * exibido, o cliente e o vendedor do levantamento — lidos em lote, no tenant do chamador.
+ */
+export async function lerPrecificacoesDaConta(tenantId: string): Promise<PrecificacaoDaConta[]> {
+    const { data, error } = await db().from('orcamentista_orcamento').select('id, numero, nome, levantamento_id, familia, valor_venda')
+        .eq('tenant_id', tenantId).is('deleted_at', null).not('valor_venda', 'is', null).order('numero', { ascending: false })
+    if (error) throw new Error(`orcamentista_orcamento: ${error.message}`)
+    const orcs = ((data ?? []) as Array<{ id: string; numero: number; nome: string | null; levantamento_id: string | null; familia: string | null; valor_venda: number | string | null }>)
+        .filter((o) => o.valor_venda !== null && Number.isFinite(Number(o.valor_venda)))
+    if (orcs.length === 0) return []
+    const levs = [...new Set(orcs.map((o) => o.levantamento_id).filter((x): x is string => typeof x === 'string'))]
+    const [exibidos, l] = await Promise.all([
+        numerosExibidos(tenantId, orcs),
+        levs.length ? db().from('orcamentista_levantamento').select('id, nome, vendedor_employee_id').eq('tenant_id', tenantId).in('id', levs) : Promise.resolve({ data: [], error: null }),
+    ])
+    if (l.error) throw new Error(`orcamentista_levantamento: ${l.error.message}`)
+    const levDe = new Map(((l.data ?? []) as Array<{ id: string; nome: string | null; vendedor_employee_id: string | null }>).map((x) => [x.id, x]))
+    return orcs.map((o) => {
+        const lev = o.levantamento_id ? levDe.get(o.levantamento_id) : undefined
+        return {
+            orcamentoId: o.id,
+            codigo: `IA-${o.numero}`,
+            numeroExibido: exibidos.get(o.id) ?? String(o.numero),
+            cliente: String(lev?.nome ?? o.nome ?? '').trim(),
+            valorVenda: Number(o.valor_venda),
+            vendedorEmployeeId: lev?.vendedor_employee_id ?? null,
+        }
+    })
+}

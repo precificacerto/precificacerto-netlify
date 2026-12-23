@@ -11,32 +11,6 @@ export type PrecificacaoDisponivel = { id: string; rotulo: string; valor: number
 /** O produto que uma precificação I.A. virou: o código `IA-<número>` de `codigoDoProdutoDoOrcamento`. */
 export const ehPrecificacaoIA = (p: Pick<ProdutoParaOOrcamento, 'code'>) => /^IA-\d+$/.test(String(p.code ?? '').trim())
 
-const numeroDoCodigo = (code: string | null | undefined) => Number(String(code ?? '').trim().slice(3))
-
-/**
- * As precificações I.A. que o vendedor pode pôr no orçamento: as das tabelas DELE (o item do orçamento responde por uma tabela do vendedor),
- * menos as que já estão nos itens. Da mais nova à mais antiga (pelo número). `foraDasTabelas` conta as que existem em tabela de outro vendedor —
- * a tela diz quantas, em vez de escondê-las em silêncio.
- */
-export function precificacoesDisponiveis(
-    produtos: readonly ProdutoParaOOrcamento[],
-    tabelasDoVendedor: readonly string[],
-    idsNosItens: readonly (string | null | undefined)[],
-): { disponiveis: PrecificacaoDisponivel[]; foraDasTabelas: number } {
-    const tabelas = new Set(tabelasDoVendedor)
-    const jaNosItens = new Set(idsNosItens.filter(Boolean) as string[])
-    const doIA = produtos.filter(ehPrecificacaoIA)
-    const disponiveis = doIA
-        .filter((p) => p.commission_table_id && tabelas.has(p.commission_table_id) && !jaNosItens.has(p.id))
-        .sort((a, b) => numeroDoCodigo(b.code) - numeroDoCodigo(a.code))
-        .map((p) => {
-            const valor = p.sale_price === null || p.sale_price === undefined || p.sale_price === '' ? null : Number(p.sale_price)
-            return { id: p.id, rotulo: String(p.name ?? p.code ?? '').trim(), valor: valor !== null && Number.isFinite(valor) ? valor : null, tabelaId: p.commission_table_id as string }
-        })
-    const foraDasTabelas = doIA.filter((p) => !p.commission_table_id || !tabelas.has(p.commission_table_id)).length
-    return { disponiveis, foraDasTabelas }
-}
-
 export type SecaoDeTabela = { key: string; tableId: string | null }
 
 /**
@@ -104,4 +78,36 @@ export function clienteDasPrecificacoes(
     const nome = clientes[0].nome.trim()
     if (iguais.length > 1) return { tipo: 'nada', aviso: `Há ${iguais.length} clientes cadastrados com o nome "${nome}": escolha o do orçamento.` }
     return { tipo: 'novo', nome, telefone: clientes.find((c) => c.telefone)?.telefone ?? null }
+}
+
+/** Uma precificação como a rota a lista (`lerPrecificacoesDaConta`). */
+export type PrecificacaoListada = { orcamentoId: string; codigo: string; numeroExibido: string; cliente: string; valorVenda: number }
+/** Uma opção do seletor: a precificação, o produto que a leva ao orçamento, e — quando não pode entrar — o porquê. */
+export type OpcaoDePrecificacao = PrecificacaoListada & { produtoId: string | null; tabelaId: string | null; rotulo: string; bloqueio: string | null }
+
+const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/**
+ * AS OPÇÕES DO SELETOR (dono do produto, 23/12/2026: "tem que aparecer tudo que foi precificado"): uma por precificação da conta, rotulada pelo
+ * número exibido e o cliente, com o valor que a precificação gravou. O item do orçamento é o PRODUTO da precificação (`IA-<número>`) — é dele que
+ * a decomposição lê custo e tributos —, então a opção só é escolhível quando o produto existe numa tabela do vendedor E vale o mesmo que a
+ * precificação. Fora disso ela aparece BLOQUEADA, com o porquê; nunca entra um valor que a precificação não tem (`ausente-vs-falso.md`).
+ */
+export function opcoesDasPrecificacoes(
+    precificacoes: readonly PrecificacaoListada[],
+    produtos: readonly ProdutoParaOOrcamento[],
+    tabelasVistas: readonly string[],
+): OpcaoDePrecificacao[] {
+    const tabelas = new Set(tabelasVistas)
+    return precificacoes.map((p) => {
+        const rotulo = `${p.numeroExibido} — ${p.cliente}`
+        const produto = produtos.find((x) => String(x.code ?? '').trim() === p.codigo)
+        const base = { ...p, rotulo, produtoId: produto?.id ?? null, tabelaId: produto?.commission_table_id ?? null }
+        if (!produto) return { ...base, bloqueio: 'ainda não virou produto: abra a precificação e clique em Salvar' }
+        if (!produto.commission_table_id || !tabelas.has(produto.commission_table_id)) return { ...base, bloqueio: 'o produto dela está em tabela de outro vendedor' }
+        const preco = produto.sale_price === null || produto.sale_price === undefined || produto.sale_price === '' ? null : Number(produto.sale_price)
+        if (preco === null || !Number.isFinite(preco)) return { ...base, bloqueio: 'o produto dela está sem preço: abra a precificação e clique em Salvar' }
+        if (Math.abs(preco - p.valorVenda) > 0.01) return { ...base, bloqueio: `o produto dela está com ${brl(preco)}: abra a precificação e clique em Salvar para atualizar` }
+        return { ...base, bloqueio: null }
+    })
 }
