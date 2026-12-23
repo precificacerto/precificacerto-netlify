@@ -16,15 +16,22 @@ import { gravarProdutosDasPrecificacoes } from '@/lib/atendimentos-ia/produto-do
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const config = { maxDuration: 60 }
 
+/** `tabelaId` do corpo: a tabela de produtos do vendedor escolhido no Novo Orçamento (a reserva); ausente é nulo, e o que não é id é `false` (400). */
+export const tabelaDoCorpo = (corpo: Record<string, unknown>): string | null | false =>
+    (corpo.tabelaId === undefined || corpo.tabelaId === null ? null : typeof corpo.tabelaId === 'string' && UUID.test(corpo.tabelaId) ? corpo.tabelaId : false)
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'Método não permitido' }) }
     const caller = await getCallerContext(req, res)
     if (!caller) return
-    const id = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>).orcamentoId : undefined
+    const corpo = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
+    const id = corpo.orcamentoId
     if (typeof id !== 'string' || !UUID.test(id)) return res.status(400).json({ error: 'Informe a precificação (orcamentoId).' })
+    const tabelaReserva = tabelaDoCorpo(corpo)
+    if (tabelaReserva === false) return res.status(400).json({ error: 'A tabela do vendedor (tabelaId) não é um id.' })
     try {
-        const [r] = await gravarProdutosDasPrecificacoes(caller.tenant_id, await chamadorDasPrecificacoes(caller), [id])
-        if ('produto' in r) return res.status(200).json({ produto: r.produto })
+        const [r] = await gravarProdutosDasPrecificacoes(caller.tenant_id, await chamadorDasPrecificacoes(caller), [id], new Date(), { tabelaReserva })
+        if ('produto' in r) return res.status(200).json({ produto: r.produto, aviso: 'aviso' in r ? r.aviso ?? null : null })
         const status = r.recusa === FRASE_PRECIFICACAO_NAO_ENCONTRADA ? 404 : r.recusa === FRASE_PRECIFICACAO_DE_OUTRO_VENDEDOR ? 403 : 422
         return res.status(status).json({ error: r.recusa })
     } catch (e) {

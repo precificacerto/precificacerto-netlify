@@ -22,14 +22,14 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { lerOrcamentoParaPrecificar } from './orcamento-precificado'
 import { formarPrecoDoOrcamento, type ContaDoPrecoDoOrcamento, type PrecoDoOrcamento } from './preco-do-orcamento'
 import { lerCnpjDasFamilias, lerEmpresaDoPreco } from './preco-do-orcamento-servidor'
-import { camposDoProdutoDoOrcamento, type ProdutoDoOrcamentoGravado, type ResultadoDoProdutoDoOrcamento } from './produto-do-orcamento'
+import { camposDoProdutoDoOrcamento, type PrecificacaoGravada, type ProdutoDoOrcamentoGravado, type ResultadoDoProdutoDoOrcamento } from './produto-do-orcamento'
 import { codigoDoProdutoDoOrcamento, nomeDoProdutoDoOrcamento } from './nome-do-produto-do-orcamento'
 import { numeroExibidoDoOrcamento } from './numero-do-orcamento-servidor'
-import { tabelaDoVendedorDoOrcamento } from './tabela-do-vendedor'
+import { tabelaDoVendedorDoOrcamento, type TabelaDoVendedor } from './tabela-do-vendedor'
 import {
     FRASE_PRECIFICACAO_DE_OUTRO_VENDEDOR, FRASE_PRECIFICACAO_NAO_ENCONTRADA, filtrarPeloChamador, vendedoresDosOrcamentos, type ChamadorDasPrecificacoes,
 } from './precificacoes-para-o-orcamento-servidor'
-import type { OrcamentoNaPrecificacao } from './precificacao-do-orcamento'
+import { somaDasLinhas, type OrcamentoNaPrecificacao } from './precificacao-do-orcamento'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- o cliente do servidor não carrega o `Database` tipado do navegador
 const db = () => supabaseAdmin as any
@@ -39,45 +39,87 @@ export type { ProdutoDoOrcamentoGravado, ResultadoDoProdutoDoOrcamento }
 const centavos = (v: number) => Math.round(v * 100)
 const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-export const fraseDoPrecoQueNaoSeForma = (faltas: readonly string[]) => `o preço não se forma: falta ${faltas.join('; e ')}`
 export const fraseDaPrecificacaoAusente = (numero: number) => `o orçamento ${numero} ainda não tem precificação gravada: abra a precificação e clique em Salvar`
-export const fraseDoPrecoDivergente = (gravado: number, formado: number) =>
-    `a precificação gravada (${reais(gravado)}) não é o preço que a conta forma hoje (${reais(formado)}): abra a precificação e clique em Salvar — `
-    + 'o produto não é gravado com um valor que a precificação não tem'
+/** O AVISO (não recusa) de quando o produto leva a precificação gravada: os dois números, ou o que falta para a conta de hoje formar o preço. */
+export const fraseDoPrecoDeHojeDiferente = (gravado: number, hoje: number) =>
+    `o produto leva a precificação gravada (${reais(gravado)}); a conta de hoje daria ${reais(hoje)} — para atualizar, abra a precificação e clique em Salvar`
+export const fraseDoPrecoQueNaoSeFormaHoje = (gravado: number, faltas: readonly string[]) =>
+    `o produto leva a precificação gravada (${reais(gravado)}); a conta de hoje não forma o preço (falta ${faltas.join('; e ')})`
+export const fraseDaContaQueNaoRoda = (faltas: readonly string[]) =>
+    `os tributos do produto vêm da conta da empresa, e ela não roda: falta ${faltas.join('; e ')}`
+export const fraseDaInternaAusente = (numero: number) => `o orçamento ${numero} não tem a operação interna gravada: abra a precificação e clique em Salvar`
 export const fraseDoCodigoRepetido = (codigo: string) => `há mais de um produto com o código ${codigo} na empresa: nenhum foi alterado`
+
+/** Opções do Novo Orçamento: `tabelaReserva` é a tabela de produtos do vendedor escolhido lá — usada só quando o orçamento I.A. não tem a sua. */
+export type OpcoesDoGravador = { tabelaReserva?: string | null }
 
 /**
  * Lê, forma e grava: o caminho da rota da tela e do Novo Orçamento. `empresa`: a empresa já lida (o lote do Novo Orçamento a lê UMA vez para todas
  * as precificações — `lerEmpresaDoPreco` refaz as despesas do mês, e fazê-lo por orçamento seria a mesma conta N vezes).
  */
 export async function gravarProdutoDoOrcamento(
-    tenantId: string, orcamentoId: string, agora: Date = new Date(), empresaLida?: Awaited<ReturnType<typeof lerEmpresaDoPreco>>,
+    tenantId: string, orcamentoId: string, agora: Date = new Date(), empresaLida?: Awaited<ReturnType<typeof lerEmpresaDoPreco>>, opcoes: OpcoesDoGravador = {},
 ): Promise<ResultadoDoProdutoDoOrcamento> {
     const [orcamento, empresa] = await Promise.all([lerOrcamentoParaPrecificar(tenantId, orcamentoId), empresaLida ?? lerEmpresaDoPreco(tenantId)])
     const vinculo = await lerCnpjDasFamilias(tenantId, orcamento.itens.map((i) => String((i as { familia?: unknown }).familia ?? '')))
     if ('recusa' in vinculo) return { recusa: vinculo.recusa, tipo: 'VINCULO' }
-    const r = formarPrecoDoOrcamento(orcamento, { ...empresa, cnpjDaFamilia: vinculo.cnpj })
-    if ('faltas' in r) return { recusa: fraseDoPrecoQueNaoSeForma(r.faltas), tipo: 'PRECO_NAO_SE_FORMA' }
-    return gravarProdutoComOPreco(tenantId, orcamento, r, agora)
+    return gravarProdutoComOPreco(tenantId, orcamento, formarPrecoDoOrcamento(orcamento, { ...empresa, cnpjDaFamilia: vinculo.cnpj }), agora, opcoes)
 }
 
+const ate2 = (v: number) => Math.round(v * 100) / 100
+
 /**
- * Grava com o preço JÁ FORMADO: o caminho do agente, que acabou de formar e gravar a precificação (`orcamento` é o orçamento RELIDO depois da
- * gravação, com o valor de venda novo).
+ * Grava com a conta JÁ FEITA: o caminho do agente, que acabou de formar e gravar a precificação (`orcamento` é o orçamento RELIDO depois da
+ * gravação), e o fim do caminho das rotas.
+ *
+ * A PRECIFICAÇÃO GRAVADA É O FATO (dono do produto, 23/12/2026: "todos os clientes que estiverem na precificação [...] devem estar dentro da tabela
+ * para ser selecionado SEM NENHUM BLOQUEIO [...] O que tiver lá tem que estar disponível para selecionar"). Medido em produção no mesmo dia: das 24
+ * precificações, 22 não formam mais o preço hoje (a mão de obra mudou depois do cálculo: a reconciliação não fecha) e 1 forma outro número. Por
+ * isso o preço formado hoje NÃO decide se o produto existe: quando ele não é o gravado (ou não se forma), o produto leva a precificação gravada
+ * (`PrecificacaoGravada`) e a resposta traz o `aviso` com os dois números ou as faltas — aviso, nunca recusa. Recusa só o que não tem de onde vir:
+ * a conta que nem roda (os tributos do produto vêm dela), a interna não gravada, a tabela, o código repetido.
  */
 export async function gravarProdutoComOPreco(
-    tenantId: string, orcamento: OrcamentoNaPrecificacao, formado: { preco: PrecoDoOrcamento; conta: ContaDoPrecoDoOrcamento }, agora: Date = new Date(),
+    tenantId: string, orcamento: OrcamentoNaPrecificacao,
+    formado: { preco: PrecoDoOrcamento; conta: ContaDoPrecoDoOrcamento } | { faltas: string[]; conta?: ContaDoPrecoDoOrcamento },
+    agora: Date = new Date(), opcoes: OpcoesDoGravador = {},
 ): Promise<ResultadoDoProdutoDoOrcamento> {
     if (orcamento.valor_venda === null || orcamento.valor_venda === undefined) return { recusa: fraseDaPrecificacaoAusente(orcamento.numero), tipo: 'SEM_PRECIFICACAO' }
-    const gravado = Number(orcamento.valor_venda)
-    if (centavos(gravado) !== centavos(formado.preco.valor_venda)) return { recusa: fraseDoPrecoDivergente(gravado, formado.preco.valor_venda), tipo: 'PRECO_DIVERGENTE' }
+    if (!formado.conta) return { recusa: fraseDaContaQueNaoRoda('faltas' in formado ? formado.faltas : []), tipo: 'PRECO_NAO_SE_FORMA' }
+    const venda = Number(orcamento.valor_venda)
+    const emDia = 'preco' in formado && centavos(venda) === centavos(formado.preco.valor_venda)
+    let gravado: PrecificacaoGravada | undefined
+    let aviso: string | undefined
+    if (!emDia) {
+        if (orcamento.valor_operacao_interna === null || orcamento.valor_operacao_interna === undefined) {
+            return { recusa: fraseDaInternaAusente(orcamento.numero), tipo: 'SEM_INTERNA' }
+        }
+        gravado = {
+            valorVenda: venda,
+            interna: Number(orcamento.valor_operacao_interna),
+            // o custo das LINHAS gravadas do orçamento (material líquido + fabricação): é o que a conta reconcilia quando o preço se forma
+            custo: ate2(somaDasLinhas(orcamento.itens)),
+            comissao: Number(orcamento.comissao_percentual) || 0,
+            rt: Number(orcamento.reserva_tecnica_percentual) || 0,
+            lucro: Number(orcamento.lucro_projetado_percentual) || 0,
+        }
+        aviso = 'preco' in formado ? fraseDoPrecoDeHojeDiferente(venda, formado.preco.valor_venda) : fraseDoPrecoQueNaoSeFormaHoje(venda, formado.faltas)
+    }
     const destino = await tabelaDoVendedorDoOrcamento(tenantId, orcamento.id)
-    if ('motivo' in destino) return { recusa: destino.motivo, tipo: 'SEM_TABELA' }
+    let tabela: TabelaDoVendedor
+    if ('motivo' in destino) {
+        // sem a tabela do vendedor da conversa (sem levantamento, sem vendedor, nenhuma ou várias): a do vendedor escolhido no Novo Orçamento
+        const reserva = opcoes.tabelaReserva ? await tabelaDeProdutosDaEmpresa(tenantId, opcoes.tabelaReserva) : null
+        if (!reserva) return { recusa: destino.motivo, tipo: 'SEM_TABELA' }
+        tabela = reserva
+    } else {
+        tabela = destino.tabela
+    }
     // o nome leva o NÚMERO EXIBIDO (43-ALU); a leitura que falha cai no número próprio, como a tela (a rota GET da precificação)
     const exibido = await numeroExibidoDoOrcamento(tenantId, orcamento.id).catch(() => String(orcamento.numero))
     const codigo = codigoDoProdutoDoOrcamento(orcamento.numero)
     const campos = camposDoProdutoDoOrcamento({
-        tenantId, codigo, nome: nomeDoProdutoDoOrcamento(exibido, orcamento.nome), tabelaId: destino.tabela.id, itens: orcamento.itens, conta: formado.conta, agora,
+        tenantId, codigo, nome: nomeDoProdutoDoOrcamento(exibido, orcamento.nome), tabelaId: tabela.id, itens: orcamento.itens, conta: formado.conta, agora, gravado,
     })
     const existente = await db().from('products').select('id').eq('tenant_id', tenantId).eq('code', codigo).limit(2)
     if (existente.error) throw new Error(`products: ${existente.error.message}`)
@@ -91,11 +133,20 @@ export async function gravarProdutoComOPreco(
     const atingidas = (escrita.data ?? []) as ProdutoDoOrcamentoGravado[]
     if (atingidas.length !== 1) throw new Error(`products: o produto ${codigo} não foi atingido ao gravar (${atingidas.length} linhas)`)
     const p = atingidas[0]
-    return { produto: { id: p.id, code: p.code, sale_price: Number(p.sale_price), commission_table_id: p.commission_table_id }, tabela: destino.tabela }
+    const produto = { id: p.id, code: p.code, sale_price: Number(p.sale_price), commission_table_id: p.commission_table_id }
+    return aviso ? { produto, tabela, aviso } : { produto, tabela }
+}
+
+/** A tabela de PRODUTOS da empresa com o id dado (a reserva do Novo Orçamento); outra empresa, outro tipo ou inexistente: nula. */
+async function tabelaDeProdutosDaEmpresa(tenantId: string, id: string): Promise<TabelaDoVendedor | null> {
+    const { data, error } = await db().from('commission_tables').select('id, name').eq('tenant_id', tenantId).eq('type', 'PRODUCT').eq('id', id).maybeSingle()
+    if (error) throw new Error(`commission_tables: ${error.message}`)
+    const t = data as { id: string; name: string } | null
+    return t ? { id: t.id, nome: t.name } : null
 }
 
 export const LIMITE_DO_LOTE = 50
-export type ResultadoDaPrecificacao = { orcamentoId: string } & ({ produto: ProdutoDoOrcamentoGravado } | { recusa: string })
+export type ResultadoDaPrecificacao = { orcamentoId: string } & ({ produto: ProdutoDoOrcamentoGravado; aviso?: string } | { recusa: string })
 
 /**
  * O LOTE DO NOVO ORÇAMENTO (dono do produto, 23/12/2026: "dentro dessa tabela deve estar todos os produtos precificados [...] A tabela é só uma"): as
@@ -104,7 +155,7 @@ export type ResultadoDaPrecificacao = { orcamentoId: string } & ({ produto: Prod
  * que não existe nesta empresa, são recusas — nunca gravadas. A empresa é lida UMA vez. A falha de um orçamento não derruba os outros.
  */
 export async function gravarProdutosDasPrecificacoes(
-    tenantId: string, chamador: ChamadorDasPrecificacoes, orcamentoIds: readonly string[], agora: Date = new Date(),
+    tenantId: string, chamador: ChamadorDasPrecificacoes, orcamentoIds: readonly string[], agora: Date = new Date(), opcoes: OpcoesDoGravador = {},
 ): Promise<ResultadoDaPrecificacao[]> {
     const ids = [...new Set(orcamentoIds)]
     const vendedores = await vendedoresDosOrcamentos(tenantId, ids)
@@ -118,8 +169,8 @@ export async function gravarProdutosDasPrecificacoes(
         if (!vendedores.has(id)) { resultados.push({ orcamentoId: id, recusa: FRASE_PRECIFICACAO_NAO_ENCONTRADA }); continue }
         if (!permitidos.includes(id)) { resultados.push({ orcamentoId: id, recusa: FRASE_PRECIFICACAO_DE_OUTRO_VENDEDOR }); continue }
         try {
-            const r = await gravarProdutoDoOrcamento(tenantId, id, agora, empresa)
-            resultados.push('recusa' in r ? { orcamentoId: id, recusa: r.recusa } : { orcamentoId: id, produto: r.produto })
+            const r = await gravarProdutoDoOrcamento(tenantId, id, agora, empresa, opcoes)
+            resultados.push('recusa' in r ? { orcamentoId: id, recusa: r.recusa } : { orcamentoId: id, produto: r.produto, ...(r.aviso ? { aviso: r.aviso } : {}) })
         } catch (e) {
             resultados.push({ orcamentoId: id, recusa: `o produto não foi gravado: ${e instanceof Error ? e.message : String(e)}` })
         }

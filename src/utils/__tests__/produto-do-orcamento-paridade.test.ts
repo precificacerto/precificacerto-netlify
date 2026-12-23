@@ -15,7 +15,7 @@
  * deixa de ser zero. Um campo trocado entre os dois, ou lido da fonte errada, aparece num deles.
  */
 import { formarPrecoDoOrcamento, type EmpresaDoPreco } from '@/lib/atendimentos-ia/preco-do-orcamento'
-import { camposDoProdutoDoOrcamento } from '@/lib/atendimentos-ia/produto-do-orcamento'
+import { camposDoProdutoDoOrcamento, type PrecificacaoGravada } from '@/lib/atendimentos-ia/produto-do-orcamento'
 import type { ItemNaPrecificacao, OrcamentoNaPrecificacao } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 
 // ── A fixture do (H): a De Paula medida (Lucro Real, industrialização, 40.813,03 ÷ 52.800 min) ───────────────────────────────────
@@ -88,12 +88,12 @@ const DA_TELA_SIMPLES_HIBRIDO: Record<string, unknown> = {
     sale_price_base: 1722.16, sale_price_after_taxes: 1739.3816000000002, valor_precificado_icms_piscofins: 1722.16,
 }
 
-function noServidor(ibs: number | null, cbs: number | null, cnpjDaFamilia: EmpresaDoPreco['cnpjDaFamilia'] = null, usuario = USUARIO) {
+function noServidor(ibs: number | null, cbs: number | null, cnpjDaFamilia: EmpresaDoPreco['cnpjDaFamilia'] = null, usuario = USUARIO, gravado?: PrecificacaoGravada) {
     const empresa: EmpresaDoPreco = { usuario, calcBase: CALC_BASE, icmsDaUf: 17, ibsDaEmpresa: ibs, cbsDaEmpresa: cbs, cnpjDaFamilia }
     const r = formarPrecoDoOrcamento(ORCAMENTO, empresa)
     if ('faltas' in r) throw new Error(r.faltas.join('; '))
     const campos = camposDoProdutoDoOrcamento({
-        tenantId: 'tenant-1', codigo: 'IA-42', nome: '27-PVC — Geronimo Silva', tabelaId: 'tabela-cristiano', itens: ORCAMENTO.itens, conta: r.conta, agora: AGORA,
+        tenantId: 'tenant-1', codigo: 'IA-42', nome: '27-PVC — Geronimo Silva', tabelaId: 'tabela-cristiano', itens: ORCAMENTO.itens, conta: r.conta, agora: AGORA, gravado,
     })
     const { updated_at: atualizado, destination_snapshot: destino, ...resto } = campos as { updated_at: string; destination_snapshot: { gravado_em: string } } & Record<string, unknown>
     const { gravado_em: gravadoEm, ...destinoSemRelogio } = destino
@@ -116,6 +116,14 @@ describe('o produto do orçamento: o servidor grava, campo a campo, o que a tela
     it('o Simples Híbrido: o bloco tributário é gravado (o ICMS, as referências), o PIS/COFINS nulo e o `c` nulo — como a tela', () => {
         const s = noServidor(0.1, 0.9, null, { ...USUARIO, taxableRegime: 'SIMPLES_HIBRIDO' } as EmpresaDoPreco['usuario'])
         expect(s.campos).toEqual(DA_TELA_SIMPLES_HIBRIDO)
+    })
+    it('QUARTA RODADA (23/12/2026): com a precificação GRAVADA diferente da conta de hoje, mudam SÓ o preço, a base, o custo e os percentuais — os tributos são os de sempre', () => {
+        const gravado = { valorVenda: 3200, interna: 3150.4, custo: 1046.72, comissao: 6, rt: 2, lucro: 12 }
+        const s = noServidor(0.1, 0.9, null, USUARIO, gravado)
+        expect(s.campos).toEqual({
+            ...DA_TELA_COM_IVA, sale_price: 3200, sale_price_after_taxes: 3200, sale_price_base: 3150.4, cost_total: 1046.72,
+            commission_percent: 6, rt_reserve_percent: 2, profit_percent: 12,
+        })
     })
     it('os campos que a pergunta nomeou, um a um (a leitura que um `toEqual` de objeto grande esconde)', () => {
         const s = noServidor(0.1, 0.9).campos as Record<string, unknown>

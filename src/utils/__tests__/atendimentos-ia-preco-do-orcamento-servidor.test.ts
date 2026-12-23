@@ -286,7 +286,8 @@ describe('(4) as rotas do Novo Orçamento: a precificação escolhida vira produ
         const r = await chamar(rotaDeUma, { orcamentoId: ORC })
         const venda = Number((estado.db.orcamentista_orcamento[0] as Linha).valor_venda)
         expect(r.status).toBe(200)
-        expect(r.corpo).toEqual({ produto: { id: expect.any(String), code: 'IA-1', sale_price: venda, commission_table_id: 'tab-cristiano' } })
+        // em dia (a conta de hoje é a gravada): sem aviso
+        expect(r.corpo).toEqual({ produto: { id: expect.any(String), code: 'IA-1', sale_price: venda, commission_table_id: 'tab-cristiano' }, aviso: null })
         expect(escritasEmProdutos().map((o) => [o.op, (o.carga as Linha).tenant_id, (o.carga as Linha).code])).toEqual([['insert', T, 'IA-1']])
     })
     it('o produto DESATUALIZADO (outro preço) é atualizado pelo código, no tenant — e o de outra empresa com o mesmo código não é tocado', async () => {
@@ -323,6 +324,67 @@ describe('(4) as rotas do Novo Orçamento: a precificação escolhida vira produ
         const r = await chamar(rotaDeUma, { orcamentoId: '30000000-0000-4000-8000-000000000999' })
         expect(r.status).toBe(404)
         expect(escritasEmProdutos()).toEqual([])
+    })
+    // ── QUARTA RODADA (dono do produto, 23/12/2026): "o que tiver lá tem que estar disponível para selecionar" — a precificação GRAVADA é o fato ──
+    const orc = () => estado.db.orcamentista_orcamento[0] as Linha
+    const cargaDoProduto = () => (estado.ops.find((o) => o.tabela === 'products' && (o.op === 'insert' || o.op === 'update'))?.carga ?? {}) as Linha
+    const somaDasLinhas = () => Math.round((estado.db.orcamentista_orcamento_item as Linha[]).reduce((t, i) => t + Number(i.custo_liquido_total), 0) * 100) / 100
+    it('a precificação gravada DIFERENTE da conta de hoje: o produto é gravado com a VENDA e a INTERNA gravadas (nunca a conta de hoje), e o aviso diz os dois números', async () => {
+        await precificadaSemProduto()
+        // a precificação foi gravada com outros percentuais e outro preço (a tela salvou antes de a empresa mudar): a conta de hoje dá outro número
+        Object.assign(orc(), { valor_venda: 5000.5, valor_operacao_interna: 4900.25, comissao_percentual: '7', lucro_projetado_percentual: '15' })
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(200)
+        expect(String(r.corpo.aviso)).toMatch(/^o produto leva a precificação gravada \(R\$ 5\.000,50\); a conta de hoje daria R\$ [\d.]+,\d\d — para atualizar, abra a precificação e clique em Salvar$/)
+        expect(String(r.corpo.aviso)).not.toContain('daria R$ 5.000,50')
+        expect(cargaDoProduto()).toEqual(expect.objectContaining({
+            sale_price: 5000.5, sale_price_after_taxes: 5000.5, sale_price_base: 4900.25, cost_total: somaDasLinhas(), commission_percent: 7, profit_percent: 15, rt_reserve_percent: 0,
+        }))
+    })
+    it('o preço que NÃO se forma hoje (a mão de obra mudou depois do cálculo — o caso de 22 das 24 em produção): o produto é gravado com a precificação gravada, e o aviso nomeia a falta', async () => {
+        await precificadaSemProduto()
+        const venda = Number(orc().valor_venda)
+        // a fabricação gravada com outro valor do minuto: a reconciliação não fecha, e a conta de hoje não forma preço
+        const it1 = estado.db.orcamentista_orcamento_item[0] as Linha
+        it1.custo_fabricacao = String(Number(it1.custo_fabricacao) + 50)
+        it1.custo_liquido_total = String(Number(it1.custo_liquido_total) + 50)
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(200)
+        expect(String(r.corpo.aviso)).toMatch(/^o produto leva a precificação gravada \(R\$ [\d.,]+\); a conta de hoje não forma o preço \(falta o custo do produto/)
+        expect(cargaDoProduto()).toEqual(expect.objectContaining({ sale_price: venda, sale_price_base: Number(orc().valor_operacao_interna), cost_total: somaDasLinhas() }))
+    })
+    it('a conta que nem roda (sem a carga horária da equipe): aí sim recusa (422), nomeando — os tributos do produto vêm dela', async () => {
+        await precificadaSemProduto()
+        estado.db.tenant_settings[0].monthly_workload = null
+        estado.db.tenant_settings[0].workload_unit = null
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(422)
+        expect(r.corpo.error).toBe('os tributos do produto vêm da conta da empresa, e ela não roda: falta a carga horária da equipe produtiva (Configurações → Equipe): sem ela o valor do minuto não existe')
+        expect(escritasEmProdutos()).toEqual([])
+    })
+    it('divergente e SEM a interna gravada: recusa nomeada (não inventa a base)', async () => {
+        await precificadaSemProduto()
+        Object.assign(orc(), { valor_venda: 5000.5, valor_operacao_interna: null })
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(422)
+        expect(r.corpo.error).toBe('o orçamento 1 não tem a operação interna gravada: abra a precificação e clique em Salvar')
+    })
+    it('sem a tabela do vendedor da conversa: vai à tabela do vendedor do Novo Orçamento (a reserva), se ela é de produtos DESTA empresa', async () => {
+        await precificadaSemProduto()
+        estado.db.employee_commission_tables = []
+        const RESERVA = '40000000-0000-4000-8000-000000000001'
+        estado.db.commission_tables.push({ tenant_id: T, id: RESERVA, name: 'Balcão', type: 'PRODUCT' })
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC, tabelaId: RESERVA })
+        expect(r.status).toBe(200)
+        expect(cargaDoProduto().commission_table_id).toBe(RESERVA)
+        // a de outra empresa (ou de serviços) não serve: a recusa de sempre
+        estado.ops = []
+        const OUTRA = '40000000-0000-4000-8000-000000000002'
+        estado.db.commission_tables.push({ tenant_id: 'OUTRA', id: OUTRA, name: 'Alheia', type: 'PRODUCT' })
+        const s2 = await chamar(rotaDeUma, { orcamentoId: ORC, tabelaId: OUTRA })
+        expect(s2.status).toBe(422)
+        expect(s2.corpo.error).toBe('o vendedor Cristiano não tem tabela de produtos.')
+        expect((await chamar(rotaDeUma, { orcamentoId: ORC, tabelaId: 'x' })).status).toBe(400)
     })
     it('o LOTE: uma resposta por orçamento pedido, na ordem — o produto gravado, e a recusa nomeada da que não existe', async () => {
         await precificadaSemProduto()

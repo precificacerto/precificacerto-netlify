@@ -29,12 +29,15 @@ import type { TabelaDoVendedor } from './tabela-do-vendedor'
 /** O produto gravado, como as rotas e o Novo Orçamento o recebem. */
 export type ProdutoDoOrcamentoGravado = { id: string; code: string; sale_price: number; commission_table_id: string }
 /** O resultado do gravador (`produto-do-orcamento-servidor.ts`): o produto e a tabela, ou a recusa nomeada (nada gravado). */
-export type ResultadoDoProdutoDoOrcamento = { produto: ProdutoDoOrcamentoGravado; tabela: TabelaDoVendedor } | { recusa: string; tipo?: TipoDaRecusaDoProduto }
+export type ResultadoDoProdutoDoOrcamento =
+    | { produto: ProdutoDoOrcamentoGravado; tabela: TabelaDoVendedor; /** o produto levou a precificação GRAVADA, e por quê (23/12/2026) */ aviso?: string }
+    | { recusa: string; tipo?: TipoDaRecusaDoProduto }
 /** O TIPO da recusa, para o log: a frase nomeia o vendedor e as tabelas, e nome de pessoa não vai ao log (a regra dos testes da conversa). */
-export type TipoDaRecusaDoProduto = 'VINCULO' | 'PRECO_NAO_SE_FORMA' | 'SEM_PRECIFICACAO' | 'PRECO_DIVERGENTE' | 'SEM_TABELA' | 'CODIGO_REPETIDO' | 'FALHA'
+export type TipoDaRecusaDoProduto = 'VINCULO' | 'PRECO_NAO_SE_FORMA' | 'SEM_PRECIFICACAO' | 'SEM_INTERNA' | 'SEM_TABELA' | 'CODIGO_REPETIDO' | 'FALHA'
 
 /** A parte do rastro `[IA]` do produto: `produto=IA-<n>` gravado, ou `produto=recusado tipo=<TIPO>` — sem a frase, que pode trazer o nome do vendedor. */
-export const rastroDoProduto = (r: ResultadoDoProdutoDoOrcamento): string => ('produto' in r ? `produto=${r.produto.code}` : `produto=recusado tipo=${r.tipo ?? 'FALHA'}`)
+export const rastroDoProduto = (r: ResultadoDoProdutoDoOrcamento): string =>
+    ('produto' in r ? `produto=${r.produto.code}${r.aviso ? ' preco=gravado' : ''}` : `produto=recusado tipo=${r.tipo ?? 'FALHA'}`)
 
 export type EntradaDoProdutoDoOrcamento = {
     tenantId: string
@@ -47,7 +50,17 @@ export type EntradaDoProdutoDoOrcamento = {
     itens: readonly ItemNaPrecificacao[]
     conta: ContaDoPrecoDoOrcamento
     agora: Date
+    /**
+     * A PRECIFICAÇÃO GRAVADA, quando ela não é o preço que a conta forma hoje (dono do produto, 23/12/2026: "o que tiver lá tem que estar disponível
+     * para selecionar"). A precificação gravada é o FATO (`fato-vs-referencia.md`): o produto leva o preço dela — `sale_price` e `sale_price_after_taxes`
+     * = a venda gravada, `sale_price_base` = a interna gravada (e o por fora é recalculado sobre ela) —, o custo das linhas gravadas do orçamento e os
+     * percentuais gravados. Os tributos e o resto vêm da conta de hoje, como sempre. Ausente: o preço formado hoje (é o mesmo da precificação).
+     */
+    gravado?: PrecificacaoGravada
 }
+
+/** O que a precificação gravou no orçamento: a venda, a interna, o custo das linhas e os três percentuais. */
+export type PrecificacaoGravada = { valorVenda: number; interna: number; custo: number; comissao: number; rt: number; lucro: number }
 
 /** As colunas de `products` que o produto do orçamento grava (a tela as gravava em quatro escritas; aqui é uma linha só). */
 export function camposDoProdutoDoOrcamento(e: EntradaDoProdutoDoOrcamento): Record<string, unknown> {
@@ -67,7 +80,8 @@ export function camposDoProdutoDoOrcamento(e: EntradaDoProdutoDoOrcamento): Reco
     // o que o `ProductPrice` emitia (`PrecoEmitido`): `finalPrice` = `finalPriceWithTaxes`, `basePrice` = `finalSalePrice`, por unidade (÷ 1)
     const finalPrice = p.finalPriceWithTaxes / yieldDivisor
     const basePrice = p.finalSalePrice / yieldDivisor
-    const salePrice = finalPrice > 0 ? finalPrice : salePriceToSave
+    const g = e.gravado
+    const salePrice = g ? g.valorVenda : finalPrice > 0 ? finalPrice : salePriceToSave
 
     const campos: Record<string, unknown> = {
         tenant_id: e.tenantId,
@@ -80,10 +94,10 @@ export function camposDoProdutoDoOrcamento(e: EntradaDoProdutoDoOrcamento): Reco
         yield_unit: 'UN',
         unit: 'UN',
         sale_price: salePrice,
-        cost_total: Number(info.productCost) || 0,
-        profit_percent: Number(info.productProfitPercent) || 0,
-        commission_percent: Number(info.salesCommissionPercent) || 0,
-        rt_reserve_percent: Number(info.rtReservePercent) || 0,
+        cost_total: g ? g.custo : Number(info.productCost) || 0,
+        profit_percent: g ? g.lucro : Number(info.productProfitPercent) || 0,
+        commission_percent: g ? g.comissao : Number(info.salesCommissionPercent) || 0,
+        rt_reserve_percent: g ? g.rt : Number(info.rtReservePercent) || 0,
         product_type: productType,
         // PRODUZIDO não tem item base (`derivarBaseItemId`)
         base_item_id: null,
@@ -117,7 +131,7 @@ export function camposDoProdutoDoOrcamento(e: EntradaDoProdutoDoOrcamento): Reco
         const cbsRef = e.conta.cbsDaEmpresa ?? 0
         campos.ibs_reference_pct = ibsRef > 0 ? ibsRef : null
         campos.cbs_reference_pct = cbsRef > 0 ? cbsRef : null
-        const saleBase = basePrice > 0 ? basePrice : salePriceToSave
+        const saleBase = g ? g.interna : basePrice > 0 ? basePrice : salePriceToSave
         const opDentro = Math.max(0, saleBase - terceirizadas)
         // `ibsPct`, `cbsPct`, `isPct` e `ipiPct` da TELA eram os do produto (0 no orçamento: a edição ia aos tributos manuais), e as reduções, as da
         // classificação (nula). Reproduzido: o IVA gravado é o desses zeros, como a tela gravava — ver o cabeçalho

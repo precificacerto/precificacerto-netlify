@@ -10,7 +10,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { getCallerContext } from '@/lib/get-caller-tenant'
 import { chamadorDasPrecificacoes } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
 import { gravarProdutosDasPrecificacoes, LIMITE_DO_LOTE } from '@/lib/atendimentos-ia/produto-do-orcamento-servidor'
-import { UUID } from './produto'
+import { tabelaDoCorpo, UUID } from './produto'
 
 export const config = { maxDuration: 90 }
 
@@ -23,8 +23,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'Informe as precificações (orcamentoIds).' })
     }
     if (ids.length > LIMITE_DO_LOTE) return res.status(400).json({ error: `No máximo ${LIMITE_DO_LOTE} precificações por vez.` })
+    const tabelaReserva = tabelaDoCorpo(req.body as Record<string, unknown>)
+    if (tabelaReserva === false) return res.status(400).json({ error: 'A tabela do vendedor (tabelaId) não é um id.' })
     try {
-        return res.status(200).json({ resultados: await gravarProdutosDasPrecificacoes(caller.tenant_id, await chamadorDasPrecificacoes(caller), ids as string[]) })
+        return res.status(200).json({ resultados: await gravarProdutosDasPrecificacoes(caller.tenant_id, await chamadorDasPrecificacoes(caller), ids as string[], new Date(), { tabelaReserva }) })
     } catch (e) {
         console.error('[precificacoes-ia produtos]', e instanceof Error ? e.message : e)
         return res.status(502).json({ error: 'Falha ao gravar os produtos das precificações.' })

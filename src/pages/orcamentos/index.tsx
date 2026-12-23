@@ -236,6 +236,9 @@ function Budgets() {
     // 23/12/2026: o servidor grava o produto das precificações sem produto em dia (o lote ao abrir; uma ao escolher). Enquanto grava, o seletor diz
     // que está atualizando; o que o gravador RECUSA fica aqui, por orçamento, com a frase — é o único bloqueio (`opcoesDasPrecificacoes`)
     const [gravacaoDosProdutos, setGravacaoDosProdutos] = useState<{ atualizando: boolean; recusas: Map<string, string> }>({ atualizando: false, recusas: new Map() })
+    // a tabela de produtos do vendedor escolhido aqui: a RESERVA do gravador para a precificação sem vendedor/tabela própria (23/12/2026). Lida na hora
+    // da chamada (a lista e as tabelas chegam em paralelo)
+    const tabelaReservaRef = useRef<string | null>(null)
     // Doc 29/07 (item 1.1.6): o menu ⋮ deve fechar automaticamente ao rolar a lista.
     const [openKebabId, setOpenKebabId] = useState<string | null>(null)
     const [detailItems, setDetailItems] = useState<any[]>([])
@@ -827,6 +830,7 @@ function Budgets() {
     const tabelasVistasPeloUsuario = tabelasQueOUsuarioVe(empProductTables.map((t: { id: string }) => t.id), selectedEmployeeId, {
         administrador: isAdmin || currentUser?.is_super_admin === true, vendedorId: currentUser?.employee_id ?? null,
     })
+    tabelaReservaRef.current = tabelasVistasPeloUsuario[0] ?? null
     const opcoesDePrecificacao = opcoesDasPrecificacoes(precificacoesDaConta, products as unknown as ProdutoParaOOrcamento[], tabelasVistasPeloUsuario, gravacaoDosProdutos)
     const produtosDasPrecificacoes = new Set(opcoesDePrecificacao.map(o => o.produtoId).filter((x): x is string => x !== null))
     const precificacoesNasLinhas = [...new Set(budgetItems.map(i => i.product_id).filter((x): x is string => !!x && produtosDasPrecificacoes.has(x)))]
@@ -844,7 +848,7 @@ function Budgets() {
         try {
             for (let i = 0; i < pendentes.length; i += 50) {
                 const r = await fetch('/api/orcamentos/precificacoes-ia/produtos', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoIds: pendentes.slice(i, i + 50) }),
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoIds: pendentes.slice(i, i + 50), tabelaId: tabelaReservaRef.current }),
                 })
                 const corpo = await r.json().catch(() => ({})) as { resultados?: Array<{ orcamentoId: string; recusa?: string }>; error?: string }
                 if (!r.ok || !corpo.resultados) { messageApi.warning(`As precificações não foram atualizadas na tabela: ${corpo.error ?? `falha ${r.status}`}`); continue }
@@ -873,7 +877,7 @@ function Budgets() {
         const recusas = new Map(gravacaoDosProdutos.recusas)
         for (const o of aGerar) {
             try {
-                const r = await fetch('/api/orcamentos/precificacoes-ia/produto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoId: o.orcamentoId }) })
+                const r = await fetch('/api/orcamentos/precificacoes-ia/produto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoId: o.orcamentoId, tabelaId: tabelaReservaRef.current }) })
                 const corpo = await r.json().catch(() => ({})) as { produto?: { id: string; commission_table_id: string }; error?: string }
                 if (r.ok && corpo.produto) gravados.push({ opcao: o, produtoId: corpo.produto.id, tabelaId: corpo.produto.commission_table_id })
                 else recusas.set(o.orcamentoId, corpo.error ?? `falha ${r.status}`)
