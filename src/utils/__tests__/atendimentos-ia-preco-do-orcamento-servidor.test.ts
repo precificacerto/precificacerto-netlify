@@ -395,10 +395,39 @@ describe('(4) as rotas do Novo Orçamento: a precificação escolhida vira produ
             { orcamentoId: ORC, produto: expect.objectContaining({ code: 'IA-1', commission_table_id: 'tab-cristiano' }) },
             { orcamentoId: OUTRO, recusa: 'a precificação não foi encontrada nesta empresa' },
         ])
-        // idempotente: de novo, atualiza o mesmo, e não cria outro
+        // idempotente: de novo, com o produto JÁ igual ao que o gravador grava, nada é escrito
+        estado.ops = []
+        await chamar(rotaDoLote, { orcamentoIds: [ORC] })
+        expect(escritasEmProdutos()).toEqual([])
+        // 23/12/2026: "em dia" é QUALQUER campo — um tributo diferente (o ICMS que a tela gravava das credenciais) e o produto é regravado, sem criar outro
+        const gravado = estado.db.products.find((p) => p.code === 'IA-1' && p.tenant_id === T) as Linha
+        gravado.icms_pct = 12
         estado.ops = []
         await chamar(rotaDoLote, { orcamentoIds: [ORC] })
         expect(escritasEmProdutos().map((o) => o.op)).toEqual(['update'])
+        expect(gravado.icms_pct).toBe(17)
+        // o nome antigo também
+        gravado.name = 'Orçamento I.A. Nº 1 — Geraldo Huck'
+        estado.ops = []
+        await chamar(rotaDoLote, { orcamentoIds: [ORC] })
+        expect(escritasEmProdutos().map((o) => o.op)).toEqual(['update'])
+    })
+})
+
+describe('(5) "em dia" é qualquer campo (`camposIguais`)', () => {
+    /* eslint-disable-next-line @typescript-eslint/no-require-imports */
+    const { camposIguais } = require('@/lib/atendimentos-ia/produto-do-orcamento-servidor') as typeof import('@/lib/atendimentos-ia/produto-do-orcamento-servidor')
+    const destino = { v: 1, destino: { mo_produtiva: 'CUSTO', despesa_fixa: 'MARGEM' }, construcao: 'INDUSTRIALIZACAO', gravado_em: '2026-12-23T10:00:00Z' }
+    const campos: Record<string, unknown> = { name: '43-ALU — A', sale_price: 41102.04, icms_pct: 10, ibs_reference_pct: null, updated_at: 'agora', destination_snapshot: destino }
+    it('igual: o relógio (updated_at, gravado_em) não conta, e o número do banco a menos de meio centésimo é o mesmo', () => {
+        expect(camposIguais({ ...campos, updated_at: 'antes', sale_price: '41102.04', destination_snapshot: { ...destino, gravado_em: 'outro' } }, campos)).toBe(true)
+    })
+    it('diferente: o nome, o tributo, o nulo contra zero, e um campo DENTRO do destino', () => {
+        expect(camposIguais({ ...campos, name: 'Orçamento I.A. Nº 24 — A' }, campos)).toBe(false)
+        expect(camposIguais({ ...campos, icms_pct: 17 }, campos)).toBe(false)
+        expect(camposIguais({ ...campos, ibs_reference_pct: 0 }, campos)).toBe(false)
+        expect(camposIguais({ ...campos, destination_snapshot: { ...destino, destino: { ...destino.destino, despesa_fixa: 'CUSTO' } } }, campos)).toBe(false)
+        expect(camposIguais({ ...campos, sale_price: 41102.05 }, campos)).toBe(false)
     })
 })
 

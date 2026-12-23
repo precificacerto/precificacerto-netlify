@@ -88,6 +88,15 @@ const DA_TELA_SIMPLES_HIBRIDO: Record<string, unknown> = {
     sale_price_base: 1722.16, sale_price_after_taxes: 1739.3816000000002, valor_precificado_icms_piscofins: 1722.16,
 }
 
+/**
+ * A CORREÇÃO DOS TRIBUTOS (dono do produto, 23/12/2026: "a decupagem serve para aferir, auditar exatamente os percentuais e os valores que foram
+ * considerados [...] na precificação"). A tela gravava `ibs_pct`/`cbs_pct` 0 e `ibs_value`/`cbs_value` 0 mesmo com a empresa em IBS 0,1 e CBS 0,9 —
+ * e o PREÇO tinha usado os dois. Agora o produto leva os tributos EM USO: as alíquotas da empresa, e os R$ que a MESMA tela mandou à precificação no
+ * `por_fora` da gravação (capturado junto: 2,37 e 21,29 no Lucro Real; 1,72216 e 15,49944 no Simples Híbrido). É a única diferença contra a tela.
+ */
+const TRIBUTOS_EM_USO_LR = { ibs_pct: 0.1, cbs_pct: 0.9, ibs_value: 2.37, cbs_value: 21.29 }
+const TRIBUTOS_EM_USO_SH = { ibs_pct: 0.1, cbs_pct: 0.9, ibs_value: 1.7221600000000001, cbs_value: 15.499440000000003 }
+
 function noServidor(ibs: number | null, cbs: number | null, cnpjDaFamilia: EmpresaDoPreco['cnpjDaFamilia'] = null, usuario = USUARIO, gravado?: PrecificacaoGravada) {
     const empresa: EmpresaDoPreco = { usuario, calcBase: CALC_BASE, icmsDaUf: 17, ibsDaEmpresa: ibs, cbsDaEmpresa: cbs, cnpjDaFamilia }
     const r = formarPrecoDoOrcamento(ORCAMENTO, empresa)
@@ -107,7 +116,7 @@ describe('o produto do orçamento: o servidor grava, campo a campo, o que a tela
     })
     it('empresa com IBS 0,1 e CBS 0,9: todos os campos iguais — o preço final se separa da base, e o `c` não é zero', () => {
         const s = noServidor(0.1, 0.9)
-        expect(s.campos).toEqual(DA_TELA_COM_IVA)
+        expect(s.campos).toEqual({ ...DA_TELA_COM_IVA, ...TRIBUTOS_EM_USO_LR })
     })
     it('a família no CNPJ do Simples (DAS 6,54%): o DAS vai a `custom_tax_percent`, e o bloco do Lucro Real não é gravado — como a tela', () => {
         const s = noServidor(0.1, 0.9, { regime: 'SIMPLES_NACIONAL', dasPct: 6.54 })
@@ -115,20 +124,22 @@ describe('o produto do orçamento: o servidor grava, campo a campo, o que a tela
     })
     it('o Simples Híbrido: o bloco tributário é gravado (o ICMS, as referências), o PIS/COFINS nulo e o `c` nulo — como a tela', () => {
         const s = noServidor(0.1, 0.9, null, { ...USUARIO, taxableRegime: 'SIMPLES_HIBRIDO' } as EmpresaDoPreco['usuario'])
-        expect(s.campos).toEqual(DA_TELA_SIMPLES_HIBRIDO)
+        expect(s.campos).toEqual({ ...DA_TELA_SIMPLES_HIBRIDO, ...TRIBUTOS_EM_USO_SH })
     })
     it('QUARTA RODADA (23/12/2026): com a precificação GRAVADA diferente da conta de hoje, mudam SÓ o preço, a base, o custo e os percentuais — os tributos são os de sempre', () => {
         const gravado = { valorVenda: 3200, interna: 3150.4, custo: 1046.72, comissao: 6, rt: 2, lucro: 12 }
         const s = noServidor(0.1, 0.9, null, USUARIO, gravado)
         expect(s.campos).toEqual({
-            ...DA_TELA_COM_IVA, sale_price: 3200, sale_price_after_taxes: 3200, sale_price_base: 3150.4, cost_total: 1046.72,
+            ...DA_TELA_COM_IVA, ...TRIBUTOS_EM_USO_LR,
+            // com a base GRAVADA (3.150,40), o por fora é recalculado sobre ela (`computeIvaDualOutside`)
+            ibs_value: 2.37296004, cbs_value: 21.356640360000004, sale_price: 3200, sale_price_after_taxes: 3200, sale_price_base: 3150.4, cost_total: 1046.72,
             commission_percent: 6, rt_reserve_percent: 2, profit_percent: 12,
         })
     })
     it('os campos que a pergunta nomeou, um a um (a leitura que um `toEqual` de objeto grande esconde)', () => {
         const s = noServidor(0.1, 0.9).campos as Record<string, unknown>
         for (const k of ['sale_price', 'cost_total', 'sale_price_base', 'external_ops_coefficient', 'icms_pct', 'pis_cofins_pct', 'ibs_value', 'cbs_value', 'destination_snapshot'] as const) {
-            expect([k, s[k]]).toEqual([k, (DA_TELA_COM_IVA as Record<string, unknown>)[k]])
+            expect([k, s[k]]).toEqual([k, ({ ...DA_TELA_COM_IVA, ...TRIBUTOS_EM_USO_LR } as Record<string, unknown>)[k]])
         }
     })
     it('o preço do produto é o valor de venda da precificação, ao centavo — é por ele que o Novo Orçamento confere', () => {

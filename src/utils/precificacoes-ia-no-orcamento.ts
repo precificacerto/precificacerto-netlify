@@ -157,3 +157,38 @@ export function opcoesDasPrecificacoes(
         return { ...base, bloqueio: null, gerar: true }
     })
 }
+
+const reaisBR = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/** Um item da decupagem, para o aviso: o rótulo, se é o produto de uma precificação I.A. e o LUCRO que ela formou (nulo = não se sabe). */
+export type ItemParaOAviso = { rotulo: string; ehPrecificacao: boolean; lucroPrecificado: number | null }
+
+/**
+ * O AVISO DA DECUPAGEM (dono do produto, 23/12/2026: "a decupagem serve para aferir, auditar exatamente os percentuais e os valores que foram
+ * considerados [...] na precificação"). O produto da precificação leva o preço, o custo, os tributos e os percentuais que ela usou; as DESPESAS a
+ * decupagem lê da configuração de HOJE, porque a precificação não guardou as suas (guardar é a migração proposta no PR #638, quinta rodada). Quando a
+ * decupagem SEM desconto não devolve o lucro que a precificação formou (mais de um centavo), o aviso diz isso, com os dois números — nunca corrige
+ * em silêncio, nunca deduz a despesa da época invertendo o preço (`regime-e-segmento-determinam-a-construcao.md`, aparição 1). `lucroDecupado` é a
+ * linha do lucro por item da decupagem SEM desconto, paralela a `itens`.
+ */
+export function avisosDaDecupagem(itens: readonly ItemParaOAviso[], lucroDecupado: readonly number[]): string[] {
+    return itens.flatMap((it, k) => {
+        if (!it.ehPrecificacao || it.lucroPrecificado === null) return []
+        const decupado = Math.abs(Number(lucroDecupado[k]) || 0)
+        if (Math.abs(Math.round(decupado * 100) - Math.round(it.lucroPrecificado * 100)) <= 1) return []
+        return [`A decupagem de "${it.rotulo}" usa as despesas da configuração de hoje — a precificação não guardou as dela: sem desconto, o lucro sai `
+            + `${reaisBR(decupado)}, e a precificação formou ${reaisBR(it.lucroPrecificado)}.`]
+    })
+}
+
+/**
+ * O lucro que a precificação formou, do produto gravado: o % de lucro ORIGINAL sobre o TOTAL GERAL (`sale_price`, R17 — o % original incide sobre o
+ * total geral, não sobre a operação interna), por unidade × quantidade.
+ */
+export function lucroPrecificadoDoProduto(produto: { profit_percent?: unknown; sale_price?: unknown } | null | undefined, quantidade: number): number | null {
+    if (!produto) return null
+    const pct = Number(produto.profit_percent)
+    const base = produto.sale_price === null || produto.sale_price === undefined || produto.sale_price === '' ? NaN : Number(produto.sale_price)
+    if (!Number.isFinite(pct) || !Number.isFinite(base)) return null
+    return (pct / 100) * base * quantidade
+}

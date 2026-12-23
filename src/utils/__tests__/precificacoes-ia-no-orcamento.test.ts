@@ -135,7 +135,10 @@ describe('a fiação no Novo Orçamento', () => {
         const lote = fonte.slice(fonte.indexOf('async function atualizarProdutosDasPrecificacoes'), fonte.indexOf('const trocarPrecificacoes'))
         expect(lote).toContain('precificacoesSemProdutoEmDia(lista, atuais)')
         expect(lote).toContain("fetch('/api/orcamentos/precificacoes-ia/produtos'")
-        expect(lote).toContain('pendentes.slice(i, i + 50)')
+        // TODAS vão ao lote (o servidor decide "em dia" por todos os campos); só as visivelmente desatualizadas esperam
+        expect(lote).toContain('const todas = lista.map((p) => p.orcamentoId)')
+        expect(lote).toContain('todas.slice(i, i + 50)')
+        expect(lote).toContain('atualizando: pendentes.length > 0')
         expect(lote).toContain('await recarregarProdutos()')
         expect(lote).toContain('setGravacaoDosProdutos({ atualizando: false, recusas })')
     })
@@ -172,6 +175,12 @@ describe('a fiação no Novo Orçamento', () => {
         // 23/12/2026: o respiro entre a decupagem (os blocos da decomposição, logo acima) e o Cliente
         expect(fonte.slice(cliente, cliente + 120)).toContain('style={{ marginTop: 32, marginBottom: 8 }}')
         expect(fonte.lastIndexOf('<ConsolidatedDREBlock', cliente)).toBeGreaterThan(produtos)
+    })
+    it('23/12/2026 — o aviso da decupagem: a MESMA montagem com o desconto em zero, só para os produtos de precificação, e o Alert acima do bloco', () => {
+        expect(fonte).toContain('const params = buildBudgetDecompositionInput(argumentosDaDecupagem)')
+        expect(fonte).toContain("buildBudgetDecompositionInput({ ...argumentosDaDecupagem, discountPct: 0 })")
+        expect(fonte).toContain('ehPrecificacao: !!prod && ehPrecificacaoIA(prod), lucroPrecificado: lucroPrecificadoDoProduto(prod, Number(item.quantity) || 0)')
+        expect(fonte).toContain('data-aviso-da-decupagem=""')
     })
     it('o vendedor começa pela tabela que tem precificação I.A.', () => {
         expect(fonte).toContain('const firstTable = comPrecificacaoIA || productTables[0] || serviceTables[0]')

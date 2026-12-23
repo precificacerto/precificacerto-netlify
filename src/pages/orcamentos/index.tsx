@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import {
     App as AntdApp,
-    Button, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Space, Table, Tag,
+    Alert, Button, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Space, Table, Tag,
     message, DatePicker, Steps, Popconfirm, Divider, Empty, Modal, Upload, Radio, Segmented, Tooltip,
 } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
@@ -40,7 +40,7 @@ import {
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
 import { formatBRL } from '@/utils/formatters'
-import { clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
+import { avisosDaDecupagem, clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, lucroPrecificadoDoProduto, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type ItemParaOAviso, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
@@ -841,14 +841,17 @@ function Budgets() {
      */
     async function atualizarProdutosDasPrecificacoes(lista: PrecificacaoListada[]) {
         const atuais = ((await recarregarProdutos()) ?? products) as unknown as ProdutoParaOOrcamento[]
+        // o lote passa por TODAS (23/12/2026: "em dia" é qualquer campo que o gravador grava — o tributo em uso, o nome —, e só o servidor sabe; o
+        // produto que já é o mesmo não é escrito). Só as visivelmente desatualizadas (sem produto, outro preço, outro nome) esperam o lote
+        const todas = lista.map((p) => p.orcamentoId)
         const pendentes = precificacoesSemProdutoEmDia(lista, atuais)
-        if (pendentes.length === 0) { setGravacaoDosProdutos({ atualizando: false, recusas: new Map() }); return }
-        setGravacaoDosProdutos({ atualizando: true, recusas: new Map() })
+        if (todas.length === 0) { setGravacaoDosProdutos({ atualizando: false, recusas: new Map() }); return }
+        setGravacaoDosProdutos({ atualizando: pendentes.length > 0, recusas: new Map() })
         const recusas = new Map<string, string>()
         try {
-            for (let i = 0; i < pendentes.length; i += 50) {
+            for (let i = 0; i < todas.length; i += 50) {
                 const r = await fetch('/api/orcamentos/precificacoes-ia/produtos', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoIds: pendentes.slice(i, i + 50), tabelaId: tabelaReservaRef.current }),
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoIds: todas.slice(i, i + 50), tabelaId: tabelaReservaRef.current }),
                 })
                 const corpo = await r.json().catch(() => ({})) as { resultados?: Array<{ orcamentoId: string; recusa?: string }>; error?: string }
                 if (!r.ok || !corpo.resultados) { messageApi.warning(`As precificações não foram atualizadas na tabela: ${corpo.error ?? `falha ${r.status}`}`); continue }
@@ -1484,7 +1487,7 @@ function Budgets() {
      * que a construção usou, nunca redescobre.
      */
     const decomposition = useMemo(() => {
-        const params = buildBudgetDecompositionInput({
+        const argumentosDaDecupagem: Parameters<typeof buildBudgetDecompositionInput>[0] = {
             // `enrichedItems`, NUNCA `budgetItems`: o custo e a MO produtiva são RESOLVIDOS do
             // cadastro vivo mais o contexto de mão de obra do tenant, e é isso que o motor
             // consome. Ler a linha crua aqui fazia da decomposição a SEGUNDA fonte do custo —
@@ -1561,9 +1564,21 @@ function Budgets() {
               : undefined,
             irpjAliquota: Number(mrmConfig.irpj_pct) || 0,
             csllAliquota: Number(mrmConfig.csll_pct) || 0,
-        })
+        }
+        const params = buildBudgetDecompositionInput(argumentosDaDecupagem)
         if (params.isEmpty) return null
-        return { result: buildDecomposition(params.input), labels: params.itemLabels }
+        // O AVISO DA DECUPAGEM (23/12/2026): o produto da precificação I.A. cujo lucro, SEM desconto, não é o que a precificação formou — a despesa é a de
+        // hoje, e a precificação não guardou a dela. A mesma montagem, com o desconto em zero (uma leitura, não outra conta)
+        const produtosDaDecupagem = enrichedItems.filter((item) => !item.isManual)
+        const doItem = (item: typeof enrichedItems[number]) => (item.product_id ? (products as unknown as Array<ProdutoParaOOrcamento & { profit_percent?: unknown }>).find((p) => p.id === item.product_id) ?? null : null)
+        const itensParaOAviso: ItemParaOAviso[] = produtosDaDecupagem.map((item) => {
+            const prod = doItem(item)
+            return { rotulo: item.product_name || 'Item', ehPrecificacao: !!prod && ehPrecificacaoIA(prod), lucroPrecificado: lucroPrecificadoDoProduto(prod, Number(item.quantity) || 0) }
+        })
+        const avisos = itensParaOAviso.some((x) => x.ehPrecificacao)
+            ? avisosDaDecupagem(itensParaOAviso, buildDecomposition(buildBudgetDecompositionInput({ ...argumentosDaDecupagem, discountPct: 0 }).input).rows.find((r) => r.key === 'lucro')?.perItem ?? [])
+            : []
+        return { result: buildDecomposition(params.input), labels: params.itemLabels, avisos }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [enrichedItems, allocatedByKey, products, globalDiscountPercent, mrmConfig.dop_pct, mrmConfig.irpj_pct, mrmConfig.csll_pct, mrmConfig.regime, mrmConfig.loading])
 
@@ -3635,6 +3650,9 @@ function Budgets() {
                     )}
 
                     {/* S14 — DRE Consolidada (R3=B: adicional, R7=B: universal) */}
+                    {budgetTotal > 0 && (decomposition?.avisos ?? []).map((aviso) => (
+                        <Alert key={aviso} type="warning" showIcon style={{ marginBottom: 8 }} data-aviso-da-decupagem="" message={aviso} />
+                    ))}
                     {budgetTotal > 0 && (
                         <ConsolidatedDREBlock
                             /* R19 — a cascata expande da etapa 12 em diante com as linhas da

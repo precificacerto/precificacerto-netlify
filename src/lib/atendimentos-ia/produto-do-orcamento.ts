@@ -8,10 +8,11 @@
  * produção, 24 precificações e só 4 produtos, exatamente as que alguém abriu e salvou. Agora a tela, o agente e o Novo Orçamento chamam o mesmo
  * gravador do servidor (`produto-do-orcamento-servidor.ts`), e ele monta a linha AQUI.
  *
- * A REGRA DESTE MÓDULO É REPRODUZIR A TELA, CAMPO A CAMPO, e não corrigi-la: a prova é `produto-do-orcamento-paridade.test.ts`, com o que a tela
- * gravava ANTES desta mudança congelado como esperado. Por isso cada campo diz de que estado da tela ele vinha. Onde a tela gravava algo que não é o
- * número que o preço usou (`ibs_pct`/`cbs_pct` 0 com a empresa em IBS/CBS, `icms_pct` das credenciais com o ICMS editado à mão, `product_type`
- * PRODUZIDO na família de revenda), a reprodução é fiel e o comentário diz isso: mudar é decisão do dono do produto, não deste módulo.
+ * A REGRA DESTE MÓDULO É REPRODUZIR A TELA, CAMPO A CAMPO: a prova é `produto-do-orcamento-paridade.test.ts`, com o que a tela gravava ANTES desta
+ * mudança congelado como esperado. A ÚNICA exceção, decidida pelo dono do produto em 23/12/2026 ("a decupagem serve para aferir [...] os percentuais e
+ * os valores que foram considerados [...] na precificação"): os TRIBUTOS. A tela gravava os sugeridos das credenciais e IBS/CBS/IS/IPI em 0, embora o
+ * preço tivesse usado outros (o editado à mão, a referência da empresa); o produto grava agora os EM USO, e a paridade afirma essa diferença campo a
+ * campo. `product_type` PRODUZIDO na família de revenda continua como a tela gravava.
  *
  * Puro: as entradas vêm de `formarPrecoDoOrcamento` (a conta que a tela também faz, provada igual por `o-servidor-forma-o-preco-da-tela.test.tsx`).
  */
@@ -30,7 +31,7 @@ import type { TabelaDoVendedor } from './tabela-do-vendedor'
 export type ProdutoDoOrcamentoGravado = { id: string; code: string; sale_price: number; commission_table_id: string }
 /** O resultado do gravador (`produto-do-orcamento-servidor.ts`): o produto e a tabela, ou a recusa nomeada (nada gravado). */
 export type ResultadoDoProdutoDoOrcamento =
-    | { produto: ProdutoDoOrcamentoGravado; tabela: TabelaDoVendedor; /** o produto levou a precificação GRAVADA, e por quê (23/12/2026) */ aviso?: string }
+    | { produto: ProdutoDoOrcamentoGravado; tabela: TabelaDoVendedor; /** o produto levou a precificação GRAVADA, e por quê (23/12/2026) */ aviso?: string; /** já estava assim: nada escrito */ inalterado?: true }
     | { recusa: string; tipo?: TipoDaRecusaDoProduto }
 /** O TIPO da recusa, para o log: a frase nomeia o vendedor e as tabelas, e nome de pessoa não vai ao log (a regra dos testes da conversa). */
 export type TipoDaRecusaDoProduto = 'VINCULO' | 'PRECO_NAO_SE_FORMA' | 'SEM_PRECIFICACAO' | 'SEM_INTERNA' | 'SEM_TABELA' | 'CODIGO_REPETIDO' | 'FALHA'
@@ -64,7 +65,7 @@ export type PrecificacaoGravada = { valorVenda: number; interna: number; custo: 
 
 /** As colunas de `products` que o produto do orçamento grava (a tela as gravava em quatro escritas; aqui é uma linha só). */
 export function camposDoProdutoDoOrcamento(e: EntradaDoProdutoDoOrcamento): Record<string, unknown> {
-    const { info, p, sugeridos, das, usuario, calcBase } = e.conta
+    const { info, p, em, das, usuario, calcBase } = e.conta
     const regime = usuario.taxableRegime
     const isLRorLP = regime === 'LUCRO_REAL' || regime === 'LUCRO_PRESUMIDO'
     const isLRorLPorSH = isLRorLP || regime === 'SIMPLES_HIBRIDO'
@@ -117,34 +118,38 @@ export function camposDoProdutoDoOrcamento(e: EntradaDoProdutoDoOrcamento): Reco
     }
 
     if (isLRorLPorSH) {
-        // o estado da tela: os SUGERIDOS das credenciais (não o tributo editado à mão, que só entrava no preço)
-        campos.icms_pct = paraGravar(sugeridos.icms)
-        campos.pis_cofins_pct = paraGravar(sugeridos.pisCofinsEfetivo)
+        // OS TRIBUTOS QUE O PREÇO USOU (dono do produto, 23/12/2026: "a decupagem serve para aferir, auditar exatamente os percentuais e os
+        // valores que foram considerados [...] na precificação"). A tela gravava os SUGERIDOS das credenciais, e o editado à mão só entrava no
+        // preço: medido no IA-24 (ICMS 10 e PIS/COFINS 5 à mão), a decupagem lia 17% e 7,6775% e mostrava lucro de R$ 736,69 onde a precificação
+        // formou R$ 4.110,20. Agora o produto leva os tributos EM USO (`em`), e a decupagem com desconto zero devolve os números da precificação.
+        campos.icms_pct = paraGravar(em.icms)
+        campos.pis_cofins_pct = paraGravar(em.pisCofinsEfetivo)
         campos.iva_dual_reduction_factor = null
         campos.cst_ibs_cbs_code = null
         campos.cclass_trib = null
         campos.cclass_trib_origem = null
         campos.cclass_trib_source_published_at = null
-        campos.iva_reduction_ibs_pct = null
-        campos.iva_reduction_cbs_pct = null
+        // as reduções do IVA em uso (a tela não tinha onde guardá-las: o editado à mão ia só ao preço)
+        campos.iva_reduction_ibs_pct = em.reducaoIbs ?? null
+        campos.iva_reduction_cbs_pct = em.reducaoCbs ?? null
         const ibsRef = e.conta.ibsDaEmpresa ?? 0
         const cbsRef = e.conta.cbsDaEmpresa ?? 0
         campos.ibs_reference_pct = ibsRef > 0 ? ibsRef : null
         campos.cbs_reference_pct = cbsRef > 0 ? cbsRef : null
         const saleBase = g ? g.interna : basePrice > 0 ? basePrice : salePriceToSave
         const opDentro = Math.max(0, saleBase - terceirizadas)
-        // `ibsPct`, `cbsPct`, `isPct` e `ipiPct` da TELA eram os do produto (0 no orçamento: a edição ia aos tributos manuais), e as reduções, as da
-        // classificação (nula). Reproduzido: o IVA gravado é o desses zeros, como a tela gravava — ver o cabeçalho
-        const reducoes = resolveReducoesDoItem({ iva_reduction_ibs_pct: null, iva_reduction_cbs_pct: null, iva_dual_reduction_factor: null })
-        const ibsPct = 0
-        const cbsPct = 0
-        const isPct = 0
-        const ipiPct = 0
+        // IBS, CBS, IS e IPI EM USO (a tela gravava 0 aqui: os do produto, que o orçamento não tem). A alíquota não informada (nula) não entrou no
+        // preço; o produto a guarda como 0, que é o que a coluna sempre recebeu
+        const reducoes = resolveReducoesDoItem({ iva_reduction_ibs_pct: em.reducaoIbs ?? null, iva_reduction_cbs_pct: em.reducaoCbs ?? null, iva_dual_reduction_factor: null })
+        const ibsPct = em.ibs ?? 0
+        const cbsPct = em.cbs ?? 0
+        const isPct = em.is ?? 0
+        const ipiPct = em.ipi ?? 0
         const iva = computeIvaDualOutside({
             opInterna: opDentro,
             despAcessorias: terceirizadas,
-            icmsPct: isLRorLP ? (sugeridos.icms as number) : 0,
-            pisCofinsPct: isLRorLP ? (sugeridos.pisCofinsEfetivo as number) : 0,
+            icmsPct: isLRorLP ? (em.icms as number) : 0,
+            pisCofinsPct: isLRorLP ? (em.pisCofinsEfetivo as number) : 0,
             issPct: 0,
             isPct,
             ibsPct: resolveIvaDualEffectiveRate(ibsPct, reducoes.ibs) || 0,
@@ -153,13 +158,14 @@ export function camposDoProdutoDoOrcamento(e: EntradaDoProdutoDoOrcamento): Reco
         })
         campos.taxes_launched = true
         campos.is_pct = isPct
-        campos.is_value = iva.isValue
+        // os R$ por fora: os que o PREÇO usou (`p`, a matriz); com a precificação gravada (outra base), recalculados sobre a interna gravada
+        campos.is_value = g ? iva.isValue : p.taxIsValue
         campos.ibs_pct = ibsPct
-        campos.ibs_value = iva.ibsValue
+        campos.ibs_value = g ? iva.ibsValue : p.taxIbsValue
         campos.cbs_pct = cbsPct
-        campos.cbs_value = iva.cbsValue
+        campos.cbs_value = g ? iva.cbsValue : p.taxCbsValue
         campos.ipi_pct = ipiPct
-        campos.ipi_value = iva.ipiValue
+        campos.ipi_value = g ? iva.ipiValue : p.taxIpiValue
         campos.ibs_base_code = null
         campos.cbs_base_code = null
         campos.is_base_code = null

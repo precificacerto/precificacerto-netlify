@@ -121,10 +121,17 @@ export async function gravarProdutoComOPreco(
     const campos = camposDoProdutoDoOrcamento({
         tenantId, codigo, nome: nomeDoProdutoDoOrcamento(exibido, orcamento.nome), tabelaId: tabela.id, itens: orcamento.itens, conta: formado.conta, agora, gravado,
     })
-    const existente = await db().from('products').select('id').eq('tenant_id', tenantId).eq('code', codigo).limit(2)
+    const existente = await db().from('products').select('*').eq('tenant_id', tenantId).eq('code', codigo).limit(2)
     if (existente.error) throw new Error(`products: ${existente.error.message}`)
-    const linhas = (existente.data ?? []) as Array<{ id: string }>
+    const linhas = (existente.data ?? []) as Array<Record<string, unknown> & { id: string }>
     if (linhas.length > 1) return { recusa: fraseDoCodigoRepetido(codigo), tipo: 'CODIGO_REPETIDO' }
+    // O PRODUTO JÁ É ESTE (23/12/2026): todo campo que o gravador grava já está gravado — nada é escrito (o lote do Novo Orçamento passa por todas
+    // as precificações, e "em dia" é qualquer campo, não só o preço e o nome)
+    if (linhas.length === 1 && camposIguais(linhas[0], campos)) {
+        const x = linhas[0]
+        const produto = { id: x.id, code: String(x.code), sale_price: Number(x.sale_price), commission_table_id: String(x.commission_table_id) }
+        return aviso ? { produto, tabela, aviso, inalterado: true } : { produto, tabela, inalterado: true }
+    }
     const colunas = 'id, code, sale_price, commission_table_id'
     const escrita = linhas.length === 1
         ? await db().from('products').update(campos).eq('tenant_id', tenantId).eq('id', linhas[0].id).select(colunas)
@@ -135,6 +142,25 @@ export async function gravarProdutoComOPreco(
     const p = atingidas[0]
     const produto = { id: p.id, code: p.code, sale_price: Number(p.sale_price), commission_table_id: p.commission_table_id }
     return aviso ? { produto, tabela, aviso } : { produto, tabela }
+}
+
+/**
+ * O produto gravado tem TODOS os campos que o gravador grava, com o mesmo valor? `updated_at` e o `gravado_em` do destino (o relógio) não contam; número
+ * compara a menos de meio centésimo (o banco guarda `numeric`); nulo só é igual a nulo (`ausente-vs-falso.md`: zero não é ausente).
+ */
+export function camposIguais(gravado: Record<string, unknown>, campos: Record<string, unknown>): boolean {
+    const igual = (a: unknown, b: unknown): boolean => {
+        if (a === null || a === undefined || b === null || b === undefined) return (a ?? null) === (b ?? null)
+        if (typeof b === 'number' || typeof a === 'number') return Number.isFinite(Number(a)) && Math.abs(Number(a) - Number(b)) < 0.005
+        if (typeof b === 'object') {
+            const estavel = (o: unknown): unknown => (o && typeof o === 'object' && !Array.isArray(o)
+                ? Object.fromEntries(Object.keys(o as object).filter((k) => k !== 'gravado_em').sort().map((k) => [k, estavel((o as Record<string, unknown>)[k])]))
+                : o)
+            return JSON.stringify(estavel(a)) === JSON.stringify(estavel(b))
+        }
+        return a === b
+    }
+    return Object.entries(campos).every(([k, v]) => k === 'updated_at' || igual(gravado[k], v))
 }
 
 /** A tabela de PRODUTOS da empresa com o id dado (a reserva do Novo Orçamento); outra empresa, outro tipo ou inexistente: nula. */
