@@ -72,10 +72,12 @@ const DA_TELA_COM_IVA: Record<string, unknown> = {
 }
 
 // a família no CNPJ do Simples (07/12/2026), DAS 6,54%: a tela montada com `aplicarCnpjDaFamilia`. Sem o bloco LR/LP/SH, e o DAS em `custom_tax_percent`
-const { icms_pct: _i, pis_cofins_pct: _pc, iva_dual_reduction_factor: _f, cst_ibs_cbs_code: _c1, cclass_trib: _c2, cclass_trib_origem: _c3,
-    cclass_trib_source_published_at: _c4, iva_reduction_ibs_pct: _r1, iva_reduction_cbs_pct: _r2, taxes_launched: _t, is_pct: _a, is_value: _b, ibs_pct: _d,
-    ibs_value: _e, cbs_pct: _g, cbs_value: _h, ipi_pct: _j, ipi_value: _k, ibs_base_code: _l, cbs_base_code: _m, is_base_code: _n, ipi_base_code: _o,
-    valor_precificado_icms_piscofins: _p, icms_st_value: _q, difal_value: _s, fcp_value: _u, ...FORA_DO_BLOCO } = COMUM
+const DO_BLOCO_DO_LUCRO_REAL = [
+    'icms_pct', 'pis_cofins_pct', 'iva_dual_reduction_factor', 'cst_ibs_cbs_code', 'cclass_trib', 'cclass_trib_origem', 'cclass_trib_source_published_at',
+    'iva_reduction_ibs_pct', 'iva_reduction_cbs_pct', 'taxes_launched', 'is_pct', 'is_value', 'ibs_pct', 'ibs_value', 'cbs_pct', 'cbs_value', 'ipi_pct',
+    'ipi_value', 'ibs_base_code', 'cbs_base_code', 'is_base_code', 'ipi_base_code', 'valor_precificado_icms_piscofins', 'icms_st_value', 'difal_value', 'fcp_value',
+]
+const FORA_DO_BLOCO = Object.fromEntries(Object.entries(COMUM).filter(([k]) => !DO_BLOCO_DO_LUCRO_REAL.includes(k)))
 const DA_TELA_SIMPLES_DA_FAMILIA = { ...FORA_DO_BLOCO, sale_price: 1929.81, custom_tax_percent: 6.54 }
 
 function noServidor(ibs: number | null, cbs: number | null, cnpjDaFamilia: EmpresaDoPreco['cnpjDaFamilia'] = null) {
