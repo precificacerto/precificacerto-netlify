@@ -66,8 +66,9 @@ function modulosRotulados(arquivo: string): string[] {
 
 describe('correção 8 — renomeação e paridade menu-permissões', () => {
   describe('1. RENOMEAÇÃO — o nome que o usuário lê', () => {
-    it('o rótulo é "Decomposição", e sai de UMA fonte', () => {
-      expect(DECOMPOSITION_LABEL).toBe('Decomposição')
+    it('o rótulo é "Decupagem", e sai de UMA fonte', () => {
+      // 23/12/2026, dono do produto: "o rótulo de Decomposição vai ser alterado para Decupagem" — só a tela; o PDF continua (abaixo)
+      expect(DECOMPOSITION_LABEL).toBe('Decupagem')
       // O bloco NÃO traz o nome antigo nem um literal próprio: ele consome a constante. Um
       // literal aqui é o que faz a próxima renomeação pegar dois dos três lugares.
       const bloco = ler('src/page-parts/shared/consolidated-dre-block.component.tsx')

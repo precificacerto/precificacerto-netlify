@@ -16,4 +16,8 @@
  * com a troca de rótulo faria o diff da renomeação deixar de ser legível.
  */
 
-export const DECOMPOSITION_LABEL = 'Decomposição'
+/**
+ * DECUPAGEM (dono do produto, 23/12/2026: "o rótulo de Decomposição vai ser alterado para Decupagem"): só o rótulo da TELA. O título e o rodapé do
+ * PDF (`DECOMPOSITION_PDF_TITLE`/`_FOOTER`, em `create-cascade-pdf.ts`) e os `aria-label` continuam "decomposição" — trocá-los é decisão dele.
+ */
+export const DECOMPOSITION_LABEL = 'Decupagem'
