@@ -63,6 +63,15 @@ describe('as precificações I.A. no Novo Orçamento', () => {
         expect(precificacoesSemProdutoEmDia([{ ...LISTA[0], valorVenda: 41102.05 }], PRODUTOS)).toEqual([])
     })
 
+    it('23/12/2026 — o NOME também conta: o produto com o nome antigo está desatualizado (vai ao lote, e escolhê-lo grava de novo)', () => {
+        const comNome = [{ ...LISTA[0], nomeDoProduto: '43-ALU — Anderson' }]
+        const antigo = [{ ...P('p24', 'IA-24', 'T1', 41102.04), name: 'Orçamento I.A. Nº 24 — Anderson' }]
+        expect(precificacoesSemProdutoEmDia(comNome, antigo)).toEqual(['o24'])
+        expect(opcoesDasPrecificacoes(comNome, antigo, ['T1'])[0]).toEqual(expect.objectContaining({ bloqueio: null, gerar: true }))
+        const novo = [{ ...antigo[0], name: ' 43-ALU — Anderson ' }]
+        expect(precificacoesSemProdutoEmDia(comNome, novo)).toEqual([])
+        expect(opcoesDasPrecificacoes(comNome, novo, ['T1'])[0]).toEqual(expect.objectContaining({ bloqueio: null, gerar: false, produtoId: 'p24' }))
+    })
     it('o produto em dia sem tabela é de outro vendedor; sem tabela visível, nenhuma entra', () => {
         const lista = [{ orcamentoId: 'o1', codigo: 'IA-1', numeroExibido: '1', cliente: 'A', valorVenda: 10 }]
         expect(opcoesDasPrecificacoes(lista, [P('p1', 'IA-1', null, 10)], ['T1'])[0].bloqueio).toBe(FRASE_TABELA_DE_OUTRO_VENDEDOR)

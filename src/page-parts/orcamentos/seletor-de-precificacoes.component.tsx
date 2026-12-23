@@ -15,6 +15,11 @@ export const TEXTO_ATUALIZANDO = 'Atualizando as precificações na tabela do ve
 /** O valor da opção que ainda não tem produto em dia: escolhê-la grava o produto (`orcamentoDoValor` devolve o orçamento). */
 export const valorParaGerar = (orcamentoId: string) => `gerar:${orcamentoId}`
 export const orcamentoDoValor = (valor: string): string | null => (valor.startsWith('gerar:') ? valor.slice('gerar:'.length) : null)
+/**
+ * SEMPRE ABAIXO (dono do produto, 23/12/2026: "o drop-down deve abrir abaixo da linha que foi selecionada para pesquisar"): o antd vira a lista para
+ * cima quando falta espaço embaixo (`overflow.adjustY` do alinhamento). Aqui a virada é desligada — a lista fica abaixo do campo, e a página rola.
+ */
+export const ALINHAMENTO_ABAIXO = { points: ['tl', 'bl'], offset: [0, 4], overflow: { adjustX: true, adjustY: false, shiftY: false } }
 /** A altura da lista: o que sobra da tela abaixo do campo, nunca menos que 320 px. */
 export const alturaDaLista = (alturaDaJanela: number) => Math.max(320, alturaDaJanela - 220)
 
@@ -46,6 +51,7 @@ export function SeletorDePrecificacoes({ opcoes, selecionadas, onTrocar, urlDaPr
                 onChange={(ids) => onTrocar(ids as string[])}
                 open={open}
                 placement="bottomLeft"
+                dropdownAlign={ALINHAMENTO_ABAIXO}
                 listHeight={altura}
                 options={opcoes.map((o) => ({
                     value: o.gerar || !o.produtoId ? valorParaGerar(o.orcamentoId) : o.produtoId,

@@ -7,6 +7,7 @@
 import { supabaseAdmin } from '@/supabase/admin'
 import { numerosExibidos } from './numero-do-orcamento-servidor'
 import { lerClienteEVendedor } from './arquivo-do-orcamento-servidor'
+import { nomeDoProdutoDoOrcamento } from './nome-do-produto-do-orcamento'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -61,6 +62,8 @@ export type PrecificacaoDaConta = {
     cliente: string
     /** O valor de venda que a precificação gravou; nulo = ainda não precificado (não entra na lista). */
     valorVenda: number
+    /** O NOME que o gravador dá ao produto (`nomeDoProdutoDoOrcamento`): o produto com outro nome está desatualizado (23/12/2026). */
+    nomeDoProduto: string
     vendedorEmployeeId: string | null
 }
 
@@ -90,6 +93,7 @@ export async function lerPrecificacoesDaConta(tenantId: string): Promise<Precifi
             numeroExibido: exibidos.get(o.id) ?? String(o.numero),
             cliente: String(lev?.nome ?? o.nome ?? '').trim(),
             valorVenda: Number(o.valor_venda),
+            nomeDoProduto: nomeDoProdutoDoOrcamento(exibidos.get(o.id) ?? String(o.numero), String(o.nome ?? '')),
             vendedorEmployeeId: lev?.vendedor_employee_id ?? null,
         }
     })

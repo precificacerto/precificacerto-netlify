@@ -127,10 +127,12 @@ describe('a rota das precificações I.A. do Novo Orçamento', () => {
         const r = await chamar({})
         expect(r.status).toBe(200)
         const lista = (r.body as { precificacoes: Array<Record<string, unknown>> }).precificacoes
+        // `nomeDoProduto` (23/12/2026): o nome que o GRAVADOR dá ao produto — o número exibido e o nome do ORÇAMENTO (não o do levantamento), pela
+        // mesma função (`nomeDoProdutoDoOrcamento`); o produto com outro nome está desatualizado
         expect(lista).toEqual([
-            { orcamentoId: 'o24', codigo: 'IA-24', numeroExibido: '43-ALU', cliente: 'Anderson Mateus Fuhr', valorVenda: 41102.04, vendedorEmployeeId: 'emp-cristiano' },
-            { orcamentoId: 'o9', codigo: 'IA-9', numeroExibido: '9', cliente: 'Evandro', valorVenda: 9567.48, vendedorEmployeeId: 'emp-outro' },
-            { orcamentoId: 'o5', codigo: 'IA-5', numeroExibido: '5', cliente: 'Manual', valorVenda: 10, vendedorEmployeeId: null },
+            { orcamentoId: 'o24', codigo: 'IA-24', numeroExibido: '43-ALU', cliente: 'Anderson Mateus Fuhr', valorVenda: 41102.04, nomeDoProduto: '43-ALU — Anderson', vendedorEmployeeId: 'emp-cristiano' },
+            { orcamentoId: 'o9', codigo: 'IA-9', numeroExibido: '9', cliente: 'Evandro', valorVenda: 9567.48, nomeDoProduto: '9 — Outro', vendedorEmployeeId: 'emp-outro' },
+            { orcamentoId: 'o5', codigo: 'IA-5', numeroExibido: '5', cliente: 'Manual', valorVenda: 10, nomeDoProduto: '5 — Manual', vendedorEmployeeId: null },
         ])
         const orc = estado.consultas.find((c) => c.tabela === 'orcamentista_orcamento')!
         expect(orc.filtros).toEqual(expect.arrayContaining([['eq', 'tenant_id', 't1'], ['is', 'deleted_at', null], ['not', 'valor_venda is', null], ['order', 'numero', { ascending: false }]]))

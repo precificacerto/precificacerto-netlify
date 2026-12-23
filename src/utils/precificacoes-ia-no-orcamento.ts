@@ -81,7 +81,11 @@ export function clienteDasPrecificacoes(
 }
 
 /** Uma precificação como a rota a lista (`lerPrecificacoesDaConta`). */
-export type PrecificacaoListada = { orcamentoId: string; codigo: string; numeroExibido: string; cliente: string; valorVenda: number }
+export type PrecificacaoListada = {
+    orcamentoId: string; codigo: string; numeroExibido: string; cliente: string; valorVenda: number
+    /** O nome que o gravador dá ao produto; ausente = não conferido (a rota de antes). */
+    nomeDoProduto?: string
+}
 /**
  * Uma opção do seletor: a precificação, o produto que a leva ao orçamento, e — quando não pode entrar — o porquê. `gerar`: ainda sem produto (ou
  * com o produto desatualizado) e sem recusa — escolhê-la manda o servidor gravar o produto (`POST /api/orcamentos/precificacoes-ia/produto`).
@@ -99,9 +103,13 @@ const precoDo = (produto: ProdutoParaOOrcamento): number | null => {
     const n = Number(v)
     return Number.isFinite(n) ? n : null
 }
-/** O produto da precificação está pronto: existe e vale o que a precificação gravou (um centavo de tolerância). */
+/**
+ * O produto da precificação está pronto: existe, vale o que a precificação gravou (um centavo de tolerância) e tem o NOME que o gravador dá — o nome
+ * antigo ("Orçamento I.A. Nº 24 — …", de antes do número exibido) também é desatualizado (dono do produto, 23/12/2026).
+ */
 const produtoEmDia = (p: PrecificacaoListada, produto: ProdutoParaOOrcamento | undefined): produto is ProdutoParaOOrcamento => {
     if (!produto) return false
+    if (p.nomeDoProduto !== undefined && String(produto.name ?? '').trim() !== p.nomeDoProduto.trim()) return false
     const preco = precoDo(produto)
     // em CENTAVOS: `41102.05 − 41102.04` em ponto flutuante passa de 0,01 e acusaria um centavo como diferença
     return preco !== null && Math.abs(Math.round(preco * 100) - Math.round(p.valorVenda * 100)) <= 1
