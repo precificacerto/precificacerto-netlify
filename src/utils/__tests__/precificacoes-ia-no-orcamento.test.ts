@@ -107,6 +107,19 @@ describe('a fiação no Novo Orçamento', () => {
         expect(t).toContain('void handleAddPrecificacoes(entram.map(')
         expect(t).toContain('!(i.product_id && saem.includes(i.product_id))')
     })
+    it('a ordem do formulário: vendedor → produtos e precificações → … → cliente logo acima do pagamento (23/12/2026)', () => {
+        const i = fonte.indexOf("title={editingBudgetId ? 'Editar Orçamento' : 'Novo Orçamento'}")
+        const pos = (t: string) => { const k = fonte.indexOf(t, i); expect(k).toBeGreaterThan(i); return k }
+        const vendedor = pos('label="Vendedor"')
+        const produtos = pos('Produtos e Serviços</Divider>')
+        const cliente = pos('<Form.Item label="Cliente"')
+        const pagamento = pos('name="payment_method" label="Método de Pagamento"')
+        expect(vendedor).toBeLessThan(produtos)
+        expect(produtos).toBeLessThan(cliente)
+        expect(cliente).toBeLessThan(pagamento)
+        // nada de outro Form.Item entre o cliente (e os campos dele) e o pagamento além dos do próprio cliente
+        expect(fonte.slice(cliente, pagamento)).not.toContain('Divider')
+    })
     it('o vendedor começa pela tabela que tem precificação I.A.', () => {
         expect(fonte).toContain('const firstTable = comPrecificacaoIA || productTables[0] || serviceTables[0]')
         expect(fonte).toContain('ehPrecificacaoIA(p) && p.commission_table_id === t.id')

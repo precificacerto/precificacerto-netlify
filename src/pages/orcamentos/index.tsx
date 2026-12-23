@@ -3186,69 +3186,6 @@ function Budgets() {
                             Este funcionário não possui tabelas de comissão vinculadas. Apenas lançamento manual está disponível.
                         </div>
                     )}
-                    {/* ORC-EDIT-017 (Relatório 24/07): mesma simplificação da seção Vendedor —
-                        rótulo "Cliente" direto no seletor de origem, sem Divider redundante. */}
-                    <Form.Item label="Cliente" style={{ marginBottom: 8 }}>
-                        <Select
-                            value={customerMode}
-                            onChange={(v: 'existing' | 'manual') => {
-                                setCustomerMode(v)
-                                if (v === 'existing') {
-                                    form.setFieldsValue({ manual_customer_name: undefined, manual_customer_phone: undefined })
-                                } else {
-                                    form.setFieldsValue({ customer_id: undefined })
-                                }
-                            }}
-                            style={{ maxWidth: 260 }}
-                        >
-                            <Select.Option value="existing">Cliente cadastrado</Select.Option>
-                            <Select.Option value="manual">Preencher manualmente</Select.Option>
-                        </Select>
-                    </Form.Item>
-
-                    {customerMode === 'existing' && (
-                        <Form.Item
-                            name="customer_id"
-                            label="Cliente (cadastrado)"
-                            rules={[{ required: true, message: 'Selecione o cliente' }]}
-                        >
-                            <Select placeholder="Selecione o cliente" showSearch optionFilterProp="children" allowClear>
-                                {customers.map(c => (<Select.Option key={c.id} value={c.id}>{c.name}</Select.Option>))}
-                                {/* O cliente vindo por `?cliente=` que não está na lista ativa.
-                                    Sem esta opção o campo ficaria VAZIO com um valor dentro. */}
-                                {clienteForaDaLista && (
-                                    <Select.Option key={clienteForaDaLista.id} value={clienteForaDaLista.id}>
-                                        {clienteForaDaLista.name}
-                                    </Select.Option>
-                                )}
-                            </Select>
-                        </Form.Item>
-                    )}
-
-                    {customerMode === 'manual' && (
-                        <>
-                            <Form.Item
-                                name="manual_customer_name"
-                                label="Nome do cliente (manual)"
-                                rules={[{ required: true, message: 'Informe o nome do cliente' }]}
-                            >
-                                <Input placeholder="Digite o nome do cliente, caso não esteja cadastrado" />
-                            </Form.Item>
-
-                            <Form.Item
-                                name="manual_customer_phone"
-                                label="Telefone do cliente (manual)"
-                                rules={phoneRules('Informe o telefone do cliente')}
-                            >
-                                <Input
-                                    placeholder="(00) 00000-0000"
-                                    maxLength={MAX_PHONE_MASKED_LENGTH}
-                                    onChange={(e) => form.setFieldsValue({ manual_customer_phone: phoneMask(e.target.value) })}
-                                />
-                            </Form.Item>
-                        </>
-                    )}
-
                     {/* ICMS Complementar — hierarquia de ativação (documento oficial 2026-06-10).
                         Parâmetros de OPERAÇÃO: o motor decide sozinho na Etapa 17 (destinatário
                         contribuinte? · frete CIF/FOB · ST/DIFAL ativos). Avançado/raro → recolhido. */}
@@ -3673,6 +3610,71 @@ function Budgets() {
                                     : null,
                             }}
                         />
+                    )}
+
+                    {/* 23/12/2026 (dono do produto): o CLIENTE vem logo ACIMA das formas de pagamento. A tela começa pelo vendedor, que puxa a tabela e as
+                        precificações dele; o cliente é o último dado antes de fechar o pagamento (e já vem carregado das precificações escolhidas). */}
+                    {/* ORC-EDIT-017 (Relatório 24/07): mesma simplificação da seção Vendedor —
+                        rótulo "Cliente" direto no seletor de origem, sem Divider redundante. */}
+                    <Form.Item label="Cliente" style={{ marginBottom: 8 }}>
+                        <Select
+                            value={customerMode}
+                            onChange={(v: 'existing' | 'manual') => {
+                                setCustomerMode(v)
+                                if (v === 'existing') {
+                                    form.setFieldsValue({ manual_customer_name: undefined, manual_customer_phone: undefined })
+                                } else {
+                                    form.setFieldsValue({ customer_id: undefined })
+                                }
+                            }}
+                            style={{ maxWidth: 260 }}
+                        >
+                            <Select.Option value="existing">Cliente cadastrado</Select.Option>
+                            <Select.Option value="manual">Preencher manualmente</Select.Option>
+                        </Select>
+                    </Form.Item>
+
+                    {customerMode === 'existing' && (
+                        <Form.Item
+                            name="customer_id"
+                            label="Cliente (cadastrado)"
+                            rules={[{ required: true, message: 'Selecione o cliente' }]}
+                        >
+                            <Select placeholder="Selecione o cliente" showSearch optionFilterProp="children" allowClear>
+                                {customers.map(c => (<Select.Option key={c.id} value={c.id}>{c.name}</Select.Option>))}
+                                {/* O cliente vindo por `?cliente=` que não está na lista ativa.
+                                    Sem esta opção o campo ficaria VAZIO com um valor dentro. */}
+                                {clienteForaDaLista && (
+                                    <Select.Option key={clienteForaDaLista.id} value={clienteForaDaLista.id}>
+                                        {clienteForaDaLista.name}
+                                    </Select.Option>
+                                )}
+                            </Select>
+                        </Form.Item>
+                    )}
+
+                    {customerMode === 'manual' && (
+                        <>
+                            <Form.Item
+                                name="manual_customer_name"
+                                label="Nome do cliente (manual)"
+                                rules={[{ required: true, message: 'Informe o nome do cliente' }]}
+                            >
+                                <Input placeholder="Digite o nome do cliente, caso não esteja cadastrado" />
+                            </Form.Item>
+
+                            <Form.Item
+                                name="manual_customer_phone"
+                                label="Telefone do cliente (manual)"
+                                rules={phoneRules('Informe o telefone do cliente')}
+                            >
+                                <Input
+                                    placeholder="(00) 00000-0000"
+                                    maxLength={MAX_PHONE_MASKED_LENGTH}
+                                    onChange={(e) => form.setFieldsValue({ manual_customer_phone: phoneMask(e.target.value) })}
+                                />
+                            </Form.Item>
+                        </>
                     )}
 
                     <Form.Item name="payment_method" label="Método de Pagamento" style={{ marginTop: 16 }}>
