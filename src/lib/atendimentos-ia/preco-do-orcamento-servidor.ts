@@ -123,7 +123,7 @@ export async function precificarComoAgente(tenantId: string, orcamentoId: string
     try {
         produto = await gravarProdutoComOPreco(tenantId, gravado.orcamento, r, agora)
     } catch (e) {
-        produto = { recusa: `o produto do orçamento não foi gravado: ${e instanceof Error ? e.message : String(e)}` }
+        produto = { recusa: `o produto do orçamento não foi gravado: ${e instanceof Error ? e.message : String(e)}`, tipo: 'FALHA' }
     }
     console.log(`[IA] orcamento=${orcamentoId} ${rastroDoProduto(produto)}`)
     return { gravado, produto }

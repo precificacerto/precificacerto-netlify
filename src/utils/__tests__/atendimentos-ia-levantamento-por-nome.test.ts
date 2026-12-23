@@ -1080,7 +1080,9 @@ describe('(3) o estado mora no levantamento; a CONVERSA é gravada como históri
             'orcamentista_orcamento_item', 'orcamentista_orcamento_item_material', 'orcamentista_orcamento_item_peca', 'orcamentista_pergunta_em_aberto'])
         // o rastro diz até onde o encadeamento foi: travessia, cálculo, preço, arquivo e envio
         const calcular = erros.filter((l) => l.startsWith('[ETAPA 4 calcular]')).join('\n')
-        expect(calcular).toMatch(/travessia=orcamento=1 itens=1 faltas=\d+ origens=comissao:\w+,rt:\w+,lucro:\w+ calculo=ok liquido=[\d.]+ precificacao=ok venda=[\d.]+ interna=[\d.]+ ms_preco=\d+ arquivo=ok ms_leitura=\d+ envio=ok ms_envio=\d+/)
+        // 23/12/2026: depois da precificação a cadeia grava o produto do orçamento; o Cristiano desta fixture não tem tabela de produtos, e a recusa
+        // vai ao rastro pelo TIPO (a frase nomeia o vendedor, e nome não vai ao log) — a cadeia segue até o envio
+        expect(calcular).toMatch(/travessia=orcamento=1 itens=1 faltas=\d+ origens=comissao:\w+,rt:\w+,lucro:\w+ calculo=ok liquido=[\d.]+ precificacao=ok venda=[\d.]+ interna=[\d.]+ ms_preco=\d+ produto=recusado tipo=SEM_TABELA arquivo=ok ms_leitura=\d+ envio=ok ms_envio=\d+/)
         expect(estado.db.orcamentista_pre_definicao).toEqual([])
     })
 

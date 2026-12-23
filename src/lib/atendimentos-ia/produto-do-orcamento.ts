@@ -29,10 +29,12 @@ import type { TabelaDoVendedor } from './tabela-do-vendedor'
 /** O produto gravado, como as rotas e o Novo Orçamento o recebem. */
 export type ProdutoDoOrcamentoGravado = { id: string; code: string; sale_price: number; commission_table_id: string }
 /** O resultado do gravador (`produto-do-orcamento-servidor.ts`): o produto e a tabela, ou a recusa nomeada (nada gravado). */
-export type ResultadoDoProdutoDoOrcamento = { produto: ProdutoDoOrcamentoGravado; tabela: TabelaDoVendedor } | { recusa: string }
+export type ResultadoDoProdutoDoOrcamento = { produto: ProdutoDoOrcamentoGravado; tabela: TabelaDoVendedor } | { recusa: string; tipo?: TipoDaRecusaDoProduto }
+/** O TIPO da recusa, para o log: a frase nomeia o vendedor e as tabelas, e nome de pessoa não vai ao log (a regra dos testes da conversa). */
+export type TipoDaRecusaDoProduto = 'VINCULO' | 'PRECO_NAO_SE_FORMA' | 'SEM_PRECIFICACAO' | 'PRECO_DIVERGENTE' | 'SEM_TABELA' | 'CODIGO_REPETIDO' | 'FALHA'
 
-/** A parte do rastro `[IA]` do produto: `produto=IA-<n>` gravado, ou `produto=recusado` com a frase. */
-export const rastroDoProduto = (r: ResultadoDoProdutoDoOrcamento): string => ('produto' in r ? `produto=${r.produto.code}` : `produto=recusado motivo="${r.recusa}"`)
+/** A parte do rastro `[IA]` do produto: `produto=IA-<n>` gravado, ou `produto=recusado tipo=<TIPO>` — sem a frase, que pode trazer o nome do vendedor. */
+export const rastroDoProduto = (r: ResultadoDoProdutoDoOrcamento): string => ('produto' in r ? `produto=${r.produto.code}` : `produto=recusado tipo=${r.tipo ?? 'FALHA'}`)
 
 export type EntradaDoProdutoDoOrcamento = {
     tenantId: string

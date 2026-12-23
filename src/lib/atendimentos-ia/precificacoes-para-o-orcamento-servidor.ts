@@ -94,3 +94,32 @@ export async function lerPrecificacoesDaConta(tenantId: string): Promise<Precifi
         }
     })
 }
+
+/** Quem pede as precificações: o administrador (e o super admin) vê todas; o vendedor, as dele (pelo funcionário vinculado ao usuário). */
+export type ChamadorDasPrecificacoes = { administrador: boolean; employeeId: string | null }
+export async function chamadorDasPrecificacoes(caller: { tenant_id: string; user_id: string; role: string; is_super_admin: boolean }): Promise<ChamadorDasPrecificacoes> {
+    const administrador = caller.is_super_admin || String(caller.role).toLowerCase() === 'admin'
+    if (administrador) return { administrador, employeeId: null }
+    const { data, error } = await db().from('employees').select('id').eq('tenant_id', caller.tenant_id).eq('user_id', caller.user_id).maybeSingle()
+    if (error) throw new Error(`employees: ${error.message}`)
+    return { administrador, employeeId: (data as { id: string } | null)?.id ?? null }
+}
+
+/**
+ * O vendedor (o do levantamento de origem) de cada orçamento I.A. pedido, no tenant. O orçamento que não existe nesta empresa (ou está apagado) NÃO
+ * entra no mapa — quem chama o recusa como não encontrado.
+ */
+export async function vendedoresDosOrcamentos(tenantId: string, ids: readonly string[]): Promise<Map<string, { numero: number; vendedorEmployeeId: string | null }>> {
+    if (ids.length === 0) return new Map()
+    const { data, error } = await db().from('orcamentista_orcamento').select('id, numero, levantamento_id').eq('tenant_id', tenantId).in('id', [...ids]).is('deleted_at', null)
+    if (error) throw new Error(`orcamentista_orcamento: ${error.message}`)
+    const orcs = (data ?? []) as Array<{ id: string; numero: number; levantamento_id: string | null }>
+    const levs = [...new Set(orcs.map((o) => o.levantamento_id).filter((x): x is string => typeof x === 'string'))]
+    const l = levs.length ? await db().from('orcamentista_levantamento').select('id, vendedor_employee_id').eq('tenant_id', tenantId).in('id', levs) : { data: [], error: null }
+    if (l.error) throw new Error(`orcamentista_levantamento: ${l.error.message}`)
+    const vendedorDo = new Map(((l.data ?? []) as Array<{ id: string; vendedor_employee_id: string | null }>).map((x) => [x.id, x.vendedor_employee_id]))
+    return new Map(orcs.map((o) => [o.id, { numero: Number(o.numero), vendedorEmployeeId: o.levantamento_id ? vendedorDo.get(o.levantamento_id) ?? null : null }]))
+}
+
+export const FRASE_PRECIFICACAO_NAO_ENCONTRADA = 'a precificação não foi encontrada nesta empresa'
+export const FRASE_PRECIFICACAO_DE_OUTRO_VENDEDOR = 'a precificação é de outro vendedor: só ele (ou um administrador) a leva ao orçamento'

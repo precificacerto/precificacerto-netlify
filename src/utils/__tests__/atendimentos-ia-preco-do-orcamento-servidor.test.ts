@@ -217,7 +217,7 @@ describe('(3) o produto nasce com a precificação (23/12/2026)', () => {
         estado.db.employee_commission_tables = []
         const r = await precificarComoAgente(T, ORC)
         if (!('gravado' in r)) throw new Error('não gravou a precificação')
-        expect(r.produto).toEqual({ recusa: 'o vendedor Cristiano não tem tabela de produtos.' })
+        expect(r.produto).toEqual({ recusa: 'o vendedor Cristiano não tem tabela de produtos.', tipo: 'SEM_TABELA' })
         expect(escritasEm('orcamentista_orcamento').length).toBeGreaterThan(0)
         expect(arquivo.chamadas).toEqual([{ autor: null }])
         expect(escritasEm('products')).toEqual([])
@@ -226,14 +226,14 @@ describe('(3) o produto nasce com a precificação (23/12/2026)', () => {
         estado.db.products.push({ tenant_id: T, id: 'a', code: 'IA-1' }, { tenant_id: T, id: 'b', code: 'IA-1' })
         const r = await precificarComoAgente(T, ORC)
         if (!('gravado' in r)) throw new Error('não gravou a precificação')
-        expect(r.produto).toEqual({ recusa: 'há mais de um produto com o código IA-1 na empresa: nenhum foi alterado' })
+        expect(r.produto).toEqual({ recusa: 'há mais de um produto com o código IA-1 na empresa: nenhum foi alterado', tipo: 'CODIGO_REPETIDO' })
         expect(escritasEm('products')).toEqual([])
     })
     it('a FALHA ao gravar o produto não desfaz a precificação: vira recusa nomeada', async () => {
         estado.erros['products:insert'] = { message: 'fora do ar' }
         const r = await precificarComoAgente(T, ORC)
         if (!('gravado' in r)) throw new Error('não gravou a precificação')
-        expect(r.produto).toEqual({ recusa: 'o produto do orçamento não foi gravado: products: fora do ar' })
+        expect(r.produto).toEqual({ recusa: 'o produto do orçamento não foi gravado: products: fora do ar', tipo: 'FALHA' })
         expect(r.gravado.arquivo).not.toBeNull()
     })
 })

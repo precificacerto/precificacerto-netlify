@@ -388,7 +388,7 @@ describe('(H) O ORÇAMENTO VIRA PRODUTO NA TABELA DO VENDEDOR — gravado pelo S
         expect(depois).toHaveBeenCalledTimes(1)
     })
     it('o servidor recusou o produto (o aviso nomeado): nada em products, o aviso aparece, e a página relê', async () => {
-        const salvar = jest.fn(async () => ({ tabela: null as { id: string; nome: string } | null, aviso: 'A precificação foi salva, mas o orçamento não entrou em tabela de produtos: o vendedor X não tem tabela de produtos.', produto: null }))
+        const salvar = jest.fn(async () => ({ tabela: null as { id: string; nome: string } | null, aviso: 'A precificação foi salva, mas o orçamento não entrou em tabela de produtos: o vendedor X não tem tabela de produtos.', produto: null as typeof PRODUTO | null }))
         const depois = jest.fn()
         const msg = mensagens()
         const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: salvar, onOrcamentoSalvo: depois, messageApi: msg })

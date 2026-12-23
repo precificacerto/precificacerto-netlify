@@ -79,10 +79,12 @@ describe('a etapa do preço', () => {
     it('23/12/2026 — o rastro diz o produto do orçamento: gravado (o código) ou recusado (a frase), e a cadeia segue até o envio nos dois', async () => {
         const ok = await C.etapaDoPreco(T, ORC, deps(gravado(true)))
         expect(ok.rastro).toMatch(/^precificacao=ok venda=8765\.43 interna=8765\.43 ms_preco=\d+ produto=IA-7 arquivo=ok/)
-        const recusado = { ...gravado(true), produto: { recusa: 'o vendedor Cristiano não tem tabela de produtos.' } } as Precificacao
+        const recusado = { ...gravado(true), produto: { recusa: 'o vendedor Cristiano não tem tabela de produtos.', tipo: 'SEM_TABELA' } } as Precificacao
         const d = deps(recusado)
         const r = await C.etapaDoPreco(T, ORC, d)
-        expect(r.rastro).toContain('produto=recusado motivo="o vendedor Cristiano não tem tabela de produtos."')
+        // o TIPO, e não a frase: a frase nomeia o vendedor, e nome de pessoa não vai ao log
+        expect(r.rastro).toContain('produto=recusado tipo=SEM_TABELA')
+        expect(r.rastro).not.toContain('Cristiano')
         expect(r.rastro).toMatch(/envio=ok/)
         expect(d.enviar).toHaveBeenCalledTimes(1)
     })
