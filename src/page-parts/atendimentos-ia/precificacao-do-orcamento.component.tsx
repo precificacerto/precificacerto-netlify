@@ -123,7 +123,10 @@ export function PrecificacaoDoOrcamento({ id, sinal = 0, aoMudarOArquivo, comLin
                         itensDoArquivo={estado.itensDoArquivo}
                         recusaDosItensDoArquivo={estado.recusaDosItens}
                         onSalvarOrcamento={salvar}
-                        onOrcamentoSalvo={() => { void carregar(); aoMudarOArquivo?.() }}
+                        // DEPOIS DO SALVAR, A TELA SE ATUALIZA (23/12/2026, o 43-ALU da De Paula: o clique em "Abrir proposta (PDF)" logo após salvar a
+                        // comissão dizia "Há alterações na tela que ainda não foram salvas" — a releitura corria em segundo plano e a trava da 0069 comparava
+                        // a tela com o orçamento de ANTES). Enquanto relê, o bloco mostra o carregando, e o link volta já com o orçamento salvo
+                        onOrcamentoSalvo={() => { setEstado({ tipo: 'carregando' }); void carregar(); aoMudarOArquivo?.() }}
                         onRecalcularOrcamento={recalcular}
                         // o link do último PDF vai ao FIM da tela, abaixo dos itens precificados (dono do produto, 11/11/2026)
                         semTabelaDeItens={naPaginaDoOrcamento}
