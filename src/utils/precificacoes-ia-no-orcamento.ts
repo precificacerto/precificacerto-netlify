@@ -82,32 +82,70 @@ export function clienteDasPrecificacoes(
 
 /** Uma precificação como a rota a lista (`lerPrecificacoesDaConta`). */
 export type PrecificacaoListada = { orcamentoId: string; codigo: string; numeroExibido: string; cliente: string; valorVenda: number }
-/** Uma opção do seletor: a precificação, o produto que a leva ao orçamento, e — quando não pode entrar — o porquê. */
-export type OpcaoDePrecificacao = PrecificacaoListada & { produtoId: string | null; tabelaId: string | null; rotulo: string; bloqueio: string | null }
+/**
+ * Uma opção do seletor: a precificação, o produto que a leva ao orçamento, e — quando não pode entrar — o porquê. `gerar`: ainda sem produto (ou
+ * com o produto desatualizado) e sem recusa — escolhê-la manda o servidor gravar o produto (`POST /api/orcamentos/precificacoes-ia/produto`).
+ */
+export type OpcaoDePrecificacao = PrecificacaoListada & { produtoId: string | null; tabelaId: string | null; rotulo: string; bloqueio: string | null; gerar: boolean }
 
-const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/** A frase enquanto o lote grava os produtos: a opção não se escolhe no meio da gravação. */
+export const FRASE_ATUALIZANDO = 'atualizando as precificações'
+export const FRASE_TABELA_DE_OUTRO_VENDEDOR = 'o produto dela está em tabela de outro vendedor'
+
+const precoDo = (produto: ProdutoParaOOrcamento): number | null => {
+    const v = produto.sale_price
+    if (v === null || v === undefined || v === '') return null
+    const n = Number(v)
+    return Number.isFinite(n) ? n : null
+}
+/** O produto da precificação está pronto: existe e vale o que a precificação gravou (um centavo de tolerância). */
+const produtoEmDia = (p: PrecificacaoListada, produto: ProdutoParaOOrcamento | undefined): produto is ProdutoParaOOrcamento => {
+    if (!produto) return false
+    const preco = precoDo(produto)
+    // em CENTAVOS: `41102.05 − 41102.04` em ponto flutuante passa de 0,01 e acusaria um centavo como diferença
+    return preco !== null && Math.abs(Math.round(preco * 100) - Math.round(p.valorVenda * 100)) <= 1
+}
+const produtoDa = (p: PrecificacaoListada, produtos: readonly ProdutoParaOOrcamento[]) => produtos.find((x) => String(x.code ?? '').trim() === p.codigo)
 
 /**
- * AS OPÇÕES DO SELETOR (dono do produto, 23/12/2026: "tem que aparecer tudo que foi precificado"): uma por precificação da conta, rotulada pelo
- * número exibido e o cliente, com o valor que a precificação gravou. O item do orçamento é o PRODUTO da precificação (`IA-<número>`) — é dele que
- * a decomposição lê custo e tributos —, então a opção só é escolhível quando o produto existe numa tabela do vendedor E vale o mesmo que a
- * precificação. Fora disso ela aparece BLOQUEADA, com o porquê; nunca entra um valor que a precificação não tem (`ausente-vs-falso.md`).
+ * AS PRECIFICAÇÕES QUE PRECISAM DE PRODUTO (dono do produto, 23/12/2026: "dentro dessa tabela deve estar todos os produtos precificados"): as sem
+ * produto e as com o produto desatualizado (sem preço, ou com preço diferente do valor de venda em mais de um centavo). É o que o Novo Orçamento manda
+ * ao lote do servidor ao abrir a lista.
+ */
+export function precificacoesSemProdutoEmDia(precificacoes: readonly PrecificacaoListada[], produtos: readonly ProdutoParaOOrcamento[]): string[] {
+    return precificacoes.filter((p) => !produtoEmDia(p, produtoDa(p, produtos))).map((p) => p.orcamentoId)
+}
+
+/**
+ * AS OPÇÕES DO SELETOR (dono do produto, 23/12/2026: "tem que aparecer tudo que foi precificado [...] Não precisa de nenhuma liberação"): uma por
+ * precificação da conta, rotulada pelo número exibido e o cliente, com o valor que a precificação gravou. O item do orçamento é o PRODUTO da
+ * precificação (`IA-<número>`) — é dele que a decomposição lê custo e tributos. Sem produto, ou com ele desatualizado, a opção NÃO é bloqueada: o
+ * servidor o grava (o lote ao abrir; ou, escolhida, a rota de uma). Bloqueada só:
+ *   - enquanto o lote roda (`atualizando`): a frase diz que está atualizando;
+ *   - quando o gravador RECUSOU (`recusas`, por orçamento): a frase é a da recusa — o preço que não se forma, o vendedor sem tabela, o código
+ *     repetido (`faltou-dado-recusa-nomeada.md`, não liberação);
+ *   - quando o produto em dia está em tabela que este orçamento não mostra.
+ * Nunca entra um valor que a precificação não tem (`ausente-vs-falso.md`).
  */
 export function opcoesDasPrecificacoes(
     precificacoes: readonly PrecificacaoListada[],
     produtos: readonly ProdutoParaOOrcamento[],
     tabelasVistas: readonly string[],
+    estado: { atualizando?: boolean; recusas?: ReadonlyMap<string, string> } = {},
 ): OpcaoDePrecificacao[] {
     const tabelas = new Set(tabelasVistas)
     return precificacoes.map((p) => {
         const rotulo = `${p.numeroExibido} — ${p.cliente}`
-        const produto = produtos.find((x) => String(x.code ?? '').trim() === p.codigo)
-        const base = { ...p, rotulo, produtoId: produto?.id ?? null, tabelaId: produto?.commission_table_id ?? null }
-        if (!produto) return { ...base, bloqueio: 'ainda não virou produto: abra a precificação e clique em Salvar' }
-        if (!produto.commission_table_id || !tabelas.has(produto.commission_table_id)) return { ...base, bloqueio: 'o produto dela está em tabela de outro vendedor' }
-        const preco = produto.sale_price === null || produto.sale_price === undefined || produto.sale_price === '' ? null : Number(produto.sale_price)
-        if (preco === null || !Number.isFinite(preco)) return { ...base, bloqueio: 'o produto dela está sem preço: abra a precificação e clique em Salvar' }
-        if (Math.abs(preco - p.valorVenda) > 0.01) return { ...base, bloqueio: `o produto dela está com ${brl(preco)}: abra a precificação e clique em Salvar para atualizar` }
-        return { ...base, bloqueio: null }
+        const produto = produtoDa(p, produtos)
+        const base = { ...p, rotulo, produtoId: produto?.id ?? null, tabelaId: produto?.commission_table_id ?? null, gerar: false }
+        if (produtoEmDia(p, produto)) {
+            if (!produto.commission_table_id || !tabelas.has(produto.commission_table_id)) return { ...base, bloqueio: FRASE_TABELA_DE_OUTRO_VENDEDOR }
+            return { ...base, bloqueio: null }
+        }
+        const recusa = estado.recusas?.get(p.orcamentoId)
+        if (recusa) return { ...base, bloqueio: recusa }
+        if (estado.atualizando) return { ...base, bloqueio: FRASE_ATUALIZANDO }
+        return { ...base, bloqueio: null, gerar: true }
     })
 }

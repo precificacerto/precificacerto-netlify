@@ -7,7 +7,7 @@ import {
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { usePreSelecaoDeCliente, type ClientePreSelecionado } from '@/hooks/use-pre-selecao-de-cliente.hook'
-import { SeletorDePrecificacoes } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
+import { SeletorDePrecificacoes, valorParaGerar } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
 import { ROUTES } from '@/constants/routes'
@@ -40,7 +40,7 @@ import {
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
 import { formatBRL } from '@/utils/formatters'
-import { clienteDasPrecificacoes, ehPrecificacaoIA, opcoesDasPrecificacoes, secoesComAsTabelas, tabelasQueOUsuarioVe, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
+import { clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
@@ -217,7 +217,7 @@ function Budgets() {
     const { modal: modalApi } = AntdApp.useApp()
     const { data: budgets = [], isLoading, mutate: reloadBudgets } = useBudgets()
     const { data: customers = [] } = useCustomers()
-    const { data: products = [] } = useProducts()
+    const { data: products = [], mutate: recarregarProdutos } = useProducts()
     const { data: employees = [] } = useEmployees()
     const { data: services = [] } = useServices()
     const { currentUser, tenantId } = useAuth()
@@ -233,6 +233,9 @@ function Budgets() {
     const [budgetItems, setBudgetItems] = useState<BudgetItemRow[]>([])
     /** Todas as precificações da conta que este usuário vê (23/12/2026), lidas ao escolher o vendedor. */
     const [precificacoesDaConta, setPrecificacoesDaConta] = useState<PrecificacaoListada[]>([])
+    // 23/12/2026: o servidor grava o produto das precificações sem produto em dia (o lote ao abrir; uma ao escolher). Enquanto grava, o seletor diz
+    // que está atualizando; o que o gravador RECUSA fica aqui, por orçamento, com a frase — é o único bloqueio (`opcoesDasPrecificacoes`)
+    const [gravacaoDosProdutos, setGravacaoDosProdutos] = useState<{ atualizando: boolean; recusas: Map<string, string> }>({ atualizando: false, recusas: new Map() })
     // Doc 29/07 (item 1.1.6): o menu ⋮ deve fechar automaticamente ao rolar a lista.
     const [openKebabId, setOpenKebabId] = useState<string | null>(null)
     const [detailItems, setDetailItems] = useState<any[]>([])
@@ -602,8 +605,9 @@ function Budgets() {
      * O item preenchido com o produto — UM caminho só, para o "Adicionar Produto" (uma linha) e para as precificações I.A. escolhidas de uma vez
      * (23/12/2026). Duas cópias deste preenchimento seriam `copia-divergente.md`: o congelamento novo entraria só numa delas.
      */
-    const itemComProduto = (item: BudgetItemRow, productId: string): BudgetItemRow => {
-            const prod = products.find((p: any) => p.id === productId)
+    const itemComProduto = (item: BudgetItemRow, productId: string, lista: typeof products = products): BudgetItemRow => {
+            // `lista`: os produtos RELIDOS depois de o servidor gravar o da precificação (23/12/2026) — os do SWR desta renderização ainda não o têm
+            const prod = lista.find((p: any) => p.id === productId)
             const allTables = [...empProductTables, ...empServiceTables]
             const commTable = allTables.find(t => t.id === item.commission_table_id)
             const commissionPercent = (prod?.commission_percent != null && Number(prod.commission_percent) > 0)
@@ -657,15 +661,15 @@ function Budgets() {
      * a rota diz o NÚMERO EXIBIDO (43-ALU) e o cliente de cada uma: o item passa a se chamar "<número> — <cliente>", e o orçamento sem cliente
      * carrega o delas (`clienteDasPrecificacoes`). A rota falhando, os itens ficam como entraram e o aviso diz por quê.
      */
-    const handleAddPrecificacoes = async (escolhidas: PrecificacaoDisponivel[]) => {
+    const handleAddPrecificacoes = async (escolhidas: PrecificacaoDisponivel[], lista: typeof products = products) => {
         if (escolhidas.length === 0) return
         const agora = Date.now()
         const chaves = escolhidas.map((_, i) => `${agora}-ia-${i}`)
         setTableSections(prev => secoesComAsTabelas(prev, [...new Set(escolhidas.map(e => e.tabelaId))], (i) => `ts-${agora}-${i}`))
         setBudgetItems(prev => [...prev, ...escolhidas.map((e, i) => itemComProduto({
             key: chaves[i], product_id: '', product_name: '', quantity: 1, unit_price: 0, total: 0, isManual: false, commission_table_id: e.tabelaId,
-        }, e.id))])
-        const codigoDe = new Map(escolhidas.map(e => [e.id, String((products as unknown as ProdutoParaOOrcamento[]).find(p => p.id === e.id)?.code ?? '')]))
+        }, e.id, lista))])
+        const codigoDe = new Map(escolhidas.map(e => [e.id, String((lista as unknown as ProdutoParaOOrcamento[]).find(p => p.id === e.id)?.code ?? '')]))
         try {
             const r = await fetch(`/api/orcamentos/precificacoes-ia?codigos=${encodeURIComponent([...codigoDe.values()].filter(Boolean).join(','))}`)
             const corpo = await r.json().catch(() => ({})) as { precificacoes?: Array<{ codigo: string; numeroExibido: string; cliente: { nome: string; telefone: string | null } }>; error?: string }
@@ -788,6 +792,7 @@ function Budgets() {
             const corpo = await r.json().catch(() => ({})) as { precificacoes?: PrecificacaoListada[]; error?: string }
             if (!r.ok || !corpo.precificacoes) { setPrecificacoesDaConta([]); messageApi.warning(`As precificações não foram lidas: ${corpo.error ?? `falha ${r.status}`}`); return }
             setPrecificacoesDaConta(corpo.precificacoes)
+            void atualizarProdutosDasPrecificacoes(corpo.precificacoes)
         }).catch(() => { setPrecificacoesDaConta([]); messageApi.warning('As precificações não foram lidas.') })
         if (skipTableAutoSelectRef.current) {
             skipTableAutoSelectRef.current = false
@@ -819,21 +824,73 @@ function Budgets() {
     const allEmpTables = useMemo(() => [...empProductTables, ...empServiceTables], [empProductTables, empServiceTables])
     // AS OPÇÕES DO SELETOR (23/12/2026): todas as precificações da conta (a rota já entrega ao vendedor só as dele), cada uma pelo produto dela
     // numa tabela do vendedor do orçamento — e, para o vendedor, só quando o orçamento é dele (`tabelasQueOUsuarioVe`). Ver `opcoesDasPrecificacoes`.
-    const opcoesDePrecificacao = opcoesDasPrecificacoes(
-        precificacoesDaConta,
-        products as unknown as ProdutoParaOOrcamento[],
-        tabelasQueOUsuarioVe(empProductTables.map((t: { id: string }) => t.id), selectedEmployeeId, {
-            administrador: isAdmin || currentUser?.is_super_admin === true, vendedorId: currentUser?.employee_id ?? null,
-        }),
-    )
+    const tabelasVistasPeloUsuario = tabelasQueOUsuarioVe(empProductTables.map((t: { id: string }) => t.id), selectedEmployeeId, {
+        administrador: isAdmin || currentUser?.is_super_admin === true, vendedorId: currentUser?.employee_id ?? null,
+    })
+    const opcoesDePrecificacao = opcoesDasPrecificacoes(precificacoesDaConta, products as unknown as ProdutoParaOOrcamento[], tabelasVistasPeloUsuario, gravacaoDosProdutos)
     const produtosDasPrecificacoes = new Set(opcoesDePrecificacao.map(o => o.produtoId).filter((x): x is string => x !== null))
     const precificacoesNasLinhas = [...new Set(budgetItems.map(i => i.product_id).filter((x): x is string => !!x && produtosDasPrecificacoes.has(x)))]
-    /** A seleção nova: as escolhíveis que entraram viram linhas (`handleAddPrecificacoes`); as que saíram tiram as linhas delas. */
-    const trocarPrecificacoes = (ids: string[]) => {
-        const entram = opcoesDePrecificacao.filter(o => o.bloqueio === null && o.produtoId && ids.includes(o.produtoId) && !precificacoesNasLinhas.includes(o.produtoId))
+    /**
+     * O LOTE AO ABRIR A LISTA (dono do produto, 23/12/2026: "dentro dessa tabela deve estar todos os produtos precificados [...] A tabela é só uma"): as
+     * precificações sem produto, ou com o produto desatualizado, viram produto de uma vez no servidor (até 50 por chamada, pelo gravador único), e os
+     * produtos são relidos — assim elas aparecem também no "+ Adicionar Produto" da tabela do vendedor. A recusa de cada uma fica com a frase dela.
+     */
+    async function atualizarProdutosDasPrecificacoes(lista: PrecificacaoListada[]) {
+        const atuais = ((await recarregarProdutos()) ?? products) as unknown as ProdutoParaOOrcamento[]
+        const pendentes = precificacoesSemProdutoEmDia(lista, atuais)
+        if (pendentes.length === 0) { setGravacaoDosProdutos({ atualizando: false, recusas: new Map() }); return }
+        setGravacaoDosProdutos({ atualizando: true, recusas: new Map() })
+        const recusas = new Map<string, string>()
+        try {
+            for (let i = 0; i < pendentes.length; i += 50) {
+                const r = await fetch('/api/orcamentos/precificacoes-ia/produtos', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoIds: pendentes.slice(i, i + 50) }),
+                })
+                const corpo = await r.json().catch(() => ({})) as { resultados?: Array<{ orcamentoId: string; recusa?: string }>; error?: string }
+                if (!r.ok || !corpo.resultados) { messageApi.warning(`As precificações não foram atualizadas na tabela: ${corpo.error ?? `falha ${r.status}`}`); continue }
+                for (const x of corpo.resultados) if (x.recusa) recusas.set(x.orcamentoId, x.recusa)
+            }
+            await recarregarProdutos()
+        } catch {
+            messageApi.warning('As precificações não foram atualizadas na tabela.')
+        } finally {
+            setGravacaoDosProdutos({ atualizando: false, recusas })
+        }
+    }
+    /**
+     * A seleção nova: as escolhíveis que entraram viram linhas (`handleAddPrecificacoes`); as que saíram tiram as linhas delas. A escolhida SEM produto
+     * em dia (`gerar:<orçamento>`) manda o servidor gravar o produto, relê os produtos e entra com o produto gravado; a recusa fica na opção, com a frase.
+     */
+    const trocarPrecificacoes = async (ids: string[]) => {
+        const entram = opcoesDePrecificacao.filter(o => o.bloqueio === null && !o.gerar && o.produtoId && ids.includes(o.produtoId) && !precificacoesNasLinhas.includes(o.produtoId))
         const saem = precificacoesNasLinhas.filter(id => !ids.includes(id))
         if (saem.length) setBudgetItems(prev => prev.filter(i => !(i.product_id && saem.includes(i.product_id))))
         if (entram.length) void handleAddPrecificacoes(entram.map(o => ({ id: o.produtoId as string, rotulo: o.rotulo, valor: o.valorVenda, tabelaId: o.tabelaId as string })))
+        const aGerar = opcoesDePrecificacao.filter(o => o.gerar && o.bloqueio === null && ids.includes(valorParaGerar(o.orcamentoId)))
+        if (aGerar.length === 0) return
+        setGravacaoDosProdutos(g => ({ ...g, atualizando: true }))
+        const gravados: Array<{ opcao: OpcaoDePrecificacao; produtoId: string; tabelaId: string }> = []
+        const recusas = new Map(gravacaoDosProdutos.recusas)
+        for (const o of aGerar) {
+            try {
+                const r = await fetch('/api/orcamentos/precificacoes-ia/produto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoId: o.orcamentoId }) })
+                const corpo = await r.json().catch(() => ({})) as { produto?: { id: string; commission_table_id: string }; error?: string }
+                if (r.ok && corpo.produto) gravados.push({ opcao: o, produtoId: corpo.produto.id, tabelaId: corpo.produto.commission_table_id })
+                else recusas.set(o.orcamentoId, corpo.error ?? `falha ${r.status}`)
+            } catch {
+                recusas.set(o.orcamentoId, 'o servidor não respondeu')
+            }
+        }
+        const relidos = (await recarregarProdutos()) ?? products
+        setGravacaoDosProdutos({ atualizando: false, recusas })
+        for (const [id, frase] of recusas) if (!gravacaoDosProdutos.recusas.has(id)) {
+            const o = aGerar.find(x => x.orcamentoId === id)
+            if (o) messageApi.warning(`${o.rotulo} não entrou: ${frase}.`)
+        }
+        const vistas = new Set(tabelasVistasPeloUsuario)
+        const naTabela = gravados.filter(g => vistas.has(g.tabelaId))
+        for (const g of gravados.filter(x => !vistas.has(x.tabelaId))) messageApi.warning(`${g.opcao.rotulo} não entrou: ${FRASE_TABELA_DE_OUTRO_VENDEDOR}.`)
+        if (naTabela.length) void handleAddPrecificacoes(naTabela.map(g => ({ id: g.produtoId, rotulo: g.opcao.rotulo, valor: g.opcao.valorVenda, tabelaId: g.tabelaId })), relidos)
     }
     const usedTableIds = tableSections.map(s => s.tableId).filter(Boolean) as string[]
     const employeeHasNoTables = !!selectedEmployeeId && empProductTables.length === 0 && empServiceTables.length === 0
@@ -3264,7 +3321,8 @@ function Budgets() {
                                                     <SeletorDePrecificacoes
                                                         opcoes={opcoesDePrecificacao}
                                                         selecionadas={precificacoesNasLinhas}
-                                                        onTrocar={trocarPrecificacoes}
+                                                        onTrocar={(ids) => { void trocarPrecificacoes(ids) }}
+                                                        atualizando={gravacaoDosProdutos.atualizando}
                                                         urlDaPrecificacao={(id) => `${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}/${id}/precificacao`}
                                                     />
                                                 )}
@@ -3616,7 +3674,8 @@ function Budgets() {
                         precificações dele; o cliente é o último dado antes de fechar o pagamento (e já vem carregado das precificações escolhidas). */}
                     {/* ORC-EDIT-017 (Relatório 24/07): mesma simplificação da seção Vendedor —
                         rótulo "Cliente" direto no seletor de origem, sem Divider redundante. */}
-                    <Form.Item label="Cliente" style={{ marginBottom: 8 }}>
+                    {/* 23/12/2026 (dono do produto): "um respiro confortável de margem entre essa decupagem e o nome do cliente" — o espaço antes do Cliente */}
+                    <Form.Item label="Cliente" style={{ marginTop: 32, marginBottom: 8 }}>
                         <Select
                             value={customerMode}
                             onChange={(v: 'existing' | 'manual') => {

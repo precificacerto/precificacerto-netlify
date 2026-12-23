@@ -10,7 +10,10 @@
  *       faltas nomeadas e NADA gravado.
  *   (3) 23/12/2026 — o PRODUTO NASCE COM A PRECIFICAÇÃO: logo depois de gravar o preço, o agente grava o produto `IA-<número>` na tabela do
  *       vendedor, pelo gravador único; a recusa ou a falha do produto não desfaz a precificação.
+ *   (4) as rotas do Novo Orçamento que gravam o produto de uma precificação (`/precificacoes-ia/produto`) e o LOTE (`/produtos`): 401 sem sessão;
+ *       o vendedor de outro recusado (403) sem tocar em `products`; o sucesso grava pelo código, no tenant; dois produtos com o código, 422.
  */
+import type { NextApiRequest, NextApiResponse } from 'next'
 type Linha = Record<string, unknown>
 const estado = {
     db: {} as Record<string, Linha[]>,
@@ -85,7 +88,17 @@ jest.mock('@/lib/atendimentos-ia/arquivo-do-orcamento-servidor', () => ({
     },
 }))
 
+const chamador = { atual: { user_id: 'u-1', tenant_id: 'tenant-1', role: 'admin', is_super_admin: false } as Record<string, unknown> | null }
+jest.mock('@/lib/get-caller-tenant', () => ({
+    getCallerContext: async (_req: unknown, res: { status(n: number): { json(b: unknown): unknown } }) => {
+        if (!chamador.atual) { res.status(401).json({ error: 'Unauthorized' }); return null }
+        return chamador.atual
+    },
+}))
+
 /* eslint-disable @typescript-eslint/no-require-imports */
+const rotaDeUma = require('@/pages/api/orcamentos/precificacoes-ia/produto').default
+const rotaDoLote = require('@/pages/api/orcamentos/precificacoes-ia/produtos').default
 const { lerEmpresaDoPreco, precificarComoAgente } = require('@/lib/atendimentos-ia/preco-do-orcamento-servidor') as typeof import('@/lib/atendimentos-ia/preco-do-orcamento-servidor')
 const { FALTA_DA_CARGA_HORARIA } = require('@/lib/atendimentos-ia/preco-do-orcamento') as typeof import('@/lib/atendimentos-ia/preco-do-orcamento')
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -235,6 +248,95 @@ describe('(3) o produto nasce com a precificação (23/12/2026)', () => {
         if (!('gravado' in r)) throw new Error('não gravou a precificação')
         expect(r.produto).toEqual({ recusa: 'o produto do orçamento não foi gravado: products: fora do ar', tipo: 'FALHA' })
         expect(r.gravado.arquivo).not.toBeNull()
+    })
+})
+
+describe('(4) as rotas do Novo Orçamento: a precificação escolhida vira produto, uma ou em lote (23/12/2026)', () => {
+    async function chamar(rota: (req: NextApiRequest, res: NextApiResponse) => Promise<unknown>, body: unknown) {
+        const saida = { status: 0, corpo: {} as Record<string, unknown> }
+        const res = { status(n: number) { saida.status = n; return res }, json(b: Record<string, unknown>) { saida.corpo = b; return res }, setHeader() { return res } } as unknown as NextApiResponse
+        await rota({ method: 'POST', body, query: {}, headers: {}, cookies: {} } as unknown as NextApiRequest, res)
+        return saida
+    }
+    /** A precificação gravada SEM produto (o caso medido: 24 precificações, 4 produtos): o agente precificou com o vendedor ainda sem tabela. */
+    async function precificadaSemProduto() {
+        const tabelas = estado.db.employee_commission_tables
+        estado.db.employee_commission_tables = []
+        const r = await precificarComoAgente(T, ORC)
+        if (!('gravado' in r) || !('recusa' in r.produto)) throw new Error('a fixture devia gravar a precificação e recusar o produto')
+        estado.db.employee_commission_tables = tabelas
+        estado.ops = []
+    }
+    const escritasEmProdutos = () => estado.ops.filter((o) => o.tabela === 'products' && o.op !== 'select')
+    beforeEach(() => { chamador.atual = { user_id: 'u-1', tenant_id: T, role: 'admin', is_super_admin: false } })
+
+    it('sem sessão: 401, e nada lido nem gravado', async () => {
+        chamador.atual = null
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(401)
+        expect(estado.ops).toEqual([])
+    })
+    it('o corpo sem um id válido: 400', async () => {
+        expect((await chamar(rotaDeUma, { orcamentoId: 'x' })).status).toBe(400)
+        expect((await chamar(rotaDoLote, { orcamentoIds: [] })).status).toBe(400)
+        expect((await chamar(rotaDoLote, { orcamentoIds: Array.from({ length: 51 }, () => ORC) })).status).toBe(400)
+    })
+    it('a precificação sem produto: o admin a escolhe, e o produto IA-<n> nasce na tabela do vendedor, no tenant, com o valor da precificação', async () => {
+        await precificadaSemProduto()
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        const venda = Number((estado.db.orcamentista_orcamento[0] as Linha).valor_venda)
+        expect(r.status).toBe(200)
+        expect(r.corpo).toEqual({ produto: { id: expect.any(String), code: 'IA-1', sale_price: venda, commission_table_id: 'tab-cristiano' } })
+        expect(escritasEmProdutos().map((o) => [o.op, (o.carga as Linha).tenant_id, (o.carga as Linha).code])).toEqual([['insert', T, 'IA-1']])
+    })
+    it('o produto DESATUALIZADO (outro preço) é atualizado pelo código, no tenant — e o de outra empresa com o mesmo código não é tocado', async () => {
+        await precificadaSemProduto()
+        estado.db.products.push({ tenant_id: T, id: 'p-velho', code: 'IA-1', sale_price: 1, commission_table_id: 'tab-cristiano' })
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(200)
+        expect(escritasEmProdutos().map((o) => [o.op, o.filtros])).toEqual([['update', [['tenant_id', T], ['id', 'p-velho']]]])
+        expect(Number((estado.db.products.find((p) => p.id === 'p-velho') as Linha).sale_price)).toBe(Number((estado.db.orcamentista_orcamento[0] as Linha).valor_venda))
+        expect(estado.db.products.find((p) => p.id === 'p-outra')).toEqual({ tenant_id: 'OUTRA', id: 'p-outra', code: 'IA-1' })
+    })
+    it('o VENDEDOR que não é o da precificação: 403 nomeado, e nada em products', async () => {
+        await precificadaSemProduto()
+        chamador.atual = { user_id: 'u-outro', tenant_id: T, role: 'COMMERCIAL', is_super_admin: false }
+        estado.db.employees = [{ tenant_id: T, id: 'emp-outro', user_id: 'u-outro' }]
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(403)
+        expect(r.corpo.error).toBe('a precificação é de outro vendedor: só ele (ou um administrador) a leva ao orçamento')
+        expect(escritasEmProdutos()).toEqual([])
+        // e o vendedor DELE a leva
+        chamador.atual = { user_id: 'u-cris', tenant_id: T, role: 'COMMERCIAL', is_super_admin: false }
+        estado.db.employees = [{ tenant_id: T, id: 'emp-cristiano', user_id: 'u-cris' }]
+        expect((await chamar(rotaDeUma, { orcamentoId: ORC })).status).toBe(200)
+    })
+    it('dois produtos com o código na empresa: 422 com a recusa nomeada, e nenhum é alterado', async () => {
+        await precificadaSemProduto()
+        estado.db.products.push({ tenant_id: T, id: 'a', code: 'IA-1' }, { tenant_id: T, id: 'b', code: 'IA-1' })
+        const r = await chamar(rotaDeUma, { orcamentoId: ORC })
+        expect(r.status).toBe(422)
+        expect(r.corpo.error).toBe('há mais de um produto com o código IA-1 na empresa: nenhum foi alterado')
+        expect(escritasEmProdutos()).toEqual([])
+    })
+    it('a precificação de OUTRA empresa (ou que não existe): 404, nada gravado', async () => {
+        const r = await chamar(rotaDeUma, { orcamentoId: '30000000-0000-4000-8000-000000000999' })
+        expect(r.status).toBe(404)
+        expect(escritasEmProdutos()).toEqual([])
+    })
+    it('o LOTE: uma resposta por orçamento pedido, na ordem — o produto gravado, e a recusa nomeada da que não existe', async () => {
+        await precificadaSemProduto()
+        const OUTRO = '30000000-0000-4000-8000-000000000999'
+        const r = await chamar(rotaDoLote, { orcamentoIds: [ORC, OUTRO] })
+        expect(r.status).toBe(200)
+        expect(r.corpo.resultados).toEqual([
+            { orcamentoId: ORC, produto: expect.objectContaining({ code: 'IA-1', commission_table_id: 'tab-cristiano' }) },
+            { orcamentoId: OUTRO, recusa: 'a precificação não foi encontrada nesta empresa' },
+        ])
+        // idempotente: de novo, atualiza o mesmo, e não cria outro
+        estado.ops = []
+        await chamar(rotaDoLote, { orcamentoIds: [ORC] })
+        expect(escritasEmProdutos().map((o) => o.op)).toEqual(['update'])
     })
 })
 

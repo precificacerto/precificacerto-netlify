@@ -5,7 +5,7 @@
 import React from 'react'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { alturaDaLista, SeletorDePrecificacoes, TEXTO_DO_SELETOR } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
+import { alturaDaLista, SeletorDePrecificacoes, TEXTO_ATUALIZANDO, TEXTO_DO_SELETOR, valorParaGerar } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
 import type { OpcaoDePrecificacao } from '@/utils/precificacoes-ia-no-orcamento'
 
 beforeAll(() => {
@@ -13,12 +13,15 @@ beforeAll(() => {
 })
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const op = (orcamentoId: string, rotulo: string, valorVenda: number, produtoId: string | null, bloqueio: string | null): OpcaoDePrecificacao =>
-    ({ orcamentoId, codigo: `IA-${orcamentoId}`, numeroExibido: rotulo.split(' ')[0], cliente: 'x', valorVenda, rotulo, produtoId, tabelaId: produtoId ? 'T1' : null, bloqueio })
+const op = (orcamentoId: string, rotulo: string, valorVenda: number, produtoId: string | null, bloqueio: string | null, gerar = false): OpcaoDePrecificacao =>
+    ({ orcamentoId, codigo: `IA-${orcamentoId}`, numeroExibido: rotulo.split(' ')[0], cliente: 'x', valorVenda, rotulo, produtoId, tabelaId: produtoId ? 'T1' : null, bloqueio, gerar })
+const RECUSA = 'o preço não se forma: falta a carga horária da equipe produtiva'
 const OPCOES = [
     op('o24', '43-ALU — Anderson Mateus Fuhr', 41102.04, 'p24', null),
-    op('o23', '43-POR — Anderson Mateus Fuhr', 17471.43, null, 'ainda não virou produto: abra a precificação e clique em Salvar'),
+    op('o23', '43-POR — Anderson Mateus Fuhr', 17471.43, null, RECUSA),
     op('o22', '43-PVC — Anderson Mateus Fuhr', 48491.01, 'p22', null),
+    // 23/12/2026: sem produto em dia, e sem recusa — escolhível; o valor dela pede ao servidor que grave o produto
+    op('o21', '43-POR — Beltrana', 9000, null, null, true),
 ]
 const url = (id: string) => `/atendimentos-ia/orcamentos-ia/${id}/precificacao`
 
@@ -40,18 +43,18 @@ describe('o seletor das precificações', () => {
         montar({ open: true })
         expect(host.textContent).toContain(TEXTO_DO_SELETOR)
         const t = opcoesNaTela().map((o) => o.textContent ?? '')
-        expect(t).toHaveLength(3)
+        expect(t).toHaveLength(4)
         expect(t[0]).toContain('43-ALU — Anderson Mateus Fuhr')
         expect(t[0]).toContain('41.102,04')
         expect(t[1]).toContain('43-POR')
     })
 
-    it('a bloqueada não se escolhe, diz por quê e leva à precificação', () => {
+    it('a bloqueada (a RECUSA do gravador) não se escolhe, diz a recusa e leva à precificação', () => {
         const onTrocar = jest.fn()
         montar({ open: true, onTrocar })
         const bloqueada = opcoesNaTela()[1]
         expect(bloqueada.className).toContain('ant-select-item-option-disabled')
-        expect(bloqueada.textContent).toContain('Não pode entrar: ainda não virou produto: abra a precificação e clique em Salvar.')
+        expect(bloqueada.textContent).toContain(`Não pode entrar: ${RECUSA}.`)
         expect(bloqueada.querySelector('a')?.getAttribute('href')).toBe('/atendimentos-ia/orcamentos-ia/o23/precificacao')
         act(() => { bloqueada.click() })
         expect(onTrocar).not.toHaveBeenCalled()
@@ -64,6 +67,24 @@ describe('o seletor das precificações', () => {
         montar({ open: true, selecionadas: ['p22'], onTrocar })
         act(() => { opcoesNaTela()[0].click() })
         expect(onTrocar).toHaveBeenCalledWith(['p22', 'p24'])
+    })
+
+    it('23/12/2026 — a SEM PRODUTO não é bloqueada: escolhê-la devolve o valor que pede ao servidor gravar o produto', () => {
+        const onTrocar = jest.fn()
+        montar({ open: true, selecionadas: ['p24'], onTrocar })
+        const semProduto = opcoesNaTela()[3]
+        expect(semProduto.className).not.toContain('ant-select-item-option-disabled')
+        expect(semProduto.textContent).not.toContain('Não pode entrar')
+        act(() => { semProduto.click() })
+        expect(onTrocar).toHaveBeenCalledWith(['p24', valorParaGerar('o21')])
+        expect(valorParaGerar('o21')).toBe('gerar:o21')
+    })
+
+    it('enquanto o lote grava os produtos, o campo diz que está atualizando', () => {
+        montar({ atualizando: true })
+        expect(host.querySelector('[data-atualizando-precificacoes]')?.textContent).toBe(TEXTO_ATUALIZANDO)
+        montar({ atualizando: false })
+        expect(host.querySelector('[data-atualizando-precificacoes]')).toBeNull()
     })
 
     it('a lista aberta não tem botão ("selecionar todas" não existe)', () => {
