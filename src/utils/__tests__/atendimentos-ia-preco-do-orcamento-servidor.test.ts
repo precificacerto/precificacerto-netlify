@@ -8,6 +8,8 @@
  *       é lido; a falha de leitura é erro, nunca um preço com a empresa pela metade;
  *   (2) `precificarComoAgente`: com o preço formado, grava no orçamento SEM a marca de edição manual e gera o arquivo SEM autor; sem preço, as
  *       faltas nomeadas e NADA gravado.
+ *   (3) 23/12/2026 — o PRODUTO NASCE COM A PRECIFICAÇÃO: logo depois de gravar o preço, o agente grava o produto `IA-<número>` na tabela do
+ *       vendedor, pelo gravador único; a recusa ou a falha do produto não desfaz a precificação.
  */
 type Linha = Record<string, unknown>
 const estado = {
@@ -40,6 +42,21 @@ function cliente() {
             // o `.is(coluna, null)` do PostgREST: a coluna nula (ou ausente na linha de teste, como a `removido_em` de antes da 20261113000002)
             q.is = (c: string, v: null) => { filtros.push([c, v === null ? NULO : v]); return q }
             q.update = (c: unknown) => { op = 'update'; carga = c; return q }
+            q.limit = () => q
+            q.not = () => q
+            // o insert: a linha entra na tabela (com um id), e o `.select()` devolve ela
+            q.insert = (c: Linha) => {
+                op = 'insert'; carga = c
+                const linha = { id: `novo-${(estado.db[tabela] ?? []).length + 1}`, ...c }
+                q.then = (ok: (v: unknown) => unknown, e?: (x: unknown) => unknown) => {
+                    estado.ops.push({ tabela, op, carga, filtros })
+                    const erro = estado.erros[`${tabela}:${op}`]
+                    if (erro) return Promise.resolve({ data: null, error: erro }).then(ok, e)
+                    estado.db[tabela] = [...(estado.db[tabela] ?? []), linha]
+                    return Promise.resolve({ data: [{ ...linha }], error: null }).then(ok, e)
+                }
+                return q
+            }
             const um = () => rodar().then((r) => ({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error }))
             q.maybeSingle = um
             q.single = um
@@ -101,12 +118,17 @@ beforeEach(() => {
         tenant_expense_config: [{ ...DESPESAS }],
         brazilian_states: [{ code: 'RS', icms_internal_rate: '0.17' }],
         orcamentista_orcamento: [{
-            tenant_id: T, id: ORC, numero: 1, nome: 'Geraldo Huck', comissao_percentual: '5', reserva_tecnica_percentual: '0', lucro_projetado_percentual: '20',
+            tenant_id: T, id: ORC, numero: 1, levantamento_id: 'lev-1', nome: 'Geraldo Huck', comissao_percentual: '5', reserva_tecnica_percentual: '0', lucro_projetado_percentual: '20',
             valor_total_bruto: '1', valor_total_liquido: String(itens.reduce((t, i) => t + Number(i.custo_liquido_total), 0)), valor_venda: null, valor_operacao_interna: null,
             ncm_code: null, sale_scope: 'INTRAESTADUAL', buyer_type: 'CONSUMIDOR_FINAL', uf_destino: null, editado_manualmente_em: null, editado_manualmente_por: null,
         }],
         orcamentista_orcamento_item: itens,
         orcamentista_materia_prima: [{ tenant_id: T, familia: 'PVC', formato: 'FABRICACAO' }],
+        // o vendedor da conversa e a tabela de produtos dele (16/11/2026); e a mesma tabela noutra empresa, que não pode valer
+        orcamentista_levantamento: [{ tenant_id: T, id: 'lev-1', numero: 27, vendedor_employee_id: 'emp-cristiano', vendedor_nome: 'Cristiano' }],
+        employee_commission_tables: [{ tenant_id: T, employee_id: 'emp-cristiano', commission_table_id: 'tab-cristiano' }],
+        commission_tables: [{ tenant_id: T, id: 'tab-cristiano', name: 'Orçamentos Cristiano', type: 'PRODUCT' }],
+        products: [{ tenant_id: 'OUTRA', id: 'p-outra', code: 'IA-1' }],
     }
 })
 
@@ -161,6 +183,58 @@ describe('(2) o agente grava como agente', () => {
         expect(r).toEqual({ faltas: [FALTA_DA_CARGA_HORARIA], orcamento: { numero: 1, nome: 'Geraldo Huck' } })
         expect(estado.ops.filter((o) => o.op !== 'select')).toEqual([])
         expect(arquivo.chamadas).toEqual([])
+    })
+})
+
+describe('(3) o produto nasce com a precificação (23/12/2026)', () => {
+    const escritasEm = (t: string) => estado.ops.filter((o) => o.tabela === t && o.op !== 'select')
+    it('grava o produto IA-<número> na tabela do vendedor, DEPOIS da precificação, com o preço que ela gravou — e só no tenant', async () => {
+        const r = await precificarComoAgente(T, ORC, new Date('2026-12-23T15:00:00Z'))
+        if (!('gravado' in r)) throw new Error(`recusou: ${r.faltas.join(' | ')}`)
+        if (!('produto' in r.produto)) throw new Error(`o produto recusou: ${r.produto.recusa}`)
+        const iPreco = estado.ops.findIndex((o) => o.tabela === 'orcamentista_orcamento' && o.op === 'update')
+        const iProduto = estado.ops.findIndex((o) => o.tabela === 'products' && o.op === 'insert')
+        expect(iPreco).toBeGreaterThanOrEqual(0)
+        expect(iProduto).toBeGreaterThan(iPreco)
+        const carga = estado.ops[iProduto].carga as Linha
+        const venda = Number((estado.db.orcamentista_orcamento[0] as Linha).valor_venda)
+        expect(carga).toEqual(expect.objectContaining({ tenant_id: T, code: 'IA-1', commission_table_id: 'tab-cristiano', product_type: 'PRODUZIDO' }))
+        expect(carga.sale_price).toBe(venda)
+        expect(r.produto.produto).toEqual({ id: expect.any(String), code: 'IA-1', sale_price: venda, commission_table_id: 'tab-cristiano' })
+        // a leitura do código existente é NA EMPRESA: o IA-1 da outra empresa não foi atualizado, e um produto novo nasceu
+        expect(estado.ops.find((o) => o.tabela === 'products' && o.op === 'select')?.filtros).toEqual([['tenant_id', T], ['code', 'IA-1']])
+        expect(escritasEm('products').map((o) => o.op)).toEqual(['insert'])
+    })
+    it('precificado de novo: ATUALIZA o produto do código na empresa (com o tenant no filtro), e não cria outro', async () => {
+        estado.db.products.push({ tenant_id: T, id: 'p-ia-1', code: 'IA-1', sale_price: 1 })
+        const r = await precificarComoAgente(T, ORC)
+        if (!('gravado' in r) || !('produto' in r.produto)) throw new Error('não gravou')
+        expect(escritasEm('products').map((o) => [o.op, o.filtros])).toEqual([['update', [['tenant_id', T], ['id', 'p-ia-1']]]])
+        expect(r.produto.produto.id).toBe('p-ia-1')
+        expect((estado.db.products.find((p) => p.id === 'p-outra') as Linha).sale_price).toBeUndefined()
+    })
+    it('o vendedor sem tabela de produtos: o produto é RECUSADO nomeando, e a precificação e o arquivo ficam', async () => {
+        estado.db.employee_commission_tables = []
+        const r = await precificarComoAgente(T, ORC)
+        if (!('gravado' in r)) throw new Error('não gravou a precificação')
+        expect(r.produto).toEqual({ recusa: 'o vendedor Cristiano não tem tabela de produtos.' })
+        expect(escritasEm('orcamentista_orcamento').length).toBeGreaterThan(0)
+        expect(arquivo.chamadas).toEqual([{ autor: null }])
+        expect(escritasEm('products')).toEqual([])
+    })
+    it('dois produtos com o código na empresa: recusa nomeada, e nenhum é alterado', async () => {
+        estado.db.products.push({ tenant_id: T, id: 'a', code: 'IA-1' }, { tenant_id: T, id: 'b', code: 'IA-1' })
+        const r = await precificarComoAgente(T, ORC)
+        if (!('gravado' in r)) throw new Error('não gravou a precificação')
+        expect(r.produto).toEqual({ recusa: 'há mais de um produto com o código IA-1 na empresa: nenhum foi alterado' })
+        expect(escritasEm('products')).toEqual([])
+    })
+    it('a FALHA ao gravar o produto não desfaz a precificação: vira recusa nomeada', async () => {
+        estado.erros['products:insert'] = { message: 'fora do ar' }
+        const r = await precificarComoAgente(T, ORC)
+        if (!('gravado' in r)) throw new Error('não gravou a precificação')
+        expect(r.produto).toEqual({ recusa: 'o produto do orçamento não foi gravado: products: fora do ar' })
+        expect(r.gravado.arquivo).not.toBeNull()
     })
 })
 

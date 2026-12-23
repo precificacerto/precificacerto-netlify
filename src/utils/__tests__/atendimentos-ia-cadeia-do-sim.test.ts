@@ -46,6 +46,8 @@ const gravado = (arquivo: boolean, recusas: string[] = []): Precificacao => ({
         arquivo: arquivo ? { id: 'a', caminho: 'c', sha256: 's', tamanho_bytes: 4, paginas: 1, nomeDoArquivo: 'Orcamento 7 - Geraldo Huck.pdf' } : null,
         recusasDoArquivo: recusas, fiscalSobrescrito: [],
     },
+    // 23/12/2026: o produto do orçamento nasce com a precificação
+    produto: { produto: { id: 'p-7', code: 'IA-7', sale_price: 8765.43, commission_table_id: 'tab' }, tabela: { id: 'tab', nome: 'Orçamentos' } },
 })
 function deps(p: Precificacao, extra: Partial<Deps> = {}) {
     let t = 1000
@@ -73,6 +75,16 @@ describe('a etapa do preço', () => {
         expect(r.paraOVendedor).toBe(C.fraseDoPrecoQueNaoSaiu(7, 'Geraldo Huck', faltas))
         for (const f of faltas) expect(r.paraOVendedor).toContain(f)
         expect(r.rastro).toMatch(/^precificacao=recusou faltas=2 ms_preco=\d+ parou=precificacao motivo="/)
+    })
+    it('23/12/2026 — o rastro diz o produto do orçamento: gravado (o código) ou recusado (a frase), e a cadeia segue até o envio nos dois', async () => {
+        const ok = await C.etapaDoPreco(T, ORC, deps(gravado(true)))
+        expect(ok.rastro).toMatch(/^precificacao=ok venda=8765\.43 interna=8765\.43 ms_preco=\d+ produto=IA-7 arquivo=ok/)
+        const recusado = { ...gravado(true), produto: { recusa: 'o vendedor Cristiano não tem tabela de produtos.' } } as Precificacao
+        const d = deps(recusado)
+        const r = await C.etapaDoPreco(T, ORC, d)
+        expect(r.rastro).toContain('produto=recusado motivo="o vendedor Cristiano não tem tabela de produtos."')
+        expect(r.rastro).toMatch(/envio=ok/)
+        expect(d.enviar).toHaveBeenCalledTimes(1)
     })
     it('o arquivo recusado depois do preço gravado: nada enviado, o porquê ao vendedor, parou=arquivo', async () => {
         const d = deps(gravado(false, ['o rateio não fecha']))

@@ -24,6 +24,15 @@ import { paraGravar } from '@/utils/tributo-por-dentro-informado'
 import { externalOpsCoefficientToFreeze } from '@/utils/product-price-construction'
 import { fabricacaoDoOrcamento, type ItemNaPrecificacao } from './precificacao-do-orcamento'
 import type { ContaDoPrecoDoOrcamento } from './preco-do-orcamento'
+import type { TabelaDoVendedor } from './tabela-do-vendedor'
+
+/** O produto gravado, como as rotas e o Novo Orçamento o recebem. */
+export type ProdutoDoOrcamentoGravado = { id: string; code: string; sale_price: number; commission_table_id: string }
+/** O resultado do gravador (`produto-do-orcamento-servidor.ts`): o produto e a tabela, ou a recusa nomeada (nada gravado). */
+export type ResultadoDoProdutoDoOrcamento = { produto: ProdutoDoOrcamentoGravado; tabela: TabelaDoVendedor } | { recusa: string }
+
+/** A parte do rastro `[IA]` do produto: `produto=IA-<n>` gravado, ou `produto=recusado` com a frase. */
+export const rastroDoProduto = (r: ResultadoDoProdutoDoOrcamento): string => ('produto' in r ? `produto=${r.produto.code}` : `produto=recusado motivo="${r.recusa}"`)
 
 export type EntradaDoProdutoDoOrcamento = {
     tenantId: string

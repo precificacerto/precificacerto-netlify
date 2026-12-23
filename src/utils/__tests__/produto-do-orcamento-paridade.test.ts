@@ -51,7 +51,7 @@ const DESTINO = {
     destino: { mo_produtiva: 'CUSTO', mo_indireta: 'MARGEM', despesa_fixa: 'MARGEM', despesa_variavel: 'MARGEM', despesa_financeira: 'MARGEM' },
     construcao: 'INDUSTRIALIZACAO', segmentacao: 'INDUSTRIALIZACAO',
 }
-const COMUM = {
+const COMUM: Record<string, unknown> = {
     tenant_id: 'tenant-1', code: 'IA-42', name: '27-PVC — Geronimo Silva', description: null, section_id: null, commission_table_id: 'tabela-cristiano',
     yield_quantity: 1, yield_unit: 'UN', unit: 'UN', cost_total: 1046.73, profit_percent: 10, commission_percent: 5, rt_reserve_percent: 3,
     product_type: 'PRODUZIDO', base_item_id: null, ncm_code: null, nbs_code: null, productive_labor_total: 115.95, custom_tax_percent: null,
@@ -63,10 +63,10 @@ const COMUM = {
     icms_alq_interna_destino_pct: null, icms_alq_interestadual_origem_pct: null, icms_interna_origem_pct: null, fcp_alq_pct: null,
     recurrence_active: false, recurrence_days: null, recurrence_message: null, destination_snapshot: DESTINO,
 }
-const DA_TELA_SEM_IVA = {
+const DA_TELA_SEM_IVA: Record<string, unknown> = {
     ...COMUM, sale_price: 3105.8, ibs_reference_pct: null, cbs_reference_pct: null, external_ops_coefficient: 0, sale_price_base: 3105.8, sale_price_after_taxes: 3105.8,
 }
-const DA_TELA_COM_IVA = {
+const DA_TELA_COM_IVA: Record<string, unknown> = {
     ...COMUM, sale_price: 3169.51, ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, external_ops_coefficient: 0.0074645095756014175,
     sale_price_base: 3145.85, sale_price_after_taxes: 3169.51,
 }
@@ -87,7 +87,7 @@ function noServidor(ibs: number | null, cbs: number | null, cnpjDaFamilia: Empre
     })
     const { updated_at: atualizado, destination_snapshot: destino, ...resto } = campos as { updated_at: string; destination_snapshot: { gravado_em: string } } & Record<string, unknown>
     const { gravado_em: gravadoEm, ...destinoSemRelogio } = destino
-    return { campos: { ...resto, destination_snapshot: destinoSemRelogio }, atualizado, gravadoEm, venda: r.preco.valor_venda }
+    return { campos: { ...resto, destination_snapshot: destinoSemRelogio } as Record<string, unknown>, atualizado, gravadoEm, venda: r.preco.valor_venda }
 }
 
 describe('o produto do orçamento: o servidor grava, campo a campo, o que a tela gravava', () => {
