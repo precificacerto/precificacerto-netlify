@@ -8,6 +8,8 @@
  * "Salvar precificação do orçamento", e as QUATRO escritas em `products` do caminho `gravarComoProduto(alvo)` fundidas numa linha (o insert, os
  * `extraFields`, o `sale_price` repetido e o `destination_snapshot`). Só `updated_at` e `destination_snapshot.gravado_em` (o relógio) ficaram de fora.
  *
+ * (O Simples Híbrido e a família no CNPJ do Simples foram capturados do mesmo jeito, na mesma tela de antes da mudança.)
+ *
  * Dois cenários, e é o par que discrimina (`teste-que-nao-exercita.md`, variante 2): com IBS e CBS da empresa em zero, o preço final é a operação por
  * dentro e o `c` é 0; com 0,1 e 0,9, o `sale_price` (3.169,51) se separa do `sale_price_base` (3.145,85), as referências deixam de ser nulas e o `c`
  * deixa de ser zero. Um campo trocado entre os dois, ou lido da fonte errada, aparece num deles.
@@ -80,8 +82,14 @@ const DO_BLOCO_DO_LUCRO_REAL = [
 const FORA_DO_BLOCO = Object.fromEntries(Object.entries(COMUM).filter(([k]) => !DO_BLOCO_DO_LUCRO_REAL.includes(k)))
 const DA_TELA_SIMPLES_DA_FAMILIA = { ...FORA_DO_BLOCO, sale_price: 1929.81, custom_tax_percent: 6.54 }
 
-function noServidor(ibs: number | null, cbs: number | null, cnpjDaFamilia: EmpresaDoPreco['cnpjDaFamilia'] = null) {
-    const empresa: EmpresaDoPreco = { usuario: USUARIO, calcBase: CALC_BASE, icmsDaUf: 17, ibsDaEmpresa: ibs, cbsDaEmpresa: cbs, cnpjDaFamilia }
+// o Simples Híbrido (capturado da mesma tela, com o usuário em SIMPLES_HIBRIDO): o bloco é gravado, o PIS/COFINS fica nulo e o `c` é nulo
+const DA_TELA_SIMPLES_HIBRIDO: Record<string, unknown> = {
+    ...COMUM, sale_price: 1739.3816000000002, pis_cofins_pct: null, ibs_reference_pct: 0.1, cbs_reference_pct: 0.9, external_ops_coefficient: null,
+    sale_price_base: 1722.16, sale_price_after_taxes: 1739.3816000000002, valor_precificado_icms_piscofins: 1722.16,
+}
+
+function noServidor(ibs: number | null, cbs: number | null, cnpjDaFamilia: EmpresaDoPreco['cnpjDaFamilia'] = null, usuario = USUARIO) {
+    const empresa: EmpresaDoPreco = { usuario, calcBase: CALC_BASE, icmsDaUf: 17, ibsDaEmpresa: ibs, cbsDaEmpresa: cbs, cnpjDaFamilia }
     const r = formarPrecoDoOrcamento(ORCAMENTO, empresa)
     if ('faltas' in r) throw new Error(r.faltas.join('; '))
     const campos = camposDoProdutoDoOrcamento({
@@ -104,6 +112,10 @@ describe('o produto do orçamento: o servidor grava, campo a campo, o que a tela
     it('a família no CNPJ do Simples (DAS 6,54%): o DAS vai a `custom_tax_percent`, e o bloco do Lucro Real não é gravado — como a tela', () => {
         const s = noServidor(0.1, 0.9, { regime: 'SIMPLES_NACIONAL', dasPct: 6.54 })
         expect(s.campos).toEqual(DA_TELA_SIMPLES_DA_FAMILIA)
+    })
+    it('o Simples Híbrido: o bloco tributário é gravado (o ICMS, as referências), o PIS/COFINS nulo e o `c` nulo — como a tela', () => {
+        const s = noServidor(0.1, 0.9, null, { ...USUARIO, taxableRegime: 'SIMPLES_HIBRIDO' } as EmpresaDoPreco['usuario'])
+        expect(s.campos).toEqual(DA_TELA_SIMPLES_HIBRIDO)
     })
     it('os campos que a pergunta nomeou, um a um (a leitura que um `toEqual` de objeto grande esconde)', () => {
         const s = noServidor(0.1, 0.9).campos as Record<string, unknown>

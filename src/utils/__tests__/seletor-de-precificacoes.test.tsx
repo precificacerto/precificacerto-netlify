@@ -22,6 +22,8 @@ const OPCOES = [
     op('o22', '43-PVC — Anderson Mateus Fuhr', 48491.01, 'p22', null),
     // 23/12/2026: sem produto em dia, e sem recusa — escolhível; o valor dela pede ao servidor que grave o produto
     op('o21', '43-POR — Beltrana', 9000, null, null, true),
+    // e com o produto DESATUALIZADO (existe, com outro preço): também pede a gravação — nunca entra o produto velho
+    op('o14', '30-PVC — Marcelo', 103832.95, 'p14', null, true),
 ]
 const url = (id: string) => `/atendimentos-ia/orcamentos-ia/${id}/precificacao`
 
@@ -43,7 +45,7 @@ describe('o seletor das precificações', () => {
         montar({ open: true })
         expect(host.textContent).toContain(TEXTO_DO_SELETOR)
         const t = opcoesNaTela().map((o) => o.textContent ?? '')
-        expect(t).toHaveLength(4)
+        expect(t).toHaveLength(5)
         expect(t[0]).toContain('43-ALU — Anderson Mateus Fuhr')
         expect(t[0]).toContain('41.102,04')
         expect(t[1]).toContain('43-POR')
@@ -78,6 +80,9 @@ describe('o seletor das precificações', () => {
         act(() => { semProduto.click() })
         expect(onTrocar).toHaveBeenCalledWith(['p24', valorParaGerar('o21')])
         expect(valorParaGerar('o21')).toBe('gerar:o21')
+        // a desatualizada: o valor pede a gravação, e não é o id do produto velho
+        act(() => { opcoesNaTela()[4].click() })
+        expect(onTrocar).toHaveBeenLastCalledWith(['p24', valorParaGerar('o14')])
     })
 
     it('enquanto o lote grava os produtos, o campo diz que está atualizando', () => {
