@@ -1144,7 +1144,7 @@ export const Content: FC<ContentProps> = ({
         const destino = resposta && !Array.isArray(resposta) ? resposta : null
         if (destino?.tabela) {
           const falha = await gravarComoProduto({
-            codigo: codigoDoProdutoDoOrcamento(orcamento.numero), nome: nomeDoProdutoDoOrcamento(orcamento.numero, orcamento.nome), tabelaId: destino.tabela.id,
+            codigo: codigoDoProdutoDoOrcamento(orcamento.numero), nome: nomeDoProdutoDoOrcamento(orcamento.numero_exibido ?? String(orcamento.numero), orcamento.nome), tabelaId: destino.tabela.id,
           })
           if (falha) messageApi.warning(`A precificação foi salva, mas o orçamento não entrou na tabela "${destino.tabela.nome}": ${falha}`, 10)
           else messageApi.success(`Orçamento na tabela "${destino.tabela.nome}" como produto ${codigoDoProdutoDoOrcamento(orcamento.numero)}.`)

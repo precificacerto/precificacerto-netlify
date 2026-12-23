@@ -3,4 +3,5 @@
  * precificação o importa. Um código por orçamento, para precificar de novo atualizar o mesmo produto (`gravarComoProduto`).
  */
 export const codigoDoProdutoDoOrcamento = (numero: number) => `IA-${numero}`
-export const nomeDoProdutoDoOrcamento = (numero: number, nome: string) => `Orçamento I.A. Nº ${numero} — ${nome.trim()}`
+/** O nome: o NÚMERO EXIBIDO (43-ALU; o número próprio quando o orçamento não tem família) e o cliente (dono do produto, 23/12/2026). */
+export const nomeDoProdutoDoOrcamento = (numeroExibido: string, nome: string) => `${numeroExibido.trim()} — ${nome.trim()}`
