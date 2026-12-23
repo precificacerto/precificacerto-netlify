@@ -42,6 +42,8 @@
   "COPA E COZINHA": ["DESPESA_VARIAVEL", "Uso e Consumo"],
   "OUTRAS DESPESAS FINANCEIRAS": ["DESPESA_FINANCEIRA", "Juros", "revisar"],
   "MEDICAMENTOS - FARMÁCIA": ["DESPESA_VARIAVEL", "Uso e Consumo"],
+  "MULTAS - VEÍCULOS": ["DESPESA_VARIAVEL", "Multas de Trânsito"],
+  "PRESENTES PARCEIROS": ["DESPESA_VARIAVEL", "Marketing (publicidades e relacionados)", "revisar"],
   "DOAÇOES/BRINDES": ["DESPESA_VARIAVEL", "Marketing (publicidades e relacionados)", "revisar"],
   "INSS - FUNCIONARIOS": ["MAO_DE_OBRA_PRODUTIVA", "INSS (Setor Produtivo)", "revisar"],
   "COMISSÃO SOB FATURAMENTO": ["COMISSOES", "Comissões de Venda"],
