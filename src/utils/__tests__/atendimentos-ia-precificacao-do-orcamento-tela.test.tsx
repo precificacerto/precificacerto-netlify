@@ -375,12 +375,13 @@ describe('(H) O ORÇAMENTO VIRA PRODUTO NA TABELA DO VENDEDOR, pelo salvar do pr
         const salvar = jest.fn(async (g: GravacaoDaPrecificacao) => { gravado = g.valor_venda; return { tabela: TABELA, aviso: null as string | null } })
         const depois = jest.fn()
         const msg = mensagens()
-        const host = await montar({ orcamento: orcamento(), onSalvarOrcamento: salvar, onOrcamentoSalvo: depois, messageApi: msg })
+        // o nome leva o NÚMERO EXIBIDO (23/12/2026); o código continua o número próprio
+        const host = await montar({ orcamento: { ...orcamento(), numero_exibido: '27-PVC' }, onSalvarOrcamento: salvar, onOrcamentoSalvo: depois, messageApi: msg })
         await clicar(botao(host, 'Salvar precificação do orçamento'))
         const inseridos = escritasDe('products').filter((e) => e.op === 'insert')
         expect(inseridos).toHaveLength(1)
         expect(inseridos[0].carga).toMatchObject({
-            tenant_id: 'tenant-1', code: 'IA-42', name: 'Orçamento I.A. Nº 42 — Geronimo Silva', commission_table_id: 'tabela-cristiano',
+            tenant_id: 'tenant-1', code: 'IA-42', name: '27-PVC — Geronimo Silva', commission_table_id: 'tabela-cristiano',
             yield_quantity: 1, unit: 'UN', product_type: 'PRODUZIDO', profit_percent: 10, commission_percent: 5, rt_reserve_percent: 3,
         })
         const carga = inseridos[0].carga as { sale_price: number; cost_total: number }

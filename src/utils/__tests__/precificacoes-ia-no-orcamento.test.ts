@@ -58,3 +58,29 @@ describe('o vendedor só vê as precificações dele', () => {
         expect(tabelasQueOUsuarioVe(['T1'], null, { administrador: false, vendedorId: null })).toEqual([])
     })
 })
+
+// A FIAÇÃO NA PÁGINA, pela leitura do fonte: `pages/orcamentos/index.tsx` não monta no jsdom (o PDF derruba o canvas — ver
+// `o-novo-orcamento-vem-com-o-cliente.test.tsx`). O que se confere é que a regra acima é a que a página usa, e por UM caminho de item.
+describe('a fiação no Novo Orçamento', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fonte: string = require('fs').readFileSync(require('path').join(process.cwd(), 'src/pages/orcamentos/index.tsx'), 'utf8')
+    const corpo = (nome: string) => {
+        const i = fonte.indexOf(`const ${nome} = `)
+        expect(i).toBeGreaterThan(-1)
+        return fonte.slice(i, fonte.indexOf('\n    }\n', i))
+    }
+    it('o "Adicionar Produto" e as precificações I.A. preenchem o item pela MESMA função', () => {
+        expect(corpo('handleProductSelect')).toContain('itemComProduto(item, productId)')
+        expect(corpo('handleAddPrecificacoes')).toContain('itemComProduto(')
+        expect(corpo('handleAddPrecificacoes')).toContain('secoesComAsTabelas(')
+        expect(corpo('handleAddPrecificacoes')).toContain('quantity: 1')
+    })
+    it('a lista sai das tabelas do vendedor do orçamento, filtradas pelo usuário', () => {
+        const lista = fonte.slice(fonte.indexOf('const precificacoesIA = '), fonte.indexOf('const precificacoesIA = ') + 600)
+        expect(lista).toContain('tabelasQueOUsuarioVe(empProductTables')
+        expect(lista).toContain('selectedEmployeeId')
+        expect(lista).toContain('vendedorId: currentUser?.employee_id')
+        expect(lista).toContain('budgetItems.map(i => i.product_id)')
+        expect(fonte).toContain('handleAddPrecificacoes(precificacoesIA.disponiveis.filter(d => precificacoesMarcadas.includes(d.id)))')
+    })
+})

@@ -39,6 +39,7 @@ import {
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
 import { formatBRL } from '@/utils/formatters'
+import { precificacoesDisponiveis, secoesComAsTabelas, tabelasQueOUsuarioVe, type PrecificacaoDisponivel, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
@@ -149,6 +150,8 @@ const PAYMENT_METHODS = [
 
 interface BudgetItemRow {
     key: string
+    /** D-A: o destino do cadastro congelado na inserção (`readSnapshotColumn`). */
+    destination_snapshot?: ReturnType<typeof readSnapshotColumn>
     product_id: string | null
     service_id?: string | null
     product_name: string
@@ -227,6 +230,7 @@ function Budgets() {
     const [paymentModalOpen, setPaymentModalOpen] = useState(false)
     const [selectedBudget, setSelectedBudget] = useState<any>(null)
     const [budgetItems, setBudgetItems] = useState<BudgetItemRow[]>([])
+    const [precificacoesMarcadas, setPrecificacoesMarcadas] = useState<string[]>([])
     // Doc 29/07 (item 1.1.6): o menu ⋮ deve fechar automaticamente ao rolar a lista.
     const [openKebabId, setOpenKebabId] = useState<string | null>(null)
     const [detailItems, setDetailItems] = useState<any[]>([])
@@ -485,7 +489,7 @@ function Budgets() {
         pbFilteredRows.reduce((s, r) => s + r.matchItems.reduce((ss, i) => ss + i.quantity, 0), 0),
     [pbFilteredRows])
 
-    const { canView, canEdit } = usePermissions()
+    const { canView, canEdit, isAdmin } = usePermissions()
     if (!canView(MODULES.BUDGETS)) {
         return <Layout title={PAGE_TITLES.BUDGETS}><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     }
@@ -592,11 +596,13 @@ function Budgets() {
         }))
     }
 
-    const handleProductSelect = (key: string, productId: string) => {
-        const prod = products.find((p: any) => p.id === productId)
-        const allTables = [...empProductTables, ...empServiceTables]
-        setBudgetItems(prev => prev.map(item => {
-            if (item.key !== key) return item
+    /**
+     * O item preenchido com o produto — UM caminho só, para o "Adicionar Produto" (uma linha) e para as precificações I.A. escolhidas de uma vez
+     * (23/12/2026). Duas cópias deste preenchimento seriam `copia-divergente.md`: o congelamento novo entraria só numa delas.
+     */
+    const itemComProduto = (item: BudgetItemRow, productId: string): BudgetItemRow => {
+            const prod = products.find((p: any) => p.id === productId)
+            const allTables = [...empProductTables, ...empServiceTables]
             const commTable = allTables.find(t => t.id === item.commission_table_id)
             const commissionPercent = (prod?.commission_percent != null && Number(prod.commission_percent) > 0)
                 ? Number(prod.commission_percent)
@@ -638,7 +644,20 @@ function Budgets() {
                 total: salePrice * item.quantity,
                 isManual: false,
             }
-        }))
+    }
+
+    const handleProductSelect = (key: string, productId: string) => {
+        setBudgetItems(prev => prev.map(item => (item.key !== key ? item : itemComProduto(item, productId))))
+    }
+
+    /** As precificações I.A. escolhidas entram de uma vez: uma linha por precificação, quantidade 1, na seção da tabela dela (23/12/2026). */
+    const handleAddPrecificacoes = (escolhidas: PrecificacaoDisponivel[]) => {
+        if (escolhidas.length === 0) return
+        const agora = Date.now()
+        setTableSections(prev => secoesComAsTabelas(prev, [...new Set(escolhidas.map(e => e.tabelaId))], (i) => `ts-${agora}-${i}`))
+        setBudgetItems(prev => [...prev, ...escolhidas.map((e, i) => itemComProduto({
+            key: `${agora}-ia-${i}`, product_id: '', product_name: '', quantity: 1, unit_price: 0, total: 0, isManual: false, commission_table_id: e.tabelaId,
+        }, e.id))])
     }
 
     const handleManualDescriptionChange = (key: string, description: string) => {
@@ -761,6 +780,15 @@ function Budgets() {
     }, [selectedEmployeeId])
 
     const allEmpTables = useMemo(() => [...empProductTables, ...empServiceTables], [empProductTables, empServiceTables])
+    // As precificações I.A. que este usuário pode pôr no orçamento (23/12/2026): as das tabelas de produto do vendedor do orçamento — e, para o
+    // vendedor, só quando o orçamento é dele. Ver `tabelasQueOUsuarioVe`.
+    const precificacoesIA = precificacoesDisponiveis(
+        products as unknown as ProdutoParaOOrcamento[],
+        tabelasQueOUsuarioVe(empProductTables.map((t: { id: string }) => t.id), selectedEmployeeId, {
+            administrador: isAdmin || currentUser?.is_super_admin === true, vendedorId: currentUser?.employee_id ?? null,
+        }),
+        budgetItems.map(i => i.product_id),
+    )
     const usedTableIds = tableSections.map(s => s.tableId).filter(Boolean) as string[]
     const employeeHasNoTables = !!selectedEmployeeId && empProductTables.length === 0 && empServiceTables.length === 0
     const getItemTotalWithCommission = (item: BudgetItemRow) => item.unit_price * item.quantity
@@ -3208,6 +3236,42 @@ function Budgets() {
                     </details>
 
                     <Divider orientation="left" style={{ fontSize: 12, color: '#94a3b8' }}>Produtos e Serviços</Divider>
+
+                    {/* 23/12/2026 — as PRECIFICAÇÕES I.A. primeiro: marcadas, entram todas como itens (quantidade 1), e o total, o desconto e a
+                        decomposição seguem o caminho de sempre. O vendedor só vê as dele (`tabelasQueOUsuarioVe`). */}
+                    {selectedEmployeeId && (precificacoesIA.disponiveis.length > 0 || precificacoesIA.foraDasTabelas > 0) && (
+                        <div data-precificacoes-ia style={{ marginBottom: 12, padding: '10px 12px', border: '1px solid rgba(22,163,74,0.35)', borderRadius: 8 }}>
+                            <div style={{ fontWeight: 600, marginBottom: 6 }}>Precificações I.A.</div>
+                            {precificacoesIA.disponiveis.length === 0 ? (
+                                <div style={{ fontSize: 12, color: '#94a3b8' }}>Nenhuma precificação I.A. deste vendedor que ainda não esteja nos itens.</div>
+                            ) : (
+                                <>
+                                    <Checkbox.Group
+                                        style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+                                        value={precificacoesMarcadas.filter(id => precificacoesIA.disponiveis.some(d => d.id === id))}
+                                        onChange={(v) => setPrecificacoesMarcadas(v as string[])}
+                                        options={precificacoesIA.disponiveis.map(d => ({
+                                            value: d.id,
+                                            label: `${d.rotulo} · ${d.valor === null ? 'sem valor de venda' : formatCurrency(d.valor)}`,
+                                        }))}
+                                    />
+                                    <Button block type="primary" icon={<PlusOutlined />} style={{ marginTop: 8, background: '#16a34a', borderColor: '#16a34a' }}
+                                        disabled={!precificacoesIA.disponiveis.some(d => precificacoesMarcadas.includes(d.id))}
+                                        onClick={() => {
+                                            handleAddPrecificacoes(precificacoesIA.disponiveis.filter(d => precificacoesMarcadas.includes(d.id)))
+                                            setPrecificacoesMarcadas([])
+                                        }}>
+                                        Adicionar as marcadas ao orçamento
+                                    </Button>
+                                </>
+                            )}
+                            {precificacoesIA.foraDasTabelas > 0 && isAdmin && (
+                                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 6 }}>
+                                    {precificacoesIA.foraDasTabelas} precificação(ões) I.A. estão em tabelas de outro vendedor e não aparecem aqui.
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {selectedEmployeeId && allEmpTables.length > 0 && (
                         <div style={{ marginBottom: 8 }}>
