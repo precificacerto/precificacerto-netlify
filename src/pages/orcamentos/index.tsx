@@ -7,7 +7,6 @@ import {
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { usePreSelecaoDeCliente, type ClientePreSelecionado } from '@/hooks/use-pre-selecao-de-cliente.hook'
-import { BlocoOrcamentosDaPrecificacao } from '@/page-parts/fluxo-da-venda/demonstracao.component'
 import { SeletorDePrecificacoes } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
@@ -3027,8 +3026,8 @@ function Budgets() {
     return (
         <Layout title={PAGE_TITLES.BUDGETS} subtitle="Pipeline comercial — do orçamento à venda">
             {contextHolder}
-            {/* 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): os orçamentos que chegam da Precificação I.A. */}
-            <BlocoOrcamentosDaPrecificacao />
+            {/* 23/12/2026 — o bloco de demonstração "Chegaram da Precificação I.A." saiu (dono do produto): as precificações se escolhem DENTRO
+                do Novo Orçamento, depois do vendedor (`SeletorDePrecificacoes`). */}
             {/* MRM S2.3 — modal de aviso RRO ≤ 0 (warn flow). */}
             <RROWarningModal
                 open={mrmWarnOpen}

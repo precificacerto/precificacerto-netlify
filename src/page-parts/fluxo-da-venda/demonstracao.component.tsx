@@ -13,7 +13,7 @@
  *  - o estoque entra pelo código do fornecedor (nota) e sai pelo código do sistema + cor (baixa), a custo médio.
  */
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Alert, Button, Card, Checkbox, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Steps, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Card, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Space, Steps, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { ExperimentOutlined } from '@ant-design/icons'
@@ -170,86 +170,8 @@ function useOrcamentosIA() {
     return { orcs, erro }
 }
 
-// ── 1. Comercial › Orçamentos: os que chegaram da Precificação I.A. ─────────────────────
-
-export function BlocoOrcamentosDaPrecificacao() {
-    const { orcs, erro } = useOrcamentosIA()
-    const { pedidos } = useDemonstracao()
-    const [marcados, setMarcados] = useState<string[]>([])
-    const [efetivando, setEfetivando] = useState(false)
-    const [desconto, setDesconto] = useState<number>(0)
-    const jaEfetivados = useMemo(() => new Set(pedidos.flatMap((p) => p.orcamentoIds)), [pedidos])
-    const pendentes = useMemo(() => (orcs ?? []).filter((o) => !jaEfetivados.has(o.id)), [orcs, jaEfetivados])
-    const escolhidos = pendentes.filter((o) => marcados.includes(o.id))
-    const valorCheio = escolhidos.some((o) => o.valorVenda === null) ? null : r2(escolhidos.reduce((a, o) => a + (o.valorVenda ?? 0), 0))
-
-    const efetivar = () => {
-        if (valorCheio === null || escolhidos.length === 0) return
-        const valorVenda = r2(valorCheio * (1 - desconto / 100))
-        const comissaoPct = escolhidos[0].comissaoPct
-        const lucroPct = escolhidos[0].lucroPct
-        gravar({
-            ...estado,
-            pedidos: [...estado.pedidos, {
-                id: novoId(),
-                orcamentoIds: escolhidos.map((o) => o.id),
-                cliente: escolhidos[0].cliente,
-                rotulo: escolhidos.map((o) => o.numero).join(' + '),
-                familias: [...new Set(escolhidos.map((o) => o.familia ?? '—'))],
-                efetivadoEm: new Date().toISOString(),
-                valorCheio, descontoPct: desconto, valorVenda, lucroPct, comissaoPct,
-                comissaoValor: comissaoDaEfetivacao(valorVenda, comissaoPct),
-                custoPrevisto: lucroPct === null ? null : r2(valorCheio * (1 - lucroPct / 100) * 0.8),
-                enviadoParaVendasEm: null, alocadoEm: null, baixadoEm: null, acrescimos: [], medicaoFinal: null,
-            }],
-        })
-        setMarcados([]); setEfetivando(false); setDesconto(0)
-    }
-    const enviarParaVendas = (id: string) => gravar({ ...estado, pedidos: estado.pedidos.map((p) => (p.id === id ? { ...p, enviadoParaVendasEm: new Date().toISOString() } : p)) })
-
-    const colunas: ColumnsType<OrcamentoIA> = [
-        { title: '', key: 'm', width: 44, render: (_, o) => <Checkbox disabled={o.valorVenda === null} checked={marcados.includes(o.id)} onChange={(e) => setMarcados(e.target.checked ? [...marcados, o.id] : marcados.filter((x) => x !== o.id))} /> },
-        { title: 'Orçamento', key: 'n', render: (_, o) => <span><strong>{o.numero}</strong> <Typography.Text type="secondary">· {o.cliente}</Typography.Text></span> },
-        { title: 'Família', dataIndex: 'familia', key: 'f', width: 120, render: (v) => v ?? NADA },
-        { title: 'Esquadrias', key: 'q', width: 100, align: 'right', render: (_, o) => o.esquadrias.length },
-        { title: 'Data', key: 'd', width: 100, render: (_, o) => (o.orcadoEm ? dataBR(o.orcadoEm) : NADA) },
-        { title: 'Valor de venda', key: 'v', width: 140, align: 'right', render: (_, o) => (o.valorVenda === null ? <Tooltip title="Ainda não precificado: não pode ser efetivado">{NADA}</Tooltip> : <strong>{brl(o.valorVenda)}</strong>) },
-    ]
-    const efetivados = pedidos.filter((p) => p.enviadoParaVendasEm === null)
-    return (
-        <Card size="small" style={{ marginBottom: 16 }} title={<span><ExperimentOutlined /> Chegaram da Precificação I.A.</span>}
-            extra={<Button type="primary" disabled={escolhidos.length === 0 || valorCheio === null} onClick={() => setEfetivando(true)}>{escolhidos.length > 1 ? `Agrupar e efetivar (${escolhidos.length})` : 'Efetivar'}</Button>}>
-            <FaixaDeDemonstracao />
-            {erro ? <Alert type="error" showIcon message={erro} /> : null}
-            <Table<OrcamentoIA> rowKey="id" size="small" loading={orcs === null && !erro} columns={colunas} dataSource={pendentes} tableLayout="fixed" pagination={{ pageSize: 8 }} />
-            {efetivados.length > 0 ? (
-                <>
-                    <Typography.Title level={5}>Efetivados (aguardando enviar para Vendas)</Typography.Title>
-                    <Table<PedidoEfetivado> rowKey="id" size="small" pagination={false} dataSource={efetivados} tableLayout="fixed" columns={[
-                        { title: 'Pedido', key: 'r', render: (_, p) => <span><strong>{p.rotulo}</strong> · {p.cliente}</span> },
-                        { title: 'Valor de venda (congelado)', key: 'v', width: 190, align: 'right', render: (_, p) => brl(p.valorVenda) },
-                        { title: 'Desconto', key: 'd', width: 100, align: 'right', render: (_, p) => pct(p.descontoPct) },
-                        { title: 'Comissão (congelada)', key: 'c', width: 170, align: 'right', render: (_, p) => brl(p.comissaoValor) },
-                        { title: '', key: 'a', width: 170, render: (_, p) => <Button size="small" onClick={() => enviarParaVendas(p.id)}>Enviar para Vendas</Button> },
-                    ]} />
-                </>
-            ) : null}
-            <Modal open={efetivando} title="Efetivar" okText="Efetivar (demonstração)" onOk={efetivar} onCancel={() => setEfetivando(false)}>
-                <Space direction="vertical" style={{ width: '100%' }}>
-                    <Typography.Text>{escolhidos.length > 1 ? `${escolhidos.length} orçamentos agrupados num pedido.` : 'Um orçamento, um pedido.'}</Typography.Text>
-                    <Descriptions size="small" column={1} bordered>
-                        <Descriptions.Item label="Valor cheio">{brl(valorCheio)}</Descriptions.Item>
-                        <Descriptions.Item label="Desconto (%)"><InputNumber min={0} max={100} step={0.5} value={desconto} onChange={(v) => setDesconto(Number(v ?? 0))} decimalSeparator="," /></Descriptions.Item>
-                        <Descriptions.Item label="Valor de venda">{valorCheio === null ? NADA : <strong>{brl(r2(valorCheio * (1 - desconto / 100)))}</strong>}</Descriptions.Item>
-                        <Descriptions.Item label="Margem de lucro">{pct(escolhidos[0]?.lucroPct)}</Descriptions.Item>
-                        <Descriptions.Item label="Comissão">{pct(escolhidos[0]?.comissaoPct)} · {valorCheio === null ? NADA : brl(comissaoDaEfetivacao(r2(valorCheio * (1 - desconto / 100)), escolhidos[0]?.comissaoPct ?? null))}</Descriptions.Item>
-                    </Descriptions>
-                    <Alert type="info" showIcon message="Na efetivação ficam CONGELADOS: o valor de venda, o desconto, a margem e a comissão (fato gerador). Acréscimo e medição final não mudam esses valores." />
-                </Space>
-            </Modal>
-        </Card>
-    )
-}
+// ── 1. Comercial › Orçamentos: SAIU em 23/12/2026 (dono do produto). As precificações I.A. se escolhem dentro do Novo Orçamento, de verdade
+//    (`SeletorDePrecificacoes`); a demonstração de efetivar e agrupar aqui não tem mais tela. ─────────────────────
 
 // ── 2. Comercial › Vendas: as vendas efetivadas, acréscimo e medição final ─────────────
 
