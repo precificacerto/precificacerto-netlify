@@ -17,11 +17,14 @@ jest.mock('@/utils/recalc-expense-config', () => ({ mergeExpenseConfig: async ()
 jest.mock('@/utils/build-calc-base', () => ({ buildCalcBase: (c: unknown) => ({ config: c }) }))
 jest.mock('@/page-parts/atendimentos-ia/topo-do-orcamento.component', () => ({ TopoDoOrcamento: () => <div data-topo-stub="">topo</div>, AvisoDoFiscalDivergente: (): null => null }))
 const chamadas: string[] = []
+/** A leitura do orçamento gravado: a comissão que ele traz, e um portão para segurar a resposta (a releitura em curso depois do salvar). */
+const gravado = { comissao: 5, segurar: null as Promise<void> | null }
 beforeAll(() => {
     ;(globalThis as { fetch: unknown }).fetch = jest.fn(async (url: string) => {
         chamadas.push(url)
         if (url === '/api/atendimentos-ia/config-de-despesas') return { ok: true, status: 200, json: async () => ({ config: { laborCost: 7 } }) }
-        return { ok: true, status: 200, json: async () => ({ orcamento: { id: 'orc-14', numero: 14, itens: [] as unknown[] }, cliente: { nome: 'X' }, fiscal_divergente: [] as unknown[], itens_do_arquivo: null as unknown, recusa_dos_itens: null as unknown }) }
+        if (gravado.segurar) await gravado.segurar
+        return { ok: true, status: 200, json: async () => ({ orcamento: { id: 'orc-14', numero: 14, itens: [] as unknown[], comissao_percentual: gravado.comissao }, cliente: { nome: 'X' }, fiscal_divergente: [] as unknown[], itens_do_arquivo: null as unknown, recusa_dos_itens: null as unknown }) }
     })
 })
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -37,7 +40,7 @@ async function montar(no: React.ReactElement) {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     return host
 }
-beforeEach(() => { capturado.props = null; chamadas.length = 0 })
+beforeEach(() => { capturado.props = null; chamadas.length = 0; gravado.comissao = 5; gravado.segurar = null })
 
 it('na página do orçamento: sem o topo do cliente e sem a tabela de itens; o rodapé é só o link "Abrir proposta (PDF)"', async () => {
     const host = await montar(<PrecificacaoDoOrcamento id="orc-14" comLinkDoArquivo naPaginaDoOrcamento />)
@@ -56,4 +59,27 @@ it('a configuração de despesas vem da ROTA do servidor (o calcBase leva o que 
     await montar(<PrecificacaoDoOrcamento id="orc-14" />)
     expect(chamadas).toContain('/api/atendimentos-ia/config-de-despesas')
     expect(capturado.props?.calcBase).toEqual({ config: { laborCost: 7 } })
+})
+
+/**
+ * 23/12/2026, o 43-ALU da De Paula: a comissão foi reduzida, Salvar gravou e regerou o PDF (os dois com o mesmo carimbo no banco), mas o clique em
+ * "Abrir proposta (PDF)" logo em seguida dizia "Há alterações na tela que ainda não foram salvas". A tela relia o gravado em segundo plano e, até a
+ * releitura terminar, comparava a comissão nova da tela com o orçamento de ANTES. Depois do salvar, a tela se atualiza: enquanto relê, o link não
+ * fica à mão; relido, ele volta, e a tela já parte do orçamento salvo.
+ */
+it('depois do salvar, a tela se atualiza: enquanto relê o gravado o link do PDF sai, e volta com o orçamento salvo', async () => {
+    const host = await montar(<PrecificacaoDoOrcamento id="orc-14" comLinkDoArquivo naPaginaDoOrcamento />)
+    expect((capturado.props?.orcamento as { comissao_percentual: number }).comissao_percentual).toBe(5)
+    // o salvar gravou a comissão nova; a releitura demora
+    gravado.comissao = 3
+    let soltar: () => void = () => undefined
+    gravado.segurar = new Promise<void>((r) => { soltar = r })
+    // eslint-disable-next-line testing-library/no-unnecessary-act
+    await act(async () => { (capturado.props?.onOrcamentoSalvo as () => void)() })
+    expect(host.querySelector('[data-abrir-arquivo]')).toBeNull()
+    expect(host.querySelector('[data-pagina-da-precificacao]')?.getAttribute('data-estado')).toBe('carregando')
+    // eslint-disable-next-line testing-library/no-unnecessary-act
+    await act(async () => { soltar(); await new Promise((r) => setTimeout(r, 0)) })
+    expect(host.querySelector('[data-abrir-arquivo]')).not.toBeNull()
+    expect((capturado.props?.orcamento as { comissao_percentual: number }).comissao_percentual).toBe(3)
 })
