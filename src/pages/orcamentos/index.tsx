@@ -39,7 +39,7 @@ import {
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
 import { formatBRL } from '@/utils/formatters'
-import { precificacoesDisponiveis, secoesComAsTabelas, tabelasQueOUsuarioVe, type PrecificacaoDisponivel, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
+import { clienteDasPrecificacoes, ehPrecificacaoIA, precificacoesDisponiveis, secoesComAsTabelas, tabelasQueOUsuarioVe, type PrecificacaoDisponivel, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
@@ -650,14 +650,38 @@ function Budgets() {
         setBudgetItems(prev => prev.map(item => (item.key !== key ? item : itemComProduto(item, productId))))
     }
 
-    /** As precificações I.A. escolhidas entram de uma vez: uma linha por precificação, quantidade 1, na seção da tabela dela (23/12/2026). */
-    const handleAddPrecificacoes = (escolhidas: PrecificacaoDisponivel[]) => {
+    /**
+     * As precificações I.A. escolhidas entram de uma vez: uma linha por precificação, quantidade 1, na seção da tabela dela (23/12/2026). Depois
+     * a rota diz o NÚMERO EXIBIDO (43-ALU) e o cliente de cada uma: o item passa a se chamar "<número> — <cliente>", e o orçamento sem cliente
+     * carrega o delas (`clienteDasPrecificacoes`). A rota falhando, os itens ficam como entraram e o aviso diz por quê.
+     */
+    const handleAddPrecificacoes = async (escolhidas: PrecificacaoDisponivel[]) => {
         if (escolhidas.length === 0) return
         const agora = Date.now()
+        const chaves = escolhidas.map((_, i) => `${agora}-ia-${i}`)
         setTableSections(prev => secoesComAsTabelas(prev, [...new Set(escolhidas.map(e => e.tabelaId))], (i) => `ts-${agora}-${i}`))
         setBudgetItems(prev => [...prev, ...escolhidas.map((e, i) => itemComProduto({
-            key: `${agora}-ia-${i}`, product_id: '', product_name: '', quantity: 1, unit_price: 0, total: 0, isManual: false, commission_table_id: e.tabelaId,
+            key: chaves[i], product_id: '', product_name: '', quantity: 1, unit_price: 0, total: 0, isManual: false, commission_table_id: e.tabelaId,
         }, e.id))])
+        const codigoDe = new Map(escolhidas.map(e => [e.id, String((products as unknown as ProdutoParaOOrcamento[]).find(p => p.id === e.id)?.code ?? '')]))
+        try {
+            const r = await fetch(`/api/orcamentos/precificacoes-ia?codigos=${encodeURIComponent([...codigoDe.values()].filter(Boolean).join(','))}`)
+            const corpo = await r.json().catch(() => ({})) as { precificacoes?: Array<{ codigo: string; numeroExibido: string; cliente: { nome: string; telefone: string | null } }>; error?: string }
+            if (!r.ok || !corpo.precificacoes) { messageApi.warning(`As precificações entraram, mas o cliente e o número não foram lidos: ${corpo.error ?? `falha ${r.status}`}`); return }
+            const porCodigo = new Map(corpo.precificacoes.map(p => [p.codigo, p]))
+            setBudgetItems(prev => prev.map(item => {
+                const i = chaves.indexOf(item.key)
+                const lida = i >= 0 ? porCodigo.get(codigoDe.get(escolhidas[i].id) ?? '') : undefined
+                return lida ? { ...item, product_name: `${lida.numeroExibido} — ${lida.cliente.nome.trim()}` } : item
+            }))
+            const decisao = clienteDasPrecificacoes(corpo.precificacoes.map(p => p.cliente), customers as { id: string; name?: string | null }[],
+                Boolean(form.getFieldValue('customer_id')) || Boolean(String(form.getFieldValue('manual_customer_name') ?? '').trim()))
+            if (decisao.tipo === 'cadastrado') { setCustomerMode('existing'); form.setFieldsValue({ customer_id: decisao.customerId }) }
+            else if (decisao.tipo === 'novo') { setCustomerMode('manual'); form.setFieldsValue({ customer_id: undefined, manual_customer_name: decisao.nome, ...(decisao.telefone ? { manual_customer_phone: decisao.telefone } : {}) }) }
+            else if (decisao.aviso) messageApi.warning(decisao.aviso)
+        } catch {
+            messageApi.warning('As precificações entraram, mas o cliente e o número não foram lidos.')
+        }
     }
 
     const handleManualDescriptionChange = (key: string, description: string) => {
@@ -773,10 +797,15 @@ function Budgets() {
             const serviceTables = tables.filter((t: any) => t.type === 'SERVICE')
             setEmpProductTables(productTables)
             setEmpServiceTables(serviceTables)
-            const firstTable = productTables[0] || serviceTables[0]
+            // 23/12/2026: começa pela tabela de produtos que tem precificação I.A. (a do vendedor), depois a primeira de produtos
+            const comPrecificacaoIA = productTables.find((t: { id: string }) => (products as unknown as ProdutoParaOOrcamento[]).some((p) => ehPrecificacaoIA(p) && p.commission_table_id === t.id))
+            const firstTable = comPrecificacaoIA || productTables[0] || serviceTables[0]
             setTableSections([{key: 'ts-0', tableId: firstTable?.id || null}])
             setBudgetItems([])
         })()
+    // `products` fica FORA de propósito (23/12/2026): ele só escolhe a tabela inicial quando o vendedor muda; rodar de novo a cada atualização dos
+    // produtos apagaria os itens do orçamento (o efeito zera `budgetItems`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedEmployeeId])
 
     const allEmpTables = useMemo(() => [...empProductTables, ...empServiceTables], [empProductTables, empServiceTables])
@@ -3237,41 +3266,6 @@ function Budgets() {
 
                     <Divider orientation="left" style={{ fontSize: 12, color: '#94a3b8' }}>Produtos e Serviços</Divider>
 
-                    {/* 23/12/2026 — as PRECIFICAÇÕES I.A. primeiro: marcadas, entram todas como itens (quantidade 1), e o total, o desconto e a
-                        decomposição seguem o caminho de sempre. O vendedor só vê as dele (`tabelasQueOUsuarioVe`). */}
-                    {selectedEmployeeId && (precificacoesIA.disponiveis.length > 0 || precificacoesIA.foraDasTabelas > 0) && (
-                        <div data-precificacoes-ia style={{ marginBottom: 12, padding: '10px 12px', border: '1px solid rgba(22,163,74,0.35)', borderRadius: 8 }}>
-                            <div style={{ fontWeight: 600, marginBottom: 6 }}>Precificações I.A.</div>
-                            {precificacoesIA.disponiveis.length === 0 ? (
-                                <div style={{ fontSize: 12, color: '#94a3b8' }}>Nenhuma precificação I.A. deste vendedor que ainda não esteja nos itens.</div>
-                            ) : (
-                                <>
-                                    <Checkbox.Group
-                                        style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
-                                        value={precificacoesMarcadas.filter(id => precificacoesIA.disponiveis.some(d => d.id === id))}
-                                        onChange={(v) => setPrecificacoesMarcadas(v as string[])}
-                                        options={precificacoesIA.disponiveis.map(d => ({
-                                            value: d.id,
-                                            label: `${d.rotulo} · ${d.valor === null ? 'sem valor de venda' : formatCurrency(d.valor)}`,
-                                        }))}
-                                    />
-                                    <Button block type="primary" icon={<PlusOutlined />} style={{ marginTop: 8, background: '#16a34a', borderColor: '#16a34a' }}
-                                        disabled={!precificacoesIA.disponiveis.some(d => precificacoesMarcadas.includes(d.id))}
-                                        onClick={() => {
-                                            handleAddPrecificacoes(precificacoesIA.disponiveis.filter(d => precificacoesMarcadas.includes(d.id)))
-                                            setPrecificacoesMarcadas([])
-                                        }}>
-                                        Adicionar as marcadas ao orçamento
-                                    </Button>
-                                </>
-                            )}
-                            {precificacoesIA.foraDasTabelas > 0 && isAdmin && (
-                                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 6 }}>
-                                    {precificacoesIA.foraDasTabelas} precificação(ões) I.A. estão em tabelas de outro vendedor e não aparecem aqui.
-                                </div>
-                            )}
-                        </div>
-                    )}
 
                     {selectedEmployeeId && allEmpTables.length > 0 && (
                         <div style={{ marginBottom: 8 }}>
@@ -3310,6 +3304,30 @@ function Budgets() {
                                         </div>
                                         {section.tableId && (
                                             <>
+                                                {/* 23/12/2026 — as PRECIFICAÇÕES I.A. desta tabela, primeiro: marcadas, entram todas como itens (quantidade 1) e
+                                                    o orçamento carrega o cliente delas. O vendedor só vê as dele (`tabelasQueOUsuarioVe`). */}
+                                                {isProduct && precificacoesIA.disponiveis.some(d => d.tabelaId === section.tableId) && (
+                                                    <div data-precificacoes-ia style={{ marginBottom: 8, padding: '8px 10px', border: '1px solid rgba(22,163,74,0.35)', borderRadius: 8 }}>
+                                                        <div style={{ fontWeight: 600, marginBottom: 6 }}>Precificações I.A.</div>
+                                                        <Checkbox.Group
+                                                            style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+                                                            value={precificacoesMarcadas.filter(id => precificacoesIA.disponiveis.some(d => d.id === id && d.tabelaId === section.tableId))}
+                                                            onChange={(v) => setPrecificacoesMarcadas(prev => [...prev.filter(id => !precificacoesIA.disponiveis.some(d => d.id === id && d.tabelaId === section.tableId)), ...(v as string[])])}
+                                                            options={precificacoesIA.disponiveis.filter(d => d.tabelaId === section.tableId).map(d => ({
+                                                                value: d.id,
+                                                                label: `${d.rotulo} · ${d.valor === null ? 'sem valor de venda' : formatCurrency(d.valor)}`,
+                                                            }))}
+                                                        />
+                                                        <Button block type="primary" icon={<PlusOutlined />} style={{ marginTop: 8, background: '#16a34a', borderColor: '#16a34a' }}
+                                                            disabled={!precificacoesIA.disponiveis.some(d => d.tabelaId === section.tableId && precificacoesMarcadas.includes(d.id))}
+                                                            onClick={() => {
+                                                                void handleAddPrecificacoes(precificacoesIA.disponiveis.filter(d => d.tabelaId === section.tableId && precificacoesMarcadas.includes(d.id)))
+                                                                setPrecificacoesMarcadas([])
+                                                            }}>
+                                                            Adicionar as marcadas ao orçamento
+                                                        </Button>
+                                                    </div>
+                                                )}
                                                 {isMobile ? (
                                                     <div style={{ marginBottom: 8 }}>
                                                         {sectionItems.length === 0 ? (

@@ -1,4 +1,4 @@
-import { ehPrecificacaoIA, precificacoesDisponiveis, secoesComAsTabelas, tabelasQueOUsuarioVe } from '@/utils/precificacoes-ia-no-orcamento'
+import { clienteDasPrecificacoes, ehPrecificacaoIA, precificacoesDisponiveis, secoesComAsTabelas, tabelasQueOUsuarioVe } from '@/utils/precificacoes-ia-no-orcamento'
 
 const P = (id: string, code: string | null, tabela: string | null, preco: number | null = 100, name = `prod ${id}`) =>
     ({ id, code, name, sale_price: preco, commission_table_id: tabela })
@@ -81,6 +81,51 @@ describe('a fiação no Novo Orçamento', () => {
         expect(lista).toContain('selectedEmployeeId')
         expect(lista).toContain('vendedorId: currentUser?.employee_id')
         expect(lista).toContain('budgetItems.map(i => i.product_id)')
-        expect(fonte).toContain('handleAddPrecificacoes(precificacoesIA.disponiveis.filter(d => precificacoesMarcadas.includes(d.id)))')
+        // a seleção mora DENTRO da seção da tabela de produtos (23/12/2026: "podem ser unificadas, já começando com o produto")
+        expect(fonte).toContain('handleAddPrecificacoes(precificacoesIA.disponiveis.filter(d => d.tabelaId === section.tableId && precificacoesMarcadas.includes(d.id)))')
+        expect(fonte.match(/data-precificacoes-ia/g)).toHaveLength(1)
+    })
+    it('o vendedor começa pela tabela que tem precificação I.A.', () => {
+        expect(fonte).toContain('const firstTable = comPrecificacaoIA || productTables[0] || serviceTables[0]')
+        expect(fonte).toContain('ehPrecificacaoIA(p) && p.commission_table_id === t.id')
+    })
+    it('depois de acrescentar, lê a rota, renomeia o item com o número exibido e carrega o cliente pela regra', () => {
+        const c = corpo('handleAddPrecificacoes')
+        expect(c).toContain('/api/orcamentos/precificacoes-ia?codigos=')
+        expect(c).toContain('product_name: `${lida.numeroExibido} — ${lida.cliente.nome.trim()}`')
+        expect(c).toContain('clienteDasPrecificacoes(')
+        expect(c).toContain("form.setFieldsValue({ customer_id: decisao.customerId })")
+        expect(c).toContain("setCustomerMode('manual')")
+    })
+})
+
+describe('o cliente que o orçamento carrega das precificações', () => {
+    const cad = [{ id: 'c1', name: 'Anderson Mateus Fuhr' }, { id: 'c2', name: 'Maria Souza' }, { id: 'c3', name: 'Maria  Souza' }]
+    it('um cadastro com o mesmo nome (sem caixa nem acento): ele', () => {
+        expect(clienteDasPrecificacoes([{ nome: 'ANDERSON  mateus fuhr', telefone: null }, { nome: 'Anderson Mateus Fuhr', telefone: null }], cad, false))
+            .toEqual({ tipo: 'cadastrado', customerId: 'c1' })
+        expect(clienteDasPrecificacoes([{ nome: 'Ánderson Mateus Fuhr', telefone: null }], [{ id: 'c9', name: 'Anderson Mateus Fuhr' }], false))
+            .toEqual({ tipo: 'cadastrado', customerId: 'c9' })
+    })
+    it('nenhum cadastro: cliente novo com o nome e o telefone do levantamento', () => {
+        expect(clienteDasPrecificacoes([{ nome: ' Geronimo Silva ', telefone: null }, { nome: 'Geronimo Silva', telefone: '51999990000' }], cad, false))
+            .toEqual({ tipo: 'novo', nome: 'Geronimo Silva', telefone: '51999990000' })
+        expect(clienteDasPrecificacoes([{ nome: 'Geronimo Silva', telefone: null }], cad, false)).toEqual({ tipo: 'novo', nome: 'Geronimo Silva', telefone: null })
+    })
+    it('dois cadastros com o nome: nada, e o aviso diz quantos', () => {
+        const d = clienteDasPrecificacoes([{ nome: 'Maria Souza', telefone: null }], cad, false)
+        expect(d.tipo).toBe('nada')
+        expect(d).toEqual({ tipo: 'nada', aviso: 'Há 2 clientes cadastrados com o nome "Maria Souza": escolha o do orçamento.' })
+    })
+    it('clientes diferentes: nada, e o aviso nomeia os dois', () => {
+        const d = clienteDasPrecificacoes([{ nome: 'Ana', telefone: null }, { nome: 'Bia', telefone: null }], cad, false)
+        expect(d).toEqual({ tipo: 'nada', aviso: 'As precificações são de clientes diferentes (Ana e Bia): escolha o cliente do orçamento.' })
+        const tres = clienteDasPrecificacoes([{ nome: 'Ana', telefone: null }, { nome: 'Bia', telefone: null }, { nome: 'Cid', telefone: null }], cad, false)
+        expect(tres.tipo === 'nada' && tres.aviso).toContain('(Ana e Bia e outros)')
+    })
+    it('orçamento que já tem cliente, ou nenhuma precificação: não mexe', () => {
+        expect(clienteDasPrecificacoes([{ nome: 'Anderson Mateus Fuhr', telefone: null }], cad, true)).toEqual({ tipo: 'nada', aviso: null })
+        expect(clienteDasPrecificacoes([], cad, false)).toEqual({ tipo: 'nada', aviso: null })
+        expect(clienteDasPrecificacoes([{ nome: '  ', telefone: null }], cad, false)).toEqual({ tipo: 'nada', aviso: null })
     })
 })
