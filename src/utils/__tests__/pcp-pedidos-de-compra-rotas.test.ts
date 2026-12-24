@@ -132,7 +132,7 @@ describe('GET /api/compras/pedidos', () => {
             limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' }, limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
         })
         expect(pedidos[0]).toMatchObject({ status: 'ABERTO', limiteCompra: { estado: 'SEM_PRAZO' } })
-        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true })
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true })
         expect(r.corpo.avisos).toEqual([])
         expect(estado.consultas.filter((c) => c.tabela === 'pcp_pedido_de_compra').every((c) => c.filtros.some(([t, k, v]) => t === 'eq' && k === 'tenant_id' && v === T))).toBe(true)
     })
@@ -141,7 +141,7 @@ describe('GET /api/compras/pedidos', () => {
         let r = await chamar(rota, 'GET')
         expect(r.status).toBe(200)
         expect((r.corpo.pedidos as Array<{ status: string }>).map((p) => p.status)).toEqual(['ABERTO', 'ABERTO'])
-        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: false })
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: false, instalacao: true })
         expect((r.corpo.avisos as string[])[0]).toContain('20261224000002')
         estado.erros.pcp_pedido_de_compra = { code: '57014', message: 'timeout' }
         r = await chamar(rota, 'GET')

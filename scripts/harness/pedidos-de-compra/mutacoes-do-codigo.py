@@ -13,7 +13,9 @@ Total: 99 de 99.
 Quarta rodada (25/12/2026: o PCP numa visão só que cabe no A4, e o funil dos Pedidos pela entrega): saíram as mutações do calendário e da
 ordem pela bandeira mais próxima (10), entraram 17 (G1–G17) e as 7 do modo exemplo (H1–H7).
 Quinta rodada (25/12/2026: as barras dentro da linha da obra, uma régua de cor só): saíram 8 mutações da sublinha e das bandeiras pontuais,
-entraram 17 (I1–I17)."""
+entraram 17 (I1–I17).
+Sexta rodada (25/12/2026: os dois eixos de dias — a entrega na vertical, a ação na horizontal — e a instalação): a I13 e a I14 seguiram o
+trecho novo (e a I12, a indentação nova); entraram 26 (J1–J26; a instalação passou a vir depois da entrega, na faixa dela, e a J1 seguiu)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -154,12 +156,40 @@ M = [
  ('I9 atrasado vazio', Q, PED, "    const atrasadas = todas.filter((b) => b.vencido)", "    const atrasadas: Barra[] = []"),
  ('I10 barras passadas aparecem', Q, PED, "    const visiveis = todas.filter((b) => diasAte(b.fim, hoje) >= 0)", "    const visiveis = todas.filter(() => true)"),
  ('I11 uma faixa por barra', Q, PED, "        if (livre) livre.push(b); else faixas.push([b])", "        faixas.push([b])"),
- ('I12 tela com a cor propria', G, PED, "                        const corDaBarra = corDoEstado(b.cor)", "                        const corDaBarra = '#000000'"),
- ('I13 filtro de fase ignorado', G, PED, "faixasDaObra(b.sublinhas, dados.hoje, (f) => fases.has(f))", "faixasDaObra(b.sublinhas, dados.hoje)"),
- ('I14 entrega sem marco', G, PED, "{filtros.includes('ENTREGA') && dia === l.venda.entrega && (", "{false && ("),
+ ('I12 tela com a cor propria', G, PED, "const corDaBarra = corDoEstado(b.cor)", "const corDaBarra = '#000000'"),
+ ('I13 filtro de fase ignorado', G, PED, "faixasDaObra(l.bloco.sublinhas, dados.hoje, (f) => fases.has(f))", "faixasDaObra(l.bloco.sublinhas, dados.hoje)"),
+ ('I14 entrega sem marco', G, PED, "                    mostraEntrega && dia === v.entrega ? (", "                    false ? ("),
  ('I15 painel age sem permissao', G, PED, "    const podeAgir = dados.podeEditar && dados.estrutura.pedidos", "    const podeAgir = dados.estrutura.pedidos"),
  ('I16 recebido no comprado errado', G, PED, "{podeAgir && c.status === 'COMPRADO' && <Button", "{podeAgir && c.status !== 'ABERTO' && <Button"),
  ('I17 resumo sem o filtro', G, PED, "x.bandeiras.filter((y) => tiposDeBandeira.has(y.tipo))", "x.bandeiras"),
+
+ # 25/12/2026: os dois eixos de dias e a instalação
+ ('J1 instalacao um dia a menos', Q, PED, "return { inicio: diasAntes(entrega, -1), fim: diasAntes(entrega, -dias) }", "return { inicio: diasAntes(entrega, -1), fim: diasAntes(entrega, -(dias - 1)) }"),
+ ('J25 instalacao comeca na entrega', Q, PED, "return { inicio: diasAntes(entrega, -1), fim: diasAntes(entrega, -dias) }", "return { inicio: entrega, fim: diasAntes(entrega, -dias) }"),
+ ('J26 faixa dos marcos some fora da entrega', G, PED, "                    ) : <div style={{ height: ALTURA_DA_FAIXA }} />\n", "                    ) : null\n"),
+ ('J2 instalacao aceita zero e fracao', Q, PED, "if (dias === null || !Number.isInteger(dias) || dias < 1) return null", "if (dias === null) return null"),
+ ('J3 horizonte ignora a instalacao', Q, PED, ".map((b) => diasAte(periodoDaInstalacao(b.venda.entrega, b.venda.diasInstalacao)?.fim ?? b.venda.entrega, hoje))", ".map((b) => diasAte(b.venda.entrega, hoje))"),
+ ('J4 vertical de 90 dias', Q, PED, "export const DIAS_DO_CALENDARIO_DE_ENTREGAS = 120", "export const DIAS_DO_CALENDARIO_DE_ENTREGAS = 90"),
+ ('J5 dias vazios somem', Q, PED, "if (lista) doDia(dia, lista); else fora.push({ dia, bloco: null, primeiraDoDia: true })", "if (lista) doDia(dia, lista)"),
+ ('J6 entrega passada some', Q, PED, "    for (const dia of [...porDia.keys()].filter((d) => d < hoje)) doDia(dia, porDia.get(dia) ?? [])\n", ""),
+ ('J7 alem do teto some', Q, PED, "    for (const dia of [...porDia.keys()].filter((d) => d > fim)) doDia(dia, porDia.get(dia) ?? [])\n", ""),
+ ('J8 primeira do dia sempre', Q, PED, "fora.push({ dia, bloco, primeiraDoDia: i === 0 })", "fora.push({ dia, bloco, primeiraDoDia: true })"),
+ ('J9 montar sem a instalacao', Q, PED, "                diasInstalacao: o.diasInstalacao,\n", "                diasInstalacao: null,\n"),
+ ('J10 servidor sem o recuo da coluna', SV, PCP, "    if (r.error && faltaAColuna(r.error, COLUNA_DA_INSTALACAO)) {", "    if (false) {"),
+ ('J11 servidor nao le a instalacao', SV, PCP, "        diasInstalacao: inteiroOuNulo(v.budget?.dias_instalacao),", "        diasInstalacao: null,"),
+ ('J12 quadro sem o aviso da instalacao', S, PCP+PED, "    if (obras.estrutura && !obras.instalacao) avisos.push(AVISO_INSTALACAO_SEM_ESTRUTURA)\n", ""),
+ ('J13 instalacao vazia vira 1', P, PARC, "    if (valor === null || valor === undefined || valor === '') return null", "    if (valor === null || valor === undefined || valor === '') return 1"),
+ ('J14 instalacao aceita zero', P, PARC, "n >= DIAS_DE_INSTALACAO_MIN && n <= DIAS_DE_INSTALACAO_MAX ? n : null", "n >= 0 && n <= DIAS_DE_INSTALACAO_MAX ? n : null"),
+ ('J15 gravador nao tira a instalacao', P, PARC, "const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA, CAMPO_DA_INSTALACAO] as const", "const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA] as const"),
+ ('J16 coluna instalacao com default', G, PED, "{v.diasInstalacao !== null ? `${v.diasInstalacao} d` : ''}", "{`${v.diasInstalacao ?? 0} d`}"),
+ ('J17 instalacao sem o filtro', G, PED, "const naInstalacao = mostraInstalacao && inst !== null", "const naInstalacao = inst !== null"),
+ ('J18 linha vazia sem a diagonal', G, PED, "{p === k && <span data-diagonal", "{false && <span data-diagonal"),
+ ('J19 hoje nao desce as linhas vazias', G, PED, "const pontos = [...new Set([0, k].filter((x) => x >= 0))]", "const pontos = [...new Set([k].filter((x) => x >= 0))]"),
+ ('J20 fim de semana sem tom', G, PED, "const fundo = l.dia === dados.hoje ? '#fff7ed' : fds ? COR_DO_FIM_DE_SEMANA : '#fff'", "const fundo = l.dia === dados.hoje ? '#fff7ed' : '#fff'"),
+ ('J21 campo da instalacao sem a faixa', O, PARC, "min={DIAS_DE_INSTALACAO_MIN} max={DIAS_DE_INSTALACAO_MAX} precision={0}", "min={0}"),
+ ('J22 obra de abril fora do 2 de marco', EX, EXE, "{ n: 10, dias: 107, instalacao: 9 }", "{ n: 10, dias: 108, instalacao: 9 }"),
+ ('J23 perfil com o prazo antigo', EX, EXE, "{ categoria: 'PERFIL', diasCompra: 35,", "{ categoria: 'PERFIL', diasCompra: 60,"),
+ ('J24 edicao nao rele a instalacao', O, PARC, "dias_instalacao: (record as unknown as { dias_instalacao?: number | null }).dias_instalacao ?? undefined,", "dias_instalacao: undefined,"),
 ]
 vivas=[]
 SO = sys.argv[1:]

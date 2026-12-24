@@ -1,7 +1,8 @@
 /**
- * A TELA DOS PEDIDOS (dono do produto, 25/12/2026): a tabela dos dias — UMA linha por obra (a entrega mais próxima no topo), as barras de cada
- * categoria dentro dela, empilhadas só quando se sobrepõem, com as cores do PCP; Atrasado por obra; clicar na barra abre as ações e os
- * materiais; e a página que não abre sem o módulo `orders`.
+ * A TELA DOS PEDIDOS (dono do produto, 25/12/2026): a tabela dos dias — os dias de ENTREGA na vertical (um por linha, de hoje a no mínimo +120,
+ * os vazios inclusive; uma linha por obra no dia dela) e os dias de AÇÃO na horizontal; as colunas fixas Dia, Dia da semana, Cliente/obra,
+ * Instalação e Atrasado; as barras de cada categoria dentro da linha da obra, com as cores do PCP; a entrega na diagonal e a instalação depois
+ * dela; clicar na barra abre as ações e os materiais; e a página que não abre sem o módulo `orders`.
  */
 import React from 'react'
 import { act } from 'react'
@@ -36,7 +37,7 @@ const V2 = '22222222-2222-4222-8222-222222222222'
 const HOJE = '2026-12-24'
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
 const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }
-const obra = (vendaId: string, cliente: string, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, itens: [] })
+const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [] })
 // Ana (entrega 18/01): vidro em aberto — cotação 19/12 (atrasada), compra HOJE, recebimento 08/01; perfil comprado — recebimento 19/12 (atrasado)
 // Bia (entrega 10/02): vidro recebido (todas as bandeiras efetivadas); perfil em aberto — compra 22/12 (atrasada), recebimento 11/01
 const DADOS = {
@@ -44,7 +45,7 @@ const DADOS = {
     estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true },
     podeEditar: true,
     categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', ordem: 1, usada: true }, { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6, usada: true }],
-    pedidos: montarPedidos([obra(V1, 'Ana', '2027-01-18'), obra(V2, 'Bia', '2027-02-10')], ['VIDRO', 'PERFIL'], [VIDRO, PERFIL], [
+    pedidos: montarPedidos([obra(V1, 'Ana', '2027-01-18', 3), obra(V2, 'Bia', '2027-02-10')], ['VIDRO', 'PERFIL'], [VIDRO, PERFIL], [
         { vendaId: V1, categoria: 'PERFIL', status: 'COMPRADO', compradoEm: '2026-11-25', recebidoEm: null },
         { vendaId: V2, categoria: 'VIDRO', status: 'RECEBIDO', compradoEm: '2026-12-21', recebidoEm: '2026-12-23' },
     ], HOJE),
@@ -75,7 +76,9 @@ async function montar(dados: unknown = DADOS) {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     return host
 }
-const linhas = (host: HTMLElement) => Array.from(host.querySelectorAll('.ant-table-tbody tr.ant-table-row'))
+const linhas = (host: HTMLElement) => Array.from(host.querySelectorAll('[data-tabela-dos-dias] tbody tr[data-linha-da-obra]'))
+const todasAsLinhas = (host: HTMLElement) => Array.from(host.querySelectorAll('[data-tabela-dos-dias] tbody tr')) as HTMLElement[]
+const cabecalhos = (host: HTMLElement) => Array.from(host.querySelectorAll('[data-tabela-dos-dias] thead th'))
 const linhaDa = (host: HTMLElement, venda: string) => linhas(host).find((l) => l.querySelector(`[data-pedido-da-venda="${venda}"]`)) as HTMLElement
 const barras = (l: Element, dia: string) => Array.from(l.querySelectorAll(`[data-dia="${dia}"] [data-barra]`)) as HTMLElement[]
 async function abrirBarra(host: HTMLElement, venda: string, dia: string, chave: string) {
@@ -86,24 +89,74 @@ async function abrirBarra(host: HTMLElement, venda: string, dia: string, chave: 
 
 // 25/12/2026: "o perfil, o componente, a ferragem não têm uma única linha. Isso não existe. Existe a tabela que funciona todos os dias"
 describe('a tabela dos dias: uma linha por obra, as barras das categorias dentro dela', () => {
-    it('as colunas: o nome, a entrega, Atrasado, Hoje (em destaque) e os dias seguintes, com o dia da semana', async () => {
+    it('as colunas fixas na ordem pedida (Dia, Sem., Cliente / obra, Instalação, Atrasado), depois Hoje (em destaque) e os dias seguintes', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/compras/pedidos')
-        const ths = Array.from(host.querySelectorAll('.ant-table-thead th'))
+        const ths = cabecalhos(host)
         // atrasadas: a compra do perfil da Bia (22/12) e o recebimento do perfil da Ana (19/12)
-        expect(ths.slice(0, 3).map((th) => th.textContent)).toEqual(['Cliente / obra', 'Entrega', 'Atrasado2'])
-        expect(ths[3].querySelector('[data-cabecalho-do-dia]')?.getAttribute('data-cabecalho-do-dia')).toBe(HOJE)
-        expect(ths[3].textContent).toBe('Hojequi1')
-        expect(ths[3].getAttribute('style')).toContain('rgba(234, 88, 12, 0.25)')
-        expect(ths[4].textContent).toBe('25/12sex')
-        expect(ths).toHaveLength(3 + 91)
+        expect(ths.slice(0, 5).map((th) => th.textContent)).toEqual(['Dia', 'Sem.', 'Cliente / obra', 'Instalação', 'Atrasado2'])
+        expect(ths[5].querySelector('[data-cabecalho-do-dia]')?.getAttribute('data-cabecalho-do-dia')).toBe(HOJE)
+        expect(ths[5].textContent).toBe('Hojequi1')
+        expect(ths[5].getAttribute('style')).toContain('rgba(234, 88, 12, 0.25)')
+        expect(ths[6].textContent).toBe('25/12sex')
+        expect(ths).toHaveLength(5 + 91)
     })
-    it('UMA linha por obra, a entrega mais próxima no topo; nenhuma sublinha por categoria', async () => {
+    it('o EIXO VERTICAL: um dia por linha de hoje a +120, os dias sem entrega em linhas vazias; a obra na linha do dia da entrega, na ordem', async () => {
         const host = await montar()
+        const todas = todasAsLinhas(host)
+        // 121 dias (hoje a +120); as duas obras caem em dias diferentes, cada uma no lugar do seu dia
+        expect(todas).toHaveLength(121)
+        const dias = todas.map((tr) => tr.getAttribute('data-dia-vazio') ?? tr.getAttribute('data-linha-do-dia'))
+        expect(dias[0]).toBe(HOJE)
+        expect(dias[120]).toBe('2027-04-23')
+        expect(dias.indexOf('2027-01-18')).toBe(25)
+        expect(todas[25].getAttribute('data-linha-da-obra')).toBe(V1)
+        expect(todas[48].getAttribute('data-linha-da-obra')).toBe(V2)
         expect(linhas(host).map((l) => l.querySelector('[data-pedido-da-venda]')?.getAttribute('data-pedido-da-venda'))).toEqual([V1, V2])
         expect(host.querySelector('[data-pedido]')).toBeNull()
-        expect(linhaDa(host, V1).querySelector('[data-entrega-da-venda]')?.textContent).toBe('18/01/2027seg')
-        expect(linhaDa(host, V1).querySelector('[data-progresso]')?.textContent).toBe('0 de 2 recebidas')
+        // a linha da obra: o dia e o dia da semana da entrega nas duas primeiras colunas
+        const ana = linhaDa(host, V1)
+        expect(Array.from(ana.children).slice(0, 2).map((td) => td.textContent)).toEqual(['18/01', 'seg'])
+        expect(ana.querySelector('[data-progresso]')?.textContent).toBe('0 de 2 recebidas')
+        // a linha vazia: o dia, o dia da semana e nada mais; o fim de semana em tom mais claro
+        const sabado = host.querySelector('[data-dia-vazio="2026-12-26"]') as HTMLElement
+        expect(Array.from(sabado.children).slice(0, 2).map((td) => td.textContent)).toEqual(['26/12', 'sáb'])
+        expect(sabado.querySelector('[data-barra], [data-pedido-da-venda]')).toBeNull()
+        expect((sabado.children[0] as HTMLElement).style.background).toBe('rgb(248, 250, 252)')
+        expect((host.querySelector('[data-dia-vazio="2026-12-28"]')!.children[0] as HTMLElement).style.background).toBe('rgb(255, 255, 255)')
+    })
+    it('a DIAGONAL: a entrega cai na coluna do mesmo dia da linha (a obra e a linha vazia); a coluna de hoje desce a tabela inteira', async () => {
+        const host = await montar()
+        const ana = linhaDa(host, V1)
+        expect(Array.from(ana.querySelectorAll('[data-marco-da-entrega]')).map((m) => m.closest('[data-dia]')?.getAttribute('data-dia'))).toEqual(['2027-01-18'])
+        expect(host.querySelector('[data-dia-vazio="2026-12-30"] [data-diagonal]')?.getAttribute('data-diagonal')).toBe('2026-12-30')
+        // na linha vazia, a célula da diagonal é a (k+1)ª célula de dia: 5 fixas + hoje + o trecho de 25/12 a 29/12 (colSpan 5) + a diagonal + o resto (84 = 91 dias − 7)
+        const vazia = host.querySelector('[data-dia-vazio="2026-12-30"]') as HTMLElement
+        const tds = Array.from(vazia.children) as HTMLTableCellElement[]
+        expect(tds.slice(5).map((td) => td.colSpan)).toEqual([1, 5, 1, 84])
+        expect(tds[7].querySelector('[data-diagonal]')).not.toBeNull()
+        expect(todasAsLinhas(host).every((tr) => tr.querySelector('[data-coluna-hoje="sim"]'))).toBe(true)
+    })
+    it('a INSTALAÇÃO: os dias do orçamento na coluna (vazia sem o dado) e a barra roxa nos dias seguintes à entrega, na faixa dela; o filtro a tira', async () => {
+        const host = await montar()
+        const ana = linhaDa(host, V1)
+        expect(ana.querySelector('[data-instalacao]')?.textContent).toBe('3 d')
+        expect(linhaDa(host, V2).querySelector('[data-instalacao]')?.textContent).toBe('')
+        const diasDaInstalacao = Array.from(ana.querySelectorAll(`[data-barra-da-instalacao="${V1}"]`)).map((b) => b.closest('[data-dia]')?.getAttribute('data-dia'))
+        expect(diasDaInstalacao).toEqual(['2027-01-19', '2027-01-20', '2027-01-21'])
+        // a entrega e a instalação na MESMA faixa (a primeira), em todos os dias: as barras das categorias não pulam de faixa no dia da entrega
+        const faixa = (dia: string, i: number) => ana.querySelector(`[data-dia="${dia}"]`)!.children[i] as HTMLElement
+        expect(faixa('2027-01-18', 0).hasAttribute('data-marco-da-entrega')).toBe(true)
+        expect(faixa('2027-01-19', 0).hasAttribute('data-barra-da-instalacao')).toBe(true)
+        expect(faixa(HOJE, 0).children).toHaveLength(0)
+        expect(faixa(HOJE, 1).querySelector('[data-barra]')?.getAttribute('data-barra')).toBe(`${V1}/VIDRO`)
+        expect(faixa('2027-01-08', 1).querySelector('[data-barra]')?.getAttribute('data-barra')).toBe(`${V1}/VIDRO`)
+        expect(ana.querySelector('[data-barra-da-instalacao]')?.getAttribute('data-cor')).toBe('#ddd6fe')
+        expect(linhaDa(host, V2).querySelector('[data-barra-da-instalacao]')).toBeNull()
+        expect(host.querySelector('[data-legenda-da-instalacao]')).not.toBeNull()
+        await act(async () => { (host.querySelector('[data-filtro-das-fases] input[value="INSTALACAO"]') as HTMLInputElement).click() })
+        expect(linhaDa(host, V1).querySelector('[data-barra-da-instalacao]')).toBeNull()
+        expect(linhaDa(host, V1).querySelector('[data-marco-da-entrega]')).not.toBeNull()
     })
     it('Ana: o vidro em negociação desde 19/12 até hoje (cinza), depois o recebimento previsto tracejado; o perfil vencido no Atrasado', async () => {
         const host = await montar()
@@ -138,7 +191,7 @@ describe('a tabela dos dias: uma linha por obra, as barras das categorias dentro
     it('uma entrega além de 90 dias estica o horizonte até ela: a entrega cai na última coluna', async () => {
         const longe = { ...DADOS, pedidos: montarPedidos([obra(V1, 'Ana', '2027-04-30')], ['VIDRO'], [VIDRO], [], HOJE) }
         const host = await montar(longe)
-        const ths = Array.from(host.querySelectorAll('.ant-table-thead th'))
+        const ths = cabecalhos(host)
         expect(ths[ths.length - 1].querySelector('[data-cabecalho-do-dia]')?.getAttribute('data-cabecalho-do-dia')).toBe('2027-04-30')
         expect(linhaDa(host, V1).querySelector('[data-dia="2027-04-30"] [data-marco-da-entrega]')).not.toBeNull()
     })

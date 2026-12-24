@@ -49,11 +49,17 @@ const inteiroOuNulo = (v: unknown): number | null => (v === null || v === undefi
  * dizendo que os dias de cotação ficaram de fora — a tabela não some por causa de uma coluna nova.
  */
 const COLUNA_DA_COTACAO = 'dias_cotacao'
-function faltaACotacao(erro: unknown): boolean {
+function faltaAColuna(erro: unknown, coluna: string): boolean {
     if (!ehEstruturaAusente(erro)) return false
     const e = erro as { message?: unknown; details?: unknown; hint?: unknown }
-    return [e.message, e.details, e.hint].some((t) => typeof t === 'string' && t.includes(COLUNA_DA_COTACAO))
+    return [e.message, e.details, e.hint].some((t) => typeof t === 'string' && t.includes(coluna))
 }
+const faltaACotacao = (erro: unknown) => faltaAColuna(erro, COLUNA_DA_COTACAO)
+
+/** Os dias de instalação da obra (`budgets.dias_instalacao`, migração 20261224000002): sem a coluna, as obras vêm sem eles e a tela avisa. */
+const COLUNA_DA_INSTALACAO = 'dias_instalacao'
+export const AVISO_INSTALACAO_SEM_ESTRUTURA =
+    'Os dias de instalação ainda não são lidos: a coluna nova do orçamento ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). A coluna Instalação fica vazia até lá.'
 export const AVISO_COTACAO_SEM_ESTRUTURA =
     'Os dias de cotação ainda não são gravados: a coluna nova ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). Os outros prazos foram gravados.'
 
@@ -89,16 +95,23 @@ type LinhaDaVenda = {
     sale_code: string | null
     description: string | null
     customer: { name: string | null } | null
-    budget: { id: string; tenant_id: string; delivery_forecast: string | null } | null
+    budget: { id: string; tenant_id: string; delivery_forecast: string | null; dias_instalacao?: number | string | null } | null
     sale_items: Array<{ quantity: number | string | null; description: string | null; products: { code: string | null; name: string | null } | null }> | null
 }
 
-export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: boolean; obras: ObraDoPcp[]; semPrevisao: number }> {
-    const { data, error } = await db().from('sales')
-        .select('id, tenant_id, sale_code, description, customer:customers(name), budget:budgets!sales_budget_id_fkey(id, tenant_id, delivery_forecast), sale_items(quantity, description, products(code, name))')
+export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: boolean; instalacao: boolean; obras: ObraDoPcp[]; semPrevisao: number }> {
+    const ler = (comInstalacao: boolean) => db().from('sales')
+        .select(`id, tenant_id, sale_code, description, customer:customers(name), budget:budgets!sales_budget_id_fkey(id, tenant_id, delivery_forecast${comInstalacao ? `, ${COLUNA_DA_INSTALACAO}` : ''}), sale_items(quantity, description, products(code, name))`)
         .eq('tenant_id', tenantId).eq('status', 'COMPLETED').eq('is_active', true).not('budget_id', 'is', null)
+    let instalacao = true
+    let r = await ler(true)
+    if (r.error && faltaAColuna(r.error, COLUNA_DA_INSTALACAO)) {
+        instalacao = false
+        r = await ler(false)
+    }
+    const { data, error } = r
     if (error) {
-        if (ehEstruturaAusente(error)) return { estrutura: false, obras: [], semPrevisao: 0 }
+        if (ehEstruturaAusente(error)) return { estrutura: false, instalacao: false, obras: [], semPrevisao: 0 }
         throw new FalhaNaLeituraDoPcp('sales', error.message)
     }
     // o orçamento é do mesmo tenant da venda (medido em 20 de 20 em produção, 24/12/2026); o de outro tenant não é lido, por defesa
@@ -120,6 +133,7 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
         codigoDaVenda: v.sale_code ?? null,
         cliente: (v.customer?.name ?? '').trim() || (v.description ?? '').trim() || null,
         entrega,
+        diasInstalacao: inteiroOuNulo(v.budget?.dias_instalacao),
         itens: (v.sale_items ?? []).map((i) => {
             const numero = i.products?.code ? numeroDoCodigo(i.products.code) : null
             const quantidade = i.quantity === null || i.quantity === undefined ? null : Number(i.quantity)
@@ -130,7 +144,7 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
             }
         }),
     }))
-    return { estrutura: true, obras, semPrevisao }
+    return { estrutura: true, instalacao, obras, semPrevisao }
 }
 
 /** As colunas do calendário: as categorias usadas pela empresa ou com prazo, na ordem do catálogo; sem nenhuma, o catálogo inteiro. */

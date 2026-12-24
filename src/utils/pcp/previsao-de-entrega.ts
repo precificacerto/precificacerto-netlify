@@ -24,9 +24,26 @@ export function previsaoParaGravar(valor: { format: (f: string) => string } | nu
  * as parcelas (que já tinham tabela) e só a marca "com entrada" fica de fora, com o aviso nomeado.
  */
 export const CAMPO_DA_ENTRADA = 'parcelamento_com_entrada'
-const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA] as const
+/** Os DIAS DE INSTALAÇÃO da obra (dono do produto, 25/12/2026: "a quantidade de dias que levará para finalizar aquela obra"), migração 20261224000002. */
+export const CAMPO_DA_INSTALACAO = 'dias_instalacao'
+const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA, CAMPO_DA_INSTALACAO] as const
 export const AVISO_ENTRADA_SEM_ESTRUTURA =
     'Orçamento salvo, mas a marca "com entrada" do parcelamento ainda não foi gravada: a coluna nova ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). As parcelas foram gravadas.'
+export const AVISO_INSTALACAO_NAO_GRAVADA =
+    'Orçamento salvo, mas os dias de instalação ainda não foram gravados: a coluna nova ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge).'
+
+/** A faixa dos dias de instalação: a mesma da CHECK `budgets_dias_instalacao_faixa`. */
+export const DIAS_DE_INSTALACAO_MIN = 1
+export const DIAS_DE_INSTALACAO_MAX = 365
+/**
+ * O valor do campo, ou nulo quando vazio — nulo é "não informado", nunca um default (`ausente-vs-falso.md`). Fora da faixa ou não inteiro também
+ * vira nulo aqui; o formulário já recusa antes (o campo tem min, max e precisão 0).
+ */
+export function diasDeInstalacaoParaGravar(valor: unknown): number | null {
+    if (valor === null || valor === undefined || valor === '') return null
+    const n = Number(valor)
+    return Number.isInteger(n) && n >= DIAS_DE_INSTALACAO_MIN && n <= DIAS_DE_INSTALACAO_MAX ? n : null
+}
 
 function colunaNovaAusente(erro: unknown, payload: Record<string, unknown>): string | null {
     if (!ehEstruturaAusente(erro)) return null

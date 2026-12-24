@@ -15,7 +15,7 @@ import { lerRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorio-de-mate
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 import { AVISO_ESTRUTURA_AUSENTE, ehEstruturaAusente, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import { AVISO_PEDIDOS_SEM_ESTRUTURA, montarPedidos, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
-import { AVISO_COTACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
+import { AVISO_COTACAO_SEM_ESTRUTURA, AVISO_INSTALACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -125,7 +125,7 @@ export type QuadroDoPcp = {
     prazos: PrazoDaCategoria[]
     obras: ObraDoPcp[]
     pedidos: PedidoDeCompra[]
-    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean }
+    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean; instalacao: boolean }
     avisos: string[]
 }
 
@@ -140,6 +140,7 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
     if (!prazos.estrutura || !obras.estrutura) avisos.push(AVISO_ESTRUTURA_AUSENTE)
     if (prazos.estrutura && !prazos.cotacao) avisos.push(AVISO_COTACAO_SEM_ESTRUTURA)
     if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)
+    if (obras.estrutura && !obras.instalacao) avisos.push(AVISO_INSTALACAO_SEM_ESTRUTURA)
     if (obras.semPrevisao > 0) {
         avisos.push(`${obras.semPrevisao} venda(s) efetivada(s) sem previsão de entrega no orçamento (os de antes de 24/12/2026): não entram no PCP nem nos pedidos até a previsão ser preenchida no orçamento.`)
     }
@@ -150,7 +151,7 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
         prazos: prazosDoCatalogo,
         obras: obras.obras,
         pedidos: montarPedidos(obras.obras, colunas, prazosDoCatalogo, registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje),
-        estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura },
+        estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura, instalacao: obras.instalacao },
         avisos,
     }
 }

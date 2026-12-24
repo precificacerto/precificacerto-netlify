@@ -65,7 +65,7 @@ describe('o prazo ausente não é zero', () => {
 })
 
 describe('o calendário: os dias em linha, o cliente ao lado do dia', () => {
-    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, itens: [] })
+    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, diasInstalacao: null, itens: [] })
     it('uma linha por dia de entrega, do mais cedo ao mais tarde; as obras do dia pelo nome; uma coluna por categoria, na ordem dada', () => {
         const dias = montarCalendario(
             [obra('3', 'Zeca', '2027-02-10'), obra('1', 'Ana', '2027-01-20'), obra('2', 'Bruno', '2027-02-10')],

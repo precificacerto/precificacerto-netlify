@@ -13,6 +13,8 @@ const estado = {
     erros: {} as Record<string, { code: string; message: string }>,
     /** 24/12/2026: a coluna da cotação ainda não existe (a 20261224000002 pendente): select ou upsert que a citam falham com 42703/PGRST204. */
     semCotacao: false,
+    /** 25/12/2026: a coluna dos dias de instalação ainda não existe (a 20261224000002 pendente): o select de sales que a cita falha com 42703. */
+    semInstalacao: false,
     consultas: [] as Array<{ tabela: string; filtros: Array<[string, string, unknown]> }>,
     upserts: [] as Array<{ tabela: string; linhas: Linha[]; opcoes: unknown }>,
     chamador: { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false } as Linha | null,
@@ -29,10 +31,18 @@ function cliente() {
                 if (estado.semCotacao && tabela === 'pcp_prazo_categoria' && colunas.includes('dias_cotacao')) {
                     return Promise.resolve({ data: null, error: { code: '42703', message: 'column pcp_prazo_categoria.dias_cotacao does not exist' } })
                 }
+                if (estado.semInstalacao && tabela === 'sales' && colunas.includes('dias_instalacao')) {
+                    return Promise.resolve({ data: null, error: { code: '42703', message: 'column budgets_1.dias_instalacao does not exist' } })
+                }
                 if (estado.erros[tabela]) return Promise.resolve({ data: null, error: estado.erros[tabela] })
                 const casa = (l: Linha) => filtros.every(([tipo, c, v]) =>
                     tipo === 'in' ? (v as unknown[]).includes(l[c]) : tipo === 'is' ? l[c] == v : tipo === 'not-is' ? l[c] != null : l[c] === v)
-                return Promise.resolve({ data: (estado.db[tabela] ?? []).filter(casa), error: null })
+                let linhas = (estado.db[tabela] ?? []).filter(casa)
+                // o select que não pede a coluna da instalação não a recebe (o banco real projeta; o fingido tem de projetar também)
+                if (tabela === 'sales' && !colunas.includes('dias_instalacao')) {
+                    linhas = linhas.map((l) => (l.budget ? { ...l, budget: Object.fromEntries(Object.entries(l.budget as Linha).filter(([k]) => k !== 'dias_instalacao')) } : l))
+                }
+                return Promise.resolve({ data: linhas, error: null })
             }
             q.select = (c?: string) => { colunas = c ?? ''; return q }
             q.order = () => q
@@ -82,6 +92,7 @@ const venda = (id: string, tenant: string, entrega: string | null, extra: Linha 
 beforeEach(() => {
     estado.erros = {}
     estado.semCotacao = false
+    estado.semInstalacao = false
     estado.consultas = []
     estado.upserts = []
     estado.chamador = { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false }
@@ -132,7 +143,7 @@ describe('GET /api/producao/pcp', () => {
         expect(r.status).toBe(200)
         const obras = r.corpo.obras as Array<Record<string, unknown>>
         expect(obras.map((o) => o.vendaId)).toEqual(['1'])
-        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }] })
+        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }] })
         expect(r.corpo.avisos).toEqual([expect.stringContaining('1 venda(s) efetivada(s) sem previsão de entrega')])
         // os filtros: o tenant, o efetivado, o ativo e a ligação ao orçamento
         const s = estado.consultas.find((c) => c.tabela === 'sales')!
@@ -162,9 +173,22 @@ describe('GET /api/producao/pcp', () => {
         estado.erros.pcp_prazo_categoria = { code: 'PGRST205', message: "Could not find the table 'public.pcp_prazo_categoria' in the schema cache" }
         const r = await chamar(rotaDoPcp, 'GET')
         expect(r.status).toBe(200)
-        expect(r.corpo.estrutura).toEqual({ previsao: false, prazos: false, cotacao: false, pedidos: true })
+        expect(r.corpo.estrutura).toEqual({ previsao: false, prazos: false, cotacao: false, pedidos: true, instalacao: false })
         expect(r.corpo.obras).toEqual([])
         expect(r.corpo.avisos).toEqual([expect.stringContaining('A estrutura do PCP ainda não foi aplicada no banco (migração 20261224000001')])
+    })
+    it('os DIAS DE INSTALAÇÃO do orçamento chegam na obra; sem a coluna (a 20261224000002 pendente), as obras vêm sem eles, com o aviso — nunca 500', async () => {
+        estado.db.sales[0] = venda('1', T, '2027-02-10', { budget: { id: 'b-1', tenant_id: T, delivery_forecast: '2027-02-10', dias_instalacao: 7 } })
+        let r = await chamar(rotaDoPcp, 'GET')
+        expect((r.corpo.obras as Array<Record<string, unknown>>)[0].diasInstalacao).toBe(7)
+        expect((r.corpo.estrutura as Record<string, boolean>).instalacao).toBe(true)
+        expect(estado.consultas.find((c) => c.tabela === 'sales')).toBeDefined()
+        estado.semInstalacao = true
+        r = await chamar(rotaDoPcp, 'GET')
+        expect(r.status).toBe(200)
+        expect((r.corpo.obras as Array<Record<string, unknown>>).map((o) => [o.vendaId, o.diasInstalacao])).toEqual([['1', null]])
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: false })
+        expect(r.corpo.avisos).toEqual(expect.arrayContaining([expect.stringContaining('Os dias de instalação ainda não são lidos')]))
     })
     it('outra falha do banco é 502 nomeando a tabela, e não um aviso de estrutura', async () => {
         estado.erros.sales = { code: '57014', message: 'canceling statement due to statement timeout' }

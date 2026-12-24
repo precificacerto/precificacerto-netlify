@@ -35,6 +35,8 @@ export type PedidoDeCompra = {
     codigoDaVenda: string | null
     cliente: string | null
     entrega: string
+    /** Os dias de instalação da obra (do orçamento); nulo = não informado. */
+    diasInstalacao: number | null
     categoria: string
     /** O início da cotação: limite de compra − dias de cotação da categoria. */
     inicioCotacao: Marco
@@ -68,6 +70,7 @@ export function montarPedidos(
                 codigoDaVenda: o.codigoDaVenda,
                 cliente: o.cliente,
                 entrega: o.entrega,
+                diasInstalacao: o.diasInstalacao,
                 categoria,
                 inicioCotacao: m.cotacao,
                 limiteCompra: m.compra,
@@ -93,6 +96,7 @@ export type PedidoDaVenda = {
     codigoDaVenda: string | null
     cliente: string | null
     entrega: string
+    diasInstalacao: number | null
     celulas: PedidoDeCompra[]
     compradas: number
     recebidas: number
@@ -106,7 +110,7 @@ export function pedidosPorVenda(celulas: readonly PedidoDeCompra[]): PedidoDaVen
     for (const c of celulas) {
         let p = porVenda.get(c.vendaId)
         if (!p) {
-            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
+            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, diasInstalacao: c.diasInstalacao, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
             porVenda.set(c.vendaId, p)
         }
         p.celulas.push(c)
@@ -281,15 +285,53 @@ export function faixasDaObra(
 export const barraDoDia = (faixa: readonly Barra[], dia: string): Barra | null => faixa.find((b) => b.inicioVisivel <= dia && dia <= b.fim) ?? null
 
 /**
- * Os dias das colunas: de HOJE até a maior entrega das vendas ABERTAS (as que ainda não estão completas), no mínimo +90, para que a entrega de
- * cada venda caia na sua coluna. Teto de um ano (`DIAS_MAXIMOS_DA_LINHA_DO_TEMPO`): a entrega mais distante que isso fica fora, e a tela o diz.
+ * A INSTALAÇÃO da obra (dono do produto, 25/12/2026: "a coluna da instalação, a quantidade de dias que levarão para finalizar aquela obra"):
+ * vem depois da entrega e dura os dias informados — de entrega + 1 até entrega + dias (3 dias de instalação = os 3 dias seguintes à entrega).
+ * Assim a entrega ("E") e a instalação dividem a mesma faixa na linha da obra, uma atrás da outra. Sem os dias (nulo: não informado), não há
+ * período: nada se desenha, e a coluna Instalação fica vazia.
+ */
+export function periodoDaInstalacao(entrega: string, dias: number | null): { inicio: string; fim: string } | null {
+    if (dias === null || !Number.isInteger(dias) || dias < 1) return null
+    return { inicio: diasAntes(entrega, -1), fim: diasAntes(entrega, -dias) }
+}
+
+/**
+ * Os dias das colunas: de HOJE até a maior entrega das vendas ABERTAS (as que ainda não estão completas) — ou o fim da instalação dela, se houver —,
+ * no mínimo +90, para que a entrega de cada venda caia na sua coluna. Teto de um ano (`DIAS_MAXIMOS_DA_LINHA_DO_TEMPO`).
  */
 export const DIAS_DA_LINHA_DO_TEMPO = 90
 export const DIAS_MAXIMOS_DA_LINHA_DO_TEMPO = 366
 export function diasDaLinhaDoTempo(hoje: string, blocos: readonly LinhaDoTempo[] = []): string[] {
-    const abertas = blocos.filter((b) => b.venda.situacao !== 'COMPLETO').map((b) => diasAte(b.venda.entrega, hoje))
+    const abertas = blocos.filter((b) => b.venda.situacao !== 'COMPLETO')
+        .map((b) => diasAte(periodoDaInstalacao(b.venda.entrega, b.venda.diasInstalacao)?.fim ?? b.venda.entrega, hoje))
     const dias = Math.min(DIAS_MAXIMOS_DA_LINHA_DO_TEMPO, Math.max(DIAS_DA_LINHA_DO_TEMPO, ...abertas))
     return Array.from({ length: dias + 1 }, (_, i) => diasAntes(hoje, -i))
+}
+
+/**
+ * O EIXO VERTICAL — os DIAS DE ENTREGA (dono do produto, 25/12/2026: "na borda esquerda a coluna do dia do mês, na segunda o dia da semana; ou
+ * seja, alinhado pelo dia da entrega [...] teremos os dias correndo na horizontal e na vertical"). Um calendário contínuo, uma linha por dia de
+ * HOJE até a entrega mais distante (no mínimo +120, teto de um ano), INCLUSIVE os dias sem entrega (`bloco` nulo: a linha vazia). O dia com mais
+ * de uma obra tem uma linha por obra sob a mesma data (`primeiraDoDia` só na primeira). A obra com a entrega já passada e ainda não entregue
+ * (falta receber) fica no topo, antes de hoje — há o que cobrar; a que passa do teto vem no fim, só com a sua linha.
+ */
+export const DIAS_DO_CALENDARIO_DE_ENTREGAS = 120
+export type LinhaDoCalendario = { dia: string; bloco: LinhaDoTempo | null; primeiraDoDia: boolean }
+export function linhasDoCalendario(blocos: readonly LinhaDoTempo[], hoje: string): LinhaDoCalendario[] {
+    const ordenados = [...blocos].sort((a, b) => a.venda.entrega.localeCompare(b.venda.entrega))
+    const maior = Math.max(DIAS_DO_CALENDARIO_DE_ENTREGAS, ...ordenados.map((b) => diasAte(b.venda.entrega, hoje)))
+    const fim = diasAntes(hoje, -Math.min(DIAS_MAXIMOS_DA_LINHA_DO_TEMPO, maior))
+    const porDia = new Map<string, LinhaDoTempo[]>()
+    for (const b of ordenados) porDia.set(b.venda.entrega, [...(porDia.get(b.venda.entrega) ?? []), b])
+    const fora: LinhaDoCalendario[] = []
+    const doDia = (dia: string, lista: readonly LinhaDoTempo[]) => lista.forEach((bloco, i) => fora.push({ dia, bloco, primeiraDoDia: i === 0 }))
+    for (const dia of [...porDia.keys()].filter((d) => d < hoje)) doDia(dia, porDia.get(dia) ?? [])
+    for (let dia = hoje; dia <= fim; dia = diasAntes(dia, -1)) {
+        const lista = porDia.get(dia)
+        if (lista) doDia(dia, lista); else fora.push({ dia, bloco: null, primeiraDoDia: true })
+    }
+    for (const dia of [...porDia.keys()].filter((d) => d > fim)) doDia(dia, porDia.get(dia) ?? [])
+    return fora
 }
 
 /**

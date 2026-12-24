@@ -39,7 +39,7 @@ import {
     type InstallmentRow,
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
-import { AVISO_ENTRADA_SEM_ESTRUTURA, AVISO_PREVISAO_SEM_ESTRUTURA, CAMPO_DA_ENTRADA, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
+import { AVISO_ENTRADA_SEM_ESTRUTURA, AVISO_INSTALACAO_NAO_GRAVADA, AVISO_PREVISAO_SEM_ESTRUTURA, CAMPO_DA_ENTRADA, CAMPO_DA_INSTALACAO, DIAS_DE_INSTALACAO_MAX, DIAS_DE_INSTALACAO_MIN, diasDeInstalacaoParaGravar, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
 import { ParcelamentoDoOrcamento, linhasGeradas, linhasParaParcelas } from '@/components/parcelamento-do-orcamento.component'
 import { QUANTIDADE_MAXIMA, efetivacaoDasParcelas, modoDoFormato, parcelamentoParaGravar } from '@/utils/parcelamento-do-orcamento'
 import { formatBRL } from '@/utils/formatters'
@@ -1800,6 +1800,7 @@ function Budgets() {
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
                 delivery_forecast: previsaoParaGravar(values.delivery_forecast),
+                dias_instalacao: diasDeInstalacaoParaGravar(values.dias_instalacao),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
                 // 24/12/2026: o parcelamento (formato → com/sem entrada → quantidade → tabela), conferido antes de gravar
@@ -1811,6 +1812,7 @@ function Budgets() {
             if (error) throw error
             if (previsaoSemEstrutura) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
             if (semColunas.includes(CAMPO_DA_ENTRADA)) messageApi.warning(AVISO_ENTRADA_SEM_ESTRUTURA)
+            if (semColunas.includes(CAMPO_DA_INSTALACAO)) messageApi.warning(AVISO_INSTALACAO_NAO_GRAVADA)
 
             const items = hydratedItems.map(({ src: i, snap }) => ({
                 budget_id: budget.id,
@@ -2014,6 +2016,7 @@ function Budgets() {
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
                 delivery_forecast: previsaoParaGravar(values.delivery_forecast),
+                dias_instalacao: diasDeInstalacaoParaGravar(values.dias_instalacao),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
                 // 24/12/2026: o parcelamento (formato → com/sem entrada → quantidade → tabela), conferido antes de gravar
@@ -2025,6 +2028,7 @@ function Budgets() {
             if (error) throw error
             if (previsaoSemEstruturaUpd) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
             if (semColunasUpd.includes(CAMPO_DA_ENTRADA)) messageApi.warning(AVISO_ENTRADA_SEM_ESTRUTURA)
+            if (semColunasUpd.includes(CAMPO_DA_INSTALACAO)) messageApi.warning(AVISO_INSTALACAO_NAO_GRAVADA)
             const { error: errMudo54 } = await supabase.from('budget_items').delete().eq('budget_id', editingBudgetId)
             if (errMudo54) throw errMudo54
             const items = hydratedItemsEdit.map(({ src: i, snap }) => ({
@@ -2223,6 +2227,8 @@ function Budgets() {
             customer_id: record.customer_id || undefined,
             employee_id: record.employee_id || undefined,
             delivery_forecast: record.delivery_forecast ? dayjs(record.delivery_forecast) : undefined,
+            // nulo (ou orçamento de antes) = campo vazio, nunca um default
+            dias_instalacao: (record as unknown as { dias_instalacao?: number | null }).dias_instalacao ?? undefined,
             notes: record.notes || undefined,
             payment_method: (record as any).payment_method || undefined,
             // ICMS Complementar — parâmetros de operação da hierarquia (Etapa 17).
@@ -3780,7 +3786,7 @@ function Budgets() {
                         naquele local o previsão de entrega." O "válido até" saiu da tela (a coluna `expiration_date` fica no banco, sem gravação nova:
                         o PDF e a mensagem do WhatsApp continuam lendo a dos orçamentos de antes); a previsão de entrega, obrigatória, ocupa o lugar dele. */}
                     <Row gutter={16} justify="space-between" align="top" data-linha-do-pagamento="" style={{ marginTop: 16 }}>
-                    <Col xs={24} md={14}>
+                    <Col xs={24} md={12}>
                     {/* "fazer a definição primeiro do formato de pagamento, se é dinheiro, se é cartão, se é boleto, e depois [...] parcelamento" */}
                     <Form.Item name="payment_method" label="Formato de pagamento">
                         <Select
@@ -3795,11 +3801,18 @@ function Budgets() {
                         />
                     </Form.Item>
                     </Col>
-                    <Col xs={24} md={8}>
+                    <Col xs={24} md={6}>
                     {/* "abaixo deles, acima da observação, nós vamos ter ali mais uma forma de previsão de entrega, que também deve ter o asterisco de
                         obrigatório preencher. Essa data ela vai ser inserida posteriormente numa seção chamada PCP". */}
                     <Form.Item name="delivery_forecast" label="Previsão de entrega" rules={[{ required: true, message: 'Informe a previsão de entrega' }]}>
                         <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                    </Form.Item>
+                    </Col>
+                    <Col xs={24} md={5}>
+                    {/* 25/12/2026 (dono do produto): "a coluna da INSTALAÇÃO: a quantidade de dias que levará para finalizar aquela obra". Opcional:
+                        vazio grava nulo (não informado), e a coluna Instalação dos Pedidos fica vazia. */}
+                    <Form.Item name="dias_instalacao" label="Instalação (dias)" data-campo-instalacao="">
+                        <InputNumber style={{ width: '100%' }} min={DIAS_DE_INSTALACAO_MIN} max={DIAS_DE_INSTALACAO_MAX} precision={0} placeholder="opcional" />
                     </Form.Item>
                     </Col>
                     </Row>

@@ -5,7 +5,7 @@
  */
 import { diasAte, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import {
-    AVISO_PEDIDOS_SEM_ESTRUTURA, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, acoesPorDia, bandeirasDoPedido, barraDoDia, corDoEstado, faixasDaObra, segmentosDoPedido, vendaEntregue, diasDaLinhaDoTempo, ehAtrasada, estadoNoPcp, linhaDoTempo, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
+    AVISO_PEDIDOS_SEM_ESTRUTURA, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, acoesPorDia, bandeirasDoPedido, barraDoDia, corDoEstado, faixasDaObra, segmentosDoPedido, vendaEntregue, diasDaLinhaDoTempo, ehAtrasada, estadoNoPcp, linhaDoTempo, linhasDoCalendario, montarPedidos, periodoDaInstalacao, pedidosPorVenda, proximoEstado, validarAcao,
     type EstadoNoPcp, type PedidoDeCompra,
 } from '@/utils/pcp/pedidos-de-compra'
 
@@ -14,14 +14,14 @@ const V1 = '11111111-1111-4111-8111-111111111111'
 const V2 = '22222222-2222-4222-8222-222222222222'
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
 const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }
-const obra = (vendaId: string, cliente: string, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, itens: [] })
+const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [] })
 
 describe('montarPedidos — um por obra × categoria, com as datas do PCP', () => {
     it('cada obra × cada coluna, pela entrega e pelo cliente; os limites = entrega − dias; sem registro é ABERTO', () => {
         const p = montarPedidos([obra(V2, 'Zeca', '2027-02-10'), obra(V1, 'Ana', '2027-01-18')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [VIDRO, PERFIL], [], HOJE)
         expect(p.map((x) => x.chave)).toEqual([`${V1}/PERFIL`, `${V1}/VIDRO`, `${V1}/FERRAGENS`, `${V2}/PERFIL`, `${V2}/VIDRO`, `${V2}/FERRAGENS`])
         expect(p[1]).toEqual({
-            chave: `${V1}/VIDRO`, vendaId: V1, codigoDaVenda: 'VD-Ana', cliente: 'Ana', entrega: '2027-01-18', categoria: 'VIDRO',
+            chave: `${V1}/VIDRO`, vendaId: V1, codigoDaVenda: 'VD-Ana', cliente: 'Ana', entrega: '2027-01-18', diasInstalacao: null, categoria: 'VIDRO',
             inicioCotacao: { estado: 'DATA', data: '2026-12-19', situacao: 'VENCIDO' },
             limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' },
             limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
@@ -118,7 +118,7 @@ describe('validarAcao e proximoEstado — comprado e recebido', () => {
 
 describe('pedidosPorVenda — um pedido por venda, considerado inteiro', () => {
     const cel = (vendaId: string, categoria: string, status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO') => ({
-        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', categoria,
+        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', diasInstalacao: null as number | null, categoria,
         inicioCotacao: { estado: 'SEM_PRAZO' as const }, limiteCompra: { estado: 'SEM_PRAZO' as const }, limiteRecebimento: { estado: 'SEM_PRAZO' as const }, status,
         compradoEm: status === 'ABERTO' ? null : '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null,
     })
@@ -193,6 +193,45 @@ describe('a engenharia de cronograma: as bandeiras, a linha do tempo e o estado 
         expect(diasDaLinhaDoTempo(HOJE, bloco('2027-04-30', true))).toHaveLength(91)
         expect(diasDaLinhaDoTempo(HOJE, bloco('2027-01-10'))).toHaveLength(91)
         expect(diasDaLinhaDoTempo(HOJE, bloco('2029-01-01'))).toHaveLength(367)
+    })
+    it('25/12/2026: a INSTALAÇÃO vem depois da entrega e dura os dias do orçamento; sem os dias, não há período; o horizonte vai até o fim dela', () => {
+        expect(periodoDaInstalacao('2027-04-12', 9)).toEqual({ inicio: '2027-04-13', fim: '2027-04-21' })
+        expect(periodoDaInstalacao('2027-04-12', 1)).toEqual({ inicio: '2027-04-13', fim: '2027-04-13' })
+        for (const sem of [null, 0, -3, 2.5]) expect(periodoDaInstalacao('2027-04-12', sem)).toBeNull()
+        // o dado do orçamento chega na célula e no pedido inteiro (a venda)
+        const p = montarPedidos([obra(V1, 'Ana', '2027-04-30', 6)], ['VIDRO'], [VIDRO], [], HOJE)
+        expect(p[0].diasInstalacao).toBe(6)
+        const t = linhaDoTempo(p, HOJE)
+        expect(t[0].venda.diasInstalacao).toBe(6)
+        // entrega 30/04 + 6 dias de instalação: as colunas vão até 06/05 (o último dia da instalação)
+        expect(diasDaLinhaDoTempo(HOJE, t).slice(-1)[0]).toBe('2027-05-06')
+        expect(diasDaLinhaDoTempo(HOJE, linhaDoTempo(montarPedidos([obra(V1, 'Ana', '2027-04-30')], ['VIDRO'], [VIDRO], [], HOJE), HOJE)).slice(-1)[0]).toBe('2027-04-30')
+    })
+    it('25/12/2026: o EIXO VERTICAL — um dia por linha de hoje até a maior entrega (mínimo +120), os dias sem entrega vazios, uma linha por obra no dia', () => {
+        const t = linhaDoTempo(montarPedidos([
+            obra(V1, 'Ana', '2026-12-26'), obra(V2, 'Bia', '2026-12-26'), obra('33333333-3333-4333-8333-333333333333', 'Caio', '2026-12-20'),
+            obra('44444444-4444-4444-8444-444444444444', 'Duda', '2027-06-01'),
+        ], ['VIDRO'], [VIDRO], [], HOJE), HOJE)
+        const l = linhasDoCalendario(t, HOJE)
+        const resumo = (x: typeof l[number]) => [x.dia, x.bloco?.venda.cliente ?? null, x.primeiraDoDia]
+        // a obra com a entrega já passada (e material faltando) no topo; depois hoje e 25/12, sem entrega (vazios); 26/12 com duas obras
+        expect(l.slice(0, 5).map(resumo)).toEqual([
+            ['2026-12-20', 'Caio', true], [HOJE, null, true], ['2026-12-25', null, true], ['2026-12-26', 'Ana', true], ['2026-12-26', 'Bia', false],
+        ])
+        // contínuo até a maior entrega (01/06/2027 = +159), que é a última linha
+        expect(l[l.length - 1].dia).toBe('2027-06-01')
+        expect(l[l.length - 1].bloco?.venda.cliente).toBe('Duda')
+        // 160 dias (de hoje a +159), e a segunda obra de 26/12 numa linha a mais
+        expect(l.filter((x) => x.dia >= HOJE)).toHaveLength(160 + 1)
+        // sem obra: o mínimo de 120 dias, todas vazias
+        const vazio = linhasDoCalendario([], HOJE)
+        expect(vazio).toHaveLength(121)
+        expect(vazio[120].dia).toBe('2027-04-23')
+        expect(vazio.every((x) => x.bloco === null && x.primeiraDoDia)).toBe(true)
+        // além do teto de um ano: a obra vem no fim, só com a sua linha (sem os dias vazios entre o teto e ela)
+        const longe = linhasDoCalendario(linhaDoTempo(montarPedidos([obra(V1, 'Ana', '2029-01-01')], ['VIDRO'], [VIDRO], [], HOJE), HOJE), HOJE)
+        expect(longe).toHaveLength(367 + 1)
+        expect(longe.slice(-2).map(resumo)).toEqual([['2027-12-25', null, true], ['2029-01-01', 'Ana', true]])
     })
     it('as ações de cada dia: cotação, compra e recebimento não efetivados; a entrega não conta; as atrasadas à parte', () => {
         const ana = montarPedidos([obra(V1, 'Ana', '2027-01-18')], ['VIDRO', 'PERFIL'], [VIDRO, PERFIL], [

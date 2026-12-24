@@ -137,3 +137,21 @@ BEGIN
   THEN RAISE NOTICE 'ok: caso 8 — dias de cotacao: 0 e 365 entram; -1, 366, sem compra e tirar a compra de quem tem cotacao sao recusados (4 de 4)';
   ELSE RAISE EXCEPTION 'FALHOU caso 8: % recusas de 4', v_recusas; END IF;
 END $c$;
+
+-- CASO 9: os dias de instalacao da obra — integer nula, sem default (o orcamento de antes fica nulo); 1 e 365 entram; 0, -1 e 366 saem
+DO $c$ DECLARE v_recusas int := 0; v_val int; v_id uuid;
+BEGIN
+  SELECT id INTO v_id FROM public.budgets ORDER BY id LIMIT 1;
+  IF (SELECT count(*) FROM public.budgets WHERE dias_instalacao IS NOT NULL) <> 0 THEN RAISE EXCEPTION 'FALHOU caso 9: orcamento de antes ganhou instalacao'; END IF;
+  UPDATE public.budgets SET dias_instalacao = 1 WHERE id = v_id;
+  UPDATE public.budgets SET dias_instalacao = 365 WHERE id = v_id;
+  FOREACH v_val IN ARRAY ARRAY[0, -1, 366] LOOP
+    BEGIN
+      UPDATE public.budgets SET dias_instalacao = v_val WHERE id = v_id;
+    EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  END LOOP;
+  UPDATE public.budgets SET dias_instalacao = NULL WHERE id = v_id;
+  IF v_recusas = 3 AND (SELECT data_type || is_nullable || coalesce(column_default, '-') FROM information_schema.columns WHERE table_name = 'budgets' AND column_name = 'dias_instalacao') = 'integerYES-'
+  THEN RAISE NOTICE 'ok: caso 9 — dias de instalacao: nulo nos de antes; 1 e 365 entram; 0, -1 e 366 sao recusados (3 de 3)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 9: % recusas de 3', v_recusas; END IF;
+END $c$;

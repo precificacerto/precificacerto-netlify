@@ -9,7 +9,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { AVISO_ENTRADA_SEM_ESTRUTURA, AVISO_PREVISAO_SEM_ESTRUTURA, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
+import { AVISO_ENTRADA_SEM_ESTRUTURA, AVISO_INSTALACAO_NAO_GRAVADA, AVISO_PREVISAO_SEM_ESTRUTURA, diasDeInstalacaoParaGravar, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
 
 const fonte = fs.readFileSync(path.resolve(__dirname, '../../pages/orcamentos/index.tsx'), 'utf8')
 const inicio = fonte.indexOf("title={editingBudgetId ? 'Editar Orçamento' : 'Novo Orçamento'}")
@@ -39,9 +39,16 @@ describe('o layout do cliente, do pagamento e da previsão de entrega', () => {
         const previsao = trecho.indexOf('name="delivery_forecast" label="Previsão de entrega"')
         expect(pagamento).toBeGreaterThan(0)
         expect(previsao).toBeGreaterThan(pagamento)
-        // a previsão é a última coluna da linha (encostada à direita pelo space-between)
-        expect(trecho.slice(previsao).match(/<Col /g)).toBeNull()
-        expect(trecho.match(/<Col /g)?.length).toBe(2)
+        // 25/12/2026: a INSTALAÇÃO (dias) ao lado da previsão, opcional, e é a última coluna da linha (encostada à direita pelo space-between)
+        const instalacao = trecho.indexOf('name="dias_instalacao" label="Instalação (dias)"')
+        expect(instalacao).toBeGreaterThan(previsao)
+        expect(trecho.slice(previsao, instalacao).match(/<Col /g)).toHaveLength(1)
+        expect(trecho.slice(instalacao).match(/<Col /g)).toBeNull()
+        expect(trecho.match(/<Col /g)?.length).toBe(3)
+        // opcional: sem `rules` de obrigatório, e a faixa da CHECK no campo (inteiro de 1 a 365)
+        const campo = trecho.slice(instalacao, trecho.indexOf('</Form.Item>', instalacao))
+        expect(campo).not.toContain('required')
+        expect(campo).toContain('min={DIAS_DE_INSTALACAO_MIN} max={DIAS_DE_INSTALACAO_MAX} precision={0}')
     })
     it('o "válido até" saiu da tela e não se grava mais nada novo nele; a coluna fica para os leitores de antes', () => {
         expect(fonte).not.toContain('name="expiration_date"')
@@ -81,6 +88,11 @@ describe('o layout do cliente, do pagamento e da previsão de entrega', () => {
         expect(fonte).toContain("}, (p) => (supabase as any).from('budgets').update(p).eq('id', editingBudgetId))")
         expect(fonte.match(/messageApi\.warning\(AVISO_PREVISAO_SEM_ESTRUTURA\)/g)?.length).toBe(2)
         expect(fonte).toContain('delivery_forecast: record.delivery_forecast ? dayjs(record.delivery_forecast) : undefined,')
+    })
+    it('25/12/2026: grava os DIAS DE INSTALAÇÃO no novo e na edição (nulo quando vazio), avisa sem a coluna, e a edição os relê sem default', () => {
+        expect(fonte.match(/dias_instalacao: diasDeInstalacaoParaGravar\(values\.dias_instalacao\),/g)?.length).toBe(2)
+        expect(fonte.match(/if \(semColunas(Upd)?\.includes\(CAMPO_DA_INSTALACAO\)\) messageApi\.warning\(AVISO_INSTALACAO_NAO_GRAVADA\)/g)?.length).toBe(2)
+        expect(fonte).toContain('dias_instalacao: (record as unknown as { dias_instalacao?: number | null }).dias_instalacao ?? undefined,')
     })
 })
 
@@ -145,6 +157,31 @@ describe('o gravador da previsão (degrada sem a migração)', () => {
         expect(r2.error).toBe(SEM_ENTRADA)
         expect(r2.semColunas).toEqual([])
         expect(c.recebidos).toHaveLength(1)
+    })
+    it('sem a coluna dos DIAS DE INSTALAÇÃO (20261224000002): regrava sem ela, o resto fica, e só a instalação é nomeada', async () => {
+        const SEM_INSTALACAO = { code: 'PGRST204', message: "Could not find the 'dias_instalacao' column of 'budgets' in the schema cache" }
+        const b = banco([{ data: null, error: SEM_INSTALACAO }, { data: { id: 'o1' }, error: null }])
+        const r = await gravarComPrevisao({ notes: 'x', delivery_forecast: '2027-02-10', dias_instalacao: 7 }, b.gravar)
+        expect(r.error).toBeNull()
+        expect(r.semEstrutura).toBe(false)
+        expect(r.semColunas).toEqual(['dias_instalacao'])
+        expect(b.recebidos[1]).toEqual({ notes: 'x', delivery_forecast: '2027-02-10' })
+        expect(AVISO_INSTALACAO_NAO_GRAVADA).toContain('20261224000002')
+    })
+    it('sem as TRÊS colunas novas: tira uma de cada vez, e as três são nomeadas', async () => {
+        const erro = (c: string) => ({ code: '42703', message: `column "${c}" of relation "budgets" does not exist` })
+        const b = banco([{ data: null, error: erro('delivery_forecast') }, { data: null, error: erro('parcelamento_com_entrada') }, { data: null, error: erro('dias_instalacao') }, { data: { id: 'o1' }, error: null }])
+        const r = await gravarComPrevisao({ notes: 'x', delivery_forecast: '2027-02-10', parcelamento_com_entrada: true, dias_instalacao: 3 }, b.gravar)
+        expect(r.error).toBeNull()
+        expect(r.semColunas).toEqual(['delivery_forecast', 'parcelamento_com_entrada', 'dias_instalacao'])
+        expect(b.recebidos[3]).toEqual({ notes: 'x' })
+    })
+    it('os dias de instalação vazios são nulos (não informados), nunca um default; só o inteiro de 1 a 365 é gravado', () => {
+        for (const vazio of [null, undefined, '']) expect(diasDeInstalacaoParaGravar(vazio)).toBeNull()
+        expect(diasDeInstalacaoParaGravar(1)).toBe(1)
+        expect(diasDeInstalacaoParaGravar(365)).toBe(365)
+        expect(diasDeInstalacaoParaGravar('12')).toBe(12)
+        for (const fora of [0, -1, 366, 2.5, 'abc']) expect(diasDeInstalacaoParaGravar(fora)).toBeNull()
     })
     it('a data vazia é nula (não informada), nunca uma data inventada; e o aviso nomeia a migração', () => {
         expect(previsaoParaGravar(null)).toBeNull()

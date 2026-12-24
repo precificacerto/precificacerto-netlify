@@ -114,6 +114,8 @@ export type ObraDoPcp = {
     codigoDaVenda: string | null
     cliente: string | null
     entrega: string
+    /** Quantos dias a instalação leva a partir da entrega (`budgets.dias_instalacao`, migração 20261224000002). Nulo = não informado: sem default. */
+    diasInstalacao: number | null
     itens: Array<{ descricao: string; quantidade: number | null; familia: string | null }>
 }
 export type ObraNoCalendario = ObraDoPcp & { marcos: MarcosDaCategoria[]; situacaoDaEntrega: Situacao }

@@ -10,8 +10,9 @@
 --   limite de compra, limite de receber o material e limite de efetivar a compra."
 --
 --   Cotacao (o mesmo dia): "eu preciso de 5 dias para fazer um orcamento de vidro" — o inicio da cotacao = limite de compra - dias de cotacao.
+--   Instalacao (25/12/2026): "uma coluna da INSTALACAO: a quantidade de dias que levara para finalizar aquela obra".
 --
--- ==> NAO GRAVA DADO DE CONTA. So estrutura: duas colunas nulas e uma tabela vazia. Nenhum UPDATE, nenhum INSERT, nada apagado.
+-- ==> NAO GRAVA DADO DE CONTA. So estrutura: tres colunas nulas e uma tabela vazia. Nenhum UPDATE, nenhum INSERT, nada apagado.
 --
 -- O QUE FAZ:
 --   1. budgets.parcelamento_com_entrada boolean, NULA. Nula = nao se aplica (formato sem tabela de parcelas) ou orcamento de antes; nunca um
@@ -21,6 +22,10 @@
 --      Quantos dias ANTES DO LIMITE DE COMPRA a cotacao comeca (nao e "dias antes da entrega"). Faixa 0..365; so com a compra configurada
 --      (sem limite de compra nao ha de onde contar). As tres colunas de antes e as CHECKs delas nao mudam. A tabela e da 20261224000001
 --      (aplicada); a coluna e as duas CHECKs entram aqui, condicionais (a reaplicacao nao duplica).
+--   4. budgets.dias_instalacao integer, NULA (nula = nao informado, nunca um default: ausente-vs-falso.md). Quantos dias a instalacao da obra
+--      leva a partir da entrega; preenchida no orcamento, ao lado da previsao de entrega, e opcional. Faixa 1..365 (CHECK
+--      budgets_dias_instalacao_faixa, condicional: a reaplicacao nao duplica). Nenhum processo apaga e regrava budgets (o orcamento e editado
+--      por UPDATE), entao a coluna nao se perde numa regravacao (tabela-que-a-importacao-apaga.md).
 --   2. pcp_pedido_de_compra: as CELULAS do pedido de compra. O pedido e a venda efetivada inteira ("um pedido por cada venda fechada [...]
 --      deve ser considerado inteiro", dono do produto, 24/12/2026); cada linha desta tabela e uma categoria do catalogo daquele pedido
 --      (sales.id x categoria), com o ciclo
@@ -40,8 +45,9 @@
 --
 -- GUARDA (aborta, nada e alterado): falta tabela ou funcao de que esta depende (budgets, sales, tenants, users, budget_installment_rows,
 -- pcp_prazo_categoria — a 20261224000001 —, get_auth_tenant_id(), is_super_admin()); a coluna ja existe com outro tipo; a tabela ja existe com
--- outra forma; pcp_prazo_categoria.dias_cotacao ja existe com outro tipo. Nomeia o banco e o usuario.
--- VERIFICACAO (aborta): a coluna boolean, nula, sem default; a coluna da cotacao integer, nula, sem default, com as duas CHECKs; a tabela com as colunas, as CHECKs, a UNIQUE e a FK da venda; RLS ligada; a unica
+-- outra forma; pcp_prazo_categoria.dias_cotacao ou budgets.dias_instalacao ja existem com outro tipo. Nomeia o banco e o usuario.
+-- VERIFICACAO (aborta): a coluna boolean, nula, sem default; a coluna da cotacao integer, nula, sem default, com as duas CHECKs; a coluna
+-- da instalacao integer, nula, sem default, com a CHECK 1..365; a tabela com as colunas, as CHECKs, a UNIQUE e a FK da venda; RLS ligada; a unica
 -- politica, de SELECT, com a condicao de tenant; nenhum privilegio a anon, authenticated ou PUBLIC; o service_role le, insere e atualiza, e so.
 
 BEGIN;
@@ -67,6 +73,11 @@ BEGIN
    WHERE table_schema = 'public' AND table_name = 'pcp_prazo_categoria' AND column_name = 'dias_cotacao';
   IF v_forma IS NOT NULL AND v_forma <> 'integer' THEN
     RAISE EXCEPTION 'guarda: pcp_prazo_categoria.dias_cotacao ja existe como %, e nao integer. Nada foi alterado.', v_forma;
+  END IF;
+  SELECT data_type INTO v_forma FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'budgets' AND column_name = 'dias_instalacao';
+  IF v_forma IS NOT NULL AND v_forma <> 'integer' THEN
+    RAISE EXCEPTION 'guarda: budgets.dias_instalacao ja existe como %, e nao integer. Nada foi alterado.', v_forma;
   END IF;
   IF to_regclass('public.pcp_pedido_de_compra') IS NOT NULL
      AND (SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_name) FROM information_schema.columns
@@ -96,6 +107,18 @@ END
 $cotacao$;
 COMMENT ON COLUMN public.pcp_prazo_categoria.dias_cotacao IS
   'PCP (dono do produto, 24/12/2026): dias ANTES DO LIMITE DE COMPRA em que a cotação começa. Nulo = não configurado; só com a compra configurada.';
+
+-- 4. Os dias de instalacao da obra
+ALTER TABLE public.budgets ADD COLUMN IF NOT EXISTS dias_instalacao integer;
+DO $instalacao$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.budgets'::regclass AND conname = 'budgets_dias_instalacao_faixa') THEN
+    ALTER TABLE public.budgets ADD CONSTRAINT budgets_dias_instalacao_faixa CHECK (dias_instalacao IS NULL OR dias_instalacao BETWEEN 1 AND 365);
+  END IF;
+END
+$instalacao$;
+COMMENT ON COLUMN public.budgets.dias_instalacao IS
+  'PCP (dono do produto, 25/12/2026): quantos dias a instalação da obra leva, a partir da entrega. Nulo = não informado.';
 
 -- 2. Os pedidos de compra: obra (venda efetivada) x categoria do catalogo
 CREATE TABLE IF NOT EXISTS public.pcp_pedido_de_compra (
@@ -180,6 +203,15 @@ BEGIN
    WHERE conrelid = 'public.pcp_prazo_categoria'::regclass AND contype IN ('c', 'u');
   IF v_txt IS DISTINCT FROM 'pcp_prazo_categoria_chave_forma, pcp_prazo_categoria_compra_faixa, pcp_prazo_categoria_cotacao_com_compra, pcp_prazo_categoria_cotacao_faixa, pcp_prazo_categoria_ordem, pcp_prazo_categoria_preparo_faixa, pcp_prazo_categoria_recebimento_faixa, pcp_prazo_categoria_uma_por_categoria' THEN
     RAISE EXCEPTION 'verificacao 10: as CHECKs da pcp_prazo_categoria sao outras: %', v_txt;
+  END IF;
+  SELECT count(*) INTO v_n FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'budgets' AND column_name = 'dias_instalacao'
+     AND data_type = 'integer' AND is_nullable = 'YES' AND column_default IS NULL;
+  IF v_n <> 1 THEN RAISE EXCEPTION 'verificacao 11: budgets.dias_instalacao nao e integer, nula e sem default.'; END IF;
+  SELECT pg_get_constraintdef(oid) INTO v_txt FROM pg_constraint
+   WHERE conrelid = 'public.budgets'::regclass AND conname = 'budgets_dias_instalacao_faixa' AND contype = 'c';
+  IF v_txt IS DISTINCT FROM 'CHECK (((dias_instalacao IS NULL) OR ((dias_instalacao >= 1) AND (dias_instalacao <= 365))))' THEN
+    RAISE EXCEPTION 'verificacao 12: a CHECK budgets_dias_instalacao_faixa e outra: %', v_txt;
   END IF;
   RAISE NOTICE 'parcelamento e pedidos de compra: a coluna e a tabela conferidas; % pedido(s) gravado(s).', (SELECT count(*) FROM public.pcp_pedido_de_compra);
 END
