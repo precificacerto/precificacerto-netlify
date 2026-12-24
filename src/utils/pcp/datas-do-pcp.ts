@@ -91,20 +91,44 @@ function marco(entrega: string, dias: number | null | undefined, hoje: string): 
 }
 
 /**
- * Os marcos de uma categoria para uma entrega. Sem prazo da categoria, todos são SEM_PRAZO. O início da cotação conta a partir do limite de
- * compra: sem compra ou sem dias de cotação, SEM_PRAZO.
+ * O CRONOGRAMA DA OBRA, da entrega para trás (dono do produto, 25/12/2026): "vai ser a entrega, e a entrega vai ser o nome do cliente, o dia que
+ * tem que entregar. A instalação vai ser assim: se for 5 dias, vai ter 5 vezes o nome do cliente — os 5 dias anteriores à entrega. E a
+ * produção, que representa a finalização dentro da empresa, vai ser aquele último dia [antes da instalação] [...] A partir desse dia conta como
+ * se fosse uma engenharia reversa." Com a entrega em 15/04 e 5 dias de instalação:
+ *  - a ENTREGA (a previsão do orçamento) é a âncora: 15/04;
+ *  - a INSTALAÇÃO são os N dias ANTERIORES à entrega, sem o dia da entrega: de entrega − N (10/04) a entrega − 1 (14/04);
+ *  - a PRODUÇÃO FINALIZADA (a última data dentro da empresa) é o dia anterior ao início da instalação: entrega − N − 1 (09/04);
+ *  - os prazos de cada categoria (recebimento, compra, cotação, preparo) contam dias ANTES DA PRODUÇÃO FINALIZADA (`marcosDaCategoria`).
+ * Sem os dias de instalação (nulo: não informado), não há instalação: a produção finalizada é a véspera da entrega (entrega − 1, o mesmo
+ * "dia anterior" da regra com N = 0), e `semInstalacao` diz isso para a tela avisar — nunca um número de dias inventado (`ausente-vs-falso.md`).
  */
-export function marcosDaCategoria(entrega: string, categoria: string, prazo: PrazoDaCategoria | undefined, hoje: string): MarcosDaCategoria {
-    const compra = marco(entrega, prazo?.diasCompra, hoje)
+export type CronogramaDaObra = { entrega: string; inicioInstalacao: string | null; fimInstalacao: string | null; fimProducao: string; semInstalacao: boolean }
+export function cronogramaDaObra(entrega: string, diasInstalacao: number | null): CronogramaDaObra {
+    if (diasInstalacao === null || !Number.isInteger(diasInstalacao) || diasInstalacao < 1) {
+        return { entrega, inicioInstalacao: null, fimInstalacao: null, fimProducao: diasAntes(entrega, 1), semInstalacao: true }
+    }
+    return {
+        entrega, inicioInstalacao: diasAntes(entrega, diasInstalacao), fimInstalacao: diasAntes(entrega, 1),
+        fimProducao: diasAntes(entrega, diasInstalacao + 1), semInstalacao: false,
+    }
+}
+
+/**
+ * Os marcos de uma categoria, contados para trás a partir da PRODUÇÃO FINALIZADA da obra (`cronogramaDaObra(...).fimProducao`; sem dias de
+ * instalação, a véspera da entrega). Sem prazo da categoria, todos são SEM_PRAZO. O início da cotação conta a partir do limite de compra: sem compra
+ * ou sem dias de cotação, SEM_PRAZO.
+ */
+export function marcosDaCategoria(fimProducao: string, categoria: string, prazo: PrazoDaCategoria | undefined, hoje: string): MarcosDaCategoria {
+    const compra = marco(fimProducao, prazo?.diasCompra, hoje)
     const diasCotacao = prazo?.diasCotacao
     return {
         categoria,
         cotacao: compra.estado === 'DATA' && diasCotacao !== null && diasCotacao !== undefined
-            ? marco(entrega, (prazo?.diasCompra as number) + diasCotacao, hoje)
+            ? marco(fimProducao, (prazo?.diasCompra as number) + diasCotacao, hoje)
             : { estado: 'SEM_PRAZO' },
         compra,
-        recebimento: marco(entrega, prazo?.diasRecebimento, hoje),
-        preparo: marco(entrega, prazo?.diasPreparo, hoje),
+        recebimento: marco(fimProducao, prazo?.diasRecebimento, hoje),
+        preparo: marco(fimProducao, prazo?.diasPreparo, hoje),
     }
 }
 
@@ -114,7 +138,7 @@ export type ObraDoPcp = {
     codigoDaVenda: string | null
     cliente: string | null
     entrega: string
-    /** Quantos dias a instalação leva a partir da entrega (`budgets.dias_instalacao`, migração 20261224000002). Nulo = não informado: sem default. */
+    /** Quantos dias a instalação leva, nos dias anteriores à entrega (`budgets.dias_instalacao`, migração 20261224000002). Nulo = não informado: sem default. */
     diasInstalacao: number | null
     itens: Array<{ descricao: string; quantidade: number | null; familia: string | null }>
 }
@@ -132,7 +156,7 @@ export function montarCalendario(obras: readonly ObraDoPcp[], categorias: readon
         const lista = porDia.get(o.entrega) ?? []
         lista.push({
             ...o,
-            marcos: categorias.map((c) => marcosDaCategoria(o.entrega, c, prazoDe.get(c), hoje)),
+            marcos: categorias.map((c) => marcosDaCategoria(cronogramaDaObra(o.entrega, o.diasInstalacao).fimProducao, c, prazoDe.get(c), hoje)),
             situacaoDaEntrega: situacaoDaData(o.entrega, hoje),
         })
         porDia.set(o.entrega, lista)

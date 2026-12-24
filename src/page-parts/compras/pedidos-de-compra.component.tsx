@@ -1,33 +1,29 @@
 /**
- * PRODUÇÃO › PEDIDOS — a tela do comprador: a TABELA DOS DIAS (dono do produto, 25/12/2026), registrado como foi dito: "o perfil, o componente, a
- * ferragem não têm uma única linha. Isso não existe. Existe a tabela que funciona todos os dias daqui para frente." E: "O perfil da obra fica
- * dentro das colunas dos dias, a partir do dia em que deve iniciar a compra até a data limite em que deve efetivar a compra [...] Com o passar
- * dos dias ele vai evoluindo até a entrega, que é a última coluna. A obra que está sendo entregue agora fica no topo; a que vai ser entregue mais
- * tarde fica embaixo".
+ * PRODUÇÃO › PEDIDOS — a AGENDA DO COMPRADOR (dono do produto, 25/12/2026), registrado como foi dito: "Todas as categorias do cliente na mesma
+ * linha não pode. Cada categoria está numa contagem regressiva a partir da data de entrega. Ex.: 15/04 eu entrego o cliente Joãozinho. Em 15/02
+ * vai estar mencionado que deve ser feito o orçamento daquele material. Mas o nome do Joãozinho só aparece em 15/04, que é a data da entrega."
+ * E: "vai ser coluna dia, o dia da semana, e aí vai ser a entrega [...] A instalação vai ser assim: se for 5 dias, vai ter 5 vezes o nome do
+ * cliente [...] E a produção, que representa a finalização dentro da empresa, vai ser aquele último dia [...] A partir desse dia conta como se
+ * fosse uma engenharia reversa."
  *
- * E (25/12/2026, a correção seguinte): "na borda esquerda a coluna do dia do mês; na segunda, o dia da semana; ou seja, alinhado pelo dia da
- * entrega, que é o dia final da marcação. E uma coluna da INSTALAÇÃO: a quantidade de dias que levará para finalizar aquela obra. Depois dessa
- * coluna começam novamente as colunas por dia. Teremos os dias correndo na horizontal e na vertical. A obra que será entregue em abril deverá
- * constar na coluna do dia 2 de março (60 dias antes). Quando eu olhar o dia de hoje, sei o que tenho que fazer para as obras que vou entregar".
- *
- * DOIS EIXOS DE DIAS. Na VERTICAL, os dias de ENTREGA (`linhasDoCalendario`): um calendário contínuo de hoje até a entrega mais distante (no
- * mínimo +120), uma linha por dia, inclusive os dias sem entrega (baixos e compactos; o fim de semana em tom mais claro); o dia com mais de uma
- * obra tem uma linha por obra. Colunas fixas: DIA, DIA DA SEMANA, CLIENTE/OBRA, INSTALAÇÃO (os dias do orçamento; vazio = não informado) e
- * ATRASADO. Na HORIZONTAL, os dias de AÇÃO, de hoje em diante: na linha da obra, as BARRAS de cada categoria (`faixasDaObra`, empilhadas só
- * quando se sobrepõem) — negociação/compra cinza, recebimento previsto tracejado, comprado azul, recebido verde, vencido vermelho (as cores do
- * PCP, pela mesma função) —; a ENTREGA ("E") na coluna do mesmo dia da linha, o que forma a DIAGONAL; e a INSTALAÇÃO em roxo claro, nos dias
- * seguintes à entrega. Lendo a coluna de HOJE de cima a baixo, o comprador vê o que fazer hoje para cada obra futura. A obra entregue sai
- * (`vendaEntregue`). Clicar numa barra abre a categoria (um painel só): as datas, Comprado, Recebido, Reabrir e Materiais. As regras moram em
- * `src/utils/pcp/pedidos-de-compra.ts`.
+ * Um calendário VERTICAL: uma linha por dia, de hoje até o último dia com alguma coisa (no mínimo +120), os vazios compactos e o fim de semana
+ * em tom claro; a linha de hoje destacada. Colunas: DIA | SEM. | ENTREGA (o cliente/obra e "Instalação: N d") | INSTALAÇÃO (o cliente em cada
+ * um dos N dias anteriores à entrega) | PRODUÇÃO (o cliente no fim da produção, a véspera da instalação) | ORÇAR | COMPRAR | RECEBER. As
+ * tarefas são chips SEM o nome: o material e a entrega a que servem ("Perfil · p/ 15/04"; com o código da obra quando duas entregam no mesmo
+ * dia), nas cores do PCP pela mesma função. O vencido sobe para hoje com "venceu dd/mm". Clicar no chip abre o painel da categoria (a obra, as
+ * datas, Comprado, Recebido, Reabrir, Materiais); passar o mouse destaca a obra. Cabe na largura da tela e imprime em A4 com a regra do PCP.
+ * As regras moram em `src/utils/pcp/pedidos-de-compra.ts` (`agendaDoComprador`) e o cronograma em `src/utils/pcp/datas-do-pcp.ts`
+ * (`cronogramaDaObra`).
  */
 import React, { useCallback, useMemo, useState } from 'react'
-import { Alert, Button, Checkbox, DatePicker, Modal, Space, Tag, Tooltip } from 'antd'
+import { Alert, Button, DatePicker, Modal, Space, Tag } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { dataBR, diaDaSemana } from '@/utils/pcp/datas-do-pcp'
 import {
-    acoesPorDia, barraDoDia, corDoEstado, diasDaLinhaDoTempo, faixasDaObra, linhaDoTempo, linhasDoCalendario, periodoDaInstalacao,
-    type Acao, type Barra, type FaseDoSegmento, type LinhaDoCalendario, type LinhaDoTempo, type PedidoDeCompra, type TipoDeBandeira,
+    agendaDoComprador, corDoEstado, TIPOS_DE_TAREFA,
+    type Acao, type MarcoDaObra, type PedidoDeCompra, type Tarefa, type TipoDeTarefa,
 } from '@/utils/pcp/pedidos-de-compra'
+import { REGRA_DE_IMPRESSAO } from '@/page-parts/pcp/pcp.component'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 
 export type DadosDosPedidos = {
@@ -44,26 +40,13 @@ const ROTULO_DO_STATUS = { ABERTO: 'Não comprado', COMPRADO: 'Comprado', RECEBI
 const ROTULO_DA_SITUACAO = { ABERTO: 'Nada comprado', EM_ANDAMENTO: 'Em andamento', COMPLETO: 'Completo: tudo recebido' } as const
 const TAG_DA_SITUACAO = { ABERTO: 'default', EM_ANDAMENTO: 'blue', COMPLETO: 'green' } as const
 
-export const ROTULO_DA_FASE: Record<FaseDoSegmento, string> = {
-    COMPRA: 'negociar e comprar', RECEBIMENTO_PREVISTO: 'receber (previsto)', RECEBIMENTO: 'receber', RECEBIDO: 'na empresa',
-}
-
-/** O filtro: as fases (o antigo filtro por bandeira); o resumo do dia conta as bandeiras das mesmas fases. */
-type FiltroDeFase = 'COMPRA' | 'RECEBIMENTO' | 'RECEBIDO' | 'ENTREGA' | 'INSTALACAO'
-const FILTROS: Array<{ value: FiltroDeFase; label: string }> = [
-    { value: 'COMPRA', label: 'Negociação e compra' }, { value: 'RECEBIMENTO', label: 'Recebimento' }, { value: 'RECEBIDO', label: 'Recebido' }, { value: 'ENTREGA', label: 'Entrega' },
-    { value: 'INSTALACAO', label: 'Instalação' },
-]
-const FASES_DO_FILTRO: Record<FiltroDeFase, FaseDoSegmento[]> = { COMPRA: ['COMPRA'], RECEBIMENTO: ['RECEBIMENTO', 'RECEBIMENTO_PREVISTO'], RECEBIDO: ['RECEBIDO'], ENTREGA: [], INSTALACAO: [] }
-const BANDEIRAS_DO_FILTRO: Record<FiltroDeFase, TipoDeBandeira[]> = { COMPRA: ['COTACAO', 'COMPRA'], RECEBIMENTO: ['RECEBIMENTO'], RECEBIDO: [], ENTREGA: ['ENTREGA'], INSTALACAO: [] }
-
 type Celula = Pick<PedidoDeCompra, 'vendaId' | 'categoria' | 'chave'>
 
 /** O que abre ao clicar numa barra: a categoria daquela obra, as datas e as ações. */
-function PainelDaCategoria({ barra, rotulo, podeAgir, aoAgir, aoAbrirMateriais }: {
-    barra: Barra; rotulo: string; podeAgir: boolean; aoAgir: Props['aoAgir']; aoAbrirMateriais: (c: Celula) => void
+function PainelDaCategoria({ pedido, rotulo, podeAgir, aoAgir, aoAbrirMateriais }: {
+    pedido: PedidoDeCompra; rotulo: string; podeAgir: boolean; aoAgir: Props['aoAgir']; aoAbrirMateriais: (c: Celula) => void
 }) {
-    const c = barra.pedido
+    const c = pedido
     const [data, setData] = useState<Dayjs | null>(dayjs())
     const [erro, setErro] = useState<string | null>(null)
     const [gravando, setGravando] = useState(false)
@@ -79,7 +62,7 @@ function PainelDaCategoria({ barra, rotulo, podeAgir, aoAgir, aoAbrirMateriais }
             <strong>{rotulo} · {c.cliente ?? 'cliente não informado'}</strong>
             <span data-status={c.status}>{ROTULO_DO_STATUS[c.status]}{c.recebidoEm ? ` em ${dataBR(c.recebidoEm)}` : c.compradoEm ? ` em ${dataBR(c.compradoEm)}` : ''}</span>
             <span style={{ color: 'var(--color-neutral-500)' }}>
-                {c.inicioCotacao.estado === 'DATA' && <>Cotação desde {dataBR(c.inicioCotacao.data)} · </>}Comprar até {lim(c.limiteCompra)} · Receber até {lim(c.limiteRecebimento)} · Entrega {dataBR(c.entrega)}
+                {c.inicioCotacao.estado === 'DATA' && <>Cotação desde {dataBR(c.inicioCotacao.data)} · </>}Comprar até {lim(c.limiteCompra)} · Receber até {lim(c.limiteRecebimento)} · Fim da produção {dataBR(c.fimProducao)} · Entrega {dataBR(c.entrega)}
             </span>
             {podeAgir && c.status !== 'RECEBIDO' && (
                 <DatePicker size="small" value={data} onChange={setData} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
@@ -145,239 +128,130 @@ type Props = {
     lerMateriais: (vendaId: string, categoria: string) => Promise<MateriaisDaObra | string>
 }
 
-type Linha = LinhaDoCalendario & { chave: string; faixas: Barra[][]; atrasadas: Barra[] }
-const ALTURA_DA_FAIXA = 16
-/** A cor da instalação: neutra e fora da régua do PCP (não é estado de compra), roxo claro. */
-export const COR_DA_INSTALACAO = { fundo: '#ddd6fe', texto: '#5b21b6' } as const
-const COR_DA_ENTREGA = '#111827'
-const COR_DE_HOJE = 'rgba(234, 88, 12, 0.10)'
-const COR_DE_HOJE_NO_CABECALHO = 'rgba(234, 88, 12, 0.25)'
+const COR_DE_HOJE = '#fff7ed'
 const COR_DO_FIM_DE_SEMANA = '#f8fafc'
-
-/** As colunas fixas da esquerda, na ordem pedida (25/12/2026): o dia, o dia da semana, o cliente/obra, a instalação; e o Atrasado logo depois. */
-const FIXAS = [
-    { chave: 'dia', titulo: 'Dia', largura: 46 },
-    { chave: 'semana', titulo: 'Sem.', largura: 34 },
-    { chave: 'obra', titulo: 'Cliente / obra', largura: 180 },
-    { chave: 'instalacao', titulo: 'Instalação', largura: 62 },
-    { chave: 'atrasado', titulo: 'Atrasado', largura: 120 },
-] as const
-const ESQUERDA = FIXAS.reduce<number[]>((a, c, i) => [...a, i === 0 ? 0 : a[i - 1] + FIXAS[i - 1].largura], [])
-const LARGURA_DO_DIA = 30
+const COR_DO_DESTAQUE = '#fef08a'
+/** Os marcos da obra (não são estado de compra): fora da régua do PCP, em tons neutros. */
+export const COR_DOS_MARCOS = { INSTALACAO: { fundo: '#ddd6fe', texto: '#5b21b6' }, PRODUCAO: { fundo: '#e2e8f0', texto: '#334155' } } as const
 const fimDeSemana = (dia: string) => { const d = diaDaSemana(dia); return d === 'sáb' || d === 'dom' }
 const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
+export const ROTULO_DA_TAREFA: Record<TipoDeTarefa, string> = { ORCAR: 'Orçar', COMPRAR: 'Comprar', RECEBER: 'Receber' }
+/** As colunas da agenda, na ordem pedida (25/12/2026). Larguras em %: a tabela cabe na tela sem rolar para o lado, e na folha A4. */
+const COLUNAS = [
+    { chave: 'dia', titulo: 'Dia', largura: '5%' },
+    { chave: 'semana', titulo: 'Sem.', largura: '4%' },
+    { chave: 'entrega', titulo: 'Entrega', largura: '16%' },
+    { chave: 'instalacao', titulo: 'Instalação', largura: '11%' },
+    { chave: 'producao', titulo: 'Produção', largura: '11%' },
+    { chave: 'ORCAR', titulo: 'Orçar / negociar', largura: '19%' },
+    { chave: 'COMPRAR', titulo: 'Comprar', largura: '17%' },
+    { chave: 'RECEBER', titulo: 'Receber', largura: '17%' },
+] as const
 
-/** A TABELA DOS DIAS dos pedidos (a única visão da tela do comprador): os dias de entrega na vertical, os dias de ação na horizontal. */
-export function LinhaDoTempoDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
-    const [filtros, setFiltros] = useState<FiltroDeFase[]>(FILTROS.map((f) => f.value))
-    // UM painel só para a tabela inteira (um Popover por célula de barra seriam milhares de componentes)
-    const [aberta, setAberta] = useState<Barra | null>(null)
+/**
+ * A AGENDA DO COMPRADOR (a única visão da tela): uma linha por dia. O nome do cliente aparece na Entrega (o dia da entrega), na Instalação (cada
+ * um dos N dias anteriores) e na Produção (o fim, a véspera da instalação); nas tarefas, só o material e a entrega a que serve ("Perfil · p/ 15/04").
+ */
+export function AgendaDoComprador({ dados, aoAgir, lerMateriais }: Props) {
+    const [aberta, setAberta] = useState<PedidoDeCompra | null>(null)
     const [materiaisDe, setMateriaisDe] = useState<Celula | null>(null)
+    const [destacada, setDestacada] = useState<string | null>(null)
     const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
-    const blocos = useMemo(() => linhaDoTempo(dados.pedidos, dados.hoje), [dados])
-    const dias = useMemo(() => diasDaLinhaDoTempo(dados.hoje, blocos), [dados.hoje, blocos])
-    const fases = useMemo(() => new Set(filtros.flatMap((f) => FASES_DO_FILTRO[f])), [filtros])
-    const tiposDeBandeira = useMemo(() => new Set(filtros.flatMap((f) => BANDEIRAS_DO_FILTRO[f])), [filtros])
-    const resumo = useMemo(
-        () => acoesPorDia(blocos.map((b) => ({ ...b, sublinhas: b.sublinhas.map((x) => ({ ...x, bandeiras: x.bandeiras.filter((y) => tiposDeBandeira.has(y.tipo)) })) }))),
-        [blocos, tiposDeBandeira],
-    )
-    const linhas: Linha[] = useMemo(() => linhasDoCalendario(blocos, dados.hoje).map((l) => (l.bloco
-        ? { ...l, chave: l.bloco.venda.vendaId, ...faixasDaObra(l.bloco.sublinhas, dados.hoje, (f) => fases.has(f)) }
-        : { ...l, chave: `dia-${l.dia}`, faixas: [], atrasadas: [] })), [blocos, dados.hoje, fases])
-    const totalAtrasadas = linhas.reduce((n, l) => n + l.atrasadas.length, 0)
+    const agenda = useMemo(() => agendaDoComprador(dados.pedidos, dados.hoje), [dados])
     const podeAgir = dados.podeEditar && dados.estrutura.pedidos
     const rotulo = (cat: string) => rotuloDe.get(cat) ?? cat
-    const mostraEntrega = filtros.includes('ENTREGA')
-    const mostraInstalacao = filtros.includes('INSTALACAO')
+    /** "p/ 15/04", e o código da obra quando outra entrega no mesmo dia. */
+    const paraA = (vendaId: string, entrega: string) => `p/ ${ddmm(entrega)}${agenda.codigos.has(vendaId) ? ` · ${agenda.codigos.get(vendaId)}` : ''}`
+    const realce = (vendaId: string) => ({ onMouseEnter: () => setDestacada(vendaId), onMouseLeave: () => setDestacada((v) => (v === vendaId ? null : v)) })
+    const chip: React.CSSProperties = { display: 'inline-block', borderRadius: 3, padding: '0 5px', margin: '1px 2px 1px 0', fontSize: 11, lineHeight: '16px', whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'top' }
 
-    /** A barra (ou o chip do atrasado) que abre o painel da categoria. */
-    const comPainel = (b: Barra, conteudo: React.ReactElement, chave: string) => (
-        <div key={chave} onClick={() => setAberta(b)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setAberta(b) }}>{conteudo}</div>
-    )
-    const fixa = (i: number, extra: React.CSSProperties = {}): React.CSSProperties => ({
-        // border-box: a largura declarada é a ocupada, e o `left` de cada coluna fixa casa com a soma das anteriores (senão elas se cobrem ao rolar)
-        position: 'sticky', left: ESQUERDA[i], zIndex: 2, background: '#fff', boxSizing: 'border-box', width: FIXAS[i].largura, minWidth: FIXAS[i].largura, maxWidth: FIXAS[i].largura,
-        borderRight: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb', padding: '2px 4px', verticalAlign: 'top', ...extra,
-    })
-    const celulaDoDia = (k: number, extra: React.CSSProperties = {}): React.CSSProperties => ({
-        boxSizing: 'border-box', width: LARGURA_DO_DIA, minWidth: LARGURA_DO_DIA, maxWidth: LARGURA_DO_DIA, padding: '2px 0', borderRight: '1px solid #f1f5f9', borderBottom: '1px solid #e5e7eb',
-        background: k === 0 ? COR_DE_HOJE : undefined, verticalAlign: 'top', ...extra,
-    })
-
-    /** O que cai num dia (coluna) da linha de uma obra: a entrega, a instalação e as barras de cada categoria. */
-    const conteudoDoDia = (l: Linha, dia: string) => {
-        const v = (l.bloco as LinhaDoTempo).venda
-        const inst = periodoDaInstalacao(v.entrega, v.diasInstalacao)
-        const naInstalacao = mostraInstalacao && inst !== null && inst.inicio <= dia && dia <= inst.fim
+    const chipDaTarefa = (t: Tarefa) => {
+        const cor = corDoEstado(t.cor)
+        const p = t.pedido
+        const extra = t.venceu ? ` · venceu ${ddmm(t.venceu)}` : t.desde ? ` · desde ${ddmm(t.desde)}${t.ate ? ` até ${ddmm(t.ate)}` : ''}` : t.ate ? ` · até ${ddmm(t.ate)}` : ''
         return (
-            <div data-dia={dia} style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {/* a faixa dos MARCOS, a mesma em todos os dias da linha (as faixas das categorias não pulam): a entrega e, logo depois, a instalação */}
-                {(mostraEntrega || (mostraInstalacao && inst !== null)) && (
-                    mostraEntrega && dia === v.entrega ? (
-                        <Tooltip title={`Entrega ${dataBR(dia)}`}>
-                            <div data-marco-da-entrega="" style={{ height: ALTURA_DA_FAIXA, background: COR_DA_ENTREGA, color: '#fff', fontSize: 10, lineHeight: `${ALTURA_DA_FAIXA}px`, borderRadius: 3, textAlign: 'center' }}>E</div>
-                        </Tooltip>
-                    ) : naInstalacao && inst ? (
-                        <Tooltip title={`Instalação: ${v.diasInstalacao} dia(s), de ${dataBR(inst.inicio)} a ${dataBR(inst.fim)}`}>
-                            <div data-barra-da-instalacao={v.vendaId} data-cor={COR_DA_INSTALACAO.fundo}
-                                style={{ height: ALTURA_DA_FAIXA, background: COR_DA_INSTALACAO.fundo, color: COR_DA_INSTALACAO.texto, fontSize: 10, lineHeight: `${ALTURA_DA_FAIXA}px`,
-                                    borderRadius: `${dia === inst.inicio ? 4 : 0}px ${dia === inst.fim ? 4 : 0}px ${dia === inst.fim ? 4 : 0}px ${dia === inst.inicio ? 4 : 0}px`,
-                                    position: 'relative', whiteSpace: 'nowrap', overflow: 'visible' }}>
-                                {dia === inst.inicio && <span style={{ position: 'absolute', left: 3, zIndex: 1, fontWeight: 600 }}>Instalação</span>}
-                            </div>
-                        </Tooltip>
-                    ) : <div style={{ height: ALTURA_DA_FAIXA }} />
-                )}
-                {l.faixas.map((faixa, i) => {
-                    const b = barraDoDia(faixa, dia)
-                    if (!b) return <div key={i} style={{ height: ALTURA_DA_FAIXA }} />
-                    const comeca = dia === b.inicioVisivel
-                    const acaba = dia === b.fim
-                    // a MESMA cor da célula do PCP (`corDoEstado`)
-                    const corDaBarra = corDoEstado(b.cor)
-                    const barra = (
-                        <div data-barra={b.chave} data-fase={b.fase} data-cor={corDaBarra} data-previsto={b.previsto ? 'sim' : 'nao'} data-dia-da-barra={dia}
-                            style={{
-                                position: 'relative', height: ALTURA_DA_FAIXA, cursor: 'pointer',
-                                background: b.previsto ? 'transparent' : corDaBarra,
-                                border: b.previsto ? `1px dashed ${corDaBarra}` : undefined,
-                                borderRadius: `${comeca ? 4 : 0}px ${acaba ? 4 : 0}px ${acaba ? 4 : 0}px ${comeca ? 4 : 0}px`,
-                                marginLeft: comeca ? 1 : 0, marginRight: acaba ? 1 : 0,
-                            }}>
-                            {comeca && (
-                                <span data-rotulo-da-barra="" style={{ position: 'absolute', left: 3, top: 0, zIndex: 1, whiteSpace: 'nowrap', pointerEvents: 'none',
-                                    fontSize: 10, lineHeight: `${ALTURA_DA_FAIXA}px`, color: b.previsto ? corDaBarra : '#fff', fontWeight: 600 }}>
-                                    {rotulo(b.categoria)}{b.desde ? ` · desde ${dataBR(b.desde).slice(0, 5)}` : ''}
-                                </span>
-                            )}
-                        </div>
-                    )
-                    return comPainel(b, barra, `${b.chave}-${b.fase}-${dia}`)
-                })}
-            </div>
+            <span key={t.chave} data-tarefa={t.chave} data-tipo={t.tipo} data-cor={cor} data-venda={p.vendaId} role="button" tabIndex={0}
+                onClick={() => setAberta(p)} onKeyDown={(e) => { if (e.key === 'Enter') setAberta(p) }} {...realce(p.vendaId)}
+                title={`${ROTULO_DA_TAREFA[t.tipo]} ${rotulo(p.categoria)} da obra de ${p.cliente ?? 'cliente não informado'} (entrega ${dataBR(p.entrega)})`}
+                style={{ ...chip, cursor: 'pointer', background: cor, color: '#fff' }}>
+                {ROTULO_DA_TAREFA[t.tipo]} {rotulo(p.categoria)} · {paraA(p.vendaId, p.entrega)}{extra}
+            </span>
         )
     }
-
-    /**
-     * A linha de um dia SEM entrega: baixa e compacta. Para não desenhar uma célula por dia (milhares), a faixa dos dias vira no máximo quatro
-     * células: a de hoje (o destaque continua de cima a baixo), o trecho até a diagonal, o ponto da diagonal (o mesmo dia da linha) e o resto.
-     */
-    const linhaVazia = (l: Linha) => {
-        const k = dias.indexOf(l.dia)
-        const pontos = [...new Set([0, k].filter((x) => x >= 0))].sort((a, b) => a - b)
-        const tds: React.ReactNode[] = []
-        let ini = 0
-        for (const p of pontos) {
-            if (p > ini) tds.push(<td key={`v-${ini}`} colSpan={p - ini} style={celulaDoDia(-1, { padding: 0 })} />)
-            tds.push(<td key={`p-${p}`} data-coluna-hoje={p === 0 ? 'sim' : undefined} style={celulaDoDia(p, { padding: 0, textAlign: 'center', lineHeight: '10px' })}>
-                {p === k && <span data-diagonal={l.dia} style={{ color: '#cbd5e1', fontSize: 10 }}>·</span>}
-            </td>)
-            ini = p + 1
-        }
-        if (ini < dias.length) tds.push(<td key={`v-${ini}`} colSpan={dias.length - ini} style={celulaDoDia(-1, { padding: 0 })} />)
-        return tds
+    /** A instalação e a produção levam o NOME do cliente (dono do produto: "se for 5 dias, vai ter 5 vezes o nome do cliente"). */
+    const chipDoMarco = (m: MarcoDaObra) => {
+        const v = m.venda
+        const c = COR_DOS_MARCOS[m.tipo]
+        const nome = v.cliente ?? 'cliente não informado'
+        const texto = m.tipo === 'INSTALACAO' ? `${nome} · ${m.n}/${v.diasInstalacao}` : `${nome} · fim da produção`
+        return (
+            <div key={`${m.tipo}-${v.vendaId}-${m.dia}`} data-marco={m.tipo} data-venda={v.vendaId} {...realce(v.vendaId)}
+                title={`${m.tipo === 'INSTALACAO' ? `Instalação, dia ${m.n} de ${v.diasInstalacao}` : 'Fim da produção (a última data na empresa)'} — entrega ${dataBR(v.entrega)}`}
+                style={{ ...chip, display: 'block', whiteSpace: 'normal', background: destacada === v.vendaId ? COR_DO_DESTAQUE : c.fundo, color: c.texto }}>{texto}</div>
+        )
     }
+    const th: React.CSSProperties = { position: 'sticky', top: 0, zIndex: 1, background: '#f8fafc', textAlign: 'left', fontWeight: 600, padding: '4px 6px', borderBottom: '1px solid #cbd5e1', fontSize: 12 }
+    const td: React.CSSProperties = { padding: '1px 6px', borderBottom: '1px solid #e5e7eb', verticalAlign: 'top', overflow: 'hidden' }
 
     return (
-        <>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-                <span style={{ fontSize: 12 }}>Mostrar:</span>
-                <Checkbox.Group data-filtro-das-fases="" value={filtros} onChange={(v) => setFiltros(FILTROS.map((f) => f.value).filter((f) => (v as FiltroDeFase[]).includes(f)))} options={FILTROS} />
+        <div className="pcp-folha">
+            <style>{REGRA_DE_IMPRESSAO}</style>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12 }} data-legenda="">
+                <strong style={{ marginRight: 6 }}>Pedidos — {dataBR(dados.hoje)}</strong>
+                <span style={{ ...chip, background: corDoEstado('NAO_COMPRADO'), color: '#fff' }}>a fazer (não comprado)</span>
+                <span style={{ ...chip, background: corDoEstado('COMPRADO'), color: '#fff' }}>comprado</span>
+                <span style={{ ...chip, background: corDoEstado('RECEBIDO'), color: '#fff' }}>recebido (na empresa)</span>
+                <span style={{ ...chip, background: corDoEstado('VENCIDO'), color: '#fff' }}>vencido</span>
+                <span data-legenda-dos-marcos="" style={{ ...chip, background: COR_DOS_MARCOS.INSTALACAO.fundo, color: COR_DOS_MARCOS.INSTALACAO.texto }}>instalação</span>
+                <span style={{ ...chip, background: COR_DOS_MARCOS.PRODUCAO.fundo, color: COR_DOS_MARCOS.PRODUCAO.texto }}>fim da produção</span>
+                <span className="pcp-nao-imprime" style={{ color: 'var(--color-neutral-500)' }}>clique num material para comprar, receber, reabrir ou ver a lista; passe o mouse para achar a obra</span>
+                <Button className="pcp-nao-imprime" size="small" style={{ marginLeft: 'auto' }} data-imprimir-pedidos="" onClick={() => window.print()}>Imprimir</Button>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, fontSize: 12 }} data-legenda="">
-                <span style={{ background: corDoEstado('NAO_COMPRADO'), color: '#fff', borderRadius: 3, padding: '0 6px' }}>não comprado (negociar e comprar)</span>
-                <span style={{ border: `1px dashed ${corDoEstado('NAO_COMPRADO')}`, color: corDoEstado('NAO_COMPRADO'), borderRadius: 3, padding: '0 6px' }}>recebimento previsto</span>
-                <span style={{ background: corDoEstado('COMPRADO'), color: '#fff', borderRadius: 3, padding: '0 6px' }}>comprado (aguardando)</span>
-                <span style={{ background: corDoEstado('RECEBIDO'), color: '#fff', borderRadius: 3, padding: '0 6px' }}>recebido (na empresa)</span>
-                <span style={{ background: corDoEstado('VENCIDO'), color: '#fff', borderRadius: 3, padding: '0 6px' }}>atrasado (prazo vencido)</span>
-                <span style={{ background: COR_DA_ENTREGA, color: '#fff', borderRadius: 3, padding: '0 6px' }}>E entrega</span>
-                <span data-legenda-da-instalacao="" style={{ background: COR_DA_INSTALACAO.fundo, color: COR_DA_INSTALACAO.texto, borderRadius: 3, padding: '0 6px' }}>instalação (os dias depois da entrega)</span>
-                <span style={{ color: 'var(--color-neutral-500)' }}>a linha é o dia da entrega; a coluna é o dia da ação. Clique numa barra para comprar, receber, reabrir ou ver os materiais</span>
-            </div>
-            {blocos.length === 0 && <div data-sem-pedidos="" style={{ marginBottom: 8, color: 'var(--color-neutral-500)' }}>Nenhum pedido: cada venda efetivada com previsão de entrega vira um pedido aqui.</div>}
-            <div data-tabela-dos-dias="" style={{ overflow: 'auto', maxHeight: '75vh', border: '1px solid #e5e7eb', borderRadius: 6 }}>
-                <table style={{ borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', fontSize: 11, width: 'max-content' }}>
-                    <thead>
-                        <tr>
-                            {FIXAS.map((c, i) => (
-                                <th key={c.chave} data-coluna-fixa={c.chave} style={fixa(i, { top: 0, zIndex: 4, background: '#f8fafc', textAlign: 'left', fontWeight: 600, verticalAlign: 'bottom' })}>
-                                    {c.titulo}{c.chave === 'atrasado' && totalAtrasadas > 0 && <div data-atrasadas-total="" style={{ color: '#dc2626', fontSize: 11 }}>{totalAtrasadas}</div>}
-                                </th>
-                            ))}
-                            {dias.map((dia, k) => (
-                                // o cabeçalho do dia: a data, o dia da semana e quantas ações do comprador caem nele ("na coluna do dia 1 eu tenho que comprar...")
-                                <th key={dia} style={celulaDoDia(k, { position: 'sticky', top: 0, zIndex: 3, background: k === 0 ? COR_DE_HOJE_NO_CABECALHO : fimDeSemana(dia) ? '#f1f5f9' : '#f8fafc', textAlign: 'center' })}>
-                                    <Tooltip title={dataBR(dia)}>
-                                        <div data-cabecalho-do-dia={dia} style={{ fontSize: 10, lineHeight: 1.2, fontWeight: k === 0 ? 700 : 400 }}>
-                                            <div>{k === 0 ? 'Hoje' : ddmm(dia)}</div>
-                                            <div style={{ color: 'var(--color-neutral-500)' }}>{diaDaSemana(dia)}</div>
-                                            {(resumo.porDia.get(dia) ?? 0) > 0 && <div data-acoes-do-dia={resumo.porDia.get(dia)} style={{ background: COR_DA_ENTREGA, color: '#fff', borderRadius: 8, marginTop: 1 }}>{resumo.porDia.get(dia)}</div>}
-                                        </div>
-                                    </Tooltip>
-                                </th>
-                            ))}
-                        </tr>
-                    </thead>
+            {agenda.vendas.length === 0 && <div data-sem-pedidos="" style={{ marginBottom: 8, color: 'var(--color-neutral-500)' }}>Nenhum pedido: cada venda efetivada com previsão de entrega vira um pedido aqui.</div>}
+            <div data-agenda="" className="pcp-rolagem" style={{ overflowY: 'auto', overflowX: 'hidden', maxHeight: '75vh', border: '1px solid #e5e7eb', borderRadius: 6 }}>
+                <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', fontSize: 11 }}>
+                    <colgroup>{COLUNAS.map((c) => <col key={c.chave} style={{ width: c.largura }} />)}</colgroup>
+                    <thead><tr>{COLUNAS.map((c) => <th key={c.chave} data-coluna={c.chave} style={th}>{c.titulo}</th>)}</tr></thead>
                     <tbody>
-                        {linhas.map((l) => {
-                            const fds = fimDeSemana(l.dia)
-                            const fundo = l.dia === dados.hoje ? '#fff7ed' : fds ? COR_DO_FIM_DE_SEMANA : '#fff'
-                            const corDoDia = fds ? '#94a3b8' : undefined
-                            if (!l.bloco) {
-                                return (
-                                    <tr key={l.chave} data-dia-vazio={l.dia} style={{ height: 12 }}>
-                                        <td style={fixa(0, { background: fundo, color: corDoDia ?? '#64748b', padding: '0 4px', lineHeight: '12px', fontSize: 10 })}>{ddmm(l.dia)}</td>
-                                        <td style={fixa(1, { background: fundo, color: corDoDia ?? '#64748b', padding: '0 4px', lineHeight: '12px', fontSize: 10 })}>{diaDaSemana(l.dia)}</td>
-                                        <td style={fixa(2, { background: fundo, padding: 0 })} />
-                                        <td style={fixa(3, { background: fundo, padding: 0 })} />
-                                        <td style={fixa(4, { background: fundo, padding: 0 })} />
-                                        {linhaVazia(l)}
-                                    </tr>
-                                )
-                            }
-                            const v = l.bloco.venda
+                        {agenda.dias.map((d) => {
+                            const ehHoje = d.dia === dados.hoje
+                            const vazio = !d.entregas.length && !d.instalacao.length && !d.producao.length && TIPOS_DE_TAREFA.every((t) => !d.tarefas[t].length)
+                            const fds = fimDeSemana(d.dia)
+                            const fundo = ehHoje ? COR_DE_HOJE : fds ? COR_DO_FIM_DE_SEMANA : '#fff'
+                            const corDoDia = fds ? '#94a3b8' : '#475569'
+                            const estilo: React.CSSProperties = vazio ? { ...td, background: fundo, padding: '0 6px', lineHeight: '12px', fontSize: 10 } : { ...td, background: fundo }
                             return (
-                                <tr key={l.chave} data-linha-da-obra={v.vendaId} data-linha-do-dia={l.dia}>
-                                    <td style={fixa(0, { background: fundo, fontWeight: 700, color: corDoDia })} data-dia-da-linha={l.dia}>{l.primeiraDoDia ? ddmm(l.dia) : ''}</td>
-                                    <td style={fixa(1, { background: fundo, color: corDoDia })}>{l.primeiraDoDia ? diaDaSemana(l.dia) : ''}</td>
-                                    <td style={fixa(2)}>
-                                        <div data-pedido-da-venda={v.vendaId}>
-                                            <strong>{v.cliente ?? 'cliente não informado'}</strong>
-                                            {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
-                                            <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
-                                                <Tag color={TAG_DA_SITUACAO[v.situacao]} data-situacao-do-pedido={v.situacao} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>{ROTULO_DA_SITUACAO[v.situacao]}</Tag>
-                                                <span data-progresso="" style={{ fontSize: 10, color: 'var(--color-neutral-500)' }}>{v.recebidas} de {v.total} recebidas</span>
+                                <tr key={d.dia} data-dia-da-agenda={d.dia} data-hoje={ehHoje ? 'sim' : undefined} data-vazio={vazio ? 'sim' : undefined}>
+                                    <td style={{ ...estilo, color: corDoDia, fontWeight: ehHoje || d.entregas.length ? 700 : 400, boxShadow: ehHoje ? 'inset 3px 0 0 #ea580c' : undefined }}>{ehHoje ? <>Hoje<br />{ddmm(d.dia)}</> : ddmm(d.dia)}</td>
+                                    <td style={{ ...estilo, color: corDoDia }}>{diaDaSemana(d.dia)}</td>
+                                    <td style={estilo} data-celula="entrega">
+                                        {d.entregas.map((v) => (
+                                            <div key={v.vendaId} data-entrega-da-venda={v.vendaId} data-destacada={destacada === v.vendaId ? 'sim' : undefined}
+                                                style={{ background: destacada === v.vendaId ? COR_DO_DESTAQUE : undefined, borderRadius: 3, padding: '1px 2px', marginBottom: 2 }}>
+                                                <strong>{v.cliente ?? 'cliente não informado'}</strong>
+                                                {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
+                                                <div style={{ fontSize: 10, color: 'var(--color-neutral-600)' }}>
+                                                    {/* ausente = sem número inventado (`ausente-vs-falso.md`) */}
+                                                    {v.diasInstalacao !== null
+                                                        ? <span data-instalacao-da-obra="">Instalação: {v.diasInstalacao} d</span>
+                                                        : <span data-sem-instalacao="" style={{ color: '#b45309' }}>sem dias de instalação: a produção fecha na véspera da entrega</span>}
+                                                    {' · '}<Tag color={TAG_DA_SITUACAO[v.situacao]} data-situacao-do-pedido={v.situacao} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '14px', padding: '0 4px' }}>{ROTULO_DA_SITUACAO[v.situacao]}</Tag>
+                                                    {' '}<span data-progresso="">{v.recebidas} de {v.total} recebidas</span>
+                                                </div>
                                             </div>
-                                        </div>
+                                        ))}
                                     </td>
-                                    {/* ausente = vazio, nunca um número inventado (`ausente-vs-falso.md`) */}
-                                    <td style={fixa(3, { textAlign: 'center' })} data-instalacao={v.diasInstalacao ?? ''}>{v.diasInstalacao !== null ? `${v.diasInstalacao} d` : ''}</td>
-                                    <td style={fixa(4)}>
-                                        {l.atrasadas.length > 0 && (
-                                            <div data-coluna-atrasado="" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                                {l.atrasadas.map((b, i) => comPainel(b, (
-                                                    <span data-barra-atrasada={b.chave} data-fase={b.fase}
-                                                        style={{ cursor: 'pointer', background: corDoEstado('VENCIDO'), color: '#fff', borderRadius: 3, padding: '0 4px', fontSize: 10, whiteSpace: 'nowrap', display: 'inline-block' }}>
-                                                        {rotulo(b.categoria)} · {b.fase === 'COMPRA' ? 'comprar' : 'receber'} até {ddmm(b.fim)}
-                                                    </span>
-                                                ), `atrasada-${b.chave}-${i}`))}
-                                            </div>
-                                        )}
-                                    </td>
-                                    {dias.map((dia, k) => (
-                                        <td key={dia} data-coluna-hoje={k === 0 ? 'sim' : undefined} style={celulaDoDia(k, { position: 'relative', overflow: 'visible' })}>
-                                            {conteudoDoDia(l, dia)}
-                                        </td>
-                                    ))}
+                                    <td style={estilo} data-celula="instalacao">{d.instalacao.map(chipDoMarco)}</td>
+                                    <td style={estilo} data-celula="producao">{d.producao.map(chipDoMarco)}</td>
+                                    {TIPOS_DE_TAREFA.map((tipo) => <td key={tipo} style={estilo} data-celula={tipo}>{d.tarefas[tipo].map(chipDaTarefa)}</td>)}
                                 </tr>
                             )
                         })}
                     </tbody>
                 </table>
             </div>
-            <Modal open={!!aberta} onCancel={() => setAberta(null)} footer={null} width={320} destroyOnClose title={aberta ? rotulo(aberta.categoria) : ''}>
-                {aberta && <PainelDaCategoria key={aberta.chave} barra={aberta} rotulo={rotulo(aberta.categoria)} podeAgir={podeAgir}
+            <Modal open={!!aberta} onCancel={() => setAberta(null)} footer={null} width={340} destroyOnClose title={aberta ? rotulo(aberta.categoria) : ''}>
+                {aberta && <PainelDaCategoria key={aberta.chave} pedido={aberta} rotulo={rotulo(aberta.categoria)} podeAgir={podeAgir}
                     aoAgir={async (c) => { const e = await aoAgir(c); if (!e) setAberta(null); return e }}
                     aoAbrirMateriais={(c) => { setAberta(null); setMateriaisDe(c) }} />}
             </Modal>
@@ -385,18 +259,18 @@ export function LinhaDoTempoDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
                 title={materiaisDe ? `Materiais — ${rotulo(materiaisDe.categoria)}` : ''}>
                 {materiaisDe && <ListaDeMateriais linha={materiaisDe} lerMateriais={lerMateriais} />}
             </Modal>
-        </>
+        </div>
     )
 }
 
-/** A tela: os avisos do servidor e a linha do tempo. */
+/** A tela: os avisos do servidor e a agenda. */
 export function PainelDosPedidos(props: Props) {
     const { dados } = props
     return (
         <>
             {dados.avisos.map((a) => <Alert key={a} type="warning" showIcon style={{ marginBottom: 12 }} message={a} data-aviso-dos-pedidos="" />)}
             {!dados.podeEditar && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Você pode ver os pedidos, mas não marcá-los como comprados ou recebidos (permissão do módulo Pedidos)." />}
-            <LinhaDoTempoDosPedidos {...props} />
+            <AgendaDoComprador {...props} />
         </>
     )
 }

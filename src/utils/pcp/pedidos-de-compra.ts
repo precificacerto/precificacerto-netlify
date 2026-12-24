@@ -23,7 +23,7 @@
  *  - o destaque por modo: na COMPRA, efetivado = comprado ou recebido; no RECEBIMENTO, efetivado = recebido. O que não foi efetivado leva a
  *    situação da data limite (vencido, hoje, próximos 7 dias, no prazo) — vencido no recebimento é "ir atrás do material".
  */
-import { DIAS_DA_JANELA_PROXIMA, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria, type Situacao } from './datas-do-pcp'
+import { DIAS_DA_JANELA_PROXIMA, cronogramaDaObra, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
 
 export type StatusDoPedido = 'ABERTO' | 'COMPRADO' | 'RECEBIDO'
 export type ModoDaGrade = 'COMPRA' | 'RECEBIMENTO'
@@ -37,6 +37,9 @@ export type PedidoDeCompra = {
     entrega: string
     /** Os dias de instalação da obra (do orçamento); nulo = não informado. */
     diasInstalacao: number | null
+    /** O cronograma da obra (`cronogramaDaObra`): o início da instalação (nulo sem os dias) e o fim da produção, de onde os prazos contam. */
+    inicioInstalacao: string | null
+    fimProducao: string
     categoria: string
     /** O início da cotação: limite de compra − dias de cotação da categoria. */
     inicioCotacao: Marco
@@ -61,8 +64,9 @@ export function montarPedidos(
     const fora: PedidoDeCompra[] = []
     for (const o of [...obras].sort((a, b) => (a.entrega < b.entrega ? -1 : a.entrega > b.entrega ? 1 : (a.cliente ?? '').localeCompare(b.cliente ?? '', 'pt-BR') || a.vendaId.localeCompare(b.vendaId)))) {
         const extras = registros.filter((r) => r.vendaId === o.vendaId && !colunas.includes(r.categoria)).map((r) => r.categoria).sort()
+        const cron = cronogramaDaObra(o.entrega, o.diasInstalacao)
         for (const categoria of [...colunas, ...extras]) {
-            const m = marcosDaCategoria(o.entrega, categoria, prazoDe.get(categoria), hoje)
+            const m = marcosDaCategoria(cron.fimProducao, categoria, prazoDe.get(categoria), hoje)
             const r = registroDe.get(chaveDoPedido(o.vendaId, categoria))
             fora.push({
                 chave: chaveDoPedido(o.vendaId, categoria),
@@ -71,6 +75,8 @@ export function montarPedidos(
                 cliente: o.cliente,
                 entrega: o.entrega,
                 diasInstalacao: o.diasInstalacao,
+                inicioInstalacao: cron.inicioInstalacao,
+                fimProducao: cron.fimProducao,
                 categoria,
                 inicioCotacao: m.cotacao,
                 limiteCompra: m.compra,
@@ -97,6 +103,8 @@ export type PedidoDaVenda = {
     cliente: string | null
     entrega: string
     diasInstalacao: number | null
+    inicioInstalacao: string | null
+    fimProducao: string
     celulas: PedidoDeCompra[]
     compradas: number
     recebidas: number
@@ -110,7 +118,7 @@ export function pedidosPorVenda(celulas: readonly PedidoDeCompra[]): PedidoDaVen
     for (const c of celulas) {
         let p = porVenda.get(c.vendaId)
         if (!p) {
-            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, diasInstalacao: c.diasInstalacao, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
+            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, diasInstalacao: c.diasInstalacao, inicioInstalacao: c.inicioInstalacao, fimProducao: c.fimProducao, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
             porVenda.set(c.vendaId, p)
         }
         p.celulas.push(c)
@@ -157,196 +165,139 @@ export function estadoNoPcp(p: Pick<PedidoDeCompra, 'status' | 'limiteCompra' | 
     return p.status === 'COMPRADO' ? 'COMPRADO' : 'NAO_COMPRADO'
 }
 
-// ── A LINHA DO TEMPO DOS PEDIDOS (a tela do comprador) ──────────────────────────────────────────────────────────────────────────────────
-
-/**
- * As BANDEIRAS de uma categoria (dono do produto, 24/12/2026): a "engenharia de cronograma" a partir da entrega e dos prazos — o início da
- * cotação, o limite de compra, o limite de recebimento e a entrega/instalação. Cada uma no seu dia. Efetivada: a cotação e a compra quando
- * comprado; o recebimento quando recebido; a entrega nunca (é a data do cliente). A que não tem data (prazo não configurado) não vira bandeira.
- */
-export type TipoDeBandeira = 'COTACAO' | 'COMPRA' | 'RECEBIMENTO' | 'ENTREGA'
-export const ORDEM_DAS_BANDEIRAS: readonly TipoDeBandeira[] = ['COTACAO', 'COMPRA', 'RECEBIMENTO', 'ENTREGA']
-export const ROTULO_DA_BANDEIRA: Record<TipoDeBandeira, string> = {
-    COTACAO: 'início da cotação', COMPRA: 'limite de compra', RECEBIMENTO: 'limite de recebimento', ENTREGA: 'entrega / instalação',
-}
-export type Bandeira = { tipo: TipoDeBandeira; data: string; efetivada: boolean; situacao: Situacao }
-
-export function bandeirasDoPedido(p: PedidoDeCompra, hoje: string): Bandeira[] {
-    const comprado = p.status !== 'ABERTO'
-    const datas: Record<TipoDeBandeira, { marco: Marco; efetivada: boolean }> = {
-        COTACAO: { marco: p.inicioCotacao, efetivada: comprado },
-        COMPRA: { marco: p.limiteCompra, efetivada: comprado },
-        RECEBIMENTO: { marco: p.limiteRecebimento, efetivada: p.status === 'RECEBIDO' },
-        ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: false },
-    }
-    const fora: Bandeira[] = []
-    for (const tipo of ORDEM_DAS_BANDEIRAS) {
-        const { marco, efetivada } = datas[tipo]
-        if (marco.estado === 'DATA') fora.push({ tipo, data: marco.data, efetivada, situacao: situacaoDaData(marco.data, hoje) })
-    }
-    return fora
-}
-
-/** Atrasada: antes de hoje e não efetivada (vai para a coluna "Atrasado", junto ao nome). */
-export const ehAtrasada = (b: Bandeira) => !b.efetivada && b.situacao === 'VENCIDO'
-
-export type SublinhaDoTempo = { pedido: PedidoDeCompra; bandeiras: Bandeira[] }
-export type LinhaDoTempo = { venda: PedidoDaVenda; sublinhas: SublinhaDoTempo[] }
-
-/**
- * O FUNIL DOS PEDIDOS (dono do produto, 25/12/2026: "vai ter que ser um pouco diferente o modelo que eu havia dito [...] Do lado esquerdo vai ser
- * o dia, vai ser o nome do cliente e o time, que é a data da entrega [...] lá na última coluna nós temos que ter a data de saída, é a data de
- * entrega"). Um bloco por venda (o pedido inteiro) com uma sublinha por categoria, na ORDEM DA DATA DE ENTREGA (depois o cliente); as sublinhas
- * na ordem das colunas do PCP. A cascata reversa de cada sublinha (cotação → compra → recebimento → entrega) anda para a entrega da venda.
- */
-export function linhaDoTempo(celulas: readonly PedidoDeCompra[], hoje: string): LinhaDoTempo[] {
-    return pedidosPorVenda(celulas)
-        .filter((v) => !vendaEntregue(v, hoje))
-        .map((venda) => ({ venda, sublinhas: venda.celulas.map((pedido) => ({ pedido, bandeiras: bandeirasDoPedido(pedido, hoje) })) }))
-        .sort((a, b) => a.venda.entrega.localeCompare(b.venda.entrega) || (a.venda.cliente ?? '').localeCompare(b.venda.cliente ?? '', 'pt-BR') || a.venda.vendaId.localeCompare(b.venda.vendaId))
-}
+// ── A AGENDA DO COMPRADOR (a tela dos Pedidos) ────────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * A OBRA ENTREGUE SAI (dono do produto, 25/12/2026: "Quando for entregue, vai subindo [...] a obra que está sendo entregue no exato momento é a
  * mais do topo"). Não há no sistema um registro de "entregue"; a regra usada é a que dá para ler sem inventar: a entrega já passou (antes de
- * hoje) E todas as categorias estão recebidas. A entrega de hoje ainda aparece (é a do topo); a que passou com material faltando continua (há o
- * que cobrar).
+ * hoje) E todas as categorias estão recebidas. A entrega de hoje ainda aparece; a que passou com material faltando continua (há o que cobrar).
  */
 export function vendaEntregue(v: Pick<PedidoDaVenda, 'entrega' | 'situacao'>, hoje: string): boolean {
     return v.situacao === 'COMPLETO' && diasAte(v.entrega, hoje) < 0
 }
 
-/**
- * OS SEGMENTOS (as barras, estilo Gantt) de uma sublinha — dono do produto, 25/12/2026: "O perfil da obra fica dentro das colunas dos dias, a
- * partir do dia em que deve iniciar a compra até a data limite em que deve efetivar a compra [...] na cor de compra". Por estado:
- *  - NÃO COMPRADO: a NEGOCIAÇÃO/COMPRA, do início da cotação (ou do limite de compra, sem dias de cotação) até o limite de compra, CINZA; e o
- *    RECEBIMENTO PREVISTO, do dia seguinte ao limite de compra até o limite de recebimento, tracejado em cinza (a cascata inteira);
- *  - COMPRADO: o RECEBIMENTO, da data da compra até o limite de recebimento (sem limite, até a entrega), AZUL;
- *  - RECEBIDO: da data do recebimento até a entrega, VERDE (o material está na empresa).
- * O segmento cujo fim já passou sem efetivar fica VERMELHO (vencido: vai para a coluna Atrasado). A entrega é um marco à parte. As quatro cores
- * são as do PCP, e só elas (dono do produto, 25/12/2026: "é para respeitar a mesma cor do não comprado, do atrasado, do comprado e do recebido").
- */
-export type FaseDoSegmento = 'COMPRA' | 'RECEBIMENTO_PREVISTO' | 'RECEBIMENTO' | 'RECEBIDO'
-/** A cor da barra é o MESMO estado da célula do PCP (`EstadoNoPcp`), e a cor sai da mesma função (`corDoEstado`): uma régua só para as duas telas. */
-export type Segmento = { fase: FaseDoSegmento; inicio: string; fim: string; cor: EstadoNoPcp; previsto: boolean; vencido: boolean }
+/** As vendas (pedidos inteiros) que ainda estão na agenda: a entregue sai. Ordem: a entrega, o cliente, a venda. */
+export function vendasEmAberto(celulas: readonly PedidoDeCompra[], hoje: string): PedidoDaVenda[] {
+    return pedidosPorVenda(celulas).filter((v) => !vendaEntregue(v, hoje))
+        .sort((a, b) => a.entrega.localeCompare(b.entrega) || (a.cliente ?? '').localeCompare(b.cliente ?? '', 'pt-BR') || a.vendaId.localeCompare(b.vendaId))
+}
 
-export function segmentosDoPedido(p: PedidoDeCompra, hoje: string): Segmento[] {
-    const passou = (d: string) => diasAte(d, hoje) < 0
-    const seg = (fase: FaseDoSegmento, inicio: string, fim: string, cor: EstadoNoPcp, previsto = false): Segmento => {
-        const [a, b] = inicio <= fim ? [inicio, fim] : [fim, inicio]
-        const vencido = !previsto && cor !== 'RECEBIDO' && passou(b)
-        return { fase, inicio: a, fim: b, cor: vencido ? 'VENCIDO' : cor, previsto, vencido }
+/**
+ * AS TAREFAS (dono do produto, 25/12/2026): "Cada categoria está numa contagem regressiva a partir da data de entrega [...] 15/04 eu entrego o
+ * cliente Joãozinho. Em 15/02 vai estar mencionado que deve ser feito o orçamento daquele material. Mas o nome do Joãozinho só aparece em
+ * 15/04". Cada categoria de cada obra vira até três tarefas, cada uma no SEU dia:
+ *  - ORÇAR/NEGOCIAR: do início da cotação até o limite de compra. A tarefa cai no PRIMEIRO dia do período e diz "até dd/mm" (o último dia do
+ *    período é o da tarefa de comprar, que o marca); começada antes de hoje e ainda aberta, cai em hoje com "desde dd/mm". Sem dias de cotação
+ *    (ou zero), não há tarefa de orçar;
+ *  - COMPRAR: no dia do limite de compra;
+ *  - RECEBER: no dia do limite de recebimento.
+ * A COR é a da régua do PCP (`corDoEstado`): o material recebido é verde em todas; comprado, azul (inclusive a de receber, que aguarda); não
+ * comprado, cinza; e a tarefa cujo limite passou sem ser feita é VERMELHA e sobe para HOJE com "venceu dd/mm". A de orçar vencida não se
+ * repete: o limite dela é o mesmo da de comprar, que já aparece vencida. A tarefa já feita cujo dia passou não aparece.
+ */
+export type TipoDeTarefa = 'ORCAR' | 'COMPRAR' | 'RECEBER'
+export const TIPOS_DE_TAREFA: readonly TipoDeTarefa[] = ['ORCAR', 'COMPRAR', 'RECEBER']
+export type Tarefa = {
+    chave: string
+    tipo: TipoDeTarefa
+    pedido: PedidoDeCompra
+    /** O dia (a linha da agenda) em que a tarefa aparece. */
+    dia: string
+    /** ORÇAR: o limite de compra (o fim do período). */
+    ate: string | null
+    /** ORÇAR começado antes de hoje e ainda em aberto: o início do período. */
+    desde: string | null
+    /** O limite que passou sem a tarefa feita (a tarefa sobe para hoje). */
+    venceu: string | null
+    cor: EstadoNoPcp
+}
+
+export function tarefasDoPedido(p: PedidoDeCompra, hoje: string): Tarefa[] {
+    const data = (m: Marco) => (m.estado === 'DATA' ? m.data : null)
+    const compra = data(p.limiteCompra)
+    const receb = data(p.limiteRecebimento)
+    const cotacao = data(p.inicioCotacao)
+    const fora: Tarefa[] = []
+    const por = (tipo: TipoDeTarefa, inicio: string, limite: string, ate: string | null) => {
+        const feita = tipo === 'RECEBER' ? p.status === 'RECEBIDO' : p.status !== 'ABERTO'
+        const vencida = !feita && diasAte(limite, hoje) < 0
+        if (vencida && tipo === 'ORCAR') return
+        if (feita && diasAte(inicio, hoje) < 0) return
+        const cor: EstadoNoPcp = p.status === 'RECEBIDO' ? 'RECEBIDO' : vencida ? 'VENCIDO' : p.status === 'COMPRADO' ? 'COMPRADO' : 'NAO_COMPRADO'
+        const antes = diasAte(inicio, hoje) < 0
+        fora.push({
+            chave: `${p.chave}/${tipo}`, tipo, pedido: p, dia: antes ? hoje : inicio, ate,
+            desde: !vencida && antes ? inicio : null, venceu: vencida ? limite : null, cor,
+        })
     }
-    const compra = p.limiteCompra.estado === 'DATA' ? p.limiteCompra.data : null
-    const receb = p.limiteRecebimento.estado === 'DATA' ? p.limiteRecebimento.data : null
-    if (p.status === 'RECEBIDO') return p.recebidoEm ? [seg('RECEBIDO', p.recebidoEm, p.entrega, 'RECEBIDO')] : []
-    if (p.status === 'COMPRADO') return p.compradoEm ? [seg('RECEBIMENTO', p.compradoEm, receb ?? p.entrega, 'COMPRADO')] : []
-    const fora: Segmento[] = []
-    if (compra) {
-        fora.push(seg('COMPRA', p.inicioCotacao.estado === 'DATA' ? p.inicioCotacao.data : compra, compra, 'NAO_COMPRADO'))
-        // o previsto começa no dia seguinte ao limite de compra: as duas barras da mesma categoria cabem na mesma faixa, uma atrás da outra
-        if (receb && diasAte(receb, compra) >= 1) fora.push(seg('RECEBIMENTO_PREVISTO', diasAntes(compra, -1), receb, 'NAO_COMPRADO', true))
-    }
+    if (cotacao && compra && cotacao < compra) por('ORCAR', cotacao, compra, compra)
+    if (compra) por('COMPRAR', compra, compra, null)
+    if (receb) por('RECEBER', receb, receb, null)
     return fora
 }
 
 /**
- * AS FAIXAS DA OBRA (dono do produto, 25/12/2026: "o perfil, o componente, a ferragem não têm uma única linha. Isso não existe. Existe a tabela
- * que funciona todos os dias daqui para frente"): UMA linha por obra, e as barras de todas as categorias DENTRO dela, empilhadas só quando se
- * sobrepõem. Cada barra começa no máximo entre o seu início e hoje (a que começou antes leva `desde`); as que acabaram antes de hoje sem efetivar
- * vão para `atrasadas` (a coluna Atrasado); as efetivadas que acabaram antes de hoje não aparecem. O empilhamento é o guloso por início (a
- * faixa mais de cima em que a barra cabe), na ordem das colunas do PCP para o mesmo início: o mínimo de faixas, sempre as mesmas de dia a dia.
+ * Os MARCOS DA OBRA na agenda (25/12/2026: "A instalação vai ser assim: se for 5 dias, vai ter 5 vezes o nome do cliente [...] E a produção,
+ * que representa a finalização dentro da empresa, vai ser aquele último dia"): a INSTALAÇÃO, uma vez em cada um dos N dias anteriores à entrega
+ * (`n` de N), e o FIM DA PRODUÇÃO no seu dia (`cronogramaDaObra`). A entrega é a linha do próprio dia (coluna Entrega). Só os de hoje em diante:
+ * o que já passou não tem o que fazer.
  */
-export type Barra = Segmento & { categoria: string; chave: string; pedido: PedidoDeCompra; inicioVisivel: string; desde: string | null }
-export function faixasDaObra(
-    sublinhas: readonly SublinhaDoTempo[], hoje: string, incluir: (fase: FaseDoSegmento) => boolean = () => true,
-): { faixas: Barra[][]; atrasadas: Barra[] } {
-    const todas: Barra[] = []
-    sublinhas.forEach((s) => {
-        for (const x of segmentosDoPedido(s.pedido, hoje)) {
-            if (!incluir(x.fase)) continue
-            const antes = diasAte(x.inicio, hoje) < 0
-            todas.push({ ...x, categoria: s.pedido.categoria, chave: s.pedido.chave, pedido: s.pedido, inicioVisivel: antes ? hoje : x.inicio, desde: antes ? x.inicio : null })
+export type MarcoDaObra = { tipo: 'INSTALACAO' | 'PRODUCAO'; venda: PedidoDaVenda; dia: string; n: number | null }
+export function marcosDaObra(v: PedidoDaVenda, hoje: string): MarcoDaObra[] {
+    const fora: MarcoDaObra[] = []
+    if (v.inicioInstalacao && v.diasInstalacao) {
+        for (let k = 0; k < v.diasInstalacao; k++) {
+            const dia = diasAntes(v.inicioInstalacao, -k)
+            if (diasAte(dia, hoje) >= 0) fora.push({ tipo: 'INSTALACAO', venda: v, dia, n: k + 1 })
         }
-    })
-    const atrasadas = todas.filter((b) => b.vencido)
-    const ordem = new Map(sublinhas.map((s, i) => [s.pedido.categoria, i]))
-    const visiveis = todas.filter((b) => diasAte(b.fim, hoje) >= 0)
-        .sort((a, b) => a.inicioVisivel.localeCompare(b.inicioVisivel) || (ordem.get(a.categoria) ?? 0) - (ordem.get(b.categoria) ?? 0))
-    const faixas: Barra[][] = []
-    for (const b of visiveis) {
-        const livre = faixas.find((f) => f[f.length - 1].fim < b.inicioVisivel)
-        if (livre) livre.push(b); else faixas.push([b])
     }
-    return { faixas, atrasadas }
-}
-
-/** A barra de uma faixa que cobre o dia, ou nulo. */
-export const barraDoDia = (faixa: readonly Barra[], dia: string): Barra | null => faixa.find((b) => b.inicioVisivel <= dia && dia <= b.fim) ?? null
-
-/**
- * A INSTALAÇÃO da obra (dono do produto, 25/12/2026: "a coluna da instalação, a quantidade de dias que levarão para finalizar aquela obra"):
- * vem depois da entrega e dura os dias informados — de entrega + 1 até entrega + dias (3 dias de instalação = os 3 dias seguintes à entrega).
- * Assim a entrega ("E") e a instalação dividem a mesma faixa na linha da obra, uma atrás da outra. Sem os dias (nulo: não informado), não há
- * período: nada se desenha, e a coluna Instalação fica vazia.
- */
-export function periodoDaInstalacao(entrega: string, dias: number | null): { inicio: string; fim: string } | null {
-    if (dias === null || !Number.isInteger(dias) || dias < 1) return null
-    return { inicio: diasAntes(entrega, -1), fim: diasAntes(entrega, -dias) }
-}
-
-/**
- * Os dias das colunas: de HOJE até a maior entrega das vendas ABERTAS (as que ainda não estão completas) — ou o fim da instalação dela, se houver —,
- * no mínimo +90, para que a entrega de cada venda caia na sua coluna. Teto de um ano (`DIAS_MAXIMOS_DA_LINHA_DO_TEMPO`).
- */
-export const DIAS_DA_LINHA_DO_TEMPO = 90
-export const DIAS_MAXIMOS_DA_LINHA_DO_TEMPO = 366
-export function diasDaLinhaDoTempo(hoje: string, blocos: readonly LinhaDoTempo[] = []): string[] {
-    const abertas = blocos.filter((b) => b.venda.situacao !== 'COMPLETO')
-        .map((b) => diasAte(periodoDaInstalacao(b.venda.entrega, b.venda.diasInstalacao)?.fim ?? b.venda.entrega, hoje))
-    const dias = Math.min(DIAS_MAXIMOS_DA_LINHA_DO_TEMPO, Math.max(DIAS_DA_LINHA_DO_TEMPO, ...abertas))
-    return Array.from({ length: dias + 1 }, (_, i) => diasAntes(hoje, -i))
-}
-
-/**
- * O EIXO VERTICAL — os DIAS DE ENTREGA (dono do produto, 25/12/2026: "na borda esquerda a coluna do dia do mês, na segunda o dia da semana; ou
- * seja, alinhado pelo dia da entrega [...] teremos os dias correndo na horizontal e na vertical"). Um calendário contínuo, uma linha por dia de
- * HOJE até a entrega mais distante (no mínimo +120, teto de um ano), INCLUSIVE os dias sem entrega (`bloco` nulo: a linha vazia). O dia com mais
- * de uma obra tem uma linha por obra sob a mesma data (`primeiraDoDia` só na primeira). A obra com a entrega já passada e ainda não entregue
- * (falta receber) fica no topo, antes de hoje — há o que cobrar; a que passa do teto vem no fim, só com a sua linha.
- */
-export const DIAS_DO_CALENDARIO_DE_ENTREGAS = 120
-export type LinhaDoCalendario = { dia: string; bloco: LinhaDoTempo | null; primeiraDoDia: boolean }
-export function linhasDoCalendario(blocos: readonly LinhaDoTempo[], hoje: string): LinhaDoCalendario[] {
-    const ordenados = [...blocos].sort((a, b) => a.venda.entrega.localeCompare(b.venda.entrega))
-    const maior = Math.max(DIAS_DO_CALENDARIO_DE_ENTREGAS, ...ordenados.map((b) => diasAte(b.venda.entrega, hoje)))
-    const fim = diasAntes(hoje, -Math.min(DIAS_MAXIMOS_DA_LINHA_DO_TEMPO, maior))
-    const porDia = new Map<string, LinhaDoTempo[]>()
-    for (const b of ordenados) porDia.set(b.venda.entrega, [...(porDia.get(b.venda.entrega) ?? []), b])
-    const fora: LinhaDoCalendario[] = []
-    const doDia = (dia: string, lista: readonly LinhaDoTempo[]) => lista.forEach((bloco, i) => fora.push({ dia, bloco, primeiraDoDia: i === 0 }))
-    for (const dia of [...porDia.keys()].filter((d) => d < hoje)) doDia(dia, porDia.get(dia) ?? [])
-    for (let dia = hoje; dia <= fim; dia = diasAntes(dia, -1)) {
-        const lista = porDia.get(dia)
-        if (lista) doDia(dia, lista); else fora.push({ dia, bloco: null, primeiraDoDia: true })
-    }
-    for (const dia of [...porDia.keys()].filter((d) => d > fim)) doDia(dia, porDia.get(dia) ?? [])
+    if (diasAte(v.fimProducao, hoje) >= 0) fora.push({ tipo: 'PRODUCAO', venda: v, dia: v.fimProducao, n: null })
     return fora
 }
 
 /**
- * O RESUMO DE CADA DIA ("na coluna do dia 1 eu tenho que comprar, orçar o pedido tal"): quantas AÇÕES do comprador caem no dia — as bandeiras de
- * cotação, compra e recebimento não efetivadas. A entrega não é ação do comprador e não conta. As atrasadas contam em `atrasadas`.
+ * A AGENDA: um calendário VERTICAL, uma linha por dia, de HOJE até o último dia com alguma coisa (no mínimo +120; contínuo até um ano), os dias
+ * vazios inclusive. Antes de hoje, só os dias de entrega de obra que passou sem estar entregue (há o que cobrar); depois do teto, só os dias com
+ * alguma coisa. Em cada dia: as ENTREGAS (as obras), os marcos de INSTALAÇÃO e de PRODUÇÃO, e as tarefas por tipo — as vencidas primeiro (só em
+ * hoje), depois pela entrega e pela ordem das colunas do PCP. `codigos`: as vendas que entregam no MESMO dia que outra (o chip leva o código).
  */
-export function acoesPorDia(blocos: readonly LinhaDoTempo[]): { porDia: Map<string, number>; atrasadas: number } {
-    const porDia = new Map<string, number>()
-    let atrasadas = 0
-    for (const b of blocos) for (const s of b.sublinhas) for (const x of s.bandeiras) {
-        if (x.tipo === 'ENTREGA' || x.efetivada) continue
-        if (ehAtrasada(x)) { atrasadas += 1; continue }
-        porDia.set(x.data, (porDia.get(x.data) ?? 0) + 1)
+export const DIAS_MINIMOS_DA_AGENDA = 120
+export const DIAS_MAXIMOS_DA_AGENDA = 366
+export type DiaDaAgenda = {
+    dia: string
+    entregas: PedidoDaVenda[]
+    instalacao: MarcoDaObra[]
+    producao: MarcoDaObra[]
+    tarefas: Record<TipoDeTarefa, Tarefa[]>
+}
+export function agendaDoComprador(celulas: readonly PedidoDeCompra[], hoje: string): { dias: DiaDaAgenda[]; vendas: PedidoDaVenda[]; codigos: Map<string, string> } {
+    const vendas = vendasEmAberto(celulas, hoje)
+    const porDia = new Map<string, DiaDaAgenda>()
+    const doDia = (dia: string) => {
+        let d = porDia.get(dia)
+        if (!d) { d = { dia, entregas: [], instalacao: [], producao: [], tarefas: { ORCAR: [], COMPRAR: [], RECEBER: [] } }; porDia.set(dia, d) }
+        return d
     }
-    return { porDia, atrasadas }
+    // a ordem de cada célula: a da venda (pela entrega) e, dentro dela, a das colunas do PCP
+    const ordem = new Map(vendas.flatMap((v) => v.celulas).map((c, i) => [c.chave, i]))
+    for (const v of vendas) {
+        doDia(v.entrega).entregas.push(v)
+        for (const m of marcosDaObra(v, hoje)) (m.tipo === 'INSTALACAO' ? doDia(m.dia).instalacao : doDia(m.dia).producao).push(m)
+        for (const c of v.celulas) for (const t of tarefasDoPedido(c, hoje)) doDia(t.dia).tarefas[t.tipo].push(t)
+    }
+    const ordemDaCategoria = (t: Tarefa) => ordem.get(t.pedido.chave) ?? 0
+    for (const d of porDia.values()) for (const tipo of TIPOS_DE_TAREFA) {
+        d.tarefas[tipo].sort((a, b) => (a.venceu ? 0 : 1) - (b.venceu ? 0 : 1) || (a.venceu ?? '').localeCompare(b.venceu ?? '') || ordemDaCategoria(a) - ordemDaCategoria(b))
+    }
+    const maior = Math.max(DIAS_MINIMOS_DA_AGENDA, ...[...porDia.keys()].map((d) => diasAte(d, hoje)))
+    const fim = diasAntes(hoje, -Math.min(DIAS_MAXIMOS_DA_AGENDA, maior))
+    const continuos: string[] = []
+    for (let dia = hoje; dia <= fim; dia = diasAntes(dia, -1)) continuos.push(dia)
+    const dias = [...new Set([...[...porDia.keys()].filter((d) => d < hoje), ...continuos, ...[...porDia.keys()].filter((d) => d > fim)])].sort()
+    const contagem = new Map<string, number>()
+    for (const v of vendas) contagem.set(v.entrega, (contagem.get(v.entrega) ?? 0) + 1)
+    const codigos = new Map(vendas.filter((v) => (contagem.get(v.entrega) ?? 0) > 1).map((v) => [v.vendaId, v.codigoDaVenda ?? v.vendaId.slice(0, 8)]))
+    return { dias: dias.map((d) => porDia.get(d) ?? { dia: d, entregas: [], instalacao: [], producao: [], tarefas: { ORCAR: [], COMPRAR: [], RECEBER: [] } }), vendas, codigos }
 }
 
 // ── AS AÇÕES (a rota valida antes de gravar; o banco confere de novo pelas CHECKs) ───────────────────────────────────────────────────────

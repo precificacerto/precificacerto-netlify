@@ -29,12 +29,13 @@ export const CATEGORIAS_DO_EXEMPLO = [
 const COLUNAS = CATEGORIAS_DO_EXEMPLO.map((c) => c.chave)
 
 /**
- * Os prazos do exemplo. Perfil: compra 35 dias antes da entrega, 5 de cotação (recebimento 25, preparo 15) — a correção de 25/12/2026 pede que a
- * obra de ABRIL comece a cotação do Perfil no início de MARÇO ("deverá constar na coluna do dia 2 de março"): 35 + 5 = 40 dias antes da entrega.
+ * Os prazos do exemplo, em dias ANTES DO FIM DA PRODUÇÃO (`cronogramaDaObra`). Perfil: compra 48, cotação 5 (recebimento 35, preparo 20) —
+ * o caso do dono do produto (25/12/2026): "15/04 eu entrego o cliente Joãozinho. Em 15/02 vai estar mencionado que deve ser feito o orçamento
+ * daquele material." Com 5 dias de instalação, a produção fecha em 09/04, e 48 + 5 = 53 dias antes dela é 15/02.
  * Vidro 25/10/5 e 5; Ferragens 30/20/10 e 3; Acessórios e Vedação 20/10/5 e 2.
  */
 export const PRAZOS_DO_EXEMPLO: PrazoDaCategoria[] = [
-    { categoria: 'PERFIL', diasCompra: 35, diasRecebimento: 25, diasPreparo: 15, diasCotacao: 5 },
+    { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 },
     { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 },
     { categoria: 'FERRAGENS', diasCompra: 30, diasRecebimento: 20, diasPreparo: 10, diasCotacao: 3 },
     { categoria: 'ACESSORIOS_VEDACAO', diasCompra: 20, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 2 },
@@ -46,15 +47,16 @@ const id = idDoExemplo
 /**
  * As vendas fictícias, relativas a hoje: entregas de hoje+10 a hoje+120 (a de +70 cai em março quando hoje é o fim de dezembro), cada uma com os
  * seus dias de instalação (3 a 15).
- *  - a 8: o Perfil começa a cotação HOJE (25/12/2026, dono do produto: "5 dias para negociar [o perfil], então vai de 25/12 até 30/12"): com os
- *    prazos do Perfil (35 + 5), a entrega é hoje + 40 — pelo mesmo motor, sem atalho;
- *  - a 10: a obra de ABRIL ("a obra que será entregue em abril deverá constar na coluna do dia 2 de março"): entrega hoje + 107 (11/04 quando hoje
- *    é 25/12), e a cotação do Perfil começa 40 dias antes, em 02/03.
+ *  - a 10: a obra do JOÃOZINHO do dono do produto — entrega hoje + 111 (15/04 quando hoje é 25/12), 5 dias de instalação (10/04 a 14/04), a
+ *    produção fecha em 09/04, e "Orçar Perfil · p/ 15/04" cai em 15/02;
+ *  - a 8: o Perfil começa a cotação HOJE ("5 dias para negociar [o perfil], então vai de 25/12 até 30/12"): com 7 dias de instalação e os prazos
+ *    do Perfil (48 + 5), a entrega é hoje + 61 — pelo mesmo motor, sem atalho;
+ *  - a 5 e a 9 entregam no MESMO dia (hoje + 70): os materiais delas levam o código da obra.
  */
 const OBRAS: Array<{ n: number; dias: number; instalacao: number }> = [
     { n: 1, dias: 10, instalacao: 5 }, { n: 2, dias: 20, instalacao: 8 }, { n: 3, dias: 30, instalacao: 3 }, { n: 4, dias: 55, instalacao: 12 },
-    { n: 5, dias: 70, instalacao: 10 }, { n: 6, dias: 95, instalacao: 6 }, { n: 7, dias: 120, instalacao: 15 }, { n: 8, dias: 40, instalacao: 7 },
-    { n: 9, dias: 80, instalacao: 4 }, { n: 10, dias: 107, instalacao: 9 },
+    { n: 5, dias: 70, instalacao: 10 }, { n: 6, dias: 95, instalacao: 6 }, { n: 7, dias: 120, instalacao: 15 }, { n: 8, dias: 61, instalacao: 7 },
+    { n: 9, dias: 70, instalacao: 4 }, { n: 10, dias: 111, instalacao: 5 },
 ]
 export function obrasDoExemplo(hoje: string): ObraDoPcp[] {
     return OBRAS.map(({ n, dias, instalacao }) => ({

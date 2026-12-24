@@ -43,9 +43,9 @@ type Rascunho = Record<string, { diasCompra: number | null; diasRecebimento: num
  * para trás: ela é o passo mais distante (começa antes do limite de compra). É contada em dias ANTES DO LIMITE DE COMPRA, não da entrega.
  */
 const CAMPOS = [
-    { campo: 'diasPreparo', titulo: 'Preparo (dias antes da entrega, opcional)' },
-    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes da entrega)' },
-    { campo: 'diasCompra', titulo: 'Compra (dias antes da entrega)' },
+    { campo: 'diasPreparo', titulo: 'Preparo (dias antes do fim da produção, opcional)' },
+    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes do fim da produção)' },
+    { campo: 'diasCompra', titulo: 'Compra (dias antes do fim da produção)' },
     { campo: 'diasCotacao', titulo: 'Cotação (dias antes do limite de compra)' },
 ] as const
 
@@ -91,8 +91,8 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
         <>
             <Alert
                 type="info" showIcon style={{ marginBottom: 12 }}
-                message="Quantos dias ANTES da previsão de entrega cada categoria tem de estar preparada, recebida e comprada — da entrega para trás —, e quantos dias a cotação leva antes do limite de compra."
-                description="Exemplo do vidro: preparo (encaixilhar) 5 dias antes, recebimento 10 dias antes, compra 25 dias antes, e 5 dias de cotação (começa 30 dias antes da entrega). Perfil de PVC: recebimento 30, compra 50. Vazio é prazo não configurado — não é zero."
+                message="Quantos dias ANTES DO FIM DA PRODUÇÃO cada categoria tem de estar preparada, recebida e comprada — e quantos dias a cotação leva antes do limite de compra. O fim da produção é a entrega menos os dias de instalação do orçamento (sem eles, a própria entrega)."
+                description="Exemplo do vidro: preparo (encaixilhar) 5 dias antes, recebimento 10 dias antes, compra 25 dias antes, e 5 dias de cotação (começa 30 dias antes do fim da produção). Perfil de PVC: recebimento 30, compra 50. Vazio é prazo não configurado — não é zero."
             />
             {!dados.podeEditar && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Você pode ver os prazos, mas não editá-los (permissão do módulo PCP)." />}
             {erro && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={erro} data-erro-dos-prazos="" />}
@@ -142,7 +142,7 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha { position: absolute; left: 0; top: 0; width: 100%; }
   .ant-tabs-nav { display: none !important; }
   .pcp-folha .pcp-nao-imprime { display: none !important; }
-  .pcp-folha .ant-table-content, .pcp-folha .ant-table-body { overflow: visible !important; }
+  .pcp-folha .ant-table-content, .pcp-folha .ant-table-body, .pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }
   .pcp-folha table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 8px !important; }
   .pcp-folha th, .pcp-folha td { padding: 1px 2px !important; position: static !important; }
   .pcp-folha .pcp-rotulo-cheio { display: none !important; }

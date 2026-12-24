@@ -5,7 +5,7 @@
  */
 import {
     AVISO_ESTRUTURA_AUSENTE, DIAS_DA_JANELA_PROXIMA, dataBR, dataValida, diasAntes, diasAte, ehEstruturaAusente, hojeEmSaoPaulo,
-    diaDaSemana, marcosDaCategoria, montarCalendario, resumoDasCompras, situacaoDaData, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
+    cronogramaDaObra, diaDaSemana, marcosDaCategoria, montarCalendario, resumoDasCompras, situacaoDaData, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
@@ -30,6 +30,28 @@ describe('entrega − dias, em dias de calendário', () => {
         expect(diasAntes('2027-02-10', 0)).toBe('2027-02-10')
         expect(diasAte('2027-01-01', '2026-12-24')).toBe(8)
         expect(diasAte('2026-12-20', '2026-12-24')).toBe(-4)
+    })
+})
+
+// 25/12/2026 (dono do produto): "a entrega [...] a instalação: se for 5 dias, [...] os 5 dias anteriores à entrega. E a produção, que representa a
+// finalização dentro da empresa, vai ser aquele último dia [...] A partir desse dia conta como se fosse uma engenharia reversa."
+describe('o cronograma da obra: entrega → instalação → produção → recebimento → compra → cotação', () => {
+    const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 }
+    it('entrega 15/04 com 5 dias de instalação: a instalação de 10/04 a 14/04, a produção fecha em 09/04, e os limites contam de 09/04', () => {
+        const c = cronogramaDaObra('2027-04-15', 5)
+        expect(c).toEqual({ entrega: '2027-04-15', inicioInstalacao: '2027-04-10', fimInstalacao: '2027-04-14', fimProducao: '2027-04-09', semInstalacao: false })
+        const m = marcosDaCategoria(c.fimProducao, 'PERFIL', PERFIL, '2026-12-25')
+        expect([m.preparo, m.recebimento, m.compra, m.cotacao].map((x) => (x.estado === 'DATA' ? x.data : null))).toEqual(['2027-03-20', '2027-03-05', '2027-02-20', '2027-02-15'])
+    })
+    it('1 dia de instalação: a véspera da entrega; a produção, dois dias antes', () => {
+        expect(cronogramaDaObra('2027-04-15', 1)).toMatchObject({ inicioInstalacao: '2027-04-14', fimInstalacao: '2027-04-14', fimProducao: '2027-04-13' })
+    })
+    it('SEM os dias de instalação (nulo): não há instalação; a produção fecha na véspera da entrega, e a obra leva o aviso — nada inventado', () => {
+        for (const sem of [null, 0, -2, 2.5]) {
+            expect(cronogramaDaObra('2027-04-15', sem)).toEqual({ entrega: '2027-04-15', inicioInstalacao: null, fimInstalacao: null, fimProducao: '2027-04-14', semInstalacao: true })
+        }
+        const m = marcosDaCategoria(cronogramaDaObra('2027-04-15', null).fimProducao, 'PERFIL', PERFIL, '2026-12-25')
+        expect(m.compra).toMatchObject({ data: '2027-02-25' })
     })
 })
 
@@ -79,11 +101,12 @@ describe('o calendário: os dias em linha, o cliente ao lado do dia', () => {
         expect(dias[0].obras[0].situacaoDaEntrega).toBe('FUTURO')
     })
     it('o resumo conta compra e recebimento por situação, e o SEM_PRAZO e o FUTURO em nenhuma', () => {
-        // hoje 24/12: perfil compra 50 antes de 10/02 = 22/12 (vencido); vidro compra 25 antes de 18/01 = 24/12 (hoje); recebimento 10 antes = 08/01 (futuro)
-        const dias = montarCalendario([obra('1', 'Ana', '2027-02-10'), obra('2', 'Bia', '2027-01-18')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [VIDRO, PERFIL], '2026-12-24')
+        // hoje 24/12, sem dias de instalação (a produção fecha na véspera da entrega): perfil compra 50 antes de 09/02 = 21/12 (vencido); vidro
+        // compra 25 antes de 18/01 = 24/12 (hoje); recebimento 10 antes = 08/01 (futuro)
+        const dias = montarCalendario([obra('1', 'Ana', '2027-02-10'), obra('2', 'Bia', '2027-01-19')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [VIDRO, PERFIL], '2026-12-24')
         const r = resumoDasCompras(dias)
-        // Ana (10/02): perfil compra 22/12 VENCIDO, receb 11/01 FUTURO; vidro compra 16/01 FUTURO, receb 31/01 FUTURO
-        // Bia (18/01): perfil compra 29/11 VENCIDO, receb 19/12 VENCIDO; vidro compra 24/12 HOJE, receb 08/01 FUTURO
+        // Ana (entrega 10/02, produção 09/02): perfil compra 21/12 VENCIDO, receb 10/01 FUTURO; vidro compra 15/01 FUTURO, receb 30/01 FUTURO
+        // Bia (entrega 19/01, produção 18/01): perfil compra 29/11 VENCIDO, receb 19/12 VENCIDO; vidro compra 24/12 HOJE, receb 08/01 FUTURO
         expect(r.compra).toEqual({ VENCIDO: 2, HOJE: 1, PROXIMO: 0 })
         expect(r.recebimento).toEqual({ VENCIDO: 1, HOJE: 0, PROXIMO: 0 })
     })

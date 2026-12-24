@@ -95,7 +95,7 @@ beforeEach(() => {
         orcamentista_categoria_catalogo: [{ chave: 'PERFIL', rotulo: 'Perfil', ordem: 1 }, { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6 }],
         orcamentista_mp_categoria: [{ tenant_id: T, categoria_chave: 'VIDRO' }, { tenant_id: T, categoria_chave: 'PERFIL' }],
         pcp_prazo_categoria: [{ tenant_id: T, categoria_chave: 'VIDRO', dias_compra_antes: 25, dias_recebimento_antes: 10, dias_preparo_antes: 5 }],
-        sales: [venda(V1, T, '2027-01-18'), venda(V9, OUTRO, '2027-01-18')],
+        sales: [venda(V1, T, '2027-01-19'), venda(V9, OUTRO, '2027-01-19')],
         pcp_pedido_de_compra: [
             { tenant_id: T, sale_id: V1, categoria_chave: 'VIDRO', status: 'COMPRADO', comprado_em: '2026-12-20', recebido_em: null },
             { tenant_id: OUTRO, sale_id: V9, categoria_chave: 'VIDRO', status: 'RECEBIDO', comprado_em: '2026-12-01', recebido_em: '2026-12-02' },
@@ -128,7 +128,7 @@ describe('GET /api/compras/pedidos', () => {
         const pedidos = r.corpo.pedidos as Array<Record<string, unknown>>
         expect(pedidos.map((p) => p.chave)).toEqual([`${V1}/PERFIL`, `${V1}/VIDRO`])
         expect(pedidos[1]).toMatchObject({
-            cliente: 'Cliente 11', entrega: '2027-01-18', status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null,
+            cliente: 'Cliente 11', entrega: '2027-01-19', fimProducao: '2027-01-18', status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null,
             limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' }, limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
         })
         expect(pedidos[0]).toMatchObject({ status: 'ABERTO', limiteCompra: { estado: 'SEM_PRAZO' } })

@@ -7,7 +7,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { agirNoExemplo, exemploDisponivel, idDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import { diasAntes, diasAte } from '@/utils/pcp/datas-do-pcp'
-import { estadoNoPcp, faixasDaObra, linhaDoTempo, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
+import { agendaDoComprador, estadoNoPcp, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 Object.defineProperty(window, 'matchMedia', {
@@ -32,19 +32,19 @@ const Pcp = require('@/pages/producao/pcp').default as React.ComponentType
 const HOJE = '2026-12-25'
 
 describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo motor', () => {
-    it('10 vendas nomeadas como exemplo, entregas de hoje+10 a hoje+120, uma em março, uma em abril; 3 a 15 dias de instalação; 5 categorias por venda', () => {
+    it('10 vendas nomeadas como exemplo, entregas de hoje+10 a hoje+120, uma em março, a de 15/04; 3 a 15 dias de instalação; 5 categorias por venda', () => {
         const obras = obrasDoExemplo(HOJE)
         expect(obras).toHaveLength(10)
         expect(obras.every((o) => /^Cliente Exemplo \d+ – Obra Teste$/.test(o.cliente ?? ''))).toBe(true)
-        expect(obras.map((o) => diasAte(o.entrega, HOJE))).toEqual([10, 20, 30, 55, 70, 95, 120, 40, 80, 107])
+        expect(obras.map((o) => diasAte(o.entrega, HOJE))).toEqual([10, 20, 30, 55, 70, 95, 120, 61, 70, 111])
         expect(obras.some((o) => o.entrega.slice(5, 7) === '03')).toBe(true)
-        expect(obras.find((o) => o.codigoDaVenda === 'EX-10')?.entrega).toBe('2027-04-11')
-        expect(obras.map((o) => o.diasInstalacao)).toEqual([5, 8, 3, 12, 10, 6, 15, 7, 4, 9])
+        expect(obras.find((o) => o.codigoDaVenda === 'EX-10')?.entrega).toBe('2027-04-15')
+        expect(obras.map((o) => o.diasInstalacao)).toEqual([5, 8, 3, 12, 10, 6, 15, 7, 4, 5])
         // ids válidos (uuid) também para a venda 10
         expect(obras.every((o) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(o.vendaId))).toBe(true)
         expect(pedidosDoExemplo(HOJE)).toHaveLength(50)
         // em outro dia, as mesmas distâncias: o exemplo nunca envelhece
-        expect(obrasDoExemplo('2027-06-01').map((o) => diasAte(o.entrega, '2027-06-01'))).toEqual([10, 20, 30, 55, 70, 95, 120, 40, 80, 107])
+        expect(obrasDoExemplo('2027-06-01').map((o) => diasAte(o.entrega, '2027-06-01'))).toEqual([10, 20, 30, 55, 70, 95, 120, 61, 70, 111])
     })
     it('os estados do PCP: a venda 1 toda verde; recebimento vencido (2/perfil); compra vencida (3/perfil); comprado; recebido; não comprado', () => {
         const p = pedidosDoExemplo(HOJE)
@@ -60,28 +60,28 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         const contagem = p.reduce<Record<string, number>>((a, x) => ({ ...a, [estadoNoPcp(x, HOJE)]: (a[estadoNoPcp(x, HOJE)] ?? 0) + 1 }), {})
         expect(Object.keys(contagem).sort()).toEqual(['COMPRADO', 'NAO_COMPRADO', 'RECEBIDO', 'VENCIDO'])
     })
-    it('o cronograma pelo mesmo motor: perfil da venda 7 (entrega +120) — cotação +80, compra +85, recebimento +95, entrega +120', () => {
-        const t = linhaDoTempo(pedidosDoExemplo(HOJE), HOJE)
-        // a ordem é a da entrega: a venda 7 (+120) é a última
-        expect(t.map((x) => diasAte(x.venda.entrega, HOJE))).toEqual([10, 20, 30, 40, 55, 70, 80, 95, 107, 120])
-        const perfil7 = t[9].sublinhas.find((s) => s.pedido.categoria === 'PERFIL')!
-        expect(perfil7.bandeiras.map((b) => [b.tipo, diasAte(b.data, HOJE)])).toEqual([['COTACAO', 80], ['COMPRA', 85], ['RECEBIMENTO', 95], ['ENTREGA', 120]])
-    })
-    // 25/12/2026: "a obra que será entregue em abril deverá constar na coluna do dia 2 de março" — a venda 10 prova o caso pelo mesmo motor
-    it('a venda 10 (entrega em ABRIL, 11/04): a negociação do Perfil começa em 02/03 e vai até 07/03, em cinza, na linha da obra', () => {
-        const t = linhaDoTempo(pedidosDoExemplo(HOJE), HOJE)
-        const obra10 = t.find((x) => x.venda.codigoDaVenda === 'EX-10')!
-        expect(obra10.venda.entrega).toBe('2027-04-11')
-        const perfil = faixasDaObra(obra10.sublinhas, HOJE).faixas.flat().find((b) => b.categoria === 'PERFIL' && b.fase === 'COMPRA')!
-        expect([perfil.inicio, perfil.fim, perfil.cor, perfil.desde]).toEqual(['2027-03-02', '2027-03-07', 'NAO_COMPRADO', null])
+    // 25/12/2026: "15/04 eu entrego o cliente Joãozinho. Em 15/02 vai estar mencionado que deve ser feito o orçamento daquele material" — a venda
+    // 10 prova o caso pelo mesmo motor: 5 dias de instalação (10 a 14/04), a produção em 09/04, e os prazos do Perfil contando de 09/04
+    it('a venda 10 (entrega 15/04): instalação 10–14/04, produção 09/04, "Orçar Perfil · p/ 15/04" em 15/02 até 20/02, comprar 20/02, receber 05/03', () => {
+        const a = agendaDoComprador(pedidosDoExemplo(HOJE), HOJE)
+        const dia = (d: string) => a.dias.find((x) => x.dia === d)!
+        expect(dia('2027-04-15').entregas.map((v) => v.codigoDaVenda)).toEqual(['EX-10'])
+        expect(['2027-04-10', '2027-04-11', '2027-04-12', '2027-04-13', '2027-04-14'].map((d) => dia(d).instalacao.filter((m) => m.venda.codigoDaVenda === 'EX-10').map((m) => [m.venda.codigoDaVenda, m.n]))).toEqual(
+            [[['EX-10', 1]], [['EX-10', 2]], [['EX-10', 3]], [['EX-10', 4]], [['EX-10', 5]]],
+        )
+        expect(dia('2027-04-09').producao.map((m) => m.venda.codigoDaVenda)).toEqual(['EX-10'])
+        const perfil = (d: string, tipo: 'ORCAR' | 'COMPRAR' | 'RECEBER') => dia(d).tarefas[tipo].filter((t) => t.pedido.codigoDaVenda === 'EX-10' && t.pedido.categoria === 'PERFIL')
+        expect(perfil('2027-02-15', 'ORCAR').map((t) => [t.ate, t.cor])).toEqual([['2027-02-20', 'NAO_COMPRADO']])
+        expect(perfil('2027-02-20', 'COMPRAR')).toHaveLength(1)
+        expect(perfil('2027-03-05', 'RECEBER')).toHaveLength(1)
+        expect(a.codigos.has(idDoExemplo(10))).toBe(false)
     })
     // 25/12/2026: "5 dias para negociar [o perfil], então vai de 25/12 até 30/12" — a venda 8 prova o caso pelo mesmo motor
-    it('a venda 8: o Perfil começa a negociação HOJE e vai 5 dias até o limite de compra, em cinza, na linha da obra', () => {
-        const t = linhaDoTempo(pedidosDoExemplo(HOJE), HOJE)
-        const obra8 = t.find((x) => x.venda.codigoDaVenda === 'EX-8')!
-        const perfil = faixasDaObra(obra8.sublinhas, HOJE).faixas.flat().find((b) => b.categoria === 'PERFIL' && b.fase === 'COMPRA')!
-        expect([perfil.inicio, perfil.fim, perfil.cor, perfil.desde]).toEqual([HOJE, '2026-12-30', 'NAO_COMPRADO', null])
-        expect(diasAte(perfil.fim, perfil.inicio)).toBe(5)
+    it('a venda 8: o Perfil começa a orçar HOJE e vai até o limite de compra, 5 dias depois; a 5 e a 9 entregam no mesmo dia e levam o código', () => {
+        const a = agendaDoComprador(pedidosDoExemplo(HOJE), HOJE)
+        const orcar = a.dias.find((x) => x.dia === HOJE)!.tarefas.ORCAR.find((t) => t.pedido.codigoDaVenda === 'EX-8' && t.pedido.categoria === 'PERFIL')!
+        expect([orcar.dia, orcar.ate, orcar.desde, orcar.cor]).toEqual([HOJE, '2026-12-30', null, 'NAO_COMPRADO'])
+        expect([...a.codigos.values()].sort()).toEqual(['EX-5', 'EX-9'])
     })
     it('a ação no exemplo usa a MESMA transição da rota: comprar, receber antes da compra recusa, reabrir', () => {
         const reg = registrosDoExemplo(HOJE)
@@ -139,25 +139,28 @@ describe('o botão na tela', () => {
         expect(botao.textContent).toBe('Ver com dados de exemplo')
         await act(async () => { botao.click() })
         expect(host.querySelector('[data-faixa-do-exemplo]')?.textContent).toContain('Dados de exemplo — nada é gravado')
-        expect(host.querySelectorAll('[data-pedido-da-venda]')).toHaveLength(10)
-        // os DOIS EIXOS (25/12/2026): a linha da obra 10 é a do dia da entrega dela (hoje + 107), e o Perfil dela está na coluna de hoje + 67
-        // (no fim de dezembro, 02/03 — "deverá constar na coluna do dia 2 de março"); o Perfil da obra 8 está na coluna de HOJE
+        expect(host.querySelectorAll('[data-entrega-da-venda]')).toHaveLength(10)
+        // a AGENDA (25/12/2026): a obra 10 só tem o nome na entrega (hoje + 111), na instalação e na produção; o Perfil dela, sem nome, cai em
+        // hoje + 52 (15/02 quando hoje é 25/12); o Perfil da obra 8 começa a orçar HOJE
         const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-        const linha10 = host.querySelector(`tr[data-linha-da-obra="${idDoExemplo(10)}"]`) as HTMLElement
-        expect(linha10.getAttribute('data-linha-do-dia')).toBe(diasAntes(hoje, -107))
-        expect(linha10.querySelector('[data-instalacao]')?.textContent).toBe('9 d')
-        const perfil10 = linha10.querySelector(`[data-dia="${diasAntes(hoje, -67)}"] [data-barra="${idDoExemplo(10)}/PERFIL"]`)
-        expect(perfil10?.getAttribute('data-fase')).toBe('COMPRA')
-        expect(perfil10?.querySelector('[data-rotulo-da-barra]')?.textContent).toBe('Perfil')
-        expect(host.querySelector(`tr[data-linha-da-obra="${idDoExemplo(8)}"] [data-dia="${hoje}"] [data-barra="${idDoExemplo(8)}/PERFIL"]`)?.getAttribute('data-fase')).toBe('COMPRA')
+        const celula = (d: string, c: string) => host.querySelector(`tr[data-dia-da-agenda="${d}"] [data-celula="${c}"]`) as HTMLElement
+        expect(celula(diasAntes(hoje, -111), 'entrega').querySelector(`[data-entrega-da-venda="${idDoExemplo(10)}"]`)?.textContent).toContain('Cliente Exemplo 10 – Obra Teste')
+        expect(celula(diasAntes(hoje, -111), 'entrega').textContent).toContain('Instalação: 5 d')
+        const marco = (d: string, c: string) => celula(d, c).querySelector(`[data-venda="${idDoExemplo(10)}"]`)?.textContent
+        expect(marco(diasAntes(hoje, -106), 'instalacao')).toBe('Cliente Exemplo 10 – Obra Teste · 1/5')
+        expect(marco(diasAntes(hoje, -110), 'instalacao')).toBe('Cliente Exemplo 10 – Obra Teste · 5/5')
+        expect(marco(diasAntes(hoje, -105), 'producao')).toBe('Cliente Exemplo 10 – Obra Teste · fim da produção')
+        const orcar10 = celula(diasAntes(hoje, -52), 'ORCAR').querySelector(`[data-tarefa="${idDoExemplo(10)}/PERFIL/ORCAR"]`) as HTMLElement
+        const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
+        expect(orcar10.textContent).toBe(`Orçar Perfil · p/ ${ddmm(diasAntes(hoje, -111))} · até ${ddmm(diasAntes(hoje, -57))}`)
+        expect(celula(hoje, 'ORCAR').querySelector(`[data-tarefa="${idDoExemplo(8)}/PERFIL/ORCAR"]`)).not.toBeNull()
         const chave = 'e0000000-0000-4000-8000-000000000005/VIDRO'
-        const fases = () => Array.from(host.querySelectorAll(`[data-barra="${chave}"]`)).map((b) => b.getAttribute('data-fase'))
-        expect(new Set(fases())).toEqual(new Set(['COMPRA', 'RECEBIMENTO_PREVISTO']))
-        await act(async () => { (host.querySelector(`[data-barra="${chave}"]`) as HTMLElement).click() })
+        const cores = () => Array.from(host.querySelectorAll(`[data-tarefa^="${chave}/"]`)).map((b) => [b.getAttribute('data-tipo'), b.getAttribute('data-cor')])
+        expect(cores()).toEqual([['ORCAR', '#9ca3af'], ['COMPRAR', '#9ca3af'], ['RECEBER', '#9ca3af']])
+        await act(async () => { (host.querySelector(`[data-tarefa="${chave}/COMPRAR"]`) as HTMLElement).click() })
         await act(async () => { (document.querySelector(`[data-painel-da-categoria="${chave}"] [data-acao="COMPRAR"]`) as HTMLElement).click() })
-        // comprado: a barra vira o recebimento, azul
-        expect(new Set(fases())).toEqual(new Set(['RECEBIMENTO']))
-        expect(host.querySelector(`[data-barra="${chave}"]`)?.getAttribute('data-cor')).toBe('#2563eb')
+        // comprado: as tarefas do vidro ficam azuis, cada uma no seu dia (a de receber aguarda)
+        expect(cores()).toEqual([['ORCAR', '#2563eb'], ['COMPRAR', '#2563eb'], ['RECEBER', '#2563eb']])
         expect(chamadas.filter((c) => c.startsWith('PUT'))).toEqual([])
         // o estado do exemplo fica na aba, para o PCP refletir
         const guardado = JSON.parse(window.sessionStorage.getItem('pc.pcp.exemplo') ?? '{}') as { registros: Array<{ vendaId: string; categoria: string; status: string }> }

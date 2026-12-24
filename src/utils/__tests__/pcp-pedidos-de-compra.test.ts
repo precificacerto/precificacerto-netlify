@@ -3,9 +3,9 @@
  * recebimento do PCP; a grade com as LINHAS = cliente + material e as COLUNAS = dias, em dois modos ("data limite de compra" e "data limite de
  * recebimento") — "o material não chegou, então eu tenho que ir atrás desse material". Ver `src/utils/pcp/pedidos-de-compra.ts`.
  */
-import { diasAte, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import {
-    AVISO_PEDIDOS_SEM_ESTRUTURA, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, acoesPorDia, bandeirasDoPedido, barraDoDia, corDoEstado, faixasDaObra, segmentosDoPedido, vendaEntregue, diasDaLinhaDoTempo, ehAtrasada, estadoNoPcp, linhaDoTempo, linhasDoCalendario, montarPedidos, periodoDaInstalacao, pedidosPorVenda, proximoEstado, validarAcao,
+    AVISO_PEDIDOS_SEM_ESTRUTURA, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, agendaDoComprador, corDoEstado, marcosDaObra, tarefasDoPedido, vendaEntregue, vendasEmAberto, estadoNoPcp, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
     type EstadoNoPcp, type PedidoDeCompra,
 } from '@/utils/pcp/pedidos-de-compra'
 
@@ -17,18 +17,22 @@ const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRece
 const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [] })
 
 describe('montarPedidos — um por obra × categoria, com as datas do PCP', () => {
-    it('cada obra × cada coluna, pela entrega e pelo cliente; os limites = entrega − dias; sem registro é ABERTO', () => {
+    it('cada obra × cada coluna, pela entrega e pelo cliente; os limites = fim da produção − dias (sem instalação: a véspera da entrega); sem registro é ABERTO', () => {
         const p = montarPedidos([obra(V2, 'Zeca', '2027-02-10'), obra(V1, 'Ana', '2027-01-18')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [VIDRO, PERFIL], [], HOJE)
         expect(p.map((x) => x.chave)).toEqual([`${V1}/PERFIL`, `${V1}/VIDRO`, `${V1}/FERRAGENS`, `${V2}/PERFIL`, `${V2}/VIDRO`, `${V2}/FERRAGENS`])
         expect(p[1]).toEqual({
-            chave: `${V1}/VIDRO`, vendaId: V1, codigoDaVenda: 'VD-Ana', cliente: 'Ana', entrega: '2027-01-18', diasInstalacao: null, categoria: 'VIDRO',
-            inicioCotacao: { estado: 'DATA', data: '2026-12-19', situacao: 'VENCIDO' },
-            limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' },
-            limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
+            chave: `${V1}/VIDRO`, vendaId: V1, codigoDaVenda: 'VD-Ana', cliente: 'Ana', entrega: '2027-01-18', diasInstalacao: null,
+            inicioInstalacao: null, fimProducao: '2027-01-17', categoria: 'VIDRO',
+            inicioCotacao: { estado: 'DATA', data: '2026-12-18', situacao: 'VENCIDO' },
+            limiteCompra: { estado: 'DATA', data: '2026-12-23', situacao: 'VENCIDO' },
+            limiteRecebimento: { estado: 'DATA', data: '2027-01-07', situacao: 'FUTURO' },
             status: 'ABERTO', compradoEm: null, recebidoEm: null,
         })
         expect(p[2].limiteCompra).toEqual({ estado: 'SEM_PRAZO' })
-        expect(p[3].limiteCompra).toEqual({ estado: 'DATA', data: '2026-12-22', situacao: 'VENCIDO' })
+        expect(p[3].limiteCompra).toEqual({ estado: 'DATA', data: '2026-12-21', situacao: 'VENCIDO' })
+        // com 5 dias de instalação, os limites contam do fim da produção (entrega − 6): o vidro de uma entrega em 15/04 compra em 15/03
+        const [comInstalacao] = montarPedidos([obra(V1, 'Ana', '2027-04-15', 5)], ['VIDRO'], [VIDRO], [], HOJE)
+        expect([comInstalacao.inicioInstalacao, comInstalacao.fimProducao, comInstalacao.limiteCompra]).toEqual(['2027-04-10', '2027-04-09', { estado: 'DATA', data: '2027-03-15', situacao: 'FUTURO' }])
     })
 
     it('o registro gravado dá o status e as datas efetivas; a categoria registrada que saiu das colunas continua (o comprado não some)', () => {
@@ -118,7 +122,7 @@ describe('validarAcao e proximoEstado — comprado e recebido', () => {
 
 describe('pedidosPorVenda — um pedido por venda, considerado inteiro', () => {
     const cel = (vendaId: string, categoria: string, status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO') => ({
-        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', diasInstalacao: null as number | null, categoria,
+        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', diasInstalacao: null as number | null, inicioInstalacao: null as string | null, fimProducao: '2027-01-17', categoria,
         inicioCotacao: { estado: 'SEM_PRAZO' as const }, limiteCompra: { estado: 'SEM_PRAZO' as const }, limiteRecebimento: { estado: 'SEM_PRAZO' as const }, status,
         compradoEm: status === 'ABERTO' ? null : '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null,
     })
@@ -141,108 +145,16 @@ describe('pedidosPorVenda — um pedido por venda, considerado inteiro', () => {
     })
 })
 
-describe('a engenharia de cronograma: as bandeiras, a linha do tempo e o estado no PCP', () => {
-    // a entrega em 10/02/2027, vidro: cotação 5 dias antes da compra (25) → 11/01; compra 16/01; recebimento 31/01; entrega 10/02
+
+describe('o estado no PCP (a régua das duas telas)', () => {
+    // a entrega em 10/02/2027 sem dias de instalação: a produção fecha em 09/02; vidro: compra 15/01, recebimento 30/01
     const vidro = (status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO', entrega = '2027-02-10', vendaId = V1, hoje = HOJE) => {
         const [p] = montarPedidos([obra(vendaId, 'Ana', entrega)], ['VIDRO'], [VIDRO], status === 'ABERTO' ? [] : [
             { vendaId, categoria: 'VIDRO', status, compradoEm: '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null },
         ], hoje)
         return p
     }
-    it('as quatro bandeiras, cada uma no seu dia; a cotação e a compra efetivam com o comprado; o recebimento com o recebido; a entrega nunca', () => {
-        expect(bandeirasDoPedido(vidro('ABERTO'), HOJE)).toEqual([
-            { tipo: 'COTACAO', data: '2027-01-11', efetivada: false, situacao: 'FUTURO' },
-            { tipo: 'COMPRA', data: '2027-01-16', efetivada: false, situacao: 'FUTURO' },
-            { tipo: 'RECEBIMENTO', data: '2027-01-31', efetivada: false, situacao: 'FUTURO' },
-            { tipo: 'ENTREGA', data: '2027-02-10', efetivada: false, situacao: 'FUTURO' },
-        ])
-        expect(bandeirasDoPedido(vidro('COMPRADO'), HOJE).map((b) => [b.tipo, b.efetivada])).toEqual([['COTACAO', true], ['COMPRA', true], ['RECEBIMENTO', false], ['ENTREGA', false]])
-        expect(bandeirasDoPedido(vidro('RECEBIDO'), HOJE).map((b) => [b.tipo, b.efetivada])).toEqual([['COTACAO', true], ['COMPRA', true], ['RECEBIMENTO', true], ['ENTREGA', false]])
-        // sem prazo: só a entrega
-        const [sem] = montarPedidos([obra(V1, 'Ana', '2027-02-10')], ['FERRAGENS'], [], [], HOJE)
-        expect(bandeirasDoPedido(sem, HOJE).map((b) => b.tipo)).toEqual(['ENTREGA'])
-    })
-    it('atrasada = antes de hoje e não efetivada; a efetivada no passado não é atrasada', () => {
-        const aberto = bandeirasDoPedido(vidro('ABERTO', '2027-01-18'), HOJE)
-        expect(aberto.filter(ehAtrasada).map((b) => b.tipo)).toEqual(['COTACAO'])
-        expect(bandeirasDoPedido(vidro('COMPRADO', '2027-01-18'), HOJE).filter(ehAtrasada)).toEqual([])
-    })
-    // 25/12/2026: "um pouco diferente o modelo [...] o nome do cliente e o time, que é a data da entrega" — a ordem é a da ENTREGA
-    it('o funil: um bloco por venda na ordem da ENTREGA (depois o cliente), as sublinhas na ordem das colunas', () => {
-        const ana = montarPedidos([obra(V1, 'Ana', '2027-03-30')], ['VIDRO', 'PERFIL'], [VIDRO, PERFIL], [], HOJE)
-        const bia = montarPedidos([obra(V2, 'Bia', '2027-02-10')], ['VIDRO', 'PERFIL'], [VIDRO, PERFIL], [
-            { vendaId: V2, categoria: 'PERFIL', status: 'RECEBIDO', compradoEm: '2026-12-01', recebidoEm: '2026-12-10' },
-        ], HOJE)
-        const caio = montarPedidos([obra('33333333-3333-4333-8333-333333333333', 'Caio', '2027-02-10')], ['VIDRO'], [VIDRO], [], HOJE)
-        const t = linhaDoTempo([...ana, ...caio, ...bia], HOJE)
-        expect(t.map((x) => [x.venda.cliente, x.venda.entrega])).toEqual([['Bia', '2027-02-10'], ['Caio', '2027-02-10'], ['Ana', '2027-03-30']])
-        expect(t[0].sublinhas.map((x) => x.pedido.categoria)).toEqual(['VIDRO', 'PERFIL'])
-        expect(t[0].sublinhas[1].bandeiras.map((b) => [b.tipo, b.efetivada])).toEqual([['COMPRA', true], ['RECEBIMENTO', true], ['ENTREGA', false]])
-        expect(t[0].venda.situacao).toBe('EM_ANDAMENTO')
-    })
-    it('os dias: de HOJE até a maior entrega das vendas ABERTAS, no mínimo +90, no máximo um ano', () => {
-        const bloco = (entrega: string, recebido = false) => linhaDoTempo(montarPedidos([obra(V1, 'Ana', entrega)], ['VIDRO'], [VIDRO], recebido ? [
-            { vendaId: V1, categoria: 'VIDRO', status: 'RECEBIDO', compradoEm: '2026-12-01', recebidoEm: '2026-12-02' },
-        ] : [], HOJE), HOJE)
-        const d = diasDaLinhaDoTempo(HOJE)
-        expect(d[0]).toBe(HOJE)
-        expect(d).toHaveLength(91)
-        expect(d[90]).toBe('2027-03-24')
-        // a entrega em 30/04 (127 dias) estica até ela; a completa (tudo recebido) não estica
-        expect(diasDaLinhaDoTempo(HOJE, bloco('2027-04-30')).slice(-1)[0]).toBe('2027-04-30')
-        expect(diasDaLinhaDoTempo(HOJE, bloco('2027-04-30', true))).toHaveLength(91)
-        expect(diasDaLinhaDoTempo(HOJE, bloco('2027-01-10'))).toHaveLength(91)
-        expect(diasDaLinhaDoTempo(HOJE, bloco('2029-01-01'))).toHaveLength(367)
-    })
-    it('25/12/2026: a INSTALAÇÃO vem depois da entrega e dura os dias do orçamento; sem os dias, não há período; o horizonte vai até o fim dela', () => {
-        expect(periodoDaInstalacao('2027-04-12', 9)).toEqual({ inicio: '2027-04-13', fim: '2027-04-21' })
-        expect(periodoDaInstalacao('2027-04-12', 1)).toEqual({ inicio: '2027-04-13', fim: '2027-04-13' })
-        for (const sem of [null, 0, -3, 2.5]) expect(periodoDaInstalacao('2027-04-12', sem)).toBeNull()
-        // o dado do orçamento chega na célula e no pedido inteiro (a venda)
-        const p = montarPedidos([obra(V1, 'Ana', '2027-04-30', 6)], ['VIDRO'], [VIDRO], [], HOJE)
-        expect(p[0].diasInstalacao).toBe(6)
-        const t = linhaDoTempo(p, HOJE)
-        expect(t[0].venda.diasInstalacao).toBe(6)
-        // entrega 30/04 + 6 dias de instalação: as colunas vão até 06/05 (o último dia da instalação)
-        expect(diasDaLinhaDoTempo(HOJE, t).slice(-1)[0]).toBe('2027-05-06')
-        expect(diasDaLinhaDoTempo(HOJE, linhaDoTempo(montarPedidos([obra(V1, 'Ana', '2027-04-30')], ['VIDRO'], [VIDRO], [], HOJE), HOJE)).slice(-1)[0]).toBe('2027-04-30')
-    })
-    it('25/12/2026: o EIXO VERTICAL — um dia por linha de hoje até a maior entrega (mínimo +120), os dias sem entrega vazios, uma linha por obra no dia', () => {
-        const t = linhaDoTempo(montarPedidos([
-            obra(V1, 'Ana', '2026-12-26'), obra(V2, 'Bia', '2026-12-26'), obra('33333333-3333-4333-8333-333333333333', 'Caio', '2026-12-20'),
-            obra('44444444-4444-4444-8444-444444444444', 'Duda', '2027-06-01'),
-        ], ['VIDRO'], [VIDRO], [], HOJE), HOJE)
-        const l = linhasDoCalendario(t, HOJE)
-        const resumo = (x: typeof l[number]) => [x.dia, x.bloco?.venda.cliente ?? null, x.primeiraDoDia]
-        // a obra com a entrega já passada (e material faltando) no topo; depois hoje e 25/12, sem entrega (vazios); 26/12 com duas obras
-        expect(l.slice(0, 5).map(resumo)).toEqual([
-            ['2026-12-20', 'Caio', true], [HOJE, null, true], ['2026-12-25', null, true], ['2026-12-26', 'Ana', true], ['2026-12-26', 'Bia', false],
-        ])
-        // contínuo até a maior entrega (01/06/2027 = +159), que é a última linha
-        expect(l[l.length - 1].dia).toBe('2027-06-01')
-        expect(l[l.length - 1].bloco?.venda.cliente).toBe('Duda')
-        // 160 dias (de hoje a +159), e a segunda obra de 26/12 numa linha a mais
-        expect(l.filter((x) => x.dia >= HOJE)).toHaveLength(160 + 1)
-        // sem obra: o mínimo de 120 dias, todas vazias
-        const vazio = linhasDoCalendario([], HOJE)
-        expect(vazio).toHaveLength(121)
-        expect(vazio[120].dia).toBe('2027-04-23')
-        expect(vazio.every((x) => x.bloco === null && x.primeiraDoDia)).toBe(true)
-        // além do teto de um ano: a obra vem no fim, só com a sua linha (sem os dias vazios entre o teto e ela)
-        const longe = linhasDoCalendario(linhaDoTempo(montarPedidos([obra(V1, 'Ana', '2029-01-01')], ['VIDRO'], [VIDRO], [], HOJE), HOJE), HOJE)
-        expect(longe).toHaveLength(367 + 1)
-        expect(longe.slice(-2).map(resumo)).toEqual([['2027-12-25', null, true], ['2029-01-01', 'Ana', true]])
-    })
-    it('as ações de cada dia: cotação, compra e recebimento não efetivados; a entrega não conta; as atrasadas à parte', () => {
-        const ana = montarPedidos([obra(V1, 'Ana', '2027-01-18')], ['VIDRO', 'PERFIL'], [VIDRO, PERFIL], [
-            { vendaId: V1, categoria: 'PERFIL', status: 'COMPRADO', compradoEm: '2026-11-25', recebidoEm: null },
-        ], HOJE)
-        const { porDia, atrasadas } = acoesPorDia(linhaDoTempo(ana, HOJE))
-        // vidro: cotação 19/12 (atrasada), compra 24/12, recebimento 08/01; perfil: compra efetivada, recebimento 19/12 (atrasado)
-        expect(Object.fromEntries(porDia)).toEqual({ '2026-12-24': 1, '2027-01-08': 1 })
-        expect(atrasadas).toBe(2)
-    })
-    it('o estado no PCP: verde recebido, vermelho com limite vencido, azul comprado, cinza não comprado', () => {
+    it('verde recebido, vermelho com limite vencido, azul comprado, cinza não comprado', () => {
         expect(estadoNoPcp(vidro('RECEBIDO', '2027-01-01'), HOJE)).toBe('RECEBIDO')
         expect(estadoNoPcp(vidro('ABERTO', '2027-01-10'), HOJE)).toBe('VENCIDO')
         expect(estadoNoPcp(vidro('COMPRADO', '2027-01-01'), HOJE)).toBe('VENCIDO')
@@ -250,82 +162,119 @@ describe('a engenharia de cronograma: as bandeiras, a linha do tempo e o estado 
         expect(estadoNoPcp(vidro('ABERTO'), HOJE)).toBe('NAO_COMPRADO')
         // o limite de compra vence só se não comprado; comprado com a compra vencida e o recebimento no prazo é azul
         expect(estadoNoPcp(vidro('COMPRADO', '2027-01-15'), HOJE)).toBe('COMPRADO')
+        expect(COR_DO_ESTADO_NO_PCP).toEqual({ RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' })
     })
 })
 
-// 25/12/2026: "O perfil da obra fica dentro das colunas dos dias, a partir do dia em que deve iniciar a compra até a data limite em que deve
-// efetivar a compra" — e "o perfil, o componente, a ferragem não têm uma única linha [...] Existe a tabela que funciona todos os dias"
-describe('as barras (segmentos) de cada categoria, e as faixas da obra', () => {
-    const cel = (status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO', entrega: string, prazo: PrazoDaCategoria = PERFIL_COM_COTACAO, registro: { compradoEm?: string; recebidoEm?: string } = {}) => {
-        const [p] = montarPedidos([obra(V1, 'Ana', entrega)], [prazo.categoria], [prazo], status === 'ABERTO' ? [] : [
-            { vendaId: V1, categoria: prazo.categoria, status, compradoEm: registro.compradoEm ?? '2026-12-20', recebidoEm: status === 'RECEBIDO' ? (registro.recebidoEm ?? '2026-12-22') : null },
+// 25/12/2026: "15/04 eu entrego o cliente Joãozinho. Em 15/02 vai estar mencionado que deve ser feito o orçamento daquele material. Mas o
+// nome do Joãozinho só aparece em 15/04" — e a instalação de 5 dias (10 a 14/04), a produção fechando em 09/04, de onde os prazos contam
+describe('as tarefas do comprador: orçar, comprar e receber, cada uma no seu dia', () => {
+    const PERFIL_EX: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 }
+    const cel = (entrega: string, dias: number | null, status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO' = 'ABERTO', prazo: PrazoDaCategoria = PERFIL_EX) => {
+        const [p] = montarPedidos([obra(V1, 'Joãozinho', entrega, dias)], [prazo.categoria], [prazo], status === 'ABERTO' ? [] : [
+            { vendaId: V1, categoria: prazo.categoria, status, compradoEm: '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null },
         ], HOJE)
         return p
     }
-    const PERFIL_COM_COTACAO: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 60, diasRecebimento: 45, diasPreparo: 30, diasCotacao: 5 }
-    it('o caso dele: entrega em hoje + 65, perfil com 5 dias de cotação — a negociação COMEÇA HOJE e vai 5 dias até o limite de compra, cinza', () => {
-        const entrega = '2027-02-27' // 24/12 + 65
-        const s = segmentosDoPedido(cel('ABERTO', entrega), HOJE)
-        expect(s).toEqual([
-            { fase: 'COMPRA', inicio: HOJE, fim: '2026-12-29', cor: 'NAO_COMPRADO', previsto: false, vencido: false },
-            { fase: 'RECEBIMENTO_PREVISTO', inicio: '2026-12-30', fim: '2027-01-13', cor: 'NAO_COMPRADO', previsto: true, vencido: false },
+    const resumo = (p: PedidoDeCompra) => tarefasDoPedido(p, HOJE).map((t) => [t.tipo, t.dia, t.ate, t.desde, t.venceu, t.cor])
+    it('o caso dele: entrega 15/04, 5 dias de instalação → produção 09/04; orçar de 15/02 até 20/02, comprar 20/02, receber 05/03 — cinza', () => {
+        const p = cel('2027-04-15', 5)
+        expect([p.inicioInstalacao, p.fimProducao]).toEqual(['2027-04-10', '2027-04-09'])
+        expect(resumo(p)).toEqual([
+            ['ORCAR', '2027-02-15', '2027-02-20', null, null, 'NAO_COMPRADO'],
+            ['COMPRAR', '2027-02-20', null, null, null, 'NAO_COMPRADO'],
+            ['RECEBER', '2027-03-05', null, null, null, 'NAO_COMPRADO'],
         ])
-        expect(diasAte('2026-12-29', HOJE)).toBe(5)
     })
-    it('comprado: o recebimento da data da compra até o limite, azul; vencido sem receber, vermelho; recebido: verde até a entrega', () => {
-        expect(segmentosDoPedido(cel('COMPRADO', '2027-03-30'), HOJE)).toEqual([{ fase: 'RECEBIMENTO', inicio: '2026-12-20', fim: '2027-02-13', cor: 'COMPRADO', previsto: false, vencido: false }])
-        expect(segmentosDoPedido(cel('COMPRADO', '2027-01-30', PERFIL_COM_COTACAO, { compradoEm: '2026-11-01' }), HOJE)).toEqual([
-            { fase: 'RECEBIMENTO', inicio: '2026-11-01', fim: '2026-12-16', cor: 'VENCIDO', previsto: false, vencido: true },
+    it('comprado: as tarefas que ainda vêm ficam AZUIS (a de receber aguarda); recebido: VERDES', () => {
+        expect(resumo(cel('2027-04-15', 5, 'COMPRADO')).map((x) => [x[0], x[5]])).toEqual([['ORCAR', 'COMPRADO'], ['COMPRAR', 'COMPRADO'], ['RECEBER', 'COMPRADO']])
+        expect(resumo(cel('2027-04-15', 5, 'RECEBIDO')).map((x) => [x[0], x[5]])).toEqual([['ORCAR', 'RECEBIDO'], ['COMPRAR', 'RECEBIDO'], ['RECEBER', 'RECEBIDO']])
+    })
+    it('o que venceu sem ser feito sobe para HOJE, vermelho, com "venceu"; o orçar vencido não se repete (o comprar já diz); o feito que passou some', () => {
+        // entrega 20/01 sem instalação: produção 19/01; compra 02/12, recebimento 15/12 — os dois vencidos
+        expect(resumo(cel('2027-01-20', null))).toEqual([
+            ['COMPRAR', HOJE, null, null, '2026-12-02', 'VENCIDO'],
+            ['RECEBER', HOJE, null, null, '2026-12-15', 'VENCIDO'],
         ])
-        expect(segmentosDoPedido(cel('RECEBIDO', '2027-01-30'), HOJE)).toEqual([{ fase: 'RECEBIDO', inicio: '2026-12-22', fim: '2027-01-30', cor: 'RECEBIDO', previsto: false, vencido: false }])
+        // comprado: o orçar e o comprar já feitos e passados somem; o receber vencido fica, vermelho
+        expect(resumo(cel('2027-01-20', null, 'COMPRADO'))).toEqual([['RECEBER', HOJE, null, null, '2026-12-15', 'VENCIDO']])
     })
-    it('não comprado com o limite de compra vencido: vermelho; sem prazo: nenhuma barra; sem cotação, a negociação é só o dia do limite', () => {
-        expect(segmentosDoPedido(cel('ABERTO', '2027-02-01'), HOJE)[0]).toMatchObject({ fase: 'COMPRA', fim: '2026-12-03', cor: 'VENCIDO', vencido: true })
+    it('o orçar começado antes de hoje, ainda aberto, cai em hoje com "desde"; sem dias de cotação, não há orçar; sem prazo, nenhuma tarefa', () => {
+        // a compra em 26/12: produção 12/02 (entrega 13/02 sem instalação); a cotação desde 21/12
+        expect(resumo(cel('2027-02-13', null))[0]).toEqual(['ORCAR', HOJE, '2026-12-26', '2026-12-21', null, 'NAO_COMPRADO'])
+        expect(resumo(cel('2027-04-15', 5, 'ABERTO', PERFIL)).map((x) => x[0])).toEqual(['COMPRAR', 'RECEBER'])
         const [sem] = montarPedidos([obra(V1, 'Ana', '2027-02-01')], ['FERRAGENS'], [], [], HOJE)
-        expect(segmentosDoPedido(sem, HOJE)).toEqual([])
-        expect(segmentosDoPedido(cel('ABERTO', '2027-02-10', PERFIL), HOJE)[0]).toMatchObject({ fase: 'COMPRA', inicio: '2026-12-22', fim: '2026-12-22' })
+        expect(tarefasDoPedido(sem, HOJE)).toEqual([])
     })
-    it('a cor da barra e a da célula do PCP são a MESMA função, nos quatro estados', () => {
-        const casos: Array<[ReturnType<typeof cel>, EstadoNoPcp]> = [
-            [cel('ABERTO', '2027-03-30'), 'NAO_COMPRADO'],
-            [cel('ABERTO', '2027-02-01'), 'VENCIDO'],
-            [cel('COMPRADO', '2027-03-30'), 'COMPRADO'],
-            [cel('RECEBIDO', '2027-03-30'), 'RECEBIDO'],
+    it('a cor da tarefa e a da célula do PCP são a MESMA função, nos quatro estados', () => {
+        const casos: Array<[PedidoDeCompra, EstadoNoPcp]> = [
+            [cel('2027-04-15', 5), 'NAO_COMPRADO'], [cel('2027-01-20', null), 'VENCIDO'], [cel('2027-04-15', 5, 'COMPRADO'), 'COMPRADO'], [cel('2027-04-15', 5, 'RECEBIDO'), 'RECEBIDO'],
         ]
         for (const [p, esperado] of casos) {
+            const comprar = tarefasDoPedido(p, HOJE).find((t) => t.tipo === 'COMPRAR')!
             expect(estadoNoPcp(p, HOJE)).toBe(esperado)
-            expect(segmentosDoPedido(p, HOJE)[0].cor).toBe(esperado)
-            expect(corDoEstado(segmentosDoPedido(p, HOJE)[0].cor)).toBe(corDoEstado(estadoNoPcp(p, HOJE)))
+            expect(comprar.cor).toBe(esperado)
+            expect(corDoEstado(comprar.cor)).toBe(corDoEstado(estadoNoPcp(p, HOJE)))
         }
-        expect(COR_DO_ESTADO_NO_PCP).toEqual({ RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' })
     })
-    it('as faixas da obra: as barras de todas as categorias numa linha, empilhadas só quando se sobrepõem; a que começou antes leva "desde"; a vencida vai para o atrasado', () => {
-        const pedidos = montarPedidos([obra(V1, 'Ana', '2027-02-27')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [PERFIL_COM_COTACAO, VIDRO, { categoria: 'FERRAGENS', diasCompra: 70, diasRecebimento: 66, diasPreparo: null, diasCotacao: null }], [
-            { vendaId: V1, categoria: 'VIDRO', status: 'COMPRADO', compradoEm: '2026-12-10', recebidoEm: null },
-        ], HOJE)
-        const [t] = linhaDoTempo(pedidos, HOJE)
-        const { faixas, atrasadas } = faixasDaObra(t.sublinhas, HOJE)
-        // perfil: compra 24/12–29/12 e previsto 30/12–13/01 (mesma faixa); vidro comprado: recebimento 10/12 (antes de hoje) – 17/02: começa hoje, "desde 10/12"
-        expect(faixas.map((f) => f.map((b) => [b.categoria, b.fase, b.inicioVisivel, b.fim]))).toEqual([
-            [['PERFIL', 'COMPRA', '2026-12-24', '2026-12-29'], ['PERFIL', 'RECEBIMENTO_PREVISTO', '2026-12-30', '2027-01-13']],
-            [['VIDRO', 'RECEBIMENTO', '2026-12-24', '2027-02-17']],
+})
+
+describe('a agenda do comprador: um dia por linha, o cliente só nos marcos da obra', () => {
+    const V3 = '33333333-3333-4333-8333-333333333333'
+    const V4 = '44444444-4444-4444-8444-444444444444'
+    const PERFIL_EX: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 }
+    const pedidos = montarPedidos([
+        obra(V1, 'Joãozinho', '2027-04-15', 5), obra(V2, 'Bia', '2027-04-15'), obra(V3, 'Caio', '2026-12-20'), obra(V4, 'Duda', '2026-12-21'),
+    ], ['PERFIL'], [PERFIL_EX], [{ vendaId: V4, categoria: 'PERFIL', status: 'RECEBIDO', compradoEm: '2026-11-01', recebidoEm: '2026-11-10' }], HOJE)
+    const a = agendaDoComprador(pedidos, HOJE)
+    const doDia = (d: string) => a.dias.find((x) => x.dia === d)!
+    it('as linhas: a entrega passada sem entregar no topo; depois hoje, contínuo até no mínimo +120 (dias vazios inclusive); a obra entregue sai', () => {
+        expect(a.dias[0].dia).toBe('2026-12-20')
+        expect(a.dias[0].entregas.map((v) => v.cliente)).toEqual(['Caio'])
+        expect(a.dias[1].dia).toBe(HOJE)
+        expect(a.dias.slice(1).map((d) => d.dia)).toHaveLength(121)
+        expect(a.dias[a.dias.length - 1].dia).toBe('2027-04-23')
+        expect(a.vendas.map((v) => v.cliente)).toEqual(['Caio', 'Bia', 'Joãozinho'])
+        expect(a.dias.some((d) => d.entregas.some((v) => v.vendaId === V4))).toBe(false)
+        expect(doDia('2026-12-25')).toEqual({ dia: '2026-12-25', entregas: [], instalacao: [], producao: [], tarefas: { ORCAR: [], COMPRAR: [], RECEBER: [] } })
+    })
+    it('Joãozinho: a entrega em 15/04 (com a Bia, no mesmo dia); a instalação de 10/04 a 14/04 (1/5 a 5/5); a produção em 09/04; a da Bia, sem instalação, em 14/04', () => {
+        expect(doDia('2027-04-15').entregas.map((v) => v.cliente)).toEqual(['Bia', 'Joãozinho'])
+        const inst = ['2027-04-10', '2027-04-11', '2027-04-12', '2027-04-13', '2027-04-14'].map((d) => doDia(d).instalacao.map((m) => [m.venda.cliente, m.n]))
+        expect(inst).toEqual([[['Joãozinho', 1]], [['Joãozinho', 2]], [['Joãozinho', 3]], [['Joãozinho', 4]], [['Joãozinho', 5]]])
+        expect(doDia('2027-04-09').producao.map((m) => m.venda.cliente)).toEqual(['Joãozinho'])
+        expect(doDia('2027-04-14').producao.map((m) => m.venda.cliente)).toEqual(['Bia'])
+        // as duas entregam no mesmo dia: o código curto distingue os materiais
+        expect([...a.codigos.entries()].sort()).toEqual([[V1, 'VD-Joãozinho'], [V2, 'VD-Bia']].sort())
+    })
+    it('as tarefas no seu dia: o orçar do Perfil do Joãozinho em 15/02; as vencidas da obra do Caio em HOJE, primeiro', () => {
+        expect(doDia('2027-02-15').tarefas.ORCAR.map((t) => t.pedido.vendaId)).toEqual([V1])
+        expect(doDia('2027-02-20').tarefas.COMPRAR.map((t) => t.pedido.vendaId)).toEqual([V1])
+        // a Bia (sem instalação) fecha a produção em 14/04, 5 dias depois do Joãozinho: o orçar dela começa 5 dias depois, em 20/02
+        expect(doDia('2027-02-20').tarefas.ORCAR.map((t) => t.pedido.vendaId)).toEqual([V2])
+        const hoje = doDia(HOJE)
+        expect(hoje.tarefas.COMPRAR.map((t) => [t.pedido.vendaId, t.venceu])).toEqual([[V3, '2026-11-01']])
+        expect(hoje.tarefas.RECEBER.map((t) => [t.pedido.vendaId, t.venceu])).toEqual([[V3, '2026-11-14']])
+    })
+    it('em HOJE, as vencidas vêm antes do que é para hoje, a mais antiga primeiro', () => {
+        // Ana (entrega 19/01, produção 18/01): vidro compra HOJE (no prazo), perfil compra 29/11 (vencida); Bia (10/02): perfil compra 21/12 (vencida)
+        const ag = agendaDoComprador(montarPedidos([obra(V1, 'Ana', '2027-01-19'), obra(V2, 'Bia', '2027-02-10')], ['VIDRO', 'PERFIL'], [VIDRO, PERFIL], [], HOJE), HOJE)
+        const hoje = ag.dias.find((d) => d.dia === HOJE)!
+        expect(hoje.tarefas.COMPRAR.map((t) => [t.pedido.chave, t.venceu])).toEqual([
+            [`${V1}/PERFIL`, '2026-11-29'], [`${V2}/PERFIL`, '2026-12-21'], [`${V1}/VIDRO`, null],
         ])
-        expect(faixas[1][0].desde).toBe('2026-12-10')
-        expect(faixas[0][0].desde).toBeNull()
-        // ferragens: compra em 19/12 vencida, recebimento previsto 20/12–23/12 (já passado): só a vencida aparece, no atrasado
-        expect(atrasadas.map((b) => [b.categoria, b.fase, b.fim])).toEqual([['FERRAGENS', 'COMPRA', '2026-12-19']])
-        expect(barraDoDia(faixas[0], '2026-12-31')?.fase).toBe('RECEBIMENTO_PREVISTO')
-        expect(barraDoDia(faixas[0], '2027-01-14')).toBeNull()
-        // o filtro de fases tira barras
-        expect(faixasDaObra(t.sublinhas, HOJE, (f) => f === 'COMPRA').faixas.map((f) => f.map((b) => b.fase))).toEqual([['COMPRA']])
+    })
+    it('a instalação começada antes de hoje mostra só os dias que faltam; a produção que passou não aparece', () => {
+        const [v] = pedidosPorVenda(montarPedidos([obra(V1, 'Ana', '2026-12-26', 5)], ['PERFIL'], [PERFIL_EX], [], HOJE))
+        expect(marcosDaObra(v, HOJE).map((m) => [m.tipo, m.dia, m.n])).toEqual([['INSTALACAO', '2026-12-24', 4], ['INSTALACAO', '2026-12-25', 5]])
     })
     it('a obra entregue sai: entrega antes de hoje e tudo recebido; a entrega de hoje e a passada com material faltando ficam', () => {
         const venda = (entrega: string, recebido: boolean) => montarPedidos([obra(V1, 'Ana', entrega)], ['VIDRO'], [VIDRO], recebido ? [
             { vendaId: V1, categoria: 'VIDRO', status: 'RECEBIDO', compradoEm: '2026-11-01', recebidoEm: '2026-11-10' },
         ] : [], HOJE)
-        expect(linhaDoTempo(venda('2026-12-20', true), HOJE)).toHaveLength(0)
-        expect(linhaDoTempo(venda(HOJE, true), HOJE)).toHaveLength(1)
-        expect(linhaDoTempo(venda('2026-12-20', false), HOJE)).toHaveLength(1)
+        expect(vendasEmAberto(venda('2026-12-20', true), HOJE)).toHaveLength(0)
+        expect(vendasEmAberto(venda(HOJE, true), HOJE)).toHaveLength(1)
+        expect(vendasEmAberto(venda('2026-12-20', false), HOJE)).toHaveLength(1)
         expect(vendaEntregue({ entrega: '2026-12-23', situacao: 'COMPLETO' }, HOJE)).toBe(true)
         expect(vendaEntregue({ entrega: '2026-12-24', situacao: 'COMPLETO' }, HOJE)).toBe(false)
     })
