@@ -10,7 +10,7 @@ import {
   AccountBookOutlined, ApartmentOutlined, AppstoreOutlined, AreaChartOutlined, AuditOutlined, BankOutlined, BellOutlined, BookOutlined,
   CalculatorOutlined, CalendarOutlined, ClockCircleOutlined, ContainerOutlined, ControlOutlined, DatabaseOutlined, DollarOutlined,
   ExperimentOutlined, FileTextOutlined, FileZipOutlined, FormOutlined, FundOutlined, HomeOutlined, IdcardOutlined, LineChartOutlined, LinkOutlined,
-  MailOutlined, PercentageOutlined, ProfileOutlined, QuestionCircleOutlined, ReconciliationOutlined, RobotOutlined, SafetyCertificateOutlined,
+  MailOutlined, PercentageOutlined, ProfileOutlined, ProjectOutlined, QuestionCircleOutlined, ReconciliationOutlined, RobotOutlined, SafetyCertificateOutlined,
   ScheduleOutlined, SettingOutlined, ShoppingCartOutlined, ShoppingOutlined, SolutionOutlined, StockOutlined, SwapOutlined,
   SyncOutlined, TeamOutlined, ToolOutlined, UnorderedListOutlined, UserOutlined, UserSwitchOutlined, UsergroupAddOutlined, WalletOutlined,
 } from '@ant-design/icons'
@@ -39,6 +39,7 @@ export const ICONE_DO_MENU: Record<string, React.ComponentType> = {
   products: AppstoreOutlined,
   movimentacoes: SwapOutlined,
   'relatorios-ia': AreaChartOutlined,
+  pcp: ProjectOutlined,
   items: UnorderedListOutlined,
   production: ExperimentOutlined,
   // Financeiro

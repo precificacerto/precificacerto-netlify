@@ -42,6 +42,7 @@ export enum ROUTES {
   FISCAL_CONFIGURACAO = '/fiscal/configuracao',
   FISCAL_CREDITOS = '/fiscal/creditos',
   PRODUCTION = '/producao',
+  PCP = '/producao/pcp',
 
   // ── Phase 3: Pipeline Comercial ──
   BUDGETS = '/orcamentos',

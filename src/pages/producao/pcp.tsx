@@ -1,0 +1,48 @@
+/**
+ * Produção › PCP — Programa de Controle de Produção (dono do produto, 24/12/2026). A tela confere o módulo `pcp` (ver) antes de mostrar; a rota
+ * confere de novo no servidor (`/api/producao/pcp`), e a gravação dos prazos confere o editar (`/api/producao/pcp/prazos`).
+ */
+import React, { useCallback, useEffect, useState } from 'react'
+import { Alert, Spin } from 'antd'
+import { Layout } from '@/components/layout/layout.component'
+import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
+import { PainelDoPcp, type DadosDoPcp } from '@/page-parts/pcp/pcp.component'
+import type { PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+
+export default function Pcp() {
+    const { canView } = usePermissions()
+    const podeVer = canView(MODULES.PCP)
+    const [dados, setDados] = useState<DadosDoPcp | null>(null)
+    const [erro, setErro] = useState<string | null>(null)
+    const carregar = useCallback(async () => {
+        try {
+            const r = await fetch('/api/producao/pcp')
+            const corpo = await r.json().catch(() => ({}))
+            if (!r.ok) { setErro(corpo.error ?? `Falha ao ler o PCP (${r.status}).`); return }
+            setErro(null); setDados(corpo as DadosDoPcp)
+        } catch {
+            setErro('Falha ao ler o PCP.')
+        }
+    }, [])
+    useEffect(() => { if (podeVer) void carregar() }, [podeVer, carregar])
+    const gravarPrazos = useCallback(async (prazos: PrazoDaCategoria[]): Promise<string | null> => {
+        try {
+            const r = await fetch('/api/producao/pcp/prazos', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prazos }) })
+            const corpo = await r.json().catch(() => ({}))
+            if (!r.ok) return corpo.error ?? `Falha ao gravar os prazos (${r.status}).`
+            await carregar()
+            return null
+        } catch {
+            return 'Falha ao gravar os prazos.'
+        }
+    }, [carregar])
+
+    if (!podeVer) return <Layout title="PCP"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
+    return (
+        <Layout title="PCP" subtitle="Programa de Controle de Produção — compras e recebimentos de material por obra">
+            {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
+            {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
+            {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} />}
+        </Layout>
+    )
+}

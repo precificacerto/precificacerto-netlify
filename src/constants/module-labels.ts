@@ -85,6 +85,7 @@ const ROTULOS = {
   connectivity: 'Conectividade',
   orcamentista: 'Conectividade I.A.',
   fiscal: 'Fiscal',
+  pcp: 'PCP',
 } satisfies Record<ModuloRotulavel, string>
 
 /** O mapa que os três pontos de exibição leem. */

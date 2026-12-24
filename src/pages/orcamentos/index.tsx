@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react'
 import {
     App as AntdApp,
     Alert, Button, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Space, Table, Tag,
-    message, DatePicker, Steps, Popconfirm, Divider, Empty, Modal, Upload, Radio, Segmented, Tooltip,
+    message, DatePicker, Steps, Popconfirm, Divider, Empty, Modal, Upload, Radio, Segmented, Tooltip, Row, Col,
 } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
@@ -39,6 +39,7 @@ import {
     type InstallmentRow,
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
+import { AVISO_PREVISAO_SEM_ESTRUTURA, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
 import { formatBRL } from '@/utils/formatters'
 import { avisosDaDecupagem, clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, lucroPrecificadoDoProduto, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type ItemParaOAviso, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
@@ -1748,7 +1749,8 @@ function Budgets() {
                 }
             }
 
-            const { data: budget, error } = await (supabase as any).from('budgets').insert({
+            // 24/12/2026: a previsão de entrega vai junto; sem a coluna (migração pendente), o orçamento grava sem ela e a tela avisa
+            const { data: budget, error, semEstrutura: previsaoSemEstrutura } = await gravarComPrevisao({
                 tenant_id,
                 created_by: createdBy,
                 customer_id: customerId,
@@ -1786,6 +1788,7 @@ function Budgets() {
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
                 expiration_date: values.expiration_date?.format('YYYY-MM-DD') || null,
+                delivery_forecast: previsaoParaGravar(values.delivery_forecast),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
                 installment_preset: (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO')
@@ -1793,9 +1796,10 @@ function Budgets() {
                     : null,
                 // MRM S2.3: flag persiste para listing badge "Requer revisão"
                 requires_review: requiresReview,
-            }).select().single()
+            }, (p) => (supabase as any).from('budgets').insert(p).select().single())
 
             if (error) throw error
+            if (previsaoSemEstrutura) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
 
             const items = hydratedItems.map(({ src: i, snap }) => ({
                 budget_id: budget.id,
@@ -1970,7 +1974,7 @@ function Budgets() {
                 }
             }
 
-            const { error } = await (supabase as any).from('budgets').update({
+            const { error, semEstrutura: previsaoSemEstruturaUpd } = await gravarComPrevisao({
                 customer_id: customerId,
                 employee_id: values.employee_id || null,
                 total_value: budgetTotalWithDiscount,
@@ -2005,6 +2009,7 @@ function Budgets() {
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
                 expiration_date: values.expiration_date?.format('YYYY-MM-DD') || null,
+                delivery_forecast: previsaoParaGravar(values.delivery_forecast),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
                 installment_preset: (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO')
@@ -2013,8 +2018,9 @@ function Budgets() {
                 updated_at: new Date().toISOString(),
                 // MRM S2.3: atualiza flag a cada edição (pode ter saído ou entrado em RRO<=0).
                 requires_review: requiresReviewUpd,
-            }).eq('id', editingBudgetId)
+            }, (p) => (supabase as any).from('budgets').update(p).eq('id', editingBudgetId))
             if (error) throw error
+            if (previsaoSemEstruturaUpd) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
             const { error: errMudo54 } = await supabase.from('budget_items').delete().eq('budget_id', editingBudgetId)
             if (errMudo54) throw errMudo54
             const items = hydratedItemsEdit.map(({ src: i, snap }) => ({
@@ -2221,6 +2227,7 @@ function Budgets() {
             customer_id: record.customer_id || undefined,
             employee_id: record.employee_id || undefined,
             expiration_date: record.expiration_date ? dayjs(record.expiration_date) : undefined,
+            delivery_forecast: record.delivery_forecast ? dayjs(record.delivery_forecast) : undefined,
             notes: record.notes || undefined,
             payment_method: (record as any).payment_method || undefined,
             // ICMS Complementar — parâmetros de operação da hierarquia (Etapa 17).
@@ -3696,8 +3703,11 @@ function Budgets() {
                         precificações dele; o cliente é o último dado antes de fechar o pagamento (e já vem carregado das precificações escolhidas). */}
                     {/* ORC-EDIT-017 (Relatório 24/07): mesma simplificação da seção Vendedor —
                         rótulo "Cliente" direto no seletor de origem, sem Divider redundante. */}
-                    {/* 23/12/2026 (dono do produto): "um respiro confortável de margem entre essa decupagem e o nome do cliente" — o espaço antes do Cliente */}
-                    <Form.Item label="Cliente" style={{ marginTop: 32, marginBottom: 8 }}>
+                    {/* 23/12/2026 (dono do produto): "um respiro confortável de margem entre essa decupagem e o nome do cliente" — o espaço antes do Cliente.
+                        24/12/2026 (dono do produto): "o cliente cadastrado e o nome, eles fiquem ao lado do cliente cadastrado" — a origem e o nome numa linha. */}
+                    <Row gutter={16} align="top" data-linha-do-cliente="" style={{ marginTop: 32 }}>
+                    <Col xs={24} md={8}>
+                    <Form.Item label="Cliente" style={{ marginBottom: 8 }}>
                         <Select
                             value={customerMode}
                             onChange={(v: 'existing' | 'manual') => {
@@ -3708,14 +3718,16 @@ function Budgets() {
                                     form.setFieldsValue({ customer_id: undefined })
                                 }
                             }}
-                            style={{ maxWidth: 260 }}
+                            style={{ width: '100%' }}
                         >
                             <Select.Option value="existing">Cliente cadastrado</Select.Option>
                             <Select.Option value="manual">Preencher manualmente</Select.Option>
                         </Select>
                     </Form.Item>
+                    </Col>
 
                     {customerMode === 'existing' && (
+                        <Col xs={24} md={16}>
                         <Form.Item
                             name="customer_id"
                             label="Cliente (cadastrado)"
@@ -3732,10 +3744,12 @@ function Budgets() {
                                 )}
                             </Select>
                         </Form.Item>
+                        </Col>
                     )}
 
                     {customerMode === 'manual' && (
                         <>
+                            <Col xs={24} md={10}>
                             <Form.Item
                                 name="manual_customer_name"
                                 label="Nome do cliente (manual)"
@@ -3743,7 +3757,9 @@ function Budgets() {
                             >
                                 <Input placeholder="Digite o nome do cliente, caso não esteja cadastrado" />
                             </Form.Item>
+                            </Col>
 
+                            <Col xs={24} md={6}>
                             <Form.Item
                                 name="manual_customer_phone"
                                 label="Telefone do cliente (manual)"
@@ -3755,10 +3771,16 @@ function Budgets() {
                                     onChange={(e) => form.setFieldsValue({ manual_customer_phone: phoneMask(e.target.value) })}
                                 />
                             </Form.Item>
+                            </Col>
                         </>
                     )}
+                    </Row>
 
-                    <Form.Item name="payment_method" label="Método de Pagamento" style={{ marginTop: 16 }}>
+                    {/* 24/12/2026 (dono do produto): "o método de pagamento e o orçamento válido também devem ficar na mesma linha. O orçamento válido à
+                        borda direita." */}
+                    <Row gutter={16} justify="space-between" align="top" data-linha-do-pagamento="" style={{ marginTop: 16 }}>
+                    <Col xs={24} md={14}>
+                    <Form.Item name="payment_method" label="Método de Pagamento">
                         <Select
                             allowClear
                             placeholder="Selecione (opcional)"
@@ -3770,6 +3792,13 @@ function Budgets() {
                             }}
                         />
                     </Form.Item>
+                    </Col>
+                    <Col xs={24} md={8}>
+                    <Form.Item name="expiration_date" label="Orçamento válido até">
+                        <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                    </Form.Item>
+                    </Col>
+                    </Row>
 
                     <Form.Item noStyle shouldUpdate={(prev, curr) => prev.payment_method !== curr.payment_method}>
                         {({ getFieldValue }) => {
@@ -3792,7 +3821,9 @@ function Budgets() {
                         }}
                     </Form.Item>
 
-                    <Form.Item name="expiration_date" label="Orçamento válido até">
+                    {/* 24/12/2026 (dono do produto): "abaixo deles, acima da observação, nós vamos ter ali mais uma forma de previsão de entrega, que também
+                        deve ter o asterisco de obrigatório preencher. Essa data ela vai ser inserida posteriormente numa seção chamada PCP". */}
+                    <Form.Item name="delivery_forecast" label="Previsão de entrega" rules={[{ required: true, message: 'Informe a previsão de entrega' }]}>
                         <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
                     </Form.Item>
 

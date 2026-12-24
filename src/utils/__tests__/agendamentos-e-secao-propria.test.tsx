@@ -433,9 +433,9 @@ describe('4. PERMISSÕES — Agenda e Relatório Agenda sob "Agendamentos", ante
     expect(src).toContain('const ALL_PERM_KEYS: string[] = MODULOS_CONCEDIVEIS')
     const chaves = [...MODULOS_CONCEDIVEIS]
     expect([...chaves].sort()).toEqual([
-      // 03/12/2026: entrou `fiscal`, no mesmo commit em que a seção Fiscal entrou no menu.
+      // 03/12/2026: entrou `fiscal`, no mesmo commit em que a seção Fiscal entrou no menu. 24/12/2026: entrou `pcp`, idem (menu Produção).
       'agenda', 'budgets', 'cash_flow', 'cashier', 'commission', 'commissions_report',
-      'connectivity', 'customers', 'dfc', 'employees', 'fiscal', 'home', 'items', 'orcamentista', 'orders', 'products',
+      'connectivity', 'customers', 'dfc', 'employees', 'fiscal', 'home', 'items', 'orcamentista', 'orders', 'pcp', 'products',
       'recurrence', 'reports', 'rt_commission', 'sales', 'sales_report', 'services', 'stock',
     ])
     // E todas elas são módulos declarados no hook — nenhuma inventada por esta rodada.

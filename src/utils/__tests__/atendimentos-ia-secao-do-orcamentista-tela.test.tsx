@@ -152,8 +152,10 @@ describe('(1)(2)(3) o menu desktop', () => {
         expect(texto(host, `${c} a[href="${COMISSOES}"]`)).toBe('Comissões')
         const e = deEstoque(host)
         expect(texto(host, '[data-section-key="estoque"] .nav-section-label')).toBe('Produção')
-        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
+        // 24/12/2026 (dono do produto): o PCP entra em Produção, depois de Relatórios
+        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS, ROUTES.PCP])
         expect(texto(host, `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
+        expect(texto(host, `[data-section-key="estoque"] a[href="${ROUTES.PCP}"]`)).toBe('PCP')
         expect(comIA(host)).toEqual(['Conectividade I.A.'])
         expect(host.querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
         // 03/12/2026 (dono do produto): o Agentes I.A. da conta foi para dentro de Conectividade (Operacional), logo depois da
@@ -202,8 +204,9 @@ describe('(1)(2)(3) o drawer mobile', () => {
         const e = deEstoque(drawer())
         // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção; os quatro itens continuam nela
         expect(texto(drawer(), '[data-section-key="estoque"] .pc-mobile-more-section-title')).toBe('Produção')
-        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS])
+        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS, ROUTES.PCP])
         expect(texto(drawer(), `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
+        expect(texto(drawer(), `[data-section-key="estoque"] a[href="${ROUTES.PCP}"]`)).toBe('PCP')
         expect(comIA(drawer())).toEqual(['Conectividade I.A.'])
         expect(drawer().querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
     })

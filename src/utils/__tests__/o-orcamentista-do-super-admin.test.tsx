@@ -418,8 +418,9 @@ describe('PORTÃO 4 — nenhuma tela existente muda', () => {
     // permissões (decisão de 18/10/2026, confirmada pelo dono do produto em 21/10/2026). São as 21
     // de antes MAIS `orcamentista`, e nada além: uma 23ª, ou uma das 21 a menos, fica vermelho.
     // 03/12/2026: e MAIS `fiscal` (a seção Fiscal), no mesmo commit em que ela entrou no menu e nas permissões.
-    it('as telas de permissão listam as 21 de antes MAIS orcamentista e fiscal — e só isso', () => {
-        expect([...MODULOS_CONCEDIVEIS].sort()).toEqual([...AS_21_DE_ANTES, 'orcamentista', 'fiscal'].sort())
+    // 24/12/2026: e MAIS `pcp` (o PCP, no menu Produção), no mesmo commit em que ele entrou no menu e nas permissões.
+    it('as telas de permissão listam as 21 de antes MAIS orcamentista, fiscal e pcp — e só isso', () => {
+        expect([...MODULOS_CONCEDIVEIS].sort()).toEqual([...AS_21_DE_ANTES, 'orcamentista', 'fiscal', 'pcp'].sort())
     })
 
     it('mas a chave existe na FONTE, com rótulo — o bloco 2 só tira da lista de não concedíveis', () => {

@@ -2,6 +2,9 @@ import {
     CHAVES_DE_ITEM, ITENS_DA_PERMISSAO, SECOES_DA_PERMISSAO, chaveDoItem, comItensHerdados, comModulosDerivados, podeVerOItem,
     type Permissoes,
 } from '@/constants/permissoes-do-menu'
+import { MODULOS_CONCEDIVEIS } from '@/hooks/use-permissions.hook'
+import { rotuloDoModulo } from '@/constants/module-labels'
+import { ROUTES } from '@/constants/routes'
 
 // 07/12/2026 (dono do produto): Permissões de Acesso mostram o menu, seção e itens, cada item com Não ver / Visualizar / Editar.
 describe('as chaves', () => {
@@ -12,6 +15,13 @@ describe('as chaves', () => {
         expect(chaveDoItem('fiscal-sped')).toBe('menu:fiscal-sped')
         expect(chaveDoItem('cashflow')).toBe('menu:cashflow')
         expect(chaveDoItem('nao-existe')).toBeUndefined()
+    })
+    it('24/12/2026: o PCP é item da seção Produção com módulo PRÓPRIO (a chave é a do módulo), concedível e rotulado', () => {
+        const producao = SECOES_DA_PERMISSAO.find((s) => s.titulo === 'Produção')!
+        expect(producao.itens.find((i) => i.item === 'pcp')).toEqual({ item: 'pcp', rotulo: 'PCP', modulo: 'pcp', chave: 'pcp' })
+        expect(MODULOS_CONCEDIVEIS).toContain('pcp')
+        expect(rotuloDoModulo('pcp')).toBe('PCP')
+        expect(ROUTES.PCP).toBe('/producao/pcp')
     })
     it('nenhuma chave repetida; nenhuma chave de item coincide com um módulo', () => {
         const chaves = ITENS_DA_PERMISSAO.map((i) => i.chave)

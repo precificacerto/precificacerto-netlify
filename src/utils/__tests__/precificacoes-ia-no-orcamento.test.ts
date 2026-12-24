@@ -172,8 +172,12 @@ describe('a fiação no Novo Orçamento', () => {
         expect(cliente).toBeLessThan(pagamento)
         // nada de outro Form.Item entre o cliente (e os campos dele) e o pagamento além dos do próprio cliente
         expect(fonte.slice(cliente, pagamento)).not.toContain('Divider')
-        // 23/12/2026: o respiro entre a decupagem (os blocos da decomposição, logo acima) e o Cliente
-        expect(fonte.slice(cliente, cliente + 120)).toContain('style={{ marginTop: 32, marginBottom: 8 }}')
+        // 23/12/2026: o respiro entre a decupagem (os blocos da decomposição, logo acima) e o Cliente — desde 24/12/2026 na LINHA do cliente
+        // (a origem e o nome lado a lado), que abre logo antes do rótulo
+        const linha = fonte.lastIndexOf('<Row', cliente)
+        expect(linha).toBeGreaterThan(produtos)
+        expect(fonte.slice(linha, cliente)).toContain('data-linha-do-cliente="" style={{ marginTop: 32 }}')
+        expect(fonte.slice(linha, cliente)).not.toContain('</Row>')
         expect(fonte.lastIndexOf('<ConsolidatedDREBlock', cliente)).toBeGreaterThan(produtos)
     })
     it('23/12/2026 — o aviso da decupagem: a MESMA montagem com o desconto em zero, só para os produtos de precificação, e o Alert acima do bloco', () => {
