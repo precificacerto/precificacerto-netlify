@@ -109,6 +109,14 @@ describe('o calendário', () => {
         expect(resumo).toContain('Compras para hoje: 1')
         expect(resumo).toContain('Recebimentos vencidos: 1')
     })
+    it('a categoria com só a compra configurada mostra a compra — "prazo não configurado" só quando os três faltam', async () => {
+        resposta = { status: 200, corpo: { ...DADOS, prazos: [...DADOS.prazos, { categoria: 'FERRAGENS', diasCompra: 20, diasRecebimento: null, diasPreparo: null }] } }
+        const host = await montar()
+        const bia = linhas(host)[0]
+        expect(bia.querySelector('[data-sem-prazo="FERRAGENS"]')).toBeNull()
+        expect(bia.querySelector('[data-categoria="FERRAGENS"] [data-marco="Compra"]')?.textContent).toBe('Compra: 29/12/2026')
+        expect(bia.querySelector('[data-categoria="FERRAGENS"] [data-marco="Receb."]')).toBeNull()
+    })
     it('sem obra: a frase do vazio; e os avisos do servidor aparecem (a estrutura ausente)', async () => {
         resposta = { status: 200, corpo: { ...DADOS, obras: [], estrutura: { previsao: false, prazos: false }, avisos: ['A estrutura do PCP ainda não foi aplicada no banco'] } }
         const host = await montar()

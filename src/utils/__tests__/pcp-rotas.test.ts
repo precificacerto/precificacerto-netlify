@@ -138,6 +138,10 @@ describe('GET /api/producao/pcp', () => {
             expect(c.filtros).toContainEqual(['eq', 'tenant_id', T])
         }
     })
+    it('a categoria usada pela empresa SEM prazo também é coluna (mostra "prazo não configurado")', async () => {
+        estado.db.orcamentista_mp_categoria.push({ tenant_id: T, categoria_chave: 'PERFIL' })
+        expect((await chamar(rotaDoPcp, 'GET')).corpo.colunas).toEqual(['PERFIL', 'VIDRO'])
+    })
     it('sem categoria usada nem prazo, as colunas são o catálogo inteiro', async () => {
         estado.db.orcamentista_mp_categoria = []
         estado.db.pcp_prazo_categoria = []
