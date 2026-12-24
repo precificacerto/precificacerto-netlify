@@ -11,7 +11,9 @@ dia e a visão por cliente de Pedidos saíram (9 mutações delas foram retirada
 atrasada fora das colunas de dia) era equivalente — a coluna de dia começa hoje, e a atrasada é de antes — e saiu junto com o filtro redundante.
 Total: 99 de 99.
 Quarta rodada (25/12/2026: o PCP numa visão só que cabe no A4, e o funil dos Pedidos pela entrega): saíram as mutações do calendário e da
-ordem pela bandeira mais próxima (10), entraram 17 (G1–G17) e as 7 do modo exemplo (H1–H7)."""
+ordem pela bandeira mais próxima (10), entraram 17 (G1–G17) e as 7 do modo exemplo (H1–H7).
+Quinta rodada (25/12/2026: as barras dentro da linha da obra, uma régua de cor só): saíram 8 mutações da sublinha e das bandeiras pontuais,
+entraram 17 (I1–I17)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -82,7 +84,6 @@ M = [
  ('D22 PUT com ver', I, PED, "if (!(await podeEditarModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })", "if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })"),
  ('D23 PUT sem 409', I, PED, "            if (!g.estrutura) return res.status(409).json({ error: AVISO_PEDIDOS_SEM_ESTRUTURA })\n", ""),
  ('D25 materiais sem modulo', A, PED, "    if (!(await podeVerModulo(caller as ChamadorAutorizado, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })\n", ""),
- ('D28 acoes sem permissao', G, PED, "const podeAgir = dados.podeEditar && dados.estrutura.pedidos\n\n    const colunas: ColumnsType<Linha>", "const podeAgir = dados.estrutura.pedidos\n\n    const colunas: ColumnsType<Linha>"),
  ('D31 reabrir com data', G, PED, "body: JSON.stringify(corpo.data === null ? { vendaId: corpo.vendaId, categoria: corpo.categoria, acao: corpo.acao } : corpo)", "body: JSON.stringify(corpo)"),
  ('D32 pagina sem modulo', PG, PED, "useEffect(() => { if (podeVer) void carregar() }, [podeVer, carregar])", "useEffect(() => { void carregar() }, [podeVer, carregar])"),
  # 24/12/2026, as respostas do dono do produto ao #639: o pedido inteiro, a validade que some, o menu
@@ -90,8 +91,6 @@ M = [
  ('E2 comprado nao conta', Q, PED, "        if (c.status !== 'ABERTO') p.compradas += 1\n", ""),
  ('E3 recebido conta como comprado so', Q, PED, "        if (c.status === 'RECEBIDO') p.recebidas += 1\n", ""),
  ('E4 em andamento vira aberto', Q, PED, ": p.compradas > 0 ? 'EM_ANDAMENTO' : 'ABERTO'", ": 'ABERTO'"),
- ('E7 celula com acao errada', G, PED, "{podeAgir && c.status === 'COMPRADO' && <AcaoComData rotulo=\"Recebido\"", "{podeAgir && c.status !== 'ABERTO' && <AcaoComData rotulo=\"Recebido\""),
- ('E9 materiais de outra categoria', G, PED, "onClick={() => setMateriaisDe(c)}", "onClick={() => setMateriaisDe({ ...c, categoria: 'PERFIL' })}"),
  ('E11 sem o redirecionamento', CFG, PED, "      { source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false },\n", ""),
  ('V1 validade nao informada volta', VAL, VALID, "    if (!expiracao) return null", "    if (!expiracao) return 'Não informada'"),
  ('V2 pdf sempre com a linha', PDF, VALID, "  if (validity) {\n    doc.text(`Validade: ${validity}`, margin, cursorY)", "  if (true) {\n    doc.text(`Validade: ${validity}`, margin, cursorY)"),
@@ -114,14 +113,10 @@ M = [
  ('F15 leitor da cotacao sem a volta', SV, PCP, "    if (r.error && faltaACotacao(r.error)) {\n        cotacao = false", "    if (false) {\n        cotacao = false"),
  ('F16 gravador da cotacao sem a volta', SV, PCP, "    if (error && faltaACotacao(error)) {\n        semCotacao = true", "    if (false) {\n        semCotacao = true"),
  ('F17 gravador sem a cotacao', SV, PCP, "        dias_cotacao: p.diasCotacao,\n", ""),
- ('F18 pcp comprado cinza', C, PCP, "export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb',", "export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#9ca3af',"),
  ('F19 pcp linha completa nunca', C, PCP, "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'COMPLETO' ? 'sim' : 'nao',", "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'EM_ANDAMENTO' ? 'sim' : 'nao',"),
  ('F20 pcp fora da ordem da entrega', C, PCP, "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => a.entrega.localeCompare(b.entrega) ||", "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => b.entrega.localeCompare(a.entrega) ||"),
  ('F21 pcp abre nos prazos', C, PCP, "defaultActiveKey=\"pcp\"", "defaultActiveKey=\"prazos\""),
  ('F22 cotacao editavel sem a coluna', C, PCP, "disabled={travado || (campo === 'diasCotacao' && !dados.estrutura.cotacao)}", "disabled={travado}"),
- ('F23 bandeira sem a cor do estado', G, PED, "return ehAtrasada(b) ? COR_VENCIDO : COR_DO_ESTADO[status]", "return ehAtrasada(b) ? COR_VENCIDO : COR_DO_ESTADO.ABERTO"),
- ('F25 atrasado vazio', G, PED, "                const atrasadas = visiveis(l.sub.bandeiras).filter(ehAtrasada)\n", "                const atrasadas: Bandeira[] = []\n"),
- ('F26 filtro ignorado', G, PED, "    const visiveis = (bs: Bandeira[]) => bs.filter((b) => tipos.includes(b.tipo))", "    const visiveis = (bs: Bandeira[]) => bs"),
  # 25/12/2026: o PCP unificado (que cabe no A4) e o funil dos Pedidos pela entrega
  ('G1 dia da semana deslocado', D, PCP, "const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const", "const DIAS_DA_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'] as const"),
  ('G2 pcp sem o dia da semana', C, PCP, "        { title: 'Dia', key: 'dia', width: 32, render: (_: unknown, v) => <span data-dia-da-semana=\"\">{diaDaSemana(v.entrega)}</span> },\n", ""),
@@ -139,7 +134,6 @@ M = [
  ('G14 acoes contam as efetivadas', Q, PED, "        if (x.tipo === 'ENTREGA' || x.efetivada) continue", "        if (x.tipo === 'ENTREGA') continue"),
  ('G15 cabecalho sem o resumo', G, PED, "{(resumo.porDia.get(dia) ?? 0) > 0 && <div", "{false && <div"),
  ('G16 hoje sem destaque', G, PED, "onHeaderCell: () => ({ style: k === 0 ? { background: 'rgba(234, 88, 12, 0.25)' } : {} }),", "onHeaderCell: () => ({ style: {} }),"),
- ('G17 resumo sem o filtro', G, PED, "const resumo = useMemo(() => acoesPorDia(visiveisNosBlocos), [visiveisNosBlocos])", "const resumo = useMemo(() => acoesPorDia(blocos), [blocos])"),
  # 25/12/2026: o modo exemplo
  ('H1 exemplo em producao', EX, EXE, "    return ambiente !== 'production'", "    return true"),
  ('H2 exemplo nunca', EX, EXE, "    return ambiente !== 'production'", "    return ambiente === 'production'"),
@@ -148,6 +142,24 @@ M = [
  ('H5 exemplo sem a venda toda recebida', EX, EXE, "        ...COLUNAS.map((c) => rec(1, c, 60, 40)),\n", ""),
  ('H6 acao do exemplo nao guarda', MX, EXE, "        const novo = { ...estado, registros: r.registros }\n        guardar(novo)", "        const novo = { ...estado, registros: r.registros }"),
  ('H7 exemplo sem a faixa', MX, EXE, "{ativo && <Alert type=\"info\" showIcon banner", "{false && <Alert type=\"info\" showIcon banner"),
+ # 25/12/2026: as barras dentro da linha da obra, as cores únicas, a obra entregue sai, o painel da barra
+ ('I1 cor da barra diferente da do pcp', Q, PED, "export const COR_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb',", "export const COR_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = { RECEBIDO: '#16a34a', COMPRADO: '#1d4ed8',"),
+ ('I2 vencido nunca', Q, PED, "        const vencido = !previsto && cor !== 'RECEBIDO' && passou(b)", "        const vencido = false"),
+ ('I3 previsto vence', Q, PED, "        const vencido = !previsto && cor !== 'RECEBIDO' && passou(b)", "        const vencido = cor !== 'RECEBIDO' && passou(b)"),
+ ('I4 negociacao sem a cotacao', Q, PED, "fora.push(seg('COMPRA', p.inicioCotacao.estado === 'DATA' ? p.inicioCotacao.data : compra, compra, 'NAO_COMPRADO'))", "fora.push(seg('COMPRA', compra, compra, 'NAO_COMPRADO'))"),
+ ('I5 sem o previsto', Q, PED, "        if (receb && diasAte(receb, compra) >= 1) fora.push(", "        if (false) fora.push("),
+ ('I6 entregue nunca sai', Q, PED, "        .filter((v) => !vendaEntregue(v, hoje))\n", ""),
+ ('I7 entregue com material faltando sai', Q, PED, "    return v.situacao === 'COMPLETO' && diasAte(v.entrega, hoje) < 0", "    return diasAte(v.entrega, hoje) < 0"),
+ ('I8 sem o desde', Q, PED, "            const antes = diasAte(x.inicio, hoje) < 0", "            const antes = false"),
+ ('I9 atrasado vazio', Q, PED, "    const atrasadas = todas.filter((b) => b.vencido)", "    const atrasadas: Barra[] = []"),
+ ('I10 barras passadas aparecem', Q, PED, "    const visiveis = todas.filter((b) => diasAte(b.fim, hoje) >= 0)", "    const visiveis = todas.filter(() => true)"),
+ ('I11 uma faixa por barra', Q, PED, "        if (livre) livre.push(b); else faixas.push([b])", "        faixas.push([b])"),
+ ('I12 tela com a cor propria', G, PED, "                        const corDaBarra = corDoEstado(b.cor)", "                        const corDaBarra = '#000000'"),
+ ('I13 filtro de fase ignorado', G, PED, "faixasDaObra(b.sublinhas, dados.hoje, (f) => fases.has(f))", "faixasDaObra(b.sublinhas, dados.hoje)"),
+ ('I14 entrega sem marco', G, PED, "{filtros.includes('ENTREGA') && dia === l.venda.entrega && (", "{false && ("),
+ ('I15 painel age sem permissao', G, PED, "    const podeAgir = dados.podeEditar && dados.estrutura.pedidos", "    const podeAgir = dados.estrutura.pedidos"),
+ ('I16 recebido no comprado errado', G, PED, "{podeAgir && c.status === 'COMPRADO' && <Button", "{podeAgir && c.status !== 'ABERTO' && <Button"),
+ ('I17 resumo sem o filtro', G, PED, "x.bandeiras.filter((y) => tiposDeBandeira.has(y.tipo))", "x.bandeiras"),
 ]
 vivas=[]
 SO = sys.argv[1:]

@@ -38,9 +38,12 @@ export const PRAZOS_DO_EXEMPLO: PrazoDaCategoria[] = [
 ]
 
 const id = (n: number) => `e0000000-0000-4000-8000-00000000000${n}`
-/** As vendas fictícias: entregas de hoje+10 a hoje+120 (a de +70 a +95 cai em março quando hoje é o fim de dezembro). */
+/** As vendas fictícias: entregas de hoje+10 a hoje+120 (a de +70 cai em março quando hoje é o fim de dezembro); a 8 tem o Perfil começando hoje. */
 const OBRAS: Array<{ n: number; dias: number }> = [
     { n: 1, dias: 10 }, { n: 2, dias: 25 }, { n: 3, dias: 40 }, { n: 4, dias: 55 }, { n: 5, dias: 70 }, { n: 6, dias: 95 }, { n: 7, dias: 120 },
+    // 25/12/2026 (dono do produto): "5 dias para negociar [o perfil], então vai de 25/12 até 30/12". Com os prazos do Perfil (compra 60 dias antes
+    // da entrega, 5 de cotação), a cotação começa HOJE quando a entrega é hoje + 65 — pelo mesmo motor, sem atalho.
+    { n: 8, dias: 65 },
 ]
 export function obrasDoExemplo(hoje: string): ObraDoPcp[] {
     return OBRAS.map(({ n, dias }) => ({

@@ -144,6 +144,9 @@ export function limiteNoModo(p: Pick<PedidoDeCompra, 'limiteCompra' | 'limiteRec
  * receber — "ir atrás do material"); AZUL = comprado, aguardando; CINZA = não comprado (no prazo, ou sem prazo configurado).
  */
 export type EstadoNoPcp = 'RECEBIDO' | 'VENCIDO' | 'COMPRADO' | 'NAO_COMPRADO'
+/** A cor de cada estado — a ÚNICA régua das duas telas (a célula do PCP e a barra dos Pedidos): "verde recebido, azul comprado, cinza não comprado, vermelho prazo vencido". */
+export const COR_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' }
+export const corDoEstado = (e: EstadoNoPcp): string => COR_DO_ESTADO_NO_PCP[e]
 export function estadoNoPcp(p: Pick<PedidoDeCompra, 'status' | 'limiteCompra' | 'limiteRecebimento'>, hoje: string): EstadoNoPcp {
     if (p.status === 'RECEBIDO') return 'RECEBIDO'
     if (destaqueDoPedido(p, 'COMPRA', hoje) === 'VENCIDO' || destaqueDoPedido(p, 'RECEBIMENTO', hoje) === 'VENCIDO') return 'VENCIDO'
@@ -194,9 +197,88 @@ export type LinhaDoTempo = { venda: PedidoDaVenda; sublinhas: SublinhaDoTempo[] 
  */
 export function linhaDoTempo(celulas: readonly PedidoDeCompra[], hoje: string): LinhaDoTempo[] {
     return pedidosPorVenda(celulas)
+        .filter((v) => !vendaEntregue(v, hoje))
         .map((venda) => ({ venda, sublinhas: venda.celulas.map((pedido) => ({ pedido, bandeiras: bandeirasDoPedido(pedido, hoje) })) }))
         .sort((a, b) => a.venda.entrega.localeCompare(b.venda.entrega) || (a.venda.cliente ?? '').localeCompare(b.venda.cliente ?? '', 'pt-BR') || a.venda.vendaId.localeCompare(b.venda.vendaId))
 }
+
+/**
+ * A OBRA ENTREGUE SAI (dono do produto, 25/12/2026: "Quando for entregue, vai subindo [...] a obra que está sendo entregue no exato momento é a
+ * mais do topo"). Não há no sistema um registro de "entregue"; a regra usada é a que dá para ler sem inventar: a entrega já passou (antes de
+ * hoje) E todas as categorias estão recebidas. A entrega de hoje ainda aparece (é a do topo); a que passou com material faltando continua (há o
+ * que cobrar).
+ */
+export function vendaEntregue(v: Pick<PedidoDaVenda, 'entrega' | 'situacao'>, hoje: string): boolean {
+    return v.situacao === 'COMPLETO' && diasAte(v.entrega, hoje) < 0
+}
+
+/**
+ * OS SEGMENTOS (as barras, estilo Gantt) de uma sublinha — dono do produto, 25/12/2026: "O perfil da obra fica dentro das colunas dos dias, a
+ * partir do dia em que deve iniciar a compra até a data limite em que deve efetivar a compra [...] na cor de compra". Por estado:
+ *  - NÃO COMPRADO: a NEGOCIAÇÃO/COMPRA, do início da cotação (ou do limite de compra, sem dias de cotação) até o limite de compra, CINZA; e o
+ *    RECEBIMENTO PREVISTO, do dia seguinte ao limite de compra até o limite de recebimento, tracejado em cinza (a cascata inteira);
+ *  - COMPRADO: o RECEBIMENTO, da data da compra até o limite de recebimento (sem limite, até a entrega), AZUL;
+ *  - RECEBIDO: da data do recebimento até a entrega, VERDE (o material está na empresa).
+ * O segmento cujo fim já passou sem efetivar fica VERMELHO (vencido: vai para a coluna Atrasado). A entrega é um marco à parte. As quatro cores
+ * são as do PCP, e só elas (dono do produto, 25/12/2026: "é para respeitar a mesma cor do não comprado, do atrasado, do comprado e do recebido").
+ */
+export type FaseDoSegmento = 'COMPRA' | 'RECEBIMENTO_PREVISTO' | 'RECEBIMENTO' | 'RECEBIDO'
+/** A cor da barra é o MESMO estado da célula do PCP (`EstadoNoPcp`), e a cor sai da mesma função (`corDoEstado`): uma régua só para as duas telas. */
+export type Segmento = { fase: FaseDoSegmento; inicio: string; fim: string; cor: EstadoNoPcp; previsto: boolean; vencido: boolean }
+
+export function segmentosDoPedido(p: PedidoDeCompra, hoje: string): Segmento[] {
+    const passou = (d: string) => diasAte(d, hoje) < 0
+    const seg = (fase: FaseDoSegmento, inicio: string, fim: string, cor: EstadoNoPcp, previsto = false): Segmento => {
+        const [a, b] = inicio <= fim ? [inicio, fim] : [fim, inicio]
+        const vencido = !previsto && cor !== 'RECEBIDO' && passou(b)
+        return { fase, inicio: a, fim: b, cor: vencido ? 'VENCIDO' : cor, previsto, vencido }
+    }
+    const compra = p.limiteCompra.estado === 'DATA' ? p.limiteCompra.data : null
+    const receb = p.limiteRecebimento.estado === 'DATA' ? p.limiteRecebimento.data : null
+    if (p.status === 'RECEBIDO') return p.recebidoEm ? [seg('RECEBIDO', p.recebidoEm, p.entrega, 'RECEBIDO')] : []
+    if (p.status === 'COMPRADO') return p.compradoEm ? [seg('RECEBIMENTO', p.compradoEm, receb ?? p.entrega, 'COMPRADO')] : []
+    const fora: Segmento[] = []
+    if (compra) {
+        fora.push(seg('COMPRA', p.inicioCotacao.estado === 'DATA' ? p.inicioCotacao.data : compra, compra, 'NAO_COMPRADO'))
+        // o previsto começa no dia seguinte ao limite de compra: as duas barras da mesma categoria cabem na mesma faixa, uma atrás da outra
+        if (receb && diasAte(receb, compra) >= 1) fora.push(seg('RECEBIMENTO_PREVISTO', diasAntes(compra, -1), receb, 'NAO_COMPRADO', true))
+    }
+    return fora
+}
+
+/**
+ * AS FAIXAS DA OBRA (dono do produto, 25/12/2026: "o perfil, o componente, a ferragem não têm uma única linha. Isso não existe. Existe a tabela
+ * que funciona todos os dias daqui para frente"): UMA linha por obra, e as barras de todas as categorias DENTRO dela, empilhadas só quando se
+ * sobrepõem. Cada barra começa no máximo entre o seu início e hoje (a que começou antes leva `desde`); as que acabaram antes de hoje sem efetivar
+ * vão para `atrasadas` (a coluna Atrasado); as efetivadas que acabaram antes de hoje não aparecem. O empilhamento é o guloso por início (a
+ * faixa mais de cima em que a barra cabe), na ordem das colunas do PCP para o mesmo início: o mínimo de faixas, sempre as mesmas de dia a dia.
+ */
+export type Barra = Segmento & { categoria: string; chave: string; pedido: PedidoDeCompra; inicioVisivel: string; desde: string | null }
+export function faixasDaObra(
+    sublinhas: readonly SublinhaDoTempo[], hoje: string, incluir: (fase: FaseDoSegmento) => boolean = () => true,
+): { faixas: Barra[][]; atrasadas: Barra[] } {
+    const todas: Barra[] = []
+    sublinhas.forEach((s) => {
+        for (const x of segmentosDoPedido(s.pedido, hoje)) {
+            if (!incluir(x.fase)) continue
+            const antes = diasAte(x.inicio, hoje) < 0
+            todas.push({ ...x, categoria: s.pedido.categoria, chave: s.pedido.chave, pedido: s.pedido, inicioVisivel: antes ? hoje : x.inicio, desde: antes ? x.inicio : null })
+        }
+    })
+    const atrasadas = todas.filter((b) => b.vencido)
+    const ordem = new Map(sublinhas.map((s, i) => [s.pedido.categoria, i]))
+    const visiveis = todas.filter((b) => diasAte(b.fim, hoje) >= 0)
+        .sort((a, b) => a.inicioVisivel.localeCompare(b.inicioVisivel) || (ordem.get(a.categoria) ?? 0) - (ordem.get(b.categoria) ?? 0))
+    const faixas: Barra[][] = []
+    for (const b of visiveis) {
+        const livre = faixas.find((f) => f[f.length - 1].fim < b.inicioVisivel)
+        if (livre) livre.push(b); else faixas.push([b])
+    }
+    return { faixas, atrasadas }
+}
+
+/** A barra de uma faixa que cobre o dia, ou nulo. */
+export const barraDoDia = (faixa: readonly Barra[], dia: string): Barra | null => faixa.find((b) => b.inicioVisivel <= dia && dia <= b.fim) ?? null
 
 /**
  * Os dias das colunas: de HOJE até a maior entrega das vendas ABERTAS (as que ainda não estão completas), no mínimo +90, para que a entrega de

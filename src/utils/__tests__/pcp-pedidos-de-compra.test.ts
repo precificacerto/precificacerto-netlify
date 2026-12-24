@@ -3,10 +3,10 @@
  * recebimento do PCP; a grade com as LINHAS = cliente + material e as COLUNAS = dias, em dois modos ("data limite de compra" e "data limite de
  * recebimento") — "o material não chegou, então eu tenho que ir atrás desse material". Ver `src/utils/pcp/pedidos-de-compra.ts`.
  */
-import type { ObraDoPcp, PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { diasAte, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import {
-    AVISO_PEDIDOS_SEM_ESTRUTURA, destaqueDoPedido, limiteNoModo, acoesPorDia, bandeirasDoPedido, diasDaLinhaDoTempo, ehAtrasada, estadoNoPcp, linhaDoTempo, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
-    type PedidoDeCompra,
+    AVISO_PEDIDOS_SEM_ESTRUTURA, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, acoesPorDia, bandeirasDoPedido, barraDoDia, corDoEstado, faixasDaObra, segmentosDoPedido, vendaEntregue, diasDaLinhaDoTempo, ehAtrasada, estadoNoPcp, linhaDoTempo, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
+    type EstadoNoPcp, type PedidoDeCompra,
 } from '@/utils/pcp/pedidos-de-compra'
 
 const HOJE = '2026-12-24'
@@ -211,5 +211,83 @@ describe('a engenharia de cronograma: as bandeiras, a linha do tempo e o estado 
         expect(estadoNoPcp(vidro('ABERTO'), HOJE)).toBe('NAO_COMPRADO')
         // o limite de compra vence só se não comprado; comprado com a compra vencida e o recebimento no prazo é azul
         expect(estadoNoPcp(vidro('COMPRADO', '2027-01-15'), HOJE)).toBe('COMPRADO')
+    })
+})
+
+// 25/12/2026: "O perfil da obra fica dentro das colunas dos dias, a partir do dia em que deve iniciar a compra até a data limite em que deve
+// efetivar a compra" — e "o perfil, o componente, a ferragem não têm uma única linha [...] Existe a tabela que funciona todos os dias"
+describe('as barras (segmentos) de cada categoria, e as faixas da obra', () => {
+    const cel = (status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO', entrega: string, prazo: PrazoDaCategoria = PERFIL_COM_COTACAO, registro: { compradoEm?: string; recebidoEm?: string } = {}) => {
+        const [p] = montarPedidos([obra(V1, 'Ana', entrega)], [prazo.categoria], [prazo], status === 'ABERTO' ? [] : [
+            { vendaId: V1, categoria: prazo.categoria, status, compradoEm: registro.compradoEm ?? '2026-12-20', recebidoEm: status === 'RECEBIDO' ? (registro.recebidoEm ?? '2026-12-22') : null },
+        ], HOJE)
+        return p
+    }
+    const PERFIL_COM_COTACAO: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 60, diasRecebimento: 45, diasPreparo: 30, diasCotacao: 5 }
+    it('o caso dele: entrega em hoje + 65, perfil com 5 dias de cotação — a negociação COMEÇA HOJE e vai 5 dias até o limite de compra, cinza', () => {
+        const entrega = '2027-02-27' // 24/12 + 65
+        const s = segmentosDoPedido(cel('ABERTO', entrega), HOJE)
+        expect(s).toEqual([
+            { fase: 'COMPRA', inicio: HOJE, fim: '2026-12-29', cor: 'NAO_COMPRADO', previsto: false, vencido: false },
+            { fase: 'RECEBIMENTO_PREVISTO', inicio: '2026-12-30', fim: '2027-01-13', cor: 'NAO_COMPRADO', previsto: true, vencido: false },
+        ])
+        expect(diasAte('2026-12-29', HOJE)).toBe(5)
+    })
+    it('comprado: o recebimento da data da compra até o limite, azul; vencido sem receber, vermelho; recebido: verde até a entrega', () => {
+        expect(segmentosDoPedido(cel('COMPRADO', '2027-03-30'), HOJE)).toEqual([{ fase: 'RECEBIMENTO', inicio: '2026-12-20', fim: '2027-02-13', cor: 'COMPRADO', previsto: false, vencido: false }])
+        expect(segmentosDoPedido(cel('COMPRADO', '2027-01-30', PERFIL_COM_COTACAO, { compradoEm: '2026-11-01' }), HOJE)).toEqual([
+            { fase: 'RECEBIMENTO', inicio: '2026-11-01', fim: '2026-12-16', cor: 'VENCIDO', previsto: false, vencido: true },
+        ])
+        expect(segmentosDoPedido(cel('RECEBIDO', '2027-01-30'), HOJE)).toEqual([{ fase: 'RECEBIDO', inicio: '2026-12-22', fim: '2027-01-30', cor: 'RECEBIDO', previsto: false, vencido: false }])
+    })
+    it('não comprado com o limite de compra vencido: vermelho; sem prazo: nenhuma barra; sem cotação, a negociação é só o dia do limite', () => {
+        expect(segmentosDoPedido(cel('ABERTO', '2027-02-01'), HOJE)[0]).toMatchObject({ fase: 'COMPRA', fim: '2026-12-03', cor: 'VENCIDO', vencido: true })
+        const [sem] = montarPedidos([obra(V1, 'Ana', '2027-02-01')], ['FERRAGENS'], [], [], HOJE)
+        expect(segmentosDoPedido(sem, HOJE)).toEqual([])
+        expect(segmentosDoPedido(cel('ABERTO', '2027-02-10', PERFIL), HOJE)[0]).toMatchObject({ fase: 'COMPRA', inicio: '2026-12-22', fim: '2026-12-22' })
+    })
+    it('a cor da barra e a da célula do PCP são a MESMA função, nos quatro estados', () => {
+        const casos: Array<[ReturnType<typeof cel>, EstadoNoPcp]> = [
+            [cel('ABERTO', '2027-03-30'), 'NAO_COMPRADO'],
+            [cel('ABERTO', '2027-02-01'), 'VENCIDO'],
+            [cel('COMPRADO', '2027-03-30'), 'COMPRADO'],
+            [cel('RECEBIDO', '2027-03-30'), 'RECEBIDO'],
+        ]
+        for (const [p, esperado] of casos) {
+            expect(estadoNoPcp(p, HOJE)).toBe(esperado)
+            expect(segmentosDoPedido(p, HOJE)[0].cor).toBe(esperado)
+            expect(corDoEstado(segmentosDoPedido(p, HOJE)[0].cor)).toBe(corDoEstado(estadoNoPcp(p, HOJE)))
+        }
+        expect(COR_DO_ESTADO_NO_PCP).toEqual({ RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' })
+    })
+    it('as faixas da obra: as barras de todas as categorias numa linha, empilhadas só quando se sobrepõem; a que começou antes leva "desde"; a vencida vai para o atrasado', () => {
+        const pedidos = montarPedidos([obra(V1, 'Ana', '2027-02-27')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [PERFIL_COM_COTACAO, VIDRO, { categoria: 'FERRAGENS', diasCompra: 70, diasRecebimento: 66, diasPreparo: null, diasCotacao: null }], [
+            { vendaId: V1, categoria: 'VIDRO', status: 'COMPRADO', compradoEm: '2026-12-10', recebidoEm: null },
+        ], HOJE)
+        const [t] = linhaDoTempo(pedidos, HOJE)
+        const { faixas, atrasadas } = faixasDaObra(t.sublinhas, HOJE)
+        // perfil: compra 24/12–29/12 e previsto 30/12–13/01 (mesma faixa); vidro comprado: recebimento 10/12 (antes de hoje) – 17/02: começa hoje, "desde 10/12"
+        expect(faixas.map((f) => f.map((b) => [b.categoria, b.fase, b.inicioVisivel, b.fim]))).toEqual([
+            [['PERFIL', 'COMPRA', '2026-12-24', '2026-12-29'], ['PERFIL', 'RECEBIMENTO_PREVISTO', '2026-12-30', '2027-01-13']],
+            [['VIDRO', 'RECEBIMENTO', '2026-12-24', '2027-02-17']],
+        ])
+        expect(faixas[1][0].desde).toBe('2026-12-10')
+        expect(faixas[0][0].desde).toBeNull()
+        // ferragens: compra em 19/12 vencida, recebimento previsto 20/12–23/12 (já passado): só a vencida aparece, no atrasado
+        expect(atrasadas.map((b) => [b.categoria, b.fase, b.fim])).toEqual([['FERRAGENS', 'COMPRA', '2026-12-19']])
+        expect(barraDoDia(faixas[0], '2026-12-31')?.fase).toBe('RECEBIMENTO_PREVISTO')
+        expect(barraDoDia(faixas[0], '2027-01-14')).toBeNull()
+        // o filtro de fases tira barras
+        expect(faixasDaObra(t.sublinhas, HOJE, (f) => f === 'COMPRA').faixas.map((f) => f.map((b) => b.fase))).toEqual([['COMPRA']])
+    })
+    it('a obra entregue sai: entrega antes de hoje e tudo recebido; a entrega de hoje e a passada com material faltando ficam', () => {
+        const venda = (entrega: string, recebido: boolean) => montarPedidos([obra(V1, 'Ana', entrega)], ['VIDRO'], [VIDRO], recebido ? [
+            { vendaId: V1, categoria: 'VIDRO', status: 'RECEBIDO', compradoEm: '2026-11-01', recebidoEm: '2026-11-10' },
+        ] : [], HOJE)
+        expect(linhaDoTempo(venda('2026-12-20', true), HOJE)).toHaveLength(0)
+        expect(linhaDoTempo(venda(HOJE, true), HOJE)).toHaveLength(1)
+        expect(linhaDoTempo(venda('2026-12-20', false), HOJE)).toHaveLength(1)
+        expect(vendaEntregue({ entrega: '2026-12-23', situacao: 'COMPLETO' }, HOJE)).toBe(true)
+        expect(vendaEntregue({ entrega: '2026-12-24', situacao: 'COMPLETO' }, HOJE)).toBe(false)
     })
 })

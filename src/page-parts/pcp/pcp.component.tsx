@@ -17,7 +17,7 @@ import {
     FRASE_SEM_PRAZO, LIMITE_DE_DIAS, dataBR, diaDaSemana, montarCalendario, resumoDasCompras,
     type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
-import { estadoNoPcp, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
+import { COR_DO_ESTADO_NO_PCP, estadoNoPcp, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
 export type DadosDoPcp = {
     hoje: string
@@ -109,7 +109,7 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
 }
 
 /** As cores definidas pelo dono do produto (24/12/2026): "verde recebido, azul comprado, cinza não comprado, vermelho prazo vencido". */
-export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' }
+export const COR_NO_PCP = COR_DO_ESTADO_NO_PCP
 export const ROTULO_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: 'Na empresa', COMPRADO: 'Comprado', NAO_COMPRADO: 'Não comprado', VENCIDO: 'Prazo vencido' }
 
 /** O rótulo curto da categoria para caber na folha: até 6 letras fica; senão as 4 primeiras da primeira palavra e um ponto ("Persianas" → "Pers."). */
