@@ -2,8 +2,8 @@
  * /api/atendimentos-ia/orcamentos/[id]/precificacao — a PRECIFICAÇÃO FINAL do orçamento I.A. (o 1b, dono do produto, 09/11/2026).
  *   GET: o orçamento com os valores do cálculo e o bloco fiscal, para a tela de precificação (o modo "orçamento" da tela de Produtos).
  *   PATCH: grava o valor de venda, o bloco fiscal e os percentuais NO ORÇAMENTO. Recusa nomeando (400) o que falta, e (409) quando o cálculo
- *   gravado não está completo. Devolve também a TABELA DO VENDEDOR da conversa (16/11/2026): é a TELA que grava o orçamento nela como produto,
- *   pelo mesmo salvar do produto comum (`gravarComoProduto`).
+ *   gravado não está completo. Depois do preço, GRAVA O PRODUTO do orçamento na tabela do vendedor da conversa (23/12/2026), pelo gravador
+ *   único do servidor (`gravarProdutoDoOrcamento`) — o mesmo do agente e do Novo Orçamento; antes era a tela que o gravava (`gravarComoProduto`).
  * Ver ver: GET; quem edita: PATCH. O tenant entra em toda leitura e escrita.
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
@@ -17,7 +17,8 @@ import { itensDoArquivo, lerClienteDoOrcamento } from '@/lib/atendimentos-ia/arq
 import { fiscalDivergente } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 import { numeroExibidoDoOrcamento } from '@/lib/atendimentos-ia/numero-do-orcamento-servidor'
 import { lerCnpjDasFamilias } from '@/lib/atendimentos-ia/preco-do-orcamento-servidor'
-import { tabelaDoVendedorDoOrcamento, type DestinoDoOrcamento } from '@/lib/atendimentos-ia/tabela-do-vendedor'
+import { gravarProdutoDoOrcamento } from '@/lib/atendimentos-ia/produto-do-orcamento-servidor'
+import type { DestinoDoProdutoDoOrcamento } from '@/lib/atendimentos-ia/precificacao-do-orcamento'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -43,15 +44,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
         const corpo = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
         const r = await gravarPrecificacao(caller.tenant_id, id, corpo, caller.user_id)
-        // a tabela do vendedor da conversa, onde a tela grava o orçamento como produto (16/11/2026). A precificação JÁ está salva: a falha
-        // de ler a tabela não a desfaz, vira aviso nomeado.
-        let destino: DestinoDoOrcamento
+        // O PRODUTO DO ORÇAMENTO na tabela do vendedor da conversa (16/11/2026), gravado AQUI pelo gravador único (23/12/2026). A precificação JÁ
+        // está salva: a recusa ou a falha do produto não a desfaz, vira aviso nomeado.
+        let destino: Required<DestinoDoProdutoDoOrcamento>
         try {
-            destino = await tabelaDoVendedorDoOrcamento(caller.tenant_id, id)
+            const p = await gravarProdutoDoOrcamento(caller.tenant_id, id)
+            destino = 'recusa' in p
+                ? { tabela: null, aviso: `A precificação foi salva, mas o orçamento não entrou em tabela de produtos: ${p.recusa}`, produto: null }
+                : { tabela: p.tabela, aviso: null, produto: p.produto }
         } catch (e) {
-            destino = { tabela: null, aviso: `A precificação foi salva, mas a tabela do vendedor não foi lida: ${e instanceof Error ? e.message : String(e)}` }
+            destino = { tabela: null, aviso: `A precificação foi salva, mas o produto do orçamento não foi gravado: ${e instanceof Error ? e.message : String(e)}`, produto: null }
         }
-        return res.status(200).json({ orcamento: r.orcamento, arquivo: r.arquivo, recusas_do_arquivo: r.recusasDoArquivo, fiscal_sobrescrito: r.fiscalSobrescrito, tabela_do_vendedor: destino.tabela, aviso_da_tabela: destino.aviso })
+        return res.status(200).json({ orcamento: r.orcamento, arquivo: r.arquivo, recusas_do_arquivo: r.recusasDoArquivo, fiscal_sobrescrito: r.fiscalSobrescrito, tabela_do_vendedor: destino.tabela, aviso_da_tabela: destino.aviso, produto_do_orcamento: destino.produto })
     } catch (e) {
         if (e instanceof ErroDoEstado) return res.status(409).json({ error: e.message })
         if (e instanceof ErroSemMigracaoDaPrecificacao) return res.status(503).json({ error: FRASE_SEM_MIGRACAO_DA_PRECIFICACAO, sem_migracao: true })

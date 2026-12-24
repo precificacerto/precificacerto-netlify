@@ -34,6 +34,8 @@ export const MODULES = {
   ORCAMENTISTA:       'orcamentista',
   // Fiscal (03/12/2026, demonstração de telas): notas, SPED e configuração fiscal.
   FISCAL:             'fiscal',
+  // PCP — Programa de Controle de Produção (dono do produto, 24/12/2026): o calendário das compras e dos recebimentos por obra, no menu Produção.
+  PCP:                'pcp',
 } as const
 
 export type ModuleKey = typeof MODULES[keyof typeof MODULES]

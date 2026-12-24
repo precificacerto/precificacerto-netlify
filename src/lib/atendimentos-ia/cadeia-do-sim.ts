@@ -20,6 +20,7 @@ import { telefonesCasam } from '@/utils/atendimentos-ia-telefone-do-autorizado'
 import { lerUltimoArquivo } from './arquivo-do-orcamento-servidor'
 import { registrarFormatoMedido } from './telefone-medido'
 import { precificarComoAgente, type PrecificacaoDoAgente } from './preco-do-orcamento-servidor'
+import { rastroDoProduto } from './produto-do-orcamento'
 import { fraseDoArquivoQueNaoChegou } from './arquivo-que-nao-chegou'
 import { nomeDoArquivo, VERSAO_DO_ARQUIVO } from './arquivo-do-orcamento'
 import { regerarOArquivo } from './orcamento-precificado'
@@ -99,7 +100,9 @@ export async function etapaDoPreco(tenantId: string, orcamentoId: string, deps: 
     const o = p.gravado.orcamento
     const n = await exibidoDe(deps, tenantId, orcamentoId, o.numero)
     const venda = Number(o.valor_venda)
-    const precificacao = `precificacao=ok venda=${venda.toFixed(2)} interna=${Number(o.valor_operacao_interna).toFixed(2)} ms_preco=${msPreco}`
+    // o produto do orçamento na tabela do vendedor (23/12/2026): gravado ou recusado, a cadeia segue — o rastro diz qual
+    const produto = p.produto ? ` ${rastroDoProduto(p.produto)}` : ''
+    const precificacao = `precificacao=ok venda=${venda.toFixed(2)} interna=${Number(o.valor_operacao_interna).toFixed(2)} ms_preco=${msPreco}${produto}`
     if (!p.gravado.arquivo) {
         return {
             rastro: `${precificacao} arquivo=recusou parou=arquivo motivo="${motivoDoLog(p.gravado.recusasDoArquivo.join(' | '))}"`,

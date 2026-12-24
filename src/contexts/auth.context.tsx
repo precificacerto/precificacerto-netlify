@@ -293,7 +293,7 @@ async function fetchUserProfile(userId: string): Promise<LoggedUser | null> {
   const ALL_MODULES = [
     'home', 'customers', 'items', 'products', 'budgets', 'sales',
     'stock', 'cashier', 'cash_flow', 'employees',
-    'reports', 'agenda', 'services', 'connectivity', 'dfc', 'users_management',
+    'reports', 'agenda', 'services', 'connectivity', 'dfc', 'users_management', 'pcp',
   ]
 
   const isAdminRole = user.role === 'admin'

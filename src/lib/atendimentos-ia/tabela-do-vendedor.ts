@@ -14,18 +14,20 @@
 import { supabaseAdmin } from '@/supabase/admin'
 
 export type TabelaDoVendedor = { id: string; nome: string }
-export type DestinoDoOrcamento = { tabela: TabelaDoVendedor; aviso: null } | { tabela: null; aviso: string }
+/** `motivo`: o porquê sem o prefixo da tela da precificação — o gravador do produto o usa nas recusas que não vêm de um salvar (23/12/2026). */
+export type DestinoDoOrcamento = { tabela: TabelaDoVendedor; aviso: null } | { tabela: null; aviso: string; motivo: string }
 
 const ANTES = 'A precificação foi salva, mas o orçamento não entrou em tabela de produtos'
 
 /** A decisão, pura: o vendedor e as tabelas de produtos dele. */
 export function decidirTabela(vendedor: { id: string | null; nome: string | null }, tabelas: readonly TabelaDoVendedor[]): DestinoDoOrcamento {
-    if (!vendedor.id) return { tabela: null, aviso: `${ANTES}: o orçamento não tem vendedor (não veio de uma conversa com vendedor identificado).` }
+    const sem = (motivo: string): DestinoDoOrcamento => ({ tabela: null, aviso: `${ANTES}: ${motivo}`, motivo })
+    if (!vendedor.id) return sem('o orçamento não tem vendedor (não veio de uma conversa com vendedor identificado).')
     const quem = vendedor.nome ? `o vendedor ${vendedor.nome}` : 'o vendedor da conversa'
-    if (tabelas.length === 0) return { tabela: null, aviso: `${ANTES}: ${quem} não tem tabela de produtos.` }
+    if (tabelas.length === 0) return sem(`${quem} não tem tabela de produtos.`)
     if (tabelas.length > 1) {
         const nomes = [...tabelas].map((t) => `"${t.nome}"`).sort().join(', ')
-        return { tabela: null, aviso: `${ANTES}: ${quem} tem ${tabelas.length} tabelas de produtos (${nomes}), e nenhuma é escolhida por conta própria.` }
+        return sem(`${quem} tem ${tabelas.length} tabelas de produtos (${nomes}), e nenhuma é escolhida por conta própria.`)
     }
     return { tabela: tabelas[0], aviso: null }
 }

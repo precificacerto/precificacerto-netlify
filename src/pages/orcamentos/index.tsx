@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import {
     App as AntdApp,
-    Button, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Space, Table, Tag,
-    message, DatePicker, Steps, Popconfirm, Divider, Empty, Modal, Upload, Radio, Segmented, Tooltip,
+    Alert, Button, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Space, Table, Tag,
+    message, DatePicker, Steps, Popconfirm, Divider, Empty, Modal, Upload, Radio, Segmented, Tooltip, Row, Col,
 } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
 import { usePreSelecaoDeCliente, type ClientePreSelecionado } from '@/hooks/use-pre-selecao-de-cliente.hook'
-import { BlocoOrcamentosDaPrecificacao } from '@/page-parts/fluxo-da-venda/demonstracao.component'
-import { SeletorDePrecificacoes } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
+import { SeletorDePrecificacoes, valorParaGerar } from '@/page-parts/orcamentos/seletor-de-precificacoes.component'
 import { Layout } from '@/components/layout/layout.component'
 import { PAGE_TITLES } from '@/constants/page-titles'
+import { ROUTES } from '@/constants/routes'
 import { CardKPI } from '@/components/ui/card-kpi.component'
 import { supabase } from '@/supabase/client'
 import type { BudgetStatus } from '@/supabase/types'
@@ -39,8 +39,9 @@ import {
     type InstallmentRow,
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
+import { AVISO_PREVISAO_SEM_ESTRUTURA, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
 import { formatBRL } from '@/utils/formatters'
-import { clienteDasPrecificacoes, ehPrecificacaoIA, precificacoesDisponiveis, secoesComAsTabelas, tabelasQueOUsuarioVe, type PrecificacaoDisponivel, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
+import { avisosDaDecupagem, clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, lucroPrecificadoDoProduto, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type ItemParaOAviso, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
@@ -217,7 +218,7 @@ function Budgets() {
     const { modal: modalApi } = AntdApp.useApp()
     const { data: budgets = [], isLoading, mutate: reloadBudgets } = useBudgets()
     const { data: customers = [] } = useCustomers()
-    const { data: products = [] } = useProducts()
+    const { data: products = [], mutate: recarregarProdutos } = useProducts()
     const { data: employees = [] } = useEmployees()
     const { data: services = [] } = useServices()
     const { currentUser, tenantId } = useAuth()
@@ -231,6 +232,14 @@ function Budgets() {
     const [paymentModalOpen, setPaymentModalOpen] = useState(false)
     const [selectedBudget, setSelectedBudget] = useState<any>(null)
     const [budgetItems, setBudgetItems] = useState<BudgetItemRow[]>([])
+    /** Todas as precificações da conta que este usuário vê (23/12/2026), lidas ao escolher o vendedor. */
+    const [precificacoesDaConta, setPrecificacoesDaConta] = useState<PrecificacaoListada[]>([])
+    // 23/12/2026: o servidor grava o produto das precificações sem produto em dia (o lote ao abrir; uma ao escolher). Enquanto grava, o seletor diz
+    // que está atualizando; o que o gravador RECUSA fica aqui, por orçamento, com a frase — é o único bloqueio (`opcoesDasPrecificacoes`)
+    const [gravacaoDosProdutos, setGravacaoDosProdutos] = useState<{ atualizando: boolean; recusas: Map<string, string> }>({ atualizando: false, recusas: new Map() })
+    // a tabela de produtos do vendedor escolhido aqui: a RESERVA do gravador para a precificação sem vendedor/tabela própria (23/12/2026). Lida na hora
+    // da chamada (a lista e as tabelas chegam em paralelo)
+    const tabelaReservaRef = useRef<string | null>(null)
     // Doc 29/07 (item 1.1.6): o menu ⋮ deve fechar automaticamente ao rolar a lista.
     const [openKebabId, setOpenKebabId] = useState<string | null>(null)
     const [detailItems, setDetailItems] = useState<any[]>([])
@@ -600,8 +609,9 @@ function Budgets() {
      * O item preenchido com o produto — UM caminho só, para o "Adicionar Produto" (uma linha) e para as precificações I.A. escolhidas de uma vez
      * (23/12/2026). Duas cópias deste preenchimento seriam `copia-divergente.md`: o congelamento novo entraria só numa delas.
      */
-    const itemComProduto = (item: BudgetItemRow, productId: string): BudgetItemRow => {
-            const prod = products.find((p: any) => p.id === productId)
+    const itemComProduto = (item: BudgetItemRow, productId: string, lista: typeof products = products): BudgetItemRow => {
+            // `lista`: os produtos RELIDOS depois de o servidor gravar o da precificação (23/12/2026) — os do SWR desta renderização ainda não o têm
+            const prod = lista.find((p: any) => p.id === productId)
             const allTables = [...empProductTables, ...empServiceTables]
             const commTable = allTables.find(t => t.id === item.commission_table_id)
             const commissionPercent = (prod?.commission_percent != null && Number(prod.commission_percent) > 0)
@@ -655,15 +665,15 @@ function Budgets() {
      * a rota diz o NÚMERO EXIBIDO (43-ALU) e o cliente de cada uma: o item passa a se chamar "<número> — <cliente>", e o orçamento sem cliente
      * carrega o delas (`clienteDasPrecificacoes`). A rota falhando, os itens ficam como entraram e o aviso diz por quê.
      */
-    const handleAddPrecificacoes = async (escolhidas: PrecificacaoDisponivel[]) => {
+    const handleAddPrecificacoes = async (escolhidas: PrecificacaoDisponivel[], lista: typeof products = products) => {
         if (escolhidas.length === 0) return
         const agora = Date.now()
         const chaves = escolhidas.map((_, i) => `${agora}-ia-${i}`)
         setTableSections(prev => secoesComAsTabelas(prev, [...new Set(escolhidas.map(e => e.tabelaId))], (i) => `ts-${agora}-${i}`))
         setBudgetItems(prev => [...prev, ...escolhidas.map((e, i) => itemComProduto({
             key: chaves[i], product_id: '', product_name: '', quantity: 1, unit_price: 0, total: 0, isManual: false, commission_table_id: e.tabelaId,
-        }, e.id))])
-        const codigoDe = new Map(escolhidas.map(e => [e.id, String((products as unknown as ProdutoParaOOrcamento[]).find(p => p.id === e.id)?.code ?? '')]))
+        }, e.id, lista))])
+        const codigoDe = new Map(escolhidas.map(e => [e.id, String((lista as unknown as ProdutoParaOOrcamento[]).find(p => p.id === e.id)?.code ?? '')]))
         try {
             const r = await fetch(`/api/orcamentos/precificacoes-ia?codigos=${encodeURIComponent([...codigoDe.values()].filter(Boolean).join(','))}`)
             const corpo = await r.json().catch(() => ({})) as { precificacoes?: Array<{ codigo: string; numeroExibido: string; cliente: { nome: string; telefone: string | null } }>; error?: string }
@@ -781,6 +791,13 @@ function Budgets() {
             return
         }
         latestEmployeeIdRef.current = selectedEmployeeId
+        // as precificações da conta (23/12/2026): a lista do seletor; falhando, a lista fica vazia e o aviso diz por quê
+        fetch('/api/orcamentos/precificacoes-ia').then(async (r) => {
+            const corpo = await r.json().catch(() => ({})) as { precificacoes?: PrecificacaoListada[]; error?: string }
+            if (!r.ok || !corpo.precificacoes) { setPrecificacoesDaConta([]); messageApi.warning(`As precificações não foram lidas: ${corpo.error ?? `falha ${r.status}`}`); return }
+            setPrecificacoesDaConta(corpo.precificacoes)
+            void atualizarProdutosDasPrecificacoes(corpo.precificacoes)
+        }).catch(() => { setPrecificacoesDaConta([]); messageApi.warning('As precificações não foram lidas.') })
         if (skipTableAutoSelectRef.current) {
             skipTableAutoSelectRef.current = false
             return
@@ -809,27 +826,79 @@ function Budgets() {
     }, [selectedEmployeeId])
 
     const allEmpTables = useMemo(() => [...empProductTables, ...empServiceTables], [empProductTables, empServiceTables])
-    // As precificações I.A. que este usuário pode pôr no orçamento (23/12/2026): as das tabelas de produto do vendedor do orçamento — e, para o
-    // vendedor, só quando o orçamento é dele (`tabelasQueOUsuarioVe`). Todas, nos itens ou não: a seleção da seção mostra as que já são linhas.
-    const todasAsPrecificacoes = precificacoesDisponiveis(
-        products as unknown as ProdutoParaOOrcamento[],
-        tabelasQueOUsuarioVe(empProductTables.map((t: { id: string }) => t.id), selectedEmployeeId, {
-            administrador: isAdmin || currentUser?.is_super_admin === true, vendedorId: currentUser?.employee_id ?? null,
-        }),
-        [],
-    ).disponiveis
-    const precificacoesDaTabela = (tableId: string) => todasAsPrecificacoes.filter(d => d.tabelaId === tableId)
-    const precificacoesNaSecao = (tableId: string) => {
-        const daTabela = new Set(precificacoesDaTabela(tableId).map(d => d.id))
-        return [...new Set(budgetItems.filter(i => i.commission_table_id === tableId && i.product_id && daTabela.has(i.product_id)).map(i => i.product_id as string))]
+    // AS OPÇÕES DO SELETOR (23/12/2026): todas as precificações da conta (a rota já entrega ao vendedor só as dele), cada uma pelo produto dela
+    // numa tabela do vendedor do orçamento — e, para o vendedor, só quando o orçamento é dele (`tabelasQueOUsuarioVe`). Ver `opcoesDasPrecificacoes`.
+    const tabelasVistasPeloUsuario = tabelasQueOUsuarioVe(empProductTables.map((t: { id: string }) => t.id), selectedEmployeeId, {
+        administrador: isAdmin || currentUser?.is_super_admin === true, vendedorId: currentUser?.employee_id ?? null,
+    })
+    tabelaReservaRef.current = tabelasVistasPeloUsuario[0] ?? null
+    const opcoesDePrecificacao = opcoesDasPrecificacoes(precificacoesDaConta, products as unknown as ProdutoParaOOrcamento[], tabelasVistasPeloUsuario, gravacaoDosProdutos)
+    const produtosDasPrecificacoes = new Set(opcoesDePrecificacao.map(o => o.produtoId).filter((x): x is string => x !== null))
+    const precificacoesNasLinhas = [...new Set(budgetItems.map(i => i.product_id).filter((x): x is string => !!x && produtosDasPrecificacoes.has(x)))]
+    /**
+     * O LOTE AO ABRIR A LISTA (dono do produto, 23/12/2026: "dentro dessa tabela deve estar todos os produtos precificados [...] A tabela é só uma"): as
+     * precificações sem produto, ou com o produto desatualizado, viram produto de uma vez no servidor (até 50 por chamada, pelo gravador único), e os
+     * produtos são relidos — assim elas aparecem também no "+ Adicionar Produto" da tabela do vendedor. A recusa de cada uma fica com a frase dela.
+     */
+    async function atualizarProdutosDasPrecificacoes(lista: PrecificacaoListada[]) {
+        const atuais = ((await recarregarProdutos()) ?? products) as unknown as ProdutoParaOOrcamento[]
+        // o lote passa por TODAS (23/12/2026: "em dia" é qualquer campo que o gravador grava — o tributo em uso, o nome —, e só o servidor sabe; o
+        // produto que já é o mesmo não é escrito). Só as visivelmente desatualizadas (sem produto, outro preço, outro nome) esperam o lote
+        const todas = lista.map((p) => p.orcamentoId)
+        const pendentes = precificacoesSemProdutoEmDia(lista, atuais)
+        if (todas.length === 0) { setGravacaoDosProdutos({ atualizando: false, recusas: new Map() }); return }
+        setGravacaoDosProdutos({ atualizando: pendentes.length > 0, recusas: new Map() })
+        const recusas = new Map<string, string>()
+        try {
+            for (let i = 0; i < todas.length; i += 50) {
+                const r = await fetch('/api/orcamentos/precificacoes-ia/produtos', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoIds: todas.slice(i, i + 50), tabelaId: tabelaReservaRef.current }),
+                })
+                const corpo = await r.json().catch(() => ({})) as { resultados?: Array<{ orcamentoId: string; recusa?: string }>; error?: string }
+                if (!r.ok || !corpo.resultados) { messageApi.warning(`As precificações não foram atualizadas na tabela: ${corpo.error ?? `falha ${r.status}`}`); continue }
+                for (const x of corpo.resultados) if (x.recusa) recusas.set(x.orcamentoId, x.recusa)
+            }
+            await recarregarProdutos()
+        } catch {
+            messageApi.warning('As precificações não foram atualizadas na tabela.')
+        } finally {
+            setGravacaoDosProdutos({ atualizando: false, recusas })
+        }
     }
-    /** A seleção nova da seção: as que entraram viram linhas (`handleAddPrecificacoes`); as que saíram tiram as linhas delas. */
-    const trocarPrecificacoes = (tableId: string, ids: string[]) => {
-        const atuais = precificacoesNaSecao(tableId)
-        const entram = precificacoesDaTabela(tableId).filter(d => ids.includes(d.id) && !atuais.includes(d.id))
-        const saem = atuais.filter(id => !ids.includes(id))
-        if (saem.length) setBudgetItems(prev => prev.filter(i => !(i.commission_table_id === tableId && i.product_id && saem.includes(i.product_id))))
-        if (entram.length) void handleAddPrecificacoes(entram)
+    /**
+     * A seleção nova: as escolhíveis que entraram viram linhas (`handleAddPrecificacoes`); as que saíram tiram as linhas delas. A escolhida SEM produto
+     * em dia (`gerar:<orçamento>`) manda o servidor gravar o produto, relê os produtos e entra com o produto gravado; a recusa fica na opção, com a frase.
+     */
+    const trocarPrecificacoes = async (ids: string[]) => {
+        const entram = opcoesDePrecificacao.filter(o => o.bloqueio === null && !o.gerar && o.produtoId && ids.includes(o.produtoId) && !precificacoesNasLinhas.includes(o.produtoId))
+        const saem = precificacoesNasLinhas.filter(id => !ids.includes(id))
+        if (saem.length) setBudgetItems(prev => prev.filter(i => !(i.product_id && saem.includes(i.product_id))))
+        if (entram.length) void handleAddPrecificacoes(entram.map(o => ({ id: o.produtoId as string, rotulo: o.rotulo, valor: o.valorVenda, tabelaId: o.tabelaId as string })))
+        const aGerar = opcoesDePrecificacao.filter(o => o.gerar && o.bloqueio === null && ids.includes(valorParaGerar(o.orcamentoId)))
+        if (aGerar.length === 0) return
+        setGravacaoDosProdutos(g => ({ ...g, atualizando: true }))
+        const gravados: Array<{ opcao: OpcaoDePrecificacao; produtoId: string; tabelaId: string }> = []
+        const recusas = new Map(gravacaoDosProdutos.recusas)
+        for (const o of aGerar) {
+            try {
+                const r = await fetch('/api/orcamentos/precificacoes-ia/produto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orcamentoId: o.orcamentoId, tabelaId: tabelaReservaRef.current }) })
+                const corpo = await r.json().catch(() => ({})) as { produto?: { id: string; commission_table_id: string }; error?: string }
+                if (r.ok && corpo.produto) gravados.push({ opcao: o, produtoId: corpo.produto.id, tabelaId: corpo.produto.commission_table_id })
+                else recusas.set(o.orcamentoId, corpo.error ?? `falha ${r.status}`)
+            } catch {
+                recusas.set(o.orcamentoId, 'o servidor não respondeu')
+            }
+        }
+        const relidos = (await recarregarProdutos()) ?? products
+        setGravacaoDosProdutos({ atualizando: false, recusas })
+        for (const [id, frase] of recusas) if (!gravacaoDosProdutos.recusas.has(id)) {
+            const o = aGerar.find(x => x.orcamentoId === id)
+            if (o) messageApi.warning(`${o.rotulo} não entrou: ${frase}.`)
+        }
+        const vistas = new Set(tabelasVistasPeloUsuario)
+        const naTabela = gravados.filter(g => vistas.has(g.tabelaId))
+        for (const g of gravados.filter(x => !vistas.has(x.tabelaId))) messageApi.warning(`${g.opcao.rotulo} não entrou: ${FRASE_TABELA_DE_OUTRO_VENDEDOR}.`)
+        if (naTabela.length) void handleAddPrecificacoes(naTabela.map(g => ({ id: g.produtoId, rotulo: g.opcao.rotulo, valor: g.opcao.valorVenda, tabelaId: g.tabelaId })), relidos)
     }
     const usedTableIds = tableSections.map(s => s.tableId).filter(Boolean) as string[]
     const employeeHasNoTables = !!selectedEmployeeId && empProductTables.length === 0 && empServiceTables.length === 0
@@ -1419,7 +1488,7 @@ function Budgets() {
      * que a construção usou, nunca redescobre.
      */
     const decomposition = useMemo(() => {
-        const params = buildBudgetDecompositionInput({
+        const argumentosDaDecupagem: Parameters<typeof buildBudgetDecompositionInput>[0] = {
             // `enrichedItems`, NUNCA `budgetItems`: o custo e a MO produtiva são RESOLVIDOS do
             // cadastro vivo mais o contexto de mão de obra do tenant, e é isso que o motor
             // consome. Ler a linha crua aqui fazia da decomposição a SEGUNDA fonte do custo —
@@ -1496,9 +1565,21 @@ function Budgets() {
               : undefined,
             irpjAliquota: Number(mrmConfig.irpj_pct) || 0,
             csllAliquota: Number(mrmConfig.csll_pct) || 0,
-        })
+        }
+        const params = buildBudgetDecompositionInput(argumentosDaDecupagem)
         if (params.isEmpty) return null
-        return { result: buildDecomposition(params.input), labels: params.itemLabels }
+        // O AVISO DA DECUPAGEM (23/12/2026): o produto da precificação I.A. cujo lucro, SEM desconto, não é o que a precificação formou — a despesa é a de
+        // hoje, e a precificação não guardou a dela. A mesma montagem, com o desconto em zero (uma leitura, não outra conta)
+        const produtosDaDecupagem = enrichedItems.filter((item) => !item.isManual)
+        const doItem = (item: typeof enrichedItems[number]) => (item.product_id ? (products as unknown as Array<ProdutoParaOOrcamento & { profit_percent?: unknown }>).find((p) => p.id === item.product_id) ?? null : null)
+        const itensParaOAviso: ItemParaOAviso[] = produtosDaDecupagem.map((item) => {
+            const prod = doItem(item)
+            return { rotulo: item.product_name || 'Item', ehPrecificacao: !!prod && ehPrecificacaoIA(prod), lucroPrecificado: lucroPrecificadoDoProduto(prod, Number(item.quantity) || 0) }
+        })
+        const avisos = itensParaOAviso.some((x) => x.ehPrecificacao)
+            ? avisosDaDecupagem(itensParaOAviso, buildDecomposition(buildBudgetDecompositionInput({ ...argumentosDaDecupagem, discountPct: 0 }).input).rows.find((r) => r.key === 'lucro')?.perItem ?? [])
+            : []
+        return { result: buildDecomposition(params.input), labels: params.itemLabels, avisos }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [enrichedItems, allocatedByKey, products, globalDiscountPercent, mrmConfig.dop_pct, mrmConfig.irpj_pct, mrmConfig.csll_pct, mrmConfig.regime, mrmConfig.loading])
 
@@ -1668,7 +1749,8 @@ function Budgets() {
                 }
             }
 
-            const { data: budget, error } = await (supabase as any).from('budgets').insert({
+            // 24/12/2026: a previsão de entrega vai junto; sem a coluna (migração pendente), o orçamento grava sem ela e a tela avisa
+            const { data: budget, error, semEstrutura: previsaoSemEstrutura } = await gravarComPrevisao({
                 tenant_id,
                 created_by: createdBy,
                 customer_id: customerId,
@@ -1706,6 +1788,7 @@ function Budgets() {
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
                 expiration_date: values.expiration_date?.format('YYYY-MM-DD') || null,
+                delivery_forecast: previsaoParaGravar(values.delivery_forecast),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
                 installment_preset: (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO')
@@ -1713,9 +1796,10 @@ function Budgets() {
                     : null,
                 // MRM S2.3: flag persiste para listing badge "Requer revisão"
                 requires_review: requiresReview,
-            }).select().single()
+            }, (p) => (supabase as any).from('budgets').insert(p).select().single())
 
             if (error) throw error
+            if (previsaoSemEstrutura) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
 
             const items = hydratedItems.map(({ src: i, snap }) => ({
                 budget_id: budget.id,
@@ -1890,7 +1974,7 @@ function Budgets() {
                 }
             }
 
-            const { error } = await (supabase as any).from('budgets').update({
+            const { error, semEstrutura: previsaoSemEstruturaUpd } = await gravarComPrevisao({
                 customer_id: customerId,
                 employee_id: values.employee_id || null,
                 total_value: budgetTotalWithDiscount,
@@ -1925,6 +2009,7 @@ function Budgets() {
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
                 expiration_date: values.expiration_date?.format('YYYY-MM-DD') || null,
+                delivery_forecast: previsaoParaGravar(values.delivery_forecast),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
                 installment_preset: (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO')
@@ -1933,8 +2018,9 @@ function Budgets() {
                 updated_at: new Date().toISOString(),
                 // MRM S2.3: atualiza flag a cada edição (pode ter saído ou entrado em RRO<=0).
                 requires_review: requiresReviewUpd,
-            }).eq('id', editingBudgetId)
+            }, (p) => (supabase as any).from('budgets').update(p).eq('id', editingBudgetId))
             if (error) throw error
+            if (previsaoSemEstruturaUpd) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
             const { error: errMudo54 } = await supabase.from('budget_items').delete().eq('budget_id', editingBudgetId)
             if (errMudo54) throw errMudo54
             const items = hydratedItemsEdit.map(({ src: i, snap }) => ({
@@ -2141,6 +2227,7 @@ function Budgets() {
             customer_id: record.customer_id || undefined,
             employee_id: record.employee_id || undefined,
             expiration_date: record.expiration_date ? dayjs(record.expiration_date) : undefined,
+            delivery_forecast: record.delivery_forecast ? dayjs(record.delivery_forecast) : undefined,
             notes: record.notes || undefined,
             payment_method: (record as any).payment_method || undefined,
             // ICMS Complementar — parâmetros de operação da hierarquia (Etapa 17).
@@ -3027,8 +3114,8 @@ function Budgets() {
     return (
         <Layout title={PAGE_TITLES.BUDGETS} subtitle="Pipeline comercial — do orçamento à venda">
             {contextHolder}
-            {/* 03/12/2026 — DEMONSTRAÇÃO DE TELA (nada é gravado): os orçamentos que chegam da Precificação I.A. */}
-            <BlocoOrcamentosDaPrecificacao />
+            {/* 23/12/2026 — o bloco de demonstração "Chegaram da Precificação I.A." saiu (dono do produto): as precificações se escolhem DENTRO
+                do Novo Orçamento, depois do vendedor (`SeletorDePrecificacoes`). */}
             {/* MRM S2.3 — modal de aviso RRO ≤ 0 (warn flow). */}
             <RROWarningModal
                 open={mrmWarnOpen}
@@ -3182,69 +3269,6 @@ function Budgets() {
                             Este funcionário não possui tabelas de comissão vinculadas. Apenas lançamento manual está disponível.
                         </div>
                     )}
-                    {/* ORC-EDIT-017 (Relatório 24/07): mesma simplificação da seção Vendedor —
-                        rótulo "Cliente" direto no seletor de origem, sem Divider redundante. */}
-                    <Form.Item label="Cliente" style={{ marginBottom: 8 }}>
-                        <Select
-                            value={customerMode}
-                            onChange={(v: 'existing' | 'manual') => {
-                                setCustomerMode(v)
-                                if (v === 'existing') {
-                                    form.setFieldsValue({ manual_customer_name: undefined, manual_customer_phone: undefined })
-                                } else {
-                                    form.setFieldsValue({ customer_id: undefined })
-                                }
-                            }}
-                            style={{ maxWidth: 260 }}
-                        >
-                            <Select.Option value="existing">Cliente cadastrado</Select.Option>
-                            <Select.Option value="manual">Preencher manualmente</Select.Option>
-                        </Select>
-                    </Form.Item>
-
-                    {customerMode === 'existing' && (
-                        <Form.Item
-                            name="customer_id"
-                            label="Cliente (cadastrado)"
-                            rules={[{ required: true, message: 'Selecione o cliente' }]}
-                        >
-                            <Select placeholder="Selecione o cliente" showSearch optionFilterProp="children" allowClear>
-                                {customers.map(c => (<Select.Option key={c.id} value={c.id}>{c.name}</Select.Option>))}
-                                {/* O cliente vindo por `?cliente=` que não está na lista ativa.
-                                    Sem esta opção o campo ficaria VAZIO com um valor dentro. */}
-                                {clienteForaDaLista && (
-                                    <Select.Option key={clienteForaDaLista.id} value={clienteForaDaLista.id}>
-                                        {clienteForaDaLista.name}
-                                    </Select.Option>
-                                )}
-                            </Select>
-                        </Form.Item>
-                    )}
-
-                    {customerMode === 'manual' && (
-                        <>
-                            <Form.Item
-                                name="manual_customer_name"
-                                label="Nome do cliente (manual)"
-                                rules={[{ required: true, message: 'Informe o nome do cliente' }]}
-                            >
-                                <Input placeholder="Digite o nome do cliente, caso não esteja cadastrado" />
-                            </Form.Item>
-
-                            <Form.Item
-                                name="manual_customer_phone"
-                                label="Telefone do cliente (manual)"
-                                rules={phoneRules('Informe o telefone do cliente')}
-                            >
-                                <Input
-                                    placeholder="(00) 00000-0000"
-                                    maxLength={MAX_PHONE_MASKED_LENGTH}
-                                    onChange={(e) => form.setFieldsValue({ manual_customer_phone: phoneMask(e.target.value) })}
-                                />
-                            </Form.Item>
-                        </>
-                    )}
-
                     {/* ICMS Complementar — hierarquia de ativação (documento oficial 2026-06-10).
                         Parâmetros de OPERAÇÃO: o motor decide sozinho na Etapa 17 (destinatário
                         contribuinte? · frete CIF/FOB · ST/DIFAL ativos). Avançado/raro → recolhido. */}
@@ -3319,11 +3343,13 @@ function Budgets() {
                                             <>
                                                 {/* 23/12/2026 — as PRECIFICAÇÕES I.A. desta tabela: busca com lista e "Selecionar todas"; cada escolhida é UMA LINHA
                                                     da tabela de itens, e tirar da seleção tira a linha. O resto (desconto, decomposição) segue igual. */}
-                                                {isProduct && (
+                                                {isProduct && tableSections.find(sec => (allEmpTables.find(t => t.id === sec.tableId) as { type?: string } | undefined)?.type === 'PRODUCT')?.key === section.key && (
                                                     <SeletorDePrecificacoes
-                                                        opcoes={precificacoesDaTabela(section.tableId!)}
-                                                        selecionadas={precificacoesNaSecao(section.tableId!)}
-                                                        onTrocar={(ids) => trocarPrecificacoes(section.tableId!, ids)}
+                                                        opcoes={opcoesDePrecificacao}
+                                                        selecionadas={precificacoesNasLinhas}
+                                                        onTrocar={(ids) => { void trocarPrecificacoes(ids) }}
+                                                        atualizando={gravacaoDosProdutos.atualizando}
+                                                        urlDaPrecificacao={(id) => `${ROUTES.ATENDIMENTOS_IA_ORCAMENTOS}/${id}/precificacao`}
                                                     />
                                                 )}
                                                 {isMobile ? (
@@ -3631,6 +3657,9 @@ function Budgets() {
                     )}
 
                     {/* S14 — DRE Consolidada (R3=B: adicional, R7=B: universal) */}
+                    {budgetTotal > 0 && (decomposition?.avisos ?? []).map((aviso) => (
+                        <Alert key={aviso} type="warning" showIcon style={{ marginBottom: 8 }} data-aviso-da-decupagem="" message={aviso} />
+                    ))}
                     {budgetTotal > 0 && (
                         <ConsolidatedDREBlock
                             /* R19 — a cascata expande da etapa 12 em diante com as linhas da
@@ -3670,7 +3699,88 @@ function Budgets() {
                         />
                     )}
 
-                    <Form.Item name="payment_method" label="Método de Pagamento" style={{ marginTop: 16 }}>
+                    {/* 23/12/2026 (dono do produto): o CLIENTE vem logo ACIMA das formas de pagamento. A tela começa pelo vendedor, que puxa a tabela e as
+                        precificações dele; o cliente é o último dado antes de fechar o pagamento (e já vem carregado das precificações escolhidas). */}
+                    {/* ORC-EDIT-017 (Relatório 24/07): mesma simplificação da seção Vendedor —
+                        rótulo "Cliente" direto no seletor de origem, sem Divider redundante. */}
+                    {/* 23/12/2026 (dono do produto): "um respiro confortável de margem entre essa decupagem e o nome do cliente" — o espaço antes do Cliente.
+                        24/12/2026 (dono do produto): "o cliente cadastrado e o nome, eles fiquem ao lado do cliente cadastrado" — a origem e o nome numa linha. */}
+                    <Row gutter={16} align="top" data-linha-do-cliente="" style={{ marginTop: 32 }}>
+                    <Col xs={24} md={8}>
+                    <Form.Item label="Cliente" style={{ marginBottom: 8 }}>
+                        <Select
+                            value={customerMode}
+                            onChange={(v: 'existing' | 'manual') => {
+                                setCustomerMode(v)
+                                if (v === 'existing') {
+                                    form.setFieldsValue({ manual_customer_name: undefined, manual_customer_phone: undefined })
+                                } else {
+                                    form.setFieldsValue({ customer_id: undefined })
+                                }
+                            }}
+                            style={{ width: '100%' }}
+                        >
+                            <Select.Option value="existing">Cliente cadastrado</Select.Option>
+                            <Select.Option value="manual">Preencher manualmente</Select.Option>
+                        </Select>
+                    </Form.Item>
+                    </Col>
+
+                    {customerMode === 'existing' && (
+                        <Col xs={24} md={16}>
+                        <Form.Item
+                            name="customer_id"
+                            label="Cliente (cadastrado)"
+                            rules={[{ required: true, message: 'Selecione o cliente' }]}
+                        >
+                            <Select placeholder="Selecione o cliente" showSearch optionFilterProp="children" allowClear>
+                                {customers.map(c => (<Select.Option key={c.id} value={c.id}>{c.name}</Select.Option>))}
+                                {/* O cliente vindo por `?cliente=` que não está na lista ativa.
+                                    Sem esta opção o campo ficaria VAZIO com um valor dentro. */}
+                                {clienteForaDaLista && (
+                                    <Select.Option key={clienteForaDaLista.id} value={clienteForaDaLista.id}>
+                                        {clienteForaDaLista.name}
+                                    </Select.Option>
+                                )}
+                            </Select>
+                        </Form.Item>
+                        </Col>
+                    )}
+
+                    {customerMode === 'manual' && (
+                        <>
+                            <Col xs={24} md={10}>
+                            <Form.Item
+                                name="manual_customer_name"
+                                label="Nome do cliente (manual)"
+                                rules={[{ required: true, message: 'Informe o nome do cliente' }]}
+                            >
+                                <Input placeholder="Digite o nome do cliente, caso não esteja cadastrado" />
+                            </Form.Item>
+                            </Col>
+
+                            <Col xs={24} md={6}>
+                            <Form.Item
+                                name="manual_customer_phone"
+                                label="Telefone do cliente (manual)"
+                                rules={phoneRules('Informe o telefone do cliente')}
+                            >
+                                <Input
+                                    placeholder="(00) 00000-0000"
+                                    maxLength={MAX_PHONE_MASKED_LENGTH}
+                                    onChange={(e) => form.setFieldsValue({ manual_customer_phone: phoneMask(e.target.value) })}
+                                />
+                            </Form.Item>
+                            </Col>
+                        </>
+                    )}
+                    </Row>
+
+                    {/* 24/12/2026 (dono do produto): "o método de pagamento e o orçamento válido também devem ficar na mesma linha. O orçamento válido à
+                        borda direita." */}
+                    <Row gutter={16} justify="space-between" align="top" data-linha-do-pagamento="" style={{ marginTop: 16 }}>
+                    <Col xs={24} md={14}>
+                    <Form.Item name="payment_method" label="Método de Pagamento">
                         <Select
                             allowClear
                             placeholder="Selecione (opcional)"
@@ -3682,6 +3792,13 @@ function Budgets() {
                             }}
                         />
                     </Form.Item>
+                    </Col>
+                    <Col xs={24} md={8}>
+                    <Form.Item name="expiration_date" label="Orçamento válido até">
+                        <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                    </Form.Item>
+                    </Col>
+                    </Row>
 
                     <Form.Item noStyle shouldUpdate={(prev, curr) => prev.payment_method !== curr.payment_method}>
                         {({ getFieldValue }) => {
@@ -3704,7 +3821,9 @@ function Budgets() {
                         }}
                     </Form.Item>
 
-                    <Form.Item name="expiration_date" label="Orçamento válido até">
+                    {/* 24/12/2026 (dono do produto): "abaixo deles, acima da observação, nós vamos ter ali mais uma forma de previsão de entrega, que também
+                        deve ter o asterisco de obrigatório preencher. Essa data ela vai ser inserida posteriormente numa seção chamada PCP". */}
+                    <Form.Item name="delivery_forecast" label="Previsão de entrega" rules={[{ required: true, message: 'Informe a previsão de entrega' }]}>
                         <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
                     </Form.Item>
 

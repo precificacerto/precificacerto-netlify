@@ -76,6 +76,16 @@ jest.mock('@/lib/atendimentos-ia/arquivo-do-orcamento-servidor', () => ({
         return arquivo.recusa ? { ok: false, recusas: arquivo.recusa } : { ok: true, arquivo: { id: 'arq-1', nomeDoArquivo: 'Orcamento 7 - Cliente.pdf' } }
     },
 }))
+// o gravador do produto do orçamento (23/12/2026) tem portão próprio (`atendimentos-ia-preco-do-orcamento-servidor.test.ts`); aqui, QUE a rota o chama
+// DEPOIS do preço gravado, e o que ela devolve com o resultado dele
+const produto = { chamadas: [] as Array<{ tenantId: string; id: string; gravadoAntes: boolean }>, resultado: null as unknown, falha: null as string | null }
+jest.mock('@/lib/atendimentos-ia/produto-do-orcamento-servidor', () => ({
+    gravarProdutoDoOrcamento: async (tenantId: string, id: string) => {
+        produto.chamadas.push({ tenantId, id, gravadoAntes: estado.ops.some((o) => o.tabela === 'orcamentista_orcamento' && o.op === 'update') })
+        if (produto.falha) throw new Error(produto.falha)
+        return produto.resultado ?? { recusa: 'o vendedor X não tem tabela de produtos.' }
+    },
+}))
 jest.mock('@/lib/get-caller-tenant', () => ({
     getCallerContext: async () => ({ user_id: 'usuario', tenant_id: 'T', role: estado.papel, is_super_admin: false }),
 }))
@@ -327,6 +337,28 @@ describe('(4) a rota da precificação', () => {
         // 0071: o snapshot por item vai à tabela dos itens, com o tenant e o orçamento, e Σ por dentro = a interna
         expect(escritasDosItens().reduce((t, o) => t + Math.round(Number((o.carga as Linha).valor_por_dentro) * 100), 0)).toBe(Math.round(3105.8 * 100))
         expect(escritasDosItens().every((o) => o.filtros.some((f) => f[0] === 'tenant_id' && f[1] === 'T'))).toBe(true)
+    })
+    it('23/12/2026 — depois do preço gravado, a rota GRAVA O PRODUTO pelo gravador único, no tenant, e devolve o que ele gravou', async () => {
+        montar()
+        produto.chamadas = []
+        produto.falha = null
+        produto.resultado = { produto: { id: 'p-1', code: 'IA-7', sale_price: 3105.8, commission_table_id: 'tab' }, tabela: { id: 'tab', nome: 'Orçamentos' } }
+        const r = await chamar('PATCH', ID, CORPO_BOM)
+        expect(r.status).toBe(200)
+        expect(produto.chamadas).toEqual([{ tenantId: 'T', id: ID, gravadoAntes: true }])
+        expect(r.corpo).toMatchObject({ produto_do_orcamento: { code: 'IA-7' }, tabela_do_vendedor: { id: 'tab', nome: 'Orçamentos' }, aviso_da_tabela: null })
+        // a RECUSA do produto não desfaz a precificação: 200, o aviso nomeado, e nada de produto
+        produto.resultado = { recusa: 'o vendedor X não tem tabela de produtos.' }
+        const s2 = await chamar('PATCH', ID, CORPO_BOM)
+        expect(s2.status).toBe(200)
+        expect(s2.corpo).toMatchObject({ produto_do_orcamento: null, tabela_do_vendedor: null, aviso_da_tabela: 'A precificação foi salva, mas o orçamento não entrou em tabela de produtos: o vendedor X não tem tabela de produtos.' })
+        // a FALHA também: 200 e o aviso que diz a falha
+        produto.falha = 'products: fora do ar'
+        const f = await chamar('PATCH', ID, CORPO_BOM)
+        expect(f.status).toBe(200)
+        expect(f.corpo.aviso_da_tabela).toBe('A precificação foi salva, mas o produto do orçamento não foi gravado: products: fora do ar')
+        produto.resultado = null
+        produto.falha = null
     })
     it('0044: GET traz os tributos manuais gravados; com a coluna ainda não aplicada, a leitura segue (nulo) e NÃO falha', async () => {
         montar({ tributos_manuais: { icms: { pct: 12 }, cbs: { pct: 500 } } })

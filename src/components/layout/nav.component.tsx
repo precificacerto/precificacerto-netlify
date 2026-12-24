@@ -126,6 +126,8 @@ const Nav = () => {
     { key: 'movimentacoes', label: 'Movimentações', icon: 'fund', href: ROUTES.STOCK_MOVIMENTACOES, section: 'estoque', module: MODULES.STOCK },
     // 06/12/2026 (dono do produto): "Relatórios sai do comercial e vai para o menu estoque"; e só a Conectividade I.A. leva "I.A." no menu
     { key: 'relatorios-ia', label: 'Relatórios', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    // 24/12/2026 (dono do produto): "uma seção chamada PCP, Programa de Controle de Produção. Que vai ficar dentro da seção Menu Produção, PCP."
+    { key: 'pcp', label: 'PCP', icon: 'project', href: ROUTES.PCP, section: 'estoque', module: MODULES.PCP },
     { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },
     { key: 'clients', label: 'Clientes', icon: 'team', href: ROUTES.CLIENTS, section: 'clientes', module: MODULES.CUSTOMERS },
 

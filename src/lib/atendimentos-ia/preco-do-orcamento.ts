@@ -14,7 +14,7 @@
  * mutação de um centavo que tem de morrer). Módulo puro: a leitura do banco fica em `preco-do-orcamento-servidor.ts`.
  */
 import { calcularNoMotorDoProduto, tipoDeCalculoEfetivo } from '@/utils/motor-do-produto'
-import { formarPrecoDoProduto } from '@/utils/preco-do-produto'
+import { formarPrecoDoProduto, type PrecoDoProduto } from '@/utils/preco-do-produto'
 import { faltasDosTributosDoPreco } from '@/utils/tributo-por-dentro-informado'
 import { tributosUsados } from './tributos-manuais'
 import { PRODUCT_PRICE_INFO_BASE } from '@/utils/product-price-info-base'
@@ -58,7 +58,33 @@ export const FALTA_DA_CARGA_HORARIA = 'a carga horária da equipe produtiva (Con
 export { FALTA_DA_ALIQUOTA_DO_DAS }
 export const FALTA_DO_PRECO_FORMADO = 'o preço formado: a precificação não saiu (confira os percentuais e a margem)'
 
-export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empresa: EmpresaDoPreco): { preco: PrecoDoOrcamento } | { faltas: string[] } {
+/**
+ * O QUE A CONTA JÁ CALCULOU, exposto para o gravador do PRODUTO do orçamento (`produto-do-orcamento.ts`, 23/12/2026): o produto `IA-<número>` grava
+ * os campos que a tela gravava a partir destes mesmos números (`productPriceInfo` = `info`, o `ProductPrice` = `p`, os tributos em uso = `em`).
+ * Não muda o preço: é o retorno do que já estava aqui.
+ */
+export type ContaDoPrecoDoOrcamento = {
+    /** O `productPriceInfo` da tela: `productCost`, `totalProductPrice` e os três percentuais. */
+    info: Record<string, unknown>
+    p: PrecoDoProduto
+    em: ReturnType<typeof tributosUsados>
+    /** Os sugeridos das credenciais da empresa — o estado da tela (`icmsPct`, `pisCofinsLRPct`), que é o que ela gravava em `icms_pct`/`pis_cofins_pct`. */
+    sugeridos: { icms: number | null; pisCofinsEfetivo: number | null }
+    das: number | null
+    usuario: EmpresaDoPreco['usuario']
+    calcBase: CalcBaseType
+    productType: 'PRODUZIDO' | 'REVENDA'
+    /** A referência de IBS e CBS da empresa (`tenant_settings`), lida como a tela a lê. */
+    ibsDaEmpresa: number | null
+    cbsDaEmpresa: number | null
+}
+
+/**
+ * `faltas` com `conta`: o preço NÃO se forma hoje, mas a conta chegou a rodar (a falta é a reconciliação, o formato, o preço não formado…). O gravador do
+ * produto usa essa conta para os tributos e grava o preço da PRECIFICAÇÃO GRAVADA (23/12/2026, `produto-do-orcamento-servidor.ts`). As faltas de
+ * antes da conta (a alíquota do DAS, a carga horária) vêm sem `conta`. O preço continua não se formando: quem grava preço lê só `preco`.
+ */
+export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empresa: EmpresaDoPreco): { preco: PrecoDoOrcamento; conta: ContaDoPrecoDoOrcamento } | { faltas: string[]; conta?: ContaDoPrecoDoOrcamento } {
     const { calcBase } = empresa
     // o CNPJ da família no Simples: a conta é a do Simples, com o DAS como o imposto único (`customTaxPercent`, o mesmo campo que a tela usa)
     const simples = empresa.cnpjDaFamilia?.regime === 'SIMPLES_NACIONAL'
@@ -133,7 +159,11 @@ export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empre
     if (!(venda > 0)) faltas.push(FALTA_DO_PRECO_FORMADO)
     const interna = venda > 0 ? internaParaGravar(p.baseForSalePrice, p.valorPrecificado) : null
     if (interna && 'falta' in interna) faltas.push(interna.falta)
-    if (faltas.length || !interna || !('interna' in interna)) return { faltas }
+    const daConta: ContaDoPrecoDoOrcamento = {
+        info, p, em, sugeridos: { icms: icmsDaUf, pisCofinsEfetivo: pisCofinsDaUf }, das, usuario, calcBase, productType,
+        ibsDaEmpresa: empresa.ibsDaEmpresa, cbsDaEmpresa: empresa.cbsDaEmpresa,
+    }
+    if (faltas.length || !interna || !('interna' in interna)) return { faltas, conta: daConta }
     return {
         preco: {
             valor_venda: venda,
@@ -142,5 +172,6 @@ export function formarPrecoDoOrcamento(orcamento: OrcamentoNaPrecificacao, empre
             reserva_tecnica_percentual: Number(info.rtReservePercent) || 0,
             lucro_projetado_percentual: Number(info.productProfitPercent) || 0,
         },
+        conta: daConta,
     }
 }

@@ -84,6 +84,8 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'movimentacoes', label: 'Movimentações', href: ROUTES.STOCK_MOVIMENTACOES, icon: iconeDoMenu('movimentacoes'), section: 'Produção', sectionKey: 'estoque', module: MODULES.STOCK },
     // 06/12/2026 (dono do produto): Relatórios em Estoque, como no menu lateral
     { key: 'relatorios-ia', label: 'Relatórios', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: iconeDoMenu('relatorios-ia'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
+    // 24/12/2026 (dono do produto): o PCP no menu Produção, como no menu lateral
+    { key: 'pcp', label: 'PCP', href: ROUTES.PCP, icon: iconeDoMenu('pcp'), section: 'Produção', sectionKey: 'estoque', module: MODULES.PCP },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: iconeDoMenu('clients'), section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
 
     // Comercial

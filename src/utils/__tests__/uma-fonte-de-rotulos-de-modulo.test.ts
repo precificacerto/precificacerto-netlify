@@ -185,11 +185,12 @@ describe('PORTÃO 1 (a) — as CHAVES não mudam', () => {
   })
 })
 
-describe('PORTÃO 1 (b) — a fonte rotula 23; as três telas mostram as MESMAS concedíveis', () => {
+describe('PORTÃO 1 (b) — a fonte rotula 24; as três telas mostram as MESMAS concedíveis', () => {
   // 03/12/2026: eram 22; entrou `fiscal` (a seção Fiscal), com rótulo na fonte e grupo nas permissões no mesmo commit.
-  it('a fonte única cobre exatamente os 23 módulos rotuláveis', () => {
+  // 24/12/2026: eram 23; entrou `pcp` (o PCP, no menu Produção), com rótulo na fonte e item nas permissões no mesmo commit.
+  it('a fonte única cobre exatamente os 24 módulos rotuláveis', () => {
     expect(Object.keys(rotulosDaFonte()).sort()).toEqual(CHAVES_ROTULAVEIS)
-    expect(CHAVES_ROTULAVEIS).toHaveLength(23)
+    expect(CHAVES_ROTULAVEIS).toHaveLength(24)
   })
 
   // 07/12/2026 (dono do produto): a tela C (Funcionários) passou a mostrar o MENU, item a item, e não mais um rótulo por módulo. Ela sai deste portão; a paridade dela com o menu é conferida em `permissoes-do-menu.test.ts` (`decisao-sob-regra-da-epoca.md`).

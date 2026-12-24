@@ -75,7 +75,6 @@ const SOBRAS: readonly Sobra[] = [
     { arquivo: 'src/page-parts/fiscal/demonstracao-fiscal.component.tsx', todo: true, razao: TELA_INTERNA },
     { arquivo: 'src/page-parts/fiscal/regras-fiscais.ts', contem: 'produção da esquadria', razao: TELA_INTERNA },
     { arquivo: 'src/page-parts/estoque/catalogo-da-conta.component.tsx', contem: 'nenhuma esquadria aparece como produzida', razao: TELA_INTERNA },
-    { arquivo: 'src/page-parts/fluxo-da-venda/demonstracao.component.tsx', exato: 'Esquadrias', razao: TELA_INTERNA },
     { arquivo: 'src/page-parts/fluxo-da-venda/demonstracao.component.tsx', exato: 'Esquadrias: ', razao: TELA_INTERNA },
 ]
 const casa = (s: Sobra, texto: string) => ('todo' in s ? true : 'exato' in s ? texto === s.exato : texto.includes(s.contem))

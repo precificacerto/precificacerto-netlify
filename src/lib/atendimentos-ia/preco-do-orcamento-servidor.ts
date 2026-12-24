@@ -12,6 +12,9 @@
  * atualizar o orçamento é refazer a cadeia com os dados de HOJE. (Antes, a DIFERENÇA DECLARADA: o agente lia o último merge de quem abriu uma tela.)
  *
  * Quando o preço não se forma, nada é gravado: a resposta traz as faltas nomeadas (as mesmas frases da tela).
+ *
+ * 23/12/2026: depois da precificação, o PRODUTO do orçamento (`IA-<número>`, na tabela do vendedor) é gravado pelo gravador único
+ * (`produto-do-orcamento-servidor.ts`) — antes, só o salvar da tela o criava, e o que o agente precificava não chegava ao Novo Orçamento.
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { buildCalcBase } from '@/utils/build-calc-base'
@@ -21,6 +24,8 @@ import { mergeExpenseConfig } from '@/utils/recalc-expense-config'
 import { gravarPrecificacao, lerOrcamentoParaPrecificar, type ResultadoDaGravacao } from './orcamento-precificado'
 import { formarPrecoDoOrcamento, type EmpresaDoPreco } from './preco-do-orcamento'
 import { aliquotaEfetivaDoSimples, type FaixaDoSimples } from '@/lib/simples-das'
+import { gravarProdutoComOPreco } from './produto-do-orcamento-servidor'
+import { rastroDoProduto, type ResultadoDoProdutoDoOrcamento } from './produto-do-orcamento'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- o cliente do servidor não carrega o `Database` tipado do navegador
 const db = () => supabaseAdmin as any
@@ -99,14 +104,27 @@ export async function lerCnpjDasFamilias(tenantId: string, familias: string[]): 
     return { cnpj: { regime, dasPct: aliquotaEfetivaDoSimples(anexo, receita, (faixas ?? []) as FaixaDoSimples[]) } }
 }
 
-export type PrecificacaoDoAgente = { gravado: ResultadoDaGravacao } | { faltas: string[]; orcamento: { numero: number; nome: string } }
+/**
+ * `produto`: o produto `IA-<número>` na tabela do vendedor, gravado logo depois da precificação (23/12/2026) — ou a recusa nomeada. A falha do
+ * produto NÃO desfaz a precificação: ela já está gravada, e o arquivo segue; o rastro `[IA]` diz o que houve.
+ */
+export type PrecificacaoDoAgente = { gravado: ResultadoDaGravacao; produto: ResultadoDoProdutoDoOrcamento } | { faltas: string[]; orcamento: { numero: number; nome: string } }
 
-/** Forma e grava o preço do orçamento como o agente; sem preço formado, devolve as faltas e não grava nada. */
+/** Forma e grava o preço do orçamento como o agente — e o produto dele na tabela do vendedor; sem preço formado, devolve as faltas e não grava nada. */
 export async function precificarComoAgente(tenantId: string, orcamentoId: string, agora: Date = new Date()): Promise<PrecificacaoDoAgente> {
     const [orcamento, empresa] = await Promise.all([lerOrcamentoParaPrecificar(tenantId, orcamentoId), lerEmpresaDoPreco(tenantId)])
     const vinculo = await lerCnpjDasFamilias(tenantId, orcamento.itens.map((i) => String((i as { familia?: unknown }).familia ?? '')))
     if ('recusa' in vinculo) return { faltas: [vinculo.recusa], orcamento: { numero: orcamento.numero, nome: orcamento.nome } }
     const r = formarPrecoDoOrcamento(orcamento, { ...empresa, cnpjDaFamilia: vinculo.cnpj })
     if ('faltas' in r) return { faltas: r.faltas, orcamento: { numero: orcamento.numero, nome: orcamento.nome } }
-    return { gravado: await gravarPrecificacao(tenantId, orcamentoId, { ...r.preco }, null, agora) }
+    const gravado = await gravarPrecificacao(tenantId, orcamentoId, { ...r.preco }, null, agora)
+    // O PRODUTO NASCE COM A PRECIFICAÇÃO (23/12/2026), pelo gravador único; a falha dele vira recusa nomeada, nunca desfaz o preço gravado
+    let produto: ResultadoDoProdutoDoOrcamento
+    try {
+        produto = await gravarProdutoComOPreco(tenantId, gravado.orcamento, r, agora)
+    } catch (e) {
+        produto = { recusa: `o produto do orçamento não foi gravado: ${e instanceof Error ? e.message : String(e)}`, tipo: 'FALHA' }
+    }
+    console.log(`[IA] orcamento=${orcamentoId} ${rastroDoProduto(produto)}`)
+    return { gravado, produto }
 }

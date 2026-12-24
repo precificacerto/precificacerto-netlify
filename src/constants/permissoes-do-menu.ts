@@ -83,6 +83,8 @@ const DECLARADAS: { titulo: string; itens: Declarado[] }[] = [
             { item: 'services', rotulo: 'Serviços', modulo: 'services' },
             { item: 'movimentacoes', rotulo: 'Movimentações', modulo: 'stock' },
             { item: 'relatorios-ia', rotulo: 'Relatórios', modulo: 'orcamentista' },
+            // 24/12/2026 (dono do produto): "dentro da seção Menu Produção, PCP" — módulo próprio.
+            { item: 'pcp', rotulo: 'PCP', modulo: 'pcp' },
         ],
     },
 ]
