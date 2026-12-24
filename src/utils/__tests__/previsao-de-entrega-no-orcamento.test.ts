@@ -9,7 +9,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { AVISO_PREVISAO_SEM_ESTRUTURA, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
+import { AVISO_ENTRADA_SEM_ESTRUTURA, AVISO_PREVISAO_SEM_ESTRUTURA, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
 
 const fonte = fs.readFileSync(path.resolve(__dirname, '../../pages/orcamentos/index.tsx'), 'utf8')
 const inicio = fonte.indexOf("title={editingBudgetId ? 'Editar Orçamento' : 'Novo Orçamento'}")
@@ -28,32 +28,46 @@ describe('o layout do cliente, do pagamento e da previsão de entrega', () => {
         expect(trecho.match(/<Col /g)?.length).toBe(4)
         expect(trecho).not.toContain('maxWidth: 260')
     })
-    it('o método de pagamento e o "válido até" na mesma linha, o válido à borda direita', () => {
+    // 24/12/2026, depois: "Dentro de orçamentos, nós temos orçamento válido. Nós vamos remover ele e vamos colocar naquele local o previsão de entrega."
+    it('o formato de pagamento e a PREVISÃO DE ENTREGA na mesma linha, a previsão à borda direita, no lugar do "válido até"', () => {
         const linha = pos('data-linha-do-pagamento=""')
         const fim = pos('</Row>', linha)
         const trecho = fonte.slice(linha, fim)
         const abertura = fonte.slice(fonte.lastIndexOf('<Row', linha), linha + 80)
         expect(abertura).toContain('justify="space-between"')
-        const pagamento = trecho.indexOf('name="payment_method" label="Método de Pagamento"')
-        const valido = trecho.indexOf('name="expiration_date" label="Orçamento válido até"')
+        const pagamento = trecho.indexOf('name="payment_method" label="Formato de pagamento"')
+        const previsao = trecho.indexOf('name="delivery_forecast" label="Previsão de entrega"')
         expect(pagamento).toBeGreaterThan(0)
-        expect(valido).toBeGreaterThan(pagamento)
-        // o válido é a última coluna da linha (encostada à direita pelo space-between)
-        expect(trecho.slice(valido).match(/<Col /g)).toBeNull()
+        expect(previsao).toBeGreaterThan(pagamento)
+        // a previsão é a última coluna da linha (encostada à direita pelo space-between)
+        expect(trecho.slice(previsao).match(/<Col /g)).toBeNull()
         expect(trecho.match(/<Col /g)?.length).toBe(2)
     })
-    it('a ordem: cliente → pagamento e validade → previsão de entrega → observação', () => {
+    it('o "válido até" saiu da tela e não se grava mais nada novo nele; a coluna fica para os leitores de antes', () => {
+        expect(fonte).not.toContain('name="expiration_date"')
+        expect(fonte).not.toContain('Orçamento válido até')
+        expect(fonte).not.toMatch(/expiration_date:\s*values\./)
+        expect(fonte).not.toMatch(/expiration_date:\s*record\./)
+        // o detalhe ainda mostra a validade dos orçamentos que a têm
+        expect(fonte).toContain('{selectedBudget.expiration_date && <div>')
+    })
+    it('a ordem: cliente → formato e previsão → parcelamento → observação', () => {
         const cliente = pos('data-linha-do-cliente=""')
         const pagamento = pos('data-linha-do-pagamento=""')
         const previsao = pos('name="delivery_forecast" label="Previsão de entrega"')
+        const parcelamento = pos('<ParcelamentoDoOrcamento', previsao)
         const observacao = pos('name="notes" label="Observação"')
         expect(cliente).toBeLessThan(pagamento)
         expect(pagamento).toBeLessThan(previsao)
-        expect(previsao).toBeLessThan(observacao)
-        // nenhum outro campo entre a previsão e a observação
-        expect(fonte.slice(previsao, fonte.lastIndexOf('<Form.Item', observacao)).match(/<Form\.Item /g)).toBeNull()
-        // a previsão vem depois da linha do pagamento fechar
-        expect(fonte.indexOf('</Row>', pagamento)).toBeLessThan(previsao)
+        expect(fonte.indexOf('</Row>', pagamento)).toBeLessThan(parcelamento)
+        expect(parcelamento).toBeLessThan(observacao)
+    })
+    it('o parcelamento é conferido antes de gravar, no novo e na edição, e grava as colunas e as linhas conferidas', () => {
+        expect(fonte.match(/const parcelamentoConferido = conferirOParcelamentoDoFormulario\(\)\n\s+if \(!parcelamentoConferido\.ok\) \{ messageApi\.error\(parcelamentoConferido\.erro\); return \}/g)?.length).toBe(2)
+        expect(fonte.match(/\.\.\.parcelamentoConferido\.colunas,/g)?.length).toBe(2)
+        expect(fonte.match(/parcelamentoConferido\.linhas\.map\(\(r, i\) => \(\{ budget_id: (budget\.id|editingBudgetId), due_date: r\.data, amount: r\.valor, sort_order: i \}\)\)/g)?.length).toBe(2)
+        expect(fonte.match(/messageApi\.warning\(AVISO_ENTRADA_SEM_ESTRUTURA\)/g)?.length).toBe(2)
+        expect(fonte).toContain("setBudgetFormWithEntry((record as any).parcelamento_com_entrada === true)")
     })
     it('a previsão de entrega é OBRIGATÓRIA (o asterisco do antd sai da regra required) e é uma data', () => {
         const k = pos('name="delivery_forecast" label="Previsão de entrega"')
@@ -82,7 +96,7 @@ describe('o gravador da previsão (degrada sem a migração)', () => {
     it('com a coluna, grava uma vez, com a data', async () => {
         const b = banco([{ data: { id: 'o1' }, error: null }])
         const r = await gravarComPrevisao({ notes: 'x', delivery_forecast: '2027-02-10' }, b.gravar)
-        expect(r).toEqual({ data: { id: 'o1' }, error: null, semEstrutura: false })
+        expect(r).toEqual({ data: { id: 'o1' }, error: null, semEstrutura: false, semColunas: [] })
         expect(b.recebidos).toEqual([{ notes: 'x', delivery_forecast: '2027-02-10' }])
     })
     it('sem a coluna (PGRST204 e 42703), regrava SEM a previsão e avisa — o orçamento não trava', async () => {
@@ -108,6 +122,29 @@ describe('o gravador da previsão (degrada sem a migração)', () => {
             expect(r.semEstrutura).toBe(false)
             expect(b.recebidos).toHaveLength(1)
         }
+    })
+    it('sem a coluna da ENTRADA do parcelamento (20261224000002): regrava sem ela, a previsão fica, e só a entrada é nomeada', async () => {
+        const SEM_ENTRADA = { code: 'PGRST204', message: "Could not find the 'parcelamento_com_entrada' column of 'budgets' in the schema cache" }
+        const b = banco([{ data: null, error: SEM_ENTRADA }, { data: { id: 'o1' }, error: null }])
+        const r = await gravarComPrevisao({ notes: 'x', delivery_forecast: '2027-02-10', parcelamento_com_entrada: true }, b.gravar)
+        expect(r.error).toBeNull()
+        expect(r.semEstrutura).toBe(false)
+        expect(r.semColunas).toEqual(['parcelamento_com_entrada'])
+        expect(b.recebidos[1]).toEqual({ notes: 'x', delivery_forecast: '2027-02-10' })
+        expect(AVISO_ENTRADA_SEM_ESTRUTURA).toContain('20261224000002')
+    })
+    it('sem as DUAS colunas: tira uma de cada vez, e as duas são nomeadas; a coluna que não estava no payload não é tirada', async () => {
+        const SEM_ENTRADA = { code: '42703', message: 'column "parcelamento_com_entrada" of relation "budgets" does not exist' }
+        const b = banco([{ data: null, error: SEM_COLUNA }, { data: null, error: SEM_ENTRADA }, { data: { id: 'o1' }, error: null }])
+        const r = await gravarComPrevisao({ notes: 'x', delivery_forecast: '2027-02-10', parcelamento_com_entrada: false }, b.gravar)
+        expect(r.semEstrutura).toBe(true)
+        expect(r.semColunas).toEqual(['delivery_forecast', 'parcelamento_com_entrada'])
+        expect(b.recebidos).toEqual([{ notes: 'x', delivery_forecast: '2027-02-10', parcelamento_com_entrada: false }, { notes: 'x', parcelamento_com_entrada: false }, { notes: 'x' }])
+        const c = banco([{ data: null, error: SEM_ENTRADA }])
+        const r2 = await gravarComPrevisao({ notes: 'x' }, c.gravar)
+        expect(r2.error).toBe(SEM_ENTRADA)
+        expect(r2.semColunas).toEqual([])
+        expect(c.recebidos).toHaveLength(1)
     })
     it('a data vazia é nula (não informada), nunca uma data inventada; e o aviso nomeia a migração', () => {
         expect(previsaoParaGravar(null)).toBeNull()
