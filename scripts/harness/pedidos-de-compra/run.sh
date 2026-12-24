@@ -37,7 +37,8 @@ espera $C2 "guarda: budgets.parcelamento_com_entrada ja existe como text" "contr
 # CONTRASTE 3: a tabela com outra forma
 $P -d $C3 -c "create table public.pcp_pedido_de_compra (id uuid primary key, tenant_id uuid, sale_id uuid, status text)" >/dev/null 2>&1
 espera $C3 "guarda: a pcp_pedido_de_compra ja existe com outra forma" "contraste 3 — a tabela com outra forma aborta na guarda, e nada muda (so a de antes existe)" 1
-# CONTRASTE 4: o REVOKE só de PUBLIC
+# CONTRASTE 4: o REVOKE só de PUBLIC (sem o bloco $verifica$ não há frase a esperar: quem pega é o caso 5a)
+if ! grep -q '^DO \$verifica\$' "$MIG"; then echo "NOTICE:  ok: contraste 4 — sem o bloco \$verifica\$, nao se aplica (o caso 5a confere o privilegio)"; return; fi
 local SO; SO=$(mktemp --suffix=.sql)
 sed 's/^REVOKE ALL ON public.pcp_pedido_de_compra FROM PUBLIC, anon, authenticated;$/REVOKE ALL ON public.pcp_pedido_de_compra FROM PUBLIC;/' "$MIG" > "$SO"
 if cmp -s "$MIG" "$SO"; then echo "ERROR:  FALHOU contraste 4: a linha do REVOKE nao foi achada"; return; fi

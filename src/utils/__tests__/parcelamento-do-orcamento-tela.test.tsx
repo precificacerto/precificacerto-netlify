@@ -94,6 +94,16 @@ describe('com entrada e quantidade', () => {
         expect(host.querySelector('[data-conferencia-das-parcelas]')?.getAttribute('data-conferencia-das-parcelas')).toBe('ok')
     })
 
+    it('a quantidade primeiro e a entrada depois: trocar a entrada regera a tabela (entrada no ato)', async () => {
+        const host = montar(<Pai formato="DINHEIRO" total={900} />)
+        await escolherQuantidade(host, 3)
+        expect(linhasParaParcelas(ultimo!.rows)[0]).toEqual({ data: emDias(30), valor: 300 })
+        await act(async () => { (host.querySelector('[data-entrada] input[value="com"]') as HTMLInputElement).click() })
+        expect(linhasParaParcelas(ultimo!.rows)).toEqual([{ data: hoje, valor: 300 }, { data: emDias(30), valor: 300 }, { data: emDias(60), valor: 300 }])
+        // editar à mão e "Recalcular pelo total" refaz COM a entrada escolhida
+        await act(async () => { (host.querySelector('[data-recalcular-parcelas]') as HTMLElement).click() })
+        expect(linhasParaParcelas(ultimo!.rows)[0]).toEqual({ data: hoje, valor: 300 })
+    })
     it('"Recalcular pelo total" gera de novo com a entrada e a quantidade escolhidas', async () => {
         const host = montar(<Pai formato="BOLETO" total={100} inicial={[{ date: null, amount: 5 }]} />)
         await act(async () => { (host.querySelector('[data-recalcular-parcelas]') as HTMLElement).click() })

@@ -146,7 +146,8 @@ export function calendarioDoPeriodo(
 ): CalendarioDoPeriodo {
     const total = diasAte(fim, inicio)
     if (total < 0) throw new Error(`período invertido: ${inicio} depois de ${fim}`)
-    const comObra = new Map(montarCalendario(obras.filter((o) => o.entrega >= inicio && o.entrega <= fim), categorias, prazos, hoje).map((d) => [d.data, d]))
+    // só os dias do período são lidos do mapa: a obra de fora não vira linha (é contada em `antes`/`depois`)
+    const comObra = new Map(montarCalendario(obras, categorias, prazos, hoje).map((d) => [d.data, d]))
     const dias: DiaDoCalendario[] = []
     for (let i = 0; i <= total; i++) {
         const data = diasAntes(inicio, -i)

@@ -20,7 +20,7 @@
 --      sao a referencia viva do PCP (entrega do orcamento - dias da categoria em pcp_prazo_categoria), relidas na hora (fato-vs-referencia.md);
 --      gravar copia deixaria o pedido com um limite velho quando a previsao de entrega ou o prazo mudasse (copia-divergente.md).
 --      O pedido em aberto nao precisa de linha: obra x categoria sem linha e ABERTO; a linha nasce na primeira acao (comprado), pela rota.
---      CHECKs: o status e um dos tres; aberto sem datas; comprado com a data da compra e sem a do recebimento; recebido com as duas e o
+--      CHECK (uma so, que tambem limita o status aos tres): aberto sem datas; comprado com a data da compra e sem a do recebimento; recebido com as duas e o
 --      recebimento nao antes da compra. Uma linha por (empresa, venda, categoria). A venda tem FK (ON DELETE CASCADE: o pedido de uma venda
 --      apagada de vez nao tem obra a que pertencer; a venda CANCELADA continua existindo e o pedido fica). A categoria NAO tem FK para o
 --      catalogo, pelo mesmo motivo da 20261224000001 (o arrasto da remocao de categoria, 20261102000002, so apaga o que conhece).
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS public.pcp_pedido_de_compra (
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   sale_id uuid NOT NULL CONSTRAINT pcp_pedido_de_compra_venda REFERENCES public.sales(id) ON DELETE CASCADE,
   categoria_chave text NOT NULL CONSTRAINT pcp_pedido_de_compra_chave_forma CHECK (categoria_chave ~ '^[A-Z][A-Z0-9_]{0,39}$'),
-  status text NOT NULL DEFAULT 'ABERTO' CONSTRAINT pcp_pedido_de_compra_status CHECK (status IN ('ABERTO', 'COMPRADO', 'RECEBIDO')),
+  status text NOT NULL DEFAULT 'ABERTO',
   comprado_em date,
   recebido_em date,
   atualizado_por uuid REFERENCES public.users(id) ON DELETE SET NULL,
@@ -118,7 +118,7 @@ BEGIN
   END IF;
   SELECT string_agg(conname, ', ' ORDER BY conname) INTO v_txt FROM pg_constraint
    WHERE conrelid = 'public.pcp_pedido_de_compra'::regclass AND contype IN ('c', 'u');
-  IF v_txt IS DISTINCT FROM 'pcp_pedido_de_compra_chave_forma, pcp_pedido_de_compra_datas_do_status, pcp_pedido_de_compra_status, pcp_pedido_de_compra_um_por_obra_e_categoria' THEN
+  IF v_txt IS DISTINCT FROM 'pcp_pedido_de_compra_chave_forma, pcp_pedido_de_compra_datas_do_status, pcp_pedido_de_compra_um_por_obra_e_categoria' THEN
     RAISE EXCEPTION 'verificacao 3: as CHECKs e a UNIQUE da pcp_pedido_de_compra sao outras: %', v_txt;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pcp_pedido_de_compra_venda' AND contype = 'f' AND confdeltype = 'c'

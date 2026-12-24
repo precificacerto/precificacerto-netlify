@@ -35,6 +35,8 @@ describe('montarPedidos — um por obra × categoria, com as datas do PCP', () =
             { vendaId: V1, categoria: 'VIDRO', status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null },
             { vendaId: V1, categoria: 'ACESSORIOS', status: 'RECEBIDO', compradoEm: '2026-12-01', recebidoEm: '2026-12-10' },
             { vendaId: V2, categoria: 'VIDRO', status: 'RECEBIDO', compradoEm: '2026-12-01', recebidoEm: '2026-12-10' },
+            // o registro de OUTRA obra numa categoria fora das colunas não cria linha nesta obra
+            { vendaId: V2, categoria: 'PERFIL', status: 'COMPRADO', compradoEm: '2026-12-01', recebidoEm: null },
         ], HOJE)
         expect(p.map((x) => [x.categoria, x.status, x.compradoEm, x.recebidoEm])).toEqual([
             ['VIDRO', 'COMPRADO', '2026-12-20', null],
