@@ -67,7 +67,7 @@ describe('o layout do cliente, do pagamento e da previsão de entrega', () => {
         expect(fonte.match(/\.\.\.parcelamentoConferido\.colunas,/g)?.length).toBe(2)
         expect(fonte.match(/parcelamentoConferido\.linhas\.map\(\(r, i\) => \(\{ budget_id: (budget\.id|editingBudgetId), due_date: r\.data, amount: r\.valor, sort_order: i \}\)\)/g)?.length).toBe(2)
         expect(fonte.match(/messageApi\.warning\(AVISO_ENTRADA_SEM_ESTRUTURA\)/g)?.length).toBe(2)
-        expect(fonte).toContain("setBudgetFormWithEntry((record as any).parcelamento_com_entrada === true)")
+        expect(fonte).toContain("setBudgetFormWithEntry(parcelamentoGravado.parcelamento_com_entrada === true)")
     })
     it('a previsão de entrega é OBRIGATÓRIA (o asterisco do antd sai da regra required) e é uma data', () => {
         const k = pos('name="delivery_forecast" label="Previsão de entrega"')

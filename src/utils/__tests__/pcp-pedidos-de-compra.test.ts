@@ -104,10 +104,10 @@ describe('validarAcao e proximoEstado — comprado e recebido', () => {
         expect(r({ vendaId: V1, categoria: 'VIDRO', acao: 'REABRIR', data: '2026-12-24' })).toBe('Reabrir não leva data.')
     })
     it('as transições: comprar de aberto; corrigir a data da compra; receber depois da compra; reabrir limpa; o que não pode, recusa', () => {
-        const aberto = { status: 'ABERTO' as const, compradoEm: null, recebidoEm: null }
+        const aberto = { status: 'ABERTO' as const, compradoEm: null as string | null, recebidoEm: null as string | null }
         const acao = (a: 'COMPRAR' | 'RECEBER' | 'REABRIR', data: string | null) => ({ vendaId: V1, categoria: 'VIDRO', acao: a, data })
         expect(proximoEstado(aberto, acao('COMPRAR', '2026-12-20')).estado).toEqual({ status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null })
-        const comprado = { status: 'COMPRADO' as const, compradoEm: '2026-12-20', recebidoEm: null }
+        const comprado = { status: 'COMPRADO' as const, compradoEm: '2026-12-20', recebidoEm: null as string | null }
         expect(proximoEstado(comprado, acao('COMPRAR', '2026-12-21')).estado).toEqual({ status: 'COMPRADO', compradoEm: '2026-12-21', recebidoEm: null })
         expect(proximoEstado(comprado, acao('RECEBER', '2026-12-20')).estado).toEqual({ status: 'RECEBIDO', compradoEm: '2026-12-20', recebidoEm: '2026-12-20' })
         expect(proximoEstado(comprado, acao('RECEBER', '2026-12-19')).erro).toBe('O recebimento não pode ser antes da compra.')

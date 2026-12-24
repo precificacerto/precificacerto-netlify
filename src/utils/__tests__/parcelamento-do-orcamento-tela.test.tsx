@@ -37,6 +37,7 @@ function montar(el: React.ReactElement) {
     document.body.appendChild(host)
     const root = createRoot(host)
     montadas.push({ root, host })
+    // eslint-disable-next-line testing-library/no-unnecessary-act -- é createRoot do React, não util da Testing Library
     act(() => { root.render(el) })
     return host
 }

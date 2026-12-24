@@ -2231,8 +2231,9 @@ function Budgets() {
         })
         // o parcelamento gravado: a entrada (nula = não se aplica ou orçamento de antes → sem entrada) e a quantidade (as linhas, quando há tabela;
         // senão `installments`, que o cartão de crédito usa)
-        setBudgetFormWithEntry((record as any).parcelamento_com_entrada === true)
-        setBudgetFormQuantidade(Math.min(QUANTIDADE_MAXIMA, Math.max(1, Number((record as any).installments) || 1)))
+        const parcelamentoGravado = record as unknown as { parcelamento_com_entrada?: boolean | null; installments?: number | null }
+        setBudgetFormWithEntry(parcelamentoGravado.parcelamento_com_entrada === true)
+        setBudgetFormQuantidade(Math.min(QUANTIDADE_MAXIMA, Math.max(1, Number(parcelamentoGravado.installments) || 1)))
 
         // Carregar parcelas salvas
         const { data: savedInstRows } = await (supabase as any)

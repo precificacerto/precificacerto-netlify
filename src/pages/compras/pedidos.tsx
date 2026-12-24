@@ -1,15 +1,26 @@
-import React from 'react'
+/**
+ * Compras › Pedidos — os PEDIDOS DE COMPRA (dono do produto, 24/12/2026: "Esses pedidos, eles vão existir a partir do PCP"). Substitui a
+ * demonstração de tela de 03/12/2026: agora cada obra efetivada (venda com previsão de entrega) × cada categoria do PCP é um pedido, com a data
+ * limite de compra e de recebimento e o que já foi comprado e recebido. A tela confere o módulo `orders` (ver); a rota confere de novo no
+ * servidor, e as ações conferem o editar.
+ */
+import React, { useEffect } from 'react'
+import { Alert, Spin } from 'antd'
 import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
-import { PedidosDemonstracao } from '@/page-parts/fluxo-da-venda/demonstracao.component'
+import { GradeDosPedidos, usePedidosDeCompra } from '@/page-parts/compras/pedidos-de-compra.component'
 
-/** Compras › Pedidos — DEMONSTRAÇÃO DE TELA (03/12/2026): capturado → comprado → recebido → concluído. Nada é gravado. */
 export default function Pedidos() {
     const { canView } = usePermissions()
-    if (!canView(MODULES.ORDERS)) return <Layout title="Pedidos"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
+    const podeVer = canView(MODULES.ORDERS)
+    const { dados, erro, carregar, aoAgir, lerMateriais } = usePedidosDeCompra()
+    useEffect(() => { if (podeVer) void carregar() }, [podeVer, carregar])
+    if (!podeVer) return <Layout title="Pedidos"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
-        <Layout title="Pedidos" subtitle="A venda efetivada vira pedido: capturar do estoque, comprar, receber e concluir a produção">
-            <PedidosDemonstracao />
+        <Layout title="Pedidos" subtitle="O que precisa ser comprado para cada obra: a data limite de compra e de recebimento, do PCP">
+            {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
+            {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
+            {dados && <GradeDosPedidos dados={dados} aoAgir={aoAgir} lerMateriais={lerMateriais} />}
         </Layout>
     )
 }

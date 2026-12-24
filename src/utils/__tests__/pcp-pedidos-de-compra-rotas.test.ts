@@ -1,0 +1,216 @@
+/**
+ * AS ROTAS DOS PEDIDOS DE COMPRA (dono do produto, 24/12/2026): GET e PUT /api/compras/pedidos e GET /api/compras/pedidos/materiais. Login, o
+ * módulo `orders`, o tenant em toda leitura e gravação, a obra conferida antes de gravar, a validação, e a DEGRADAÇÃO sem a migração
+ * 20261224000002 (os pedidos em aberto com o aviso; a ação é 409, nunca 500). O banco fingido devolve só as linhas que casam com os filtros.
+ */
+import type { NextApiRequest, NextApiResponse } from 'next'
+
+type Linha = Record<string, unknown>
+const T = 'tenant-da-conta'
+const OUTRO = 'tenant-de-outra-conta'
+const V1 = '11111111-1111-4111-8111-111111111111'
+const V9 = '99999999-9999-4999-8999-999999999999'
+const estado = {
+    db: {} as Record<string, Linha[]>,
+    erros: {} as Record<string, { code: string; message: string }>,
+    consultas: [] as Array<{ tabela: string; filtros: Array<[string, string, unknown]> }>,
+    upserts: [] as Array<{ tabela: string; linhas: Linha; opcoes: unknown }>,
+    chamador: { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false } as Linha | null,
+}
+
+function cliente() {
+    return {
+        from: (tabela: string) => {
+            const filtros: Array<[string, string, unknown]> = []
+            const q: Record<string, unknown> = {}
+            const rodar = () => {
+                estado.consultas.push({ tabela, filtros: [...filtros] })
+                if (estado.erros[tabela]) return Promise.resolve({ data: null, error: estado.erros[tabela] })
+                const casa = (l: Linha) => filtros.every(([tipo, c, v]) =>
+                    tipo === 'in' ? (v as unknown[]).includes(l[c]) : tipo === 'is' ? l[c] == v : tipo === 'not-is' ? l[c] != null : l[c] === v)
+                return Promise.resolve({ data: (estado.db[tabela] ?? []).filter(casa), error: null })
+            }
+            q.select = () => q
+            q.order = () => q
+            q.eq = (c: string, v: unknown) => { filtros.push(['eq', c, v]); return q }
+            q.in = (c: string, v: unknown[]) => { filtros.push(['in', c, v]); return q }
+            q.is = (c: string, v: unknown) => { filtros.push(['is', c, v]); return q }
+            q.not = (c: string) => { filtros.push(['not-is', c, null]); return q }
+            q.single = () => rodar().then((r) => ({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error }))
+            q.maybeSingle = q.single
+            q.upsert = (linhas: Linha, opcoes: unknown) => {
+                estado.upserts.push({ tabela, linhas, opcoes })
+                return Promise.resolve({ error: estado.erros[`upsert:${tabela}`] ?? null })
+            }
+            q.then = (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => rodar().then(ok, erro)
+            return q
+        },
+    }
+}
+jest.mock('@/supabase/admin', () => ({ supabaseAdmin: cliente() }))
+jest.mock('@/lib/get-caller-tenant', () => ({
+    getCallerContext: async (_req: unknown, res: { status: (c: number) => { json: (b: unknown) => void } }) => {
+        if (!estado.chamador) { res.status(401).json({ error: 'Unauthorized' }); return null }
+        return estado.chamador
+    },
+}))
+const relatorio = jest.fn()
+jest.mock('@/lib/atendimentos-ia/relatorio-de-materiais-servidor', () => ({ lerRelatorioDeMateriais: (...a: unknown[]) => relatorio(...a) }))
+jest.mock('@/utils/pcp/datas-do-pcp', () => ({ ...jest.requireActual('@/utils/pcp/datas-do-pcp'), hojeEmSaoPaulo: () => '2026-12-24' }))
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const rota = require('@/pages/api/compras/pedidos').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
+const rotaDosMateriais = require('@/pages/api/compras/pedidos/materiais').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+function chamar(r0: typeof rota, method: string, body?: unknown, query: Linha = {}) {
+    const r = { status: 0, corpo: undefined as unknown as Record<string, unknown> }
+    const res = { status(c: number) { r.status = c; return res }, json(b: Record<string, unknown>) { r.corpo = b; return res }, setHeader() { return res } } as unknown as NextApiResponse
+    return r0({ method, query, headers: {}, body } as unknown as NextApiRequest, res).then(() => r)
+}
+
+const venda = (id: string, tenant: string, entrega: string | null, extra: Linha = {}) => ({
+    id, tenant_id: tenant, sale_code: `VD-${id.slice(0, 2)}`, description: null as string | null, status: 'COMPLETED', is_active: true, budget_id: `b-${id}`,
+    customer: { name: `Cliente ${id.slice(0, 2)}` }, budget: { id: `b-${id}`, tenant_id: tenant, delivery_forecast: entrega },
+    sale_id: id,
+    sale_items: [{ quantity: 1, description: null as string | null, products: { code: 'IA-24', name: '43-ALU — Cliente' } }], ...extra,
+})
+
+beforeEach(() => {
+    estado.erros = {}
+    estado.consultas = []
+    estado.upserts = []
+    relatorio.mockReset()
+    estado.chamador = { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false }
+    estado.db = {
+        orcamentista_categoria_catalogo: [{ chave: 'PERFIL', rotulo: 'Perfil', ordem: 1 }, { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6 }],
+        orcamentista_mp_categoria: [{ tenant_id: T, categoria_chave: 'VIDRO' }, { tenant_id: T, categoria_chave: 'PERFIL' }],
+        pcp_prazo_categoria: [{ tenant_id: T, categoria_chave: 'VIDRO', dias_compra_antes: 25, dias_recebimento_antes: 10, dias_preparo_antes: 5 }],
+        sales: [venda(V1, T, '2027-01-18'), venda(V9, OUTRO, '2027-01-18')],
+        pcp_pedido_de_compra: [
+            { tenant_id: T, sale_id: V1, categoria_chave: 'VIDRO', status: 'COMPRADO', comprado_em: '2026-12-20', recebido_em: null },
+            { tenant_id: OUTRO, sale_id: V9, categoria_chave: 'VIDRO', status: 'RECEBIDO', comprado_em: '2026-12-01', recebido_em: '2026-12-02' },
+        ],
+        sale_items: [
+            { sale_id: V1, description: null, products: { code: 'IA-24', name: '43-ALU' } },
+            { sale_id: V1, description: 'Instalação', products: null },
+        ],
+        orcamentista_orcamento: [{ id: 'o24', tenant_id: T, numero: 24, familia: 'ALUMINIO', deleted_at: null }, { id: 'oX', tenant_id: OUTRO, numero: 24, familia: 'X', deleted_at: null }],
+    }
+})
+
+describe('GET /api/compras/pedidos', () => {
+    it('sem login 401; outro método 405; o funcionário sem o módulo orders 403; com ver, podeEditar falso', async () => {
+        estado.chamador = null
+        expect((await chamar(rota, 'GET')).status).toBe(401)
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
+        expect((await chamar(rota, 'POST')).status).toBe(405)
+        expect((await chamar(rota, 'GET')).status).toBe(403)
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }]
+        expect((await chamar(rota, 'GET')).status).toBe(403)
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false }]
+        const r = await chamar(rota, 'GET')
+        expect(r.status).toBe(200)
+        expect(r.corpo.podeEditar).toBe(false)
+    })
+    it('um pedido por obra × categoria, da empresa; os limites do PCP; o registro da empresa dá o status (o de outra não)', async () => {
+        const r = await chamar(rota, 'GET')
+        expect(r.status).toBe(200)
+        const pedidos = r.corpo.pedidos as Array<Record<string, unknown>>
+        expect(pedidos.map((p) => p.chave)).toEqual([`${V1}/PERFIL`, `${V1}/VIDRO`])
+        expect(pedidos[1]).toMatchObject({
+            cliente: 'Cliente 11', entrega: '2027-01-18', status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null,
+            limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' }, limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
+        })
+        expect(pedidos[0]).toMatchObject({ status: 'ABERTO', limiteCompra: { estado: 'SEM_PRAZO' } })
+        expect(r.corpo.estrutura).toEqual({ pcp: true, pedidos: true })
+        expect(r.corpo.avisos).toEqual([])
+        expect(estado.consultas.filter((c) => c.tabela === 'pcp_pedido_de_compra').every((c) => c.filtros.some(([t, k, v]) => t === 'eq' && k === 'tenant_id' && v === T))).toBe(true)
+    })
+    it('SEM A MIGRAÇÃO: os pedidos em aberto, estrutura.pedidos falso e o aviso nomeado — 200, nunca 500; outra falha 502', async () => {
+        estado.erros.pcp_pedido_de_compra = { code: 'PGRST205', message: "Could not find the table 'public.pcp_pedido_de_compra'" }
+        let r = await chamar(rota, 'GET')
+        expect(r.status).toBe(200)
+        expect((r.corpo.pedidos as Array<{ status: string }>).map((p) => p.status)).toEqual(['ABERTO', 'ABERTO'])
+        expect(r.corpo.estrutura).toEqual({ pcp: true, pedidos: false })
+        expect((r.corpo.avisos as string[])[0]).toContain('20261224000002')
+        estado.erros.pcp_pedido_de_compra = { code: '57014', message: 'timeout' }
+        r = await chamar(rota, 'GET')
+        expect(r.status).toBe(502)
+        expect(r.corpo.error).toBe('Falha ao ler pcp_pedido_de_compra')
+    })
+})
+
+describe('PUT /api/compras/pedidos', () => {
+    it('sem editar orders: 403, nada gravado', async () => {
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false }]
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-24' })).status).toBe(403)
+        expect(estado.upserts).toHaveLength(0)
+    })
+    it('COMPRAR grava no tenant do chamador, por (empresa, venda, categoria), com o autor', async () => {
+        const r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-23' })
+        expect(r.status).toBe(200)
+        expect(r.corpo.estado).toEqual({ status: 'COMPRADO', compradoEm: '2026-12-23', recebidoEm: null })
+        expect(estado.upserts).toHaveLength(1)
+        expect(estado.upserts[0].linhas).toMatchObject({ tenant_id: T, sale_id: V1, categoria_chave: 'PERFIL', status: 'COMPRADO', comprado_em: '2026-12-23', recebido_em: null, atualizado_por: 'u' })
+        expect(estado.upserts[0].opcoes).toEqual({ onConflict: 'tenant_id,sale_id,categoria_chave' })
+    })
+    it('RECEBER parte do registro gravado (a compra de 20/12); antes da compra é recusa', async () => {
+        let r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'VIDRO', acao: 'RECEBER', data: '2026-12-22' })
+        expect(r.status).toBe(200)
+        expect(estado.upserts[0].linhas).toMatchObject({ status: 'RECEBIDO', comprado_em: '2026-12-20', recebido_em: '2026-12-22' })
+        r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'VIDRO', acao: 'RECEBER', data: '2026-12-19' })
+        expect(r.status).toBe(400)
+        expect(r.corpo.error).toBe('O recebimento não pode ser antes da compra.')
+        r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'RECEBER', data: '2026-12-22' })
+        expect(r.corpo.error).toBe('Registre a compra antes do recebimento.')
+        expect(estado.upserts).toHaveLength(1)
+    })
+    it('a venda de OUTRA empresa é recusada sem gravar; o corpo com tenant é recusado; a data futura também', async () => {
+        let r = await chamar(rota, 'PUT', { vendaId: V9, categoria: 'VIDRO', acao: 'REABRIR' })
+        expect(r.status).toBe(400)
+        expect(r.corpo.error).toBe('A venda não é uma obra efetivada desta empresa.')
+        r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'VIDRO', acao: 'REABRIR', tenant_id: OUTRO })
+        expect(r.corpo.error).toBe('Campo desconhecido "tenant_id".')
+        r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'VIDRO', acao: 'COMPRAR', data: '2026-12-25' })
+        expect(r.corpo.error).toBe('A data em que foi comprado não pode ser depois de hoje.')
+        expect(estado.upserts).toHaveLength(0)
+    })
+    it('SEM A MIGRAÇÃO: 409 com o aviso; a CHECK do banco: 400; outra falha: 502', async () => {
+        estado.erros.pcp_pedido_de_compra = { code: '42P01', message: 'relation "pcp_pedido_de_compra" does not exist' }
+        let r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-23' })
+        expect(r.status).toBe(409)
+        expect(r.corpo.error).toContain('20261224000002')
+        delete estado.erros.pcp_pedido_de_compra
+        estado.erros['upsert:pcp_pedido_de_compra'] = { code: '23514', message: 'check' }
+        r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-23' })
+        expect(r.status).toBe(400)
+        estado.erros['upsert:pcp_pedido_de_compra'] = { code: '08006', message: 'conexão' }
+        r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-23' })
+        expect(r.status).toBe(502)
+    })
+})
+
+describe('GET /api/compras/pedidos/materiais', () => {
+    const mat = (codigo: string) => ({ referencia: null as string | null, codigo, descricao: `peça ${codigo}`, unidade: 'm', quantidade: 2, custo_bruto: 1, custo_liquido: 1 })
+    it('os materiais da obra na categoria, do orçamento I.A. da empresa; o item que não é precificação I.A. e o código sem categoria são nomeados', async () => {
+        relatorio.mockResolvedValue({
+            categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', materiais: [mat('SF92')], total: {} }, { chave: 'VIDRO', rotulo: 'Vidro', materiais: [mat('V4')], total: {} }],
+            semCategoria: [{ ...mat('X1'), motivo: 'm' }], ambiguos: [],
+        })
+        const r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })
+        expect(r.status).toBe(200)
+        expect(relatorio).toHaveBeenCalledWith(T, 'o24')
+        expect(relatorio).toHaveBeenCalledTimes(1)
+        expect(r.corpo).toEqual({ materiais: [{ ...mat('SF92'), origem: 'IA-24' }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'] })
+    })
+    it('a venda de outra empresa: 404 sem ler relatório; venda ou categoria inválidas: 400; sem o módulo: 403', async () => {
+        expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V9, categoria: 'PERFIL' })).status).toBe(404)
+        expect(relatorio).not.toHaveBeenCalled()
+        expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: 'x', categoria: 'PERFIL' })).status).toBe(400)
+        expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'MADEIRA' })).status).toBe(400)
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
+        expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })).status).toBe(403)
+    })
+})

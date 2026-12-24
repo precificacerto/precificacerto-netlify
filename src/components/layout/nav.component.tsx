@@ -137,7 +137,8 @@ const Nav = () => {
     { key: 'orcamentos-ia', label: 'Precificação', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'budgets', label: 'Orçamentos', icon: 'file-text', href: ROUTES.BUDGETS, section: 'comercial', module: MODULES.BUDGETS },
     // 03/12/2026 (dono do produto): PEDIDOS saiu de Comercial e foi para COMPRAS — o pedido nasce da venda efetivada. A chave e o módulo
-    // continuam os de antes; o destino é a tela nova (DEMONSTRAÇÃO de tela por ora). A página antiga (/pedidos) fica, fora do menu.
+    // continuam os de antes. 24/12/2026: a demonstração virou os PEDIDOS DE COMPRA reais (obra × categoria, a partir do PCP). A página antiga
+    // (/pedidos, o pedido de VENDA da tabela `orders`) fica, fora do menu.
     { key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'compras', module: MODULES.ORDERS },
     { key: 'compras-registro', label: 'Compras', icon: 'shopping', href: ROUTES.COMPRAS_REGISTRO, section: 'compras', module: MODULES.STOCK },
     { key: 'sales', label: 'Vendas', icon: 'shopping', href: ROUTES.SALES, section: 'comercial', module: MODULES.SALES },
