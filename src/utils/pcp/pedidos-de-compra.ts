@@ -23,7 +23,7 @@
  *  - o destaque por modo: na COMPRA, efetivado = comprado ou recebido; no RECEBIMENTO, efetivado = recebido. O que não foi efetivado leva a
  *    situação da data limite (vencido, hoje, próximos 7 dias, no prazo) — vencido no recebimento é "ir atrás do material".
  */
-import { DIAS_DA_JANELA_PROXIMA, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { DIAS_DA_JANELA_PROXIMA, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria, type Situacao } from './datas-do-pcp'
 
 export type StatusDoPedido = 'ABERTO' | 'COMPRADO' | 'RECEBIDO'
 export type ModoDaGrade = 'COMPRA' | 'RECEBIMENTO'
@@ -36,6 +36,8 @@ export type PedidoDeCompra = {
     cliente: string | null
     entrega: string
     categoria: string
+    /** O início da cotação: limite de compra − dias de cotação da categoria. */
+    inicioCotacao: Marco
     limiteCompra: Marco
     limiteRecebimento: Marco
     status: StatusDoPedido
@@ -67,6 +69,7 @@ export function montarPedidos(
                 cliente: o.cliente,
                 entrega: o.entrega,
                 categoria,
+                inicioCotacao: m.cotacao,
                 limiteCompra: m.compra,
                 limiteRecebimento: m.recebimento,
                 status: r?.status ?? 'ABERTO',
@@ -149,6 +152,78 @@ export const FRASE_DO_DESTAQUE: Record<Destaque, Record<ModoDaGrade, string>> = 
     PROXIMO: { COMPRA: 'comprar nos próximos 7 dias', RECEBIMENTO: 'chega nos próximos 7 dias' },
     FUTURO: { COMPRA: 'no prazo', RECEBIMENTO: 'no prazo' },
     SEM_PRAZO: { COMPRA: 'prazo não configurado', RECEBIMENTO: 'prazo não configurado' },
+}
+
+
+/**
+ * A CÉLULA DO PCP (dono do produto, 24/12/2026): "Cada célula diz se o material daquela categoria JÁ ESTÁ NA EMPRESA ou não" e "o PCP já fica
+ * verde, já recebido". VERDE = recebido; VERMELHO = algum limite vencido sem efetivar (compra vencida sem comprar, ou recebimento vencido sem
+ * receber — "ir atrás do material"); AZUL = comprado, aguardando; CINZA = não comprado (no prazo, ou sem prazo configurado).
+ */
+export type EstadoNoPcp = 'RECEBIDO' | 'VENCIDO' | 'COMPRADO' | 'NAO_COMPRADO'
+export function estadoNoPcp(p: Pick<PedidoDeCompra, 'status' | 'limiteCompra' | 'limiteRecebimento'>, hoje: string): EstadoNoPcp {
+    if (p.status === 'RECEBIDO') return 'RECEBIDO'
+    if (destaqueDoPedido(p, 'COMPRA', hoje) === 'VENCIDO' || destaqueDoPedido(p, 'RECEBIMENTO', hoje) === 'VENCIDO') return 'VENCIDO'
+    return p.status === 'COMPRADO' ? 'COMPRADO' : 'NAO_COMPRADO'
+}
+
+// ── A LINHA DO TEMPO DOS PEDIDOS (a tela do comprador) ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * As BANDEIRAS de uma categoria (dono do produto, 24/12/2026): a "engenharia de cronograma" a partir da entrega e dos prazos — o início da
+ * cotação, o limite de compra, o limite de recebimento e a entrega/instalação. Cada uma no seu dia. Efetivada: a cotação e a compra quando
+ * comprado; o recebimento quando recebido; a entrega nunca (é a data do cliente). A que não tem data (prazo não configurado) não vira bandeira.
+ */
+export type TipoDeBandeira = 'COTACAO' | 'COMPRA' | 'RECEBIMENTO' | 'ENTREGA'
+export const ORDEM_DAS_BANDEIRAS: readonly TipoDeBandeira[] = ['COTACAO', 'COMPRA', 'RECEBIMENTO', 'ENTREGA']
+export const ROTULO_DA_BANDEIRA: Record<TipoDeBandeira, string> = {
+    COTACAO: 'início da cotação', COMPRA: 'limite de compra', RECEBIMENTO: 'limite de recebimento', ENTREGA: 'entrega / instalação',
+}
+export type Bandeira = { tipo: TipoDeBandeira; data: string; efetivada: boolean; situacao: Situacao }
+
+export function bandeirasDoPedido(p: PedidoDeCompra, hoje: string): Bandeira[] {
+    const comprado = p.status !== 'ABERTO'
+    const datas: Record<TipoDeBandeira, { marco: Marco; efetivada: boolean }> = {
+        COTACAO: { marco: p.inicioCotacao, efetivada: comprado },
+        COMPRA: { marco: p.limiteCompra, efetivada: comprado },
+        RECEBIMENTO: { marco: p.limiteRecebimento, efetivada: p.status === 'RECEBIDO' },
+        ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: false },
+    }
+    const fora: Bandeira[] = []
+    for (const tipo of ORDEM_DAS_BANDEIRAS) {
+        const { marco, efetivada } = datas[tipo]
+        if (marco.estado === 'DATA') fora.push({ tipo, data: marco.data, efetivada, situacao: situacaoDaData(marco.data, hoje) })
+    }
+    return fora
+}
+
+/** Atrasada: antes de hoje e não efetivada (vai para a coluna "Atrasado", junto ao nome). */
+export const ehAtrasada = (b: Bandeira) => !b.efetivada && b.situacao === 'VENCIDO'
+
+export type SublinhaDoTempo = { pedido: PedidoDeCompra; bandeiras: Bandeira[]; proxima: string | null }
+export type LinhaDoTempo = { venda: PedidoDaVenda; sublinhas: SublinhaDoTempo[]; proxima: string | null }
+
+/**
+ * A linha do tempo: um bloco por venda (o pedido inteiro) com uma sublinha por categoria. `proxima` é a data da bandeira PENDENTE mais próxima
+ * (a não efetivada de menor data, inclusive as atrasadas; a entrega conta como pendente); as vendas e as sublinhas vêm da mais urgente para a
+ * menos urgente, e sem bandeira pendente vão para o fim.
+ */
+export function linhaDoTempo(celulas: readonly PedidoDeCompra[], hoje: string): LinhaDoTempo[] {
+    const menor = (datas: Array<string | null>) => datas.filter((d): d is string => d !== null).sort()[0] ?? null
+    const porData = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1)
+    return pedidosPorVenda(celulas).map((venda) => {
+        const sublinhas = venda.celulas.map((pedido) => {
+            const bandeiras = bandeirasDoPedido(pedido, hoje)
+            return { pedido, bandeiras, proxima: menor(bandeiras.filter((b) => !b.efetivada).map((b) => b.data)) }
+        }).sort((a, b) => porData(a.proxima, b.proxima))
+        return { venda, sublinhas, proxima: menor(sublinhas.map((x) => x.proxima)) }
+    }).sort((a, b) => porData(a.proxima, b.proxima) || a.venda.entrega.localeCompare(b.venda.entrega))
+}
+
+/** Os dias das colunas da linha do tempo: HOJE (logo ao lado do nome) até +90 à direita. */
+export const DIAS_DA_LINHA_DO_TEMPO = 90
+export function diasDaLinhaDoTempo(hoje: string, dias = DIAS_DA_LINHA_DO_TEMPO): string[] {
+    return diasDaGrade(hoje, diasAntes(hoje, -dias))
 }
 
 // ── AS AÇÕES (a rota valida antes de gravar; o banco confere de novo pelas CHECKs) ───────────────────────────────────────────────────────

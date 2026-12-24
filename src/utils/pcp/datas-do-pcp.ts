@@ -26,8 +26,13 @@ export type PrazoDaCategoria = {
     diasCompra: number | null
     diasRecebimento: number | null
     diasPreparo: number | null
+    /**
+     * DIAS DE COTAÇÃO (dono do produto, 24/12/2026: "eu preciso de 5 dias para fazer um orçamento de vidro"): quantos dias ANTES do limite de
+     * compra a cotação começa. Não é "dias antes da entrega": o início da cotação = limite de compra − dias de cotação. Nulo = não configurado.
+     */
+    diasCotacao: number | null
 }
-export type MarcosDaCategoria = { categoria: string; compra: Marco; recebimento: Marco; preparo: Marco }
+export type MarcosDaCategoria = { categoria: string; cotacao: Marco; compra: Marco; recebimento: Marco; preparo: Marco }
 
 /** A janela do "próximo": os 7 dias depois de hoje (uma semana de compras à vista). Hoje é HOJE, não PROXIMO. */
 export const DIAS_DA_JANELA_PROXIMA = 7
@@ -85,11 +90,19 @@ function marco(entrega: string, dias: number | null | undefined, hoje: string): 
     return { estado: 'DATA', data, situacao: situacaoDaData(data, hoje) }
 }
 
-/** Os três marcos de uma categoria para uma entrega. Sem prazo da categoria, os três são SEM_PRAZO. */
+/**
+ * Os marcos de uma categoria para uma entrega. Sem prazo da categoria, todos são SEM_PRAZO. O início da cotação conta a partir do limite de
+ * compra: sem compra ou sem dias de cotação, SEM_PRAZO.
+ */
 export function marcosDaCategoria(entrega: string, categoria: string, prazo: PrazoDaCategoria | undefined, hoje: string): MarcosDaCategoria {
+    const compra = marco(entrega, prazo?.diasCompra, hoje)
+    const diasCotacao = prazo?.diasCotacao
     return {
         categoria,
-        compra: marco(entrega, prazo?.diasCompra, hoje),
+        cotacao: compra.estado === 'DATA' && diasCotacao !== null && diasCotacao !== undefined
+            ? marco(entrega, (prazo?.diasCompra as number) + diasCotacao, hoje)
+            : { estado: 'SEM_PRAZO' },
+        compra,
         recebimento: marco(entrega, prazo?.diasRecebimento, hoje),
         preparo: marco(entrega, prazo?.diasPreparo, hoje),
     }
@@ -192,7 +205,7 @@ export function hojeEmSaoPaulo(agora: Date = new Date()): string {
 
 export type ResultadoDaValidacao = { ok: true; prazos: PrazoDaCategoria[]; erro?: undefined } | { ok: false; erro: string; prazos?: undefined }
 
-const ROTULO_DO_CAMPO = { diasCompra: 'compra', diasRecebimento: 'recebimento', diasPreparo: 'preparo' } as const
+const ROTULO_DO_CAMPO = { diasCompra: 'compra', diasRecebimento: 'recebimento', diasPreparo: 'preparo', diasCotacao: 'cotação' } as const
 
 /** Um campo de dias: ausente ou nulo é "não configurado" (null); senão inteiro de 0 a 365. Texto, fração e negativo são recusa nomeada. */
 function lerDias(v: unknown, categoria: string, campo: keyof typeof ROTULO_DO_CAMPO): number | null | string {
@@ -205,7 +218,7 @@ function lerDias(v: unknown, categoria: string, campo: keyof typeof ROTULO_DO_CA
 
 /**
  * Valida a lista que a tela manda: cada item com a categoria (que tem de estar entre as `conhecidas` — as do catálogo), sem repetir, e os três
- * campos de dias. A ordem é a do pedido: compra antes do recebimento, recebimento antes do preparo — em dias ANTES da entrega, compra ≥
+ * campos de dias, e os dias de cotação (que exigem a compra). A ordem é a do pedido: compra antes do recebimento, recebimento antes do preparo — em dias ANTES da entrega, compra ≥
  * recebimento ≥ preparo, quando os dois lados estão preenchidos.
  */
 export function validarPrazos(corpo: unknown, conhecidas: ReadonlySet<string>): ResultadoDaValidacao {
@@ -217,7 +230,7 @@ export function validarPrazos(corpo: unknown, conhecidas: ReadonlySet<string>): 
     for (const item of lista) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return { ok: false, erro: 'Cada prazo tem de ser um objeto.' }
         const x = item as Record<string, unknown>
-        const extra = Object.keys(x).find((k) => !['categoria', 'diasCompra', 'diasRecebimento', 'diasPreparo'].includes(k))
+        const extra = Object.keys(x).find((k) => !['categoria', 'diasCompra', 'diasRecebimento', 'diasPreparo', 'diasCotacao'].includes(k))
         if (extra) return { ok: false, erro: `Campo desconhecido "${extra}".` }
         const categoria = typeof x.categoria === 'string' ? x.categoria.trim() : ''
         if (!categoria || !conhecidas.has(categoria)) return { ok: false, erro: `A categoria "${categoria || String(x.categoria)}" não está no catálogo.` }
@@ -229,11 +242,12 @@ export function validarPrazos(corpo: unknown, conhecidas: ReadonlySet<string>): 
             if (typeof lido === 'string') return { ok: false, erro: lido }
             dias[campo] = lido
         }
-        const { diasCompra: c, diasRecebimento: r, diasPreparo: p } = dias
+        const { diasCompra: c, diasRecebimento: r, diasPreparo: p, diasCotacao: q } = dias
+        if (q !== null && c === null) return { ok: false, erro: `${categoria}: a cotação conta a partir do limite de compra — configure a compra antes dos dias de cotação.` }
         if (c !== null && r !== null && c < r) return { ok: false, erro: `${categoria}: a compra (${c} dias antes) tem de vir antes do recebimento (${r} dias antes).` }
         if (r !== null && p !== null && r < p) return { ok: false, erro: `${categoria}: o recebimento (${r} dias antes) tem de vir antes do preparo (${p} dias antes).` }
         if (c !== null && p !== null && c < p) return { ok: false, erro: `${categoria}: a compra (${c} dias antes) tem de vir antes do preparo (${p} dias antes).` }
-        prazos.push({ categoria, diasCompra: c, diasRecebimento: r, diasPreparo: p })
+        prazos.push({ categoria, diasCompra: c, diasRecebimento: r, diasPreparo: p, diasCotacao: q })
     }
     return { ok: true, prazos }
 }

@@ -38,9 +38,17 @@ function cliente() {
             q.not = (c: string) => { filtros.push(['not-is', c, null]); return q }
             q.single = () => rodar().then((r) => ({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error }))
             q.maybeSingle = q.single
-            q.upsert = (linhas: Linha, opcoes: unknown) => {
+            q.upsert = (linhas: Linha, opcoes: { onConflict?: string }) => {
                 estado.upserts.push({ tabela, linhas, opcoes })
-                return Promise.resolve({ error: estado.erros[`upsert:${tabela}`] ?? null })
+                const erro = estado.erros[`upsert:${tabela}`] ?? null
+                // o banco fingido GRAVA de verdade (pela chave do onConflict): o leitor seguinte vê o que a ação gravou
+                if (!erro && opcoes?.onConflict) {
+                    const chaves = opcoes.onConflict.split(',')
+                    const tab = (estado.db[tabela] ??= [])
+                    const i = tab.findIndex((l) => chaves.every((k) => l[k] === linhas[k]))
+                    if (i >= 0) tab[i] = { ...tab[i], ...linhas }; else tab.push({ ...linhas })
+                }
+                return Promise.resolve({ error: erro })
             }
             q.then = (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => rodar().then(ok, erro)
             return q
@@ -61,6 +69,7 @@ jest.mock('@/utils/pcp/datas-do-pcp', () => ({ ...jest.requireActual('@/utils/pc
 /* eslint-disable @typescript-eslint/no-require-imports */
 const rota = require('@/pages/api/compras/pedidos').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 const rotaDosMateriais = require('@/pages/api/compras/pedidos/materiais').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
+const rotaDoPcp = require('@/pages/api/producao/pcp').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 function chamar(r0: typeof rota, method: string, body?: unknown, query: Linha = {}) {
@@ -123,7 +132,7 @@ describe('GET /api/compras/pedidos', () => {
             limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' }, limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
         })
         expect(pedidos[0]).toMatchObject({ status: 'ABERTO', limiteCompra: { estado: 'SEM_PRAZO' } })
-        expect(r.corpo.estrutura).toEqual({ pcp: true, pedidos: true })
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true })
         expect(r.corpo.avisos).toEqual([])
         expect(estado.consultas.filter((c) => c.tabela === 'pcp_pedido_de_compra').every((c) => c.filtros.some(([t, k, v]) => t === 'eq' && k === 'tenant_id' && v === T))).toBe(true)
     })
@@ -132,7 +141,7 @@ describe('GET /api/compras/pedidos', () => {
         let r = await chamar(rota, 'GET')
         expect(r.status).toBe(200)
         expect((r.corpo.pedidos as Array<{ status: string }>).map((p) => p.status)).toEqual(['ABERTO', 'ABERTO'])
-        expect(r.corpo.estrutura).toEqual({ pcp: true, pedidos: false })
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: false })
         expect((r.corpo.avisos as string[])[0]).toContain('20261224000002')
         estado.erros.pcp_pedido_de_compra = { code: '57014', message: 'timeout' }
         r = await chamar(rota, 'GET')
@@ -212,5 +221,31 @@ describe('GET /api/compras/pedidos/materiais', () => {
         expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'MADEIRA' })).status).toBe(400)
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
         expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })).status).toBe(403)
+    })
+})
+
+// 24/12/2026 (dono do produto): "o pedido vai ser efetivado, comprado, vai ter a confirmação de compra, e automaticamente o PCP já fica verde"
+describe('o PCP e os Pedidos leem o MESMO estado', () => {
+    type Celula = { chave: string; status: string; compradoEm: string | null; recebidoEm: string | null }
+    const celulaNoPcp = async (chave: string) => ((await chamar(rotaDoPcp, 'GET')).corpo.pedidos as Celula[]).find((c) => c.chave === chave)
+    it('Comprado e Recebido gravados em Pedidos aparecem na célula do PCP na leitura seguinte, sem ação no PCP; Reabrir volta', async () => {
+        expect(await celulaNoPcp(`${V1}/PERFIL`)).toMatchObject({ status: 'ABERTO', compradoEm: null })
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-23' })).status).toBe(200)
+        expect(await celulaNoPcp(`${V1}/PERFIL`)).toMatchObject({ status: 'COMPRADO', compradoEm: '2026-12-23', recebidoEm: null })
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'RECEBER', data: '2026-12-24' })).status).toBe(200)
+        expect(await celulaNoPcp(`${V1}/PERFIL`)).toMatchObject({ status: 'RECEBIDO', recebidoEm: '2026-12-24' })
+        // e as duas rotas devolvem a mesma célula
+        const doPedidos = ((await chamar(rota, 'GET')).corpo.pedidos as Celula[]).find((c) => c.chave === `${V1}/PERFIL`)
+        expect(doPedidos).toEqual(await celulaNoPcp(`${V1}/PERFIL`))
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'REABRIR' })).status).toBe(200)
+        expect(await celulaNoPcp(`${V1}/PERFIL`)).toMatchObject({ status: 'ABERTO', compradoEm: null, recebidoEm: null })
+    })
+    it('o PCP sem o módulo de pedidos lê o estado do mesmo jeito (a permissão de ver pedidos só diz se a tela de Pedidos abre)', async () => {
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }]
+        const r = await chamar(rotaDoPcp, 'GET')
+        expect(r.status).toBe(200)
+        expect(r.corpo.podeVerPedidos).toBe(false)
+        expect((r.corpo.pedidos as Celula[]).find((c) => c.chave === `${V1}/VIDRO`)).toMatchObject({ status: 'COMPRADO', compradoEm: '2026-12-20' })
     })
 })

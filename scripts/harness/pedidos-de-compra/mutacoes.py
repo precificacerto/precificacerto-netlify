@@ -2,7 +2,7 @@
 """Mutações da 20261224000002 (a entrada do parcelamento e os pedidos de compra): cada cópia estragada tem de derrubar um caso (exit 1) ou abortar
 na base (exit 2). O CONTROLE (sem mutação) tem de passar (exit 0). A segunda passada tira o bloco $verifica$ e exige que os CASOS, sozinhos,
 derrubem cada mutação (ou que a base aborte). Roda sozinho: o harness usa um cluster próprio (mutacao-na-arvore-de-trabalho.md).
-Resultado de 24/12/2026: 20 de 20 mortas nas duas passadas (40 de 40). A CHECK do status em lista saiu: era redundante com a das datas.
+Resultado de 24/12/2026: 20 de 20 mortas nas duas passadas (40 de 40); com a cotação, 25 de 25 (50 de 50). A CHECK do status em lista saiu: era redundante com a das datas.
 """
 import os, pathlib, re, subprocess, sys, tempfile
 
@@ -29,6 +29,11 @@ MUTACOES = [
     ("G4 authenticated le direto", [(f"GRANT SELECT, INSERT, UPDATE ON public.{T} TO service_role;", f"GRANT SELECT, INSERT, UPDATE ON public.{T} TO service_role;\nGRANT SELECT ON public.{T} TO authenticated;")]),
     ("U1 a guarda sem o PCP", [("'public.budget_installment_rows', 'public.pcp_prazo_categoria']) t", "'public.budget_installment_rows']) t")]),
     ("U2 a guarda aceita qualquer tipo", [("  IF v_forma IS NOT NULL AND v_forma <> 'boolean' THEN", "  IF false THEN")]),
+    ("Q1 a cotacao com default", [("ADD COLUMN IF NOT EXISTS dias_cotacao integer;", "ADD COLUMN IF NOT EXISTS dias_cotacao integer DEFAULT 0;")]),
+    ("Q2 a cotacao sem teto", [("CHECK (dias_cotacao IS NULL OR dias_cotacao BETWEEN 0 AND 365)", "CHECK (dias_cotacao IS NULL OR dias_cotacao >= 0)")]),
+    ("Q3 a cotacao aceita negativo", [("CHECK (dias_cotacao IS NULL OR dias_cotacao BETWEEN 0 AND 365)", "CHECK (dias_cotacao IS NULL OR dias_cotacao <= 365)")]),
+    ("Q4 a cotacao sem a compra", [("CHECK (dias_cotacao IS NULL OR dias_compra_antes IS NOT NULL)", "CHECK (true)")]),
+    ("Q5 a guarda aceita a cotacao de outro tipo", [("  IF v_forma IS NOT NULL AND v_forma <> 'integer' THEN", "  IF false THEN")]),
     ("U3 a guarda aceita qualquer forma", [(f"  IF to_regclass('public.{T}') IS NOT NULL\n     AND (SELECT", "  IF false\n     AND (SELECT")]),
 ]
 

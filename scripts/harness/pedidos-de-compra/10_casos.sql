@@ -115,3 +115,25 @@ DO $c$ BEGIN
   THEN RAISE NOTICE 'ok: caso 7 — a venda cancelada mantem o pedido; a apagada de vez o leva';
   ELSE RAISE EXCEPTION 'FALHOU caso 7'; END IF;
 END $c$;
+
+-- CASO 8: os dias de cotacao — integer nula; 0 e 365 entram; -1 e 366 saem; sem a compra configurada sai; a cotacao nao muda as CHECKs de antes
+DO $c$ DECLARE v_recusas int := 0; v_val int;
+BEGIN
+  INSERT INTO public.pcp_prazo_categoria (tenant_id, categoria_chave, dias_compra_antes, dias_recebimento_antes, dias_preparo_antes, dias_cotacao)
+  VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'VIDRO', 25, 10, 5, 5), ('20e08592-f957-4e72-b7eb-251387e34eb9', 'PERFIL', 50, 30, NULL, 0),
+         ('20e08592-f957-4e72-b7eb-251387e34eb9', 'PORTA', 10, NULL, NULL, 365), ('20e08592-f957-4e72-b7eb-251387e34eb9', 'MARCO', NULL, 5, NULL, NULL);
+  FOREACH v_val IN ARRAY ARRAY[-1, 366] LOOP
+    BEGIN
+      INSERT INTO public.pcp_prazo_categoria (tenant_id, categoria_chave, dias_compra_antes, dias_cotacao) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'ADICIONAL', 10, v_val);
+    EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  END LOOP;
+  BEGIN
+    INSERT INTO public.pcp_prazo_categoria (tenant_id, categoria_chave, dias_recebimento_antes, dias_cotacao) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'ADICIONAL', 10, 5);
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN
+    UPDATE public.pcp_prazo_categoria SET dias_compra_antes = NULL WHERE categoria_chave = 'VIDRO';
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  IF v_recusas = 4 AND (SELECT data_type || is_nullable || coalesce(column_default, '-') FROM information_schema.columns WHERE table_name = 'pcp_prazo_categoria' AND column_name = 'dias_cotacao') = 'integerYES-'
+  THEN RAISE NOTICE 'ok: caso 8 — dias de cotacao: 0 e 365 entram; -1, 366, sem compra e tirar a compra de quem tem cotacao sao recusados (4 de 4)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 8: % recusas de 4', v_recusas; END IF;
+END $c$;

@@ -17,11 +17,14 @@ import {
     FRASE_SEM_PRAZO, LIMITE_DE_DIAS, calendarioDoPeriodo, dataBR, montarCalendario, periodoPadrao, resumoDasCompras,
     type Marco, type ObraDoPcp, type ObraNoCalendario, type PrazoDaCategoria, type Situacao,
 } from '@/utils/pcp/datas-do-pcp'
+import { estadoNoPcp, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
 export type DadosDoPcp = {
     hoje: string
-    estrutura: { previsao: boolean; prazos: boolean }
+    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean }
     podeEditar: boolean
+    /** As células (venda × categoria) com o estado gravado pelos Pedidos — o mesmo leitor (`lerQuadroDoPcp`). */
+    pedidos: PedidoDeCompra[]
     categorias: Array<{ chave: string; rotulo: string; ordem: number; usada: boolean }>
     colunas: string[]
     prazos: PrazoDaCategoria[]
@@ -92,7 +95,7 @@ function Calendario({ dados }: { dados: DadosDoPcp }) {
             render: (_: unknown, { obra: l }: Linha) => {
                 if (l === null) return null
                 const m = l.marcos.find((x) => x.categoria === cat)
-                if (!m || (m.compra.estado === 'SEM_PRAZO' && m.recebimento.estado === 'SEM_PRAZO' && m.preparo.estado === 'SEM_PRAZO')) {
+                if (!m || (m.compra.estado === 'SEM_PRAZO' && m.recebimento.estado === 'SEM_PRAZO' && m.preparo.estado === 'SEM_PRAZO' && m.cotacao.estado === 'SEM_PRAZO')) {
                     return <span data-sem-prazo={cat} style={{ color: 'var(--color-neutral-500)' }}>{FRASE_SEM_PRAZO}</span>
                 }
                 return (
@@ -102,6 +105,7 @@ function Calendario({ dados }: { dados: DadosDoPcp }) {
                         <MarcoNaCelula nome="Preparo" marco={m.preparo} />
                         <MarcoNaCelula nome="Receb." marco={m.recebimento} />
                         <MarcoNaCelula nome="Compra" marco={m.compra} />
+                        <MarcoNaCelula nome="Cotação" marco={m.cotacao} />
                     </div>
                 )
             },
@@ -133,17 +137,21 @@ function Calendario({ dados }: { dados: DadosDoPcp }) {
     )
 }
 
-type Rascunho = Record<string, { diasCompra: number | null; diasRecebimento: number | null; diasPreparo: number | null }>
+type Rascunho = Record<string, { diasCompra: number | null; diasRecebimento: number | null; diasPreparo: number | null; diasCotacao: number | null }>
 /**
  * A ORDEM DAS COLUNAS (dono do produto, 24/12/2026): "A primeira coluna deve ser preparo, que é os dias antes da operação. Depois vai vir o
  * recebimento. E por último, a compra, que é dias antes da entrega. Então, porque fica uma linha construtiva, né?" — da entrega para trás:
  * preparo (o mais perto), recebimento, compra (o mais longe). Só a ordem mudou: os nomes dos campos, a gravação e as CHECKs
  * (compra ≥ recebimento ≥ preparo) são os mesmos.
+ *
+ * A COTAÇÃO (24/12/2026: "eu preciso de 5 dias para fazer um orçamento de vidro") entra depois da compra, seguindo a mesma leitura da entrega
+ * para trás: ela é o passo mais distante (começa antes do limite de compra). É contada em dias ANTES DO LIMITE DE COMPRA, não da entrega.
  */
 const CAMPOS = [
     { campo: 'diasPreparo', titulo: 'Preparo (dias antes da entrega, opcional)' },
     { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes da entrega)' },
     { campo: 'diasCompra', titulo: 'Compra (dias antes da entrega)' },
+    { campo: 'diasCotacao', titulo: 'Cotação (dias antes do limite de compra)' },
 ] as const
 
 function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: PrazoDaCategoria[]) => Promise<string | null> }) {
@@ -151,7 +159,7 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
         const r: Rascunho = {}
         for (const c of dados.categorias) {
             const p = dados.prazos.find((x) => x.categoria === c.chave)
-            r[c.chave] = { diasCompra: p?.diasCompra ?? null, diasRecebimento: p?.diasRecebimento ?? null, diasPreparo: p?.diasPreparo ?? null }
+            r[c.chave] = { diasCompra: p?.diasCompra ?? null, diasRecebimento: p?.diasRecebimento ?? null, diasPreparo: p?.diasPreparo ?? null, diasCotacao: p?.diasCotacao ?? null }
         }
         return r
     }, [dados])
@@ -175,7 +183,7 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
             render: (_: unknown, c: DadosDoPcp['categorias'][number]) => (
                 <InputNumber
                     data-campo={`${c.chave}.${campo}`}
-                    min={0} max={LIMITE_DE_DIAS} precision={0} disabled={travado}
+                    min={0} max={LIMITE_DE_DIAS} precision={0} disabled={travado || (campo === 'diasCotacao' && !dados.estrutura.cotacao)}
                     placeholder={FRASE_SEM_PRAZO}
                     value={rascunho[c.chave]?.[campo] ?? null}
                     onChange={(v) => setRascunho((r) => ({ ...r, [c.chave]: { ...r[c.chave], [campo]: v === null || v === undefined ? null : Number(v) } }))}
@@ -188,8 +196,8 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
         <>
             <Alert
                 type="info" showIcon style={{ marginBottom: 12 }}
-                message="Quantos dias ANTES da previsão de entrega cada categoria tem de estar preparada, recebida e comprada — da entrega para trás."
-                description="Exemplo do vidro: preparo (encaixilhar) 5 dias antes, recebimento 10 dias antes, compra 25 dias antes. Perfil de PVC: recebimento 30, compra 50. Vazio é prazo não configurado — não é zero."
+                message="Quantos dias ANTES da previsão de entrega cada categoria tem de estar preparada, recebida e comprada — da entrega para trás —, e quantos dias a cotação leva antes do limite de compra."
+                description="Exemplo do vidro: preparo (encaixilhar) 5 dias antes, recebimento 10 dias antes, compra 25 dias antes, e 5 dias de cotação (começa 30 dias antes da entrega). Perfil de PVC: recebimento 30, compra 50. Vazio é prazo não configurado — não é zero."
             />
             {!dados.podeEditar && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Você pode ver os prazos, mas não editá-los (permissão do módulo PCP)." />}
             {erro && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={erro} data-erro-dos-prazos="" />}
@@ -205,14 +213,90 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
     )
 }
 
+/** As cores definidas pelo dono do produto (24/12/2026): "verde recebido, azul comprado, cinza não comprado, vermelho prazo vencido". */
+export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' }
+export const ROTULO_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: 'Na empresa', COMPRADO: 'Comprado', NAO_COMPRADO: 'Não comprado', VENCIDO: 'Prazo vencido' }
+
+/**
+ * O PCP — A VISÃO PRINCIPAL (dono do produto, 24/12/2026): "Cada venda efetivada alimenta o PCP [...] Com a data na primeira coluna. Aí vem o
+ * cliente. E aí vem as sequências de categorias, tá? Se elas já estão na empresa ou não." E: "O PCP é uma forma bem rápida de controlar, ver se
+ * está tudo aí ou não. E aí o pedido vai ser efetivado, comprado, vai ter a confirmação de compra, e automaticamente o PCP já fica verde".
+ * Uma linha por venda, pela data de entrega; a célula lê o estado que os Pedidos gravam (o mesmo leitor, `lerQuadroDoPcp`), sem ação aqui.
+ * A linha inteira fica verde quando todas as categorias estão na empresa.
+ */
+function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
+    const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
+    const vendas = useMemo(() => [...pedidosPorVenda(dados.pedidos)].sort((a, b) => a.entrega.localeCompare(b.entrega) || (a.cliente ?? '').localeCompare(b.cliente ?? '', 'pt-BR')), [dados.pedidos])
+    const categorias = useMemo(() => {
+        const vistas = [...dados.colunas]
+        for (const p of dados.pedidos) if (!vistas.includes(p.categoria)) vistas.push(p.categoria)
+        return vistas
+    }, [dados.colunas, dados.pedidos])
+    const colunas: ColumnsType<PedidoDaVenda> = [
+        {
+            title: 'Entrega', key: 'entrega', fixed: 'left', width: 110,
+            render: (_: unknown, v) => <strong data-entrega-da-venda={v.entrega} style={{ whiteSpace: 'nowrap' }}>{dataBR(v.entrega)}</strong>,
+        },
+        {
+            title: 'Cliente', key: 'cliente', fixed: 'left', width: 220,
+            render: (_: unknown, v) => (
+                <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao} style={{ whiteSpace: 'nowrap' }}>
+                    <strong>{v.cliente ?? 'cliente não informado'}</strong>
+                    {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
+                    <div data-progresso="" style={{ fontSize: 12, color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
+                        {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
+                    </div>
+                </div>
+            ),
+        },
+        ...categorias.map((cat) => ({
+            title: rotuloDe.get(cat) ?? cat, key: `cat-${cat}`, width: 130, align: 'center' as const,
+            render: (_: unknown, v: PedidoDaVenda) => {
+                const c = v.celulas.find((x) => x.categoria === cat)
+                if (!c) return null
+                const e = estadoNoPcp(c, dados.hoje)
+                const data = c.status === 'RECEBIDO' ? c.recebidoEm : c.status === 'COMPRADO' ? c.compradoEm : null
+                return (
+                    <div data-celula-do-pcp={c.chave} data-estado={e} data-cor={COR_NO_PCP[e]}
+                        style={{ background: COR_NO_PCP[e], color: '#fff', borderRadius: 4, padding: '2px 6px', fontSize: 12, whiteSpace: 'nowrap' }}>
+                        {ROTULO_NO_PCP[e]}{data ? ` ${dataBR(data)}` : ''}
+                    </div>
+                )
+            },
+        })),
+    ]
+    return (
+        <>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }} data-legenda-do-pcp="">
+                {(['RECEBIDO', 'COMPRADO', 'NAO_COMPRADO', 'VENCIDO'] as const).map((e) => (
+                    <span key={e} style={{ background: COR_NO_PCP[e], color: '#fff', borderRadius: 4, padding: '1px 8px', fontSize: 12 }}>{ROTULO_NO_PCP[e]}</span>
+                ))}
+                <span style={{ fontSize: 12, color: 'var(--color-neutral-500)' }}>Comprado e recebido se marcam em Produção › Pedidos.</span>
+            </div>
+            <Table<PedidoDaVenda>
+                rowKey="vendaId"
+                dataSource={vendas}
+                columns={colunas}
+                pagination={false}
+                bordered
+                size="small"
+                scroll={{ x: 'max-content' }}
+                onRow={(v) => ({ 'data-linha-completa': v.situacao === 'COMPLETO' ? 'sim' : 'nao', style: v.situacao === 'COMPLETO' ? { background: 'rgba(22, 163, 74, 0.15)' } : undefined } as React.HTMLAttributes<HTMLElement>)}
+                locale={{ emptyText: 'Nenhuma venda efetivada com previsão de entrega ainda.' }}
+            />
+        </>
+    )
+}
+
 export function PainelDoPcp({ dados, aoGravarPrazos }: { dados: DadosDoPcp; aoGravarPrazos: (prazos: PrazoDaCategoria[]) => Promise<string | null> }) {
     return (
         <>
             {dados.avisos.map((a) => <Alert key={a} type="warning" showIcon style={{ marginBottom: 12 }} message={a} data-aviso-do-pcp="" />)}
             <Tabs
-                defaultActiveKey="calendario"
+                defaultActiveKey="pcp"
                 items={[
-                    { key: 'calendario', label: 'Calendário', children: <Calendario dados={dados} /> },
+                    { key: 'pcp', label: 'PCP', children: <QuadroDoPcp dados={dados} /> },
+                    { key: 'calendario', label: 'Calendário (dias)', children: <Calendario dados={dados} /> },
                     { key: 'prazos', label: 'Prazos por categoria', children: <Prazos key={JSON.stringify(dados.prazos)} dados={dados} aoGravar={aoGravarPrazos} /> },
                 ]}
             />

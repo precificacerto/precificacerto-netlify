@@ -11,6 +11,8 @@ const OUTRO = 'tenant-de-outra-conta'
 const estado = {
     db: {} as Record<string, Linha[]>,
     erros: {} as Record<string, { code: string; message: string }>,
+    /** 24/12/2026: a coluna da cotação ainda não existe (a 20261224000002 pendente): select ou upsert que a citam falham com 42703/PGRST204. */
+    semCotacao: false,
     consultas: [] as Array<{ tabela: string; filtros: Array<[string, string, unknown]> }>,
     upserts: [] as Array<{ tabela: string; linhas: Linha[]; opcoes: unknown }>,
     chamador: { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false } as Linha | null,
@@ -21,14 +23,18 @@ function cliente() {
         from: (tabela: string) => {
             const filtros: Array<[string, string, unknown]> = []
             const q: Record<string, unknown> = {}
+            let colunas = ''
             const rodar = () => {
                 estado.consultas.push({ tabela, filtros: [...filtros] })
+                if (estado.semCotacao && tabela === 'pcp_prazo_categoria' && colunas.includes('dias_cotacao')) {
+                    return Promise.resolve({ data: null, error: { code: '42703', message: 'column pcp_prazo_categoria.dias_cotacao does not exist' } })
+                }
                 if (estado.erros[tabela]) return Promise.resolve({ data: null, error: estado.erros[tabela] })
                 const casa = (l: Linha) => filtros.every(([tipo, c, v]) =>
                     tipo === 'in' ? (v as unknown[]).includes(l[c]) : tipo === 'is' ? l[c] == v : tipo === 'not-is' ? l[c] != null : l[c] === v)
                 return Promise.resolve({ data: (estado.db[tabela] ?? []).filter(casa), error: null })
             }
-            q.select = () => q
+            q.select = (c?: string) => { colunas = c ?? ''; return q }
             q.order = () => q
             q.eq = (c: string, v: unknown) => { filtros.push(['eq', c, v]); return q }
             q.in = (c: string, v: unknown[]) => { filtros.push(['in', c, v]); return q }
@@ -36,6 +42,9 @@ function cliente() {
             q.not = (c: string) => { filtros.push(['not-is', c, null]); return q }
             q.single = () => rodar().then((r) => ({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error }))
             q.upsert = (linhas: Linha[], opcoes: unknown) => {
+                if (estado.semCotacao && tabela === 'pcp_prazo_categoria' && linhas.some((l) => 'dias_cotacao' in l)) {
+                    return Promise.resolve({ error: { code: 'PGRST204', message: "Could not find the 'dias_cotacao' column of 'pcp_prazo_categoria' in the schema cache" } })
+                }
                 estado.upserts.push({ tabela, linhas, opcoes })
                 return Promise.resolve({ error: estado.erros[`upsert:${tabela}`] ?? null })
             }
@@ -72,6 +81,7 @@ const venda = (id: string, tenant: string, entrega: string | null, extra: Linha 
 
 beforeEach(() => {
     estado.erros = {}
+    estado.semCotacao = false
     estado.consultas = []
     estado.upserts = []
     estado.chamador = { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false }
@@ -131,7 +141,7 @@ describe('GET /api/producao/pcp', () => {
     it('as colunas: as categorias usadas pela empresa ou com prazo, na ordem do catálogo; o prazo da categoria que saiu do catálogo e o de outra empresa não aparecem', async () => {
         const r = await chamar(rotaDoPcp, 'GET')
         expect(r.corpo.colunas).toEqual(['VIDRO'])
-        expect(r.corpo.prazos).toEqual([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5 }])
+        expect(r.corpo.prazos).toEqual([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: null }])
         expect((r.corpo.categorias as Array<{ chave: string; usada: boolean }>).map((c) => [c.chave, c.usada])).toEqual([['PERFIL', false], ['FERRAGENS', false], ['VIDRO', true]])
         // toda consulta de dado de conta leva o tenant do chamador
         for (const c of estado.consultas.filter((x) => ['pcp_prazo_categoria', 'orcamentista_mp_categoria', 'sales', 'orcamentista_orcamento'].includes(x.tabela))) {
@@ -152,7 +162,7 @@ describe('GET /api/producao/pcp', () => {
         estado.erros.pcp_prazo_categoria = { code: 'PGRST205', message: "Could not find the table 'public.pcp_prazo_categoria' in the schema cache" }
         const r = await chamar(rotaDoPcp, 'GET')
         expect(r.status).toBe(200)
-        expect(r.corpo.estrutura).toEqual({ previsao: false, prazos: false })
+        expect(r.corpo.estrutura).toEqual({ previsao: false, prazos: false, cotacao: false, pedidos: true })
         expect(r.corpo.obras).toEqual([])
         expect(r.corpo.avisos).toEqual([expect.stringContaining('A estrutura do PCP ainda não foi aplicada no banco (migração 20261224000001')])
     })
@@ -186,7 +196,28 @@ describe('PUT /api/producao/pcp/prazos', () => {
             expect.objectContaining({ tenant_id: T, categoria_chave: 'PERFIL', dias_compra_antes: 50, dias_recebimento_antes: 30, dias_preparo_antes: null, atualizado_por: 'u' }),
             expect.objectContaining({ tenant_id: T, categoria_chave: 'VIDRO', dias_compra_antes: null, dias_recebimento_antes: null, dias_preparo_antes: null }),
         ])
-        expect(r.corpo.prazos).toEqual(expect.arrayContaining([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5 }]))
+        expect(r.corpo.prazos).toEqual(expect.arrayContaining([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: null }]))
+    })
+    it('a cotação grava junto (dias antes do limite de compra)', async () => {
+        const r = await chamar(rotaDosPrazos, 'PUT', { prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }] })
+        expect(r.status).toBe(200)
+        expect(estado.upserts[0].linhas).toEqual([expect.objectContaining({ categoria_chave: 'VIDRO', dias_compra_antes: 25, dias_cotacao: 5 })])
+        expect(r.corpo.aviso).toBeUndefined()
+    })
+    it('SEM A COLUNA DA COTAÇÃO (20261224000002 pendente): grava os outros prazos sem ela e avisa; a leitura relê sem ela, com a cotação nula — a tabela não some', async () => {
+        estado.semCotacao = true
+        const r = await chamar(rotaDosPrazos, 'PUT', { prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }] })
+        expect(r.status).toBe(200)
+        expect(estado.upserts).toHaveLength(1)
+        expect(estado.upserts[0].linhas).toEqual([expect.not.objectContaining({ dias_cotacao: expect.anything() })])
+        expect(Object.keys(estado.upserts[0].linhas[0])).not.toContain('dias_cotacao')
+        expect(r.corpo.aviso).toContain('20261224000002')
+        expect(r.corpo.prazos).toEqual(expect.arrayContaining([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: null }]))
+        const g = await chamar(rotaDoPcp, 'GET')
+        expect(g.status).toBe(200)
+        expect(g.corpo.estrutura).toMatchObject({ prazos: true, cotacao: false })
+        expect(g.corpo.prazos).toEqual([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: null }])
+        expect(g.corpo.avisos).toEqual(expect.arrayContaining([expect.stringContaining('Os dias de cotação ainda não são gravados')]))
     })
     it('400 com a frase da validação: categoria fora do catálogo, ordem trocada, tenant no corpo — nada gravado', async () => {
         for (const [b, frase] of [

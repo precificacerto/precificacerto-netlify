@@ -8,8 +8,8 @@ import {
     calendarioDoPeriodo, marcosDaCategoria, montarCalendario, periodoPadrao, resumoDasCompras, situacaoDaData, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 
-const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5 }
-const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null }
+const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
+const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }
 
 describe('entrega − dias, em dias de calendário', () => {
     it('os números do pedido: vidro 25/10/5 e perfil 50/30 antes de 10/02/2027', () => {
@@ -48,9 +48,19 @@ describe('o prazo ausente não é zero', () => {
     it('sem prazo da categoria, os três marcos são SEM_PRAZO — e 0 dias é o próprio dia da entrega', () => {
         const sem = marcosDaCategoria('2027-02-10', 'FERRAGENS', undefined, '2026-12-24')
         expect([sem.compra, sem.recebimento, sem.preparo]).toEqual([{ estado: 'SEM_PRAZO' }, { estado: 'SEM_PRAZO' }, { estado: 'SEM_PRAZO' }])
-        const zero = marcosDaCategoria('2027-02-10', 'FERRAGENS', { categoria: 'FERRAGENS', diasCompra: 0, diasRecebimento: null, diasPreparo: null }, '2026-12-24')
+        const zero = marcosDaCategoria('2027-02-10', 'FERRAGENS', { categoria: 'FERRAGENS', diasCompra: 0, diasRecebimento: null, diasPreparo: null, diasCotacao: 0 }, '2026-12-24')
         expect(zero.compra).toMatchObject({ estado: 'DATA', data: '2027-02-10' })
         expect(zero.recebimento).toEqual({ estado: 'SEM_PRAZO' })
+        // 0 dias de cotação: a cotação começa no próprio dia do limite de compra
+        expect(zero.cotacao).toMatchObject({ estado: 'DATA', data: '2027-02-10' })
+        expect(sem.cotacao).toEqual({ estado: 'SEM_PRAZO' })
+    })
+    // 24/12/2026: "eu preciso de 5 dias para fazer um orçamento de vidro" — o início da cotação = limite de compra − dias de cotação
+    it('a cotação conta a partir do LIMITE DE COMPRA: vidro com compra 25 e cotação 5 começa 30 dias antes da entrega; sem cotação ou sem compra, SEM_PRAZO', () => {
+        expect(marcosDaCategoria('2027-02-10', 'VIDRO', VIDRO, '2026-12-24').cotacao).toEqual({ estado: 'DATA', data: '2027-01-11', situacao: 'FUTURO' })
+        expect(marcosDaCategoria('2027-02-10', 'PERFIL', PERFIL, '2026-12-24').cotacao).toEqual({ estado: 'SEM_PRAZO' })
+        expect(marcosDaCategoria('2027-02-10', 'X', { categoria: 'X', diasCompra: null, diasRecebimento: 3, diasPreparo: null, diasCotacao: 5 }, '2026-12-24').cotacao).toEqual({ estado: 'SEM_PRAZO' })
+        expect(marcosDaCategoria('2026-12-30', 'VIDRO', VIDRO, '2026-12-24').cotacao).toMatchObject({ data: '2026-11-30', situacao: 'VENCIDO' })
     })
 })
 
@@ -88,14 +98,14 @@ describe('a entrada dos prazos', () => {
     const CAT = new Set(['PERFIL', 'VIDRO', 'FERRAGENS'])
     it('aceita o pedido, nulo como "não configurado", e 0 e 365 nas bordas', () => {
         const r = validarPrazos({ prazos: [
-            { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5 },
-            { categoria: 'PERFIL', diasCompra: 365, diasRecebimento: 30, diasPreparo: null },
-            { categoria: 'FERRAGENS', diasCompra: 0 },
+            { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 },
+            { categoria: 'PERFIL', diasCompra: 365, diasRecebimento: 30, diasPreparo: null, diasCotacao: 365 },
+            { categoria: 'FERRAGENS', diasCompra: 0, diasCotacao: 0 },
         ] }, CAT)
         expect(r).toEqual({ ok: true, prazos: [
-            { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5 },
-            { categoria: 'PERFIL', diasCompra: 365, diasRecebimento: 30, diasPreparo: null },
-            { categoria: 'FERRAGENS', diasCompra: 0, diasRecebimento: null, diasPreparo: null },
+            { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 },
+            { categoria: 'PERFIL', diasCompra: 365, diasRecebimento: 30, diasPreparo: null, diasCotacao: 365 },
+            { categoria: 'FERRAGENS', diasCompra: 0, diasRecebimento: null, diasPreparo: null, diasCotacao: 0 },
         ] })
     })
     it.each([
@@ -113,6 +123,9 @@ describe('a entrada dos prazos', () => {
         [{ prazos: [{ categoria: 'VIDRO', diasCompra: 10, diasRecebimento: 25 }] }, 'VIDRO: a compra (10 dias antes) tem de vir antes do recebimento (25 dias antes)'],
         [{ prazos: [{ categoria: 'VIDRO', diasRecebimento: 5, diasPreparo: 10 }] }, 'VIDRO: o recebimento (5 dias antes) tem de vir antes do preparo (10 dias antes)'],
         [{ prazos: [{ categoria: 'VIDRO', diasCompra: 5, diasPreparo: 10 }] }, 'VIDRO: a compra (5 dias antes) tem de vir antes do preparo (10 dias antes)'],
+        [{ prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasCotacao: 366 }] }, 'VIDRO: os dias de cotação têm de ser um número inteiro de 0 a 365'],
+        [{ prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasCotacao: -1 }] }, 'VIDRO: os dias de cotação'],
+        [{ prazos: [{ categoria: 'VIDRO', diasRecebimento: 10, diasCotacao: 5 }] }, 'VIDRO: a cotação conta a partir do limite de compra — configure a compra antes dos dias de cotação.'],
     ])('recusa com nome: %j', (corpo, frase) => {
         const r = validarPrazos(corpo, CAT)
         expect(r.ok).toBe(false)

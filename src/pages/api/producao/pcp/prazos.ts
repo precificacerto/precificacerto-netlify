@@ -8,7 +8,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { getCallerContext } from '@/lib/get-caller-tenant'
 import { podeEditarModulo, type ChamadorAutorizado } from '@/lib/permissao-do-modulo'
 import { MODULES } from '@/hooks/use-permissions.hook'
-import { FalhaNaLeituraDoPcp, gravarPrazosDoPcp, lerCategoriasDoPcp, lerPrazosDoPcp } from '@/lib/pcp/pcp-servidor'
+import { AVISO_COTACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, gravarPrazosDoPcp, lerCategoriasDoPcp, lerPrazosDoPcp } from '@/lib/pcp/pcp-servidor'
 import { AVISO_ESTRUTURA_AUSENTE, validarPrazos } from '@/utils/pcp/datas-do-pcp'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -24,7 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         if (!g.estrutura) return res.status(409).json({ error: AVISO_ESTRUTURA_AUSENTE })
         if (g.recusa) return res.status(400).json({ error: g.recusa })
         const lidos = await lerPrazosDoPcp(caller.tenant_id)
-        return res.status(200).json({ prazos: lidos.prazos })
+        return res.status(200).json({ prazos: lidos.prazos, ...(g.semCotacao ? { aviso: AVISO_COTACAO_SEM_ESTRUTURA } : {}) })
     } catch (e) {
         if (e instanceof FalhaNaLeituraDoPcp) return res.status(502).json({ error: `Falha ao gravar ${e.onde}` })
         return res.status(500).json({ error: 'Falha ao gravar os prazos do PCP' })

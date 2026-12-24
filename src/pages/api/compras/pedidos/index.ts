@@ -10,10 +10,10 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { getCallerContext } from '@/lib/get-caller-tenant'
 import { podeEditarModulo, podeVerModulo, type ChamadorAutorizado } from '@/lib/permissao-do-modulo'
 import { MODULES } from '@/hooks/use-permissions.hook'
-import { FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp } from '@/lib/pcp/pcp-servidor'
-import { gravarAcaoDoPedido, lerRegistrosDosPedidos } from '@/lib/pcp/pedidos-de-compra-servidor'
-import { AVISO_ESTRUTURA_AUSENTE, hojeEmSaoPaulo } from '@/utils/pcp/datas-do-pcp'
-import { AVISO_PEDIDOS_SEM_ESTRUTURA, montarPedidos, validarAcao } from '@/utils/pcp/pedidos-de-compra'
+import { FalhaNaLeituraDoPcp, lerCategoriasDoPcp } from '@/lib/pcp/pcp-servidor'
+import { gravarAcaoDoPedido, lerQuadroDoPcp } from '@/lib/pcp/pedidos-de-compra-servidor'
+import { hojeEmSaoPaulo } from '@/utils/pcp/datas-do-pcp'
+import { AVISO_PEDIDOS_SEM_ESTRUTURA, validarAcao } from '@/utils/pcp/pedidos-de-compra'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (req.method !== 'GET' && req.method !== 'PUT') { res.setHeader('Allow', 'GET, PUT'); return res.status(405).json({ error: 'Método não permitido' }) }
@@ -33,27 +33,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             return res.status(200).json({ estado: g.estado })
         }
         if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })
-        const [categorias, prazos, obras, registros, podeEditar] = await Promise.all([
-            lerCategoriasDoPcp(caller.tenant_id), lerPrazosDoPcp(caller.tenant_id), lerObrasDoPcp(caller.tenant_id),
-            lerRegistrosDosPedidos(caller.tenant_id), podeEditarModulo(chamador, MODULES.ORDERS),
-        ])
-        const conhecidas = new Set(categorias.map((c) => c.chave))
-        const prazosDoCatalogo = prazos.prazos.filter((p) => conhecidas.has(p.categoria))
-        const avisos: string[] = []
-        if (!prazos.estrutura || !obras.estrutura) avisos.push(AVISO_ESTRUTURA_AUSENTE)
-        if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)
-        if (obras.semPrevisao > 0) {
-            avisos.push(`${obras.semPrevisao} venda(s) efetivada(s) sem previsão de entrega no orçamento: os pedidos delas não têm data limite até a previsão ser preenchida.`)
-        }
-        return res.status(200).json({
-            hoje,
-            estrutura: { pcp: prazos.estrutura && obras.estrutura, pedidos: registros.estrutura },
-            podeEditar,
-            categorias,
-            pedidos: montarPedidos(obras.obras, colunasDoCalendario(categorias, prazosDoCatalogo), prazosDoCatalogo,
-                registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje),
-            avisos,
-        })
+        // o MESMO leitor do PCP (`lerQuadroDoPcp`)
+        const [quadro, podeEditar] = await Promise.all([lerQuadroDoPcp(caller.tenant_id, hoje), podeEditarModulo(chamador, MODULES.ORDERS)])
+        return res.status(200).json({ ...quadro, podeEditar })
     } catch (e) {
         if (e instanceof FalhaNaLeituraDoPcp) return res.status(502).json({ error: `Falha ao ler ${e.onde}` })
         return res.status(500).json({ error: 'Falha nos pedidos de compra' })

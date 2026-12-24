@@ -5,18 +5,22 @@ uma vez aborta com código 3 antes de rodar suíte (mutacao-que-nao-se-aplica.md
 Uso: python3 mutacoes-do-codigo.py [P1 P2 ...]. Resultado de 24/12/2026: 67 de 67 mortas (a 1ª passada deixou 4 vivas: 3 ganharam
 caso de teste; a C3, equivalente — um filtro redundante —, saiu junto com o filtro).
 Segunda rodada (as respostas ao #639: o pedido inteiro, a validade, o menu): 16 novas (E1–E11, V1–V3, N1–N2) e as D1–D32 de novo, 48 de 48
-(a D28 sobreviveu uma vez — a grade por dia sem editar não tinha caso — e ganhou o caso). Total: 83 de 83."""
+(a D28 sobreviveu uma vez — a grade por dia sem editar não tinha caso — e ganhou o caso). Total: 83 de 83.
+Terceira rodada (a correção do dono do produto: o PCP cliente × categoria, a linha do tempo dos Pedidos, a cotação, o mesmo leitor): a grade por
+dia e a visão por cliente de Pedidos saíram (9 mutações delas foram retiradas), 26 novas (F1–F26). Rodada inteira: 99 de 100; a F24 (a
+atrasada fora das colunas de dia) era equivalente — a coluna de dia começa hoje, e a atrasada é de antes — e saiu junto com o filtro redundante.
+Total: 99 de 99."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
 V='src/pages/vendas/index.tsx'; P='src/utils/pcp/previsao-de-entrega.ts'; D='src/utils/pcp/datas-do-pcp.ts'; C='src/page-parts/pcp/pcp.component.tsx'
-Q='src/utils/pcp/pedidos-de-compra.ts'; S='src/lib/pcp/pedidos-de-compra-servidor.ts'; I='src/pages/api/compras/pedidos/index.ts'
+Q='src/utils/pcp/pedidos-de-compra.ts'; SV='src/lib/pcp/pcp-servidor.ts'; S='src/lib/pcp/pedidos-de-compra-servidor.ts'; I='src/pages/api/compras/pedidos/index.ts'
 A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
 VAL='src/utils/validade-do-orcamento.ts'; NAV='src/components/layout/nav.component.tsx'; GAV='src/components/layout/mobile-more-drawer.component.tsx'
 CFG='next.config.js'
 T='src/utils/__tests__/'
 PARC=[T+'parcelamento-do-orcamento.test.ts',T+'parcelamento-do-orcamento-tela.test.tsx',T+'previsao-de-entrega-no-orcamento.test.ts']
-PCP=[T+'pcp-datas.test.ts',T+'pcp-tela.test.tsx']
+PCP=[T+'pcp-datas.test.ts',T+'pcp-tela.test.tsx',T+'pcp-rotas.test.ts']
 VALID=[T+'validade-some-dos-documentos.test.ts']
 MENU=[T+'atendimentos-ia-secao-do-orcamentista-tela.test.tsx']
 PED=[T+'pcp-pedidos-de-compra.test.ts',T+'pcp-pedidos-de-compra-rotas.test.ts',T+'pcp-pedidos-de-compra-tela.test.tsx']
@@ -82,13 +86,8 @@ M = [
  ('D21 GET sem modulo', I, PED, "        if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })\n", ""),
  ('D22 PUT com ver', I, PED, "if (!(await podeEditarModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })", "if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })"),
  ('D23 PUT sem 409', I, PED, "            if (!g.estrutura) return res.status(409).json({ error: AVISO_PEDIDOS_SEM_ESTRUTURA })\n", ""),
- ('D24 sem o aviso da tabela', I, PED, "        if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)\n", ""),
  ('D25 materiais sem modulo', A, PED, "    if (!(await podeVerModulo(caller as ChamadorAutorizado, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })\n", ""),
- ('D26 grade sem o dia limite', G, PED, "                const noLimite = l.limite === dia\n", "                const noLimite = false\n"),
- ('D27 efetivado nao marca o dia', G, PED, "                const noEfetivado = l.efetivadoEm === dia\n", "                const noEfetivado = false\n"),
  ('D28 acoes sem permissao', G, PED, "const podeAgir = dados.podeEditar && dados.estrutura.pedidos\n\n    const colunas: ColumnsType<Linha>", "const podeAgir = dados.estrutura.pedidos\n\n    const colunas: ColumnsType<Linha>"),
- ('D29 urgente nao vem primeiro', G, PED, ".sort((a, b) => ORDEM_DO_DESTAQUE[a.destaque] - ORDEM_DO_DESTAQUE[b.destaque] || ", ".sort((a, b) => "),
- ('D30 filtro de efetivados ignorado', G, PED, ".filter((l) => mostrarEfetivados || l.destaque !== 'EFETIVADO')", ".filter(() => true)"),
  ('D31 reabrir com data', G, PED, "body: JSON.stringify(corpo.data === null ? { vendaId: corpo.vendaId, categoria: corpo.categoria, acao: corpo.acao } : corpo)", "body: JSON.stringify(corpo)"),
  ('D32 pagina sem modulo', PG, PED, "useEffect(() => { if (podeVer) void carregar() }, [podeVer, carregar])", "useEffect(() => { void carregar() }, [podeVer, carregar])"),
  # 24/12/2026, as respostas do dono do produto ao #639: o pedido inteiro, a validade que some, o menu
@@ -96,18 +95,40 @@ M = [
  ('E2 comprado nao conta', Q, PED, "        if (c.status !== 'ABERTO') p.compradas += 1\n", ""),
  ('E3 recebido conta como comprado so', Q, PED, "        if (c.status === 'RECEBIDO') p.recebidas += 1\n", ""),
  ('E4 em andamento vira aberto', Q, PED, ": p.compradas > 0 ? 'EM_ANDAMENTO' : 'ABERTO'", ": 'ABERTO'"),
- ('E5 celula sem ir atras', G, PED, "{receb === 'VENCIDO' && c.status === 'COMPRADO' && <span data-ir-atras=\"\"", "{false && <span data-ir-atras=\"\""),
- ('E6 celula mostra limite ja efetivado', G, PED, "{compra !== 'EFETIVADO' && <MarcoDaCelula nome=\"Comprar até\"", "{<MarcoDaCelula nome=\"Comprar até\""),
  ('E7 celula com acao errada', G, PED, "{podeAgir && c.status === 'COMPRADO' && <AcaoComData rotulo=\"Recebido\"", "{podeAgir && c.status !== 'ABERTO' && <AcaoComData rotulo=\"Recebido\""),
- ('E8 celula age sem permissao', G, PED, "const podeAgir = dados.podeEditar && dados.estrutura.pedidos\n    const colunas: ColumnsType<PedidoDaVenda>", "const podeAgir = dados.estrutura.pedidos\n    const colunas: ColumnsType<PedidoDaVenda>"),
  ('E9 materiais de outra categoria', G, PED, "onClick={() => setMateriaisDe(c)}", "onClick={() => setMateriaisDe({ ...c, categoria: 'PERFIL' })}"),
- ('E10 por dia vira a principal', G, PED, "defaultActiveKey=\"por-cliente\"", "defaultActiveKey=\"por-dia\""),
  ('E11 sem o redirecionamento', CFG, PED, "      { source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false },\n", ""),
  ('V1 validade nao informada volta', VAL, VALID, "    if (!expiracao) return null", "    if (!expiracao) return 'Não informada'"),
  ('V2 pdf sempre com a linha', PDF, VALID, "  if (validity) {\n    doc.text(`Validade: ${validity}`, margin, cursorY)", "  if (true) {\n    doc.text(`Validade: ${validity}`, margin, cursorY)"),
  ('V3 whatsapp sempre com a linha', WA, VALID, "msgPadrao += validity ? `⏰ *Validade:* ${validity}\\n\\n` : `\\n`", "msgPadrao += `⏰ *Validade:* ${validity ?? 'Não informada'}\\n\\n`"),
  ('N1 pedidos de volta em compras', NAV, MENU, "{ key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'estoque', module: MODULES.ORDERS },", "{ key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'compras', module: MODULES.ORDERS },"),
  ('N2 gaveta com pedidos em compras', GAV, MENU, "{ key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORDERS },", "{ key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Compras', sectionKey: 'compras', module: MODULES.ORDERS },"),
+ # 24/12/2026, a correção do dono do produto: o PCP cliente × categoria com as cores, a linha do tempo dos Pedidos, a cotação, o mesmo leitor
+ ('F1 cotacao contada da entrega', D, PCP+PED, "? marco(entrega, (prazo?.diasCompra as number) + diasCotacao, hoje)", "? marco(entrega, diasCotacao, hoje)"),
+ ('F2 cotacao sem compra aceita', D, PCP, "        if (q !== null && c === null) return", "        if (false) return"),
+ ('F3 cotacao fora da validacao', D, PCP, "diasPreparo: 'preparo', diasCotacao: 'cotação' } as const", "diasPreparo: 'preparo' } as const"),
+ ('F4 pcp ignora o recebimento vencido', Q, PED+PCP, " || destaqueDoPedido(p, 'RECEBIMENTO', hoje) === 'VENCIDO') return 'VENCIDO'", ") return 'VENCIDO'"),
+ ('F5 pcp vencido antes do recebido', Q, PED+PCP, "    if (p.status === 'RECEBIDO') return 'RECEBIDO'\n    if (destaqueDoPedido", "    if (destaqueDoPedido"),
+ ('F6 entrega efetivada', Q, PED, "ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: false },", "ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: p.status === 'RECEBIDO' },"),
+ ('F7 cotacao efetiva so com recebido', Q, PED, "        COTACAO: { marco: p.inicioCotacao, efetivada: comprado },", "        COTACAO: { marco: p.inicioCotacao, efetivada: p.status === 'RECEBIDO' },"),
+ ('F8 atrasada inclui efetivada', Q, PED, "export const ehAtrasada = (b: Bandeira) => !b.efetivada && b.situacao === 'VENCIDO'", "export const ehAtrasada = (b: Bandeira) => b.situacao === 'VENCIDO'"),
+ ('F9 linha do tempo ao contrario', Q, PED, "}).sort((a, b) => porData(a.proxima, b.proxima) || a.venda.entrega.localeCompare(b.venda.entrega))", "}).sort((a, b) => porData(b.proxima, a.proxima) || a.venda.entrega.localeCompare(b.venda.entrega))"),
+ ('F10 proxima conta as efetivadas', Q, PED, "proxima: menor(bandeiras.filter((b) => !b.efetivada).map((b) => b.data))", "proxima: menor(bandeiras.map((b) => b.data))"),
+ ('F11 60 dias a frente', Q, PED, "export const DIAS_DA_LINHA_DO_TEMPO = 90", "export const DIAS_DA_LINHA_DO_TEMPO = 60"),
+ ('F12 o quadro sem o estado dos pedidos', S, PED, "registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje)", "[], hoje)"),
+ ('F13 o quadro sem o aviso da tabela', S, PED, "    if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)\n", ""),
+ ('F14 o quadro sem o aviso da cotacao', S, PCP, "    if (prazos.estrutura && !prazos.cotacao) avisos.push(AVISO_COTACAO_SEM_ESTRUTURA)\n", ""),
+ ('F15 leitor da cotacao sem a volta', SV, PCP, "    if (r.error && faltaACotacao(r.error)) {\n        cotacao = false", "    if (false) {\n        cotacao = false"),
+ ('F16 gravador da cotacao sem a volta', SV, PCP, "    if (error && faltaACotacao(error)) {\n        semCotacao = true", "    if (false) {\n        semCotacao = true"),
+ ('F17 gravador sem a cotacao', SV, PCP, "        dias_cotacao: p.diasCotacao,\n", ""),
+ ('F18 pcp comprado cinza', C, PCP, "export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb',", "export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#9ca3af',"),
+ ('F19 pcp linha completa nunca', C, PCP, "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'COMPLETO' ? 'sim' : 'nao',", "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'EM_ANDAMENTO' ? 'sim' : 'nao',"),
+ ('F20 pcp fora da ordem da entrega', C, PCP, "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => a.entrega.localeCompare(b.entrega) ||", "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => b.entrega.localeCompare(a.entrega) ||"),
+ ('F21 pcp abre no calendario', C, PCP, "defaultActiveKey=\"pcp\"", "defaultActiveKey=\"calendario\""),
+ ('F22 cotacao editavel sem a coluna', C, PCP, "disabled={travado || (campo === 'diasCotacao' && !dados.estrutura.cotacao)}", "disabled={travado}"),
+ ('F23 bandeira sem a cor do estado', G, PED, "return ehAtrasada(b) ? COR_VENCIDO : COR_DO_ESTADO[status]", "return ehAtrasada(b) ? COR_VENCIDO : COR_DO_ESTADO.ABERTO"),
+ ('F25 atrasado vazio', G, PED, "                const atrasadas = visiveis(l.sub.bandeiras).filter(ehAtrasada)\n", "                const atrasadas: Bandeira[] = []\n"),
+ ('F26 filtro ignorado', G, PED, "    const visiveis = (bs: Bandeira[]) => bs.filter((b) => tipos.includes(b.tipo))", "    const visiveis = (bs: Bandeira[]) => bs"),
 ]
 vivas=[]
 SO = sys.argv[1:]

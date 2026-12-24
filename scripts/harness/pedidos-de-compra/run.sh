@@ -5,15 +5,16 @@
 #   contraste 1: sem a 20261224000001 (sem a pcp_prazo_categoria) -> a guarda aborta nomeando-a, e nada muda;
 #   contraste 2: budgets.parcelamento_com_entrada já existe como text -> a guarda aborta, e nada muda;
 #   contraste 3: a tabela já existe com outra forma -> a guarda aborta, e nada muda (só a de antes existe);
-#   contraste 4: o REVOKE só de PUBLIC -> a verificação 7 aborta (authenticated tem tudo pelo privilégio padrão), e nada muda.
+#   contraste 4: o REVOKE só de PUBLIC -> a verificação 7 aborta (authenticated tem tudo pelo privilégio padrão), e nada muda;
+#   contraste 5: pcp_prazo_categoria.dias_cotacao já existe como text -> a guarda aborta, e nada muda.
 # Uso: run.sh [arquivo da migração]. Sai 1 se faltar ok; 2 se a base abortar.
 S=$(cd "$(dirname "$0")" && pwd); R=$(cd "$S/../../.." && pwd); MIG=${1:-$R/supabase/migrations/20261224000002_parcelamento_e_pedidos_de_compra.sql}
 PCP=$R/supabase/migrations/20261224000001_previsao_de_entrega_e_pcp.sql
 H=/tmp/harness-pg-pedidos-de-compra; export PGHOST=$H PGPORT=54344
 if ! pg_isready -q 2>/dev/null; then rm -rf $H; mkdir -p $H; chown postgres $H 2>/dev/null; su postgres -c "/usr/lib/postgresql/16/bin/initdb -D $H/data -A trust -U postgres >/dev/null && /usr/lib/postgresql/16/bin/pg_ctl -D $H/data -o '-k $H -p 54344 -c listen_addresses=' -l $H/log start >/dev/null"; for _ in $(seq 1 20); do pg_isready -q && break; sleep 0.5; done; fi
 P="psql -U postgres -q -X"
-D=${HARNESS_DB:-harness_pedidos}; C1=${D}_c1; C2=${D}_c2; C3=${D}_c3; C4=${D}_c4
-for x in $D $C1 $C2 $C3 $C4; do
+D=${HARNESS_DB:-harness_pedidos}; C1=${D}_c1; C2=${D}_c2; C3=${D}_c3; C4=${D}_c4; C5=${D}_c5
+for x in $D $C1 $C2 $C3 $C4 $C5; do
   $P -d postgres -c "drop database if exists $x" >/dev/null 2>&1; $P -d postgres -c "create database $x" >/dev/null || { echo "COPIA NAO CRIADA"; exit 2; }
   OUT=$($P -d $x -v ON_ERROR_STOP=1 -f $S/00_base.sql 2>&1) || { echo "BASE FALHOU em $x"; echo "$OUT" | grep -E "ERROR|DETAIL" | head -3; exit 2; }
   if [ $x != $C1 ]; then OUT=$($P -d $x -v ON_ERROR_STOP=1 -f "$PCP" 2>&1) || { echo "BASE FALHOU: a 20261224000001 em $x"; exit 2; }; fi
@@ -37,6 +38,9 @@ espera $C2 "guarda: budgets.parcelamento_com_entrada ja existe como text" "contr
 # CONTRASTE 3: a tabela com outra forma
 $P -d $C3 -c "create table public.pcp_pedido_de_compra (id uuid primary key, tenant_id uuid, sale_id uuid, status text)" >/dev/null 2>&1
 espera $C3 "guarda: a pcp_pedido_de_compra ja existe com outra forma" "contraste 3 — a tabela com outra forma aborta na guarda, e nada muda (so a de antes existe)" 1
+# CONTRASTE 5: a coluna da cotação com outro tipo
+$P -d $C5 -c "alter table public.pcp_prazo_categoria add column dias_cotacao text" >/dev/null 2>&1
+espera $C5 "guarda: pcp_prazo_categoria.dias_cotacao ja existe como text" "contraste 5 — a cotacao como text aborta na guarda, e nada muda" 0
 # CONTRASTE 4: o REVOKE só de PUBLIC (sem o bloco $verifica$ não há frase a esperar: quem pega é o caso 5a)
 if ! grep -q '^DO \$verifica\$' "$MIG"; then echo "NOTICE:  ok: contraste 4 — sem o bloco \$verifica\$, nao se aplica (o caso 5a confere o privilegio)"; return; fi
 local SO; SO=$(mktemp --suffix=.sql)
@@ -55,5 +59,5 @@ echo "$SAIDA"
 ESPERADO=$(( $(grep -c "^-- CASO " $S/10_casos.sql) + 3 + $(grep -c "^# CONTRASTE " $S/run.sh) ))
 OKS=$(echo "$SAIDA" | grep -c '^ok: ')
 echo "$OKS de $ESPERADO casos ok"
-for x in $C1 $C2 $C3 $C4; do $P -d postgres -c "drop database if exists $x" >/dev/null 2>&1; done
+for x in $C1 $C2 $C3 $C4 $C5; do $P -d postgres -c "drop database if exists $x" >/dev/null 2>&1; done
 [ "$OKS" = "$ESPERADO" ] || exit 1

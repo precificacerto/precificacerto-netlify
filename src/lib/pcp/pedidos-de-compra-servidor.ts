@@ -13,9 +13,9 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
 import { lerRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorio-de-materiais-servidor'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
-import { ehEstruturaAusente } from '@/utils/pcp/datas-do-pcp'
-import { proximoEstado, type AcaoValidada, type EstadoGravado, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
-import { FalhaNaLeituraDoPcp } from './pcp-servidor'
+import { AVISO_ESTRUTURA_AUSENTE, ehEstruturaAusente, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { AVISO_PEDIDOS_SEM_ESTRUTURA, montarPedidos, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
+import { AVISO_COTACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -111,4 +111,46 @@ export async function lerMateriaisDaObra(tenantId: string, vendaId: string, cate
         }
     }
     return { materiais, itensSemCalculo, semCategoria: [...semCategoria].sort() }
+}
+
+/**
+ * O QUADRO — o MESMO leitor do PCP e dos Pedidos (dono do produto, 24/12/2026: "o pedido vai ser efetivado, comprado, vai ter a confirmação de
+ * compra, e automaticamente o PCP já fica verde, já recebido"). As obras, as colunas, os prazos e o estado de cada célula (venda × categoria)
+ * saem daqui para as duas telas: a ação gravada em Pedidos aparece no PCP na próxima leitura, sem segunda cópia e sem ação no PCP.
+ */
+export type QuadroDoPcp = {
+    hoje: string
+    categorias: CategoriaDoPcp[]
+    colunas: string[]
+    prazos: PrazoDaCategoria[]
+    obras: ObraDoPcp[]
+    pedidos: PedidoDeCompra[]
+    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean }
+    avisos: string[]
+}
+
+export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<QuadroDoPcp> {
+    const [categorias, prazos, obras, registros] = await Promise.all([
+        lerCategoriasDoPcp(tenantId), lerPrazosDoPcp(tenantId), lerObrasDoPcp(tenantId), lerRegistrosDosPedidos(tenantId),
+    ])
+    const conhecidas = new Set(categorias.map((c) => c.chave))
+    const prazosDoCatalogo = prazos.prazos.filter((p) => conhecidas.has(p.categoria))
+    const colunas = colunasDoCalendario(categorias, prazosDoCatalogo)
+    const avisos: string[] = []
+    if (!prazos.estrutura || !obras.estrutura) avisos.push(AVISO_ESTRUTURA_AUSENTE)
+    if (prazos.estrutura && !prazos.cotacao) avisos.push(AVISO_COTACAO_SEM_ESTRUTURA)
+    if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)
+    if (obras.semPrevisao > 0) {
+        avisos.push(`${obras.semPrevisao} venda(s) efetivada(s) sem previsão de entrega no orçamento (os de antes de 24/12/2026): não entram no PCP nem nos pedidos até a previsão ser preenchida no orçamento.`)
+    }
+    return {
+        hoje,
+        categorias,
+        colunas,
+        prazos: prazosDoCatalogo,
+        obras: obras.obras,
+        pedidos: montarPedidos(obras.obras, colunas, prazosDoCatalogo, registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje),
+        estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura },
+        avisos,
+    }
 }
