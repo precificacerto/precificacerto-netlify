@@ -148,6 +148,11 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha .pcp-rotulo-cheio { display: none !important; }
   .pcp-folha .pcp-rotulo-curto { display: inline !important; }
   .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pcp-folha, .pcp-folha .pcp-rolagem, .pcp-folha table, .pcp-folha th, .pcp-folha td,
+  .pcp-folha .ant-table, .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }
+  .pcp-folha [data-legenda], .pcp-folha [data-legenda-do-pcp], .pcp-folha [data-entrega-da-venda],
+  .pcp-folha [data-entrega-da-venda] strong, .pcp-folha [data-entrega-da-venda] span:not([data-situacao-do-pedido]) { color: #111827 !important; }
+  .pcp-folha [data-tarefa], .pcp-folha [data-marco], .pcp-folha [data-entrega-da-venda], .pcp-folha [data-mais] { font-size: 8px !important; }
 }
 .pcp-folha .pcp-rotulo-curto { display: none; }
 `

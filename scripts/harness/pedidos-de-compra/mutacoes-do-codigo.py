@@ -17,7 +17,9 @@ entraram 17 (I1–I17).
 Sexta rodada (25/12/2026: os dois eixos de dias — a entrega na vertical, a ação na horizontal — e a instalação): a I13 e a I14 seguiram o
 trecho novo (e a I12, a indentação nova); entraram 26 (J1–J26; a instalação passou a vir depois da entrega, na faixa dela, e a J1 seguiu).
 Sétima rodada (25/12/2026: a agenda vertical do comprador e o cronograma entrega → instalação → produção): a grade de dois eixos saiu, e
-com ela as mutações dela (I2, I3, I4, I5, I6, I8, I9, I10, I11, I12, I13, I14, I17, J1, J25, J26, J2, J3, J4, J5, J6, J7, J8, J16, J17, J18, J19, J20, J22, J23); entraram 34 (K1–K34)."""
+com ela as mutações dela (I2, I3, I4, I5, I6, I8, I9, I10, I11, I12, I13, I14, I17, J1, J25, J26, J2, J3, J4, J5, J6, J7, J8, J16, J17, J18, J19, J20, J22, J23); entraram 34 (K1–K34).
+Oitava rodada (25/12/2026: o tema escuro do sistema, a altura padrão, o "+N"): saíram as que o trecho novo tirou (K20, K26, K27, K28, K34); entraram
+16 (L1–L16)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -181,22 +183,34 @@ M = [
  ('K17 entrega passada some', Q, PED, "...[...porDia.keys()].filter((d) => d < hoje), ", ""),
  ('K18 codigo sempre', Q, PED+EXE, "(contagem.get(v.entrega) ?? 0) > 1", "(contagem.get(v.entrega) ?? 0) >= 1"),
  ('K19 entregue nao sai', Q, PED, "pedidosPorVenda(celulas).filter((v) => !vendaEntregue(v, hoje))", "pedidosPorVenda(celulas)"),
- ('K20 chip com o nome do cliente', G, PED, "{ROTULO_DA_TAREFA[t.tipo]} {rotulo(p.categoria)} · {paraA(p.vendaId, p.entrega)}{extra}", "{ROTULO_DA_TAREFA[t.tipo]} {rotulo(p.categoria)} · {p.cliente} {paraA(p.vendaId, p.entrega)}{extra}"),
  ('K21 chip com a cor propria', G, PED, "const cor = corDoEstado(t.cor)", "const cor = '#000000'"),
  ('K22 chip sem o venceu', G, PED, "const extra = t.venceu ? ` · venceu ${ddmm(t.venceu)}` :", "const extra = t.venceu ? '' :"),
  ('K23 mouse nao destaca', G, PED, "onMouseEnter: () => setDestacada(vendaId),", "onMouseEnter: () => undefined,"),
  ('K24 sem a regra de impressao', G, PED, "            <style>{REGRA_DE_IMPRESSAO}</style>\n            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10", "            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10"),
  ('K25 rola para o lado', G, PED, "overflowY: 'auto', overflowX: 'hidden'", "overflow: 'auto'"),
- ('K26 fim de semana sem tom', G, PED, "const fundo = ehHoje ? COR_DE_HOJE : fds ? COR_DO_FIM_DE_SEMANA : '#fff'", "const fundo = ehHoje ? COR_DE_HOJE : '#fff'"),
- ('K27 dia vazio nao compacto', G, PED, "padding: '0 6px', lineHeight: '12px', fontSize: 10 }", "padding: '0 6px', fontSize: 10 }"),
- ('K28 sem o aviso da instalacao', G, PED, ": <span data-sem-instalacao=\"\" style={{ color: '#b45309' }}>sem dias de instalação: a produção fecha na véspera da entrega</span>}", ": null}"),
  ('K29 instalacao sem o nome', G, PED+EXE, "`${nome} · ${m.n}/${v.diasInstalacao}`", "`${m.n}/${v.diasInstalacao}`"),
  ('K30 obra do joaozinho fora de 15/04', EX, EXE, "{ n: 10, dias: 111, instalacao: 5 }", "{ n: 10, dias: 110, instalacao: 5 }"),
  ('K31 perfil do exemplo fora de 15/02', EX, EXE, "{ categoria: 'PERFIL', diasCompra: 48,", "{ categoria: 'PERFIL', diasCompra: 49,"),
  ('K32 impressao com a rolagem', C, PCP+PED, ", .pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }", " { overflow: visible !important; }"),
  ('K33 orcar na data errada', Q, PED, "if (cotacao && compra && cotacao < compra) por('ORCAR', cotacao, compra, compra)", "if (cotacao && compra && cotacao < compra) por('ORCAR', compra, compra, compra)"),
- ('K34 a entrega sem o nome', G, PED+EXE, "                                                <strong>{v.cliente ?? 'cliente não informado'}</strong>\n", ""),
 
+ # 25/12/2026: o tema do sistema, a altura padrão e o "+N"
+ ('L1 domingo com a altura normal', G, PED, "const altura = domingo ? ALTURA_DO_DOMINGO : ALTURA_DA_LINHA", "const altura = ALTURA_DA_LINHA"),
+ ('L2 domingo sem a divisao', G, PED, "borderBottomWidth: domingo ? 2 : 1", "borderBottomWidth: 1"),
+ ('L3 sem o mais', G, PED, "const visiveis = sobra > 0 ? itens.slice(0, cabem) : itens", "const visiveis = itens"),
+ ('L4 cabem demais', G, PED, "Math.max(1, Math.floor((altura - 4) / ALTURA_DO_CHIP))", "Math.max(1, Math.ceil((altura - 4) / ALTURA_DO_CHIP))"),
+ ('L5 a celula cresce', G, PED, "style={{ height: altura - 4, overflow: 'hidden' }}", "style={{}}"),
+ ('L6 fundo claro', G, PED, "    fundo: 'var(--bg-card)',", "    fundo: '#ffffff',"),
+ ('L7 o chip quebra', G, PED, "marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden',", "marginBottom: 2, whiteSpace: 'normal', overflow: 'hidden',"),
+ ('L8 selo sem verde', G, PED, "background: completo ? corDoEstado('RECEBIDO') :", "background: completo ? TEMA.cabecalho :"),
+ ('L9 entrega sem o titulo', G, PED, "data-destacada={destacada === v.vendaId ? 'sim' : undefined} title={titulo}", "data-destacada={destacada === v.vendaId ? 'sim' : undefined}"),
+ ('L10 cabecalho nao fixo', G, PED, "position: 'sticky', top: 0, zIndex: 1, background: TEMA.cabecalho", "position: 'static', top: 0, zIndex: 1, background: TEMA.cabecalho"),
+ ('L11 hoje opaco e claro', G, PED, "    hoje: 'rgba(234, 88, 12, 0.16)',", "    hoje: '#fff7ed',"),
+ ('L12 chip com o nome do cliente', G, PED, "const texto = `${ROTULO_DA_TAREFA[t.tipo]} ${rotulo(p.categoria)} · ${paraA(p.vendaId, p.entrega)}${extra}`", "const texto = `${ROTULO_DA_TAREFA[t.tipo]} ${rotulo(p.categoria)} · ${p.cliente} ${paraA(p.vendaId, p.entrega)}${extra}`"),
+ ('L13 sem o aviso da instalacao', G, PED, ": <span data-sem-instalacao=\"\" style={{ color: 'var(--color-warning)', flex: 'none' }}>sem instalação</span>}", ": null}"),
+ ('L14 a entrega sem o nome', G, PED+EXE, ">{v.cliente ?? 'cliente não informado'}</strong>", "></strong>"),
+ ('L15 a lista do mais so com os visiveis', G, PED, "maxWidth: 360 }}>{itens}</div>}", "maxWidth: 360 }}>{visiveis}</div>}"),
+ ('L16 impressao escura', C, PED, " { background: #fff !important; color: #111827 !important; }\n", "\n"),
 ]
 vivas=[]
 SO = sys.argv[1:]

@@ -25,6 +25,7 @@ jest.mock('@/hooks/use-permissions.hook', () => ({
 }))
 
 import { montarPedidos } from '@/utils/pcp/pedidos-de-compra'
+import { ALTURA_DA_LINHA, ALTURA_DO_DOMINGO, TEMA, linhasQueCabem } from '@/page-parts/compras/pedidos-de-compra.component'
 import type { ObraDoPcp, PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -99,7 +100,7 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         const caixa = host.querySelector('[data-agenda]') as HTMLElement
         expect(caixa.style.overflowX).toBe('hidden')
         expect((caixa.querySelector('table') as HTMLElement).style.width).toBe('100%')
-        expect(trs[0].children[0].textContent).toBe('Hoje24/12')
+        expect(trs[0].children[0].textContent).toBe('Hoje 24/12')
     })
     it('Ana (entrega 18/01, 3 dias de instalação): o nome na entrega, em cada dia da instalação (15 a 17/01) e no fim da produção (14/01)', async () => {
         const host = await montar()
@@ -107,12 +108,13 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         expect(entrega.querySelector(`[data-entrega-da-venda="${V1}"] strong`)?.textContent).toBe('Ana')
         expect(entrega.querySelector('[data-instalacao-da-obra]')?.textContent).toBe('Instalação: 3 d')
         expect(['2027-01-15', '2027-01-16', '2027-01-17'].map((d) => celulaDe(host, d, 'instalacao').textContent)).toEqual(['Ana · 1/3', 'Ana · 2/3', 'Ana · 3/3'])
-        expect(celulaDe(host, '2027-01-14', 'producao').textContent).toBe('Ana · fim da produção')
+        expect(celulaDe(host, '2027-01-14', 'producao').textContent).toBe('Ana · fim')
         expect(celulaDe(host, '2027-01-18', 'instalacao').textContent).toBe('')
         // Bia, sem dias de instalação: o aviso na entrega, nenhuma instalação, e a produção na véspera
-        expect(celulaDe(host, '2027-02-10', 'entrega').querySelector('[data-sem-instalacao]')?.textContent).toBe('sem dias de instalação: a produção fecha na véspera da entrega')
+        expect(celulaDe(host, '2027-02-10', 'entrega').querySelector('[data-sem-instalacao]')?.textContent).toBe('sem instalação')
+        expect(celulaDe(host, '2027-02-10', 'entrega').querySelector(`[data-entrega-da-venda="${V2}"]`)?.getAttribute('title')).toContain('sem dias de instalação: a produção fecha na véspera da entrega')
         expect(host.querySelectorAll(`[data-marco="INSTALACAO"][data-venda="${V2}"]`)).toHaveLength(0)
-        expect(celulaDe(host, '2027-02-09', 'producao').textContent).toBe('Bia · fim da produção')
+        expect(celulaDe(host, '2027-02-09', 'producao').textContent).toBe('Bia · fim')
     })
     it('as tarefas no seu dia, sem o nome do cliente: "Orçar Vidro · p/ 10/02 · até 15/01"; as vencidas em HOJE, vermelhas, com "venceu"', async () => {
         const host = await montar()
@@ -128,16 +130,81 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         expect(todos.length).toBeGreaterThan(5)
         for (const t of todos) for (const n of nomes) expect(t.includes(n)).toBe(false)
     })
-    it('os dias vazios são compactos; o fim de semana em tom mais claro; hoje destacado', async () => {
+    // 25/12/2026: "as linhas têm que ter tudo a mesma altura, padrão; no máximo o domingo com uma dimensão menor [...] uma linha um pouco mais
+    // escura, que faz a divisão de 7 dias"
+    it('a ALTURA PADRÃO: toda linha de dia igual, vazia ou não, o sábado inclusive; o domingo menor, com a borda que divide as semanas', async () => {
         const host = await montar()
-        const sabado = linhaDoDia(host, '2026-12-26')
-        expect(sabado.getAttribute('data-vazio')).toBe('sim')
-        expect(Array.from(sabado.children).slice(0, 2).map((td) => td.textContent)).toEqual(['26/12', 'sáb'])
-        expect((sabado.children[0] as HTMLElement).style.background).toBe('rgb(248, 250, 252)')
-        expect((sabado.children[0] as HTMLElement).style.lineHeight).toBe('12px')
-        expect((linhaDoDia(host, '2026-12-28').children[0] as HTMLElement).style.background).toBe('rgb(255, 255, 255)')
-        expect((linhaDoDia(host, HOJE).children[0] as HTMLElement).style.background).toBe('rgb(255, 247, 237)')
-        expect(linhaDoDia(host, '2027-01-18').getAttribute('data-vazio')).toBeNull()
+        const trs = Array.from(host.querySelectorAll('[data-agenda] tbody tr')) as HTMLElement[]
+        const domingos = trs.filter((tr) => tr.getAttribute('data-domingo') === 'sim')
+        expect(domingos.map((tr) => tr.getAttribute('data-dia-da-agenda')).slice(0, 2)).toEqual(['2026-12-27', '2027-01-03'])
+        expect(new Set(trs.filter((tr) => !domingos.includes(tr)).map((tr) => tr.style.height))).toEqual(new Set([`${ALTURA_DA_LINHA}px`]))
+        expect(new Set(domingos.map((tr) => tr.style.height))).toEqual(new Set([`${ALTURA_DO_DOMINGO}px`]))
+        expect(ALTURA_DO_DOMINGO).toBeLessThan(ALTURA_DA_LINHA)
+        // a célula não cresce: a caixa interna tem a altura da linha (menos o respiro) e corta o que passar
+        for (const tr of [linhaDoDia(host, HOJE), linhaDoDia(host, '2026-12-26'), linhaDoDia(host, '2027-01-18')]) {
+            for (const caixa of Array.from(tr.querySelectorAll('[data-celula-fixa]')) as HTMLElement[]) {
+                expect(caixa.style.height).toBe(`${ALTURA_DA_LINHA - 4}px`)
+                expect(caixa.style.overflow).toBe('hidden')
+            }
+        }
+        const sabado = (linhaDoDia(host, '2026-12-26').children[2] as HTMLElement).style
+        const domingo = (linhaDoDia(host, '2026-12-27').children[2] as HTMLElement).style
+        expect([sabado.borderBottomWidth, sabado.borderBottomStyle]).toEqual(['1px', 'solid'])
+        expect([domingo.borderBottomWidth, domingo.borderBottomStyle]).toEqual(['2px', 'solid'])
+        expect([TEMA.borda, TEMA.divisaoDaSemana]).toEqual(['var(--color-neutral-100)', 'var(--color-neutral-400)'])
+        expect(Array.from(linhaDoDia(host, '2026-12-26').children).slice(0, 2).map((td) => td.textContent)).toEqual(['26/12', 'sáb'])
+    })
+    it('o TEMA do sistema: nenhum fundo claro fixo — o fundo, a borda e o cabeçalho vêm das variáveis do tema; hoje é um realce translúcido', async () => {
+        const host = await montar()
+        // as cores do tema são variáveis do sistema (o jsdom não guarda var() no estilo; a régua é a constante que o componente usa)
+        for (const chave of ['fundo', 'cabecalho', 'borda', 'divisaoDaSemana', 'texto', 'textoFraco'] as const) expect(TEMA[chave]).toMatch(/^var\(--[a-z0-9-]+\)$/)
+        for (const chave of ['hoje', 'destaque'] as const) expect(TEMA[chave]).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/)
+        // e nenhum fundo opaco no contêiner, no cabeçalho ou nas células: o que o jsdom guardou é só o realce translúcido de hoje
+        const fundos = Array.from(host.querySelectorAll('[data-agenda], [data-agenda] th, [data-agenda] td')).map((e) => (e as HTMLElement).style.background).filter(Boolean)
+        expect(fundos.length).toBeGreaterThan(0)
+        for (const f of fundos) expect(f).toMatch(/^(var\(--(bg-card|bg-elevated)\)|rgba\(\d+, \d+, \d+, 0\.\d+\))$/)
+        expect((linhaDoDia(host, HOJE).children[2] as HTMLElement).style.background).toBe('rgba(234, 88, 12, 0.16)')
+        const th = host.querySelector('[data-agenda] th') as HTMLElement
+        expect([th.style.position, th.style.top]).toEqual(['sticky', '0px'])
+    })
+    it('nomes numa linha só, com reticências e o texto inteiro no título; a obra completa tem o selo verde', async () => {
+        const host = await montar()
+        for (const e of Array.from(host.querySelectorAll('[data-tarefa], [data-marco], [data-entrega-da-venda]')) as HTMLElement[]) {
+            expect([e.style.whiteSpace, e.style.textOverflow, e.style.overflow]).toEqual(['nowrap', 'ellipsis', 'hidden'])
+            expect(e.getAttribute('title')).toBeTruthy()
+        }
+        const completo = { ...DADOS, pedidos: montarPedidos([obra(V1, 'Ana', '2027-01-18', 3)], ['VIDRO'], [VIDRO], [
+            { vendaId: V1, categoria: 'VIDRO', status: 'RECEBIDO', compradoEm: '2026-12-01', recebidoEm: '2026-12-10' },
+        ], HOJE) }
+        const h2 = await montar(completo)
+        const selo = h2.querySelector(`[data-entrega-da-venda="${V1}"] [data-situacao-do-pedido]`) as HTMLElement
+        expect(selo.textContent).toBe('Completo')
+        expect(selo.style.background).toBe('rgb(22, 163, 74)')
+        // não apagada: sem opacidade e sem a cor fraca no nome
+        const entrega = h2.querySelector(`[data-entrega-da-venda="${V1}"]`) as HTMLElement
+        expect(entrega.style.opacity).toBe('')
+        expect(entrega.querySelector('strong')?.textContent).toBe('Ana')
+        expect((entrega.querySelector('strong') as HTMLElement).style.color).toBe('')
+    })
+    it('mais materiais do que cabem no dia: os que cabem e o "+N", que abre a lista inteira; a altura não cresce', async () => {
+        const cats = ['PERFIL', 'VIDRO', 'FERRAGENS', 'VEDACAO', 'ACESSORIOS_VEDACAO']
+        const prazos = cats.map((categoria): PrazoDaCategoria => ({ categoria, diasCompra: 25, diasRecebimento: null, diasPreparo: null, diasCotacao: null }))
+        const muitos = { ...DADOS, pedidos: montarPedidos([obra(V1, 'Ana', '2027-02-10')], cats, prazos, [], HOJE) }
+        const host = await montar(muitos)
+        // a compra das cinco no mesmo dia (15/01): numa linha de altura normal cabem 2 — a 2ª leva o "+3"
+        const caixa = celulaDe(host, '2027-01-15', 'COMPRAR')
+        expect(chips(host, '2027-01-15', 'COMPRAR')).toHaveLength(2)
+        const mais = caixa.querySelector('[data-mais]') as HTMLElement
+        expect(mais.textContent).toBe('+3')
+        expect(linhasQueCabem(ALTURA_DA_LINHA)).toBe(2)
+        expect(linhasQueCabem(ALTURA_DO_DOMINGO)).toBe(1)
+        expect((caixa.querySelector('[data-celula-fixa]') as HTMLElement).style.height).toBe(`${ALTURA_DA_LINHA - 4}px`)
+        await act(async () => { mais.click() })
+        const lista = document.querySelector('[data-lista-da-celula="2027-01-15/COMPRAR"]') as HTMLElement
+        expect(Array.from(lista.querySelectorAll('[data-tarefa]')).map((c) => c.getAttribute('data-tarefa'))).toEqual(cats.map((c) => `${V1}/${c}/COMPRAR`))
+        // na lista, o material também abre o painel
+        await act(async () => { (lista.querySelector(`[data-tarefa="${V1}/VEDACAO/COMPRAR"]`) as HTMLElement).click() })
+        expect(document.querySelector(`[data-painel-da-categoria="${V1}/VEDACAO"]`)).not.toBeNull()
     })
     it('passar o mouse num material destaca a entrega da obra dele', async () => {
         const host = await montar()
@@ -162,6 +229,9 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         expect(folha.querySelector('[data-agenda]')?.classList.contains('pcp-rolagem')).toBe(true)
         expect(folha.querySelector('style')?.textContent).toContain('@page { size: A4 landscape; margin: 8mm; }')
         expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }')
+        // no papel, o fundo claro e o texto escuro (a tela é escura)
+        expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }')
+        expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha [data-entrega-da-venda] strong')
         const print = jest.fn()
         ;(window as unknown as { print: () => void }).print = print
         await act(async () => { (host.querySelector('[data-imprimir-pedidos]') as HTMLElement).click() })

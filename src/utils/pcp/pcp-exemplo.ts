@@ -60,7 +60,7 @@ const OBRAS: Array<{ n: number; dias: number; instalacao: number }> = [
 ]
 export function obrasDoExemplo(hoje: string): ObraDoPcp[] {
     return OBRAS.map(({ n, dias, instalacao }) => ({
-        vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n} – Obra Teste`, entrega: diasAntes(hoje, -dias), diasInstalacao: instalacao,
+        vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: diasAntes(hoje, -dias), diasInstalacao: instalacao,
         itens: [] as ObraDoPcp['itens'],
     }))
 }

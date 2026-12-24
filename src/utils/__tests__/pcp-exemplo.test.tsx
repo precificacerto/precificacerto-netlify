@@ -35,7 +35,7 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
     it('10 vendas nomeadas como exemplo, entregas de hoje+10 a hoje+120, uma em março, a de 15/04; 3 a 15 dias de instalação; 5 categorias por venda', () => {
         const obras = obrasDoExemplo(HOJE)
         expect(obras).toHaveLength(10)
-        expect(obras.every((o) => /^Cliente Exemplo \d+ – Obra Teste$/.test(o.cliente ?? ''))).toBe(true)
+        expect(obras.every((o) => /^Cliente Exemplo \d+$/.test(o.cliente ?? ''))).toBe(true)
         expect(obras.map((o) => diasAte(o.entrega, HOJE))).toEqual([10, 20, 30, 55, 70, 95, 120, 61, 70, 111])
         expect(obras.some((o) => o.entrega.slice(5, 7) === '03')).toBe(true)
         expect(obras.find((o) => o.codigoDaVenda === 'EX-10')?.entrega).toBe('2027-04-15')
@@ -144,12 +144,12 @@ describe('o botão na tela', () => {
         // hoje + 52 (15/02 quando hoje é 25/12); o Perfil da obra 8 começa a orçar HOJE
         const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
         const celula = (d: string, c: string) => host.querySelector(`tr[data-dia-da-agenda="${d}"] [data-celula="${c}"]`) as HTMLElement
-        expect(celula(diasAntes(hoje, -111), 'entrega').querySelector(`[data-entrega-da-venda="${idDoExemplo(10)}"]`)?.textContent).toContain('Cliente Exemplo 10 – Obra Teste')
+        expect(celula(diasAntes(hoje, -111), 'entrega').querySelector(`[data-entrega-da-venda="${idDoExemplo(10)}"]`)?.textContent).toContain('Cliente Exemplo 10')
         expect(celula(diasAntes(hoje, -111), 'entrega').textContent).toContain('Instalação: 5 d')
         const marco = (d: string, c: string) => celula(d, c).querySelector(`[data-venda="${idDoExemplo(10)}"]`)?.textContent
-        expect(marco(diasAntes(hoje, -106), 'instalacao')).toBe('Cliente Exemplo 10 – Obra Teste · 1/5')
-        expect(marco(diasAntes(hoje, -110), 'instalacao')).toBe('Cliente Exemplo 10 – Obra Teste · 5/5')
-        expect(marco(diasAntes(hoje, -105), 'producao')).toBe('Cliente Exemplo 10 – Obra Teste · fim da produção')
+        expect(marco(diasAntes(hoje, -106), 'instalacao')).toBe('Cliente Exemplo 10 · 1/5')
+        expect(marco(diasAntes(hoje, -110), 'instalacao')).toBe('Cliente Exemplo 10 · 5/5')
+        expect(marco(diasAntes(hoje, -105), 'producao')).toBe('Cliente Exemplo 10 · fim')
         const orcar10 = celula(diasAntes(hoje, -52), 'ORCAR').querySelector(`[data-tarefa="${idDoExemplo(10)}/PERFIL/ORCAR"]`) as HTMLElement
         const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
         expect(orcar10.textContent).toBe(`Orçar Perfil · p/ ${ddmm(diasAntes(hoje, -111))} · até ${ddmm(diasAntes(hoje, -57))}`)
