@@ -70,12 +70,15 @@ async function montar() {
     return host
 }
 const linhas = (host: HTMLElement) => Array.from(host.querySelectorAll('.ant-table-tbody tr.ant-table-row'))
+/** As linhas que têm obra (o calendário tem também as dos dias vazios). */
+const comObra = (host: HTMLElement) => linhas(host).filter((l) => l.querySelector('[data-obra]'))
+const diaDaLinha = (l: Element) => l.querySelector('[data-dia]')?.getAttribute('data-dia') ?? null
 
 describe('o calendário', () => {
     it('os dias em linha, do mais cedo ao mais tarde, e o cliente ao lado do dia (a célula do dia ocupa as obras dele)', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/producao/pcp')
-        const ls = linhas(host)
+        const ls = comObra(host)
         expect(ls).toHaveLength(3)
         expect(ls[0].querySelector('[data-dia]')?.getAttribute('data-dia')).toBe('2027-01-18')
         expect(ls[0].querySelector('[data-obra]')?.textContent).toContain('Bia')
@@ -91,7 +94,7 @@ describe('o calendário', () => {
     })
     it('cada categoria mostra a compra e o recebimento (entrega − dias) com a situação; sem prazo, "prazo não configurado"', async () => {
         const host = await montar()
-        const bia = linhas(host)[0]
+        const bia = comObra(host)[0]
         // Bia, 18/01/2027: perfil compra 50 antes = 29/11/2026 (vencido), recebimento 30 antes = 19/12/2026 (vencido); vidro compra 24/12 (hoje)
         const perfil = bia.querySelector('[data-categoria="PERFIL"]')!
         expect(perfil.querySelector('[data-marco="Compra"]')?.textContent).toBe('Compra: 29/11/2026')
@@ -112,15 +115,53 @@ describe('o calendário', () => {
     it('a categoria com só a compra configurada mostra a compra — "prazo não configurado" só quando os três faltam', async () => {
         resposta = { status: 200, corpo: { ...DADOS, prazos: [...DADOS.prazos, { categoria: 'FERRAGENS', diasCompra: 20, diasRecebimento: null, diasPreparo: null }] } }
         const host = await montar()
-        const bia = linhas(host)[0]
+        const bia = comObra(host)[0]
         expect(bia.querySelector('[data-sem-prazo="FERRAGENS"]')).toBeNull()
         expect(bia.querySelector('[data-categoria="FERRAGENS"] [data-marco="Compra"]')?.textContent).toBe('Compra: 29/12/2026')
         expect(bia.querySelector('[data-categoria="FERRAGENS"] [data-marco="Receb."]')).toBeNull()
     })
-    it('sem obra: a frase do vazio; e os avisos do servidor aparecem (a estrutura ausente)', async () => {
+    it('na célula, a ordem é a da aba de prazos: Preparo → Recebimento → Compra (da entrega para trás)', async () => {
+        const host = await montar()
+        const vidro = comObra(host)[0].querySelector('[data-categoria="VIDRO"]')!
+        expect(Array.from(vidro.querySelectorAll('[data-marco]')).map((m) => m.getAttribute('data-marco'))).toEqual(['Preparo', 'Receb.', 'Compra'])
+    })
+    // 24/12/2026: "o calendário sempre tem que existir. É como se fosse o calendário que eu fosse inserir"
+    it('O CALENDÁRIO SEMPRE EXISTE: uma linha por dia de 7 dias antes de hoje a 60 depois, os dias sem obra vazios', async () => {
+        const host = await montar()
+        const dias = linhas(host).map(diaDaLinha).filter((d): d is string => d !== null)
+        expect(dias[0]).toBe('2026-12-17')
+        expect(dias[dias.length - 1]).toBe('2027-02-22')
+        expect(dias).toHaveLength(68)
+        expect(new Set(dias).size).toBe(68)
+        // 68 dias + a segunda obra de 10/02 (a célula do dia ocupa as duas)
+        expect(linhas(host)).toHaveLength(69)
+        expect(host.querySelector('[data-dia-vazio="2026-12-25"]')).not.toBeNull()
+        const vazio = linhas(host).find((l) => diaDaLinha(l) === '2026-12-25')!
+        expect(vazio.querySelector('[data-categoria]')).toBeNull()
+        expect(vazio.querySelector('[data-sem-prazo]')).toBeNull()
+        expect(vazio.querySelector('.ant-tag')).toBeNull()
+        expect(host.querySelector('[data-periodo-do-calendario]')?.textContent).toBe('17/12/2026 a 22/02/2027')
+    })
+    it('a navegação anda 30 dias; a obra fora do período é contada, não some; "Hoje" volta', async () => {
+        const host = await montar()
+        await act(async () => { (host.querySelector('[data-periodo-seguinte]') as HTMLElement).click() })
+        expect(host.querySelector('[data-periodo-do-calendario]')?.textContent).toBe('16/01/2027 a 24/03/2027')
+        await act(async () => { (host.querySelector('[data-periodo-seguinte]') as HTMLElement).click() })
+        expect(host.querySelector('[data-periodo-do-calendario]')?.textContent).toBe('15/02/2027 a 23/04/2027')
+        expect(host.querySelector('[data-obras-antes]')?.textContent).toBe('3 obra(s) com entrega antes do período')
+        expect(comObra(host)).toHaveLength(0)
+        await act(async () => { (host.querySelector('[data-periodo-hoje]') as HTMLElement).click() })
+        expect(host.querySelector('[data-periodo-do-calendario]')?.textContent).toBe('17/12/2026 a 22/02/2027')
+        await act(async () => { (host.querySelector('[data-periodo-anterior]') as HTMLElement).click() })
+        expect(host.querySelector('[data-obras-depois]')?.textContent).toBe('2 obra(s) com entrega depois do período')
+        // o resumo não muda com o período: conta todas as obras
+        expect(host.querySelector('[data-resumo-do-pcp]')!.textContent).toContain('Compras vencidas: 3')
+    })
+    it('sem obra (e sem a estrutura): o calendário existe mesmo assim, com os dias e o aviso do servidor', async () => {
         resposta = { status: 200, corpo: { ...DADOS, obras: [], estrutura: { previsao: false, prazos: false }, avisos: ['A estrutura do PCP ainda não foi aplicada no banco'] } }
         const host = await montar()
-        expect(host.textContent).toContain('Nenhuma venda efetivada com previsão de entrega.')
+        expect(linhas(host)).toHaveLength(68)
+        expect(host.querySelector('[data-calendario-sem-obra]')?.textContent).toContain('Nenhuma venda efetivada com previsão de entrega ainda')
         expect(host.querySelector('[data-aviso-do-pcp]')?.textContent).toContain('A estrutura do PCP ainda não foi aplicada no banco')
     })
     it('a falha da rota aparece com a frase dela, sem tela quebrada', async () => {
@@ -155,6 +196,14 @@ describe('os prazos por categoria', () => {
         expect(entrada(host, 'FERRAGENS.diasCompra').getAttribute('placeholder')).toBe('prazo não configurado')
         // sem mudança, o salvar fica desligado
         expect((host.querySelector('[data-gravar-prazos]') as HTMLButtonElement).disabled).toBe(true)
+    })
+    // 24/12/2026: "A primeira coluna deve ser preparo [...] Depois vai vir o recebimento. E por último, a compra"
+    it('as colunas na linha construtiva: Preparo, Recebimento, Compra — e os campos de cada linha na mesma ordem', async () => {
+        const host = await abrirPrazos()
+        const titulos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')).map((th) => th.textContent)
+        expect(titulos).toEqual(['Categoria (coluna do calendário)', 'Preparo (dias antes da entrega, opcional)', 'Recebimento (dias antes da entrega)', 'Compra (dias antes da entrega)'])
+        const vidro = Array.from(host.querySelectorAll('[data-campo^="VIDRO."]')).map((e) => e.getAttribute('data-campo'))
+        expect(vidro.filter((v, i, a) => a.indexOf(v) === i)).toEqual(['VIDRO.diasPreparo', 'VIDRO.diasRecebimento', 'VIDRO.diasCompra'])
     })
     it('mudar um campo e salvar manda SÓ a categoria mudada, com os três campos; a recusa do servidor aparece', async () => {
         const host = await abrirPrazos()

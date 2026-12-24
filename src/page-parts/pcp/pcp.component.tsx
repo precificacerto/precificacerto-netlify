@@ -1,7 +1,7 @@
 /**
  * O PCP — Programa de Controle de Produção (dono do produto, 24/12/2026). Duas abas: o CALENDÁRIO (a principal) e os PRAZOS POR CATEGORIA.
  *
- * O calendário: "os dias serão em linha, tá? E o cliente vem ao lado do dia. Então vem a data, o nome do cliente e as informações necessárias
+ * O calendário (sempre existe: uma linha por DIA do período, com ou sem obra — 24/12/2026): "os dias serão em linha, tá? E o cliente vem ao lado do dia. Então vem a data, o nome do cliente e as informações necessárias
  * referente a essa obra, que é muito importante, sobre as compras de materiais." Uma linha por DIA de entrega (a célula do dia ocupa as obras
  * daquele dia), o cliente ao lado, e uma coluna por CATEGORIA do catálogo com a data limite de compra e a de recebimento (e a de preparo, quando
  * configurada) — a programação para trás do MRP, com vencido / hoje / próximos 7 dias em destaque. O que é regra de data mora em
@@ -11,10 +11,10 @@
  * compra que antecede o limite da previsão de entrega". Sem prazo, a coluna diz "prazo não configurado" — nunca 0 (`ausente-vs-falso.md`).
  */
 import React, { useMemo, useState } from 'react'
-import { Alert, Button, Empty, InputNumber, Table, Tabs, Tag, Tooltip } from 'antd'
+import { Alert, Button, InputNumber, Space, Table, Tabs, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
-    FRASE_SEM_PRAZO, LIMITE_DE_DIAS, dataBR, montarCalendario, resumoDasCompras,
+    FRASE_SEM_PRAZO, LIMITE_DE_DIAS, calendarioDoPeriodo, dataBR, montarCalendario, periodoPadrao, resumoDasCompras,
     type Marco, type ObraDoPcp, type ObraNoCalendario, type PrazoDaCategoria, type Situacao,
 } from '@/utils/pcp/datas-do-pcp'
 
@@ -42,29 +42,38 @@ function MarcoNaCelula({ nome, marco }: { nome: string; marco: Marco }) {
     )
 }
 
-type Linha = ObraNoCalendario & { chave: string; dia: string; vaoDoDia: number; situacaoDoDia: Situacao }
+/** Uma linha do calendário: uma obra num dia, ou o dia vazio (`obra` nulo) — o calendário sempre existe, com ou sem obra. */
+type Linha = { obra: ObraNoCalendario | null; chave: string; dia: string; vaoDoDia: number; situacaoDoDia: Situacao }
+const PASSO_DA_NAVEGACAO = 30
 
 function Calendario({ dados }: { dados: DadosDoPcp }) {
     const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
-    const dias = useMemo(() => montarCalendario(dados.obras, dados.colunas, dados.prazos, dados.hoje), [dados])
-    const resumo = useMemo(() => resumoDasCompras(dias), [dias])
-    const linhas: Linha[] = dias.flatMap((d) => d.obras.map((o, i) => ({
-        ...o, chave: `${d.data}/${o.vendaId}`, dia: d.data, vaoDoDia: i === 0 ? d.obras.length : 0, situacaoDoDia: d.situacao,
-    })))
+    const [deslocamento, setDeslocamento] = useState(0)
+    const periodo = periodoPadrao(dados.hoje, deslocamento)
+    const cal = useMemo(
+        () => calendarioDoPeriodo(dados.obras, dados.colunas, dados.prazos, dados.hoje, periodo.inicio, periodo.fim),
+        [dados, periodo.inicio, periodo.fim],
+    )
+    // o resumo conta TODAS as obras, não só as do período: a compra vencida de uma obra fora da tela continua vencida
+    const resumo = useMemo(() => resumoDasCompras(montarCalendario(dados.obras, dados.colunas, dados.prazos, dados.hoje)), [dados])
+    const linhas: Linha[] = cal.dias.flatMap((d) => (d.obras.length === 0
+        ? [{ obra: null, chave: d.data, dia: d.data, vaoDoDia: 1, situacaoDoDia: d.situacao }]
+        : d.obras.map((o, i) => ({ obra: o, chave: `${d.data}/${o.vendaId}`, dia: d.data, vaoDoDia: i === 0 ? d.obras.length : 0, situacaoDoDia: d.situacao }))))
     const colunas: ColumnsType<Linha> = [
         {
             title: 'Entrega', key: 'dia', fixed: 'left', width: 130,
             onCell: (l) => ({ rowSpan: l.vaoDoDia }),
             render: (_: unknown, l) => (
-                <div data-dia={l.dia} style={{ whiteSpace: 'nowrap' }}>
+                <div data-dia={l.dia} style={{ whiteSpace: 'nowrap', color: l.obra ? undefined : 'var(--color-neutral-500)' }}>
                     <strong>{dataBR(l.dia)}</strong>
-                    <div><Tag color={COR_DA_SITUACAO[l.situacaoDoDia]}>{ROTULO_DA_SITUACAO[l.situacaoDoDia]}</Tag></div>
+                    {/* o destaque de vencido/hoje/próximo é de ENTREGA: só o dia que tem obra o leva */}
+                    {l.obra && <div><Tag color={COR_DA_SITUACAO[l.situacaoDoDia]}>{ROTULO_DA_SITUACAO[l.situacaoDoDia]}</Tag></div>}
                 </div>
             ),
         },
         {
             title: 'Cliente / obra', key: 'cliente', fixed: 'left', width: 240,
-            render: (_: unknown, l) => (
+            render: (_: unknown, { obra: l, dia }) => (l === null ? <span data-dia-vazio={dia} /> : (
                 <div data-obra={l.vendaId}>
                     <strong>{l.cliente ?? 'cliente não informado'}</strong>
                     {l.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {l.codigoDaVenda}</span>}
@@ -76,20 +85,23 @@ function Calendario({ dados }: { dados: DadosDoPcp }) {
                         </ul>
                     )}
                 </div>
-            ),
+            )),
         },
         ...dados.colunas.map((cat) => ({
             title: rotuloDe.get(cat) ?? cat, key: `cat-${cat}`, width: 170,
-            render: (_: unknown, l: Linha) => {
+            render: (_: unknown, { obra: l }: Linha) => {
+                if (l === null) return null
                 const m = l.marcos.find((x) => x.categoria === cat)
                 if (!m || (m.compra.estado === 'SEM_PRAZO' && m.recebimento.estado === 'SEM_PRAZO' && m.preparo.estado === 'SEM_PRAZO')) {
                     return <span data-sem-prazo={cat} style={{ color: 'var(--color-neutral-500)' }}>{FRASE_SEM_PRAZO}</span>
                 }
                 return (
+                    // 24/12/2026: a MESMA ordem da aba de prazos ("preparo, depois recebimento, e por último a compra"), que lida a partir da
+                    // entrega (a coluna à esquerda) volta no tempo — a data só decresce de cima para baixo
                     <div data-categoria={cat}>
-                        <MarcoNaCelula nome="Compra" marco={m.compra} />
-                        <MarcoNaCelula nome="Receb." marco={m.recebimento} />
                         <MarcoNaCelula nome="Preparo" marco={m.preparo} />
+                        <MarcoNaCelula nome="Receb." marco={m.recebimento} />
+                        <MarcoNaCelula nome="Compra" marco={m.compra} />
                     </div>
                 )
             },
@@ -105,20 +117,33 @@ function Calendario({ dados }: { dados: DadosDoPcp }) {
                 <Tag color="orange">Recebimentos hoje: {resumo.recebimento.HOJE}</Tag>
                 <Tag color="gold">Recebimentos nos próximos 7 dias: {resumo.recebimento.PROXIMO}</Tag>
             </div>
-            {linhas.length === 0 ? (
-                <Empty description="Nenhuma venda efetivada com previsão de entrega." />
-            ) : (
-                <Table<Linha> rowKey="chave" dataSource={linhas} columns={colunas} pagination={false} bordered size="small" scroll={{ x: 'max-content' }} />
-            )}
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+                <Space.Compact>
+                    <Button onClick={() => setDeslocamento((d) => d - PASSO_DA_NAVEGACAO)} data-periodo-anterior="">‹ {PASSO_DA_NAVEGACAO} dias</Button>
+                    <Button onClick={() => setDeslocamento(0)} disabled={deslocamento === 0} data-periodo-hoje="">Hoje</Button>
+                    <Button onClick={() => setDeslocamento((d) => d + PASSO_DA_NAVEGACAO)} data-periodo-seguinte="">{PASSO_DA_NAVEGACAO} dias ›</Button>
+                </Space.Compact>
+                <span data-periodo-do-calendario="">{dataBR(cal.inicio)} a {dataBR(cal.fim)}</span>
+                {cal.antes > 0 && <Tag data-obras-antes="">{cal.antes} obra(s) com entrega antes do período</Tag>}
+                {cal.depois > 0 && <Tag data-obras-depois="">{cal.depois} obra(s) com entrega depois do período</Tag>}
+                {dados.obras.length === 0 && <span style={{ color: 'var(--color-neutral-500)' }} data-calendario-sem-obra="">Nenhuma venda efetivada com previsão de entrega ainda: os dias ficam à espera.</span>}
+            </div>
+            <Table<Linha> rowKey="chave" dataSource={linhas} columns={colunas} pagination={false} bordered size="small" scroll={{ x: 'max-content' }} />
         </>
     )
 }
 
 type Rascunho = Record<string, { diasCompra: number | null; diasRecebimento: number | null; diasPreparo: number | null }>
+/**
+ * A ORDEM DAS COLUNAS (dono do produto, 24/12/2026): "A primeira coluna deve ser preparo, que é os dias antes da operação. Depois vai vir o
+ * recebimento. E por último, a compra, que é dias antes da entrega. Então, porque fica uma linha construtiva, né?" — da entrega para trás:
+ * preparo (o mais perto), recebimento, compra (o mais longe). Só a ordem mudou: os nomes dos campos, a gravação e as CHECKs
+ * (compra ≥ recebimento ≥ preparo) são os mesmos.
+ */
 const CAMPOS = [
+    { campo: 'diasPreparo', titulo: 'Preparo (dias antes da entrega, opcional)' },
+    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes da entrega)' },
     { campo: 'diasCompra', titulo: 'Compra (dias antes da entrega)' },
-    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes)' },
-    { campo: 'diasPreparo', titulo: 'Preparo (dias antes, opcional)' },
 ] as const
 
 function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: PrazoDaCategoria[]) => Promise<string | null> }) {
@@ -163,8 +188,8 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
         <>
             <Alert
                 type="info" showIcon style={{ marginBottom: 12 }}
-                message="Quantos dias ANTES da previsão de entrega cada categoria tem de ser comprada, recebida e preparada."
-                description="Exemplo do vidro: compra 25 dias antes, recebimento 10 dias antes, preparo (encaixilhar) 5 dias antes. Perfil de PVC: compra 50, recebimento 30. Vazio é prazo não configurado — não é zero."
+                message="Quantos dias ANTES da previsão de entrega cada categoria tem de estar preparada, recebida e comprada — da entrega para trás."
+                description="Exemplo do vidro: preparo (encaixilhar) 5 dias antes, recebimento 10 dias antes, compra 25 dias antes. Perfil de PVC: recebimento 30, compra 50. Vazio é prazo não configurado — não é zero."
             />
             {!dados.podeEditar && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Você pode ver os prazos, mas não editá-los (permissão do módulo PCP)." />}
             {erro && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={erro} data-erro-dos-prazos="" />}

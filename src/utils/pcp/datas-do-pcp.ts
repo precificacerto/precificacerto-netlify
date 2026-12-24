@@ -131,6 +131,36 @@ export function montarCalendario(obras: readonly ObraDoPcp[], categorias: readon
         }))
 }
 
+/**
+ * O CALENDÁRIO SEMPRE EXISTE (dono do produto, 24/12/2026): "E o calendário, ele já deve existir. Embora não tenha nada preenchido, o calendário
+ * sempre tem que existir. É como se fosse o calendário que eu fosse inserir, ele fosse apresentável com o que já está sendo produzido,
+ * construído." Uma linha por DIA do período [inicio, fim] — com as obras daquele dia, ou vazia —, e a contagem das obras que ficaram antes e
+ * depois do período (para a tela dizer que existem, em vez de sumirem). Período invertido é erro de quem chama.
+ */
+export const DIAS_ANTES_DE_HOJE = 7
+export const DIAS_DO_PERIODO = 60
+export type CalendarioDoPeriodo = { inicio: string; fim: string; dias: DiaDoCalendario[]; antes: number; depois: number }
+
+export function calendarioDoPeriodo(
+    obras: readonly ObraDoPcp[], categorias: readonly string[], prazos: readonly PrazoDaCategoria[], hoje: string, inicio: string, fim: string,
+): CalendarioDoPeriodo {
+    const total = diasAte(fim, inicio)
+    if (total < 0) throw new Error(`período invertido: ${inicio} depois de ${fim}`)
+    const comObra = new Map(montarCalendario(obras.filter((o) => o.entrega >= inicio && o.entrega <= fim), categorias, prazos, hoje).map((d) => [d.data, d]))
+    const dias: DiaDoCalendario[] = []
+    for (let i = 0; i <= total; i++) {
+        const data = diasAntes(inicio, -i)
+        dias.push(comObra.get(data) ?? { data, situacao: situacaoDaData(data, hoje), obras: [] })
+    }
+    return { inicio, fim, dias, antes: obras.filter((o) => o.entrega < inicio).length, depois: obras.filter((o) => o.entrega > fim).length }
+}
+
+/** O período padrão: de 7 dias antes de hoje (o que venceu na semana) a 60 dias depois; `deslocamento` anda em dias (a navegação). */
+export function periodoPadrao(hoje: string, deslocamento = 0): { inicio: string; fim: string } {
+    const inicio = diasAntes(hoje, DIAS_ANTES_DE_HOJE - deslocamento)
+    return { inicio, fim: diasAntes(inicio, -(DIAS_ANTES_DE_HOJE + DIAS_DO_PERIODO)) }
+}
+
 /** O resumo do quadro: quantos marcos de COMPRA e de RECEBIMENTO venceram, vencem hoje e vencem na janela. SEM_PRAZO não conta em nenhum. */
 export function resumoDasCompras(dias: readonly DiaDoCalendario[]): Record<'compra' | 'recebimento', Record<Exclude<Situacao, 'FUTURO'>, number>> {
     const zero = () => ({ VENCIDO: 0, HOJE: 0, PROXIMO: 0 })

@@ -5,7 +5,7 @@
  */
 import {
     AVISO_ESTRUTURA_AUSENTE, DIAS_DA_JANELA_PROXIMA, dataBR, dataValida, diasAntes, diasAte, ehEstruturaAusente, hojeEmSaoPaulo,
-    marcosDaCategoria, montarCalendario, resumoDasCompras, situacaoDaData, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
+    calendarioDoPeriodo, marcosDaCategoria, montarCalendario, periodoPadrao, resumoDasCompras, situacaoDaData, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5 }
@@ -137,5 +137,38 @@ describe('as pequenas', () => {
         for (const code of ['42703', 'PGRST204', '42P01', 'PGRST205']) expect(ehEstruturaAusente({ code })).toBe(true)
         for (const e of [{ code: '23514' }, { code: 'PGRST116' }, null, 'x']) expect(ehEstruturaAusente(e)).toBe(false)
         expect(AVISO_ESTRUTURA_AUSENTE).toContain('ainda não foi aplicada')
+    })
+})
+
+describe('o calendário sempre existe (24/12/2026): um dia por linha no período, com ou sem obra', () => {
+    const obra = (vendaId: string, cliente: string, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: null, cliente, entrega, itens: [] })
+    it('o período padrão: 7 dias antes de hoje a 60 depois; o deslocamento anda em dias', () => {
+        expect(periodoPadrao('2026-12-24')).toEqual({ inicio: '2026-12-17', fim: '2027-02-22' })
+        expect(periodoPadrao('2026-12-24', 30)).toEqual({ inicio: '2027-01-16', fim: '2027-03-24' })
+        expect(periodoPadrao('2026-12-24', -30)).toEqual({ inicio: '2026-11-17', fim: '2027-01-23' })
+    })
+    it('todos os dias do período, em ordem, sem obra vazios; as obras no dia delas; as de fora contadas antes e depois', () => {
+        const c = calendarioDoPeriodo(
+            [obra('1', 'Ana', '2026-12-26'), obra('2', 'Bia', '2026-12-26'), obra('3', 'Caio', '2026-12-20'), obra('4', 'Dora', '2027-01-05'), obra('5', 'Eva', '2026-12-30')],
+            ['VIDRO'], [VIDRO], '2026-12-24', '2026-12-24', '2026-12-30',
+        )
+        expect(c.dias.map((d) => d.data)).toEqual(['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'])
+        expect(c.dias.map((d) => d.obras.map((o) => o.cliente))).toEqual([[], [], ['Ana', 'Bia'], [], [], [], ['Eva']])
+        expect(c.dias[0].situacao).toBe('HOJE')
+        expect(c.dias[1].situacao).toBe('PROXIMO')
+        expect(c.dias[2].obras[0].marcos[0].compra).toEqual({ estado: 'DATA', data: '2026-12-01', situacao: 'VENCIDO' })
+        expect(c.antes).toBe(1)
+        expect(c.depois).toBe(1)
+        expect(c.inicio).toBe('2026-12-24')
+        expect(c.fim).toBe('2026-12-30')
+    })
+    it('sem obra nenhuma, os dias existem; período de um dia é uma linha; período invertido é erro', () => {
+        const c = calendarioDoPeriodo([], [], [], '2026-12-24', '2026-12-17', '2027-02-22')
+        expect(c.dias).toHaveLength(68)
+        expect(c.dias.every((d) => d.obras.length === 0)).toBe(true)
+        expect(c.dias[0].situacao).toBe('VENCIDO')
+        expect(c.antes + c.depois).toBe(0)
+        expect(calendarioDoPeriodo([], [], [], '2026-12-24', '2026-12-24', '2026-12-24').dias).toHaveLength(1)
+        expect(() => calendarioDoPeriodo([], [], [], '2026-12-24', '2026-12-25', '2026-12-24')).toThrow('período invertido')
     })
 })
