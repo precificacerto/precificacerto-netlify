@@ -15,7 +15,9 @@
 --   1. budgets.parcelamento_com_entrada boolean, NULA. Nula = nao se aplica (formato sem tabela de parcelas) ou orcamento de antes; nunca um
 --      "falso" inventado (ausente-vs-falso.md). As parcelas continuam em budget_installment_rows (a tabela que a efetivacao da venda ja le) e a
 --      quantidade em budgets.installments: a coluna nova guarda so o que nao tinha onde morar — se a primeira parcela e a ENTRADA.
---   2. pcp_pedido_de_compra: o pedido de compra de UMA OBRA (a venda efetivada, sales.id) x UMA CATEGORIA do catalogo, com o ciclo
+--   2. pcp_pedido_de_compra: as CELULAS do pedido de compra. O pedido e a venda efetivada inteira ("um pedido por cada venda fechada [...]
+--      deve ser considerado inteiro", dono do produto, 24/12/2026); cada linha desta tabela e uma categoria do catalogo daquele pedido
+--      (sales.id x categoria), com o ciclo
 --      ABERTO -> COMPRADO -> RECEBIDO e os FATOS: a data em que a compra foi efetivada e a do recebimento. AS DATAS LIMITE NAO SAO GRAVADAS:
 --      sao a referencia viva do PCP (entrega do orcamento - dias da categoria em pcp_prazo_categoria), relidas na hora (fato-vs-referencia.md);
 --      gravar copia deixaria o pedido com um limite velho quando a previsao de entrega ou o prazo mudasse (copia-divergente.md).

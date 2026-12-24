@@ -128,6 +128,10 @@ const Nav = () => {
     { key: 'relatorios-ia', label: 'Relatórios', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     // 24/12/2026 (dono do produto): "uma seção chamada PCP, Programa de Controle de Produção. Que vai ficar dentro da seção Menu Produção, PCP."
     { key: 'pcp', label: 'PCP', icon: 'project', href: ROUTES.PCP, section: 'estoque', module: MODULES.PCP },
+    // 03/12/2026: PEDIDOS saiu de Comercial e foi para COMPRAS. 24/12/2026 (dono do produto): a demonstração virou os PEDIDOS DE COMPRA reais
+    // (um por venda efetivada, as categorias em colunas) e "vamos jogar as seções do menu compras (pedidos) dentro do menu produção" — ao lado
+    // do PCP. A chave e o módulo (`orders`) continuam os de antes. A página antiga (/pedidos, o pedido de VENDA da tabela `orders`) fica, fora do menu.
+    { key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'estoque', module: MODULES.ORDERS },
     { key: 'production', label: 'Produção', icon: 'tool', href: ROUTES.PRODUCTION, section: 'estoque', module: MODULES.STOCK, hidden: true },
     { key: 'clients', label: 'Clientes', icon: 'team', href: ROUTES.CLIENTS, section: 'clientes', module: MODULES.CUSTOMERS },
 
@@ -136,10 +140,6 @@ const Nav = () => {
     { key: 'levantamentos-ia', label: 'Levantamentos', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_LEVANTAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'orcamentos-ia', label: 'Precificação', icon: 'file-text', href: ROUTES.ATENDIMENTOS_IA_ORCAMENTOS, section: 'comercial', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     { key: 'budgets', label: 'Orçamentos', icon: 'file-text', href: ROUTES.BUDGETS, section: 'comercial', module: MODULES.BUDGETS },
-    // 03/12/2026 (dono do produto): PEDIDOS saiu de Comercial e foi para COMPRAS — o pedido nasce da venda efetivada. A chave e o módulo
-    // continuam os de antes. 24/12/2026: a demonstração virou os PEDIDOS DE COMPRA reais (obra × categoria, a partir do PCP). A página antiga
-    // (/pedidos, o pedido de VENDA da tabela `orders`) fica, fora do menu.
-    { key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'compras', module: MODULES.ORDERS },
     { key: 'compras-registro', label: 'Compras', icon: 'shopping', href: ROUTES.COMPRAS_REGISTRO, section: 'compras', module: MODULES.STOCK },
     { key: 'sales', label: 'Vendas', icon: 'shopping', href: ROUTES.SALES, section: 'comercial', module: MODULES.SALES },
     { key: 'sales-report', label: 'Relatório de Vendas', icon: 'bar-chart', href: ROUTES.SALES_REPORT, section: 'comercial', module: MODULES.SALES_REPORT },

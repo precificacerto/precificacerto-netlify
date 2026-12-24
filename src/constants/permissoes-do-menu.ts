@@ -42,7 +42,7 @@ const DECLARADAS: { titulo: string; itens: Declarado[] }[] = [
     {
         titulo: 'Compras',
         itens: [
-            { item: 'orders', rotulo: 'Pedidos', modulo: 'orders' },
+            // 24/12/2026: Pedidos foi para Produção, ao lado do PCP; Compras (demonstração) fica aqui.
             { item: 'compras-registro', rotulo: 'Compras', modulo: 'stock' },
         ],
     },
@@ -85,6 +85,8 @@ const DECLARADAS: { titulo: string; itens: Declarado[] }[] = [
             { item: 'relatorios-ia', rotulo: 'Relatórios', modulo: 'orcamentista' },
             // 24/12/2026 (dono do produto): "dentro da seção Menu Produção, PCP" — módulo próprio.
             { item: 'pcp', rotulo: 'PCP', modulo: 'pcp' },
+            // 24/12/2026 (dono do produto): "vamos jogar as seções do menu compras (pedidos) dentro do menu produção".
+            { item: 'orders', rotulo: 'Pedidos', modulo: 'orders' },
         ],
     },
 ]

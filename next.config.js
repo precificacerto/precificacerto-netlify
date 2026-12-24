@@ -21,7 +21,11 @@ const nextConfig = {
   // A Conectividade I.A. mudou de rota (dono do produto, 11/11/2026): o link salvo da rota antiga não quebra. Temporário (307), e não 308,
   // para nenhum navegador guardar o redirecionamento se a decisão mudar.
   async redirects() {
-    return [{ source: '/atendimentos-ia/orcamentista', destination: '/conectividade-ia', permanent: false }]
+    return [
+      { source: '/atendimentos-ia/orcamentista', destination: '/conectividade-ia', permanent: false },
+      // Os Pedidos foram de Compras para Produção (dono do produto, 24/12/2026): o link salvo de /compras/pedidos não quebra. Temporário (307).
+      { source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false },
+    ]
   },
   async headers() {
     return [

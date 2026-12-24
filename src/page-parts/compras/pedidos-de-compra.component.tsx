@@ -1,5 +1,6 @@
 /**
- * COMPRAS › PEDIDOS — a grade dos pedidos de compra (dono do produto, 24/12/2026), registrado como foi dito: "Vamos fazer aquela tabela, que
+ * PRODUÇÃO › PEDIDOS — os pedidos de compra (dono do produto, 24/12/2026). Duas visões: POR CLIENTE (a principal: uma linha por venda,
+ * as categorias em colunas — `PedidosPorCliente`) e POR DIA (a grade abaixo). Sobre a grade por dia, registrado como foi dito: "Vamos fazer aquela tabela, que
  * seria um calendário, numa versão em que a LINHA representa o CLIENTE e o MATERIAL, e a COLUNA representa o DIA, com 2 filtros: data limite de
  * compra, e o outro é data limite de recebimento — com ele já fica ajustado para a pessoa saber: o material não chegou, então eu tenho que ir
  * atrás desse material."
@@ -11,13 +12,13 @@
  * reabrir — gravam pela rota, que confere o módulo e a obra.
  */
 import React, { useCallback, useMemo, useState } from 'react'
-import { Alert, Button, Checkbox, DatePicker, Popover, Radio, Space, Table, Tag, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, DatePicker, Modal, Popover, Radio, Space, Table, Tabs, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs, { type Dayjs } from 'dayjs'
 import { dataBR, periodoPadrao } from '@/utils/pcp/datas-do-pcp'
 import {
-    FRASE_DO_DESTAQUE, destaqueDoPedido, diasDaGrade, limiteNoModo,
-    type Acao, type Destaque, type ModoDaGrade, type PedidoDeCompra,
+    FRASE_DO_DESTAQUE, destaqueDoPedido, diasDaGrade, limiteNoModo, pedidosPorVenda,
+    type Acao, type Destaque, type ModoDaGrade, type PedidoDaVenda, type PedidoDeCompra,
 } from '@/utils/pcp/pedidos-de-compra'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 
@@ -41,7 +42,9 @@ const ORDEM_DO_DESTAQUE: Record<Destaque, number> = { VENCIDO: 0, HOJE: 1, PROXI
 
 type Linha = PedidoDeCompra & { destaque: Destaque; limite: string | null; efetivadoEm: string | null }
 
-function AcaoComData({ rotulo, acao, linha, aoAgir }: { rotulo: string; acao: Acao; linha: Linha; aoAgir: Props['aoAgir'] }) {
+type Celula = Pick<PedidoDeCompra, 'vendaId' | 'categoria' | 'chave'>
+
+function AcaoComData({ rotulo, acao, linha, aoAgir }: { rotulo: string; acao: Acao; linha: Celula; aoAgir: Props['aoAgir'] }) {
     const [aberto, setAberto] = useState(false)
     const [data, setData] = useState<Dayjs | null>(dayjs())
     const [gravando, setGravando] = useState(false)
@@ -72,7 +75,7 @@ function AcaoComData({ rotulo, acao, linha, aoAgir }: { rotulo: string; acao: Ac
     )
 }
 
-function ListaDeMateriais({ linha, lerMateriais }: { linha: Linha; lerMateriais: Props['lerMateriais'] }) {
+function ListaDeMateriais({ linha, lerMateriais }: { linha: Celula; lerMateriais: Props['lerMateriais'] }) {
     const [estado, setEstado] = useState<{ carregando: boolean; erro: string | null; dados: MateriaisDaObra | null }>({ carregando: true, erro: null, dados: null })
     React.useEffect(() => {
         let vivo = true
@@ -122,6 +125,7 @@ type Props = {
     lerMateriais: (vendaId: string, categoria: string) => Promise<MateriaisDaObra | string>
 }
 
+/** A SEGUNDA VISÃO: a grade por DIA, com os dois filtros (limite de compra / limite de recebimento). */
 export function GradeDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
     const [modo, setModo] = useState<ModoDaGrade>('COMPRA')
     const [deslocamento, setDeslocamento] = useState(0)
@@ -214,7 +218,6 @@ export function GradeDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
 
     return (
         <>
-            {dados.avisos.map((a) => <Alert key={a} type="warning" showIcon style={{ marginBottom: 12 }} message={a} data-aviso-dos-pedidos="" />)}
             {erroGeral && <Alert type="error" showIcon closable onClose={() => setErroGeral(null)} style={{ marginBottom: 12 }} message={erroGeral} data-erro-geral="" />}
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
                 {/* os dois filtros pedidos: "data limite de compra, e o outro é data limite de recebimento" */}
@@ -237,7 +240,6 @@ export function GradeDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
                     <Tag key={d} color={TAG_DO_DESTAQUE[d]}>{FRASE_DO_DESTAQUE[d][modo]}: {linhas.filter((l) => l.destaque === d).length}</Tag>
                 ))}
             </div>
-            {!dados.podeEditar && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Você pode ver os pedidos, mas não marcá-los como comprados ou recebidos (permissão do módulo Pedidos)." />}
             <Table<Linha>
                 rowKey="chave"
                 dataSource={linhas}
@@ -248,6 +250,135 @@ export function GradeDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
                 scroll={{ x: 'max-content' }}
                 locale={{ emptyText: 'Nenhum pedido: os pedidos nascem das vendas efetivadas com previsão de entrega (PCP).' }}
                 expandable={{ expandedRowRender: (l) => <ListaDeMateriais linha={l} lerMateriais={lerMateriais} /> }}
+            />
+        </>
+    )
+}
+
+const ROTULO_DA_SITUACAO = { ABERTO: 'Nada comprado', EM_ANDAMENTO: 'Em andamento', COMPLETO: 'Completo: tudo recebido' } as const
+const TAG_DA_SITUACAO = { ABERTO: 'default', EM_ANDAMENTO: 'blue', COMPLETO: 'green' } as const
+const ROTULO_DA_CELULA = { ABERTO: 'Não comprado', COMPRADO: 'Comprado', RECEBIDO: 'Recebido' } as const
+
+function MarcoDaCelula({ nome, data, destaque, modo }: { nome: string; data: string | null; destaque: Destaque; modo: ModoDaGrade }) {
+    if (!data) return null
+    return (
+        <div data-limite-da-celula={modo} data-destaque={destaque} style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+            <span style={{ color: 'var(--color-neutral-500)' }}>{nome}: </span>
+            <Tooltip title={FRASE_DO_DESTAQUE[destaque][modo]}><Tag color={TAG_DO_DESTAQUE[destaque]} style={{ marginInlineEnd: 0 }}>{dataBR(data)}</Tag></Tooltip>
+        </div>
+    )
+}
+
+/**
+ * A VISÃO PRINCIPAL (dono do produto, 24/12/2026): "O PCP vai existir no modelo linha = cliente e coluna = categorias, e vai servir para a
+ * organização do que foi comprado ou não. Cada coluna é uma categoria que abrange os seus materiais, componentes, perfis, o que for." Uma
+ * linha por pedido (a venda inteira, com a entrega e o progresso); uma coluna por categoria; a célula diz o estado daquela categoria, os
+ * limites de compra e de recebimento com o destaque, e as ações; "Materiais" abre a lista da categoria daquela obra.
+ */
+export function PedidosPorCliente({ dados, aoAgir, lerMateriais }: Props) {
+    const [erroGeral, setErroGeral] = useState<string | null>(null)
+    const [materiaisDe, setMateriaisDe] = useState<Celula | null>(null)
+    const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
+    const pedidos = useMemo(() => pedidosPorVenda(dados.pedidos), [dados.pedidos])
+    const colunasDasCategorias = useMemo(() => {
+        const vistas: string[] = []
+        for (const c of dados.pedidos) if (!vistas.includes(c.categoria)) vistas.push(c.categoria)
+        return vistas
+    }, [dados.pedidos])
+    const podeAgir = dados.podeEditar && dados.estrutura.pedidos
+    const colunas: ColumnsType<PedidoDaVenda> = [
+        {
+            title: 'Cliente / pedido', key: 'cliente', fixed: 'left', width: 220,
+            render: (_: unknown, p) => (
+                <div data-pedido-da-venda={p.vendaId} style={{ whiteSpace: 'nowrap' }}>
+                    <strong>{p.cliente ?? 'cliente não informado'}</strong>
+                    {p.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {p.codigoDaVenda}</span>}
+                    <div style={{ fontSize: 12 }}>Entrega: <strong>{dataBR(p.entrega)}</strong></div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
+                        <Tag color={TAG_DA_SITUACAO[p.situacao]} data-situacao-do-pedido={p.situacao} style={{ marginInlineEnd: 0 }}>{ROTULO_DA_SITUACAO[p.situacao]}</Tag>
+                        <span data-progresso="" style={{ fontSize: 12, color: 'var(--color-neutral-500)' }}>{p.recebidas} de {p.total} recebidas · {p.compradas} compradas</span>
+                    </div>
+                </div>
+            ),
+        },
+        ...colunasDasCategorias.map((cat) => ({
+            title: rotuloDe.get(cat) ?? cat, key: `cat-${cat}`, width: 200,
+            render: (_: unknown, p: PedidoDaVenda) => {
+                const c = p.celulas.find((x) => x.categoria === cat)
+                if (!c) return null
+                const compra = destaqueDoPedido(c, 'COMPRA', dados.hoje)
+                const receb = destaqueDoPedido(c, 'RECEBIMENTO', dados.hoje)
+                return (
+                    <div data-celula={c.chave} data-status={c.status} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <span style={{ fontWeight: 600, color: c.status === 'RECEBIDO' ? '#16a34a' : c.status === 'COMPRADO' ? '#2563eb' : undefined }}>
+                            {ROTULO_DA_CELULA[c.status]}
+                            {c.compradoEm && <span style={{ fontWeight: 400, fontSize: 11, color: 'var(--color-neutral-500)' }}> · {c.recebidoEm ? `recebido ${dataBR(c.recebidoEm)}` : `comprado ${dataBR(c.compradoEm)}`}</span>}
+                        </span>
+                        {c.limiteCompra.estado === 'SEM_PRAZO' && c.limiteRecebimento.estado === 'SEM_PRAZO'
+                            ? <span style={{ fontSize: 12, color: 'var(--color-neutral-500)' }}>prazo não configurado</span>
+                            : (
+                                <>
+                                    {compra !== 'EFETIVADO' && <MarcoDaCelula nome="Comprar até" data={limiteNoModo(c, 'COMPRA')} destaque={compra} modo="COMPRA" />}
+                                    {receb !== 'EFETIVADO' && <MarcoDaCelula nome="Receber até" data={limiteNoModo(c, 'RECEBIMENTO')} destaque={receb} modo="RECEBIMENTO" />}
+                                </>
+                            )}
+                        {receb === 'VENCIDO' && c.status === 'COMPRADO' && <span data-ir-atras="" style={{ fontSize: 11, color: '#dc2626' }}>{FRASE_DO_DESTAQUE.VENCIDO.RECEBIMENTO}</span>}
+                        <Space size={4} wrap>
+                            {podeAgir && c.status === 'ABERTO' && <AcaoComData rotulo="Comprado" acao="COMPRAR" linha={c} aoAgir={aoAgir} />}
+                            {podeAgir && c.status === 'COMPRADO' && <AcaoComData rotulo="Recebido" acao="RECEBER" linha={c} aoAgir={aoAgir} />}
+                            {podeAgir && c.status !== 'ABERTO' && (
+                                <Button size="small" danger type="text" data-acao="REABRIR"
+                                    onClick={async () => setErroGeral(await aoAgir({ vendaId: c.vendaId, categoria: c.categoria, acao: 'REABRIR', data: null }))}>
+                                    Reabrir
+                                </Button>
+                            )}
+                            <Button size="small" type="link" data-abrir-materiais={c.chave} onClick={() => setMateriaisDe(c)}>Materiais</Button>
+                        </Space>
+                    </div>
+                )
+            },
+        })),
+    ]
+    return (
+        <>
+            {erroGeral && <Alert type="error" showIcon closable onClose={() => setErroGeral(null)} style={{ marginBottom: 12 }} message={erroGeral} data-erro-geral="" />}
+            <Table<PedidoDaVenda>
+                rowKey="vendaId"
+                dataSource={pedidos}
+                columns={colunas}
+                pagination={false}
+                bordered
+                size="small"
+                scroll={{ x: 'max-content' }}
+                locale={{ emptyText: 'Nenhum pedido: cada venda efetivada com previsão de entrega vira um pedido aqui.' }}
+            />
+            <Modal
+                open={!!materiaisDe}
+                onCancel={() => setMateriaisDe(null)}
+                footer={null}
+                width={760}
+                title={materiaisDe ? `Materiais — ${rotuloDe.get(materiaisDe.categoria) ?? materiaisDe.categoria}` : ''}
+                destroyOnClose
+            >
+                {materiaisDe && <ListaDeMateriais linha={materiaisDe} lerMateriais={lerMateriais} />}
+            </Modal>
+        </>
+    )
+}
+
+/** As duas visões, em abas: por cliente (a principal) e por dia (os dois filtros de limite). */
+export function PainelDosPedidos(props: Props) {
+    const { dados } = props
+    return (
+        <>
+            {dados.avisos.map((a) => <Alert key={a} type="warning" showIcon style={{ marginBottom: 12 }} message={a} data-aviso-dos-pedidos="" />)}
+            {!dados.podeEditar && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Você pode ver os pedidos, mas não marcá-los como comprados ou recebidos (permissão do módulo Pedidos)." />}
+            <Tabs
+                defaultActiveKey="por-cliente"
+                items={[
+                    { key: 'por-cliente', label: 'Por cliente (categorias)', children: <PedidosPorCliente {...props} /> },
+                    { key: 'por-dia', label: 'Por dia (limites)', children: <GradeDosPedidos {...props} /> },
+                ]}
             />
         </>
     )

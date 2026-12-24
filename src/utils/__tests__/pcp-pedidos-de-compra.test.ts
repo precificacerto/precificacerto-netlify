@@ -5,7 +5,7 @@
  */
 import type { ObraDoPcp, PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import {
-    AVISO_PEDIDOS_SEM_ESTRUTURA, FRASE_DO_DESTAQUE, destaqueDoPedido, diasDaGrade, limiteNoModo, montarPedidos, proximoEstado, validarAcao,
+    AVISO_PEDIDOS_SEM_ESTRUTURA, FRASE_DO_DESTAQUE, destaqueDoPedido, diasDaGrade, limiteNoModo, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
     type PedidoDeCompra,
 } from '@/utils/pcp/pedidos-de-compra'
 
@@ -119,5 +119,30 @@ describe('validarAcao e proximoEstado — comprado e recebido', () => {
         expect(proximoEstado(recebido, acao('RECEBER', '2026-12-23')).estado).toEqual({ status: 'RECEBIDO', compradoEm: '2026-12-20', recebidoEm: '2026-12-23' })
         expect(proximoEstado(recebido, acao('REABRIR', null)).estado).toEqual(aberto)
         expect(AVISO_PEDIDOS_SEM_ESTRUTURA).toContain('20261224000002')
+    })
+})
+
+describe('pedidosPorVenda — um pedido por venda, considerado inteiro', () => {
+    const cel = (vendaId: string, categoria: string, status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO') => ({
+        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', categoria,
+        limiteCompra: { estado: 'SEM_PRAZO' as const }, limiteRecebimento: { estado: 'SEM_PRAZO' as const }, status,
+        compradoEm: status === 'ABERTO' ? null : '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null,
+    })
+    it('agrupa as células da venda na ordem recebida; completo só com TODAS recebidas; com alguma comprada, em andamento', () => {
+        const p = pedidosPorVenda([
+            cel(V1, 'PERFIL', 'RECEBIDO'), cel(V1, 'VIDRO', 'RECEBIDO'),
+            cel(V2, 'PERFIL', 'RECEBIDO'), cel(V2, 'VIDRO', 'COMPRADO'), cel(V2, 'FERRAGENS', 'ABERTO'),
+        ])
+        expect(p.map((x) => [x.vendaId, x.celulas.map((c) => c.categoria), x.compradas, x.recebidas, x.total, x.situacao])).toEqual([
+            [V1, ['PERFIL', 'VIDRO'], 2, 2, 2, 'COMPLETO'],
+            [V2, ['PERFIL', 'VIDRO', 'FERRAGENS'], 2, 1, 3, 'EM_ANDAMENTO'],
+        ])
+        expect(p[0]).toMatchObject({ codigoDaVenda: 'VD-11', cliente: 'C11', entrega: '2027-01-18' })
+    })
+    it('nada comprado é ABERTO; comprado sem recebido é EM_ANDAMENTO; lista vazia, nenhum pedido', () => {
+        expect(pedidosPorVenda([cel(V1, 'PERFIL', 'ABERTO'), cel(V1, 'VIDRO', 'ABERTO')])[0].situacao).toBe('ABERTO')
+        expect(pedidosPorVenda([cel(V1, 'PERFIL', 'COMPRADO')])[0].situacao).toBe('EM_ANDAMENTO')
+        expect(pedidosPorVenda([cel(V1, 'PERFIL', 'RECEBIDO')])[0].situacao).toBe('COMPLETO')
+        expect(pedidosPorVenda([])).toEqual([])
     })
 })

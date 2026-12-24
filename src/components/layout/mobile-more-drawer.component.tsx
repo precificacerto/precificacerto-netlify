@@ -86,12 +86,12 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'relatorios-ia', label: 'Relatórios', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: iconeDoMenu('relatorios-ia'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     // 24/12/2026 (dono do produto): o PCP no menu Produção, como no menu lateral
     { key: 'pcp', label: 'PCP', href: ROUTES.PCP, icon: iconeDoMenu('pcp'), section: 'Produção', sectionKey: 'estoque', module: MODULES.PCP },
+    // 24/12/2026 (dono do produto): os Pedidos de Compras para Produção, ao lado do PCP, como no menu lateral
+    { key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORDERS },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: iconeDoMenu('clients'), section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },
 
     // Comercial
     // Doc 29/07 (item 1.2.11): "Orçamentos" ocultado do menu Mais — já acessível na barra de navegação inferior (redundante).
-    // 03/12/2026: Pedidos em Compras, como no menu lateral.
-    { key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Compras', sectionKey: 'compras', module: MODULES.ORDERS },
     { key: 'compras-registro', label: 'Compras', href: ROUTES.COMPRAS_REGISTRO, icon: iconeDoMenu('compras-registro'), section: 'Compras', sectionKey: 'compras', module: MODULES.STOCK },
     // 04/12/2026 (dono do produto): Comercial na ordem Levantamentos, Precificação, Orçamentos, Vendas, Relatório de Vendas, Relatório de
     // Comissões (Relatórios foi para Estoque em 06/12/2026). Recorrência fica OCULTA (rota e permissão mantidas).

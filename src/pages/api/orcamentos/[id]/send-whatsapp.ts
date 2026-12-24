@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { getCallerContext } from '@/lib/get-caller-tenant'
 import { supabaseAdmin } from '@/supabase/admin'
 import { createBudgetPdf } from '@/lib/create-budget-pdf'
+import { validadeParaExibir } from '@/utils/validade-do-orcamento'
 import { sendWuzapiDocument, sendWuzapiText } from '@/lib/wuzapi-send'
 import { formatBRL } from '@/utils/formatters'
 import { extractEffectiveTaxComponents } from '@/utils/tax-sync'
@@ -159,12 +160,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const budgetCode = `ORC-${budget.id.substring(0, 4).toUpperCase()}`
     const date = budget.created_at ? new Date(budget.created_at).toLocaleDateString('pt-BR') : '-'
-    const validity = budget.expiration_date ? new Date(budget.expiration_date).toLocaleDateString('pt-BR') : 'Não informada'
+    // 24/12/2026 (dono do produto): sem validade gravada, a linha some — `validade-do-orcamento.ts`
+    const validity = validadeParaExibir(budget.expiration_date)
     let msgPadrao = `📋 *ORÇAMENTO ${budgetCode}*\n`
     msgPadrao += `━━━━━━━━━━━━━━━━━━\n`
     msgPadrao += `👤 *Cliente:* ${customerName}\n`
     msgPadrao += `📅 *Data:* ${date}\n`
-    msgPadrao += `⏰ *Validade:* ${validity}\n\n`
+    msgPadrao += validity ? `⏰ *Validade:* ${validity}\n\n` : `\n`
     msgPadrao += `📦 *Produtos:*\n`
     if (items && items.length > 0) {
       items.forEach((item: any, idx: number) => {

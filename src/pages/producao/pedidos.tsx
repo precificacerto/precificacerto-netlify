@@ -1,5 +1,5 @@
 /**
- * Compras › Pedidos — os PEDIDOS DE COMPRA (dono do produto, 24/12/2026: "Esses pedidos, eles vão existir a partir do PCP"). Substitui a
+ * Produção › Pedidos (era Compras › Pedidos até 24/12/2026) — os PEDIDOS DE COMPRA (dono do produto, 24/12/2026: "Esses pedidos, eles vão existir a partir do PCP"). Substitui a
  * demonstração de tela de 03/12/2026: agora cada obra efetivada (venda com previsão de entrega) × cada categoria do PCP é um pedido, com a data
  * limite de compra e de recebimento e o que já foi comprado e recebido. A tela confere o módulo `orders` (ver); a rota confere de novo no
  * servidor, e as ações conferem o editar.
@@ -8,7 +8,7 @@ import React, { useEffect } from 'react'
 import { Alert, Spin } from 'antd'
 import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
-import { GradeDosPedidos, usePedidosDeCompra } from '@/page-parts/compras/pedidos-de-compra.component'
+import { PainelDosPedidos, usePedidosDeCompra } from '@/page-parts/compras/pedidos-de-compra.component'
 
 export default function Pedidos() {
     const { canView } = usePermissions()
@@ -20,7 +20,7 @@ export default function Pedidos() {
         <Layout title="Pedidos" subtitle="O que precisa ser comprado para cada obra: a data limite de compra e de recebimento, do PCP">
             {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
             {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
-            {dados && <GradeDosPedidos dados={dados} aoAgir={aoAgir} lerMateriais={lerMateriais} />}
+            {dados && <PainelDosPedidos dados={dados} aoAgir={aoAgir} lerMateriais={lerMateriais} />}
         </Layout>
     )
 }

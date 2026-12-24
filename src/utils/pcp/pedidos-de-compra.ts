@@ -10,8 +10,9 @@
  * data limite de compra, e o outro é data limite de recebimento — com ele já fica ajustado para a pessoa saber: o material não chegou, então eu
  * tenho que ir atrás desse material."
  *
- * A DECISÃO (recomendação do assistente aceita pelo dono do produto): PEDIDOS = o que precisa ser comprado — UM POR OBRA × CATEGORIA, nascido da
- * venda efetivada (a obra do PCP) com as datas limite do PCP; o ciclo é ABERTO → COMPRADO → RECEBIDO.
+ * A DECISÃO (dono do produto, 24/12/2026, depois do #639): "é um pedido por cada venda fechada [...] deve ser considerado inteiro". UM PEDIDO
+ * = UMA VENDA efetivada, com a entrega do orçamento; as CÉLULAS dele são as categorias (venda × categoria), cada uma com as datas limite do PCP
+ * e o ciclo ABERTO → COMPRADO → RECEBIDO. O pedido está completo quando todas as células estão recebidas (`pedidosPorVenda`).
  *
  * AS REGRAS (e por que cada uma):
  *  - as DATAS LIMITE não são gravadas no pedido: são a referência viva do PCP (entrega do orçamento − dias da categoria), lidas na hora
@@ -75,6 +76,45 @@ export function montarPedidos(
         }
     }
     return fora
+}
+
+/**
+ * O PEDIDO INTEIRO (dono do produto, 24/12/2026): "é um pedido por cada venda fechada. E cada venda pode ser um agrupamento de 3 ou 4 famílias
+ * [...] Tudo tem que ser entregue naquela data, ou começar a ser entregue naquela data, e por isso deve ser considerado inteiro." Um pedido = uma
+ * venda efetivada; as categorias são as células dele (a linha do cliente, as colunas das categorias). O pedido só está COMPLETO quando TODAS
+ * as categorias estão recebidas; com alguma comprada ou recebida, EM_ANDAMENTO; senão, ABERTO.
+ */
+export type SituacaoDoPedido = 'ABERTO' | 'EM_ANDAMENTO' | 'COMPLETO'
+export type PedidoDaVenda = {
+    vendaId: string
+    codigoDaVenda: string | null
+    cliente: string | null
+    entrega: string
+    celulas: PedidoDeCompra[]
+    compradas: number
+    recebidas: number
+    total: number
+    situacao: SituacaoDoPedido
+}
+
+/** Agrupa as células (venda × categoria) em pedidos (uma venda), na ordem em que chegam (`montarPedidos` já ordena pela entrega). */
+export function pedidosPorVenda(celulas: readonly PedidoDeCompra[]): PedidoDaVenda[] {
+    const porVenda = new Map<string, PedidoDaVenda>()
+    for (const c of celulas) {
+        let p = porVenda.get(c.vendaId)
+        if (!p) {
+            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
+            porVenda.set(c.vendaId, p)
+        }
+        p.celulas.push(c)
+        p.total += 1
+        if (c.status !== 'ABERTO') p.compradas += 1
+        if (c.status === 'RECEBIDO') p.recebidas += 1
+    }
+    for (const p of porVenda.values()) {
+        p.situacao = p.total > 0 && p.recebidas === p.total ? 'COMPLETO' : p.compradas > 0 ? 'EM_ANDAMENTO' : 'ABERTO'
+    }
+    return [...porVenda.values()]
 }
 
 export type Destaque = 'EFETIVADO' | 'VENCIDO' | 'HOJE' | 'PROXIMO' | 'FUTURO' | 'SEM_PRAZO'
