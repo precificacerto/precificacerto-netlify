@@ -2838,7 +2838,7 @@ function Sales() {
                                             >
                                                 <Button size="small" danger onClick={(e) => e.stopPropagation()}>Cancelar</Button>
                                             </Popconfirm>
-                                            <Button size="small" type="primary" style={{ background: '#12B76A', borderColor: '#12B76A' }} onClick={(e) => { e.stopPropagation(); handleOpenRegisterSale(r) }}>Lançar recebimento</Button>
+                                            <Button size="small" type="primary" style={{ background: '#12B76A', borderColor: '#12B76A' }} onClick={(e) => { e.stopPropagation(); handleOpenRegisterSale(r) }}>Efetivar venda</Button>
                                         </div>
                                     </React.Fragment>
                                 )
@@ -2886,7 +2886,7 @@ function Sales() {
                                         >
                                             <Button type="link" size="small" danger>Cancelar</Button>
                                         </Popconfirm>
-                                        <Button type="primary" size="small" style={{ background: '#12B76A', borderColor: '#12B76A' }} onClick={() => handleOpenRegisterSale(r)}>Lançar recebimento</Button>
+                                        <Button type="primary" size="small" style={{ background: '#12B76A', borderColor: '#12B76A' }} onClick={() => handleOpenRegisterSale(r)}>Efetivar venda</Button>
                                     </Space>
                                 ),
                             },

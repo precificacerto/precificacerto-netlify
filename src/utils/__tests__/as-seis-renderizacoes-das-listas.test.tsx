@@ -194,29 +194,21 @@ describe('PORTÃO 3 · ORÇAMENTOS · ramo DESKTOP', () => {
     t.desmontar()
   })
 
-  it('o RASCUNHO oferece as seis ações; o EVOLUÍDO oferece só "Ver"', () => {
+  it('o RASCUNHO oferece Editar, Enviar para vendas e Excluir, numa linha; o EVOLUÍDO oferece só "Ver"', () => {
     // O par é o que discrimina: dois rascunhos passariam verde sem exercitar o `isEvolved`.
+    // 24/12/2026 (dono do produto): saem "Ver", "Enviar via WhatsApp" e "Enviar para Pedido" do rascunho, e o resto fica numa linha só.
     const { actions } = acoesDeOrcamento()
     const t = comRamo(false, () => montar(<ListaDeOrcamentos rows={[ORC_RASCUNHO]} actions={actions} />))
-    const b = t.botoesDaLinha()
-    for (const r of ['Editar', 'Ver', 'Enviar via WhatsApp', 'Enviar para vendas', 'Enviar para Pedido', 'Excluir']) {
-      expect(b).toContain(r)
-    }
+    expect(t.botoesDaLinha()).toEqual(['Editar', 'Enviar para vendas', 'Excluir'])
+    // numa linha só: o bloco das ações não quebra (o estilo renderizado, não a classe)
+    const bloco = t.host.querySelector('tbody td .ant-space') as HTMLElement
+    expect(bloco.style.whiteSpace).toBe('nowrap')
+    expect(bloco.style.flexWrap).not.toBe('wrap')
     t.desmontar()
 
     const t2 = comRamo(false, () => montar(<ListaDeOrcamentos rows={[ORC_EVOLUIDO]} actions={actions} />))
     expect(t2.botoesDaLinha()).toEqual(['Ver'])
     t2.desmontar()
-  })
-
-  it('o contador regressivo do WhatsApp vem do `estado` e desabilita o botão', () => {
-    const { actions } = acoesDeOrcamento()
-    const t = comRamo(false, () => montar(
-      <ListaDeOrcamentos rows={[ORC_RASCUNHO]} actions={actions} estado={{ segundosDeEsperaWhatsApp: 7 }} />,
-    ))
-    expect(t.texto()).toContain('Enviar via WhatsApp (7s)')
-    expect(t.elementosDaLinha().find((b) => (b.textContent || '').includes('WhatsApp'))?.disabled).toBe(true)
-    t.desmontar()
   })
 
   it('clicar em "Editar" dispara o callback do chamador, e nada mais', () => {
@@ -242,10 +234,10 @@ describe('PORTÃO 3 · ORÇAMENTOS · ramo MOBILE', () => {
     t.desmontar()
   })
 
-  it('só o RASCUNHO traz a faixa de ações, com "Enviar para Pedido" e "Editar"', () => {
+  it('só o RASCUNHO traz a faixa de ações, só com "Editar" ("Enviar para Pedido" saiu em 24/12/2026)', () => {
     const { actions } = acoesDeOrcamento()
     const t = comRamo(true, () => montar(<ListaDeOrcamentos rows={[ORC_RASCUNHO]} actions={actions} />))
-    expect(t.botoesDaLinha()).toEqual(['Enviar para Pedido', 'Editar'])
+    expect(t.botoesDaLinha()).toEqual(['Editar'])
     expect(t.host.querySelectorAll('.pc-row-compact--has-actions').length).toBe(1)
     t.desmontar()
 

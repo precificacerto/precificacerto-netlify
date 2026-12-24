@@ -47,7 +47,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react'
 import { Button, Dropdown, Empty, Popconfirm, Space, Table, Tag } from 'antd'
-import { EditOutlined, MoreOutlined, SendOutlined, ShoppingCartOutlined } from '@ant-design/icons'
+import { EditOutlined, MoreOutlined, ShoppingCartOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 
 import { RequiresReviewBadge } from '@/components/mrm/RequiresReviewBadge'
@@ -115,8 +115,6 @@ export function vazioDaListaDeOrcamentos(customerId?: string): string {
 export function ListaDeOrcamentos({ rows, actions, customerId, estado }: ListaDeOrcamentosProps) {
     const { isMobile } = useDevice()
     const carregando = estado?.carregando === true
-    const enviandoWaId = estado?.enviandoWhatsAppId ?? null
-    const waThrottleSecondsLeft = estado?.segundosDeEsperaWhatsApp ?? 0
     const [openKebabId, setOpenKebabId] = useState<string | null>(null)
 
     // Doc 29/07 (item 1.1.6): fecha o ⋮ aberto ao rolar qualquer container (fase de captura
@@ -219,15 +217,14 @@ export function ListaDeOrcamentos({ rows, actions, customerId, estado }: ListaDe
         {
             title: 'Ações',
             key: 'actions',
-            width: 320,
+            // 24/12/2026 (dono do produto): as ações ficam TODAS numa linha só — a coluna ganha largura para caber.
+            width: 400,
             filters: [
                 { text: 'Com Editar', value: 'edit' },
-                { text: 'Com Enviar WhatsApp', value: 'send' },
                 { text: 'Com Excluir', value: 'delete' },
             ],
             onFilter: (value, record) => {
                 if (value === 'edit') return true
-                if (value === 'send') return !!(record.customer?.whatsapp_phone || record.customer?.phone)
                 if (value === 'delete') return record.status !== 'CANCELLED'
                 return false
             },
@@ -242,21 +239,10 @@ export function ListaDeOrcamentos({ rows, actions, customerId, estado }: ListaDe
                         </Space>
                     )
                 }
+                // 24/12/2026 (dono do produto): saem "Ver", "Enviar via WhatsApp" e "Enviar para Pedido"; as que ficam, numa linha só.
                 return (
-                <Space wrap>
+                <Space wrap={false} size={4} style={{ whiteSpace: 'nowrap' }}>
                     <Button type="link" size="small" icon={<EditOutlined />} onClick={() => actions.onEditar(record)}>Editar</Button>
-                    <Button type="link" size="small" onClick={() => actions.onVer(record)}>Ver</Button>
-                    <Button
-                        type="link"
-                        size="small"
-                        icon={<SendOutlined />}
-                        onClick={() => actions.onEnviarWhatsApp(record)}
-                        loading={enviandoWaId === record.id}
-                        disabled={waThrottleSecondsLeft > 0}
-                        title={waThrottleSecondsLeft > 0 ? `Aguarde ${waThrottleSecondsLeft}s entre envios` : undefined}
-                    >
-                        {waThrottleSecondsLeft > 0 ? `Enviar via WhatsApp (${waThrottleSecondsLeft}s)` : 'Enviar via WhatsApp'}
-                    </Button>
                     {record.status === 'DRAFT' && (
                         <Popconfirm
                             title="Enviar para vendas?"
@@ -273,25 +259,6 @@ export function ListaDeOrcamentos({ rows, actions, customerId, estado }: ListaDe
                                 title="Enviar para vendas (aguardando pagamento), sem enviar ao cliente"
                             >
                                 Enviar para vendas
-                            </Button>
-                        </Popconfirm>
-                    )}
-                    {record.status === 'DRAFT' && (
-                        <Popconfirm
-                            title="Enviar para pedido?"
-                            description="Um pedido será criado a partir deste orçamento, com todos os itens e dados."
-                            okText="Sim, enviar"
-                            cancelText="Não"
-                            onConfirm={() => actions.onEnviarParaPedido(record)}
-                        >
-                            <Button
-                                type="link"
-                                size="small"
-                                icon={<ShoppingCartOutlined />}
-                                style={{ color: '#2563eb' }}
-                                title="Enviar para pedido"
-                            >
-                                Enviar para Pedido
                             </Button>
                         </Popconfirm>
                     )}
@@ -326,7 +293,6 @@ export function ListaDeOrcamentos({ rows, actions, customerId, estado }: ListaDe
                         const cfg = STATUS_DO_ORCAMENTO[r.status] || { color: 'default', label: r.status }
                         const dataFmt = new Date(r.created_at).toLocaleDateString('pt-BR')
                         const orcCode = `ORC-${r.id.substring(0, 4).toUpperCase()}`
-                        const hasPhone = !!(r.customer?.whatsapp_phone || r.customer?.phone)
                         const isDraft = r.status === 'DRAFT'
                         const canDelete = r.status !== 'CANCELLED'
                         // Doc 29/07 (itens 1.2.7 / 2.1.2 — ORC-617A): registro já evoluído de etapa
@@ -339,9 +305,6 @@ export function ListaDeOrcamentos({ rows, actions, customerId, estado }: ListaDe
                         const kebabItems: any[] = [
                             { key: 'view', label: 'Ver', onClick: () => actions.onVer(r) },
                         ]
-                        if (hasPhone && !isEvolved) {
-                            kebabItems.push({ key: 'wa', label: 'Enviar via WhatsApp', disabled: waThrottleSecondsLeft > 0, onClick: () => { if (waThrottleSecondsLeft <= 0) actions.onEnviarWhatsApp(r) } })
-                        }
                         if (isDraft) {
                             // ORC-002 (Relatório 24/07): a ação de avançar para o fluxo de venda
                             // (aguardando pagamento) é "Enviar para Venda" (onEnviarParaVenda).
@@ -375,9 +338,6 @@ export function ListaDeOrcamentos({ rows, actions, customerId, estado }: ListaDe
                                         {/* Doc 28/07: o botão "Finalizar" NÃO pode existir na tela de
                                             Orçamentos (confirmação de recebimento é responsabilidade de
                                             Vendas). Rascunho exibe apenas Enviar para Pedido + Editar. */}
-                                        {isDraft && (
-                                            <Button size="small" type="primary" style={{ background: '#2563eb', borderColor: '#2563eb' }} onClick={(e) => { e.stopPropagation(); actions.onEnviarParaPedido(r) }}>Enviar para Pedido</Button>
-                                        )}
                                         {isDraft && (
                                             <Button size="small" onClick={(e) => { e.stopPropagation(); actions.onEditar(r) }}>Editar</Button>
                                         )}
