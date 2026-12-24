@@ -9,12 +9,14 @@ Segunda rodada (as respostas ao #639: o pedido inteiro, a validade, o menu): 16 
 Terceira rodada (a correção do dono do produto: o PCP cliente × categoria, a linha do tempo dos Pedidos, a cotação, o mesmo leitor): a grade por
 dia e a visão por cliente de Pedidos saíram (9 mutações delas foram retiradas), 26 novas (F1–F26). Rodada inteira: 99 de 100; a F24 (a
 atrasada fora das colunas de dia) era equivalente — a coluna de dia começa hoje, e a atrasada é de antes — e saiu junto com o filtro redundante.
-Total: 99 de 99."""
+Total: 99 de 99.
+Quarta rodada (25/12/2026: o PCP numa visão só que cabe no A4, e o funil dos Pedidos pela entrega): saíram as mutações do calendário e da
+ordem pela bandeira mais próxima (10), entraram 17 (G1–G17) e as 7 do modo exemplo (H1–H7)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
 V='src/pages/vendas/index.tsx'; P='src/utils/pcp/previsao-de-entrega.ts'; D='src/utils/pcp/datas-do-pcp.ts'; C='src/page-parts/pcp/pcp.component.tsx'
-Q='src/utils/pcp/pedidos-de-compra.ts'; SV='src/lib/pcp/pcp-servidor.ts'; S='src/lib/pcp/pedidos-de-compra-servidor.ts'; I='src/pages/api/compras/pedidos/index.ts'
+Q='src/utils/pcp/pedidos-de-compra.ts'; EX='src/utils/pcp/pcp-exemplo.ts'; MX='src/page-parts/pcp/modo-exemplo.component.tsx'; SV='src/lib/pcp/pcp-servidor.ts'; S='src/lib/pcp/pedidos-de-compra-servidor.ts'; I='src/pages/api/compras/pedidos/index.ts'
 A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
 VAL='src/utils/validade-do-orcamento.ts'; NAV='src/components/layout/nav.component.tsx'; GAV='src/components/layout/mobile-more-drawer.component.tsx'
 CFG='next.config.js'
@@ -23,6 +25,7 @@ PARC=[T+'parcelamento-do-orcamento.test.ts',T+'parcelamento-do-orcamento-tela.te
 PCP=[T+'pcp-datas.test.ts',T+'pcp-tela.test.tsx',T+'pcp-rotas.test.ts']
 VALID=[T+'validade-some-dos-documentos.test.ts']
 MENU=[T+'atendimentos-ia-secao-do-orcamentista-tela.test.tsx']
+EXE=[T+'pcp-exemplo.test.tsx']
 PED=[T+'pcp-pedidos-de-compra.test.ts',T+'pcp-pedidos-de-compra-rotas.test.ts',T+'pcp-pedidos-de-compra-tela.test.tsx']
 M = [
  # o parcelamento
@@ -53,15 +56,7 @@ M = [
  ('P25 gravador nao nomeia a entrada', P, PARC, "semColunas: ok ? tiradas : []", "semColunas: ok ? tiradas.filter((c) => c === CAMPO_DA_PREVISAO) : []"),
  ('P26 gravador tenta so uma vez', P, PARC, "for (let i = 0; i < CAMPOS_NOVOS.length; i++) {", "for (let i = 0; i < 1; i++) {"),
  # o PCP
- ('C1 periodo sem os 7 dias antes', D, PCP, "const inicio = diasAntes(hoje, DIAS_ANTES_DE_HOJE - deslocamento)", "const inicio = diasAntes(hoje, -deslocamento)"),
- ('C2 periodo sem o ultimo dia', D, PCP, "    for (let i = 0; i <= total; i++) {", "    for (let i = 0; i < total; i++) {"),
- ('C4 conta antes errado', D, PCP, "antes: obras.filter((o) => o.entrega < inicio).length", "antes: 0"),
- ('C5 invertido aceito', D, PCP, "    if (total < 0) throw new Error(`período invertido: ${inicio} depois de ${fim}`)\n", ""),
- ('C6 calendario so com obra', C, PCP, "    const linhas: Linha[] = cal.dias.flatMap((d) => (d.obras.length === 0\n        ? [{ obra: null, chave: d.data, dia: d.data, vaoDoDia: 1, situacaoDoDia: d.situacao }]\n        : ", "    const linhas: Linha[] = cal.dias.flatMap((d) => (d.obras.length === 0\n        ? []\n        : "),
  ('C7 ordem antiga das colunas', C, PCP, "    { campo: 'diasPreparo', titulo: 'Preparo (dias antes da entrega, opcional)' },\n    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes da entrega)' },\n    { campo: 'diasCompra', titulo: 'Compra (dias antes da entrega)' },", "    { campo: 'diasCompra', titulo: 'Compra (dias antes da entrega)' },\n    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes da entrega)' },\n    { campo: 'diasPreparo', titulo: 'Preparo (dias antes da entrega, opcional)' },"),
- ('C8 celula na ordem antiga', C, PCP, "                        <MarcoNaCelula nome=\"Preparo\" marco={m.preparo} />\n                        <MarcoNaCelula nome=\"Receb.\" marco={m.recebimento} />\n                        <MarcoNaCelula nome=\"Compra\" marco={m.compra} />", "                        <MarcoNaCelula nome=\"Compra\" marco={m.compra} />\n                        <MarcoNaCelula nome=\"Receb.\" marco={m.recebimento} />\n                        <MarcoNaCelula nome=\"Preparo\" marco={m.preparo} />"),
- ('C9 resumo so do periodo', C, PCP, "const resumo = useMemo(() => resumoDasCompras(montarCalendario(dados.obras, dados.colunas, dados.prazos, dados.hoje)), [dados])", "const resumo = useMemo(() => resumoDasCompras(cal.dias), [cal])"),
- ('C10 navegacao de 7', C, PCP, "const PASSO_DA_NAVEGACAO = 30", "const PASSO_DA_NAVEGACAO = 7"),
  # os pedidos de compra
  ('D1 sem as categorias registradas fora das colunas', Q, PED, "for (const categoria of [...colunas, ...extras]) {", "for (const categoria of colunas) {"),
  ('D2 registro de outra obra', Q, PED, "const extras = registros.filter((r) => r.vendaId === o.vendaId && !colunas.includes(r.categoria))", "const extras = registros.filter((r) => !colunas.includes(r.categoria))"),
@@ -112,8 +107,6 @@ M = [
  ('F6 entrega efetivada', Q, PED, "ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: false },", "ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: p.status === 'RECEBIDO' },"),
  ('F7 cotacao efetiva so com recebido', Q, PED, "        COTACAO: { marco: p.inicioCotacao, efetivada: comprado },", "        COTACAO: { marco: p.inicioCotacao, efetivada: p.status === 'RECEBIDO' },"),
  ('F8 atrasada inclui efetivada', Q, PED, "export const ehAtrasada = (b: Bandeira) => !b.efetivada && b.situacao === 'VENCIDO'", "export const ehAtrasada = (b: Bandeira) => b.situacao === 'VENCIDO'"),
- ('F9 linha do tempo ao contrario', Q, PED, "}).sort((a, b) => porData(a.proxima, b.proxima) || a.venda.entrega.localeCompare(b.venda.entrega))", "}).sort((a, b) => porData(b.proxima, a.proxima) || a.venda.entrega.localeCompare(b.venda.entrega))"),
- ('F10 proxima conta as efetivadas', Q, PED, "proxima: menor(bandeiras.filter((b) => !b.efetivada).map((b) => b.data))", "proxima: menor(bandeiras.map((b) => b.data))"),
  ('F11 60 dias a frente', Q, PED, "export const DIAS_DA_LINHA_DO_TEMPO = 90", "export const DIAS_DA_LINHA_DO_TEMPO = 60"),
  ('F12 o quadro sem o estado dos pedidos', S, PED, "registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje)", "[], hoje)"),
  ('F13 o quadro sem o aviso da tabela', S, PED, "    if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)\n", ""),
@@ -124,11 +117,37 @@ M = [
  ('F18 pcp comprado cinza', C, PCP, "export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb',", "export const COR_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: '#16a34a', COMPRADO: '#9ca3af',"),
  ('F19 pcp linha completa nunca', C, PCP, "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'COMPLETO' ? 'sim' : 'nao',", "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'EM_ANDAMENTO' ? 'sim' : 'nao',"),
  ('F20 pcp fora da ordem da entrega', C, PCP, "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => a.entrega.localeCompare(b.entrega) ||", "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => b.entrega.localeCompare(a.entrega) ||"),
- ('F21 pcp abre no calendario', C, PCP, "defaultActiveKey=\"pcp\"", "defaultActiveKey=\"calendario\""),
+ ('F21 pcp abre nos prazos', C, PCP, "defaultActiveKey=\"pcp\"", "defaultActiveKey=\"prazos\""),
  ('F22 cotacao editavel sem a coluna', C, PCP, "disabled={travado || (campo === 'diasCotacao' && !dados.estrutura.cotacao)}", "disabled={travado}"),
  ('F23 bandeira sem a cor do estado', G, PED, "return ehAtrasada(b) ? COR_VENCIDO : COR_DO_ESTADO[status]", "return ehAtrasada(b) ? COR_VENCIDO : COR_DO_ESTADO.ABERTO"),
  ('F25 atrasado vazio', G, PED, "                const atrasadas = visiveis(l.sub.bandeiras).filter(ehAtrasada)\n", "                const atrasadas: Bandeira[] = []\n"),
  ('F26 filtro ignorado', G, PED, "    const visiveis = (bs: Bandeira[]) => bs.filter((b) => tipos.includes(b.tipo))", "    const visiveis = (bs: Bandeira[]) => bs"),
+ # 25/12/2026: o PCP unificado (que cabe no A4) e o funil dos Pedidos pela entrega
+ ('G1 dia da semana deslocado', D, PCP, "const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const", "const DIAS_DA_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'] as const"),
+ ('G2 pcp sem o dia da semana', C, PCP, "        { title: 'Dia', key: 'dia', width: 32, render: (_: unknown, v) => <span data-dia-da-semana=\"\">{diaDaSemana(v.entrega)}</span> },\n", ""),
+ ('G3 impressao em retrato sem tamanho', C, PCP, "  @page { size: A4 landscape; margin: 8mm; }", "  @page { margin: 8mm; }"),
+ ('G4 impressao com o menu', C, PCP, "  body * { visibility: hidden !important; }", ""),
+ ('G5 categoria sem abreviar', C, PCP, "    return `${r.split(/\\s+/)[0].slice(0, 4)}.`", "    return r"),
+ ('G6 imprimir sem imprimir', C, PCP, "onClick={() => window.print()}", "onClick={() => undefined}"),
+ ('G7 celula comprado sem o recebimento', C, PCP, "    if (e === 'COMPRADO') return `comprado · rec. ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`", "    if (e === 'COMPRADO') return 'comprado'"),
+ ('G8 celula vencida sempre recebimento', C, PCP, "c.status === 'ABERTO' && compra !== null && compra < hoje ? `comprar até", "false ? `comprar até"),
+ ('G9 funil pelo cliente', Q, PED, ".sort((a, b) => a.venda.entrega.localeCompare(b.venda.entrega) || (a.venda.cliente ?? '')", ".sort((a, b) => (a.venda.cliente ?? '')"),
+ ('G10 horizonte sem as entregas', Q, PED, "Math.max(DIAS_DA_LINHA_DO_TEMPO, ...abertas))", "Math.max(DIAS_DA_LINHA_DO_TEMPO))"),
+ ('G11 horizonte conta as completas', Q, PED, "blocos.filter((b) => b.venda.situacao !== 'COMPLETO').map(", "blocos.map("),
+ ('G12 horizonte sem teto', Q, PED, "export const DIAS_MAXIMOS_DA_LINHA_DO_TEMPO = 366", "export const DIAS_MAXIMOS_DA_LINHA_DO_TEMPO = 9999"),
+ ('G13 acoes contam a entrega', Q, PED, "        if (x.tipo === 'ENTREGA' || x.efetivada) continue", "        if (x.efetivada) continue"),
+ ('G14 acoes contam as efetivadas', Q, PED, "        if (x.tipo === 'ENTREGA' || x.efetivada) continue", "        if (x.tipo === 'ENTREGA') continue"),
+ ('G15 cabecalho sem o resumo', G, PED, "{(resumo.porDia.get(dia) ?? 0) > 0 && <div", "{false && <div"),
+ ('G16 hoje sem destaque', G, PED, "onHeaderCell: () => ({ style: k === 0 ? { background: 'rgba(234, 88, 12, 0.25)' } : {} }),", "onHeaderCell: () => ({ style: {} }),"),
+ ('G17 resumo sem o filtro', G, PED, "const resumo = useMemo(() => acoesPorDia(visiveisNosBlocos), [visiveisNosBlocos])", "const resumo = useMemo(() => acoesPorDia(blocos), [blocos])"),
+ # 25/12/2026: o modo exemplo
+ ('H1 exemplo em producao', EX, EXE, "    return ambiente !== 'production'", "    return true"),
+ ('H2 exemplo nunca', EX, EXE, "    return ambiente !== 'production'", "    return ambiente === 'production'"),
+ ('H3 exemplo sem a transicao do motor', EX, EXE, "    if (!t.ok) return { ok: false, erro: t.erro }", "    if (!t.ok) return { ok: true, registros: [...registros] }"),
+ ('H4 exemplo envelhece', EX, EXE, "entrega: diasAntes(hoje, -dias),", "entrega: diasAntes('2026-12-25', -dias),"),
+ ('H5 exemplo sem a venda toda recebida', EX, EXE, "        ...COLUNAS.map((c) => rec(1, c, 60, 40)),\n", ""),
+ ('H6 acao do exemplo nao guarda', MX, EXE, "        const novo = { ...estado, registros: r.registros }\n        guardar(novo)", "        const novo = { ...estado, registros: r.registros }"),
+ ('H7 exemplo sem a faixa', MX, EXE, "{ativo && <Alert type=\"info\" showIcon banner", "{false && <Alert type=\"info\" showIcon banner"),
 ]
 vivas=[]
 SO = sys.argv[1:]

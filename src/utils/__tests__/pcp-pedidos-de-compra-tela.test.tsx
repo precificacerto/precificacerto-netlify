@@ -79,21 +79,36 @@ const linhas = (host: HTMLElement) => Array.from(host.querySelectorAll('.ant-tab
 const sub = (host: HTMLElement, chave: string) => linhas(host).find((l) => l.querySelector(`[data-pedido="${chave}"]`)) as HTMLElement
 const bandeira = (l: Element, tipo: string) => l.querySelector(`[data-bandeira="${tipo}"]`) as HTMLElement | null
 
-describe('a linha do tempo: o nome fixo, Atrasado, e um dia por coluna de HOJE a +90', () => {
-    it('as colunas: o nome, Atrasado, Hoje logo ao lado, e os 90 dias seguintes', async () => {
+// 25/12/2026: o funil cronológico que termina na entrega — "Do lado esquerdo [...] o nome do cliente e o time, que é a data da entrega"
+describe('o funil: CLIENTE e ENTREGA fixos, Atrasado, e um dia por coluna de HOJE até a entrega', () => {
+    it('as colunas: o nome, a entrega, Atrasado, Hoje (em destaque) e os dias seguintes, com o dia da semana', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/compras/pedidos')
-        const titulos = Array.from(host.querySelectorAll('.ant-table-thead th')).map((th) => th.textContent)
-        expect(titulos.slice(0, 4)).toEqual(['Cliente / material', 'Atrasado', 'Hoje', '25/12'])
-        expect(titulos[titulos.length - 1]).toBe('24/03')
-        expect(titulos).toHaveLength(2 + 91)
+        const ths = Array.from(host.querySelectorAll('.ant-table-thead th'))
+        // atrasadas: a cotação do vidro da Ana, o recebimento do perfil da Ana e a compra do perfil da Bia
+        expect(ths.slice(0, 3).map((th) => th.textContent)).toEqual(['Cliente / material', 'Entrega', 'Atrasado3 ações'])
+        expect(ths[3].querySelector('[data-cabecalho-do-dia]')?.getAttribute('data-cabecalho-do-dia')).toBe(HOJE)
+        expect(ths[3].textContent).toBe('Hojequi1')
+        expect(ths[3].getAttribute('style')).toContain('rgba(234, 88, 12, 0.25)')
+        expect(ths[4].textContent).toBe('25/12sex')
+        // as duas entregas estão a menos de 90 dias: o horizonte é +90
+        expect(ths).toHaveLength(3 + 91)
+        expect(ths[ths.length - 1].textContent).toContain('24/03')
+        expect(host.querySelector(`[data-coluna-hoje="sim"]`)).not.toBeNull()
     })
-    it('um bloco por venda (o pedido inteiro) com uma sublinha por categoria, da bandeira pendente mais próxima para a mais distante', async () => {
+    it('uma entrega além de 90 dias estica o horizonte até ela: a entrega cai na última coluna', async () => {
+        const longe = { ...DADOS, pedidos: montarPedidos([obra(V1, 'Ana', '2027-04-30')], ['VIDRO'], [VIDRO], [], HOJE) }
+        const host = await montar(longe)
+        const ths = Array.from(host.querySelectorAll('.ant-table-thead th'))
+        expect(ths[ths.length - 1].querySelector('[data-cabecalho-do-dia]')?.getAttribute('data-cabecalho-do-dia')).toBe('2027-04-30')
+        expect(bandeira(sub(host, `${V1}/VIDRO`), 'ENTREGA')!.closest('[data-dia]')?.getAttribute('data-dia')).toBe('2027-04-30')
+    })
+    it('os blocos na ordem da ENTREGA, uma sublinha por categoria; a entrega e o dia da semana na coluna fixa', async () => {
         const host = await montar()
         const ordem = linhas(host).map((l) => l.querySelector('[data-pedido-da-venda]')?.getAttribute('data-pedido-da-venda') ?? l.querySelector('[data-pedido]')?.getAttribute('data-pedido'))
-        expect(ordem).toEqual([V1, `${V1}/VIDRO`, `${V1}/PERFIL`, V2, `${V2}/PERFIL`, `${V2}/VIDRO`])
+        expect(ordem).toEqual([V1, `${V1}/VIDRO`, `${V1}/PERFIL`, V2, `${V2}/VIDRO`, `${V2}/PERFIL`])
         const ana = linhas(host)[0]
-        expect(ana.textContent).toContain('Entrega: 18/01/2027')
+        expect(ana.querySelector('[data-entrega-da-venda]')?.textContent).toBe('18/01/2027seg')
         expect(ana.querySelector('[data-progresso]')?.textContent).toBe('0 de 2 recebidas · 1 compradas')
         expect(ana.querySelector('[data-atrasadas-da-venda]')?.textContent).toBe('2')
     })
@@ -132,6 +147,17 @@ describe('a linha do tempo: o nome fixo, Atrasado, e um dia por coluna de HOJE a
         const l = sub(host, `${V1}/VIDRO`)
         expect(bandeira(l, 'COTACAO')).toBeNull()
         expect(bandeira(l, 'COMPRA')).not.toBeNull()
+    })
+    it('o resumo de cada dia conta as ações do comprador (sem a entrega), e respeita o filtro das bandeiras', async () => {
+        const host = await montar()
+        const acoes = (dia: string) => host.querySelector(`[data-cabecalho-do-dia="${dia}"] [data-acoes-do-dia]`)?.textContent ?? null
+        // Ana: compra do vidro hoje; recebimento do vidro 08/01. Bia: perfil recebimento 11/01
+        expect(acoes(HOJE)).toBe('1')
+        expect(acoes('2027-01-08')).toBe('1')
+        expect(acoes('2027-01-11')).toBe('1')
+        expect(acoes('2027-01-18')).toBeNull()
+        await act(async () => { (host.querySelector('[data-filtro-das-bandeiras] input[value="COMPRA"]') as HTMLInputElement).click() })
+        expect(acoes(HOJE)).toBeNull()
     })
 })
 

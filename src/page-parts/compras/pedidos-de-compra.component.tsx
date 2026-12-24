@@ -1,24 +1,24 @@
 /**
- * PRODUÇÃO › PEDIDOS — a tela do comprador (dono do produto, 24/12/2026), registrado como foi dito: "Os pedidos, eles vão ter quase a mesma
- * cronologia do PCP, só que eles terão em dias após o nome do cliente, que é uma coluna, eles terão a sequência de dias em colunas. Então, cada
- * dia vai ser uma coluna. E vamos dizer que vai ter mais 90 dias à frente. [...] quanto mais próximo da entrega, mais próximo do nome [...] vai
- * ser como se fosse um gráfico caindo em direção ao nome. [...] E aí nós vamos ter como se fosse bandeiras, né? Data limite da compra [...] eu
- * preciso de 5 dias para fazer um orçamento de vidro [...] vai ficar meio que quadradinhos assim, subindo".
+ * PRODUÇÃO › PEDIDOS — a tela do comprador, um FUNIL CRONOLÓGICO que termina na entrega (dono do produto, 25/12/2026), registrado como foi dito:
+ * "vai ter que ser um pouco diferente o modelo que eu havia dito. Vamos lá. Do lado esquerdo vai ser o dia, vai ser o nome do cliente e o time,
+ * que é a data da entrega. E aí começa o dia tal, aqui, o dia 1 [...] eu tenho que comprar as coisas que vão sair lá em 3 de março. Então lá na
+ * última coluna nós temos que ter a data de saída, é a data de entrega [...] um efeito cascata. Eu vou ter que comprar 60 dias antes o perfil, 20
+ * dias antes o vidro [...] eu sei que na coluna do dia 1 eu tenho que fazer isso, na coluna do dia 2 eu tenho que fazer isso".
  *
- * A LINHA DO TEMPO: um bloco por venda (o pedido inteiro: cliente, entrega, situação e progresso) com uma sublinha por categoria; a 1ª coluna
- * (o nome) fica fixa; ao lado dela, a coluna ATRASADO (as bandeiras de antes de hoje que não foram efetivadas — escolha do assistente: hoje
- * fica limpo para o que vence hoje, e o atrasado fica grudado no nome, que é o lugar do mais urgente); depois uma coluna por dia, de HOJE a
- * +90. Cada sublinha leva as quatro bandeiras da "engenharia de cronograma" (início da cotação, limite de compra, limite de recebimento,
- * entrega/instalação) no seu dia — a escada que cai em direção ao nome com o passar dos dias. As regras moram em
- * `src/utils/pcp/pedidos-de-compra.ts` (puras e testadas); as ações gravam pela rota, e o PCP lê o mesmo estado (`lerQuadroDoPcp`).
+ * Colunas fixas: CLIENTE / material, ENTREGA (data e dia da semana) e ATRASADO (as bandeiras de antes de hoje não efetivadas, em vermelho);
+ * depois um dia por coluna, de HOJE (em destaque) até a maior entrega das vendas abertas (no mínimo +90), com a data, o dia da semana e quantas
+ * ações do comprador caem no dia. Um bloco por venda, na ordem da ENTREGA, com uma sublinha por categoria; em cada sublinha a cascata reversa
+ * (C início da cotação → $ limite de compra → R limite de recebimento → E entrega) — a escada que anda para a entrega. As cores são as do PCP
+ * ("verde recebido, azul comprado, cinza não comprado, vermelho prazo vencido"). As regras moram em `src/utils/pcp/pedidos-de-compra.ts` (puras
+ * e testadas); as ações gravam pela rota, e o PCP lê o mesmo estado (`lerQuadroDoPcp`).
  */
 import React, { useCallback, useMemo, useState } from 'react'
 import { Alert, Button, Checkbox, DatePicker, Modal, Popover, Space, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs, { type Dayjs } from 'dayjs'
-import { dataBR } from '@/utils/pcp/datas-do-pcp'
+import { dataBR, diaDaSemana } from '@/utils/pcp/datas-do-pcp'
 import {
-    ORDEM_DAS_BANDEIRAS, ROTULO_DA_BANDEIRA, diasDaLinhaDoTempo, ehAtrasada, linhaDoTempo,
+    ORDEM_DAS_BANDEIRAS, ROTULO_DA_BANDEIRA, acoesPorDia, diasDaLinhaDoTempo, ehAtrasada, linhaDoTempo,
     type Acao, type Bandeira, type PedidoDaVenda, type PedidoDeCompra, type SublinhaDoTempo, type TipoDeBandeira,
 } from '@/utils/pcp/pedidos-de-compra'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
@@ -154,8 +154,13 @@ export function LinhaDoTempoDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
     const [erroGeral, setErroGeral] = useState<string | null>(null)
     const [materiaisDe, setMateriaisDe] = useState<Celula | null>(null)
     const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
-    const dias = useMemo(() => diasDaLinhaDoTempo(dados.hoje), [dados.hoje])
     const blocos = useMemo(() => linhaDoTempo(dados.pedidos, dados.hoje), [dados])
+    const dias = useMemo(() => diasDaLinhaDoTempo(dados.hoje, blocos), [dados.hoje, blocos])
+    const visiveisNosBlocos = useMemo(
+        () => blocos.map((b) => ({ ...b, sublinhas: b.sublinhas.map((x) => ({ ...x, bandeiras: x.bandeiras.filter((y) => tipos.includes(y.tipo)) })) })),
+        [blocos, tipos],
+    )
+    const resumo = useMemo(() => acoesPorDia(visiveisNosBlocos), [visiveisNosBlocos])
     const linhas: Linha[] = blocos.flatMap((b) => [
         { tipo: 'venda' as const, chave: b.venda.vendaId, venda: b.venda, atrasadas: b.sublinhas.reduce((n, x) => n + x.bandeiras.filter(ehAtrasada).length, 0) },
         ...b.sublinhas.map((sub) => ({ tipo: 'sub' as const, chave: sub.pedido.chave, sub })),
@@ -165,7 +170,7 @@ export function LinhaDoTempoDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
 
     const colunas: ColumnsType<Linha> = [
         {
-            title: 'Cliente / material', key: 'nome', fixed: 'left', width: 250,
+            title: 'Cliente / material', key: 'nome', fixed: 'left', width: 240,
             render: (_: unknown, l) => {
                 if (l.tipo === 'venda') {
                     const v = l.venda
@@ -173,7 +178,6 @@ export function LinhaDoTempoDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
                         <div data-pedido-da-venda={v.vendaId} style={{ whiteSpace: 'nowrap' }}>
                             <strong>{v.cliente ?? 'cliente não informado'}</strong>
                             {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
-                            <div style={{ fontSize: 12 }}>Entrega: <strong>{dataBR(v.entrega)}</strong></div>
                             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                                 <Tag color={TAG_DA_SITUACAO[v.situacao]} data-situacao-do-pedido={v.situacao} style={{ marginInlineEnd: 0 }}>{ROTULO_DA_SITUACAO[v.situacao]}</Tag>
                                 <span data-progresso="" style={{ fontSize: 12, color: 'var(--color-neutral-500)' }}>{v.recebidas} de {v.total} recebidas · {v.compradas} compradas</span>
@@ -205,7 +209,15 @@ export function LinhaDoTempoDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
             },
         },
         {
-            title: 'Atrasado', key: 'atrasado', fixed: 'left', width: 96, align: 'center',
+            // "do lado esquerdo vai ser [...] o nome do cliente e o time, que é a data da entrega"
+            title: 'Entrega', key: 'entrega', fixed: 'left', width: 82,
+            render: (_: unknown, l) => (l.tipo === 'venda'
+                ? <div data-entrega-da-venda={l.venda.entrega} style={{ whiteSpace: 'nowrap' }}><strong>{dataBR(l.venda.entrega)}</strong><div style={{ fontSize: 11 }}>{diaDaSemana(l.venda.entrega)}</div></div>
+                : null),
+        },
+        {
+            title: <span>Atrasado{resumo.atrasadas > 0 && <div data-atrasadas-total="" style={{ color: '#dc2626', fontSize: 11 }}>{resumo.atrasadas} ações</div>}</span>,
+            key: 'atrasado', fixed: 'left', width: 90, align: 'center',
             render: (_: unknown, l) => {
                 if (l.tipo === 'venda') return l.atrasadas > 0 ? <Tag color="red" data-atrasadas-da-venda="">{l.atrasadas}</Tag> : null
                 const atrasadas = visiveis(l.sub.bandeiras).filter(ehAtrasada)
@@ -214,13 +226,19 @@ export function LinhaDoTempoDosPedidos({ dados, aoAgir, lerMateriais }: Props) {
             },
         },
         ...dias.map((dia, k) => ({
+            // o cabeçalho do dia: a data, o dia da semana e quantas ações do comprador caem nele ("na coluna do dia 1 eu tenho que comprar...")
             title: (
                 <Tooltip title={dataBR(dia)}>
-                    <span style={{ fontSize: 10, fontWeight: k === 0 ? 700 : 400 }}>{k === 0 ? 'Hoje' : `${dia.slice(8, 10)}/${dia.slice(5, 7)}`}</span>
+                    <div data-cabecalho-do-dia={dia} style={{ fontSize: 10, lineHeight: 1.2, fontWeight: k === 0 ? 700 : 400 }}>
+                        <div>{k === 0 ? 'Hoje' : `${dia.slice(8, 10)}/${dia.slice(5, 7)}`}</div>
+                        <div style={{ color: 'var(--color-neutral-500)' }}>{diaDaSemana(dia)}</div>
+                        {(resumo.porDia.get(dia) ?? 0) > 0 && <div data-acoes-do-dia={resumo.porDia.get(dia)} style={{ background: '#111827', color: '#fff', borderRadius: 8, marginTop: 1 }}>{resumo.porDia.get(dia)}</div>}
+                    </div>
                 </Tooltip>
             ),
-            key: `d-${dia}`, width: 30, align: 'center' as const,
-            onCell: () => ({ style: { padding: 0, background: k === 0 ? 'rgba(234, 88, 12, 0.06)' : undefined } }),
+            key: `d-${dia}`, width: 34, align: 'center' as const,
+            onHeaderCell: () => ({ style: k === 0 ? { background: 'rgba(234, 88, 12, 0.25)' } : {} }),
+            onCell: () => ({ 'data-coluna-hoje': k === 0 ? 'sim' : undefined, style: { padding: 0, background: k === 0 ? 'rgba(234, 88, 12, 0.10)' : undefined } } as React.HTMLAttributes<HTMLElement>),
             render: (_: unknown, l: Linha) => {
                 if (l.tipo === 'venda') return null
                 const doDia = visiveis(l.sub.bandeiras).filter((b) => b.data === dia)

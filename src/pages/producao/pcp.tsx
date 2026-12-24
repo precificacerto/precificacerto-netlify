@@ -8,6 +8,7 @@ import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { PainelDoPcp, type DadosDoPcp } from '@/page-parts/pcp/pcp.component'
 import type { PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { ControleDoExemplo, useModoExemplo } from '@/page-parts/pcp/modo-exemplo.component'
 
 export default function Pcp() {
     const { canView } = usePermissions()
@@ -36,13 +37,23 @@ export default function Pcp() {
             return 'Falha ao gravar os prazos.'
         }
     }, [carregar])
+    // o MODO EXEMPLO (25/12/2026): só fora da produção; nada é gravado
+    const exemplo = useModoExemplo()
 
     if (!podeVer) return <Layout title="PCP"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
         <Layout title="PCP" subtitle="Programa de Controle de Produção — compras e recebimentos de material por obra">
-            {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
-            {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
-            {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} />}
+            <ControleDoExemplo disponivel={exemplo.disponivel} ativo={exemplo.ativo} alternar={exemplo.alternar} />
+            {exemplo.quadro ? (
+                // no exemplo os prazos não se editam (seriam gravados no banco)
+                <PainelDoPcp dados={{ ...exemplo.quadro, podeEditar: false }} aoGravarPrazos={async () => 'No modo exemplo os prazos não são gravados.'} />
+            ) : (
+                <>
+                    {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
+                    {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
+                    {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} />}
+                </>
+            )}
         </Layout>
     )
 }

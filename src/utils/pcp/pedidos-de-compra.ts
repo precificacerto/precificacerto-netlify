@@ -137,23 +137,6 @@ export function limiteNoModo(p: Pick<PedidoDeCompra, 'limiteCompra' | 'limiteRec
     return m.estado === 'DATA' ? m.data : null
 }
 
-/** Os dias das colunas da grade, de `inicio` a `fim`. Período invertido ou maior que 120 dias é erro de quem chama. */
-export function diasDaGrade(inicio: string, fim: string): string[] {
-    const n = diasAte(fim, inicio)
-    if (n < 0 || n > 120) throw new Error(`período da grade fora de 0 a 120 dias: ${inicio} a ${fim}`)
-    return Array.from({ length: n + 1 }, (_, i) => diasAntes(inicio, -i))
-}
-
-/** A frase do destaque, para a legenda e para o título da célula. */
-export const FRASE_DO_DESTAQUE: Record<Destaque, Record<ModoDaGrade, string>> = {
-    EFETIVADO: { COMPRA: 'comprado', RECEBIMENTO: 'recebido' },
-    VENCIDO: { COMPRA: 'compra vencida', RECEBIMENTO: 'não chegou: ir atrás do material' },
-    HOJE: { COMPRA: 'comprar hoje', RECEBIMENTO: 'tem de chegar hoje' },
-    PROXIMO: { COMPRA: 'comprar nos próximos 7 dias', RECEBIMENTO: 'chega nos próximos 7 dias' },
-    FUTURO: { COMPRA: 'no prazo', RECEBIMENTO: 'no prazo' },
-    SEM_PRAZO: { COMPRA: 'prazo não configurado', RECEBIMENTO: 'prazo não configurado' },
-}
-
 
 /**
  * A CÉLULA DO PCP (dono do produto, 24/12/2026): "Cada célula diz se o material daquela categoria JÁ ESTÁ NA EMPRESA ou não" e "o PCP já fica
@@ -200,30 +183,46 @@ export function bandeirasDoPedido(p: PedidoDeCompra, hoje: string): Bandeira[] {
 /** Atrasada: antes de hoje e não efetivada (vai para a coluna "Atrasado", junto ao nome). */
 export const ehAtrasada = (b: Bandeira) => !b.efetivada && b.situacao === 'VENCIDO'
 
-export type SublinhaDoTempo = { pedido: PedidoDeCompra; bandeiras: Bandeira[]; proxima: string | null }
-export type LinhaDoTempo = { venda: PedidoDaVenda; sublinhas: SublinhaDoTempo[]; proxima: string | null }
+export type SublinhaDoTempo = { pedido: PedidoDeCompra; bandeiras: Bandeira[] }
+export type LinhaDoTempo = { venda: PedidoDaVenda; sublinhas: SublinhaDoTempo[] }
 
 /**
- * A linha do tempo: um bloco por venda (o pedido inteiro) com uma sublinha por categoria. `proxima` é a data da bandeira PENDENTE mais próxima
- * (a não efetivada de menor data, inclusive as atrasadas; a entrega conta como pendente); as vendas e as sublinhas vêm da mais urgente para a
- * menos urgente, e sem bandeira pendente vão para o fim.
+ * O FUNIL DOS PEDIDOS (dono do produto, 25/12/2026: "vai ter que ser um pouco diferente o modelo que eu havia dito [...] Do lado esquerdo vai ser
+ * o dia, vai ser o nome do cliente e o time, que é a data da entrega [...] lá na última coluna nós temos que ter a data de saída, é a data de
+ * entrega"). Um bloco por venda (o pedido inteiro) com uma sublinha por categoria, na ORDEM DA DATA DE ENTREGA (depois o cliente); as sublinhas
+ * na ordem das colunas do PCP. A cascata reversa de cada sublinha (cotação → compra → recebimento → entrega) anda para a entrega da venda.
  */
 export function linhaDoTempo(celulas: readonly PedidoDeCompra[], hoje: string): LinhaDoTempo[] {
-    const menor = (datas: Array<string | null>) => datas.filter((d): d is string => d !== null).sort()[0] ?? null
-    const porData = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1)
-    return pedidosPorVenda(celulas).map((venda) => {
-        const sublinhas = venda.celulas.map((pedido) => {
-            const bandeiras = bandeirasDoPedido(pedido, hoje)
-            return { pedido, bandeiras, proxima: menor(bandeiras.filter((b) => !b.efetivada).map((b) => b.data)) }
-        }).sort((a, b) => porData(a.proxima, b.proxima))
-        return { venda, sublinhas, proxima: menor(sublinhas.map((x) => x.proxima)) }
-    }).sort((a, b) => porData(a.proxima, b.proxima) || a.venda.entrega.localeCompare(b.venda.entrega))
+    return pedidosPorVenda(celulas)
+        .map((venda) => ({ venda, sublinhas: venda.celulas.map((pedido) => ({ pedido, bandeiras: bandeirasDoPedido(pedido, hoje) })) }))
+        .sort((a, b) => a.venda.entrega.localeCompare(b.venda.entrega) || (a.venda.cliente ?? '').localeCompare(b.venda.cliente ?? '', 'pt-BR') || a.venda.vendaId.localeCompare(b.venda.vendaId))
 }
 
-/** Os dias das colunas da linha do tempo: HOJE (logo ao lado do nome) até +90 à direita. */
+/**
+ * Os dias das colunas: de HOJE até a maior entrega das vendas ABERTAS (as que ainda não estão completas), no mínimo +90, para que a entrega de
+ * cada venda caia na sua coluna. Teto de um ano (`DIAS_MAXIMOS_DA_LINHA_DO_TEMPO`): a entrega mais distante que isso fica fora, e a tela o diz.
+ */
 export const DIAS_DA_LINHA_DO_TEMPO = 90
-export function diasDaLinhaDoTempo(hoje: string, dias = DIAS_DA_LINHA_DO_TEMPO): string[] {
-    return diasDaGrade(hoje, diasAntes(hoje, -dias))
+export const DIAS_MAXIMOS_DA_LINHA_DO_TEMPO = 366
+export function diasDaLinhaDoTempo(hoje: string, blocos: readonly LinhaDoTempo[] = []): string[] {
+    const abertas = blocos.filter((b) => b.venda.situacao !== 'COMPLETO').map((b) => diasAte(b.venda.entrega, hoje))
+    const dias = Math.min(DIAS_MAXIMOS_DA_LINHA_DO_TEMPO, Math.max(DIAS_DA_LINHA_DO_TEMPO, ...abertas))
+    return Array.from({ length: dias + 1 }, (_, i) => diasAntes(hoje, -i))
+}
+
+/**
+ * O RESUMO DE CADA DIA ("na coluna do dia 1 eu tenho que comprar, orçar o pedido tal"): quantas AÇÕES do comprador caem no dia — as bandeiras de
+ * cotação, compra e recebimento não efetivadas. A entrega não é ação do comprador e não conta. As atrasadas contam em `atrasadas`.
+ */
+export function acoesPorDia(blocos: readonly LinhaDoTempo[]): { porDia: Map<string, number>; atrasadas: number } {
+    const porDia = new Map<string, number>()
+    let atrasadas = 0
+    for (const b of blocos) for (const s of b.sublinhas) for (const x of s.bandeiras) {
+        if (x.tipo === 'ENTREGA' || x.efetivada) continue
+        if (ehAtrasada(x)) { atrasadas += 1; continue }
+        porDia.set(x.data, (porDia.get(x.data) ?? 0) + 1)
+    }
+    return { porDia, atrasadas }
 }
 
 // ── AS AÇÕES (a rota valida antes de gravar; o banco confere de novo pelas CHECKs) ───────────────────────────────────────────────────────

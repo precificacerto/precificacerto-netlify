@@ -3,6 +3,9 @@ const path = require('path')
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // O ambiente da Vercel no cliente ('production', 'preview', 'development'; vazio no local): o MODO EXEMPLO do PCP e dos Pedidos só aparece fora
+  // da produção (`src/utils/pcp/pcp-exemplo.ts`). Vem do VERCEL_ENV do build, para não depender da opção de expor as variáveis de sistema.
+  env: { NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV || '' },
   eslint: {
     ignoreDuringBuilds: true,
   },

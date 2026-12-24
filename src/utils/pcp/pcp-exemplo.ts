@@ -1,0 +1,96 @@
+/**
+ * O MODO EXEMPLO do PCP e dos Pedidos (dono do produto, 25/12/2026: "eu preciso que você insira clientes fake, só para fazer o teste se está
+ * funcionando"). O banco de produção é só leitura para o assistente, e o preview usa o MESMO banco: por isso NADA é gravado — o exemplo vive só na
+ * tela, e só fora da produção (`exemploDisponivel`).
+ *
+ * A fixture é pura e relativa a HOJE (nunca envelhece) e passa pelas MESMAS funções do motor que os dados reais usam (`montarPedidos`, e daí o
+ * cronograma, as bandeiras e as cores; `proximoEstado` para as ações): o exemplo prova o motor, não um desenho à parte.
+ */
+import { diasAntes, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { montarPedidos, proximoEstado, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
+
+/**
+ * O exemplo aparece fora da produção: no preview e no local. `NEXT_PUBLIC_VERCEL_ENV` é posto pelo `next.config.js` a partir do `VERCEL_ENV` da
+ * Vercel ('production', 'preview' ou 'development'); vazio no `npm run dev` — que também mostra.
+ */
+export function exemploDisponivel(ambiente: string | undefined = process.env.NEXT_PUBLIC_VERCEL_ENV): boolean {
+    return ambiente !== 'production'
+}
+
+export const FAIXA_DO_EXEMPLO = 'Dados de exemplo — nada é gravado. As ações mudam só esta tela (e o PCP, nesta aba do navegador).'
+
+export const CATEGORIAS_DO_EXEMPLO = [
+    { chave: 'PERFIL', rotulo: 'Perfil', ordem: 1, usada: true },
+    { chave: 'FERRAGENS', rotulo: 'Ferragens', ordem: 4, usada: true },
+    { chave: 'ACESSORIOS_VEDACAO', rotulo: 'Acessórios', ordem: 5, usada: true },
+    { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6, usada: true },
+    { chave: 'VEDACAO', rotulo: 'Vedação', ordem: 8, usada: true },
+]
+const COLUNAS = CATEGORIAS_DO_EXEMPLO.map((c) => c.chave)
+
+/** Os prazos do exemplo (pedido de 25/12/2026): Perfil 60/45/30 e 5 de cotação; Vidro 25/10/5 e 5; Ferragens 30/20/10 e 3. Acessórios e Vedação: 20/10/5 e 2. */
+export const PRAZOS_DO_EXEMPLO: PrazoDaCategoria[] = [
+    { categoria: 'PERFIL', diasCompra: 60, diasRecebimento: 45, diasPreparo: 30, diasCotacao: 5 },
+    { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 },
+    { categoria: 'FERRAGENS', diasCompra: 30, diasRecebimento: 20, diasPreparo: 10, diasCotacao: 3 },
+    { categoria: 'ACESSORIOS_VEDACAO', diasCompra: 20, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 2 },
+    { categoria: 'VEDACAO', diasCompra: 20, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 2 },
+]
+
+const id = (n: number) => `e0000000-0000-4000-8000-00000000000${n}`
+/** As vendas fictícias: entregas de hoje+10 a hoje+120 (a de +70 a +95 cai em março quando hoje é o fim de dezembro). */
+const OBRAS: Array<{ n: number; dias: number }> = [
+    { n: 1, dias: 10 }, { n: 2, dias: 25 }, { n: 3, dias: 40 }, { n: 4, dias: 55 }, { n: 5, dias: 70 }, { n: 6, dias: 95 }, { n: 7, dias: 120 },
+]
+export function obrasDoExemplo(hoje: string): ObraDoPcp[] {
+    return OBRAS.map(({ n, dias }) => ({
+        vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n} – Obra Teste`, entrega: diasAntes(hoje, -dias), itens: [] as ObraDoPcp['itens'],
+    }))
+}
+
+/**
+ * Os estados iniciais (relativos a hoje): a venda 1 toda recebida; na 2 o perfil comprado com o recebimento vencido; na 3 o perfil com a compra
+ * vencida e não comprado; comprados e recebidos espalhados; o resto não comprado.
+ */
+export function registrosDoExemplo(hoje: string): RegistroDoPedido[] {
+    const antes = (d: number) => diasAntes(hoje, d)
+    const rec = (n: number, categoria: string, compra: number, receb: number): RegistroDoPedido =>
+        ({ vendaId: id(n), categoria, status: 'RECEBIDO', compradoEm: antes(compra), recebidoEm: antes(receb) })
+    const comp = (n: number, categoria: string, compra: number): RegistroDoPedido =>
+        ({ vendaId: id(n), categoria, status: 'COMPRADO', compradoEm: antes(compra), recebidoEm: null })
+    return [
+        ...COLUNAS.map((c) => rec(1, c, 60, 40)),
+        comp(2, 'PERFIL', 50), rec(2, 'VIDRO', 15, 5), comp(2, 'FERRAGENS', 8),
+        rec(3, 'FERRAGENS', 12, 2),
+        comp(4, 'PERFIL', 3), comp(4, 'VIDRO', 1),
+    ]
+}
+
+/** As células (venda × categoria) do exemplo, pelo MESMO montador dos dados reais. */
+export function pedidosDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje)): PedidoDeCompra[] {
+    return montarPedidos(obrasDoExemplo(hoje), COLUNAS, PRAZOS_DO_EXEMPLO, registros, hoje)
+}
+
+/** O quadro do exemplo, na forma que as duas telas recebem da rota (o mesmo de `lerQuadroDoPcp`). */
+export function quadroDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje)) {
+    return {
+        hoje,
+        categorias: CATEGORIAS_DO_EXEMPLO,
+        colunas: COLUNAS,
+        prazos: PRAZOS_DO_EXEMPLO,
+        obras: obrasDoExemplo(hoje),
+        pedidos: pedidosDoExemplo(hoje, registros),
+        estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true },
+        avisos: [] as string[],
+        podeEditar: true,
+    }
+}
+
+/** A ação no exemplo: a MESMA transição da rota (`proximoEstado`), aplicada só à lista local. */
+export function agirNoExemplo(registros: readonly RegistroDoPedido[], acao: AcaoValidada): { ok: true; registros: RegistroDoPedido[]; erro?: undefined } | { ok: false; erro: string; registros?: undefined } {
+    const atual = registros.find((r) => r.vendaId === acao.vendaId && r.categoria === acao.categoria)
+    const t = proximoEstado(atual ? { status: atual.status, compradoEm: atual.compradoEm, recebidoEm: atual.recebidoEm } : { status: 'ABERTO', compradoEm: null, recebidoEm: null }, acao)
+    if (!t.ok) return { ok: false, erro: t.erro }
+    const novo: RegistroDoPedido = { vendaId: acao.vendaId, categoria: acao.categoria, ...t.estado }
+    return { ok: true, registros: [...registros.filter((r) => r !== atual), novo] }
+}
