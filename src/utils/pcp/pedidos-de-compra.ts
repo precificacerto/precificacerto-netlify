@@ -1,0 +1,164 @@
+/**
+ * OS PEDIDOS DE COMPRA — módulo PURO (sem rede, sem banco, sem relógio: `hoje` é argumento).
+ *
+ * O pedido do dono do produto (24/12/2026), registrado como foi dito: "o menu de compra. De compras, ele vai ter pedidos e vai ter compras. Esses
+ * pedidos, eles vão existir a partir do PCP. Então, efetivou a venda lá dentro do comercial das vendas, foi para o PCP já definiu ali as datas de
+ * necessidade de compra, de período, e essas datas de necessidade para a entrega devem estar vinculadas aos pedidos, aos componentes, aos perfis
+ * daquele cliente que vai estar lá dentro dos pedidos." E, no mesmo dia: "Dentro de pedidos, que vai ser o local onde vamos guardar a informação
+ * das compras: em que momento tem que estar o limite de compra, limite de receber o material e limite de efetivar a compra. Vamos fazer aquela
+ * tabela, que seria um calendário, numa versão em que a LINHA representa o CLIENTE e o MATERIAL, e a COLUNA representa o DIA, com 2 filtros:
+ * data limite de compra, e o outro é data limite de recebimento — com ele já fica ajustado para a pessoa saber: o material não chegou, então eu
+ * tenho que ir atrás desse material."
+ *
+ * A DECISÃO (recomendação do assistente aceita pelo dono do produto): PEDIDOS = o que precisa ser comprado — UM POR OBRA × CATEGORIA, nascido da
+ * venda efetivada (a obra do PCP) com as datas limite do PCP; o ciclo é ABERTO → COMPRADO → RECEBIDO.
+ *
+ * AS REGRAS (e por que cada uma):
+ *  - as DATAS LIMITE não são gravadas no pedido: são a referência viva do PCP (entrega do orçamento − dias da categoria), lidas na hora
+ *    (`fato-vs-referencia.md`): mudar a previsão de entrega ou o prazo da categoria muda o limite de todo pedido em aberto, sem segunda cópia
+ *    (`copia-divergente.md`). O que o pedido GRAVA são os FATOS: a data em que a compra foi efetivada e a do recebimento;
+ *  - o pedido em aberto não precisa de linha no banco: obra × categoria sem registro é ABERTO (a linha nasce na primeira ação);
+ *  - prazo não configurado é SEM_PRAZO, nunca 0 (`ausente-vs-falso.md`): a linha aparece, sem marca no calendário;
+ *  - o destaque por modo: na COMPRA, efetivado = comprado ou recebido; no RECEBIMENTO, efetivado = recebido. O que não foi efetivado leva a
+ *    situação da data limite (vencido, hoje, próximos 7 dias, no prazo) — vencido no recebimento é "ir atrás do material".
+ */
+import { DIAS_DA_JANELA_PROXIMA, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+
+export type StatusDoPedido = 'ABERTO' | 'COMPRADO' | 'RECEBIDO'
+export type ModoDaGrade = 'COMPRA' | 'RECEBIMENTO'
+export type RegistroDoPedido = { vendaId: string; categoria: string; status: StatusDoPedido; compradoEm: string | null; recebidoEm: string | null }
+
+export type PedidoDeCompra = {
+    chave: string
+    vendaId: string
+    codigoDaVenda: string | null
+    cliente: string | null
+    entrega: string
+    categoria: string
+    limiteCompra: Marco
+    limiteRecebimento: Marco
+    status: StatusDoPedido
+    compradoEm: string | null
+    recebidoEm: string | null
+}
+
+export const chaveDoPedido = (vendaId: string, categoria: string) => `${vendaId}/${categoria}`
+
+/**
+ * Os pedidos: cada obra × cada categoria-coluna do PCP, mais as categorias que já têm registro para a obra (o comprado não some se a categoria
+ * deixar de ser coluna). Ordem: pela entrega, depois pelo cliente, depois pela ordem das colunas.
+ */
+export function montarPedidos(
+    obras: readonly ObraDoPcp[], colunas: readonly string[], prazos: readonly PrazoDaCategoria[], registros: readonly RegistroDoPedido[], hoje: string,
+): PedidoDeCompra[] {
+    const prazoDe = new Map(prazos.map((p) => [p.categoria, p]))
+    const registroDe = new Map(registros.map((r) => [chaveDoPedido(r.vendaId, r.categoria), r]))
+    const fora: PedidoDeCompra[] = []
+    for (const o of [...obras].sort((a, b) => (a.entrega < b.entrega ? -1 : a.entrega > b.entrega ? 1 : (a.cliente ?? '').localeCompare(b.cliente ?? '', 'pt-BR') || a.vendaId.localeCompare(b.vendaId)))) {
+        const extras = registros.filter((r) => r.vendaId === o.vendaId && !colunas.includes(r.categoria)).map((r) => r.categoria).sort()
+        for (const categoria of [...colunas, ...extras]) {
+            const m = marcosDaCategoria(o.entrega, categoria, prazoDe.get(categoria), hoje)
+            const r = registroDe.get(chaveDoPedido(o.vendaId, categoria))
+            fora.push({
+                chave: chaveDoPedido(o.vendaId, categoria),
+                vendaId: o.vendaId,
+                codigoDaVenda: o.codigoDaVenda,
+                cliente: o.cliente,
+                entrega: o.entrega,
+                categoria,
+                limiteCompra: m.compra,
+                limiteRecebimento: m.recebimento,
+                status: r?.status ?? 'ABERTO',
+                compradoEm: r?.compradoEm ?? null,
+                recebidoEm: r?.recebidoEm ?? null,
+            })
+        }
+    }
+    return fora
+}
+
+export type Destaque = 'EFETIVADO' | 'VENCIDO' | 'HOJE' | 'PROXIMO' | 'FUTURO' | 'SEM_PRAZO'
+
+/** O destaque da linha no modo da grade. Efetivado vence a data (o que foi comprado em atraso não é mais "ir atrás"). */
+export function destaqueDoPedido(p: Pick<PedidoDeCompra, 'status' | 'limiteCompra' | 'limiteRecebimento'>, modo: ModoDaGrade, hoje: string): Destaque {
+    const efetivado = modo === 'COMPRA' ? p.status !== 'ABERTO' : p.status === 'RECEBIDO'
+    if (efetivado) return 'EFETIVADO'
+    const marco = modo === 'COMPRA' ? p.limiteCompra : p.limiteRecebimento
+    if (marco.estado === 'SEM_PRAZO') return 'SEM_PRAZO'
+    return situacaoDaData(marco.data, hoje, DIAS_DA_JANELA_PROXIMA)
+}
+
+/** A data limite do modo, ou nulo sem prazo. */
+export function limiteNoModo(p: Pick<PedidoDeCompra, 'limiteCompra' | 'limiteRecebimento'>, modo: ModoDaGrade): string | null {
+    const m = modo === 'COMPRA' ? p.limiteCompra : p.limiteRecebimento
+    return m.estado === 'DATA' ? m.data : null
+}
+
+/** Os dias das colunas da grade, de `inicio` a `fim`. Período invertido ou maior que 120 dias é erro de quem chama. */
+export function diasDaGrade(inicio: string, fim: string): string[] {
+    const n = diasAte(fim, inicio)
+    if (n < 0 || n > 120) throw new Error(`período da grade fora de 0 a 120 dias: ${inicio} a ${fim}`)
+    return Array.from({ length: n + 1 }, (_, i) => diasAntes(inicio, -i))
+}
+
+/** A frase do destaque, para a legenda e para o título da célula. */
+export const FRASE_DO_DESTAQUE: Record<Destaque, Record<ModoDaGrade, string>> = {
+    EFETIVADO: { COMPRA: 'comprado', RECEBIMENTO: 'recebido' },
+    VENCIDO: { COMPRA: 'compra vencida', RECEBIMENTO: 'não chegou: ir atrás do material' },
+    HOJE: { COMPRA: 'comprar hoje', RECEBIMENTO: 'tem de chegar hoje' },
+    PROXIMO: { COMPRA: 'comprar nos próximos 7 dias', RECEBIMENTO: 'chega nos próximos 7 dias' },
+    FUTURO: { COMPRA: 'no prazo', RECEBIMENTO: 'no prazo' },
+    SEM_PRAZO: { COMPRA: 'prazo não configurado', RECEBIMENTO: 'prazo não configurado' },
+}
+
+// ── AS AÇÕES (a rota valida antes de gravar; o banco confere de novo pelas CHECKs) ───────────────────────────────────────────────────────
+
+export type Acao = 'COMPRAR' | 'RECEBER' | 'REABRIR'
+export type AcaoValidada = { vendaId: string; categoria: string; acao: Acao; data: string | null }
+export type ResultadoDaAcao = { ok: true; acao: AcaoValidada; erro?: undefined } | { ok: false; erro: string; acao?: undefined }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Valida o corpo do PUT: a venda (uuid), a categoria do catálogo, a ação e a data (obrigatória em COMPRAR e RECEBER, ausente em REABRIR). */
+export function validarAcao(corpo: unknown, conhecidas: ReadonlySet<string>, hoje: string): ResultadoDaAcao {
+    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return { ok: false, erro: 'Envie o pedido (vendaId, categoria, acao, data).' }
+    const x = corpo as Record<string, unknown>
+    const extra = Object.keys(x).find((k) => !['vendaId', 'categoria', 'acao', 'data'].includes(k))
+    if (extra) return { ok: false, erro: `Campo desconhecido "${extra}".` }
+    const vendaId = typeof x.vendaId === 'string' ? x.vendaId.trim() : ''
+    if (!UUID.test(vendaId)) return { ok: false, erro: 'A venda do pedido é inválida.' }
+    const categoria = typeof x.categoria === 'string' ? x.categoria.trim() : ''
+    if (!categoria || !conhecidas.has(categoria)) return { ok: false, erro: `A categoria "${categoria || String(x.categoria)}" não está no catálogo.` }
+    const acao = x.acao
+    if (acao !== 'COMPRAR' && acao !== 'RECEBER' && acao !== 'REABRIR') return { ok: false, erro: 'A ação tem de ser COMPRAR, RECEBER ou REABRIR.' }
+    if (acao === 'REABRIR') {
+        if (x.data !== undefined && x.data !== null) return { ok: false, erro: 'Reabrir não leva data.' }
+        return { ok: true, acao: { vendaId, categoria, acao, data: null } }
+    }
+    const data = dataValida(x.data)
+    if (!data) return { ok: false, erro: `Informe a data em que foi ${acao === 'COMPRAR' ? 'comprado' : 'recebido'} (AAAA-MM-DD).` }
+    if (diasAte(data, hoje) > 0) return { ok: false, erro: `A data em que foi ${acao === 'COMPRAR' ? 'comprado' : 'recebido'} não pode ser depois de hoje.` }
+    return { ok: true, acao: { vendaId, categoria, acao, data } }
+}
+
+export type EstadoGravado = { status: StatusDoPedido; compradoEm: string | null; recebidoEm: string | null }
+
+/**
+ * A transição. COMPRAR: de aberto (ou corrige a data de quem está comprado); RECEBER: de comprado (ou corrige a data), nunca antes da compra;
+ * REABRIR: volta a aberto e limpa as duas datas (o desfazer). Aberto não recebe sem a compra registrada; recebido não volta a "comprar".
+ */
+export function proximoEstado(atual: EstadoGravado, acao: AcaoValidada): { ok: true; estado: EstadoGravado; erro?: undefined } | { ok: false; erro: string; estado?: undefined } {
+    if (acao.acao === 'REABRIR') return { ok: true, estado: { status: 'ABERTO', compradoEm: null, recebidoEm: null } }
+    if (acao.acao === 'COMPRAR') {
+        if (atual.status === 'RECEBIDO') return { ok: false, erro: 'O pedido já foi recebido: reabra para mudar a compra.' }
+        return { ok: true, estado: { status: 'COMPRADO', compradoEm: acao.data, recebidoEm: null } }
+    }
+    if (atual.status === 'ABERTO' || !atual.compradoEm) return { ok: false, erro: 'Registre a compra antes do recebimento.' }
+    if (diasAte(acao.data as string, atual.compradoEm) < 0) return { ok: false, erro: 'O recebimento não pode ser antes da compra.' }
+    return { ok: true, estado: { status: 'RECEBIDO', compradoEm: atual.compradoEm, recebidoEm: acao.data } }
+}
+
+// ── A ESTRUTURA QUE AINDA NÃO FOI APLICADA (a migração 20261224000002 entra pendente e é aplicada depois do merge) ─────────────────────
+
+export const AVISO_PEDIDOS_SEM_ESTRUTURA =
+    'A tabela dos pedidos de compra ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge): os pedidos aparecem em aberto e as ações de comprado e recebido não gravam até lá.'

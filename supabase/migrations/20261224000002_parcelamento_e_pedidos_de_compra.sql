@@ -1,0 +1,153 @@
+-- 20261224000002_parcelamento_e_pedidos_de_compra.sql
+--
+-- O PARCELAMENTO DO ORCAMENTO E OS PEDIDOS DE COMPRA (dono do produto, 24/12/2026).
+--
+--   Parcelamento: "fazer a definicao primeiro do formato de pagamento, se e dinheiro, se e cartao, se e boleto, e depois a gente tem uma secao
+--   dentro do metodo de pagamento que e parcelamento. Vai ser com entrada ou sem entrada, e depois em quantidade de vezes."
+--   Pedidos: "Esses pedidos, eles vao existir a partir do PCP. Entao, efetivou a venda [...] foi para o PCP ja definiu ali as datas de
+--   necessidade de compra [...] e essas datas de necessidade para a entrega devem estar vinculadas aos pedidos, aos componentes, aos perfis
+--   daquele cliente". E: "Dentro de pedidos, que vai ser o local onde vamos guardar a informacao das compras: em que momento tem que estar o
+--   limite de compra, limite de receber o material e limite de efetivar a compra."
+--
+-- ==> NAO GRAVA DADO DE CONTA. So estrutura: uma coluna nula e uma tabela vazia. Nenhum UPDATE, nenhum INSERT, nada apagado.
+--
+-- O QUE FAZ:
+--   1. budgets.parcelamento_com_entrada boolean, NULA. Nula = nao se aplica (formato sem tabela de parcelas) ou orcamento de antes; nunca um
+--      "falso" inventado (ausente-vs-falso.md). As parcelas continuam em budget_installment_rows (a tabela que a efetivacao da venda ja le) e a
+--      quantidade em budgets.installments: a coluna nova guarda so o que nao tinha onde morar — se a primeira parcela e a ENTRADA.
+--   2. pcp_pedido_de_compra: o pedido de compra de UMA OBRA (a venda efetivada, sales.id) x UMA CATEGORIA do catalogo, com o ciclo
+--      ABERTO -> COMPRADO -> RECEBIDO e os FATOS: a data em que a compra foi efetivada e a do recebimento. AS DATAS LIMITE NAO SAO GRAVADAS:
+--      sao a referencia viva do PCP (entrega do orcamento - dias da categoria em pcp_prazo_categoria), relidas na hora (fato-vs-referencia.md);
+--      gravar copia deixaria o pedido com um limite velho quando a previsao de entrega ou o prazo mudasse (copia-divergente.md).
+--      O pedido em aberto nao precisa de linha: obra x categoria sem linha e ABERTO; a linha nasce na primeira acao (comprado), pela rota.
+--      CHECKs: o status e um dos tres; aberto sem datas; comprado com a data da compra e sem a do recebimento; recebido com as duas e o
+--      recebimento nao antes da compra. Uma linha por (empresa, venda, categoria). A venda tem FK (ON DELETE CASCADE: o pedido de uma venda
+--      apagada de vez nao tem obra a que pertencer; a venda CANCELADA continua existindo e o pedido fica). A categoria NAO tem FK para o
+--      catalogo, pelo mesmo motivo da 20261224000001 (o arrasto da remocao de categoria, 20261102000002, so apaga o que conhece).
+--      A empresa do pedido e a da venda: a rota confere (a venda e lida no tenant do chamador antes de gravar); o banco nao tem uma UNIQUE
+--      (id, tenant_id) em sales para uma FK composta, e esta migracao nao mexe em sales.
+--      RLS ligada; leitura direta so pelo tenant (get_auth_tenant_id()) ou pelo super admin; NENHUMA politica de escrita e nenhum grant a
+--      anon/authenticated (a permissao por modulo, orders, nao existe no RLS: quem grava e a rota, pelo service_role, depois de conferir o
+--      modulo). O service_role le, insere e atualiza, e nao apaga (reabrir e voltar a ABERTO, nao apagar a linha).
+--
+-- GUARDA (aborta, nada e alterado): falta tabela ou funcao de que esta depende (budgets, sales, tenants, users, budget_installment_rows,
+-- pcp_prazo_categoria — a 20261224000001 —, get_auth_tenant_id(), is_super_admin()); a coluna ja existe com outro tipo; a tabela ja existe com
+-- outra forma. Nomeia o banco e o usuario.
+-- VERIFICACAO (aborta): a coluna boolean, nula, sem default; a tabela com as colunas, as CHECKs, a UNIQUE e a FK da venda; RLS ligada; a unica
+-- politica, de SELECT, com a condicao de tenant; nenhum privilegio a anon, authenticated ou PUBLIC; o service_role le, insere e atualiza, e so.
+
+BEGIN;
+
+DO $guarda$
+DECLARE v_falta text; v_forma text;
+BEGIN
+  SELECT string_agg(t, ', ') INTO v_falta
+    FROM unnest(ARRAY['public.budgets', 'public.sales', 'public.tenants', 'public.users', 'public.budget_installment_rows', 'public.pcp_prazo_categoria']) t
+   WHERE to_regclass(t) IS NULL;
+  IF v_falta IS NULL THEN
+    SELECT string_agg(f, ', ') INTO v_falta FROM unnest(ARRAY['public.get_auth_tenant_id()', 'public.is_super_admin()']) f WHERE to_regprocedure(f) IS NULL;
+  END IF;
+  IF v_falta IS NOT NULL THEN
+    RAISE EXCEPTION 'guarda: falta(m) % no banco % (usuario %). Nada foi alterado.', v_falta, current_database(), current_user;
+  END IF;
+  SELECT data_type INTO v_forma FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'budgets' AND column_name = 'parcelamento_com_entrada';
+  IF v_forma IS NOT NULL AND v_forma <> 'boolean' THEN
+    RAISE EXCEPTION 'guarda: budgets.parcelamento_com_entrada ja existe como %, e nao boolean. Nada foi alterado.', v_forma;
+  END IF;
+  IF to_regclass('public.pcp_pedido_de_compra') IS NOT NULL
+     AND (SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_name) FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'pcp_pedido_de_compra')
+         IS DISTINCT FROM 'atualizado_por uuid, categoria_chave text, comprado_em date, created_at timestamp with time zone, id uuid, recebido_em date, sale_id uuid, status text, tenant_id uuid, updated_at timestamp with time zone' THEN
+    RAISE EXCEPTION 'guarda: a pcp_pedido_de_compra ja existe com outra forma. Nada foi alterado.';
+  END IF;
+END
+$guarda$;
+
+-- 1. A entrada do parcelamento do orcamento
+ALTER TABLE public.budgets ADD COLUMN IF NOT EXISTS parcelamento_com_entrada boolean;
+COMMENT ON COLUMN public.budgets.parcelamento_com_entrada IS
+  'Parcelamento (dono do produto, 24/12/2026): a 1ª parcela de budget_installment_rows é a ENTRADA (no ato). Nula = não se aplica (formato sem tabela) ou orçamento de antes.';
+
+-- 2. Os pedidos de compra: obra (venda efetivada) x categoria do catalogo
+CREATE TABLE IF NOT EXISTS public.pcp_pedido_de_compra (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  sale_id uuid NOT NULL CONSTRAINT pcp_pedido_de_compra_venda REFERENCES public.sales(id) ON DELETE CASCADE,
+  categoria_chave text NOT NULL CONSTRAINT pcp_pedido_de_compra_chave_forma CHECK (categoria_chave ~ '^[A-Z][A-Z0-9_]{0,39}$'),
+  status text NOT NULL DEFAULT 'ABERTO' CONSTRAINT pcp_pedido_de_compra_status CHECK (status IN ('ABERTO', 'COMPRADO', 'RECEBIDO')),
+  comprado_em date,
+  recebido_em date,
+  atualizado_por uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT pcp_pedido_de_compra_datas_do_status CHECK (
+        (status = 'ABERTO' AND comprado_em IS NULL AND recebido_em IS NULL)
+     OR (status = 'COMPRADO' AND comprado_em IS NOT NULL AND recebido_em IS NULL)
+     OR (status = 'RECEBIDO' AND comprado_em IS NOT NULL AND recebido_em IS NOT NULL AND recebido_em >= comprado_em)),
+  CONSTRAINT pcp_pedido_de_compra_um_por_obra_e_categoria UNIQUE (tenant_id, sale_id, categoria_chave)
+);
+COMMENT ON TABLE public.pcp_pedido_de_compra IS
+  'Pedidos de compra (dono do produto, 24/12/2026): obra (venda efetivada) × categoria; ABERTO → COMPRADO → RECEBIDO com as datas efetivas. As datas limite são do PCP, relidas na hora (não gravadas).';
+
+ALTER TABLE public.pcp_pedido_de_compra ENABLE ROW LEVEL SECURITY;
+DO $politicas$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'pcp_pedido_de_compra' AND policyname = 'pcp_pedido_de_compra_select_tenant') THEN
+    CREATE POLICY pcp_pedido_de_compra_select_tenant ON public.pcp_pedido_de_compra FOR SELECT
+      USING (tenant_id = public.get_auth_tenant_id() OR public.is_super_admin());
+  END IF;
+END
+$politicas$;
+
+REVOKE ALL ON public.pcp_pedido_de_compra FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.pcp_pedido_de_compra FROM service_role;
+GRANT SELECT, INSERT, UPDATE ON public.pcp_pedido_de_compra TO service_role;
+
+DO $verifica$
+DECLARE v_n int; v_txt text;
+BEGIN
+  SELECT count(*) INTO v_n FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'budgets' AND column_name = 'parcelamento_com_entrada'
+     AND data_type = 'boolean' AND is_nullable = 'YES' AND column_default IS NULL;
+  IF v_n <> 1 THEN RAISE EXCEPTION 'verificacao 1: budgets.parcelamento_com_entrada nao e boolean, nula e sem default.'; END IF;
+  SELECT string_agg(column_name || ' ' || data_type || ' ' || is_nullable, ', ' ORDER BY column_name) INTO v_txt FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'pcp_pedido_de_compra';
+  IF v_txt IS DISTINCT FROM 'atualizado_por uuid YES, categoria_chave text NO, comprado_em date YES, created_at timestamp with time zone NO, id uuid NO, recebido_em date YES, sale_id uuid NO, status text NO, tenant_id uuid NO, updated_at timestamp with time zone NO' THEN
+    RAISE EXCEPTION 'verificacao 2: a pcp_pedido_de_compra tem outra forma: %', v_txt;
+  END IF;
+  SELECT string_agg(conname, ', ' ORDER BY conname) INTO v_txt FROM pg_constraint
+   WHERE conrelid = 'public.pcp_pedido_de_compra'::regclass AND contype IN ('c', 'u');
+  IF v_txt IS DISTINCT FROM 'pcp_pedido_de_compra_chave_forma, pcp_pedido_de_compra_datas_do_status, pcp_pedido_de_compra_status, pcp_pedido_de_compra_um_por_obra_e_categoria' THEN
+    RAISE EXCEPTION 'verificacao 3: as CHECKs e a UNIQUE da pcp_pedido_de_compra sao outras: %', v_txt;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pcp_pedido_de_compra_venda' AND contype = 'f' AND confdeltype = 'c'
+                  AND conrelid = 'public.pcp_pedido_de_compra'::regclass AND confrelid = 'public.sales'::regclass) THEN
+    RAISE EXCEPTION 'verificacao 4: a pcp_pedido_de_compra nao aponta a venda (sales) com ON DELETE CASCADE.';
+  END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.pcp_pedido_de_compra'::regclass) THEN
+    RAISE EXCEPTION 'verificacao 5: a RLS da pcp_pedido_de_compra esta desligada.';
+  END IF;
+  SELECT string_agg(policyname || ' ' || cmd || ' ' || coalesce(qual, '-') || ' ' || coalesce(with_check, '-'), '; ') INTO v_txt
+    FROM pg_policies WHERE schemaname = 'public' AND tablename = 'pcp_pedido_de_compra';
+  IF v_txt IS DISTINCT FROM 'pcp_pedido_de_compra_select_tenant SELECT ((tenant_id = get_auth_tenant_id()) OR is_super_admin()) -' THEN
+    RAISE EXCEPTION 'verificacao 6: as politicas da pcp_pedido_de_compra sao outras: %', v_txt;
+  END IF;
+  SELECT string_agg(DISTINCT grantee, ', ') INTO v_txt FROM information_schema.role_table_grants
+   WHERE table_schema = 'public' AND table_name = 'pcp_pedido_de_compra' AND grantee IN ('anon', 'authenticated', 'PUBLIC');
+  IF v_txt IS NOT NULL THEN RAISE EXCEPTION 'verificacao 7: a pcp_pedido_de_compra esta aberta a %.', v_txt; END IF;
+  IF NOT (has_table_privilege('service_role', 'public.pcp_pedido_de_compra', 'SELECT')
+          AND has_table_privilege('service_role', 'public.pcp_pedido_de_compra', 'INSERT')
+          AND has_table_privilege('service_role', 'public.pcp_pedido_de_compra', 'UPDATE')
+          AND NOT EXISTS (SELECT 1 FROM pg_class c, aclexplode(c.relacl) a
+                           WHERE c.oid = 'public.pcp_pedido_de_compra'::regclass AND a.grantee = 'service_role'::regrole
+                             AND a.privilege_type NOT IN ('SELECT', 'INSERT', 'UPDATE'))) THEN
+    RAISE EXCEPTION 'verificacao 8: o service_role nao le, insere e atualiza (e so isso) a pcp_pedido_de_compra.';
+  END IF;
+  RAISE NOTICE 'parcelamento e pedidos de compra: a coluna e a tabela conferidas; % pedido(s) gravado(s).', (SELECT count(*) FROM public.pcp_pedido_de_compra);
+END
+$verifica$;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;

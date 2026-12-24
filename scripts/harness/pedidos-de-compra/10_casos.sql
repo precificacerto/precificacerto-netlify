@@ -1,0 +1,117 @@
+-- Os casos do harness da 20261224000002, sobre a base com a migracao aplicada DUAS vezes. Cada caso: NOTICE 'ok: ...' ou EXCEPTION 'FALHOU ...'.
+
+-- CASO 1: a entrada do parcelamento e boolean, nula, sem default; o orcamento de antes fica nulo e atualiza sem ela; grava verdadeiro e falso
+DO $c$ BEGIN
+  UPDATE public.budgets SET expiration_date = '2027-01-05' WHERE id = 'd0000000-0000-0000-0000-000000000001';
+  IF (SELECT parcelamento_com_entrada FROM public.budgets WHERE id = 'd0000000-0000-0000-0000-000000000001') IS NULL
+     AND (SELECT data_type || is_nullable || coalesce(column_default, '-') FROM information_schema.columns WHERE table_name = 'budgets' AND column_name = 'parcelamento_com_entrada') = 'booleanYES-'
+  THEN
+    UPDATE public.budgets SET parcelamento_com_entrada = true WHERE id = 'd0000000-0000-0000-0000-000000000001';
+    UPDATE public.budgets SET parcelamento_com_entrada = false WHERE id = 'd0000000-0000-0000-0000-000000000001';
+    RAISE NOTICE 'ok: caso 1 — a entrada e boolean nula; o orcamento de antes atualiza sem ela e grava verdadeiro e falso';
+  ELSE RAISE EXCEPTION 'FALHOU caso 1'; END IF;
+END $c$;
+
+-- CASO 2: o ciclo valido — aberto sem datas, comprado com a data, recebido com as duas (no mesmo dia vale)
+DO $c$ BEGIN
+  INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave)
+  VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', 'VIDRO');
+  UPDATE public.pcp_pedido_de_compra SET status = 'COMPRADO', comprado_em = '2026-12-20' WHERE categoria_chave = 'VIDRO';
+  UPDATE public.pcp_pedido_de_compra SET status = 'RECEBIDO', recebido_em = '2026-12-20' WHERE categoria_chave = 'VIDRO';
+  UPDATE public.pcp_pedido_de_compra SET status = 'ABERTO', comprado_em = NULL, recebido_em = NULL WHERE categoria_chave = 'VIDRO';
+  IF (SELECT status FROM public.pcp_pedido_de_compra WHERE categoria_chave = 'VIDRO') = 'ABERTO'
+  THEN RAISE NOTICE 'ok: caso 2 — aberto, comprado, recebido (no mesmo dia) e reaberto: o ciclo valido passa';
+  ELSE RAISE EXCEPTION 'FALHOU caso 2'; END IF;
+END $c$;
+
+-- CASO 3: as datas que nao combinam com o status sao recusadas (7 de 7) e o status fora da lista tambem
+DO $c$ DECLARE v_recusas int := 0; v_l text;
+BEGIN
+  FOREACH v_l IN ARRAY ARRAY[
+    $$('ABERTO', '2026-12-20', NULL)$$, $$('ABERTO', NULL, '2026-12-20')$$, $$('COMPRADO', NULL, NULL)$$, $$('COMPRADO', '2026-12-20', '2026-12-21')$$,
+    $$('RECEBIDO', '2026-12-20', NULL)$$, $$('RECEBIDO', '2026-12-20', '2026-12-19')$$, $$('PERDIDO', NULL, NULL)$$] LOOP
+    BEGIN
+      EXECUTE format('INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave, status, comprado_em, recebido_em) SELECT %L, %L, %L, s, c::date, r::date FROM (VALUES %s) v(s, c, r)',
+        '20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', 'PERFIL', v_l);
+    EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  END LOOP;
+  IF v_recusas = 7 THEN RAISE NOTICE 'ok: caso 3 — as 7 combinacoes de status e datas invalidas sao recusadas pela CHECK';
+  ELSE RAISE EXCEPTION 'FALHOU caso 3: % recusas de 7', v_recusas; END IF;
+END $c$;
+
+-- CASO 4: um por (empresa, venda, categoria); a chave fora da forma e recusada
+DO $c$ DECLARE v_unica boolean := false; v_forma boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave)
+    VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', 'VIDRO');
+  EXCEPTION WHEN unique_violation THEN v_unica := true; END;
+  BEGIN
+    INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave)
+    VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', 'vidro');
+  EXCEPTION WHEN check_violation THEN v_forma := true; END;
+  IF v_unica AND v_forma THEN RAISE NOTICE 'ok: caso 4 — o segundo pedido da mesma obra e categoria e a chave minuscula sao recusados';
+  ELSE RAISE EXCEPTION 'FALHOU caso 4: unica=% forma=%', v_unica, v_forma; END IF;
+END $c$;
+
+-- CASO 5: authenticated nao le nem grava (o REVOKE contra o privilegio padrao); e a politica, com o SELECT emprestado a authenticated so neste
+-- caso numa transacao desfeita: cada empresa le so os seus; o super admin le todos
+INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave)
+VALUES ('14363adf-857e-48fe-9b18-1bceb7856ee9', 'e0000000-0000-0000-0000-000000000002', 'VIDRO');
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+DO $c$ DECLARE v_le boolean := false; v_grava boolean := false;
+BEGIN
+  BEGIN PERFORM 1 FROM public.pcp_pedido_de_compra; EXCEPTION WHEN insufficient_privilege THEN v_le := true; END;
+  BEGIN
+    INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave)
+    VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', 'MARCO');
+  EXCEPTION WHEN insufficient_privilege THEN v_grava := true; END;
+  IF v_le AND v_grava THEN RAISE NOTICE 'ok: caso 5a — authenticated nao le nem grava a tabela';
+  ELSE RAISE EXCEPTION 'FALHOU caso 5a: le recusado=% grava recusado=%', v_le, v_grava; END IF;
+END $c$;
+ROLLBACK;
+BEGIN;
+GRANT SELECT ON public.pcp_pedido_de_compra TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+DO $c$ BEGIN
+  IF (SELECT count(*) FROM public.pcp_pedido_de_compra) = 1 AND (SELECT tenant_id FROM public.pcp_pedido_de_compra) = '20e08592-f957-4e72-b7eb-251387e34eb9'
+  THEN RAISE NOTICE 'ok: caso 5b — com o SELECT emprestado, a empresa A le so o seu';
+  ELSE RAISE EXCEPTION 'FALHOU caso 5b'; END IF;
+END $c$;
+SELECT set_config('request.jwt.claim.sub', 'c0000000-0000-0000-0000-000000000001', true);
+DO $c$ BEGIN
+  IF (SELECT count(*) FROM public.pcp_pedido_de_compra) = 2 THEN RAISE NOTICE 'ok: caso 5c — o super admin le os 2';
+  ELSE RAISE EXCEPTION 'FALHOU caso 5c'; END IF;
+END $c$;
+ROLLBACK;
+
+-- CASO 6: o service_role le, insere e atualiza, e nao apaga; anon nao le
+SET ROLE service_role;
+DO $c$ DECLARE v_apaga boolean := false;
+BEGIN
+  UPDATE public.pcp_pedido_de_compra SET status = 'COMPRADO', comprado_em = '2026-12-21' WHERE categoria_chave = 'VIDRO' AND tenant_id = '20e08592-f957-4e72-b7eb-251387e34eb9';
+  BEGIN DELETE FROM public.pcp_pedido_de_compra; EXCEPTION WHEN insufficient_privilege THEN v_apaga := true; END;
+  IF v_apaga THEN RAISE NOTICE 'ok: caso 6a — o service_role atualiza e nao apaga';
+  ELSE RAISE EXCEPTION 'FALHOU caso 6a'; END IF;
+END $c$;
+RESET ROLE;
+SET ROLE anon;
+DO $c$ DECLARE v_le boolean := false;
+BEGIN
+  BEGIN PERFORM 1 FROM public.pcp_pedido_de_compra; EXCEPTION WHEN insufficient_privilege THEN v_le := true; END;
+  IF v_le THEN RAISE NOTICE 'ok: caso 6b — anon nao le'; ELSE RAISE EXCEPTION 'FALHOU caso 6b'; END IF;
+END $c$;
+RESET ROLE;
+
+-- CASO 7: a venda apagada de vez leva o pedido (CASCADE); a venda cancelada (UPDATE) nao
+DO $c$ BEGIN
+  UPDATE public.sales SET status = 'CANCELLED' WHERE id = 'e0000000-0000-0000-0000-000000000002';
+  IF (SELECT count(*) FROM public.pcp_pedido_de_compra WHERE sale_id = 'e0000000-0000-0000-0000-000000000002') <> 1 THEN RAISE EXCEPTION 'FALHOU caso 7: cancelar levou o pedido'; END IF;
+  DELETE FROM public.sales WHERE id = 'e0000000-0000-0000-0000-000000000002';
+  IF (SELECT count(*) FROM public.pcp_pedido_de_compra WHERE sale_id = 'e0000000-0000-0000-0000-000000000002') = 0
+  THEN RAISE NOTICE 'ok: caso 7 — a venda cancelada mantem o pedido; a apagada de vez o leva';
+  ELSE RAISE EXCEPTION 'FALHOU caso 7'; END IF;
+END $c$;
