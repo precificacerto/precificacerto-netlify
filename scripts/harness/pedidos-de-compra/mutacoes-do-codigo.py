@@ -131,7 +131,7 @@ M = [
  ('G4 impressao com o menu', C, PCP, "  body * { visibility: hidden !important; }", ""),
  ('G5 categoria sem abreviar', C, PCP, "    return `${r.split(/\\s+/)[0].slice(0, 4)}.`", "    return r"),
  ('G6 imprimir sem imprimir', C, PCP, "onClick={() => window.print()}", "onClick={() => undefined}"),
- ('G7 celula comprado sem o recebimento', C, PCP, "    if (e === 'COMPRADO') return `comprado · rec. ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`", "    if (e === 'COMPRADO') return 'comprado'"),
+ ('G7 celula comprado sem o recebimento', C, PCP, "    if (e === 'COMPRADO') return `comprado rec. ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`", "    if (e === 'COMPRADO') return 'comprado'"),
  ('G8 celula vencida sempre recebimento', C, PCP, "c.status === 'ABERTO' && compra !== null && compra < hoje ? `comprar até", "false ? `comprar até"),
  # 25/12/2026: o modo exemplo
  ('H1 exemplo em producao', EX, EXE, "    return ambiente !== 'production'", "    return true"),
