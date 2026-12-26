@@ -172,14 +172,22 @@ export const FAMILIAS_DO_EXEMPLO = [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { cha
 /** Os materiais de uma obra do exemplo numa categoria: a obra 10 tem a lista; as outras, não (sem precificação I.A.). */
 export function materiaisDoExemplo(vendaId: string, categoria: string) {
     if (vendaId !== idDoExemplo(10)) {
-        return { materiais: [] as MaterialDeExemplo[], itensSemCalculo: ['as vendas de exemplo, fora a EX-10, não têm precificação I.A.: sem lista de materiais'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
+        return { materiais: [] as MaterialDeExemplo[], itensSemCalculo: ['as vendas de exemplo, fora a EX-10, não têm precificação I.A.: sem lista de materiais'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO, precificacoes: [] as PrecificacaoDoExemplo[] }
     }
     // o pedido também tem um item manual (não é precificação I.A.): nomeado à parte, sem materiais
     // a coluna de porta lê a PORTA, só da família daquela coluna (o mesmo filtro do servidor)
     const materiais = categoriasDoCatalogo(categoria).flatMap((cat) => (MATERIAIS_DA_OBRA_10[cat] ?? [])
         .filter((m) => colunaDeExibicao(cat, m.familia).coluna === categoria).map((m) => ({ ...m, parte: parteDaColunaDePorta(categoria, cat) })))
-    return { materiais: [...materiais], itensSemCalculo: ['Instalação e arremates (produto manual)'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
+    // as precificações com material nesta coluna, pelo número (o servidor as lê do orçamento I.A.); no exemplo o id não é de orçamento nenhum, e o
+    // botão do PDF fica desligado ("PDF disponível nos dados reais")
+    const origens = [...new Set(materiais.map((m) => m.origem))].sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)))
+    const precificacoes: PrecificacaoDoExemplo[] = origens.map((origem) => {
+        const familia = materiais.find((m) => m.origem === origem)?.familia ?? null
+        return { orcamentoId: `exemplo-${origem}`, origem, numero: origem.slice(3), cliente: 'Cliente Exemplo 10', familia }
+    })
+    return { materiais: [...materiais], itensSemCalculo: ['Instalação e arremates (produto manual)'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO, precificacoes }
 }
+type PrecificacaoDoExemplo = { orcamentoId: string; origem: string; numero: string; cliente: string | null; familia: string | null }
 
 /**
  * Os estados iniciais (relativos a hoje): a venda 1 toda recebida; na 2 o perfil comprado com o recebimento vencido; na 3 o perfil com a compra

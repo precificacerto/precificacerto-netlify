@@ -41,6 +41,8 @@ export type MateriaisDaObra = {
     itensSemCalculo: string[]
     semCategoria: string[]
     familias?: Array<{ chave: string; rotulo: string }>
+    /** As precificações com material na categoria (o PDF de cada uma abre pelo id; `lerMateriaisDaObra`). */
+    precificacoes?: Array<{ orcamentoId: string; origem: string; numero: string; cliente: string | null; familia: string | null }>
 }
 
 type Celula = Pick<PedidoDeCompra, 'vendaId' | 'categoria' | 'chave'>

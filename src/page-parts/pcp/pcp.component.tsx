@@ -19,7 +19,7 @@ import {
     FRASE_SEM_PRAZO, LIMITE_DE_DIAS, TAMANHO_MAXIMO_DO_ADICIONAL, dataBR, montarCalendario, resumoDasCompras,
     type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
-import { RelatorioDaCategoria } from './relatorio-da-categoria.component'
+import { PdfsDaCategoria } from './pdfs-da-categoria.component'
 import { PainelDaCategoria, type AoAgir } from './painel-da-categoria.component'
 import { rotuloCurtoDaPorta } from '@/utils/pcp/colunas-de-portas'
 import type { MateriaisDaObra } from '@/page-parts/compras/pedidos-de-compra.component'
@@ -320,7 +320,7 @@ function EditarAdicional({ vendaId, atual, aoGravar, aoFechar }: { vendaId: stri
     )
 }
 
-function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional }: { dados: DadosDoPcp; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim; aoGravarAdicional: AoGravarAdicional }) {
+function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional, pdfReal }: { dados: DadosDoPcp; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim; aoGravarAdicional: AoGravarAdicional; pdfReal: boolean }) {
     // 26/12/2026: clicar na célula de estado abre o pop-up: as ações (Comprado/Recebido) e as FAMÍLIAS da categoria naquela obra → o relatório
     const [aberta, setAberta] = useState<{ vendaId: string; categoria: string } | null>(null)
     const [fimDe, setFimDe] = useState<string | null>(null)
@@ -446,18 +446,19 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
                             <PainelDaCategoria key={`${celulaAberta.chave}/${celulaAberta.status}`} pedido={celulaAberta} rotulo={rotuloDe.get(aberta.categoria) ?? aberta.categoria}
                                 podeAgir={dados.podeEditar && dados.estrutura.pedidos} aoAgir={aoAgir} />
                         )}
-                        {aberta.categoria === CATEGORIA_ADICIONAL ? (
-                            // o adicional não tem relatório de materiais: é o item escrito, que se corrige aqui
+                        {aberta.categoria === CATEGORIA_ADICIONAL && (
+                            // o adicional é o item escrito, que se corrige aqui; não vem de precificação e não tem PDF (a recusa nomeada, abaixo)
                             <>
                                 <strong data-item-adicional="">{celulaAberta?.descricao}</strong>
                                 {dados.podeEditar && dados.estrutura.pedidos && (
                                     <EditarAdicional key={`${aberta.vendaId}/${celulaAberta?.descricao}`} vendaId={aberta.vendaId} atual={obraDe.get(aberta.vendaId)?.adicional ?? null} aoGravar={aoGravarAdicional} />
                                 )}
                             </>
-                        ) : (
-                            <RelatorioDaCategoria key={`${aberta.vendaId}/${aberta.categoria}`} obra={vendaAberta} categoria={aberta.categoria}
-                                rotuloDaCategoria={rotuloDe.get(aberta.categoria) ?? aberta.categoria} lerMateriais={lerMateriais} />
                         )}
+                        {/* 26/12/2026: o pop-up ENXUTO — o estado, as datas e as ações; abaixo, os botões "Acessar PDF" (o arquivo dos Relatórios I.A.)
+                            e o "Ver consolidado"; a tabela de materiais não abre mais direto */}
+                        <PdfsDaCategoria key={`${aberta.vendaId}/${aberta.categoria}`} obra={vendaAberta} categoria={aberta.categoria}
+                            rotuloDaCategoria={rotuloDe.get(aberta.categoria) ?? aberta.categoria} lerMateriais={lerMateriais} pdfReal={pdfReal} />
                     </div>
                 )}
             </Modal>
@@ -473,9 +474,11 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
     )
 }
 
-export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional }: {
+export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional, pdfReal = true }: {
     dados: DadosDoPcp; aoGravarPrazos: (prazos: PrazoDaCategoria[]) => Promise<string | null>; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim
     aoGravarAdicional: AoGravarAdicional
+    /** Falso no modo de exemplo: os botões "Acessar PDF" aparecem desligados ("PDF disponível nos dados reais"). */
+    pdfReal?: boolean
 }) {
     return (
         <>
@@ -483,7 +486,7 @@ export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGra
             <Tabs
                 defaultActiveKey="pcp"
                 items={[
-                    { key: 'pcp', label: 'Quadro', children: <QuadroDoPcp dados={dados} lerMateriais={lerMateriais} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} /> },
+                    { key: 'pcp', label: 'Quadro', children: <QuadroDoPcp dados={dados} lerMateriais={lerMateriais} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} pdfReal={pdfReal} /> },
                     { key: 'prazos', label: 'Prazos por categoria', children: <Prazos key={JSON.stringify(dados.prazos)} dados={dados} aoGravar={aoGravarPrazos} /> },
                 ]}
             />

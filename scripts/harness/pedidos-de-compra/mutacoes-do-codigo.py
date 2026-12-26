@@ -31,7 +31,9 @@ Décima terceira rodada (26/12/2026: larguras iguais e o A4, e o pedido que agru
 Décima quarta rodada (26/12/2026: o cliente à esquerda, a zebra, as datas centradas, a instalação em dias úteis com o padrão de 5, e as colunas de
 portas): Y1–Y20 e D19b, 21 de 21 mortas (a Y12 e a Y13 com a suíte pura das portas; a D19 seguiu para a leitura dos materiais e ganhou a D19b, a das colunas da obra, com o orçamento de outra empresa no caso); seguiram o trecho novo, e morreram, H4, K1, K2, K3, K29, L13, U1, U2, U7, U17, W21 e X5. Os cabeçalhos sem palavra partida: Y21–Y24.
 Décima quinta rodada (26/12/2026: o traço, o ADICIONAL — o item livre —, o Marco em Portas internas e a coluna da obra que saiu): Z1–Z24, 24 de 24 mortas; a Y5
-saiu com a coluna da obra; seguiram o trecho novo, e morreram, D15, D16, D17, H5, K4, U1, U2, U9, U17, W5, X5, X15, Y1 e Y15."""
+saiu com a coluna da obra; seguiram o trecho novo, e morreram, D15, D16, D17, H5, K4, U1, U2, U9, U17, W5, X5, X15, Y1 e Y15.
+Décima sexta rodada (26/12/2026: o pop-up enxuto e o "Acessar PDF" — o PDF dos Relatórios I.A., um botão por precificação): AA1–AA18; a U16 saiu com
+o "Imprimir" do relatório da tela, e a Z14 seguiu o trecho novo (o item do adicional no pop-up)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -40,6 +42,7 @@ Q='src/utils/pcp/pedidos-de-compra.ts'; EX='src/utils/pcp/pcp-exemplo.ts'; MX='s
 A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PP='src/pages/producao/pcp.tsx'; AP='src/pages/api/producao/pcp/index.ts'; RC='src/page-parts/pcp/relatorio-da-categoria.component.tsx'; APF='src/pages/api/producao/pcp/fim-da-producao.ts'; PD='src/page-parts/pcp/painel-da-categoria.component.tsx'; APZ='src/pages/api/producao/pcp/prazos.ts'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
 VAL='src/utils/validade-do-orcamento.ts'; NAV='src/components/layout/nav.component.tsx'; GAV='src/components/layout/mobile-more-drawer.component.tsx'
 CFG='next.config.js'
+PDFC='src/page-parts/pcp/pdfs-da-categoria.component.tsx'; PDU='src/utils/pcp/pdf-da-categoria.ts'
 T='src/utils/__tests__/'
 PORTAS=[T+'pcp-colunas-de-portas.test.ts']
 PARC=[T+'parcelamento-do-orcamento.test.ts',T+'parcelamento-do-orcamento-tela.test.tsx',T+'previsao-de-entrega-no-orcamento.test.ts']
@@ -96,7 +99,7 @@ M = [
  ('D16 registros sem degradar', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false, registros: [], adicionais: new Map() }\n", ""),
  ('D17 onConflict errado', S, PED, "        recebido_em: t.estado.recebidoEm,\n        atualizado_por: userId,\n        updated_at: new Date().toISOString(),\n    }, { onConflict: 'tenant_id,sale_id,categoria_chave' })", "        recebido_em: t.estado.recebidoEm,\n        atualizado_por: userId,\n        updated_at: new Date().toISOString(),\n    }, { onConflict: 'tenant_id,categoria_chave' })"),
  ('D18 sem autor', S, PED, "        atualizado_por: userId,\n", ""),
- ('D19 materiais de outro tenant', S, PED, "select('id, numero, familia').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)\n        if (o.error) throw", "select('id, numero, familia').in('numero', numeros).is('deleted_at', null)\n        if (o.error) throw"),
+ ('D19 materiais de outro tenant', S, PED, "select('id, numero, familia, nome, levantamento_id').eq('tenant_id', tenantId).in('numero', numeros)", "select('id, numero, familia, nome, levantamento_id').in('numero', numeros)"),
  ('D19b as colunas da obra com o orcamento de outro tenant', S, PED, "select('id, numero, familia').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)\n    if (o.error) return resultado", "select('id, numero, familia').in('numero', numeros).is('deleted_at', null)\n    if (o.error) return resultado"),
  ('D20 materiais sem conferir a obra', S, PED, "    if (!(await ehObraDoTenant(tenantId, vendaId))) return null\n", ""),
  ('D23 PUT sem 409', I, PED, "            if (!g.estrutura) return res.status(409).json({ error: AVISO_PEDIDOS_SEM_ESTRUTURA })\n", ""),
@@ -244,7 +247,6 @@ M = [
  ('U13 sem familia nao por ultimo', RC, PCP, "return [...grupos.values()].sort((a, b) => (a.chave === SEM_FAMILIA ? 1 : 0) - (b.chave === SEM_FAMILIA ? 1 : 0))", "return [...grupos.values()].reverse()"),
  ('U14 uma familia nao abre sozinha', RC, PCP, "const escolhida = familia ?? (grupos.length === 1 ? grupos[0].chave : null)", "const escolhida = familia"),
  ('U15 sem todas as familias', RC, PCP, "{grupos.length > 1 && botao(TODAS_AS_FAMILIAS", "{false && botao(TODAS_AS_FAMILIAS"),
- ('U16 imprimir sem a classe', RC, PCP, "    document.body.classList.add('imprimindo-relatorio')\n", ""),
  ('U17 exemplo sem a lista da obra 10', EX, EXE, "categoriasComMaterial: n === 10 ? colunasDaObra10() : [...CATEGORIAS_DAS_OBRAS[n]],", "categoriasComMaterial: n === 10 ? null : [...CATEGORIAS_DAS_OBRAS[n]],"),
  ('U18 rotulo da familia ignorado', RC, PCP, "rotuloDe.get(chave) ?? chave", "chave"),
  # 26/12/2026: o fim da produção manual, a borda direita e as ações no pop-up
@@ -333,7 +335,7 @@ M = [
  ('Z11 o adicional sem teto', D, PCP, "if (descricao.length > TAMANHO_MAXIMO_DO_ADICIONAL) return", "if (false) return"),
  ('Z12 o recebimento antes da compra', D, PCP, "if (limiteRecebimento < limiteCompra) return", "if (false) return"),
  ('Z13 o adicional sem o mais', C, PCP, "—{dados.podeEditar && dados.estrutura.pedidos && (", "—{false && ("),
- ('Z14 o adicional com o relatorio', C, PCP, "{aberta.categoria === CATEGORIA_ADICIONAL ? (", "{false ? ("),
+ ('Z14 o adicional sem o item no pop-up', C, PCP, "{aberta.categoria === CATEGORIA_ADICIONAL && (", "{false && ("),
  ('Z15 o adicional em outra rota', PG, PCP, "'/api/compras/pedidos/adicional'", "'/api/compras/pedidos/adicionais'"),
  ('Z16 o marco fora de portas internas', 'src/utils/pcp/colunas-de-portas.ts', PCP+PED+PORTAS, "    if (categoria === CATEGORIA_MARCO) return { coluna: 'PORTA_INTERNA' }\n", ""),
  ('Z17 o marco continua coluna', 'src/utils/pcp/colunas-de-portas.ts', PCP+PED+PORTAS, "if (c.chave === CATEGORIA_MARCO) return temPorta ? [] :", "if (c.chave === CATEGORIA_MARCO) return temPorta ? [c] :"),
@@ -344,6 +346,24 @@ M = [
  ('Z22 o exemplo sem o adicional', EX, EXE, "adicional: adicionais[id(n)] ?? null,", "adicional: null,"),
  ('Z23 o exemplo age sem item', EX, EXE, "    if (acao.categoria === CATEGORIA_ADICIONAL && !adicionais[acao.vendaId]) return { ok: false, erro: RECUSA_DO_ADICIONAL_SEM_ITEM }\n", ""),
  ('Z24 o adicional nao le a descricao', S, PED, "if (String(l.categoria_chave) === CATEGORIA_ADICIONAL && typeof l.descricao === 'string' && compra) {", "if (false) {"),
+ ('AA1 o perfil abre o de materiais', PDU, PCP, "if (categoria === 'PERFIL') return { tipo: 'corte'", "if (false) return { tipo: 'corte'"),
+ ('AA2 o adicional sem a recusa', PDU, PCP, "    if (categoria === CATEGORIA_ADICIONAL) return { recusa: RECUSA_DO_PDF_DO_ADICIONAL }\n", ""),
+ ('AA3 o de materiais sem dizer qual', PDU, PCP, "nota: fraseDoRelatorioDeMateriais(rotulo) }", "nota: null }"),
+ ('AA4 o agrupado com uma so', PDU, PCP+EXE, "filter(([, ps]) => ps.length >= 2)", "filter(([, ps]) => ps.length >= 1)"),
+ ('AA5 o sem familia agrupa', PDU, PCP, "if (p.familia) porFamilia.set(p.familia, [...(porFamilia.get(p.familia) ?? []), p])", "porFamilia.set(p.familia ?? '', [...(porFamilia.get(p.familia ?? '') ?? []), p])"),
+ ('AA6 o cliente da obra ignorado', PDU, PCP, "cliente: p.cliente ?? clienteDaObra ?? ''", "cliente: p.cliente ?? ''"),
+ ('AA7 o rotulo sem a familia', PDU, PCP, "rotulo: `${p.origem} · ${familia(p.familia)} — ${pdf.titulo} (PDF)`", "rotulo: `${p.origem} — ${pdf.titulo} (PDF)`"),
+ ('AA8 o agrupado sem os ids', PDU, PCP, "agrupado: { ids: ps.map((p) => p.orcamentoId) },", "agrupado: { ids: [ps[0].orcamentoId] },"),
+ ('AA9 o exemplo liga o botao', PDFC, PCP+EXE, "disabled={!pdfReal}", "disabled={false}"),
+ ('AA10 a folha sempre de materiais', PDFC, PCP, "return pdf.tipo === 'corte' ? <RelatorioDeCorte {...comum} /> : <RelatorioDeMateriais {...comum} />", "return <RelatorioDeMateriais {...comum} />"),
+ ('AA11 a folha sem o agrupado', PDFC, PCP, "agrupado: botao.agrupado ?? undefined", "agrupado: undefined"),
+ ('AA12 o consolidado abre direto', PDFC, PCP, "const [consolidado, setConsolidado] = useState(false)", "const [consolidado, setConsolidado] = useState(true)"),
+ ('AA13 o adicional le os materiais', PDFC, PCP, "        if (recusa) return\n", ""),
+ ('AA14 o exemplo sem a frase', PDFC, PCP+EXE, "{!pdfReal && botoes.length > 0 &&", "{false &&"),
+ ('AA15 a precificacao sem material entra', S, PED, "if (materiais.length > antes) {", "if (true) {"),
+ ('AA16 o numero exibido ignorado', S, PED, "numero: exibidos.get(orc.id) ?? String(orc.numero)", "numero: String(orc.numero)"),
+ ('AA17 a falha do numero derruba', S, PED, "} catch { /* o número próprio */ }", "} finally { /* o número próprio */ }"),
+ ('AA18 a pagina do exemplo com o pdf real', PG, EXE, "pdfReal={false}", "pdfReal={true}"),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

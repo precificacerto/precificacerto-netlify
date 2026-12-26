@@ -106,7 +106,7 @@ beforeEach(() => {
             { sale_id: V1, description: null, products: { code: 'IA-24', name: '43-ALU' } },
             { sale_id: V1, description: 'Instalação', products: null },
         ],
-        orcamentista_orcamento: [{ id: 'o24', tenant_id: T, numero: 24, familia: 'ALUMINIO', deleted_at: null }, { id: 'oX', tenant_id: OUTRO, numero: 24, familia: 'X', deleted_at: null }],
+        orcamentista_orcamento: [{ id: 'o24', tenant_id: T, numero: 24, familia: 'ALUMINIO', nome: 'Ana — fachada', levantamento_id: null, deleted_at: null }, { id: 'oX', tenant_id: OUTRO, numero: 24, familia: 'X', deleted_at: null }],
         orcamentista_familia_catalogo: [{ chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }, { chave: 'PVC', rotulo: 'PVC Wolff' }],
     }
 })
@@ -234,7 +234,21 @@ describe('GET /api/compras/pedidos/materiais', () => {
         expect(r.corpo).toEqual({
             materiais: [{ ...mat('SF92'), origem: 'IA-24', familia: 'ALUMINIO', produto: '43-ALU', parte: null }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'],
             familias: [{ chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }],
+            // 26/12/2026: a precificação com material na coluna, com o id (o PDF dos Relatórios I.A. abre por ele), o número e o nome do cabeçalho dele
+            precificacoes: [{ orcamentoId: 'o24', origem: 'IA-24', numero: '24', cliente: 'Ana — fachada', familia: 'ALUMINIO' }],
         })
+    })
+    it('o número da precificação é o NÚMERO EXIBIDO dos Relatórios I.A. (levantamento-SIGLA); a leitura dele que falha cai no número próprio', async () => {
+        relatorio.mockResolvedValue({ categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', materiais: [mat('SF92')], total: {} }], semCategoria: [], ambiguos: [] })
+        estado.db.orcamentista_orcamento[0].levantamento_id = 'L7'
+        estado.db.orcamentista_levantamento = [{ id: 'L7', tenant_id: T, numero: 43 }]
+        estado.db.orcamentista_familia_catalogo = [{ chave: 'ALUMINIO', rotulo: 'Alumínio VEZA', sigla: 'ALU' }]
+        let r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })
+        expect((r.corpo.precificacoes as Array<{ numero: string }>).map((p) => p.numero)).toEqual(['43-ALU'])
+        estado.erros.orcamentista_levantamento = { code: '08006', message: 'conexão' }
+        r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })
+        expect(r.status).toBe(200)
+        expect((r.corpo.precificacoes as Array<{ numero: string }>).map((p) => p.numero)).toEqual(['24'])
     })
     it('o relatório abre das duas telas: ver o módulo pcp (a agenda) OU o orders (o quadro) basta; nenhum dos dois, 403', async () => {
         relatorio.mockResolvedValue({ categorias: [], semCategoria: [], ambiguos: [] })
@@ -406,8 +420,13 @@ describe('as colunas de PORTAS: a Porta do catálogo em três colunas, pela fam�
         let r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PORTA_INTERNA' })
         expect(r.status).toBe(200)
         expect((r.corpo.materiais as Array<{ codigo: string; origem: string }>).map((m) => [m.codigo, m.origem])).toEqual([['PI-80/MJ', 'IA-25']])
+        // 26/12/2026: os botões do PDF são das precificações COM material na coluna — o IA-24 (só perfil) não entra; sem nome, o cliente é nulo
+        expect(r.corpo.precificacoes).toEqual([{ orcamentoId: 'o25', origem: 'IA-25', numero: '25', cliente: null, familia: 'PORTA_INTERNA_MJ' }])
+        r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })
+        expect((r.corpo.precificacoes as Array<{ orcamentoId: string }>).map((p) => p.orcamentoId)).toEqual(['o24'])
         r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PORTA_ACM' })
         expect(r.corpo.materiais).toEqual([])
+        expect(r.corpo.precificacoes).toEqual([])
         r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PORTA' })
         expect([r.status, r.corpo.error]).toEqual([400, 'A categoria "PORTA" não está no catálogo.'])
     })

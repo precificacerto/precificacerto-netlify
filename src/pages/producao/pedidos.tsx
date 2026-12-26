@@ -88,7 +88,7 @@ export default function Pedidos() {
             {exemplo.quadro ? (
                 // no exemplo nada é gravado: os prazos respondem a recusa; as ações e o fim manual mudam só o estado desta aba
                 <PainelDoPcp dados={exemplo.quadro} aoGravarPrazos={async () => 'No modo exemplo os prazos não são gravados.'}
-                    lerMateriais={async (venda, categoria) => materiaisDoExemplo(venda, categoria)} aoAgir={exemplo.agir} aoGravarFim={exemplo.gravarFim} aoGravarAdicional={exemplo.gravarAdicional} />
+                    lerMateriais={async (venda, categoria) => materiaisDoExemplo(venda, categoria)} aoAgir={exemplo.agir} aoGravarFim={exemplo.gravarFim} aoGravarAdicional={exemplo.gravarAdicional} pdfReal={false} />
             ) : (
                 <>
                     {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}

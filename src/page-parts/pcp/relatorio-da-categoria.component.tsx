@@ -6,8 +6,11 @@
  * Lê pelo MESMO leitor dos Materiais (`lerMateriaisDaObra`, a rota `/api/compras/pedidos/materiais`): o relatório de materiais da precificação I.A.
  * de cada item da venda, na categoria pedida, com a FAMÍLIA do orçamento de onde o material veio. Primeiro as famílias presentes, com a contagem;
  * escolhida uma (ou "Todas as famílias"), a tabela: referência, código, descrição, quantidade e unidade, e o orçamento de origem. O material sem
- * família fica no grupo "Sem família", nomeado. O leitor não traz barras nem comprimento de corte: a tabela não os inventa. Imprimir gera a folha
- * no tema escuro do sistema.
+ * família fica no grupo "Sem família", nomeado. O leitor não traz barras nem comprimento de corte: a tabela não os inventa.
+ *
+ * O "Imprimir" saiu (dono do produto, 26/12/2026: "o botão Imprimir deve ser Acessar PDF, e é o MESMO relatório gerado na produção [...] É o mesmo
+ * arquivo"): o arquivo é o PDF dos Relatórios I.A., aberto pelos botões "Acessar PDF" do pop-up (`pdfs-da-categoria.component.tsx`). Esta tabela é
+ * o "Ver consolidado", só na tela.
  *
  * O PEDIDO É O AGRUPAMENTO (dono do produto, 26/12/2026: "clico na coluna do Vidro do cliente 1 e tenho acesso a TODOS os relatórios de vidro
  * desse pedido. O cliente é o pedido, que é o agrupamento dos orçamentos [...] de vários levantamentos e precificações"). A célula traz a
@@ -90,35 +93,6 @@ export const VISOES_DO_RELATORIO = { CONSOLIDADO: 'Consolidado para compra', POR
 type Visao = keyof typeof VISOES_DO_RELATORIO
 const qtd = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 
-/**
- * A impressão do relatório: só ele, no TEMA ESCURO do sistema ("que fique com um fundo escuro, com o padrão do display do sistema"), em A4 retrato.
- * Vale só enquanto o corpo da página leva a classe `imprimindo-relatorio` (o botão a põe e tira): a folha do quadro, com a regra dela, não sai junto.
- */
-export const REGRA_DE_IMPRESSAO_DO_RELATORIO = `
-@media print {
-  @page { size: A4 portrait; margin: 8mm; }
-  body.imprimindo-relatorio { background: var(--bg-page) !important; }
-  body.imprimindo-relatorio * { visibility: hidden !important; }
-  body.imprimindo-relatorio .pcp-folha { display: none !important; }
-  body.imprimindo-relatorio .ant-modal-wrap, body.imprimindo-relatorio .ant-modal, body.imprimindo-relatorio .ant-modal-content,
-  body.imprimindo-relatorio .ant-modal-body { position: static !important; overflow: visible !important; width: auto !important; max-width: none !important;
-    top: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; }
-  body.imprimindo-relatorio .relatorio-da-categoria, body.imprimindo-relatorio .relatorio-da-categoria * { visibility: visible !important; }
-  body.imprimindo-relatorio .relatorio-da-categoria { position: absolute; left: 0; top: 0; width: 100%; padding: 12px;
-    background: var(--bg-card) !important; color: var(--color-text-primary) !important; }
-  body.imprimindo-relatorio .relatorio-da-categoria .relatorio-nao-imprime { display: none !important; }
-  body.imprimindo-relatorio .relatorio-da-categoria * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-}`
-
-export function imprimirRelatorio() {
-    document.body.classList.add('imprimindo-relatorio')
-    const tirar = () => { document.body.classList.remove('imprimindo-relatorio'); window.removeEventListener('afterprint', tirar) }
-    window.addEventListener('afterprint', tirar)
-    window.print()
-    // navegadores que não disparam o afterprint: a impressão é síncrona, então tira logo depois
-    setTimeout(tirar, 0)
-}
-
 type Props = {
     obra: { vendaId: string; cliente: string | null; codigoDaVenda: string | null; entrega: string }
     categoria: string
@@ -163,13 +137,11 @@ export function RelatorioDaCategoria({ obra, categoria, rotuloDaCategoria, lerMa
     const d = estado.dados
     return (
         <div className="relatorio-da-categoria" data-relatorio-da-categoria={`${obra.vendaId}/${categoria}`} style={{ color: 'var(--color-text-primary)' }}>
-            <style>{REGRA_DE_IMPRESSAO_DO_RELATORIO}</style>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                 <strong data-titulo-do-relatorio="">{titulo}</strong>
-                <Button className="relatorio-nao-imprime" size="small" style={{ marginLeft: 'auto' }} data-imprimir-relatorio="" onClick={imprimirRelatorio} disabled={!linhas.length}>Imprimir</Button>
             </div>
             {grupos.length > 0 && (
-                <div className="relatorio-nao-imprime" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }} data-familias="">
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }} data-familias="">
                     {grupos.map((g) => botao(g.chave, g.chave === SEM_FAMILIA ? `${rotuloDaCategoria} sem família` : `${rotuloDaCategoria} de ${g.rotulo}`, g.materiais.length))}
                     {grupos.length > 1 && botao(TODAS_AS_FAMILIAS, 'Todas as famílias', grupos.reduce((n, g) => n + g.materiais.length, 0))}
                 </div>
@@ -177,7 +149,7 @@ export function RelatorioDaCategoria({ obra, categoria, rotuloDaCategoria, lerMa
             {grupos.length === 0 && <div data-sem-materiais="" style={{ color: 'var(--color-text-secondary)', marginBottom: 8 }}>Nenhum material calculado nesta categoria para esta obra.</div>}
             {grupos.length > 1 && escolhida === null && <div data-escolha-a-familia="" style={{ color: 'var(--color-text-secondary)' }}>Escolha a família para ver o relatório.</div>}
             {linhas.length > 0 && (
-                <div className="relatorio-nao-imprime" style={{ display: 'flex', gap: 6, marginBottom: 8 }} data-visoes-do-relatorio="">
+                <div style={{ display: 'flex', gap: 6, marginBottom: 8 }} data-visoes-do-relatorio="">
                     {(Object.keys(VISOES_DO_RELATORIO) as Visao[]).map((v) => (
                         <Button key={v} size="small" type={visao === v ? 'primary' : 'text'} data-visao-do-relatorio={v} onClick={() => setVisao(v)}>{VISOES_DO_RELATORIO[v]}</Button>
                     ))}

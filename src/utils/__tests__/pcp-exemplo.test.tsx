@@ -61,6 +61,11 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         // a obra 3 tem um item ADICIONAL escrito (o exemplo do item livre)
         expect(todas.find((p) => p.codigoDaVenda === 'EX-3' && p.categoria === 'ADICIONAL')).toMatchObject({ seAplica: true, descricao: 'Fechadura eletrônica da porta da sala', limiteCompra: { data: diasAntes(HOJE, -3) }, limiteRecebimento: { data: diasAntes(HOJE, -10) } })
         expect(materiaisDoExemplo(idDoExemplo(10), 'PORTA_ACM').materiais).toEqual([])
+        // 26/12/2026: as precificações com material na coluna (o botão "Acessar PDF" de cada uma, desligado no exemplo), pelo número
+        expect(materiaisDoExemplo(idDoExemplo(10), 'PERFIL').precificacoes.map((p) => [p.origem, p.familia, p.numero])).toEqual([['IA-901', 'PVC', '901'], ['IA-902', 'ALUMINIO', '902'], ['IA-903', 'PVC', '903']])
+        expect(materiaisDoExemplo(idDoExemplo(10), 'PORTA_INTERNA').precificacoes.map((p) => p.origem)).toEqual(['IA-904'])
+        expect(materiaisDoExemplo(idDoExemplo(10), 'PORTA_ACM').precificacoes).toEqual([])
+        expect(materiaisDoExemplo(idDoExemplo(2), 'PERFIL').precificacoes).toEqual([])
         expect(materiaisDoExemplo(idDoExemplo(10), 'PERFIL').materiais.map((m) => m.familia)).toEqual(['PVC', 'PVC', 'ALUMINIO', 'ALUMINIO', 'PVC', 'PVC'])
         // 26/12/2026: o pedido 10 agrupa três precificações (IA-901 e IA-903 de PVC, IA-902 de alumínio); o laminado 8 mm está nas três e soma na compra;
         // o marco SF92 da sala e da cozinha soma; o SF90 (outro código) não; e o item manual fica nomeado
@@ -268,5 +273,20 @@ describe('o botão na tela', () => {
         expect(chamadas.filter((x) => x.startsWith('PUT'))).toEqual([])
         const guardado = JSON.parse(window.sessionStorage.getItem('pc.pcp.exemplo') ?? '{}') as { fins: Record<string, string> }
         expect(guardado.fins).toEqual({})
+    })
+    it('nos Pedidos do exemplo, o Perfil da obra 10: um "Acessar PDF" por precificação, DESLIGADO, com "PDF disponível nos dados reais"', async () => {
+        const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+        window.sessionStorage.setItem('pc.pcp.exemplo', JSON.stringify({ ativo: true, hoje, registros: registrosDoExemplo(hoje) }))
+        const { host, chamadas } = await montarPedidos('preview', Pcp)
+        const chave = `${idDoExemplo(10)}/PERFIL`
+        await act(async () => { (host.querySelector(`[data-celula-do-pcp="${chave}"]`) as HTMLElement).click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        const pop = document.querySelector(`[data-popup-da-celula="${chave}"]`) as HTMLElement
+        const botoes = Array.from(pop.querySelectorAll('[data-acessar-pdf]')) as HTMLButtonElement[]
+        expect(botoes.map((b) => [b.getAttribute('data-acessar-pdf'), b.disabled])).toEqual([
+            ['exemplo-IA-901', true], ['exemplo-IA-902', true], ['exemplo-IA-903', true], ['agrupado:PVC', true],
+        ])
+        expect(pop.querySelector('[data-pdf-no-exemplo]')?.textContent).toBe('PDF disponível nos dados reais')
+        expect(chamadas.filter((x) => x.includes('/api/atendimentos-ia/'))).toEqual([])
     })
 })

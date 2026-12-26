@@ -12,6 +12,7 @@
 import { supabaseAdmin } from '@/supabase/admin'
 import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
 import { lerRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorio-de-materiais-servidor'
+import { numerosExibidos } from '@/lib/atendimentos-ia/numero-do-orcamento-servidor'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 import { AVISO_ESTRUTURA_AUSENTE, dataValida, ehEstruturaAusente, recusaDoFimManual, type FimManualValidado, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import { categoriasDoCatalogo, colunaDeExibicao, parteDaColunaDePorta } from '@/utils/pcp/colunas-de-portas'
@@ -176,6 +177,13 @@ export type MateriaisDaObra = {
     semCategoria: string[]
     /** Os rótulos das famílias, do catálogo de famílias (o que a tela mostra em "Perfis de …"); a família fora do catálogo aparece pela chave. */
     familias: Array<{ chave: string; rotulo: string }>
+    /**
+     * AS PRECIFICAÇÕES QUE TÊM A CATEGORIA (dono do produto, 26/12/2026: "o relatório dos perfis eu acesso clicando num botão [...] é o MESMO
+     * relatório gerado na produção [...] É o mesmo arquivo"): uma por orçamento I.A. da obra com material nesta coluna, na ordem do número. A tela
+     * abre com elas o PDF que os Relatórios I.A. já geram (a mesma rota e a mesma função), pelo id; `numero` e `cliente` são os do cabeçalho
+     * daquele PDF (o número exibido e o nome do orçamento), como os Relatórios I.A. os mostram.
+     */
+    precificacoes: Array<{ orcamentoId: string; origem: string; numero: string; cliente: string | null; familia: string | null }>
 }
 
 /** Os materiais de uma obra numa categoria. A venda é conferida no tenant antes de tudo; a de outra empresa devolve nulo. */
@@ -188,12 +196,18 @@ export async function lerMateriaisDaObra(tenantId: string, vendaId: string, cate
     const itensSemCalculo = itens.filter((i) => !(i.products?.code && numeroDoCodigo(i.products.code) !== null))
         .map((i) => (i.products?.name ?? '').trim() || (i.description ?? '').trim() || 'item sem descrição')
     const materiais: MateriaisDaObra['materiais'] = []
+    const precificacoes: MateriaisDaObra['precificacoes'] = []
     const semCategoria = new Set<string>()
     if (numeros.length) {
-        const o = await db().from('orcamentista_orcamento').select('id, numero, familia').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)
+        const o = await db().from('orcamentista_orcamento').select('id, numero, familia, nome, levantamento_id').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)
         if (o.error) throw new FalhaNaLeituraDoPcp('orcamentista_orcamento', o.error.message)
-        for (const orc of ((o.data ?? []) as Array<{ id: string; numero: number; familia: string | null }>).sort((a, b) => a.numero - b.numero)) {
+        const lidos = ((o.data ?? []) as Array<{ id: string; numero: number; familia: string | null; nome?: string | null; levantamento_id?: string | null }>).sort((a, b) => a.numero - b.numero)
+        // o NÚMERO EXIBIDO do cabeçalho do PDF, o mesmo dos Relatórios I.A.; a leitura que falha cai no número próprio (o PDF abre do mesmo jeito)
+        let exibidos = new Map<string, string>()
+        try { exibidos = await numerosExibidos(tenantId, lidos.map((x) => ({ id: x.id, numero: x.numero, levantamento_id: x.levantamento_id ?? null, familia: x.familia }))) } catch { /* o número próprio */ }
+        for (const orc of lidos) {
             const r = await lerRelatorioDeMateriais(tenantId, orc.id)
+            const antes = materiais.length
             const produto = itens.find((i) => i.products?.code && numeroDoCodigo(i.products.code) === Number(orc.numero))?.products?.name?.trim() || null
             // a coluna lê as categorias do catálogo dela (Portas internas: a PORTA e o MARCO), e só o que o mapeamento põe nela (a PORTA, pela
             // família da precificação; `colunaDeExibicao`); nas colunas de porta, cada material diz a parte ("Porta" ou "Marco")
@@ -202,6 +216,9 @@ export async function lerMateriaisDaObra(tenantId: string, vendaId: string, cate
                 for (const m of r.categorias.find((c) => c.chave === cat)?.materiais ?? []) {
                     materiais.push({ ...m, origem: `IA-${orc.numero}`, familia: orc.familia ?? null, produto, parte: parteDaColunaDePorta(categoria, cat) })
                 }
+            }
+            if (materiais.length > antes) {
+                precificacoes.push({ orcamentoId: orc.id, origem: `IA-${orc.numero}`, numero: exibidos.get(orc.id) ?? String(orc.numero), cliente: orc.nome?.trim() || null, familia: orc.familia ?? null })
             }
             for (const m of [...r.semCategoria, ...r.ambiguos]) semCategoria.add(m.codigo)
         }
@@ -213,7 +230,7 @@ export async function lerMateriaisDaObra(tenantId: string, vendaId: string, cate
         if (f.error) throw new FalhaNaLeituraDoPcp('orcamentista_familia_catalogo', f.error.message)
         familias = ((f.data ?? []) as Array<{ chave: string; rotulo: string }>).map((l) => ({ chave: String(l.chave), rotulo: String(l.rotulo) }))
     }
-    return { materiais, itensSemCalculo, semCategoria: [...semCategoria].sort(), familias }
+    return { materiais, itensSemCalculo, semCategoria: [...semCategoria].sort(), familias, precificacoes }
 }
 
 /**
