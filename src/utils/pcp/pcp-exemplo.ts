@@ -6,7 +6,8 @@
  * A fixture é pura e relativa a HOJE (nunca envelhece) e passa pelas MESMAS funções do motor que os dados reais usam (`montarPedidos`, e daí o
  * cronograma, as bandeiras e as cores; `proximoEstado` para as ações): o exemplo prova o motor, não um desenho à parte.
  */
-import { diasAntes, recusaDoFimManual, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { diasAntes, ehFimDeSemana, recusaDoFimManual, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { categoriaDoCatalogo, categoriasDeExibicao, colunaDeExibicao, ehColunaDePorta } from './colunas-de-portas'
 import { montarPedidos, proximoEstado, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
 
 /**
@@ -19,8 +20,11 @@ export function exemploDisponivel(ambiente: string | undefined = process.env.NEX
 
 export const FAIXA_DO_EXEMPLO = 'Dados de exemplo — nada é gravado. As ações mudam só o PCP e os Pedidos, nesta aba do navegador.'
 
-/** O catálogo inteiro, como em produção (26/12/2026: "todas as categorias que foram previamente inseridas devem estar presentes nessas colunas"). */
-export const CATEGORIAS_DO_EXEMPLO = [
+/**
+ * O catálogo inteiro, como em produção (26/12/2026: "todas as categorias que foram previamente inseridas devem estar presentes nessas colunas"),
+ * com a PORTA nas três colunas de porta do quadro (`categoriasDeExibicao`), como a rota a entrega.
+ */
+export const CATEGORIAS_DO_EXEMPLO = categoriasDeExibicao([
     { chave: 'PERFIL', rotulo: 'Perfil', ordem: 1, usada: true },
     { chave: 'PERSIANAS', rotulo: 'Persianas', ordem: 2, usada: true },
     { chave: 'REFORCO', rotulo: 'Reforço metálico', ordem: 3, usada: true },
@@ -32,7 +36,7 @@ export const CATEGORIAS_DO_EXEMPLO = [
     { chave: 'PORTA', rotulo: 'Porta', ordem: 9, usada: true },
     { chave: 'MARCO', rotulo: 'Marco', ordem: 10, usada: true },
     { chave: 'ADICIONAL', rotulo: 'Adicional', ordem: 11, usada: true },
-]
+])
 const COLUNAS = CATEGORIAS_DO_EXEMPLO.map((c) => c.chave)
 
 /**
@@ -52,19 +56,32 @@ export const PRAZOS_DO_EXEMPLO: PrazoDaCategoria[] = [
 export const idDoExemplo = (n: number) => `e0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const id = idDoExemplo
 /**
- * As vendas fictícias, relativas a hoje: entregas de hoje+10 a hoje+120 (a de +70 cai em março quando hoje é o fim de dezembro), cada uma com os
- * seus dias de instalação (3 a 15).
- *  - a 10: a obra do JOÃOZINHO do dono do produto — entrega hoje + 111 (15/04 quando hoje é 25/12), 5 dias de instalação (10/04 a 14/04), a
- *    produção fecha em 09/04, e "Orçar Perfil · p/ 15/04" cai em 15/02;
- *  - a 8: o Perfil começa a cotação HOJE ("5 dias para negociar [o perfil], então vai de 25/12 até 30/12"): com 7 dias de instalação e os prazos
- *    do Perfil (48 + 5), a entrega é hoje + 61 — pelo mesmo motor, sem atalho;
+ * As vendas fictícias, relativas a hoje: finalizações da obra de hoje+10 a hoje+120 (a de +70 cai em março quando hoje é o fim de dezembro),
+ * cada uma com os seus dias úteis de instalação (3 a 15; a 6 sem eles: o padrão de 5).
+ *  - a 10: a obra do JOÃOZINHO do dono do produto — finalização hoje + 111 (qui 15/04 quando hoje é 25/12), 5 dias úteis de instalação (09 e 12
+ *    a 15/04), a produção finaliza em 08/04, e "Orçar Perfil · p/ 15/04" cai em 14/02;
+ *  - a 8: o Perfil começa a cotação HOJE ("5 dias para negociar [o perfil], então vai de 25/12 até 30/12"): com 7 dias úteis de instalação e os
+ *    prazos do Perfil (48 + 5), a finalização sai de `entregaDaObra8` — pelo mesmo motor, sem atalho;
  *  - a 5 e a 9 entregam no MESMO dia (hoje + 70): os materiais delas levam o código da obra.
  */
-const OBRAS: Array<{ n: number; dias: number; instalacao: number }> = [
+// a obra 6 sem os dias de instalação (o orçamento não os informou): vale o padrão de 5 dias úteis, e a tela diz "padrão 5 d" (26/12/2026)
+const OBRAS: Array<{ n: number; dias: number; instalacao: number | null }> = [
     { n: 1, dias: 10, instalacao: 5 }, { n: 2, dias: 20, instalacao: 8 }, { n: 3, dias: 30, instalacao: 3 }, { n: 4, dias: 55, instalacao: 12 },
-    { n: 5, dias: 70, instalacao: 10 }, { n: 6, dias: 95, instalacao: 6 }, { n: 7, dias: 120, instalacao: 15 }, { n: 8, dias: 61, instalacao: 7 },
+    { n: 5, dias: 70, instalacao: 10 }, { n: 6, dias: 95, instalacao: null }, { n: 7, dias: 120, instalacao: 15 }, { n: 8, dias: 61, instalacao: 7 },
     { n: 9, dias: 70, instalacao: 4 }, { n: 10, dias: 111, instalacao: 5 },
 ]
+/**
+ * A obra 8 começa a cotação do Perfil HOJE (48 + 5 = 53 dias corridos antes da finalização da produção) — ou no último dia útil antes, quando
+ * hoje + 53 cai num sábado ou domingo (a produção só finaliza em dia útil). Com 7 dias úteis de instalação, a finalização da obra é o 7º dia útil
+ * depois: a data varia com o dia da semana de hoje, pelo mesmo motor (`cronogramaDaObra`).
+ */
+export function entregaDaObra8(hoje: string): string {
+    let fim = diasAntes(hoje, -53)
+    while (ehFimDeSemana(fim)) fim = diasAntes(fim, 1)
+    let d = fim
+    for (let k = 0; k < 7;) { d = diasAntes(d, -1); if (!ehFimDeSemana(d)) k++ }
+    return d
+}
 /** Os fins da produção manuais do exemplo (venda → data): a obra 7 começa com o fim 4 dias antes do calculado (hoje + 100 em vez de + 104). */
 export type FinsDoExemplo = Record<string, string>
 export function finsDoExemplo(hoje: string): FinsDoExemplo {
@@ -72,10 +89,11 @@ export function finsDoExemplo(hoje: string): FinsDoExemplo {
 }
 export function obrasDoExemplo(hoje: string, fins: FinsDoExemplo = finsDoExemplo(hoje)): ObraDoPcp[] {
     return OBRAS.map(({ n, dias, instalacao }) => ({
-        vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: diasAntes(hoje, -dias), diasInstalacao: instalacao,
+        vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: n === 8 ? entregaDaObra8(hoje) : diasAntes(hoje, -dias), diasInstalacao: instalacao,
         itens: [] as ObraDoPcp['itens'],
         // a obra 10 tem a lista de materiais (PVC e alumínio): as categorias fora dela são "—"; as outras obras, sem lista, valem todas
-        categoriasComMaterial: n === 10 ? Object.keys(MATERIAIS_DA_OBRA_10).sort() : null,
+        categoriasComMaterial: n === 10 ? colunasDaObra10() : null,
+        portasSemTipo: [] as string[],
         fimProducaoManual: fins[id(n)] ?? null,
     }))
 }
@@ -94,6 +112,8 @@ const PVC = (referencia: string | null, codigo: string, descricao: string, unida
     ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PVC', origem: 'IA-901', produto: '41-PVC — sala e quartos' })
 const ALU = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
     ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'ALUMINIO', origem: 'IA-902', produto: '43-ALU — fachada' })
+const PORTA = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PORTA_INTERNA_MJ', origem: 'IA-904', produto: '45-PORTA — portas internas' })
 const PVC2 = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
     ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PVC', origem: 'IA-903', produto: '44-PVC — cozinha' })
 export const MATERIAIS_DA_OBRA_10: Readonly<Record<string, MaterialDeExemplo[]>> = {
@@ -112,16 +132,28 @@ export const MATERIAIS_DA_OBRA_10: Readonly<Record<string, MaterialDeExemplo[]>>
         PVC2(null, 'VD-LAM8', 'Vidro laminado 8 mm', 'm²', 1.6),
     ],
     VEDACAO: [PVC('ES12', 'ES12/WOLFF', 'Escova de vedação', 'm', 40.0), ALU('BR07', 'BR07/VEZA', 'Borracha EPDM', 'm', 26.5)],
+    // 26/12/2026: a obra tem PORTAS INTERNAS (a quarta precificação, de família PORTA_INTERNA_MJ): no quadro, a coluna "Portas internas"
+    PORTA: [PORTA('PI-80', 'PI-80/MJ', 'Folha de porta interna 80 × 210 — branca', 'un', 3), PORTA('BT-80', 'BT-80/MJ', 'Batente de porta interna 80 — branco', 'un', 3)],
+}
+/** As colunas do quadro em que a obra 10 tem material: a PORTA vai para a coluna da família (`colunaDeExibicao`). */
+function colunasDaObra10(): string[] {
+    const c = new Set<string>()
+    for (const [categoria, materiais] of Object.entries(MATERIAIS_DA_OBRA_10)) {
+        for (const m of materiais) { const e = colunaDeExibicao(categoria, m.familia); if (e.coluna) c.add(e.coluna) }
+    }
+    return [...c].sort()
 }
 /** Os rótulos das famílias do exemplo (os do catálogo de famílias em produção). */
-export const FAMILIAS_DO_EXEMPLO = [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }]
+export const FAMILIAS_DO_EXEMPLO = [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }, { chave: 'PORTA_INTERNA_MJ', rotulo: 'Porta Interna MJ' }]
 /** Os materiais de uma obra do exemplo numa categoria: a obra 10 tem a lista; as outras, não (sem precificação I.A.). */
 export function materiaisDoExemplo(vendaId: string, categoria: string) {
     if (vendaId !== idDoExemplo(10)) {
         return { materiais: [] as MaterialDeExemplo[], itensSemCalculo: ['as vendas de exemplo, fora a EX-10, não têm precificação I.A.: sem lista de materiais'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
     }
     // o pedido também tem um item manual (não é precificação I.A.): nomeado à parte, sem materiais
-    return { materiais: [...(MATERIAIS_DA_OBRA_10[categoria] ?? [])], itensSemCalculo: ['Instalação e arremates (produto manual)'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
+    // a coluna de porta lê a PORTA, só da família daquela coluna (o mesmo filtro do servidor)
+    const materiais = (MATERIAIS_DA_OBRA_10[categoriaDoCatalogo(categoria)] ?? []).filter((m) => !ehColunaDePorta(categoria) || colunaDeExibicao('PORTA', m.familia).coluna === categoria)
+    return { materiais: [...materiais], itensSemCalculo: ['Instalação e arremates (produto manual)'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
 }
 
 /**

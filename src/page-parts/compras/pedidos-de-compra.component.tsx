@@ -130,7 +130,7 @@ export const ROTULO_DA_TAREFA: Record<TipoDeTarefa, string> = { ORCAR: 'Orçar',
 const COLUNAS = [
     { chave: 'dia', titulo: 'Dia', largura: '5%' },
     { chave: 'semana', titulo: 'Sem.', largura: '3.5%' },
-    { chave: 'entrega', titulo: 'Entrega', largura: '22%' },
+    { chave: 'entrega', titulo: 'Finalização da obra', largura: '22%' },
     { chave: 'instalacao', titulo: 'Instalação', largura: '11.5%' },
     { chave: 'producao', titulo: 'Produção', largura: '11.5%' },
     { chave: 'ORCAR', titulo: 'Orçar / negociar', largura: '16%' },
@@ -191,7 +191,7 @@ export function AgendaDoComprador({ dados, aoAgir, lerMateriais }: Props) {
         return (
             <span key={t.chave} data-tarefa={t.chave} data-tipo={t.tipo} data-estado={t.cor} data-cor={cor} data-venda={p.vendaId} role="button" tabIndex={0}
                 onClick={() => setAberta(p)} onKeyDown={(e) => { if (e.key === 'Enter') setAberta(p) }} {...realce(p.vendaId)}
-                title={`${texto} — obra de ${p.cliente ?? 'cliente não informado'} (entrega ${dataBR(p.entrega)})`}
+                title={`${texto} — obra de ${p.cliente ?? 'cliente não informado'} (finalização da obra ${dataBR(p.entrega)})`}
                 style={{ ...umaLinha, cursor: 'pointer', ...estiloDoEstado(t.cor) }}>
                 {texto}
             </span>
@@ -202,26 +202,26 @@ export function AgendaDoComprador({ dados, aoAgir, lerMateriais }: Props) {
         const v = m.venda
         const c = COR_DOS_MARCOS[m.tipo]
         const nome = v.cliente ?? 'cliente não informado'
-        const texto = m.tipo === 'INSTALACAO' ? `${nome} · ${m.n}/${v.diasInstalacao}` : `${nome} · fim`
+        const texto = m.tipo === 'INSTALACAO' ? `${nome} · ${m.n}/${v.diasDeInstalacao}` : `${nome} · fim`
         return (
             <span key={`${m.tipo}-${v.vendaId}-${m.dia}`} data-marco={m.tipo} data-venda={v.vendaId} {...realce(v.vendaId)}
-                title={`${texto} — ${m.tipo === 'INSTALACAO' ? `instalação, dia ${m.n} de ${v.diasInstalacao}` : 'a última data na empresa'}; entrega ${dataBR(v.entrega)}`}
+                title={`${texto} — ${m.tipo === 'INSTALACAO' ? `instalação, dia útil ${m.n} de ${v.diasDeInstalacao}${v.instalacaoPadrao ? ' (padrão)' : ''}` : 'a finalização da produção, a última data na empresa'}; finalização da obra ${dataBR(v.entrega)}`}
                 style={{ ...umaLinha, background: c.fundo, color: c.texto, outline: destacada === v.vendaId ? `2px solid ${TEMA.marcaDeHoje}` : undefined }}>{texto}</span>
         )
     }
     /** A entrega: o nome, o código, os dias de instalação e o selo da situação, numa linha. */
     const linhaDaEntrega = (v: PedidoDaVenda) => {
         const completo = v.situacao === 'COMPLETO'
-        const titulo = `${v.cliente ?? 'cliente não informado'}${v.codigoDaVenda ? ` · ${v.codigoDaVenda}` : ''} — ${v.diasInstalacao !== null ? `instalação de ${v.diasInstalacao} dia(s)` : 'sem dias de instalação: a produção fecha na véspera da entrega'}; ${v.recebidas} de ${v.total} recebidas`
+        const titulo = `${v.cliente ?? 'cliente não informado'}${v.codigoDaVenda ? ` · ${v.codigoDaVenda}` : ''} — ${v.instalacaoPadrao ? `sem dias de instalação no orçamento: vale o padrão de ${v.diasDeInstalacao} dias úteis` : `instalação de ${v.diasDeInstalacao} dia(s) útil(eis)`}; ${v.recebidas} de ${v.total} recebidas`
         return (
             <div key={v.vendaId} data-entrega-da-venda={v.vendaId} data-destacada={destacada === v.vendaId ? 'sim' : undefined} title={titulo}
                 style={{ ...umaLinha, padding: '0 3px', display: 'flex', gap: 4, alignItems: 'center', color: TEMA.texto, background: destacada === v.vendaId ? TEMA.destaque : undefined }}>
                 <strong style={{ flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{v.cliente ?? 'cliente não informado'}</strong>
                 {v.codigoDaVenda && <span style={{ color: TEMA.textoFraco, flex: 'none' }}>{v.codigoDaVenda}</span>}
-                {/* ausente = sem número inventado (`ausente-vs-falso.md`) */}
-                {v.diasInstalacao !== null
-                    ? <span data-instalacao-da-obra="" style={{ color: TEMA.textoFraco, flex: 'none' }}>Instalação: {v.diasInstalacao} d</span>
-                    : <span data-sem-instalacao="" style={{ color: 'var(--color-warning)', flex: 'none' }}>sem instalação</span>}
+                {/* o padrão (o orçamento não informou) aparece como padrão, nunca como dado da obra */}
+                {v.instalacaoPadrao
+                    ? <span data-sem-instalacao="" style={{ color: 'var(--color-warning)', flex: 'none' }}>padrão {v.diasDeInstalacao} d</span>
+                    : <span data-instalacao-da-obra="" style={{ color: TEMA.textoFraco, flex: 'none' }}>Instalação: {v.diasDeInstalacao} d</span>}
                 <span data-situacao-do-pedido={v.situacao} style={{
                     flex: 'none', marginLeft: 'auto', borderRadius: 3, padding: '0 4px', fontSize: 10, lineHeight: '14px',
                     background: completo ? corDoEstado('RECEBIDO') : v.situacao === 'EM_ANDAMENTO' ? corDoEstado('COMPRADO') : TEMA.cabecalho,

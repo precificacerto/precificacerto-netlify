@@ -23,6 +23,7 @@
  *  - o destaque por modo: na COMPRA, efetivado = comprado ou recebido; no RECEBIMENTO, efetivado = recebido. O que não foi efetivado leva a
  *    situação da data limite (vencido, hoje, próximos 7 dias, no prazo) — vencido no recebimento é "ir atrás do material".
  */
+import { ehColunaDePorta } from './colunas-de-portas'
 import { DIAS_DA_JANELA_PROXIMA, cronogramaDaObra, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
 
 export type StatusDoPedido = 'ABERTO' | 'COMPRADO' | 'RECEBIDO'
@@ -37,8 +38,14 @@ export type PedidoDeCompra = {
     entrega: string
     /** Os dias de instalação da obra (do orçamento); nulo = não informado. */
     diasInstalacao: number | null
-    /** O cronograma da obra (`cronogramaDaObra`): o início da instalação (nulo sem os dias) e o fim da produção, de onde os prazos contam. */
-    inicioInstalacao: string | null
+    /**
+     * O cronograma da obra (`cronogramaDaObra`): os dias úteis da instalação (os informados, ou o padrão de 5, marcado em `instalacaoPadrao`) e
+     * o fim da produção, de onde os prazos contam.
+     */
+    inicioInstalacao: string
+    diasDaInstalacao: string[]
+    diasDeInstalacao: number
+    instalacaoPadrao: boolean
     fimProducao: string
     /** O fim da produção calculado (entrega − instalação − 1) e se o `fimProducao` é o manual (`pcp_obra`, 26/12/2026). */
     fimProducaoCalculado: string
@@ -49,6 +56,11 @@ export type PedidoDeCompra = {
      * nenhum material desta categoria: a célula é "—", sem cor, fora da contagem do pedido completo e sem tarefa na agenda.
      */
     seAplica: boolean
+    /**
+     * A recusa nomeada da célula (26/12/2026): na coluna de porta de uma obra que tem porta de família sem coluna ("Porta sem tipo: FAMÍLIA").
+     * Nula quando não há; a célula com recusa não é "—" nem estado, e fica fora da conta.
+     */
+    recusa: string | null
     /** O início da cotação: limite de compra − dias de cotação da categoria. */
     inicioCotacao: Marco
     limiteCompra: Marco
@@ -79,6 +91,8 @@ export function montarPedidos(
         for (const categoria of [...colunas, ...extras]) {
             const m = marcosDaCategoria(cron.fimProducao, categoria, prazoDe.get(categoria), hoje)
             const r = registroDe.get(chaveDoPedido(o.vendaId, categoria))
+            // a coluna de porta sem material conhecido, numa obra com porta de família sem coluna: não é "—" (não se sabe), é a recusa nomeada
+            const semTipo = ehColunaDePorta(categoria) && o.portasSemTipo.length > 0 && o.categoriasComMaterial !== null && !o.categoriasComMaterial.includes(categoria) && !r
             fora.push({
                 chave: chaveDoPedido(o.vendaId, categoria),
                 vendaId: o.vendaId,
@@ -87,12 +101,16 @@ export function montarPedidos(
                 entrega: o.entrega,
                 diasInstalacao: o.diasInstalacao,
                 inicioInstalacao: cron.inicioInstalacao,
+                diasDaInstalacao: cron.diasDaInstalacao,
+                diasDeInstalacao: cron.diasDeInstalacao,
+                instalacaoPadrao: cron.instalacaoPadrao,
                 fimProducao: cron.fimProducao,
                 fimProducaoCalculado: cron.fimProducaoCalculado,
                 fimProducaoManual: cron.fimProducaoManual,
                 categoria,
                 // a categoria já registrada (comprada/recebida) continua valendo, mesmo fora da lista: o fato não some
-                seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r,
+                seAplica: (o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r) && !semTipo,
+                recusa: semTipo ? `Porta sem tipo: ${o.portasSemTipo.join(', ')}` : null,
                 inicioCotacao: m.cotacao,
                 limiteCompra: m.compra,
                 limiteRecebimento: m.recebimento,
@@ -118,7 +136,10 @@ export type PedidoDaVenda = {
     cliente: string | null
     entrega: string
     diasInstalacao: number | null
-    inicioInstalacao: string | null
+    inicioInstalacao: string
+    diasDaInstalacao: string[]
+    diasDeInstalacao: number
+    instalacaoPadrao: boolean
     fimProducao: string
     fimProducaoCalculado: string
     fimProducaoManual: boolean
@@ -135,7 +156,7 @@ export function pedidosPorVenda(celulas: readonly PedidoDeCompra[]): PedidoDaVen
     for (const c of celulas) {
         let p = porVenda.get(c.vendaId)
         if (!p) {
-            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, diasInstalacao: c.diasInstalacao, inicioInstalacao: c.inicioInstalacao, fimProducao: c.fimProducao, fimProducaoCalculado: c.fimProducaoCalculado, fimProducaoManual: c.fimProducaoManual, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
+            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, diasInstalacao: c.diasInstalacao, inicioInstalacao: c.inicioInstalacao, diasDaInstalacao: c.diasDaInstalacao, diasDeInstalacao: c.diasDeInstalacao, instalacaoPadrao: c.instalacaoPadrao, fimProducao: c.fimProducao, fimProducaoCalculado: c.fimProducaoCalculado, fimProducaoManual: c.fimProducaoManual, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
             porVenda.set(c.vendaId, p)
         }
         p.celulas.push(c)
@@ -297,12 +318,10 @@ export function tarefasDoPedido(p: PedidoDeCompra, hoje: string): Tarefa[] {
 export type MarcoDaObra = { tipo: 'INSTALACAO' | 'PRODUCAO'; venda: PedidoDaVenda; dia: string; n: number | null }
 export function marcosDaObra(v: PedidoDaVenda, hoje: string): MarcoDaObra[] {
     const fora: MarcoDaObra[] = []
-    if (v.inicioInstalacao && v.diasInstalacao) {
-        for (let k = 0; k < v.diasInstalacao; k++) {
-            const dia = diasAntes(v.inicioInstalacao, -k)
-            if (diasAte(dia, hoje) >= 0) fora.push({ tipo: 'INSTALACAO', venda: v, dia, n: k + 1 })
-        }
-    }
+    // os dias ÚTEIS da instalação (26/12/2026: "não se trabalha sábado e domingo"); com o padrão de 5 quando a obra não os informa
+    v.diasDaInstalacao.forEach((dia, k) => {
+        if (diasAte(dia, hoje) >= 0) fora.push({ tipo: 'INSTALACAO', venda: v, dia, n: k + 1 })
+    })
     if (diasAte(v.fimProducao, hoje) >= 0) fora.push({ tipo: 'PRODUCAO', venda: v, dia: v.fimProducao, n: null })
     return fora
 }

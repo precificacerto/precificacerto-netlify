@@ -147,7 +147,7 @@ export function RelatorioDaCategoria({ obra, categoria, rotuloDaCategoria, lerMa
         : (grupos.find((g) => g.chave === escolhida)?.materiais ?? []).map((m) => ({ ...m, grupo: grupos.find((g) => g.chave === escolhida)?.rotulo ?? '' }))
     const consolidadas = useMemo(() => consolidarParaCompra(linhas), [linhas])
     const blocos = useMemo(() => porPrecificacao(linhas), [linhas])
-    const titulo = `${rotuloDaCategoria} — ${obra.cliente ?? 'cliente não informado'}${obra.codigoDaVenda ? ` · ${obra.codigoDaVenda}` : ''} · entrega ${dataBR(obra.entrega)}`
+    const titulo = `${rotuloDaCategoria} — ${obra.cliente ?? 'cliente não informado'}${obra.codigoDaVenda ? ` · ${obra.codigoDaVenda}` : ''} · finalização da obra ${dataBR(obra.entrega)}`
     const botao = (chave: string, rotulo: string, n: number) => (
         <Button key={chave} size="small" type={escolhida === chave ? 'primary' : 'default'} data-familia-da-categoria={chave} onClick={() => setFamilia(chave)}>
             {rotulo} ({n})

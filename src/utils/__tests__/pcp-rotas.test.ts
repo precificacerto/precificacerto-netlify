@@ -146,7 +146,7 @@ describe('GET /api/producao/pcp', () => {
         expect(r.status).toBe(200)
         const obras = r.corpo.obras as Array<Record<string, unknown>>
         expect(obras.map((o) => o.vendaId)).toEqual(['1'])
-        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }], categoriasComMaterial: null, fimProducaoManual: null })
+        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null })
         expect(r.corpo.avisos).toEqual([expect.stringContaining('1 venda(s) efetivada(s) sem previsão de entrega')])
         // os filtros: o tenant, o efetivado, o ativo e a ligação ao orçamento
         const s = estado.consultas.find((c) => c.tabela === 'sales')!
@@ -228,6 +228,16 @@ describe('PUT /api/producao/pcp/prazos', () => {
             expect.objectContaining({ tenant_id: T, categoria_chave: 'VIDRO', dias_compra_antes: null, dias_recebimento_antes: null, dias_preparo_antes: null }),
         ])
         expect(r.corpo.prazos).toEqual(expect.arrayContaining([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: null }]))
+    })
+    // 26/12/2026: a Porta do catálogo vira três linhas nos prazos (portas internas, em ACM, portão de garagem); a chave PORTA crua sai
+    it('os prazos das colunas de porta: PORTA_INTERNA, PORTA_ACM e PORTAO_GARAGEM gravam; a PORTA crua é recusada', async () => {
+        estado.db.orcamentista_categoria_catalogo = [...(estado.db.orcamentista_categoria_catalogo ?? []), { chave: 'PORTA', rotulo: 'Porta', ordem: 9 }]
+        const ok = await chamar(rotaDosPrazos, 'PUT', { prazos: ['PORTA_INTERNA', 'PORTA_ACM', 'PORTAO_GARAGEM'].map((categoria) => ({ categoria, diasCompra: 20, diasRecebimento: 10, diasPreparo: null as number | null, diasCotacao: null as number | null })) })
+        expect(ok.status).toBe(200)
+        expect((estado.upserts[0].linhas as Array<{ categoria_chave: string }>).map((l) => l.categoria_chave)).toEqual(['PORTA_INTERNA', 'PORTA_ACM', 'PORTAO_GARAGEM'])
+        const nao = await chamar(rotaDosPrazos, 'PUT', { prazos: [{ categoria: 'PORTA', diasCompra: 20, diasRecebimento: 10, diasPreparo: null, diasCotacao: null }] })
+        expect(nao.status).toBe(400)
+        expect(estado.upserts).toHaveLength(1)
     })
     it('a cotação grava junto (dias antes do limite de compra)', async () => {
         const r = await chamar(rotaDosPrazos, 'PUT', { prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }] })

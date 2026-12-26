@@ -90,38 +90,71 @@ function marco(entrega: string, dias: number | null | undefined, hoje: string): 
     return { estado: 'DATA', data, situacao: situacaoDaData(data, hoje) }
 }
 
+/** Sábado ou domingo: "lembrando que não se trabalha sábado e domingo" (dono do produto, 26/12/2026). */
+export function ehFimDeSemana(data: string): boolean {
+    const d = new Date(paraUtc(data)).getUTCDay()
+    return d === 0 || d === 6
+}
+/** O dia útil (seg–sex) anterior a `data`. */
+export function diaUtilAnterior(data: string): string {
+    let d = diasAntes(data, 1)
+    while (ehFimDeSemana(d)) d = diasAntes(d, 1)
+    return d
+}
+
 /**
- * O CRONOGRAMA DA OBRA, da entrega para trás (dono do produto, 25/12/2026): "vai ser a entrega, e a entrega vai ser o nome do cliente, o dia que
- * tem que entregar. A instalação vai ser assim: se for 5 dias, vai ter 5 vezes o nome do cliente — os 5 dias anteriores à entrega. E a
- * produção, que representa a finalização dentro da empresa, vai ser aquele último dia [antes da instalação] [...] A partir desse dia conta como
- * se fosse uma engenharia reversa." Com a entrega em 15/04 e 5 dias de instalação:
- *  - a ENTREGA (a previsão do orçamento) é a âncora: 15/04;
- *  - a INSTALAÇÃO são os N dias ANTERIORES à entrega, sem o dia da entrega: de entrega − N (10/04) a entrega − 1 (14/04);
- *  - a PRODUÇÃO FINALIZADA (a última data dentro da empresa) é o dia anterior ao início da instalação: entrega − N − 1 (09/04);
- *  - os prazos de cada categoria (recebimento, compra, cotação, preparo) contam dias ANTES DA PRODUÇÃO FINALIZADA (`marcosDaCategoria`).
- * Sem os dias de instalação (nulo: não informado), não há instalação: a produção finalizada é a véspera da entrega (entrega − 1, o mesmo
- * "dia anterior" da regra com N = 0), e `semInstalacao` diz isso para a tela avisar — nunca um número de dias inventado (`ausente-vs-falso.md`).
+ * OS DIAS DE INSTALAÇÃO QUANDO A OBRA NÃO OS INFORMA (dono do produto, 26/12/2026): "sempre existem percalços que se estendem, e a finalização
+ * da obra considera 5 dias a mais, em média; lembrando que não se trabalha sábado e domingo." É um PADRÃO dito pelo dono, não um dado da obra:
+ * a tela o mostra como "padrão 5 d" (`instalacaoPadrao`), nunca como se tivesse sido informado.
+ */
+export const DIAS_DE_INSTALACAO_PADRAO = 5
+
+/**
+ * O CRONOGRAMA DA OBRA, da FINALIZAÇÃO DA OBRA para trás (dono do produto, 25/12 e 26/12/2026). A finalização da obra é a data informada no
+ * orçamento (a previsão de entrega, `entrega` no código). Com N dias de instalação (os do orçamento; sem eles, o padrão de 5):
+ *  - a INSTALAÇÃO são os N DIAS ÚTEIS que terminam na finalização da obra (ela inclusa quando cai num dia útil); sábado e domingo não contam;
+ *  - a FINALIZAÇÃO DA PRODUÇÃO (a última data dentro da empresa) é o dia útil anterior ao início da instalação. Ex.: a obra finaliza numa
+ *    segunda, com 5 dias úteis — a instalação vai de terça a segunda, e a produção finaliza na segunda anterior;
+ *  - os prazos de cada categoria (recebimento, compra, cotação, preparo) contam dias CORRIDOS antes da finalização da produção
+ *    (`marcosDaCategoria`): são prazos de fornecedor.
  *
  * O FIM DA PRODUÇÃO MANUAL (dono do produto, 26/12/2026: "essa data pode ser alterada manualmente"): quando a obra tem a data informada à mão
  * (`pcp_obra.fim_producao_manual`), ela SUBSTITUI a calculada, e toda a engenharia reversa das compras conta dela (`fimProducao`). A calculada
- * continua em `fimProducaoCalculado` (para a tela oferecer a volta). A instalação não muda: ela é da entrega.
+ * continua em `fimProducaoCalculado` (para a tela oferecer a volta). A instalação não muda: ela é da finalização da obra.
  */
 export type CronogramaDaObra = {
-    entrega: string; inicioInstalacao: string | null; fimInstalacao: string | null; semInstalacao: boolean
+    entrega: string
+    /** Os dias úteis da instalação, do primeiro ao último. */
+    diasDaInstalacao: string[]
+    inicioInstalacao: string
+    fimInstalacao: string
+    /** Quantos dias de instalação valeram, e se foram o padrão (a obra não os informou). */
+    diasDeInstalacao: number
+    instalacaoPadrao: boolean
     /** De onde os prazos contam: a manual, se houver; senão a calculada. */
     fimProducao: string
     fimProducaoCalculado: string
     fimProducaoManual: boolean
 }
 export function cronogramaDaObra(entrega: string, diasInstalacao: number | null, fimManual: string | null): CronogramaDaObra {
-    const comInstalacao = diasInstalacao !== null && Number.isInteger(diasInstalacao) && diasInstalacao >= 1
-    const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 1)
+    const informado = diasInstalacao !== null && Number.isInteger(diasInstalacao) && diasInstalacao >= 1
+    const n = informado ? (diasInstalacao as number) : DIAS_DE_INSTALACAO_PADRAO
+    const dias: string[] = []
+    let d = entrega
+    while (ehFimDeSemana(d)) d = diasAntes(d, 1)
+    while (dias.length < n) {
+        dias.unshift(d)
+        d = diaUtilAnterior(d)
+    }
+    const calculado = d
     const manual = dataValida(fimManual)
     return {
         entrega,
-        inicioInstalacao: comInstalacao ? diasAntes(entrega, diasInstalacao as number) : null,
-        fimInstalacao: comInstalacao ? diasAntes(entrega, 1) : null,
-        semInstalacao: !comInstalacao,
+        diasDaInstalacao: dias,
+        inicioInstalacao: dias[0],
+        fimInstalacao: dias[dias.length - 1],
+        diasDeInstalacao: n,
+        instalacaoPadrao: !informado,
         fimProducao: manual ?? calculado,
         fimProducaoCalculado: calculado,
         fimProducaoManual: manual !== null,
@@ -134,7 +167,7 @@ export function cronogramaDaObra(entrega: string, diasInstalacao: number | null,
  */
 export function recusaDoFimManual(fim: string, entrega: string): string | null {
     return fim > entrega
-        ? `O fim da produção (${dataBR(fim)}) não pode cair depois do término da instalação, a entrega da obra (${dataBR(entrega)}).`
+        ? `O fim da produção (${dataBR(fim)}) não pode cair depois da finalização da obra (${dataBR(entrega)}).`
         : null
 }
 
@@ -187,6 +220,11 @@ export type ObraDoPcp = {
      * precificação I.A. (sem lista de materiais), ou o relatório não pôde ser lido — aí toda categoria-coluna vale, como antes.
      */
     categoriasComMaterial: string[] | null
+    /**
+     * As famílias das precificações da obra com material de PORTA que não estão em nenhuma coluna de porta (`colunas-de-portas.ts`): a célula
+     * de porta diz "Porta sem tipo: FAMÍLIA" em vez de "—" (26/12/2026). Vazia quando não há.
+     */
+    portasSemTipo: string[]
     /**
      * O fim da produção informado à mão (`pcp_obra.fim_producao_manual`, migração 20261224000002; dono do produto, 26/12/2026). Nulo = o calculado
      * (entrega − dias de instalação − 1): sem default.

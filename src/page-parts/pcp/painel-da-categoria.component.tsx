@@ -33,7 +33,7 @@ export function PainelDaCategoria({ pedido, rotulo, podeAgir, aoAgir, aoAbrirMat
             <strong>{rotulo} · {c.cliente ?? 'cliente não informado'}</strong>
             <span data-status={c.status}>{ROTULO_DO_STATUS[c.status]}{c.recebidoEm ? ` em ${dataBR(c.recebidoEm)}` : c.compradoEm ? ` em ${dataBR(c.compradoEm)}` : ''}</span>
             <span style={{ color: 'var(--color-neutral-500)' }}>
-                {c.inicioCotacao.estado === 'DATA' && <>Cotação desde {dataBR(c.inicioCotacao.data)} · </>}Comprar até {lim(c.limiteCompra)} · Receber até {lim(c.limiteRecebimento)} · Fim da produção {dataBR(c.fimProducao)}{c.fimProducaoManual ? ' (manual)' : ''} · Entrega {dataBR(c.entrega)}
+                {c.inicioCotacao.estado === 'DATA' && <>Cotação desde {dataBR(c.inicioCotacao.data)} · </>}Comprar até {lim(c.limiteCompra)} · Receber até {lim(c.limiteRecebimento)} · Fim da produção {dataBR(c.fimProducao)}{c.fimProducaoManual ? ' (manual)' : ''} · Finalização da obra {dataBR(c.entrega)}
             </span>
             {podeAgir && c.status !== 'RECEBIDO' && (
                 <DatePicker size="small" value={data} onChange={setData} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} />

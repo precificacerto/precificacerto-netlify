@@ -18,6 +18,7 @@
 import { supabaseAdmin } from '@/supabase/admin'
 import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
 import { dataValida, ehEstruturaAusente, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { categoriasDeExibicao } from '@/utils/pcp/colunas-de-portas'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -36,9 +37,10 @@ export async function lerCategoriasDoPcp(tenantId: string): Promise<CategoriaDoP
     if (cat.error) throw new FalhaNaLeituraDoPcp('orcamentista_categoria_catalogo', cat.error.message)
     if (uso.error) throw new FalhaNaLeituraDoPcp('orcamentista_mp_categoria', uso.error.message)
     const usadas = new Set(((uso.data ?? []) as Array<{ categoria_chave: string }>).map((u) => u.categoria_chave))
-    return ((cat.data ?? []) as Array<{ chave: string; rotulo: string; ordem: number }>)
+    // 26/12/2026: a PORTA do catálogo aparece no quadro como três colunas (portas internas, em ACM, portão de garagem; `categoriasDeExibicao`)
+    return categoriasDeExibicao(((cat.data ?? []) as Array<{ chave: string; rotulo: string; ordem: number }>)
         .map((c) => ({ chave: c.chave, rotulo: c.rotulo, ordem: Number(c.ordem), usada: usadas.has(c.chave) }))
-        .sort((a, b) => a.ordem - b.ordem)
+        .sort((a, b) => a.ordem - b.ordem))
 }
 
 const inteiroOuNulo = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
@@ -136,6 +138,7 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
         diasInstalacao: inteiroOuNulo(v.budget?.dias_instalacao),
         // preenchidas depois, pelo relatório de materiais (`categoriasComMaterialDasObras`); até lá, não se sabe
         categoriasComMaterial: null as string[] | null,
+        portasSemTipo: [] as string[],
         // preenchido depois, pela pcp_obra (`lerFinsManuaisDasObras`); até lá, o calculado
         fimProducaoManual: null as string | null,
         itens: (v.sale_items ?? []).map((i) => {

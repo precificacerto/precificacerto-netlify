@@ -27,7 +27,9 @@ Na mesma rodada saíram as que o código de rodadas anteriores já tinha tirado 
 Décima segunda rodada (26/12/2026: o fim da produção manual, a borda direita fim | cliente | término, e as ações no pop-up da célula): entraram
 W1–W32; a T6 saiu (a ação passou a aceitar o editar do PCP OU dos Pedidos; a W18 e a W19 a substituem). 38 de 38 mortas (com F20, I16, K1, K2,
 K3 e K5, que seguiram o trecho novo).
-Décima terceira rodada (26/12/2026: larguras iguais e o A4, e o pedido que agrupa as precificações — consolidado e por precificação): X1–X16, 16 de 16 mortas (e a M8 e a U9, que seguiram o trecho novo)."""
+Décima terceira rodada (26/12/2026: larguras iguais e o A4, e o pedido que agrupa as precificações — consolidado e por precificação): X1–X16, 16 de 16 mortas (e a M8 e a U9, que seguiram o trecho novo).
+Décima quarta rodada (26/12/2026: o cliente à esquerda, a zebra, as datas centradas, a instalação em dias úteis com o padrão de 5, e as colunas de
+portas): Y1–Y20 e D19b, 21 de 21 mortas (a Y12 e a Y13 com a suíte pura das portas; a D19 seguiu para a leitura dos materiais e ganhou a D19b, a das colunas da obra, com o orçamento de outra empresa no caso); seguiram o trecho novo, e morreram, H4, K1, K2, K3, K29, L13, U1, U2, U7, U17, W21 e X5."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -37,6 +39,7 @@ A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedido
 VAL='src/utils/validade-do-orcamento.ts'; NAV='src/components/layout/nav.component.tsx'; GAV='src/components/layout/mobile-more-drawer.component.tsx'
 CFG='next.config.js'
 T='src/utils/__tests__/'
+PORTAS=[T+'pcp-colunas-de-portas.test.ts']
 PARC=[T+'parcelamento-do-orcamento.test.ts',T+'parcelamento-do-orcamento-tela.test.tsx',T+'previsao-de-entrega-no-orcamento.test.ts']
 PCP=[T+'pcp-datas.test.ts',T+'pcp-tela.test.tsx',T+'pcp-rotas.test.ts']
 VALID=[T+'validade-some-dos-documentos.test.ts']
@@ -91,7 +94,8 @@ M = [
  ('D16 registros sem degradar', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false, registros: [] }\n", ""),
  ('D17 onConflict errado', S, PED, "{ onConflict: 'tenant_id,sale_id,categoria_chave' }", "{ onConflict: 'sale_id,categoria_chave' }"),
  ('D18 sem autor', S, PED, "        atualizado_por: userId,\n", ""),
- ('D19 materiais de outro tenant', S, PED, "select('id, numero').eq('tenant_id', tenantId).in('numero', numeros)", "select('id, numero').in('numero', numeros)"),
+ ('D19 materiais de outro tenant', S, PED, "select('id, numero, familia').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)\n        if (o.error) throw", "select('id, numero, familia').in('numero', numeros).is('deleted_at', null)\n        if (o.error) throw"),
+ ('D19b as colunas da obra com o orcamento de outro tenant', S, PED, "select('id, numero, familia').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)\n    if (o.error) return resultado", "select('id, numero, familia').in('numero', numeros).is('deleted_at', null)\n    if (o.error) return resultado"),
  ('D20 materiais sem conferir a obra', S, PED, "    if (!(await ehObraDoTenant(tenantId, vendaId))) return null\n", ""),
  ('D23 PUT sem 409', I, PED, "            if (!g.estrutura) return res.status(409).json({ error: AVISO_PEDIDOS_SEM_ESTRUTURA })\n", ""),
  ('D31 reabrir com data', G, PED, "body: JSON.stringify(corpo.data === null ? { vendaId: corpo.vendaId, categoria: corpo.categoria, acao: corpo.acao } : corpo)", "body: JSON.stringify(corpo)"),
@@ -133,7 +137,7 @@ M = [
  ('H1 exemplo em producao', EX, EXE, "    return ambiente !== 'production'", "    return true"),
  ('H2 exemplo nunca', EX, EXE, "    return ambiente !== 'production'", "    return ambiente === 'production'"),
  ('H3 exemplo sem a transicao do motor', EX, EXE, "    if (!t.ok) return { ok: false, erro: t.erro }", "    if (!t.ok) return { ok: true, registros: [...registros] }"),
- ('H4 exemplo envelhece', EX, EXE, "entrega: diasAntes(hoje, -dias),", "entrega: diasAntes('2026-12-25', -dias),"),
+ ('H4 exemplo envelhece', EX, EXE, "entrega: n === 8 ? entregaDaObra8(hoje) : diasAntes(hoje, -dias),", "entrega: n === 8 ? entregaDaObra8(hoje) : diasAntes('2026-12-25', -dias),"),
  ('H5 exemplo sem a venda toda recebida', EX, EXE, "        ...COLUNAS.map((c) => rec(1, c, 60, 40)),\n", ""),
  ('H6 acao do exemplo nao guarda', MX, EXE, "        const novo = { ...estado, registros: r.registros }\n        guardar(novo)", "        const novo = { ...estado, registros: r.registros }"),
  ('H7 exemplo sem a faixa', MX, EXE, "{ativo && <Alert type=\"info\" showIcon banner", "{false && <Alert type=\"info\" showIcon banner"),
@@ -152,9 +156,9 @@ M = [
  ('J15 gravador nao tira a instalacao', P, PARC, "const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA, CAMPO_DA_INSTALACAO] as const", "const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA] as const"),
  ('J21 campo da instalacao sem a faixa', O, PARC, "min={DIAS_DE_INSTALACAO_MIN} max={DIAS_DE_INSTALACAO_MAX} precision={0}", "min={0}"),
  ('J24 edicao nao rele a instalacao', O, PARC, "dias_instalacao: (record as unknown as { dias_instalacao?: number | null }).dias_instalacao ?? undefined,", "dias_instalacao: undefined,"), # 25/12/2026: a agenda do comprador (vertical) e o cronograma entrega → instalação → produção
- ('K1 instalacao comeca um dia depois', D, PCP+PED, "inicioInstalacao: comInstalacao ? diasAntes(entrega, diasInstalacao as number) : null,", "inicioInstalacao: comInstalacao ? diasAntes(entrega, (diasInstalacao as number) - 1) : null,"),
- ('K2 producao no inicio da instalacao', D, PCP+PED, "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 1)", "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) : 1)"),
- ('K3 sem instalacao a producao e a entrega', D, PCP+PED, "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 1)", "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 0)"),
+ ('K1 a instalacao conta o fim de semana', D, PCP+PED, "function diaUtilAnterior(data: string): string {\n    let d = diasAntes(data, 1)\n    while (ehFimDeSemana(d)) d = diasAntes(d, 1)", "function diaUtilAnterior(data: string): string {\n    let d = diasAntes(data, 1)\n    while (false) d = diasAntes(d, 1)"),
+ ('K2 a obra no sabado conta o sabado', D, PCP+PED, "    while (ehFimDeSemana(d)) d = diasAntes(d, 1)\n    while (dias.length < n) {", "    while (dias.length < n) {"),
+ ('K3 sem os dias, sem o padrao', D, PCP+PED, "const n = informado ? (diasInstalacao as number) : DIAS_DE_INSTALACAO_PADRAO", "const n = informado ? (diasInstalacao as number) : 1"),
  ('K4 motor conta da entrega', Q, PED+EXE, "const m = marcosDaCategoria(cron.fimProducao,", "const m = marcosDaCategoria(o.entrega,"),
  ('K5 calendario do pcp conta da entrega', D, PCP, "marcosDaCategoria(cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual).fimProducao, c,", "marcosDaCategoria(o.entrega, c,"),
  ('K6 orcar vencido repetido', Q, PED, "        if (vencida && tipo === 'ORCAR') return\n", ""),
@@ -176,7 +180,7 @@ M = [
  ('K23 mouse nao destaca', G, PED, "onMouseEnter: () => setDestacada(vendaId),", "onMouseEnter: () => undefined,"),
  ('K24 sem a regra de impressao', G, PED, "            <style>{REGRA_DE_IMPRESSAO}</style>\n            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10", "            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10"),
  ('K25 rola para o lado', G, PED, "overflowY: 'auto', overflowX: 'hidden'", "overflow: 'auto'"),
- ('K29 instalacao sem o nome', G, PED+EXE, "`${nome} · ${m.n}/${v.diasInstalacao}`", "`${m.n}/${v.diasInstalacao}`"),
+ ('K29 instalacao sem o nome', G, PED+EXE, "`${nome} · ${m.n}/${v.diasDeInstalacao}`", "`${m.n}/${v.diasDeInstalacao}`"),
  ('K30 obra do joaozinho fora de 15/04', EX, EXE, "{ n: 10, dias: 111, instalacao: 5 }", "{ n: 10, dias: 110, instalacao: 5 }"),
  ('K31 perfil do exemplo fora de 15/02', EX, EXE, "{ categoria: 'PERFIL', diasCompra: 48,", "{ categoria: 'PERFIL', diasCompra: 49,"),
  ('K32 impressao com a rolagem', C, PCP+PED, ", .pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }", " { overflow: visible !important; }"),
@@ -195,7 +199,7 @@ M = [
  ('L10 cabecalho nao fixo', G, PED, "position: 'sticky', top: 0, zIndex: 1, background: TEMA.cabecalho", "position: 'static', top: 0, zIndex: 1, background: TEMA.cabecalho"),
  ('L11 hoje opaco e claro', G, PED, "    hoje: 'rgba(234, 88, 12, 0.16)',", "    hoje: '#fff7ed',"),
  ('L12 chip com o nome do cliente', G, PED, "const texto = `${ROTULO_DA_TAREFA[t.tipo]} ${rotulo(p.categoria)} · ${paraA(p.vendaId, p.entrega)}${extra}`", "const texto = `${ROTULO_DA_TAREFA[t.tipo]} ${rotulo(p.categoria)} · ${p.cliente} ${paraA(p.vendaId, p.entrega)}${extra}`"),
- ('L13 sem o aviso da instalacao', G, PED, ": <span data-sem-instalacao=\"\" style={{ color: 'var(--color-warning)', flex: 'none' }}>sem instalação</span>}", ": null}"),
+ ('L13 sem o aviso do padrao', G, PED, "? <span data-sem-instalacao=\"\" style={{ color: 'var(--color-warning)', flex: 'none' }}>padrão {v.diasDeInstalacao} d</span>", "? null"),
  ('L14 a entrega sem o nome', G, PED+EXE, ">{v.cliente ?? 'cliente não informado'}</strong>", "></strong>"),
  ('L15 a lista do mais so com os visiveis', G, PED, "maxWidth: 360 }}>{itens}</div>}", "maxWidth: 360 }}>{visiveis}</div>}"),
  ('L16 impressao escura', C, PED, " { background: #fff !important; color: #111827 !important; }\n", "\n"),
@@ -223,13 +227,13 @@ M = [
  ('T9 redirecionamento antigo', CFG, PED, "{ source: '/compras/pedidos', destination: '/producao/pcp', permanent: false }", "{ source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false }"),
  ('T10 aba do quadro com o nome antigo', C, PCP, "{ key: 'pcp', label: 'Quadro', children:", "{ key: 'pcp', label: 'PCP', children:"),
  # 26/12/2026: todas as categorias, o "—" da categoria que a obra não usa e o relatório por família
- ('U1 toda categoria se aplica', Q, PED+EXE, "seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r,", "seAplica: true,"),
- ('U2 o registrado deixa de valer', Q, PED, "seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r,", "seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria),"),
+ ('U1 toda categoria se aplica', Q, PED+EXE, "seAplica: (o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r) && !semTipo,", "seAplica: true,"),
+ ('U2 o registrado deixa de valer', Q, PED, "seAplica: (o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r) && !semTipo,", "seAplica: (o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria)) && !semTipo,"),
  ('U3 o que nao se aplica entra na conta', Q, PED+PCP, "        if (!c.seAplica) continue\n", ""),
  ('U4 tarefa do que nao se aplica', Q, PED, "    if (!p.seAplica) return fora\n", ""),
  ('U5 colunas so as usadas', SV, PCP+PED, "    return categorias.map((c) => c.chave)\n}", "    return categorias.filter((c) => c.usada).map((c) => c.chave)\n}"),
  ('U6 item sem calculo nao anula a lista', S, PED, "if (semCalculo.has(venda) || nums.some((n) => !categoriasDoNumero.has(n))) continue", "if (nums.some((n) => !categoriasDoNumero.has(n))) continue"),
- ('U7 categoria vazia conta como usada', S, PED, "new Set(r.categorias.filter((c) => c.materiais.length > 0).map((c) => c.chave))", "new Set(r.categorias.map((c) => c.chave))"),
+ ('U7 categoria vazia conta como usada', S, PED, "for (const c of r.categorias.filter((x) => x.materiais.length > 0)) {", "for (const c of r.categorias) {"),
  ('U8 falha vira lista vazia', S, PED, "        } catch {\n            // a leitura que falha", "        } catch {\n            categoriasDoNumero.set(Number(orc.numero), new Set())\n            // a leitura que falha"),
  ('U9 material sem a familia', S, PED, "familia: orc.familia ?? null, produto })", "familia: null, produto })"),
  ('U10 relatorio so pelo pcp', A, PED, "if (!(await podeVerModulo(chamador, MODULES.PCP)) && !(await podeVerModulo(chamador, MODULES.ORDERS)))", "if (!(await podeVerModulo(chamador, MODULES.PCP)))"),
@@ -239,7 +243,7 @@ M = [
  ('U14 uma familia nao abre sozinha', RC, PCP, "const escolhida = familia ?? (grupos.length === 1 ? grupos[0].chave : null)", "const escolhida = familia"),
  ('U15 sem todas as familias', RC, PCP, "{grupos.length > 1 && botao(TODAS_AS_FAMILIAS", "{false && botao(TODAS_AS_FAMILIAS"),
  ('U16 imprimir sem a classe', RC, PCP, "    document.body.classList.add('imprimindo-relatorio')\n", ""),
- ('U17 exemplo sem a lista da obra 10', EX, EXE, "categoriasComMaterial: n === 10 ? Object.keys(MATERIAIS_DA_OBRA_10).sort() : null,", "categoriasComMaterial: null,"),
+ ('U17 exemplo sem a lista da obra 10', EX, EXE, "categoriasComMaterial: n === 10 ? colunasDaObra10() : null,", "categoriasComMaterial: null,"),
  ('U18 rotulo da familia ignorado', RC, PCP, "rotuloDe.get(chave) ?? chave", "chave"),
  # 26/12/2026: o fim da produção manual, a borda direita e as ações no pop-up
  ('W1 o manual ignorado no cronograma', D, PCP, "fimProducao: manual ?? calculado,", "fimProducao: calculado,"),
@@ -262,7 +266,7 @@ M = [
  ('W18 a acao so pelo pcp', I, PED, "if (!pcp && !pedidos)", "if (!pcp)"),
  ('W19 a acao so pelos pedidos', I, PED, "if (!pcp && !pedidos)", "if (!pedidos)"),
  ('W20 o quadro pela entrega', C, PCP, "a.fimProducao.localeCompare(b.fimProducao) || a.entrega", "a.entrega"),
- ('W21 sem a marca manual', C, PCP, "{v.fimProducaoManual && <div data-marca-manual", "{false && <div data-marca-manual"),
+ ('W21 sem a marca manual', C, PCP, "{v.fimProducaoManual && <span data-marca-manual", "{false && <span data-marca-manual"),
  ('W22 alterar sem a estrutura', C, PCP, "const podeMudarFim = dados.podeEditar && dados.estrutura.fimManual", "const podeMudarFim = dados.podeEditar"),
  ('W23 sem voltar a calculada', C, PCP, "{venda.fimProducaoManual && (", "{false && ("),
  ('W24 pop-up sem as acoes', C, PCP, "podeAgir={dados.podeEditar && dados.estrutura.pedidos}", "podeAgir={false}"),
@@ -277,7 +281,7 @@ M = [
  ('X2 a categoria com largura fixa', C, PCP, "key: `cat-${cat}`, width: largura,", "key: `cat-${cat}`, width: 68,"),
  ('X3 o botao sem altura fixa', C, PCP, "height: ALTURA_DO_ESTADO, margin: '0 auto',", "margin: '0 auto',"),
  ('X4 o botao sem o tamanho', C, PCP, "style={{ ...estiloDoEstado(e), ...tamanhoDoEstado(categorias.length), cursor: 'pointer' }}", "style={{ ...estiloDoEstado(e), cursor: 'pointer' }}"),
- ('X5 o rotulo antigo da finalizacao', C, PCP, "'Cliente', 'Finalização da obra'] as const", "'Cliente', 'Término da instalação'] as const"),
+ ('X5 os rotulos antigos da direita', C, PCP, "['Finalização da produção', 'Finalização da obra'] as const", "['Fim da produção', 'Término da instalação'] as const"),
  ('X6 a consolidacao normaliza a caixa', RC, PCP+EXE, "const chave = JSON.stringify([m.codigo, m.unidade])", "const chave = JSON.stringify([m.codigo.toUpperCase().trim(), m.unidade])"),
  ('X7 a consolidacao ignora a unidade', RC, PCP+EXE, "const chave = JSON.stringify([m.codigo, m.unidade])", "const chave = JSON.stringify([m.codigo])"),
  ('X8 a consolidacao nao soma', RC, PCP+EXE, "l.quantidade = arredondar(l.quantidade + m.quantidade)", "l.quantidade = m.quantidade"),
@@ -289,6 +293,27 @@ M = [
  ('X14 por precificacao sem o produto', RC, PCP, "b = { origem: m.origem, produto: m.produto ?? null, materiais: [] }", "b = { origem: m.origem, produto: null, materiais: [] }"),
  ('X15 o servidor sem o produto', S, PED, "familia: orc.familia ?? null, produto })", "familia: orc.familia ?? null, produto: null })"),
  ('X16 a visao padrao por precificacao', RC, PCP, "useState<Visao>('CONSOLIDADO')", "useState<Visao>('POR_PRECIFICACAO')"),
+ # 26/12/2026: o cliente à esquerda, a zebra, as datas centradas, os dias úteis com o padrão de 5, e as colunas de portas
+ ('Y1 o cliente a direita', C, PCP, "title: COLUNA_DA_ESQUERDA, key: 'cliente', width: LARGURA_DA_DIREITA.cliente, fixed: 'left',", "title: COLUNA_DA_ESQUERDA, key: 'cliente', width: LARGURA_DA_DIREITA.cliente, fixed: 'right',"),
+ ('Y2 sem a zebra', C, PCP, "rowClassName={(_, i) => (i % 2 === 1 ? 'pcp-linha-ofuscada' : 'pcp-linha-clara')}", "rowClassName={() => 'pcp-linha-clara'}"),
+ ('Y3 a zebra com cor fixa', C, PCP, "tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }", "tr.pcp-linha-ofuscada > td { background: #0a1628 !important; }"),
+ ('Y4 cabecalho a esquerda', C, PCP, "const CABECALHO_CENTRADO = () => ({ style: { padding: 3, textAlign: 'center' as const } })", "const CABECALHO_CENTRADO = () => ({ style: { padding: 3 } })"),
+ ('Y5 a data da obra com outra fonte', C, PCP, "<span data-entrega-da-venda={v.entrega} style={{ ...FONTE_DAS_DATAS, whiteSpace: 'nowrap' }}>", "<span data-entrega-da-venda={v.entrega} style={{ fontSize: 10, whiteSpace: 'nowrap' }}>"),
+ ('Y6 a producao com o ano', C, PCP, "<span data-data-do-fim=\"\" style={FONTE_DAS_DATAS}>{dataBR(v.fimProducao).slice(0, 5)}</span>", "<span data-data-do-fim=\"\" style={FONTE_DAS_DATAS}>{dataBR(v.fimProducao)}</span>"),
+ ('Y7 o lapis no fluxo', C, PCP, "style={{ position: 'absolute', top: 1, right: 1, padding: '0 2px',", "style={{ padding: '0 2px',"),
+ ('Y8 sem a marca do padrao', C, PCP, "{!v.fimProducaoManual && v.instalacaoPadrao && <span data-instalacao-padrao", "{false && <span data-instalacao-padrao"),
+ ('Y9 o padrao de 4 dias', D, PCP+PED, "export const DIAS_DE_INSTALACAO_PADRAO = 5", "export const DIAS_DE_INSTALACAO_PADRAO = 4"),
+ ('Y10 o domingo e util', D, PCP+PED, "return d === 0 || d === 6", "return d === 6"),
+ ('Y11 o padrao como informado', D, PCP+PED, "instalacaoPadrao: !informado,", "instalacaoPadrao: false,"),
+ ('Y12 a porta nv fora', 'src/utils/pcp/colunas-de-portas.ts', PCP+PED+PORTAS, "PORTA_INTERNA: ['PORTA_INTERNA_MJ', 'PORTA_INTERNA_NV'],", "PORTA_INTERNA: ['PORTA_INTERNA_MJ'],"),
+ ('Y13 a porta adivinhada pelo nome', 'src/utils/pcp/colunas-de-portas.ts', PCP+PED+PORTAS, "    for (const c of COLUNAS_DE_PORTA) if (FAMILIAS_DA_COLUNA_DE_PORTA[c.chave].includes(familia)) return c.chave\n    return null", "    for (const c of COLUNAS_DE_PORTA) if (FAMILIAS_DA_COLUNA_DE_PORTA[c.chave].includes(familia)) return c.chave\n    return familia.toUpperCase().includes('PORTA') ? 'PORTA_INTERNA' : null"),
+ ('Y14 a porta sem tipo vira traco', Q, PED+PCP, "const semTipo = ehColunaDePorta(categoria) && o.portasSemTipo.length > 0", "const semTipo = false && o.portasSemTipo.length > 0"),
+ ('Y15 a coluna de porta le todas as familias', S, PED, "            if (ehColunaDePorta(categoria) && colunaDaPorta(orc.familia ?? null) !== categoria) continue\n", ""),
+ ('Y16 a porta continua uma coluna', SV, PCP+PED, "return categoriasDeExibicao(((cat.data ?? [])", "return (((cat.data ?? [])"),
+ ('Y17 a porta sem tipo nao e nomeada', S, PED, "if (e.coluna) colunas.add(e.coluna); else semTipoDoNumero.set(Number(orc.numero), [orc.familia ?? 'sem família'])", "if (e.coluna) colunas.add(e.coluna)"),
+ ('Y18 a recusa vira estado', C, PCP, "if (c.recusa) return <span data-celula-do-pcp", "if (false) return <span data-celula-do-pcp"),
+ ('Y19 o exemplo sem portas internas', EX, EXE, "familia: 'PORTA_INTERNA_MJ', origem: 'IA-904'", "familia: 'PORTA_X', origem: 'IA-904'"),
+ ('Y20 o rotulo antigo na agenda', G, PED, "{ chave: 'entrega', titulo: 'Finalização da obra', largura: '22%' },", "{ chave: 'entrega', titulo: 'Entrega', largura: '22%' },"),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

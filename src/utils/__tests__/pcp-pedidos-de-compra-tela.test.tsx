@@ -38,9 +38,11 @@ const V2 = '22222222-2222-4222-8222-222222222222'
 const HOJE = '2026-12-24'
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
 const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }
-const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [], categoriasComMaterial: null, fimProducaoManual: null })
-// Ana (entrega 18/01): vidro em aberto — cotação 19/12 (atrasada), compra HOJE, recebimento 08/01; perfil comprado — recebimento 19/12 (atrasado)
-// Bia (entrega 10/02): vidro recebido (todas as bandeiras efetivadas); perfil em aberto — compra 22/12 (atrasada), recebimento 11/01
+const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null })
+// Ana (obra seg 18/01, 3 dias úteis de instalação — 14, 15 e 18/01 —, produção qua 13/01): vidro em aberto — cotação 14/12, compra 19/12 (atrasada),
+// recebimento 03/01; perfil comprado — recebimento 14/12 (atrasado)
+// Bia (obra qua 10/02, sem dias de instalação: o padrão de 5 úteis, produção qua 03/02): vidro recebido; perfil em aberto — compra 15/12 (atrasada),
+// recebimento 04/01
 const DADOS = {
     hoje: HOJE,
     estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true },
@@ -92,7 +94,7 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
     it('as colunas na ordem pedida, uma linha por dia de hoje a +120, sem rolar para o lado', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/compras/pedidos')
-        expect(Array.from(host.querySelectorAll('[data-agenda] thead th')).map((th) => th.textContent)).toEqual(['Dia', 'Sem.', 'Entrega', 'Instalação', 'Produção', 'Orçar / negociar', 'Comprar', 'Receber'])
+        expect(Array.from(host.querySelectorAll('[data-agenda] thead th')).map((th) => th.textContent)).toEqual(['Dia', 'Sem.', 'Finalização da obra', 'Instalação', 'Produção', 'Orçar / negociar', 'Comprar', 'Receber'])
         const trs = Array.from(host.querySelectorAll('[data-agenda] tbody tr'))
         expect(trs).toHaveLength(121)
         expect(trs[0].getAttribute('data-dia-da-agenda')).toBe(HOJE)
@@ -103,31 +105,30 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         expect((caixa.querySelector('table') as HTMLElement).style.width).toBe('100%')
         expect(trs[0].children[0].textContent).toBe('Hoje 24/12')
     })
-    it('Ana (entrega 18/01, 3 dias de instalação): o nome na entrega, em cada dia da instalação (15 a 17/01) e no fim da produção (14/01)', async () => {
+    it('Ana (obra seg 18/01, 3 dias úteis): o nome na finalização da obra, em cada dia útil da instalação (14, 15 e 18/01; o fim de semana vazio) e na produção (13/01)', async () => {
         const host = await montar()
         const entrega = celulaDe(host, '2027-01-18', 'entrega')
         expect(entrega.querySelector(`[data-entrega-da-venda="${V1}"] strong`)?.textContent).toBe('Ana')
         expect(entrega.querySelector('[data-instalacao-da-obra]')?.textContent).toBe('Instalação: 3 d')
-        expect(['2027-01-15', '2027-01-16', '2027-01-17'].map((d) => celulaDe(host, d, 'instalacao').textContent)).toEqual(['Ana · 1/3', 'Ana · 2/3', 'Ana · 3/3'])
-        expect(celulaDe(host, '2027-01-14', 'producao').textContent).toBe('Ana · fim')
-        expect(celulaDe(host, '2027-01-18', 'instalacao').textContent).toBe('')
-        // Bia, sem dias de instalação: o aviso na entrega, nenhuma instalação, e a produção na véspera
-        expect(celulaDe(host, '2027-02-10', 'entrega').querySelector('[data-sem-instalacao]')?.textContent).toBe('sem instalação')
-        expect(celulaDe(host, '2027-02-10', 'entrega').querySelector(`[data-entrega-da-venda="${V2}"]`)?.getAttribute('title')).toContain('sem dias de instalação: a produção fecha na véspera da entrega')
-        expect(host.querySelectorAll(`[data-marco="INSTALACAO"][data-venda="${V2}"]`)).toHaveLength(0)
-        expect(celulaDe(host, '2027-02-09', 'producao').textContent).toBe('Bia · fim')
+        expect(['2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18'].map((d) => celulaDe(host, d, 'instalacao').textContent)).toEqual(['Ana · 1/3', 'Ana · 2/3', '', '', 'Ana · 3/3'])
+        expect(celulaDe(host, '2027-01-13', 'producao').textContent).toBe('Ana · fim')
+        // Bia, sem dias de instalação: o PADRÃO de 5 dias úteis, dito como padrão na finalização da obra; a instalação de 04 a 10/02; a produção em 03/02
+        expect(celulaDe(host, '2027-02-10', 'entrega').querySelector('[data-sem-instalacao]')?.textContent).toBe('padrão 5 d')
+        expect(celulaDe(host, '2027-02-10', 'entrega').querySelector(`[data-entrega-da-venda="${V2}"]`)?.getAttribute('title')).toContain('sem dias de instalação no orçamento: vale o padrão de 5 dias úteis')
+        expect(Array.from(host.querySelectorAll(`[data-marco="INSTALACAO"][data-venda="${V2}"]`)).map((m) => m.closest('tr')?.getAttribute('data-dia-da-agenda'))).toEqual(['2027-02-04', '2027-02-05', '2027-02-08', '2027-02-09', '2027-02-10'])
+        expect(celulaDe(host, '2027-02-03', 'producao').textContent).toBe('Bia · fim')
     })
     it('as tarefas no seu dia, sem o nome do cliente: "Orçar Vidro · p/ 10/02 · até 15/01"; as vencidas em HOJE, vermelhas, com "venceu"', async () => {
         const host = await montar()
-        expect(textos(host, HOJE, 'COMPRAR')).toEqual([['Comprar Vidro · p/ 18/01 · venceu 20/12', '#dc2626'], ['Comprar Perfil · p/ 10/02 · venceu 21/12', '#dc2626']])
-        expect(textos(host, HOJE, 'RECEBER')).toEqual([['Receber Perfil · p/ 18/01 · venceu 15/12', '#dc2626']])
+        expect(textos(host, HOJE, 'COMPRAR')).toEqual([['Comprar Perfil · p/ 10/02 · venceu 15/12', '#dc2626'], ['Comprar Vidro · p/ 18/01 · venceu 19/12', '#dc2626']])
+        expect(textos(host, HOJE, 'RECEBER')).toEqual([['Receber Perfil · p/ 18/01 · venceu 14/12', '#dc2626']])
         // o vidro da Bia já recebido: verde em todos os dias que ainda vêm; o perfil dela a receber, cinza
-        expect(textos(host, '2027-01-10', 'ORCAR')).toEqual([['Orçar Vidro · p/ 10/02 · até 15/01', '#16a34a']])
+        expect(textos(host, '2027-01-04', 'ORCAR')).toEqual([['Orçar Vidro · p/ 10/02 · até 09/01', '#16a34a']])
         // não comprados com a compra já na época (ou vencida): o receber fica amarelo
-        expect(textos(host, '2027-01-10', 'RECEBER')).toEqual([['Receber Perfil · p/ 10/02', '#eab308']])
-        expect(textos(host, '2027-01-04', 'RECEBER')).toEqual([['Receber Vidro · p/ 18/01', '#eab308']])
+        expect(textos(host, '2027-01-04', 'RECEBER')).toEqual([['Receber Perfil · p/ 10/02', '#eab308']])
+        expect(textos(host, '2027-01-03', 'RECEBER')).toEqual([['Receber Vidro · p/ 18/01', '#eab308']])
         // o estilo inteiro do material vem da função única: no amarelo, o texto escuro; nos cheios, a borda transparente
-        const amarelo = chips(host, '2027-01-04', 'RECEBER')[0]
+        const amarelo = chips(host, '2027-01-03', 'RECEBER')[0]
         expect([amarelo.style.background, amarelo.style.color, amarelo.style.border]).toEqual(['rgb(234, 179, 8)', 'rgb(17, 24, 39)', '1px solid transparent'])
         expect(amarelo.getAttribute('data-estado')).toBe('EPOCA_DE_COMPRAR')
         // o nome do cliente não está em nenhum chip de tarefa (o literal vem dos dados, e a busca é no texto de cada chip)
@@ -197,16 +198,16 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         const prazos = cats.map((categoria): PrazoDaCategoria => ({ categoria, diasCompra: 25, diasRecebimento: null, diasPreparo: null, diasCotacao: null }))
         const muitos = { ...DADOS, pedidos: montarPedidos([obra(V1, 'Ana', '2027-02-10')], cats, prazos, [], HOJE) }
         const host = await montar(muitos)
-        // a compra das cinco no mesmo dia (15/01): numa linha de altura normal cabem 2 — a 2ª leva o "+3"
-        const caixa = celulaDe(host, '2027-01-15', 'COMPRAR')
-        expect(chips(host, '2027-01-15', 'COMPRAR')).toHaveLength(2)
+        // a compra das cinco no mesmo dia (09/01: a obra de qua 10/02 finaliza a produção em 03/02): numa linha de altura normal cabem 2 — a 2ª leva o "+3"
+        const caixa = celulaDe(host, '2027-01-09', 'COMPRAR')
+        expect(chips(host, '2027-01-09', 'COMPRAR')).toHaveLength(2)
         const mais = caixa.querySelector('[data-mais]') as HTMLElement
         expect(mais.textContent).toBe('+3')
         expect(linhasQueCabem(ALTURA_DA_LINHA)).toBe(2)
         expect(linhasQueCabem(ALTURA_DO_DOMINGO)).toBe(1)
         expect((caixa.querySelector('[data-celula-fixa]') as HTMLElement).style.height).toBe(`${ALTURA_DA_LINHA - 4}px`)
         await act(async () => { mais.click() })
-        const lista = document.querySelector('[data-lista-da-celula="2027-01-15/COMPRAR"]') as HTMLElement
+        const lista = document.querySelector('[data-lista-da-celula="2027-01-09/COMPRAR"]') as HTMLElement
         expect(Array.from(lista.querySelectorAll('[data-tarefa]')).map((c) => c.getAttribute('data-tarefa'))).toEqual(cats.map((c) => `${V1}/${c}/COMPRAR`))
         // na lista, o material também abre o painel
         await act(async () => { (lista.querySelector(`[data-tarefa="${V1}/VEDACAO/COMPRAR"]`) as HTMLElement).click() })
@@ -258,7 +259,7 @@ describe('clicar no material abre a categoria: a obra, as datas e as ações', (
         const host = await montar()
         const painel = await abrirChip(host, `${V1}/VIDRO/COMPRAR`)
         expect(painel.textContent).toContain('Vidro · Ana')
-        expect(painel.textContent).toContain('Cotação desde 15/12/2026 · Comprar até 20/12/2026 · Receber até 04/01/2027 · Fim da produção 14/01/2027 · Entrega 18/01/2027')
+        expect(painel.textContent).toContain('Cotação desde 14/12/2026 · Comprar até 19/12/2026 · Receber até 03/01/2027 · Fim da produção 13/01/2027 · Finalização da obra 18/01/2027')
         expect(Array.from(painel.querySelectorAll('[data-acao]')).map((b) => b.getAttribute('data-acao'))).toEqual(['COMPRAR'])
         await act(async () => { (painel.querySelector('[data-acao="COMPRAR"]') as HTMLElement).click() })
         const corpo = JSON.parse(chamadas.find((c) => c.init?.method === 'PUT')!.init!.body!)

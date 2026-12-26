@@ -5,7 +5,7 @@
  */
 import {
     AVISO_ESTRUTURA_AUSENTE, DIAS_DA_JANELA_PROXIMA, dataBR, dataValida, diasAntes, diasAte, ehEstruturaAusente, hojeEmSaoPaulo,
-    cronogramaDaObra, diaDaSemana, marcosDaCategoria, montarCalendario, recusaDoFimManual, resumoDasCompras, situacaoDaData, validarFimManual, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
+    cronogramaDaObra, diaDaSemana, marcosDaCategoria, montarCalendario, recusaDoFimManual, DIAS_DE_INSTALACAO_PADRAO, diaUtilAnterior, ehFimDeSemana, resumoDasCompras, situacaoDaData, validarFimManual, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
@@ -35,23 +35,39 @@ describe('entrega − dias, em dias de calendário', () => {
 
 // 25/12/2026 (dono do produto): "a entrega [...] a instalação: se for 5 dias, [...] os 5 dias anteriores à entrega. E a produção, que representa a
 // finalização dentro da empresa, vai ser aquele último dia [...] A partir desse dia conta como se fosse uma engenharia reversa."
-describe('o cronograma da obra: entrega → instalação → produção → recebimento → compra → cotação', () => {
+// 26/12/2026 (dono do produto): "a data que foi inserida lá nos orçamentos [...] é a data que vai estar aqui como finalização da obra [...] sempre
+// existem percalços que se estendem. E a finalização da obra considera 5 dias a mais, em média. Lembrando que não se trabalha no sábado e no domingo."
+describe('o cronograma da obra: finalização da obra → instalação em dias úteis → finalização da produção → recebimento → compra → cotação', () => {
     const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 }
-    it('entrega 15/04 com 5 dias de instalação: a instalação de 10/04 a 14/04, a produção fecha em 09/04, e os limites contam de 09/04', () => {
+    it('a obra finaliza numa SEGUNDA (12/04) com 5 dias úteis: a instalação de terça 06/04 a segunda 12/04, e a produção finaliza na segunda anterior (05/04)', () => {
+        expect(cronogramaDaObra('2027-04-12', 5, null)).toEqual({
+            entrega: '2027-04-12', diasDaInstalacao: ['2027-04-06', '2027-04-07', '2027-04-08', '2027-04-09', '2027-04-12'], inicioInstalacao: '2027-04-06', fimInstalacao: '2027-04-12',
+            diasDeInstalacao: 5, instalacaoPadrao: false, fimProducao: '2027-04-05', fimProducaoCalculado: '2027-04-05', fimProducaoManual: false,
+        })
+    })
+    it('quinta 15/04 com 5 dias úteis: sábado e domingo pulados (09, 12, 13, 14, 15/04), a produção finaliza na quinta 08/04; os prazos contam em dias CORRIDOS dela', () => {
         const c = cronogramaDaObra('2027-04-15', 5, null)
-        expect(c).toEqual({ entrega: '2027-04-15', inicioInstalacao: '2027-04-10', fimInstalacao: '2027-04-14', fimProducao: '2027-04-09', fimProducaoCalculado: '2027-04-09', fimProducaoManual: false, semInstalacao: false })
+        expect([c.diasDaInstalacao, c.fimProducao]).toEqual([['2027-04-09', '2027-04-12', '2027-04-13', '2027-04-14', '2027-04-15'], '2027-04-08'])
         const m = marcosDaCategoria(c.fimProducao, 'PERFIL', PERFIL, '2026-12-25')
-        expect([m.preparo, m.recebimento, m.compra, m.cotacao].map((x) => (x.estado === 'DATA' ? x.data : null))).toEqual(['2027-03-20', '2027-03-05', '2027-02-20', '2027-02-15'])
+        expect([m.preparo, m.recebimento, m.compra, m.cotacao].map((x) => (x.estado === 'DATA' ? x.data : null))).toEqual(['2027-03-19', '2027-03-04', '2027-02-19', '2027-02-14'])
     })
-    it('1 dia de instalação: a véspera da entrega; a produção, dois dias antes', () => {
-        expect(cronogramaDaObra('2027-04-15', 1, null)).toMatchObject({ inicioInstalacao: '2027-04-14', fimInstalacao: '2027-04-14', fimProducao: '2027-04-13' })
+    it('1 dia útil numa segunda: a instalação é a própria segunda, e a produção finaliza na sexta; a obra num sábado instala até a sexta', () => {
+        expect(cronogramaDaObra('2027-04-12', 1, null)).toMatchObject({ diasDaInstalacao: ['2027-04-12'], fimProducao: '2027-04-09' })
+        expect(cronogramaDaObra('2027-04-17', 5, null)).toMatchObject({ diasDaInstalacao: ['2027-04-12', '2027-04-13', '2027-04-14', '2027-04-15', '2027-04-16'], fimProducao: '2027-04-09' })
+        expect(cronogramaDaObra('2027-04-18', 2, null)).toMatchObject({ diasDaInstalacao: ['2027-04-15', '2027-04-16'], fimProducao: '2027-04-14' })
     })
-    it('SEM os dias de instalação (nulo): não há instalação; a produção fecha na véspera da entrega, e a obra leva o aviso — nada inventado', () => {
+    it('SEM os dias de instalação (nulo, ou inválidos): vale o PADRÃO de 5 dias úteis, marcado como padrão (não como dado da obra)', () => {
+        expect(DIAS_DE_INSTALACAO_PADRAO).toBe(5)
         for (const sem of [null, 0, -2, 2.5]) {
-            expect(cronogramaDaObra('2027-04-15', sem, null)).toEqual({ entrega: '2027-04-15', inicioInstalacao: null, fimInstalacao: null, fimProducao: '2027-04-14', fimProducaoCalculado: '2027-04-14', fimProducaoManual: false, semInstalacao: true })
+            expect(cronogramaDaObra('2027-04-12', sem, null)).toMatchObject({ diasDeInstalacao: 5, instalacaoPadrao: true, inicioInstalacao: '2027-04-06', fimProducao: '2027-04-05' })
         }
+        expect(cronogramaDaObra('2027-04-12', 3, null)).toMatchObject({ diasDeInstalacao: 3, instalacaoPadrao: false, fimProducao: '2027-04-07' })
         const m = marcosDaCategoria(cronogramaDaObra('2027-04-15', null, null).fimProducao, 'PERFIL', PERFIL, '2026-12-25')
-        expect(m.compra).toMatchObject({ data: '2027-02-25' })
+        expect(m.compra).toMatchObject({ data: '2027-02-19' })
+    })
+    it('ehFimDeSemana e diaUtilAnterior', () => {
+        expect(['2027-04-09', '2027-04-10', '2027-04-11', '2027-04-12'].map(ehFimDeSemana)).toEqual([false, true, true, false])
+        expect([diaUtilAnterior('2027-04-12'), diaUtilAnterior('2027-04-13'), diaUtilAnterior('2027-04-11')]).toEqual(['2027-04-09', '2027-04-12', '2027-04-09'])
     })
 })
 
@@ -89,17 +105,17 @@ describe('o prazo ausente não é zero', () => {
 // 26/12/2026 (dono do produto): "essa data [o fim da produção] pode ser alterada manualmente"; "não pode cair depois do término da instalação"
 describe('o fim da produção manual no cronograma, a recusa e a validação do corpo', () => {
     it('a data manual substitui a calculada (que continua ao lado); a instalação não muda; a manual inválida é ignorada', () => {
-        expect(cronogramaDaObra('2027-04-15', 5, '2027-04-01')).toEqual({
-            entrega: '2027-04-15', inicioInstalacao: '2027-04-10', fimInstalacao: '2027-04-14', semInstalacao: false,
-            fimProducao: '2027-04-01', fimProducaoCalculado: '2027-04-09', fimProducaoManual: true,
+        expect(cronogramaDaObra('2027-04-15', 5, '2027-04-01')).toMatchObject({
+            inicioInstalacao: '2027-04-09', fimInstalacao: '2027-04-15', fimProducao: '2027-04-01', fimProducaoCalculado: '2027-04-08', fimProducaoManual: true,
         })
-        expect(cronogramaDaObra('2027-04-15', null, '2027-04-14')).toMatchObject({ fimProducao: '2027-04-14', fimProducaoCalculado: '2027-04-14', fimProducaoManual: true })
-        expect(cronogramaDaObra('2027-04-15', 5, '2027-02-30')).toMatchObject({ fimProducao: '2027-04-09', fimProducaoManual: false })
+        // o manual prevalece também sobre o padrão
+        expect(cronogramaDaObra('2027-04-15', null, '2027-04-14')).toMatchObject({ fimProducao: '2027-04-14', fimProducaoCalculado: '2027-04-08', fimProducaoManual: true, instalacaoPadrao: true })
+        expect(cronogramaDaObra('2027-04-15', 5, '2027-02-30')).toMatchObject({ fimProducao: '2027-04-08', fimProducaoManual: false })
         const m = marcosDaCategoria(cronogramaDaObra('2027-04-15', 5, '2027-04-01').fimProducao, 'PERFIL', { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 }, '2026-12-25')
         expect([m.compra, m.cotacao].map((x) => (x.estado === 'DATA' ? x.data : null))).toEqual(['2027-02-12', '2027-02-07'])
     })
     it('a recusa: depois da entrega (o término da instalação) é recusada com as duas datas; no próprio dia e antes vale', () => {
-        expect(recusaDoFimManual('2027-04-16', '2027-04-15')).toBe('O fim da produção (16/04/2027) não pode cair depois do término da instalação, a entrega da obra (15/04/2027).')
+        expect(recusaDoFimManual('2027-04-16', '2027-04-15')).toBe('O fim da produção (16/04/2027) não pode cair depois da finalização da obra (15/04/2027).')
         expect(recusaDoFimManual('2027-04-15', '2027-04-15')).toBeNull()
         expect(recusaDoFimManual('2027-04-01', '2027-04-15')).toBeNull()
     })
@@ -117,7 +133,7 @@ describe('o fim da produção manual no cronograma, a recusa e a validação do 
 })
 
 describe('o calendário: os dias em linha, o cliente ao lado do dia', () => {
-    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, diasInstalacao: null, itens: [], categoriasComMaterial: null, fimProducaoManual: null })
+    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, diasInstalacao: null, itens: [], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null })
     it('uma linha por dia de entrega, do mais cedo ao mais tarde; as obras do dia pelo nome; uma coluna por categoria, na ordem dada', () => {
         const dias = montarCalendario(
             [obra('3', 'Zeca', '2027-02-10'), obra('1', 'Ana', '2027-01-20'), obra('2', 'Bruno', '2027-02-10')],
@@ -131,18 +147,17 @@ describe('o calendário: os dias em linha, o cliente ao lado do dia', () => {
         expect(dias[0].obras[0].situacaoDaEntrega).toBe('FUTURO')
     })
     it('o resumo conta compra e recebimento por situação, e o SEM_PRAZO e o FUTURO em nenhuma', () => {
-        // hoje 24/12, sem dias de instalação (a produção fecha na véspera da entrega): perfil compra 50 antes de 09/02 = 21/12 (vencido); vidro
-        // compra 25 antes de 18/01 = 24/12 (hoje); recebimento 10 antes = 08/01 (futuro)
-        const dias = montarCalendario([obra('1', 'Ana', '2027-02-10'), obra('2', 'Bia', '2027-01-19')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [VIDRO, PERFIL], '2026-12-24')
+        // hoje 24/12, sem dias de instalação (o padrão de 5 dias úteis): perfil compra 50 antes da produção; vidro compra 25 antes; recebimento 10 antes
+        const dias = montarCalendario([obra('1', 'Ana', '2027-02-10'), obra('2', 'Bia', '2027-01-25')], ['PERFIL', 'VIDRO', 'FERRAGENS'], [VIDRO, PERFIL], '2026-12-24')
         const r = resumoDasCompras(dias)
-        // Ana (entrega 10/02, produção 09/02): perfil compra 21/12 VENCIDO, receb 10/01 FUTURO; vidro compra 15/01 FUTURO, receb 30/01 FUTURO
-        // Bia (entrega 19/01, produção 18/01): perfil compra 29/11 VENCIDO, receb 19/12 VENCIDO; vidro compra 24/12 HOJE, receb 08/01 FUTURO
+        // Ana (obra qua 10/02, produção qua 03/02): perfil compra 14/12 VENCIDO, receb 04/01 FUTURO; vidro compra 09/01 FUTURO, receb 24/01 FUTURO
+        // Bia (obra seg 25/01, produção seg 18/01): perfil compra 29/11 VENCIDO, receb 19/12 VENCIDO; vidro compra 24/12 HOJE, receb 08/01 FUTURO
         expect(r.compra).toEqual({ VENCIDO: 2, HOJE: 1, PROXIMO: 0 })
         expect(r.recebimento).toEqual({ VENCIDO: 1, HOJE: 0, PROXIMO: 0 })
     })
     it('o próximo entra no resumo', () => {
-        const dias = montarCalendario([obra('1', 'Ana', '2027-01-25')], ['VIDRO'], [VIDRO], '2026-12-24')
-        // vidro compra 25 antes de 25/01 = 31/12 (7 dias: PROXIMO); recebimento 15/01 (FUTURO)
+        // obra seg 01/02, produção seg 25/01: vidro compra 25 antes = 31/12 (7 dias: PROXIMO); recebimento 15/01 (FUTURO)
+        const dias = montarCalendario([obra('1', 'Ana', '2027-02-01')], ['VIDRO'], [VIDRO], '2026-12-24')
         expect(resumoDasCompras(dias).compra).toEqual({ VENCIDO: 0, HOJE: 0, PROXIMO: 1 })
     })
 })

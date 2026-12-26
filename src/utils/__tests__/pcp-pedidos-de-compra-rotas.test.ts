@@ -96,7 +96,7 @@ beforeEach(() => {
         orcamentista_categoria_catalogo: [{ chave: 'PERFIL', rotulo: 'Perfil', ordem: 1 }, { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6 }],
         orcamentista_mp_categoria: [{ tenant_id: T, categoria_chave: 'VIDRO' }, { tenant_id: T, categoria_chave: 'PERFIL' }],
         pcp_prazo_categoria: [{ tenant_id: T, categoria_chave: 'VIDRO', dias_compra_antes: 25, dias_recebimento_antes: 10, dias_preparo_antes: 5 }],
-        sales: [venda(V1, T, '2027-01-19'), venda(V9, OUTRO, '2027-01-19')],
+        sales: [venda(V1, T, '2027-01-25'), venda(V9, OUTRO, '2027-01-25')],
         pcp_pedido_de_compra: [
             { tenant_id: T, sale_id: V1, categoria_chave: 'VIDRO', status: 'COMPRADO', comprado_em: '2026-12-20', recebido_em: null },
             { tenant_id: OUTRO, sale_id: V9, categoria_chave: 'VIDRO', status: 'RECEBIDO', comprado_em: '2026-12-01', recebido_em: '2026-12-02' },
@@ -131,7 +131,7 @@ describe('GET /api/compras/pedidos', () => {
         const pedidos = r.corpo.pedidos as Array<Record<string, unknown>>
         expect(pedidos.map((p) => p.chave)).toEqual([`${V1}/PERFIL`, `${V1}/VIDRO`])
         expect(pedidos[1]).toMatchObject({
-            cliente: 'Cliente 11', entrega: '2027-01-19', fimProducao: '2027-01-18', status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null,
+            cliente: 'Cliente 11', entrega: '2027-01-25', fimProducao: '2027-01-18', status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null,
             limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' }, limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
         })
         expect(pedidos[0]).toMatchObject({ status: 'ABERTO', limiteCompra: { estado: 'SEM_PRAZO' } })
@@ -302,7 +302,7 @@ describe('o PCP e os Pedidos leem o MESMO estado', () => {
 describe('o FIM DA PRODUÇÃO MANUAL: PUT /api/producao/pcp/fim-da-producao e a leitura', () => {
     const vidro = (corpo: Record<string, unknown>) => (corpo.pedidos as Array<Record<string, unknown>>).find((p) => p.chave === `${V1}/VIDRO`) as Record<string, unknown>
     it('a data manual substitui a calculada e os limites das compras da obra contam dela; nulo volta à calculada', async () => {
-        // calculada: entrega 19/01 sem instalação → fim 18/01; Vidro compra 25 dias antes = 24/12, recebimento 10 = 08/01
+        // calculada: a obra seg 25/01 sem dias de instalação → o padrão de 5 dias úteis (19 a 25/01) → fim seg 18/01; Vidro compra 25 dias antes = 24/12, recebimento 10 = 08/01
         let g = await chamar(rotaDoPcp, 'GET')
         expect(vidro(g.corpo)).toMatchObject({ fimProducao: '2027-01-18', fimProducaoCalculado: '2027-01-18', fimProducaoManual: false, limiteCompra: { data: '2026-12-24' } })
         let r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10' })
@@ -324,11 +324,11 @@ describe('o FIM DA PRODUÇÃO MANUAL: PUT /api/producao/pcp/fim-da-producao e a 
         expect(estado.consultas.filter((c) => c.tabela === 'pcp_obra').every((c) => c.filtros.some(([t, k, v]) => t === 'eq' && k === 'tenant_id' && v === T))).toBe(true)
     })
     it('a data depois do término da instalação (a entrega) é recusada com a mensagem nomeada; no próprio dia vale', async () => {
-        let r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-20' })
+        let r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-26' })
         expect(r.status).toBe(400)
-        expect(r.corpo.error).toBe('O fim da produção (20/01/2027) não pode cair depois do término da instalação, a entrega da obra (19/01/2027).')
+        expect(r.corpo.error).toBe('O fim da produção (26/01/2027) não pode cair depois da finalização da obra (25/01/2027).')
         expect(estado.upserts).toHaveLength(0)
-        r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-19' })
+        r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-25' })
         expect(r.status).toBe(200)
     })
     it('login, método e o módulo orders (editar); a venda de outra empresa, o tenant no corpo e a data inválida recusados sem gravar', async () => {
@@ -364,5 +364,55 @@ describe('o FIM DA PRODUÇÃO MANUAL: PUT /api/producao/pcp/fim-da-producao e a 
         expect(r.corpo.error).toContain('pcp_obra')
         estado.erros['upsert:pcp_obra'] = { code: '08006', message: 'conexão' }
         expect((await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10' })).status).toBe(502)
+    })
+})
+
+// 26/12/2026 (dono do produto): "preciso saber se aquele pedido tem portas internas, se é portas em ACM, se é portão de garagem"
+describe('as colunas de PORTAS: a Porta do catálogo em três colunas, pela família da precificação', () => {
+    const doc = (chave: string, materiais: unknown[]) => ({ chave, rotulo: chave, materiais, total: {} })
+    beforeEach(() => {
+        estado.db.orcamentista_categoria_catalogo = [{ chave: 'PERFIL', rotulo: 'Perfil', ordem: 1 }, { chave: 'PORTA', rotulo: 'Porta', ordem: 9 }, { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6 }]
+        estado.db.pcp_pedido_de_compra = []
+        estado.db.sale_items = [{ sale_id: V1, description: null, products: { code: 'IA-24', name: '43-ALU' } }, { sale_id: V1, description: null, products: { code: 'IA-25', name: '45-PORTA' } }]
+        estado.db.orcamentista_orcamento = [
+            { id: 'o24', tenant_id: T, numero: 24, familia: 'ALUMINIO', deleted_at: null }, { id: 'o25', tenant_id: T, numero: 25, familia: 'PORTA_INTERNA_MJ', deleted_at: null },
+            // o orçamento de OUTRA empresa com o mesmo número não entra (a família dele seria uma porta sem tipo)
+            { id: 'oY', tenant_id: OUTRO, numero: 25, familia: 'PORTA_DE_OUTRA_EMPRESA', deleted_at: null },
+        ]
+        relatorio.mockImplementation(async (_t: string, id: string) => ({
+            categorias: id === 'o25' ? [doc('PORTA', [{ codigo: 'PI-80/MJ', quantidade: 3, unidade: 'un' }])] : [doc('PERFIL', [{ codigo: 'SF92', quantidade: 2, unidade: 'm' }]), doc('PORTA', [])],
+            semCategoria: [], ambiguos: [],
+        }))
+    })
+    it('as colunas: a Porta trocada pelas três, na posição dela; a obra com porta interna MJ: "Portas internas" se aplica; ACM e portão, "—"', async () => {
+        const r = await chamar(rotaDoPcp, 'GET')
+        expect(r.corpo.colunas).toEqual(['PERFIL', 'VIDRO', 'PORTA_INTERNA', 'PORTA_ACM', 'PORTAO_GARAGEM'])
+        expect((r.corpo.categorias as Array<{ chave: string; rotulo: string }>).map((c) => c.rotulo)).toEqual(['Perfil', 'Vidro', 'Portas internas', 'Portas em ACM', 'Portão de garagem'])
+        expect((r.corpo.obras as Array<{ categoriasComMaterial: unknown; portasSemTipo: unknown }>)[0]).toMatchObject({ categoriasComMaterial: ['PERFIL', 'PORTA_INTERNA'], portasSemTipo: [] })
+        expect((r.corpo.pedidos as Array<{ categoria: string; seAplica: boolean; recusa: unknown }>).map((c) => [c.categoria, c.seAplica, c.recusa])).toEqual([
+            ['PERFIL', true, null], ['VIDRO', false, null], ['PORTA_INTERNA', true, null], ['PORTA_ACM', false, null], ['PORTAO_GARAGEM', false, null],
+        ])
+    })
+    it('a porta de família sem coluna: nomeada na obra e nas colunas de porta ("Porta sem tipo: FAMÍLIA"), sem chutar a coluna', async () => {
+        estado.db.orcamentista_orcamento[1].familia = 'PORTA_ACM_X'
+        const r = await chamar(rotaDoPcp, 'GET')
+        expect((r.corpo.obras as Array<{ categoriasComMaterial: unknown; portasSemTipo: unknown }>)[0]).toMatchObject({ categoriasComMaterial: ['PERFIL'], portasSemTipo: ['PORTA_ACM_X'] })
+        expect((r.corpo.pedidos as Array<{ categoria: string; recusa: unknown }>).filter((c) => c.recusa).map((c) => [c.categoria, c.recusa])).toEqual([
+            ['PORTA_INTERNA', 'Porta sem tipo: PORTA_ACM_X'], ['PORTA_ACM', 'Porta sem tipo: PORTA_ACM_X'], ['PORTAO_GARAGEM', 'Porta sem tipo: PORTA_ACM_X'],
+        ])
+    })
+    it('o relatório da coluna "Portas internas" lê a Porta só das precificações de porta interna; a chave PORTA crua não é coluna (400)', async () => {
+        let r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PORTA_INTERNA' })
+        expect(r.status).toBe(200)
+        expect((r.corpo.materiais as Array<{ codigo: string; origem: string }>).map((m) => [m.codigo, m.origem])).toEqual([['PI-80/MJ', 'IA-25']])
+        r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PORTA_ACM' })
+        expect(r.corpo.materiais).toEqual([])
+        r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PORTA' })
+        expect([r.status, r.corpo.error]).toEqual([400, 'A categoria "PORTA" não está no catálogo.'])
+    })
+    it('a ação grava na coluna de porta (a chave cabe na forma da tabela)', async () => {
+        const r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PORTA_INTERNA', acao: 'COMPRAR', data: '2026-12-23' })
+        expect(r.status).toBe(200)
+        expect(estado.upserts.at(-1)?.linhas).toMatchObject({ categoria_chave: 'PORTA_INTERNA', status: 'COMPRADO' })
     })
 })

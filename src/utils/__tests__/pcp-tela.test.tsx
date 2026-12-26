@@ -26,7 +26,7 @@ jest.mock('@/hooks/use-permissions.hook', () => ({
 
 import { montarPedidos, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 import type { ObraDoPcp } from '@/utils/pcp/datas-do-pcp'
-import { LARGURA_DA_DIREITA, LARGURA_UTIL_DO_A4_PAISAGEM, larguraDaCategoria, tamanhoDoEstado } from '@/page-parts/pcp/pcp.component'
+import { ALTURA_DA_LINHA_DO_QUADRO, LARGURA_DA_DIREITA, LARGURA_UTIL_DO_A4_PAISAGEM, larguraDaCategoria, tamanhoDoEstado } from '@/page-parts/pcp/pcp.component'
 import { consolidarParaCompra, porPrecificacao } from '@/page-parts/pcp/relatorio-da-categoria.component'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -47,9 +47,9 @@ const DADOS = {
     colunas: ['PERFIL', 'VIDRO', 'FERRAGENS'],
     prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }, { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }],
     obras: [
-        { vendaId: 'v2', codigoDaVenda: 'VD-2', cliente: 'Zeca', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, fimProducaoManual: null as string | null, itens: [] },
-        { vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, fimProducaoManual: null as string | null, itens: [{ descricao: '43-ALU — Ana', quantidade: 1, familia: 'ALUMINIO' }] },
-        { vendaId: 'v3', codigoDaVenda: 'VD-3', cliente: 'Bia', entrega: '2027-01-18', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, fimProducaoManual: null as string | null, itens: [] },
+        { vendaId: 'v2', codigoDaVenda: 'VD-2', cliente: 'Zeca', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, portasSemTipo: [] as string[], fimProducaoManual: null as string | null, itens: [] },
+        { vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, portasSemTipo: [] as string[], fimProducaoManual: null as string | null, itens: [{ descricao: '43-ALU — Ana', quantidade: 1, familia: 'ALUMINIO' }] },
+        { vendaId: 'v3', codigoDaVenda: 'VD-3', cliente: 'Bia', entrega: '2027-01-18', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, portasSemTipo: [] as string[], fimProducaoManual: null as string | null, itens: [] },
     ],
     avisos: [] as string[],
     pedidos: [] as PedidoDeCompra[],
@@ -99,22 +99,31 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         expect(chamadas[0].url).toBe('/api/producao/pcp')
         expect(Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['Quadro', 'Prazos por categoria'])
         const titulos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')).map((th) => th.querySelector('.pcp-rotulo-cheio')?.textContent ?? th.textContent)
-        // 26/12/2026 (dono do produto): "As colunas de data e cliente passarão para o final, a borda direita. O dia, coluna dia, pode ser removida." E:
-        // "a primeira data ali é a data de entrega da produção, aí vem o nome do cliente, e depois [...] a data de término da instalação"
-        expect(titulos).toEqual(['Perfil', 'Vidro', 'Ferragens', 'Fim da produção', 'Cliente', 'Finalização da obra'])
+        // 26/12/2026 (dono do produto): "Vamos trazer o nome, coluna nome, para a borda esquerda. Aí começa com os perfis. Aí aparece finalização da
+        // produção e finalização da obra"
+        expect(titulos).toEqual(['Cliente', 'Perfil', 'Vidro', 'Ferragens', 'Finalização da produção', 'Finalização da obra'])
         expect(host.querySelector('[data-dia-da-semana]')).toBeNull()
-        // as três ficam fixas à direita (a rolagem passa por baixo delas)
+        // o Cliente fixo à esquerda; as duas datas fixas à direita (a rolagem passa por baixo delas)
         const ths = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')) as HTMLElement[]
-        expect(ths.slice(-3).map((th) => th.classList.contains('ant-table-cell-fix-right'))).toEqual([true, true, true])
-        expect(ths.slice(0, 3).some((th) => th.classList.contains('ant-table-cell-fix-right'))).toBe(false)
-        // as linhas pelo fim da produção (sem instalação nem manual, a véspera da entrega); fim, cliente e término são as três últimas células
+        expect(ths.map((th) => (th.classList.contains('ant-table-cell-fix-left') ? 'E' : th.classList.contains('ant-table-cell-fix-right') ? 'D' : '-'))).toEqual(['E', '-', '-', '-', 'D', 'D'])
+        // os cabeçalhos todos centrados
+        expect(ths.map((th) => th.style.textAlign)).toEqual(Array(6).fill('center'))
+        // as linhas pelo fim da produção (sem dias nem manual: o padrão de 5 dias úteis); o cliente é a primeira célula, as duas datas as últimas
         expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v3', 'v1', 'v2'])
-        const ultimas = Array.from(linhas(host)[0].children).slice(-3)
-        expect(ultimas[0].querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-da-producao')).toBe('2027-01-17')
-        expect(ultimas[0].querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-manual')).toBe('nao')
-        expect(ultimas[0].querySelector('[data-fim-da-producao] strong')?.textContent).toBe('17/01')
-        expect(ultimas[1].querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp')).toBe('v3')
-        expect(ultimas[2].querySelector('[data-entrega-da-venda]')?.textContent).toBe('18/01/2027')
+        const celulas = Array.from(linhas(host)[0].children)
+        expect(celulas[0].querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp')).toBe('v3')
+        const [fim, obra] = celulas.slice(-2)
+        expect(fim.querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-da-producao')).toBe('2027-01-11')
+        expect(fim.querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-manual')).toBe('nao')
+        // a produção só com dia/mês; a obra completa; as duas centradas, com a MESMA fonte
+        const dataDoFim = fim.querySelector('[data-data-do-fim]') as HTMLElement
+        const dataDaObra = obra.querySelector('[data-entrega-da-venda]') as HTMLElement
+        expect([dataDoFim.textContent, dataDaObra.textContent]).toEqual(['11/01', '18/01/2027'])
+        expect([dataDoFim.style.fontSize, dataDoFim.style.fontWeight]).toEqual([dataDaObra.style.fontSize, dataDaObra.style.fontWeight])
+        expect([dataDoFim.style.fontSize, dataDoFim.style.fontWeight]).toEqual(['12px', '700'])
+        expect([(fim as HTMLElement).style.textAlign, (obra as HTMLElement).style.textAlign]).toEqual(['center', 'center'])
+        // sem dias de instalação no orçamento: o "padrão 5 d" sob a data
+        expect(fim.querySelector('[data-instalacao-padrao]')?.textContent).toBe('padrão 5 d')
     })
     it('as cores definidas e o texto compacto da célula', async () => {
         const host = await montar()
@@ -123,7 +132,7 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         expect(celula(host, 'v3/VIDRO').textContent).toBe('✓ 20/12')
         expect(celula(host, 'v1/PERFIL').getAttribute('data-estado')).toBe('COMPRADO')
         expect(celula(host, 'v1/PERFIL').getAttribute('data-cor')).toBe('#2563eb')
-        expect(celula(host, 'v1/PERFIL').textContent).toBe('comprado · rec. 10/01')
+        expect(celula(host, 'v1/PERFIL').textContent).toBe('comprado rec. 04/01')
         expect(celula(host, 'v1/VIDRO').getAttribute('data-estado')).toBe('AGUARDANDO')
         expect(celula(host, 'v1/VIDRO').getAttribute('data-cor')).toBe('transparent')
         expect(celula(host, 'v1/VIDRO').style.background).toBe('transparent')
@@ -135,12 +144,12 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
             ['RECEBIDO', 'Na empresa'], ['COMPRADO', 'Comprado'], ['EPOCA_DE_COMPRAR', 'Época de comprar'], ['VENCIDO', 'Prazo vencido'], ['AGUARDANDO', 'Aguardando prazo'],
         ])
         expect(legenda.map((e) => e.style.background)).toEqual(['rgb(22, 163, 74)', 'rgb(37, 99, 235)', 'rgb(234, 179, 8)', 'rgb(220, 38, 38)', 'transparent'])
-        expect(celula(host, 'v1/VIDRO').textContent).toBe('comprar até 15/01')
+        expect(celula(host, 'v1/VIDRO').textContent).toBe('comprar até 09/01')
         expect(celula(host, 'v1/FERRAGENS').textContent).toBe('sem prazo')
-        // Zeca: perfil com o limite de compra em 22/12 (vencido) e não comprado
+        // Zeca: perfil com o limite de compra em 15/12 (vencido) e não comprado
         expect(celula(host, 'v2/PERFIL').getAttribute('data-estado')).toBe('VENCIDO')
         expect(celula(host, 'v2/PERFIL').getAttribute('data-cor')).toBe('#dc2626')
-        expect(celula(host, 'v2/PERFIL').textContent).toBe('comprar até 21/12')
+        expect(celula(host, 'v2/PERFIL').textContent).toBe('comprar até 15/12')
     })
     it('a linha fica toda verde quando todas as categorias estão na empresa; as outras dizem quantas estão', async () => {
         const host = await montar()
@@ -277,7 +286,7 @@ describe('os prazos por categoria', () => {
 // com as opções 'Perfis de PVC' e 'Perfis de alumínio' [...] Deve apresentar como um relatório de cada categoria"
 describe('o relatório da categoria, por família, a partir da célula', () => {
     const COM_LISTA = (() => {
-        const obras = [{ vendaId: 'v4', codigoDaVenda: 'VD-4', cliente: 'Joãozinho', entrega: '2027-04-15', diasInstalacao: 5 as number | null, categoriasComMaterial: ['PERFIL'] as string[] | null, fimProducaoManual: null as string | null, itens: [] as ObraDoPcp['itens'] }]
+        const obras = [{ vendaId: 'v4', codigoDaVenda: 'VD-4', cliente: 'Joãozinho', entrega: '2027-04-15', diasInstalacao: 5 as number | null, categoriasComMaterial: ['PERFIL'] as string[] | null, portasSemTipo: [] as string[], fimProducaoManual: null as string | null, itens: [] as ObraDoPcp['itens'] }]
         return { ...DADOS, obras, pedidos: montarPedidos(obras, DADOS.colunas, DADOS.prazos, [], '2026-12-24') }
     })()
     beforeEach(() => {
@@ -305,7 +314,7 @@ describe('o relatório da categoria, por família, a partir da célula', () => {
         await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
         expect(chamadas.some((c) => c.url === '/api/compras/pedidos/materiais?venda=v4&categoria=PERFIL')).toBe(true)
         const rel = document.querySelector('[data-relatorio-da-categoria="v4/PERFIL"]') as HTMLElement
-        expect(rel.querySelector('[data-titulo-do-relatorio]')?.textContent).toBe('Perfil — Joãozinho · VD-4 · entrega 15/04/2027')
+        expect(rel.querySelector('[data-titulo-do-relatorio]')?.textContent).toBe('Perfil — Joãozinho · VD-4 · finalização da obra 15/04/2027')
         expect(Array.from(rel.querySelectorAll('[data-familia-da-categoria]')).map((b) => [b.getAttribute('data-familia-da-categoria'), b.textContent])).toEqual([
             ['PVC', 'Perfil de PVC Wolff (2)'], ['ALUMINIO', 'Perfil de Alumínio VEZA (1)'], ['SEM_FAMILIA', 'Perfil sem família (1)'], ['TODAS', 'Todas as famílias (4)'],
         ])
@@ -357,8 +366,9 @@ describe('as larguras: categorias iguais, o botão de estado de tamanho fixo, e 
     it('a largura da categoria divide a sobra da folha igual; a soma nunca passa de 1.062 px, com 3, 11 ou 20 categorias', () => {
         const direita = LARGURA_DA_DIREITA.fim + LARGURA_DA_DIREITA.cliente + LARGURA_DA_DIREITA.finalizacao
         expect([LARGURA_UTIL_DO_A4_PAISAGEM, direita]).toEqual([1062, 274])
-        expect([3, 11, 20].map(larguraDaCategoria)).toEqual([262, 71, 39])
-        for (const n of [3, 11, 12, 20]) {
+        // 13 = o catálogo (11) com a Porta em três: 60 px cada
+        expect([3, 11, 13, 20].map(larguraDaCategoria)).toEqual([262, 71, 60, 39])
+        for (const n of [3, 11, 12, 13, 20]) {
             expect(n * larguraDaCategoria(n) + direita).toBeLessThanOrEqual(1062)
             expect((n * (larguraDaCategoria(n) + 1)) + direita).toBeGreaterThan(1062)
         }
@@ -367,8 +377,8 @@ describe('as larguras: categorias iguais, o botão de estado de tamanho fixo, e 
         const host = await montar()
         const cols = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-content colgroup col, .ant-tabs-tabpane-active .ant-table-header colgroup col')) as HTMLElement[]
         const larguras = cols.map((c) => c.style.width).filter(Boolean)
-        // 3 categorias (262 px cada) e as três da direita
-        expect(larguras.slice(0, 6)).toEqual(['262px', '262px', '262px', '72px', '130px', '72px'])
+        // o Cliente (126 px, à esquerda), 3 categorias (262 px cada) e as duas datas (64 e 84 px)
+        expect(larguras.slice(0, 6)).toEqual(['126px', '262px', '262px', '262px', '64px', '84px'])
         const botoes = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active [data-celula-do-pcp][data-estado]')) as HTMLElement[]
         expect(botoes.length).toBe(9)
         expect(new Set(botoes.map((b) => `${b.style.width}×${b.style.height}`))).toEqual(new Set(['256px×26px']))
@@ -385,17 +395,17 @@ describe('o fim da produção manual no quadro', () => {
         expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v2', 'v3', 'v1'])
         const fim = host.querySelector('[data-venda-no-pcp="v2"]')!.closest('tr')!.querySelector('[data-fim-da-producao]') as HTMLElement
         expect([fim.getAttribute('data-fim-da-producao'), fim.getAttribute('data-fim-manual'), fim.querySelector('[data-marca-manual]')?.textContent]).toEqual(['2027-01-05', 'sim', 'manual'])
-        expect(fim.getAttribute('title')).toBe('Manual (o calculado é 09/02/2027)')
+        expect(fim.getAttribute('title')).toBe('Manual (o calculado é 03/02/2027)')
         expect((host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PERFIL"]') as HTMLElement).textContent).toBe('comprar até 16/11')
         // o resumo das compras (o calendário) e o pop-up da célula contam do mesmo fim manual
         const resumoManual = host.querySelector('[data-resumo-do-pcp]')?.textContent
         await act(async () => { (host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PERFIL"]') as HTMLElement).click() })
         await esperar()
-        expect(document.querySelector('[data-popup-da-celula="v2/PERFIL"]')?.textContent).toContain('Comprar até 16/11/2026 · Receber até 06/12/2026 · Fim da produção 05/01/2027 (manual) · Entrega 10/02/2027')
-        // sem o manual, a mesma obra compra até 21/12 (50 dias antes de 09/02)
+        expect(document.querySelector('[data-popup-da-celula="v2/PERFIL"]')?.textContent).toContain('Comprar até 16/11/2026 · Receber até 06/12/2026 · Fim da produção 05/01/2027 (manual) · Finalização da obra 10/02/2027')
+        // sem o manual, a mesma obra compra até 15/12 (50 dias antes de 03/02)
         resposta = { status: 200, corpo: DADOS }
         const h = await montar()
-        expect((h.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PERFIL"]') as HTMLElement).textContent).toBe('comprar até 21/12')
+        expect((h.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PERFIL"]') as HTMLElement).textContent).toBe('comprar até 15/12')
         expect(h.querySelector('[data-venda-no-pcp="v2"]')!.closest('tr')!.querySelector('[data-marca-manual]')).toBeNull()
         // com o fim manual de Zeca em 05/01, o recebimento do perfil (06/12) também venceu: 5 compras e 2 recebimentos vencidos, contra 4 e 1
         expect([resumoManual, h.querySelector('[data-resumo-do-pcp]')?.textContent]).toEqual([
@@ -406,18 +416,18 @@ describe('o fim da produção manual no quadro', () => {
         const host = await montar()
         await act(async () => { (host.querySelector('[data-editar-fim="v1"]') as HTMLElement).click() })
         const pop = document.querySelector('[data-editar-fim-da-obra="v1"]') as HTMLElement
-        expect(pop.textContent).toContain('Calculado: 09/02/2027 (entrega 10/02/2027 − 1, sem dias de instalação)')
+        expect(pop.textContent).toContain('Calculado: 03/02/2027 (finalização da obra 10/02/2027 − 5 dias úteis de instalação, o padrão: o orçamento não os informa)')
         expect(pop.querySelector('[data-voltar-calculada]')).toBeNull()
         const inp = pop.querySelector('input[data-campo-fim]') as HTMLInputElement
-        expect(inp.value).toBe('2027-02-09')
+        expect(inp.value).toBe('2027-02-03')
         // a recusa (depois do término da instalação) vem do servidor e fica no pop-up
-        respostaDoPut = { status: 400, corpo: { error: 'O fim da produção (11/02/2027) não pode cair depois do término da instalação, a entrega da obra (10/02/2027).' } }
+        respostaDoPut = { status: 400, corpo: { error: 'O fim da produção (11/02/2027) não pode cair depois da finalização da obra (10/02/2027).' } }
         await digitar(inp, '2027-02-11')
         await act(async () => { (pop.querySelector('[data-gravar-fim]') as HTMLElement).click() })
         await esperar()
         let put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
         expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/fim-da-producao', { vendaId: 'v1', data: '2027-02-11' }])
-        expect(pop.querySelector('[data-erro-do-fim]')?.textContent).toBe('O fim da produção (11/02/2027) não pode cair depois do término da instalação, a entrega da obra (10/02/2027).')
+        expect(pop.querySelector('[data-erro-do-fim]')?.textContent).toBe('O fim da produção (11/02/2027) não pode cair depois da finalização da obra (10/02/2027).')
         // a gravação aceita: relê a rota e fecha o pop-up
         respostaDoPut = { status: 200, corpo: { vendaId: 'v1', fimProducaoManual: '2027-01-30' } }
         resposta = { status: 200, corpo: comFim({ v1: '2027-01-30' }) }
@@ -438,7 +448,7 @@ describe('o fim da produção manual no quadro', () => {
         const pop = document.querySelector('[data-editar-fim-da-obra="v1"]') as HTMLElement
         expect(pop.textContent).toContain('Agora vale: 30/01/2027 (manual)')
         const voltar = pop.querySelector('[data-voltar-calculada]') as HTMLElement
-        expect(voltar.textContent).toBe('Voltar à calculada (09/02/2027)')
+        expect(voltar.textContent).toBe('Voltar à calculada (03/02/2027)')
         respostaDoPut = { status: 200, corpo: { vendaId: 'v1', fimProducaoManual: null } }
         resposta = { status: 200, corpo: DADOS }
         await act(async () => { voltar.click() })
@@ -460,7 +470,7 @@ describe('a célula de estado é um botão: o pop-up com as ações e as famíli
         await esperar()
         const pop = document.querySelector('[data-popup-da-celula="v1/VIDRO"]') as HTMLElement
         expect(pop.querySelector('[data-painel-da-categoria="v1/VIDRO"] [data-status]')?.textContent).toBe('Não comprado')
-        expect(pop.textContent).toContain('Comprar até 15/01/2027 · Receber até 30/01/2027 · Fim da produção 09/02/2027 · Entrega 10/02/2027')
+        expect(pop.textContent).toContain('Comprar até 09/01/2027 · Receber até 24/01/2027 · Fim da produção 03/02/2027 · Finalização da obra 10/02/2027')
         expect(pop.querySelector('[data-relatorio-da-categoria="v1/VIDRO"]')).not.toBeNull()
         expect(pop.querySelector('[data-abrir-materiais]')).toBeNull()
         expect(Array.from(pop.querySelectorAll('[data-acao]')).map((b) => b.getAttribute('data-acao'))).toEqual(['COMPRAR'])
@@ -555,5 +565,44 @@ describe('o pedido agrupa as precificações: consolidado para compra e por prec
             ['IA-903 · 44-PVC — cozinha — 1 material(is)', ['VD-LAM8']],
         ])
         expect(rel.querySelector('[data-itens-sem-calculo]')?.textContent).toBe('Itens da venda sem lista de materiais (produto manual, não é precificação I.A.), fora deste relatório: Instalação e arremates (produto manual).')
+    })
+})
+
+// 26/12/2026 (dono do produto): "que exista um espaçamento de linha confortável entre cada cliente [...] uma linha permanece na mesma tonalidade
+// e a outra fica um pouquinho mais ofuscada [...] a gente consegue bater o olho e correr horizontalmente"
+describe('as linhas: altura confortável e igual, a zebra pelo tema, e a data no centro', () => {
+    it('a zebra alterna as classes das linhas; a cor vem do tema (var(--bg-page)) na tela e de um cinza claro na impressão; a altura é a mesma', async () => {
+        const host = await montar()
+        expect(linhas(host).map((l) => l.className.split(' ').find((c) => c.startsWith('pcp-linha-')))).toEqual(['pcp-linha-clara', 'pcp-linha-ofuscada', 'pcp-linha-clara'])
+        const regra = host.querySelector('.pcp-folha style')?.textContent ?? ''
+        expect(regra).toContain('@media screen {\n  /* a ZEBRA')
+        expect(regra).toContain('.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }')
+        expect(regra).toContain('.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #eef2f7 !important; }')
+        expect(regra).toContain(`.pcp-folha .ant-table-tbody > tr > td { height: ${ALTURA_DA_LINHA_DO_QUADRO}px; }`)
+        expect(ALTURA_DA_LINHA_DO_QUADRO).toBe(48)
+        expect(regra).toContain('.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; text-align: center !important; }')
+    })
+    it('o ✎ e a marca "manual" ficam por cima, nos cantos (posição absoluta): a data continua no centro da célula', async () => {
+        resposta = { status: 200, corpo: comFim({ v2: '2027-01-05' }) }
+        const host = await montar()
+        const fim = host.querySelector('[data-venda-no-pcp="v2"]')!.closest('tr')!.querySelector('[data-fim-da-producao]') as HTMLElement
+        expect((fim.querySelector('[data-editar-fim]') as HTMLElement).style.position).toBe('absolute')
+        expect((fim.querySelector('[data-marca-manual]') as HTMLElement).style.position).toBe('absolute')
+        expect((fim.parentElement as HTMLElement).style.position).toBe('relative')
+        expect(fim.querySelector('[data-data-do-fim]')?.textContent).toBe('05/01')
+        // na impressão, as marcas voltam ao fluxo (a célula impressa não é posicionada)
+        expect(host.querySelector('.pcp-folha style')?.textContent).toContain('.pcp-folha [data-marca-manual], .pcp-folha [data-instalacao-padrao] { position: static !important; display: block; }')
+    })
+    it('a porta sem tipo na célula: a recusa nomeada, tracejada, sem estado nem clique', async () => {
+        const obras = DADOS.obras.map((o) => (o.vendaId === 'v1' ? { ...o, categoriasComMaterial: ['VIDRO'], portasSemTipo: ['ACM_FACHADA'] } : o))
+        const colunas = [...DADOS.colunas, 'PORTA_ACM']
+        resposta = { status: 200, corpo: { ...DADOS, categorias: [...DADOS.categorias, { chave: 'PORTA_ACM', rotulo: 'Portas em ACM', ordem: 9, usada: true }], colunas, obras, pedidos: montarPedidos(obras, colunas, DADOS.prazos, [], '2026-12-24') } }
+        const host = await montar()
+        const c = host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/PORTA_ACM"]') as HTMLElement
+        expect([c.textContent, c.hasAttribute('data-recusa'), c.getAttribute('data-estado'), c.getAttribute('role')]).toEqual(['Porta sem tipo: ACM_FACHADA', true, null, null])
+        expect(host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PORTA_ACM"]')?.getAttribute('data-estado')).toBe('AGUARDANDO')
+        expect(host.querySelector('[data-venda-no-pcp="v1"] [data-progresso]')?.textContent).toBe('0 de 1 na empresa')
+        // o rótulo curto da folha impressa da coluna de porta é o dela ("P. ACM"), não a abreviação comum ("Port.")
+        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead .pcp-rotulo-curto')).map((e) => e.textContent)).toEqual(['Perfil', 'Vidro', 'Ferr.', 'P. ACM'])
     })
 })

@@ -21,6 +21,7 @@ import {
 } from '@/utils/pcp/datas-do-pcp'
 import { RelatorioDaCategoria } from './relatorio-da-categoria.component'
 import { PainelDaCategoria, type AoAgir } from './painel-da-categoria.component'
+import { rotuloCurtoDaPorta } from '@/utils/pcp/colunas-de-portas'
 import type { MateriaisDaObra } from '@/page-parts/compras/pedidos-de-compra.component'
 import { COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
@@ -96,7 +97,7 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
         <>
             <Alert
                 type="info" showIcon style={{ marginBottom: 12 }}
-                message="Quantos dias ANTES DO FIM DA PRODUÇÃO cada categoria tem de estar preparada, recebida e comprada — e quantos dias a cotação leva antes do limite de compra. O fim da produção é a entrega menos os dias de instalação do orçamento (sem eles, a própria entrega)."
+                message="Quantos dias ANTES DO FIM DA PRODUÇÃO cada categoria tem de estar preparada, recebida e comprada — e quantos dias a cotação leva antes do limite de compra. A finalização da produção é a finalização da obra (a data do orçamento) menos os dias úteis de instalação do orçamento (sem eles, o padrão de 5 dias úteis); sábado e domingo não contam."
                 description="Exemplo do vidro: preparo (encaixilhar) 5 dias antes, recebimento 10 dias antes, compra 25 dias antes, e 5 dias de cotação (começa 30 dias antes do fim da produção). Perfil de PVC: recebimento 30, compra 50. Vazio é prazo não configurado — não é zero."
             />
             {!dados.podeEditar && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Você pode ver os prazos, mas não editá-los (permissão do módulo Pedidos)." />}
@@ -133,7 +134,8 @@ export function abreviarCategoria(rotulo: string): string {
 function textoDaCelula(c: PedidoDeCompra, e: EstadoNoPcp, hoje: string): string {
     const dd = (d: string | null) => (d ? dataBR(d).slice(0, 5) : '')
     if (e === 'RECEBIDO') return `✓ ${dd(c.recebidoEm)}`
-    if (e === 'COMPRADO') return `comprado · rec. ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`
+    // "comprado · rec." não cabia em duas linhas no botão de 54 px (o "·" prendia a primeira palavra): sem ele, "comprado" e "rec. dd/mm"
+    if (e === 'COMPRADO') return `comprado rec. ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`
     const compra = limiteNoModo(c, 'COMPRA')
     // vencido: a compra (se ainda não comprou e o limite passou) ou, senão, o recebimento
     if (e === 'VENCIDO') return c.status === 'ABERTO' && compra !== null && compra < hoje ? `comprar até ${dd(compra)}` : `receber até ${dd(limiteNoModo(c, 'RECEBIMENTO'))}`
@@ -159,6 +161,7 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 8px !important; }
   .pcp-folha th, .pcp-folha td { padding: 1px 2px !important; position: static !important; }
   .pcp-folha .ant-table-measure-row { display: none !important; }
+  .pcp-folha [data-marca-manual], .pcp-folha [data-instalacao-padrao] { position: static !important; display: block; }
   .pcp-folha .pcp-rotulo-cheio { display: none !important; }
   .pcp-folha .pcp-rotulo-curto { display: inline !important; }
   .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -173,7 +176,16 @@ export const REGRA_DE_IMPRESSAO = `
 }
 .pcp-folha .pcp-rotulo-curto { display: none; }
 .pcp-folha .ant-table { font-size: 11px; }
-.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; }
+.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; text-align: center !important; }
+.pcp-folha .ant-table-tbody > tr > td { height: 48px; }
+@media screen {
+  /* a ZEBRA (26/12/2026: "uma linha permanece na mesma tonalidade e a outra fica um pouquinho mais ofuscada [...] para correr horizontalmente") */
+  .pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }
+}
+@media print {
+  .pcp-folha .ant-table-tbody > tr > td { height: 34px !important; }
+  .pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #eef2f7 !important; }
+}
 `
 
 /** Ler os materiais de uma obra numa categoria (a rota dos materiais; no exemplo, a lista local). */
@@ -181,8 +193,12 @@ export type LerMateriais = (vendaId: string, categoria: string) => Promise<Mater
 /** Gravar o fim da produção manual de uma obra (nulo = voltar à calculada): devolve nulo quando gravou, ou a recusa nomeada. */
 export type AoGravarFim = (vendaId: string, data: string | null) => Promise<string | null>
 
-/** As colunas da borda direita, na ordem do dono do produto (26/12/2026): FIM DA PRODUÇÃO | CLIENTE | TÉRMINO DA INSTALAÇÃO. */
-export const COLUNAS_DA_BORDA_DIREITA = ['Fim da produção', 'Cliente', 'Finalização da obra'] as const
+/**
+ * As colunas fora das categorias (dono do produto, 26/12/2026: "Vamos trazer o nome, coluna nome, para a borda esquerda. Aí começa com os
+ * perfis. Aí aparece finalização da produção e finalização da obra"): CLIENTE na borda esquerda; as duas datas na direita, nessa ordem.
+ */
+export const COLUNA_DA_ESQUERDA = 'Cliente'
+export const COLUNAS_DA_BORDA_DIREITA = ['Finalização da produção', 'Finalização da obra'] as const
 
 /**
  * AS LARGURAS (dono do produto, 26/12/2026: "todas as colunas de categoria com a mesma largura [...] todos os botões de estado com o mesmo
@@ -191,12 +207,20 @@ export const COLUNAS_DA_BORDA_DIREITA = ['Fim da produção', 'Cliente', 'Finali
  * entre as categorias, quantas houver no catálogo (as que entrarem depois também cabem: a coluna estreita, não a folha).
  */
 export const LARGURA_UTIL_DO_A4_PAISAGEM = 1062
-export const LARGURA_DA_DIREITA = { fim: 72, cliente: 130, finalizacao: 72 } as const
+export const LARGURA_DA_DIREITA = { fim: 64, cliente: 126, finalizacao: 84 } as const
+// o Cliente fica à esquerda; o nome do objeto segue o de antes (as três larguras fixas fora das categorias)
 const SOMA_DA_DIREITA = LARGURA_DA_DIREITA.fim + LARGURA_DA_DIREITA.cliente + LARGURA_DA_DIREITA.finalizacao
 /** A largura de cada coluna de categoria: a sobra da folha dividida igual, arredondada para baixo (a soma nunca passa da folha). */
 export function larguraDaCategoria(quantas: number): number {
     return Math.floor((LARGURA_UTIL_DO_A4_PAISAGEM - SOMA_DA_DIREITA) / Math.max(1, quantas))
 }
+/**
+ * A ALTURA DA LINHA (26/12/2026: "que exista um espaçamento de linha confortável entre cada cliente. Eu não gosto das coisas agrupadas"): a
+ * mesma para todas as linhas, com folga acima e abaixo do botão de estado. As datas das duas finalizações usam a mesma fonte e o mesmo peso.
+ */
+export const ALTURA_DA_LINHA_DO_QUADRO = 48
+export const FONTE_DAS_DATAS: React.CSSProperties = { fontSize: 12, fontWeight: 700 }
+const CABECALHO_CENTRADO = () => ({ style: { padding: 3, textAlign: 'center' as const } })
 /** O espaço interno da célula de categoria e a altura do botão de estado (duas linhas de 11 px). */
 export const RESPIRO_DA_CELULA = 3
 export const ALTURA_DO_ESTADO = 26
@@ -224,7 +248,7 @@ function EditarFim({ venda, aoGravarFim, aoFechar }: { venda: PedidoDaVenda; aoG
     }
     return (
         <div data-editar-fim-da-obra={venda.vendaId} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span>Calculado: <strong>{dataBR(venda.fimProducaoCalculado)}</strong> (entrega {dataBR(venda.entrega)}{venda.diasInstalacao !== null ? ` − ${venda.diasInstalacao} dia(s) de instalação − 1` : ' − 1, sem dias de instalação'})</span>
+            <span>Calculado: <strong>{dataBR(venda.fimProducaoCalculado)}</strong> (finalização da obra {dataBR(venda.entrega)} − {venda.diasDeInstalacao} dias úteis de instalação{venda.instalacaoPadrao ? ', o padrão: o orçamento não os informa' : ''})</span>
             <span>Agora vale: <strong>{dataBR(venda.fimProducao)}</strong> {venda.fimProducaoManual ? '(manual)' : '(calculado)'}. As compras desta obra contam do fim da produção.</span>
             <Input type="date" value={data} onChange={(e) => setData(e.target.value)} data-campo-fim="" style={{ width: 180 }} />
             {erro && <Alert type="error" showIcon message={erro} data-erro-do-fim="" />}
@@ -256,21 +280,35 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
         for (const p of dados.pedidos) if (!vistas.includes(p.categoria)) vistas.push(p.categoria)
         return vistas
     }, [dados.colunas, dados.pedidos])
-    // 26/12/2026 (dono do produto): "As colunas de data e cliente passarão para o final, a borda direita. O dia, coluna dia, pode ser removida." E,
-    // no mesmo dia: "a primeira data ali é a data de entrega da produção, aí vem o nome do cliente, e depois [...] a data de término da instalação".
-    // As categorias primeiro; FIM DA PRODUÇÃO | CLIENTE | FINALIZAÇÃO DA OBRA no fim, fixas à direita quando houver rolagem.
+    // 26/12/2026 (dono do produto): CLIENTE na borda esquerda, fixo; as categorias a partir do Perfil; FINALIZAÇÃO DA PRODUÇÃO e FINALIZAÇÃO DA
+    // OBRA na borda direita, fixas. Os cabeçalhos centrados; as duas datas centradas, com a mesma fonte.
     const largura = larguraDaCategoria(categorias.length)
     const celulaDaCategoria = () => ({ style: { padding: RESPIRO_DA_CELULA } })
     const colunas: ColumnsType<PedidoDaVenda> = [
+        {
+            title: COLUNA_DA_ESQUERDA, key: 'cliente', width: LARGURA_DA_DIREITA.cliente, fixed: 'left', onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
+            render: (_: unknown, v) => (
+                <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao} title={`${v.cliente ?? 'cliente não informado'}${v.codigoDaVenda ? ` · ${v.codigoDaVenda}` : ''}`}
+                    style={{ fontSize: 11, lineHeight: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <strong>{v.cliente ?? 'cliente não informado'}</strong>
+                    {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
+                    <div data-progresso="" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
+                        {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
+                    </div>
+                </div>
+            ),
+        },
         ...categorias.map((cat) => {
             const rotulo = rotuloDe.get(cat) ?? cat
             return {
-                title: <span title={rotulo}><span className="pcp-rotulo-cheio">{rotulo}</span><span className="pcp-rotulo-curto">{abreviarCategoria(rotulo)}</span></span>,
-                // a mesma largura para todas (`larguraDaCategoria`): com as 11 do catálogo, 71 px cada; somadas às três da direita, 1.055 px ≤ 1.062
-                key: `cat-${cat}`, width: largura, align: 'center' as const, onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria,
+                title: <span title={rotulo}><span className="pcp-rotulo-cheio">{rotulo}</span><span className="pcp-rotulo-curto">{rotuloCurtoDaPorta(cat) ?? abreviarCategoria(rotulo)}</span></span>,
+                // a mesma largura para todas (`larguraDaCategoria`): com as 13 colunas (o catálogo, com a Porta em três), 60 px cada
+                key: `cat-${cat}`, width: largura, align: 'center' as const, onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
                 render: (_: unknown, v: PedidoDaVenda) => {
                     const c = v.celulas.find((x) => x.categoria === cat)
                     if (!c) return null
+                    // a porta de família sem coluna: a recusa nomeada, não "—" (não se sabe se a obra tem desta coluna)
+                    if (c.recusa) return <span data-celula-do-pcp={c.chave} data-recusa="" title={c.recusa} style={{ ...tamanhoDoEstado(categorias.length), color: 'var(--color-warning)', border: '1px dashed var(--color-warning)' }}><span style={TEXTO_DO_ESTADO}>{c.recusa}</span></span>
                     // a categoria que a obra não usa (lista de materiais conhecida, nenhum material dela): "—", sem cor, fora da conta
                     if (!c.seAplica) return <span data-celula-do-pcp={c.chave} data-nao-se-aplica="" title="A obra não usa esta categoria" style={{ color: 'var(--color-text-tertiary)' }}>—</span>
                     const e = estadoNoPcp(c, dados.hoje)
@@ -286,35 +324,27 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
             }
         }),
         {
-            title: COLUNAS_DA_BORDA_DIREITA[0], key: 'fim', width: LARGURA_DA_DIREITA.fim, fixed: 'right', onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria,
+            title: COLUNAS_DA_BORDA_DIREITA[0], key: 'fim', width: LARGURA_DA_DIREITA.fim, fixed: 'right', align: 'center',
+            onCell: () => ({ style: { padding: RESPIRO_DA_CELULA, position: 'relative' as const } }), onHeaderCell: CABECALHO_CENTRADO,
+            // a data no centro, só dia/mês; o ✎ e o "manual" ficam por cima, nos cantos, e não a tiram do centro
             render: (_: unknown, v) => (
-                <div data-fim-da-producao={v.fimProducao} data-fim-manual={v.fimProducaoManual ? 'sim' : 'nao'} style={{ whiteSpace: 'nowrap', lineHeight: 1.2 }}
-                    title={v.fimProducaoManual ? `Manual (o calculado é ${dataBR(v.fimProducaoCalculado)})` : 'Calculado: entrega − dias de instalação − 1'}>
-                    <strong>{dataBR(v.fimProducao).slice(0, 5)}</strong>
+                <div data-fim-da-producao={v.fimProducao} data-fim-manual={v.fimProducaoManual ? 'sim' : 'nao'} style={{ textAlign: 'center', whiteSpace: 'nowrap' }}
+                    title={v.fimProducaoManual ? `Manual (o calculado é ${dataBR(v.fimProducaoCalculado)})` : `Calculada: a finalização da obra menos ${v.diasDeInstalacao} dias úteis de instalação${v.instalacaoPadrao ? ' (o padrão: o orçamento não os informa)' : ''}`}>
+                    <span data-data-do-fim="" style={FONTE_DAS_DATAS}>{dataBR(v.fimProducao).slice(0, 5)}</span>
                     {podeMudarFim && (
-                        <Button className="pcp-nao-imprime" type="link" size="small" style={{ padding: '0 3px', height: 'auto', fontSize: 12 }}
+                        <Button className="pcp-nao-imprime" type="link" size="small" style={{ position: 'absolute', top: 1, right: 1, padding: '0 2px', height: 'auto', fontSize: 11, lineHeight: '12px' }}
                             title="alterar o fim da produção" aria-label="alterar o fim da produção" data-editar-fim={v.vendaId} onClick={() => setFimDe(v.vendaId)}>✎</Button>
                     )}
-                    {/* a marca na segunda linha: a coluna é estreita (72 px) para caber no A4 */}
-                    {v.fimProducaoManual && <div data-marca-manual="" style={{ fontSize: 9, lineHeight: '10px', color: 'var(--color-warning)' }}>manual</div>}
+                    {v.fimProducaoManual && <span data-marca-manual="" style={{ position: 'absolute', bottom: 2, left: 0, right: 0, textAlign: 'center', fontSize: 9, lineHeight: '10px', color: 'var(--color-warning)' }}>manual</span>}
+                    {!v.fimProducaoManual && v.instalacaoPadrao && <span data-instalacao-padrao="" style={{ position: 'absolute', bottom: 2, left: 0, right: 0, textAlign: 'center', fontSize: 9, lineHeight: '10px', color: 'var(--color-text-tertiary)' }}>padrão {v.diasDeInstalacao} d</span>}
                 </div>
             ),
         },
+        // a FINALIZAÇÃO DA OBRA é a data informada no orçamento (a previsão de entrega), completa
         {
-            title: COLUNAS_DA_BORDA_DIREITA[1], key: 'cliente', width: LARGURA_DA_DIREITA.cliente, fixed: 'right', onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria,
-            render: (_: unknown, v) => (
-                <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao} title={`${v.cliente ?? 'cliente não informado'}${v.codigoDaVenda ? ` · ${v.codigoDaVenda}` : ''}`}
-                    style={{ fontSize: 11, lineHeight: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    <strong>{v.cliente ?? 'cliente não informado'}</strong>
-                    {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
-                    <div data-progresso="" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
-                        {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
-                    </div>
-                </div>
-            ),
+            title: COLUNAS_DA_BORDA_DIREITA[1], key: 'termino', width: LARGURA_DA_DIREITA.finalizacao, fixed: 'right', align: 'center', onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
+            render: (_: unknown, v) => <span data-entrega-da-venda={v.entrega} style={{ ...FONTE_DAS_DATAS, whiteSpace: 'nowrap' }}>{dataBR(v.entrega)}</span>,
         },
-        // a finalização da obra (o término da instalação) é a ENTREGA da obra (a previsão do orçamento)
-        { title: COLUNAS_DA_BORDA_DIREITA[2], key: 'termino', width: LARGURA_DA_DIREITA.finalizacao, fixed: 'right', onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria, render: (_: unknown, v) => <strong data-entrega-da-venda={v.entrega} style={{ whiteSpace: 'nowrap', fontSize: 10 }}>{dataBR(v.entrega)}</strong> },
     ]
     return (
         <div className="pcp-folha" data-folha-do-pcp="">
@@ -338,6 +368,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
                 size="small"
                 tableLayout="fixed"
                 scroll={{ x: 'max-content' }}
+                rowClassName={(_, i) => (i % 2 === 1 ? 'pcp-linha-ofuscada' : 'pcp-linha-clara')}
                 onRow={(v) => ({ 'data-linha-completa': v.situacao === 'COMPLETO' ? 'sim' : 'nao', style: v.situacao === 'COMPLETO' ? { background: 'rgba(22, 163, 74, 0.15)' } : undefined } as React.HTMLAttributes<HTMLElement>)}
                 locale={{ emptyText: 'Nenhuma venda efetivada com previsão de entrega ainda.' }}
             />

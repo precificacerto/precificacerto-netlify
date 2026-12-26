@@ -22,7 +22,7 @@ export default function Pcp() {
     const exemplo = useModoExemplo()
     if (!podeVer) return <Layout title="PCP"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
-        <Layout title="PCP" subtitle="Programa de Controle de Produção — a agenda de cada dia: entrega, instalação, fim da produção, e o que orçar, comprar e receber">
+        <Layout title="PCP" subtitle="Programa de Controle de Produção — a agenda de cada dia: finalização da obra, instalação (dias úteis), finalização da produção, e o que orçar, comprar e receber">
             <ControleDoExemplo disponivel={exemplo.disponivel} ativo={exemplo.ativo} alternar={exemplo.alternar} />
             {exemplo.quadro ? (
                 <PainelDosPedidos dados={exemplo.quadro} aoAgir={exemplo.agir}
