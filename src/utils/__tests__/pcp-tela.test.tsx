@@ -86,18 +86,25 @@ const linhas = (host: HTMLElement) => Array.from(host.querySelectorAll('.ant-tab
 // 25/12/2026 (dono do produto): "Dentro do PCP, nós temos a seção aba, PCP e calendário. As duas têm que se unificar e elas têm que caber numa
 // folha A4 em paisagem [...] a data, o dia da semana, o cliente e as colunas" — e as cores: "verde recebido, azul comprado, cinza não comprado,
 // vermelho prazo vencido".
-describe('o PCP: uma visão só, DATA | DIA DA SEMANA | CLIENTE | categorias, que cabe na folha A4', () => {
+describe('o quadro dos Pedidos: categorias … | DATA | CLIENTE (na borda direita), que cabe na folha A4', () => {
     const celula = (host: HTMLElement, chave: string) => host.querySelector(`.ant-tabs-tabpane-active [data-celula-do-pcp="${chave}"]`) as HTMLElement
     it('chama a rota; o calendário não é mais aba (PCP e Prazos); as colunas na ordem pedida; as linhas pela entrega', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/producao/pcp')
         expect(Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['Quadro', 'Prazos por categoria'])
         const titulos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')).map((th) => th.querySelector('.pcp-rotulo-cheio')?.textContent ?? th.textContent)
-        expect(titulos).toEqual(['Data', 'Dia', 'Cliente', 'Perfil', 'Vidro', 'Ferragens'])
+        // 26/12/2026 (dono do produto): "As colunas de data e cliente passarão para o final, a borda direita. O dia, coluna dia, pode ser removida."
+        expect(titulos).toEqual(['Perfil', 'Vidro', 'Ferragens', 'Data', 'Cliente'])
+        expect(host.querySelector('[data-dia-da-semana]')).toBeNull()
+        // a Data e o Cliente ficam fixos à direita (a rolagem passa por baixo deles)
+        const ths = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')) as HTMLElement[]
+        expect(ths.slice(-2).map((th) => th.classList.contains('ant-table-cell-fix-right'))).toEqual([true, true])
+        expect(ths.slice(0, 3).some((th) => th.classList.contains('ant-table-cell-fix-right'))).toBe(false)
+        // as linhas continuam pela entrega; a data e o cliente são as duas últimas células da linha
         expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v3', 'v1', 'v2'])
-        expect(linhas(host)[0].querySelector('[data-entrega-da-venda]')?.textContent).toBe('18/01/2027')
-        expect(linhas(host)[0].querySelector('[data-dia-da-semana]')?.textContent).toBe('seg')
-        expect(linhas(host)[1].querySelector('[data-dia-da-semana]')?.textContent).toBe('qua')
+        const ultimas = Array.from(linhas(host)[0].children).slice(-2)
+        expect(ultimas[0].querySelector('[data-entrega-da-venda]')?.textContent).toBe('18/01/2027')
+        expect(ultimas[1].querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp')).toBe('v3')
     })
     it('as cores definidas e o texto compacto da célula', async () => {
         const host = await montar()
@@ -142,7 +149,9 @@ describe('o PCP: uma visão só, DATA | DIA DA SEMANA | CLIENTE | categorias, qu
         expect(regra).toContain('.pcp-folha .ant-table-content, .pcp-folha .ant-table-body, .pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }')
         expect(regra).toContain('font-size: 8px !important')
         expect(regra).toContain('.pcp-folha .pcp-rotulo-curto { display: inline !important; }')
-        const curtos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .pcp-rotulo-curto')).map((e) => e.textContent)
+        // a linha de medida do antd (a rolagem com colunas fixas) repete os títulos, oculta; na impressão ela sai
+        expect(regra).toContain('.pcp-folha .ant-table-measure-row { display: none !important; }')
+        const curtos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead .pcp-rotulo-curto')).map((e) => e.textContent)
         expect(curtos).toEqual(['Perfil', 'Vidro', 'Ferr.'])
         const imprimir = jest.fn()
         ;(window as unknown as { print: () => void }).print = imprimir

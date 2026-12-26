@@ -14,7 +14,7 @@ import React, { useMemo, useState } from 'react'
 import { Alert, Button, InputNumber, Table, Tabs, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
-    FRASE_SEM_PRAZO, LIMITE_DE_DIAS, dataBR, diaDaSemana, montarCalendario, resumoDasCompras,
+    FRASE_SEM_PRAZO, LIMITE_DE_DIAS, dataBR, montarCalendario, resumoDasCompras,
     type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 import { COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
@@ -150,6 +150,7 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha .ant-table-content, .pcp-folha .ant-table-body, .pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }
   .pcp-folha table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 8px !important; }
   .pcp-folha th, .pcp-folha td { padding: 1px 2px !important; position: static !important; }
+  .pcp-folha .ant-table-measure-row { display: none !important; }
   .pcp-folha .pcp-rotulo-cheio { display: none !important; }
   .pcp-folha .pcp-rotulo-curto { display: inline !important; }
   .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -163,7 +164,7 @@ export const REGRA_DE_IMPRESSAO = `
 .pcp-folha .pcp-rotulo-curto { display: none; }
 `
 
-/** O PCP — uma linha por venda, pela entrega: DATA | DIA DA SEMANA | CLIENTE | categorias. */
+/** O quadro dos Pedidos — uma linha por venda, pela entrega: categorias … | DATA | CLIENTE (26/12/2026: data e cliente na borda direita). */
 function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
     const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
     const vendas = useMemo(() => [...pedidosPorVenda(dados.pedidos)].sort((a, b) => a.entrega.localeCompare(b.entrega) || (a.cliente ?? '').localeCompare(b.cliente ?? '', 'pt-BR')), [dados.pedidos])
@@ -173,26 +174,14 @@ function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
         for (const p of dados.pedidos) if (!vistas.includes(p.categoria)) vistas.push(p.categoria)
         return vistas
     }, [dados.colunas, dados.pedidos])
+    // 26/12/2026 (dono do produto): "As colunas de data e cliente passarão para o final, a borda direita. O dia, coluna dia, pode ser removida."
+    // As categorias primeiro; Data e Cliente no fim, fixas à direita quando houver rolagem. A ordem das linhas continua a da entrega.
     const colunas: ColumnsType<PedidoDaVenda> = [
-        { title: 'Data', key: 'data', width: 62, render: (_: unknown, v) => <strong data-entrega-da-venda={v.entrega} style={{ whiteSpace: 'nowrap' }}>{dataBR(v.entrega)}</strong> },
-        { title: 'Dia', key: 'dia', width: 32, render: (_: unknown, v) => <span data-dia-da-semana="">{diaDaSemana(v.entrega)}</span> },
-        {
-            title: 'Cliente', key: 'cliente', width: 140,
-            render: (_: unknown, v) => (
-                <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao}>
-                    <strong>{v.cliente ?? 'cliente não informado'}</strong>
-                    {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
-                    <div data-progresso="" style={{ fontSize: 11, color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
-                        {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
-                    </div>
-                </div>
-            ),
-        },
         ...categorias.map((cat) => {
             const rotulo = rotuloDe.get(cat) ?? cat
             return {
                 title: <span title={rotulo}><span className="pcp-rotulo-cheio">{rotulo}</span><span className="pcp-rotulo-curto">{abreviarCategoria(rotulo)}</span></span>,
-                // as larguras somam ≈ 1.000 px com as 11 categorias do catálogo: cabem nos ≈ 1.062 px úteis do A4 paisagem (297 mm − 2 × 8 mm)
+                // as larguras somam ≈ 990 px com as 11 categorias do catálogo, a Data e o Cliente: cabem nos ≈ 1.062 px úteis do A4 paisagem (297 mm − 2 × 8 mm)
                 key: `cat-${cat}`, width: 70, align: 'center' as const,
                 render: (_: unknown, v: PedidoDaVenda) => {
                     const c = v.celulas.find((x) => x.categoria === cat)
@@ -207,6 +196,19 @@ function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
                 },
             }
         }),
+        { title: 'Data', key: 'data', width: 70, fixed: 'right', render: (_: unknown, v) => <strong data-entrega-da-venda={v.entrega} style={{ whiteSpace: 'nowrap' }}>{dataBR(v.entrega)}</strong> },
+        {
+            title: 'Cliente', key: 'cliente', width: 150, fixed: 'right',
+            render: (_: unknown, v) => (
+                <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao}>
+                    <strong>{v.cliente ?? 'cliente não informado'}</strong>
+                    {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
+                    <div data-progresso="" style={{ fontSize: 11, color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
+                        {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
+                    </div>
+                </div>
+            ),
+        },
     ]
     return (
         <div className="pcp-folha" data-folha-do-pcp="">
@@ -229,6 +231,7 @@ function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
                 bordered
                 size="small"
                 tableLayout="fixed"
+                scroll={{ x: 'max-content' }}
                 onRow={(v) => ({ 'data-linha-completa': v.situacao === 'COMPLETO' ? 'sim' : 'nao', style: v.situacao === 'COMPLETO' ? { background: 'rgba(22, 163, 74, 0.15)' } : undefined } as React.HTMLAttributes<HTMLElement>)}
                 locale={{ emptyText: 'Nenhuma venda efetivada com previsão de entrega ainda.' }}
             />
