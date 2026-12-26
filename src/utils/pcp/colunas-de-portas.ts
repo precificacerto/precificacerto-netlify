@@ -10,10 +10,15 @@
  *    sempre ("—" quando a obra não tem); a família entra nesta lista quando for criada no catálogo — não se adivinha pelo nome.
  * Porta de família fora da lista não é posta em coluna nenhuma: a célula diz "Porta sem tipo: FAMÍLIA" (`faltou-dado-recusa-nomeada`).
  *
+ * O MARCO (dono do produto, 26/12/2026: "Marco entra na mesma categoria das portas internas"): a categoria MARCO do catálogo também vai para a
+ * coluna "Portas internas" e deixa de ser coluna; no relatório da coluna ela aparece identificada como "Marco" (a parte), e os prazos de Portas
+ * internas valem para ela.
+ *
  * As chaves das colunas seguem a forma da `categoria_chave` de `pcp_prazo_categoria` e `pcp_pedido_de_compra` (`^[A-Z][A-Z0-9_]{0,39}$`, sem FK
  * para o catálogo): os prazos e os pedidos gravam por coluna.
  */
 export const CATEGORIA_PORTA = 'PORTA'
+export const CATEGORIA_MARCO = 'MARCO'
 /** O rótulo e o rótulo CURTO da folha impressa (as três abreviadas pela regra comum dariam "Port." nas três: ambíguo). */
 export const COLUNAS_DE_PORTA = [
     { chave: 'PORTA_INTERNA', rotulo: 'Portas internas', curto: 'P. int.' },
@@ -38,17 +43,32 @@ export function colunaDaPorta(familia: string | null): ColunaDePorta | null {
     return null
 }
 
-/** A coluna do quadro de um material: a própria categoria; na PORTA, a coluna da família — ou a recusa nomeada. */
+/** A coluna do quadro de um material: a própria categoria; o MARCO, Portas internas; na PORTA, a coluna da família — ou a recusa nomeada. */
 export function colunaDeExibicao(categoria: string, familia: string | null): { coluna: string; recusa?: undefined } | { recusa: string; coluna?: undefined } {
+    if (categoria === CATEGORIA_MARCO) return { coluna: 'PORTA_INTERNA' }
     if (categoria !== CATEGORIA_PORTA) return { coluna: categoria }
     const coluna = colunaDaPorta(familia)
     return coluna ? { coluna } : { recusa: `Porta sem tipo: ${familia ?? 'sem família'}` }
 }
 
-/** A categoria do catálogo de uma coluna do quadro: as três de porta são a PORTA; as outras, elas mesmas. */
-export const categoriaDoCatalogo = (coluna: string): string => (ehColunaDePorta(coluna) ? CATEGORIA_PORTA : coluna)
+/** As categorias do catálogo de uma coluna do quadro: Portas internas são a PORTA e o MARCO; ACM e portão, a PORTA; as outras, elas mesmas. */
+export function categoriasDoCatalogo(coluna: string): string[] {
+    if (coluna === 'PORTA_INTERNA') return [CATEGORIA_PORTA, CATEGORIA_MARCO]
+    return ehColunaDePorta(coluna) ? [CATEGORIA_PORTA] : [coluna]
+}
+/** A PARTE de um material dentro de uma coluna de porta ("Porta" ou "Marco"), para o relatório identificar; nula fora delas. */
+export const parteDaColunaDePorta = (coluna: string, categoria: string): string | null =>
+    (ehColunaDePorta(coluna) ? (categoria === CATEGORIA_MARCO ? 'Marco' : 'Porta') : null)
 
-/** As categorias do quadro: o catálogo, na ordem, com a PORTA trocada pelas três colunas de porta (na posição dela, com o uso dela). */
+/**
+ * As categorias do quadro: o catálogo, na ordem, com a PORTA trocada pelas três colunas de porta (na posição dela, com o uso dela) e o MARCO
+ * fora (ele está em Portas internas). Sem a PORTA no catálogo, o MARCO vira, sozinho, a coluna Portas internas.
+ */
 export function categoriasDeExibicao<T extends { chave: string; rotulo: string; ordem: number; usada: boolean }>(catalogo: readonly T[]): T[] {
-    return catalogo.flatMap((c) => (c.chave === CATEGORIA_PORTA ? COLUNAS_DE_PORTA.map((p) => ({ ...c, chave: p.chave, rotulo: p.rotulo })) : [c]))
+    const temPorta = catalogo.some((c) => c.chave === CATEGORIA_PORTA)
+    return catalogo.flatMap((c) => {
+        if (c.chave === CATEGORIA_PORTA) return COLUNAS_DE_PORTA.map((p) => ({ ...c, chave: p.chave, rotulo: p.rotulo }))
+        if (c.chave === CATEGORIA_MARCO) return temPorta ? [] : [{ ...c, chave: COLUNAS_DE_PORTA[0].chave, rotulo: COLUNAS_DE_PORTA[0].rotulo }]
+        return [c]
+    })
 }

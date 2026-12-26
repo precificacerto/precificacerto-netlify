@@ -24,7 +24,7 @@
  *    situação da data limite (vencido, hoje, próximos 7 dias, no prazo) — vencido no recebimento é "ir atrás do material".
  */
 import { ehColunaDePorta } from './colunas-de-portas'
-import { DIAS_DA_JANELA_PROXIMA, cronogramaDaObra, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { DIAS_DA_JANELA_PROXIMA, marcoNaData, type ItemAdicional, cronogramaDaObra, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
 
 export type StatusDoPedido = 'ABERTO' | 'COMPRADO' | 'RECEBIDO'
 export type ModoDaGrade = 'COMPRA' | 'RECEBIMENTO'
@@ -61,6 +61,8 @@ export type PedidoDeCompra = {
      * Nula quando não há; a célula com recusa não é "—" nem estado, e fica fora da conta.
      */
     recusa: string | null
+    /** O item adicional escrito (só na categoria ADICIONAL); nulo nas outras e no pedido sem item. */
+    descricao: string | null
     /** O início da cotação: limite de compra − dias de cotação da categoria. */
     inicioCotacao: Marco
     limiteCompra: Marco
@@ -71,6 +73,20 @@ export type PedidoDeCompra = {
 }
 
 export const chaveDoPedido = (vendaId: string, categoria: string) => `${vendaId}/${categoria}`
+
+/** A categoria do ITEM ADICIONAL (a chave do catálogo "Adicional"): o item livre do pedido, escrito à mão com as suas datas (26/12/2026). */
+export const CATEGORIA_ADICIONAL = 'ADICIONAL'
+/** Os marcos do item adicional: a compra e o recebimento nas datas informadas (o recebimento vazio é o dia da compra); a cotação, pelos dias da categoria. */
+export function marcosDoAdicional(item: ItemAdicional, prazo: PrazoDaCategoria | undefined, hoje: string): { cotacao: Marco; compra: Marco; recebimento: Marco } {
+    const cotacao = prazo?.diasCotacao
+    return {
+        cotacao: cotacao !== null && cotacao !== undefined ? marcoNaData(diasAntes(item.limiteCompra, cotacao), hoje) : { estado: 'SEM_PRAZO' },
+        compra: marcoNaData(item.limiteCompra, hoje),
+        recebimento: marcoNaData(item.limiteRecebimento ?? item.limiteCompra, hoje),
+    }
+}
+/** A ação no ADICIONAL sem item escrito é recusada: não há o que comprar. */
+export const RECUSA_DO_ADICIONAL_SEM_ITEM = 'Escreva o item adicional (o que comprar e a data limite) antes de marcar a compra.'
 
 /**
  * Os pedidos: cada obra × cada categoria-coluna do PCP, mais as categorias que já têm registro para a obra (o comprado não some se a categoria
@@ -89,7 +105,9 @@ export function montarPedidos(
     for (const { o, cron } of comCronograma) {
         const extras = registros.filter((r) => r.vendaId === o.vendaId && !colunas.includes(r.categoria)).map((r) => r.categoria).sort()
         for (const categoria of [...colunas, ...extras]) {
-            const m = marcosDaCategoria(cron.fimProducao, categoria, prazoDe.get(categoria), hoje)
+            // o ADICIONAL conta das datas que o usuário informou (26/12/2026), não do fim da produção; a cotação, se configurada, antes da compra
+            const adicional = categoria === CATEGORIA_ADICIONAL ? o.adicional : null
+            const m = adicional ? marcosDoAdicional(adicional, prazoDe.get(categoria), hoje) : marcosDaCategoria(cron.fimProducao, categoria, prazoDe.get(categoria), hoje)
             const r = registroDe.get(chaveDoPedido(o.vendaId, categoria))
             // a coluna de porta sem material conhecido, numa obra com porta de família sem coluna: não é "—" (não se sabe), é a recusa nomeada
             const semTipo = ehColunaDePorta(categoria) && o.portasSemTipo.length > 0 && o.categoriasComMaterial !== null && !o.categoriasComMaterial.includes(categoria) && !r
@@ -109,8 +127,10 @@ export function montarPedidos(
                 fimProducaoManual: cron.fimProducaoManual,
                 categoria,
                 // a categoria já registrada (comprada/recebida) continua valendo, mesmo fora da lista: o fato não some
-                seAplica: (o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r) && !semTipo,
+                // o ADICIONAL só existe quando o item foi escrito; sem ele, "—" (a lista de materiais não diz nada dele)
+                seAplica: categoria === CATEGORIA_ADICIONAL ? !!o.adicional : (o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r) && !semTipo,
                 recusa: semTipo ? `Porta sem tipo: ${o.portasSemTipo.join(', ')}` : null,
+                descricao: adicional?.descricao ?? null,
                 inicioCotacao: m.cotacao,
                 limiteCompra: m.compra,
                 limiteRecebimento: m.recebimento,

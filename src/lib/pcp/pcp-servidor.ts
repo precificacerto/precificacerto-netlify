@@ -17,7 +17,7 @@
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
-import { dataValida, ehEstruturaAusente, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { dataValida, ehEstruturaAusente, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import { categoriasDeExibicao } from '@/utils/pcp/colunas-de-portas'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
@@ -141,6 +141,8 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
         portasSemTipo: [] as string[],
         // preenchido depois, pela pcp_obra (`lerFinsManuaisDasObras`); até lá, o calculado
         fimProducaoManual: null as string | null,
+        // preenchido depois, pelo registro do ADICIONAL (`lerRegistrosDosPedidos`)
+        adicional: null as ItemAdicional | null,
         itens: (v.sale_items ?? []).map((i) => {
             const numero = i.products?.code ? numeroDoCodigo(i.products.code) : null
             const quantidade = i.quantity === null || i.quantity === undefined ? null : Number(i.quantity)

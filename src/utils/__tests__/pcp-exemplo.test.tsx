@@ -5,7 +5,7 @@
 import React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { agirNoExemplo, entregaDaObra8, exemploDisponivel, fimManualNoExemplo, finsDoExemplo, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
+import { adicionaisDoExemplo, adicionalNoExemplo, agirNoExemplo, entregaDaObra8, exemploDisponivel, fimManualNoExemplo, finsDoExemplo, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import { cronogramaDaObra, dataBR, diasAntes, diasAte } from '@/utils/pcp/datas-do-pcp'
 import { agendaDoComprador, estadoNoPcp, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
 import { consolidarParaCompra } from '@/page-parts/pcp/relatorio-da-categoria.component'
@@ -45,12 +45,21 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         expect(obras.map((o) => o.diasInstalacao)).toEqual([5, 8, 3, 12, 10, null, 15, 7, 4, 5])
         // ids válidos (uuid) também para a venda 10
         expect(obras.every((o) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(o.vendaId))).toBe(true)
-        // 13 colunas por obra: o catálogo (11) com a Porta em três (portas internas, em ACM, portão de garagem)
-        expect(pedidosDoExemplo(HOJE)).toHaveLength(130)
-        // a obra 10 tem a lista de materiais (PVC, alumínio e portas internas): as colunas fora dela não se aplicam
+        // 12 colunas por obra: o catálogo (11) com a Porta em três (portas internas, em ACM, portão de garagem) e o Marco dentro de Portas internas
+        expect(pedidosDoExemplo(HOJE)).toHaveLength(120)
+        // a obra 10 tem a lista de materiais (PVC, alumínio e portas internas com o marco): as colunas fora dela não se aplicam; sem item, o Adicional é "—"
         const obra10 = pedidosDoExemplo(HOJE).filter((p) => p.codigoDaVenda === 'EX-10')
-        expect(obra10.filter((p) => !p.seAplica).map((p) => p.categoria)).toEqual(['ACESSORIOS_VEDACAO', 'INSTALACAO', 'PORTA_ACM', 'PORTAO_GARAGEM', 'MARCO', 'ADICIONAL'])
-        expect(materiaisDoExemplo(idDoExemplo(10), 'PORTA_INTERNA').materiais.map((m) => [m.codigo, m.familia])).toEqual([['PI-80/MJ', 'PORTA_INTERNA_MJ'], ['BT-80/MJ', 'PORTA_INTERNA_MJ']])
+        expect(obra10.filter((p) => !p.seAplica).map((p) => p.categoria)).toEqual(['ACESSORIOS_VEDACAO', 'INSTALACAO', 'PORTA_ACM', 'PORTAO_GARAGEM', 'ADICIONAL'])
+        // 26/12/2026: "Marco entra na mesma categoria das portas internas" — no relatório da coluna, a parte de cada linha
+        expect(materiaisDoExemplo(idDoExemplo(10), 'PORTA_INTERNA').materiais.map((m) => [m.codigo, m.familia, m.parte])).toEqual([
+            ['PI-80/MJ', 'PORTA_INTERNA_MJ', 'Porta'], ['BT-80/MJ', 'PORTA_INTERNA_MJ', 'Porta'], ['MC-80/MJ', 'PORTA_INTERNA_MJ', 'Marco'],
+        ])
+        // 26/12/2026: "quando aquele cliente não tiver aquela categoria [...] que fique um traço" — a maioria das células do exemplo é "—"
+        const todas = pedidosDoExemplo(HOJE)
+        expect(todas.filter((p) => !p.seAplica).length).toBeGreaterThan(todas.length / 2)
+        expect(todas.filter((p) => p.codigoDaVenda === 'EX-4' && p.seAplica).map((p) => p.categoria)).toEqual(['PERFIL', 'REFORCO', 'VIDRO'])
+        // a obra 3 tem um item ADICIONAL escrito (o exemplo do item livre)
+        expect(todas.find((p) => p.codigoDaVenda === 'EX-3' && p.categoria === 'ADICIONAL')).toMatchObject({ seAplica: true, descricao: 'Fechadura eletrônica da porta da sala', limiteCompra: { data: diasAntes(HOJE, -3) }, limiteRecebimento: { data: diasAntes(HOJE, -10) } })
         expect(materiaisDoExemplo(idDoExemplo(10), 'PORTA_ACM').materiais).toEqual([])
         expect(materiaisDoExemplo(idDoExemplo(10), 'PERFIL').materiais.map((m) => m.familia)).toEqual(['PVC', 'PVC', 'ALUMINIO', 'ALUMINIO', 'PVC', 'PVC'])
         // 26/12/2026: o pedido 10 agrupa três precificações (IA-901 e IA-903 de PVC, IA-902 de alumínio); o laminado 8 mm está nas três e soma na compra;
@@ -113,12 +122,12 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
     it('a ação no exemplo usa a MESMA transição da rota: comprar, receber antes da compra recusa, reabrir', () => {
         const reg = registrosDoExemplo(HOJE)
         const venda5 = 'e0000000-0000-4000-8000-000000000005'
-        const c = agirNoExemplo(reg, { vendaId: venda5, categoria: 'VIDRO', acao: 'COMPRAR', data: HOJE })
+        const c = agirNoExemplo(reg, { vendaId: venda5, categoria: 'VIDRO', acao: 'COMPRAR', data: HOJE }, adicionaisDoExemplo(HOJE))
         expect(c.ok).toBe(true)
         const q = quadroDoExemplo(HOJE, c.registros)
         expect(q.pedidos.find((x) => x.chave === `${venda5}/VIDRO`)).toMatchObject({ status: 'COMPRADO', compradoEm: HOJE })
-        expect(agirNoExemplo(c.registros!, { vendaId: venda5, categoria: 'VIDRO', acao: 'RECEBER', data: '2026-12-01' })).toEqual({ ok: false, erro: 'O recebimento não pode ser antes da compra.' })
-        const r = agirNoExemplo(c.registros!, { vendaId: venda5, categoria: 'VIDRO', acao: 'REABRIR', data: null })
+        expect(agirNoExemplo(c.registros!, { vendaId: venda5, categoria: 'VIDRO', acao: 'RECEBER', data: '2026-12-01' }, adicionaisDoExemplo(HOJE))).toEqual({ ok: false, erro: 'O recebimento não pode ser antes da compra.' })
+        const r = agirNoExemplo(c.registros!, { vendaId: venda5, categoria: 'VIDRO', acao: 'REABRIR', data: null }, adicionaisDoExemplo(HOJE))
         expect(quadroDoExemplo(HOJE, r.registros).pedidos.find((x) => x.chave === `${venda5}/VIDRO`)!.status).toBe('ABERTO')
         // a lista original não muda (imutável)
         expect(reg.find((x) => x.vendaId === venda5)).toBeUndefined()
@@ -142,6 +151,20 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         expect(fimManualNoExemplo(HOJE, fins, 'outra', null)).toEqual({ ok: false, erro: 'A venda não é uma obra do exemplo.' })
         // imutável
         expect(fins).toEqual({ [idDoExemplo(7)]: diasAntes(HOJE, -100) })
+    })
+    // 26/12/2026: o item adicional também vive só nesta aba no exemplo, com a MESMA validação e a MESMA recusa da rota
+    it('o adicional no exemplo: grava pela validação da rota; a compra sem item é recusada; com item, passa', () => {
+        const ad = adicionaisDoExemplo(HOJE)
+        const v5 = idDoExemplo(5)
+        expect(agirNoExemplo([], { vendaId: v5, categoria: 'ADICIONAL', acao: 'COMPRAR', data: HOJE }, ad)).toEqual({ ok: false, erro: 'Escreva o item adicional (o que comprar e a data limite) antes de marcar a compra.' })
+        expect(adicionalNoExemplo(ad, { vendaId: v5, descricao: ' ', limiteCompra: HOJE })).toEqual({ ok: false, erro: 'Escreva o item adicional: o que precisa ser comprado para este pedido.' })
+        expect(adicionalNoExemplo(ad, { vendaId: 'e9999999-0000-4000-8000-000000000099', descricao: 'X', limiteCompra: HOJE })).toEqual({ ok: false, erro: 'A venda não é uma obra do exemplo.' })
+        const g = adicionalNoExemplo(ad, { vendaId: v5, descricao: 'Kit de roldanas', limiteCompra: diasAntes(HOJE, -5), limiteRecebimento: null })
+        expect(g.ok).toBe(true)
+        expect(agirNoExemplo([], { vendaId: v5, categoria: 'ADICIONAL', acao: 'COMPRAR', data: HOJE }, g.adicionais!).ok).toBe(true)
+        expect(quadroDoExemplo(HOJE, registrosDoExemplo(HOJE), finsDoExemplo(HOJE), g.adicionais).pedidos.find((p) => p.chave === `${v5}/ADICIONAL`)).toMatchObject({ seAplica: true, descricao: 'Kit de roldanas' })
+        // imutável
+        expect(Object.keys(ad)).toEqual([idDoExemplo(3)])
     })
     it('exemploDisponivel: fora da produção sim; em produção não', () => {
         expect(exemploDisponivel('production')).toBe(false)
@@ -217,7 +240,7 @@ describe('o botão na tela', () => {
     it('o PCP lê o estado do exemplo que os Pedidos deixaram nesta aba: a célula marcada como comprada fica azul', async () => {
         const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
         const venda5 = 'e0000000-0000-4000-8000-000000000005'
-        const c = agirNoExemplo(registrosDoExemplo(hoje), { vendaId: venda5, categoria: 'VIDRO', acao: 'COMPRAR', data: hoje })
+        const c = agirNoExemplo(registrosDoExemplo(hoje), { vendaId: venda5, categoria: 'VIDRO', acao: 'COMPRAR', data: hoje }, adicionaisDoExemplo(hoje))
         window.sessionStorage.setItem('pc.pcp.exemplo', JSON.stringify({ ativo: true, hoje, registros: c.registros }))
         const { host, chamadas } = await montarPedidos('preview', Pcp)
         expect(host.querySelector('[data-faixa-do-exemplo]')).not.toBeNull()

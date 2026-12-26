@@ -230,6 +230,42 @@ export type ObraDoPcp = {
      * (entrega − dias de instalação − 1): sem default.
      */
     fimProducaoManual: string | null
+    /**
+     * O ITEM ADICIONAL do pedido (dono do produto, 26/12/2026): o que o usuário escreveu que precisa comprar, com a data limite de compra e a de
+     * recebimento (opcional), gravado na `pcp_pedido_de_compra` com a categoria ADICIONAL. Nulo = o pedido não tem: a célula é "—" e um "+".
+     */
+    adicional: ItemAdicional | null
+}
+/** O item adicional (o livre) de um pedido: a descrição e as datas informadas à mão. */
+export type ItemAdicional = { descricao: string; limiteCompra: string; limiteRecebimento: string | null }
+
+/** O tamanho do item adicional: de 1 a 500 caracteres, sem contar os espaços das pontas (a CHECK da migração 20261224000002 confere o mesmo). */
+export const TAMANHO_MAXIMO_DO_ADICIONAL = 500
+/** O corpo da gravação do adicional: `{ vendaId, descricao, limiteCompra, limiteRecebimento }`; nada de tenant no corpo. */
+export function validarAdicional(corpo: unknown): { ok: true; vendaId: string; item: ItemAdicional; erro?: undefined } | { ok: false; erro: string } {
+    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return { ok: false, erro: 'Corpo inválido: envie { vendaId, descricao, limiteCompra, limiteRecebimento }.' }
+    const c = corpo as Record<string, unknown>
+    const extras = Object.keys(c).filter((k) => !['vendaId', 'descricao', 'limiteCompra', 'limiteRecebimento'].includes(k))
+    if (extras.length) return { ok: false, erro: `Campo não aceito: ${extras.join(', ')}.` }
+    if (typeof c.vendaId !== 'string' || !UUID.test(c.vendaId)) return { ok: false, erro: 'A venda (vendaId) é obrigatória.' }
+    const descricao = typeof c.descricao === 'string' ? c.descricao.trim() : ''
+    if (!descricao) return { ok: false, erro: 'Escreva o item adicional: o que precisa ser comprado para este pedido.' }
+    if (descricao.length > TAMANHO_MAXIMO_DO_ADICIONAL) return { ok: false, erro: `O item adicional tem ${descricao.length} caracteres; o máximo é ${TAMANHO_MAXIMO_DO_ADICIONAL}.` }
+    const forma = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? dataValida(v) : null)
+    const limiteCompra = forma(c.limiteCompra)
+    if (!limiteCompra) return { ok: false, erro: 'Informe a data limite de compra do item adicional (AAAA-MM-DD).' }
+    let limiteRecebimento: string | null = null
+    if (c.limiteRecebimento !== null && c.limiteRecebimento !== undefined && c.limiteRecebimento !== '') {
+        limiteRecebimento = forma(c.limiteRecebimento)
+        if (!limiteRecebimento) return { ok: false, erro: 'A data limite de recebimento é inválida (AAAA-MM-DD, ou vazia para usar a de compra).' }
+        if (limiteRecebimento < limiteCompra) return { ok: false, erro: `O recebimento (${dataBR(limiteRecebimento)}) não pode ser antes da compra (${dataBR(limiteCompra)}).` }
+    }
+    return { ok: true, vendaId: c.vendaId, item: { descricao, limiteCompra, limiteRecebimento } }
+}
+
+/** Um marco numa data informada (o do item adicional): a data e a situação dela hoje. */
+export function marcoNaData(data: string, hoje: string): Marco {
+    return { estado: 'DATA', data, situacao: situacaoDaData(data, hoje) }
 }
 export type ObraNoCalendario = ObraDoPcp & { marcos: MarcosDaCategoria[]; situacaoDaEntrega: Situacao }
 export type DiaDoCalendario = { data: string; situacao: Situacao; obras: ObraNoCalendario[] }

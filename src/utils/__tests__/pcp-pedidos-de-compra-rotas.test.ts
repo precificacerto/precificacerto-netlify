@@ -46,7 +46,7 @@ function cliente() {
                     const chaves = opcoes.onConflict.split(',')
                     const tab = (estado.db[tabela] ??= [])
                     const i = tab.findIndex((l) => chaves.every((k) => l[k] === linhas[k]))
-                    if (i >= 0) tab[i] = { ...tab[i], ...linhas }; else tab.push({ ...linhas })
+                    if (i >= 0) tab[i] = { ...tab[i], ...linhas }; else tab.push({ ...(tabela === 'pcp_pedido_de_compra' ? { status: 'ABERTO' } : {}), ...linhas }) // o DEFAULT 'ABERTO' da coluna
                 }
                 return Promise.resolve({ error: erro })
             }
@@ -71,6 +71,7 @@ const rota = require('@/pages/api/compras/pedidos').default as (q: NextApiReques
 const rotaDosMateriais = require('@/pages/api/compras/pedidos/materiais').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 const rotaDoPcp = require('@/pages/api/producao/pcp').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 const rotaDoFim = require('@/pages/api/producao/pcp/fim-da-producao').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
+const rotaDoAdicional = require('@/pages/api/compras/pedidos/adicional').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 function chamar(r0: typeof rota, method: string, body?: unknown, query: Linha = {}) {
@@ -231,7 +232,7 @@ describe('GET /api/compras/pedidos/materiais', () => {
         expect(relatorio).toHaveBeenCalledTimes(1)
         // 26/12/2026: cada material leva a FAMÍLIA do orçamento de onde veio, e o rótulo dela vem do catálogo de famílias
         expect(r.corpo).toEqual({
-            materiais: [{ ...mat('SF92'), origem: 'IA-24', familia: 'ALUMINIO', produto: '43-ALU' }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'],
+            materiais: [{ ...mat('SF92'), origem: 'IA-24', familia: 'ALUMINIO', produto: '43-ALU', parte: null }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'],
             familias: [{ chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }],
         })
     })
@@ -414,5 +415,103 @@ describe('as colunas de PORTAS: a Porta do catálogo em três colunas, pela fam�
         const r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PORTA_INTERNA', acao: 'COMPRAR', data: '2026-12-23' })
         expect(r.status).toBe(200)
         expect(estado.upserts.at(-1)?.linhas).toMatchObject({ categoria_chave: 'PORTA_INTERNA', status: 'COMPRADO' })
+    })
+})
+
+// 26/12/2026 (dono do produto): "na última coluna ali é adicional [...] para que eu consiga escrever alguma coisa importante que eu sei que aquele
+// pedido tem. E aí a gente consegue mensurar com a data. E aí ele ativa, no mesmo formato dos outros"
+describe('o ITEM ADICIONAL: PUT /api/compras/pedidos/adicional, a leitura e as ações', () => {
+    const item = { vendaId: V1, descricao: 'Fechadura eletrônica da porta da sala', limiteCompra: '2027-01-10', limiteRecebimento: null as string | null }
+    const adicional = (corpo: Record<string, unknown>) => (corpo.pedidos as Array<Record<string, unknown>>).find((p) => p.chave === `${V1}/ADICIONAL`)
+    beforeEach(() => {
+        estado.db.orcamentista_categoria_catalogo = [{ chave: 'PERFIL', rotulo: 'Perfil', ordem: 1 }, { chave: 'ADICIONAL', rotulo: 'Adicional', ordem: 11 }]
+        estado.db.pcp_pedido_de_compra = []
+    })
+    it('grava a descrição e as datas na linha ADICIONAL do pedido, no tenant do chamador, com o autor; a leitura devolve o item e a célula ativa', async () => {
+        let g = await chamar(rotaDoPcp, 'GET')
+        expect(adicional(g.corpo)).toMatchObject({ seAplica: false, descricao: null })
+        const r = await chamar(rotaDoAdicional, 'PUT', item)
+        expect(r.status).toBe(200)
+        expect(estado.upserts.at(-1)).toMatchObject({
+            tabela: 'pcp_pedido_de_compra', opcoes: { onConflict: 'tenant_id,sale_id,categoria_chave' },
+            linhas: { tenant_id: T, sale_id: V1, categoria_chave: 'ADICIONAL', descricao: item.descricao, limite_compra: '2027-01-10', limite_recebimento: null, atualizado_por: 'u' },
+        })
+        // a gravação do item não toca no status nem nas datas de compra e recebimento
+        expect(Object.keys(estado.upserts.at(-1)!.linhas)).not.toContain('status')
+        g = await chamar(rotaDoPcp, 'GET')
+        expect((g.corpo.obras as Array<{ adicional: unknown }>)[0].adicional).toEqual({ descricao: item.descricao, limiteCompra: '2027-01-10', limiteRecebimento: null })
+        expect(adicional(g.corpo)).toMatchObject({ seAplica: true, descricao: item.descricao, status: 'ABERTO', limiteCompra: { data: '2027-01-10' }, limiteRecebimento: { data: '2027-01-10' } })
+        // comprado: a ação de sempre; o item continua lá
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'ADICIONAL', acao: 'COMPRAR', data: '2026-12-23' })).status).toBe(200)
+        expect(Object.keys(estado.upserts.at(-1)!.linhas)).not.toContain('descricao')
+        g = await chamar(rotaDoPcp, 'GET')
+        expect(adicional(g.corpo)).toMatchObject({ seAplica: true, descricao: item.descricao, status: 'COMPRADO', compradoEm: '2026-12-23' })
+        // corrigir o item depois de comprado não volta o status
+        await chamar(rotaDoAdicional, 'PUT', { ...item, descricao: 'Fechadura eletrônica com biometria', limiteRecebimento: '2027-01-15' })
+        g = await chamar(rotaDoPcp, 'GET')
+        expect(adicional(g.corpo)).toMatchObject({ descricao: 'Fechadura eletrônica com biometria', status: 'COMPRADO', limiteRecebimento: { data: '2027-01-15' } })
+    })
+    it('a ação no ADICIONAL sem item escrito é recusada, sem gravar (não há o que comprar)', async () => {
+        const r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'ADICIONAL', acao: 'COMPRAR', data: '2026-12-23' })
+        expect([r.status, r.corpo.error]).toEqual([400, 'Escreva o item adicional (o que comprar e a data limite) antes de marcar a compra.'])
+        expect(estado.upserts).toHaveLength(0)
+    })
+    it('login, método, o módulo (editar o PCP ou os Pedidos), a validação, a venda de outra empresa; sem a tabela, 409; a CHECK do banco, 400', async () => {
+        expect((await chamar(rotaDoAdicional, 'GET')).status).toBe(405)
+        estado.chamador = null
+        expect((await chamar(rotaDoAdicional, 'PUT', item)).status).toBe(401)
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
+        estado.db.user_module_permissions = [
+            { user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }, { user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false },
+        ]
+        let r = await chamar(rotaDoAdicional, 'PUT', item)
+        expect([r.status, r.corpo.error]).toEqual([403, 'Sem permissão para escrever o item adicional (editar o PCP ou os Pedidos).'])
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: true }]
+        expect((await chamar(rotaDoAdicional, 'PUT', item)).status).toBe(200)
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }]
+        expect((await chamar(rotaDoAdicional, 'PUT', item)).status).toBe(200)
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false }
+        const n = estado.upserts.length
+        r = await chamar(rotaDoAdicional, 'PUT', { ...item, descricao: '  ' })
+        expect([r.status, r.corpo.error]).toEqual([400, 'Escreva o item adicional: o que precisa ser comprado para este pedido.'])
+        r = await chamar(rotaDoAdicional, 'PUT', { ...item, tenant_id: OUTRO })
+        expect(r.corpo.error).toBe('Campo não aceito: tenant_id.')
+        r = await chamar(rotaDoAdicional, 'PUT', { ...item, vendaId: V9 })
+        expect([r.status, r.corpo.error]).toEqual([400, 'A venda não é uma obra efetivada desta empresa.'])
+        expect(estado.upserts).toHaveLength(n)
+        estado.erros['upsert:pcp_pedido_de_compra'] = { code: '23514', message: 'check' }
+        expect((await chamar(rotaDoAdicional, 'PUT', item)).status).toBe(400)
+        estado.erros['upsert:pcp_pedido_de_compra'] = { code: 'PGRST205', message: "Could not find the table 'public.pcp_pedido_de_compra'" }
+        r = await chamar(rotaDoAdicional, 'PUT', item)
+        expect(r.status).toBe(409)
+        expect(r.corpo.error).toContain('20261224000002')
+    })
+})
+
+// 26/12/2026 (dono do produto): "Marco entra na mesma categoria das portas internas"
+describe('o MARCO dentro de Portas internas', () => {
+    const doc = (chave: string, materiais: unknown[]) => ({ chave, rotulo: chave, materiais, total: {} })
+    beforeEach(() => {
+        estado.db.orcamentista_categoria_catalogo = [{ chave: 'PERFIL', rotulo: 'Perfil', ordem: 1 }, { chave: 'PORTA', rotulo: 'Porta', ordem: 9 }, { chave: 'MARCO', rotulo: 'Marco', ordem: 10 }]
+        estado.db.pcp_pedido_de_compra = []
+        estado.db.sale_items = [{ sale_id: V1, description: null, products: { code: 'IA-25', name: '45-PORTA' } }]
+        estado.db.orcamentista_orcamento = [{ id: 'o25', tenant_id: T, numero: 25, familia: 'PORTA_INTERNA_NV', deleted_at: null }]
+        relatorio.mockResolvedValue({
+            categorias: [doc('PORTA', [{ codigo: 'PI-90/NV', quantidade: 2, unidade: 'un' }]), doc('MARCO', [{ codigo: 'MC-90/NV', quantidade: 2, unidade: 'un' }])], semCategoria: [], ambiguos: [],
+        })
+    })
+    it('o Marco não é coluna; a obra que só tem marco usa Portas internas; o relatório da coluna traz a porta e o marco, cada um com a parte', async () => {
+        const g = await chamar(rotaDoPcp, 'GET')
+        expect(g.corpo.colunas).toEqual(['PERFIL', 'PORTA_INTERNA', 'PORTA_ACM', 'PORTAO_GARAGEM'])
+        expect((g.corpo.obras as Array<{ categoriasComMaterial: unknown }>)[0].categoriasComMaterial).toEqual(['PORTA_INTERNA'])
+        const r = await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PORTA_INTERNA' })
+        expect((r.corpo.materiais as Array<{ codigo: string; parte: string }>).map((m) => [m.codigo, m.parte])).toEqual([['PI-90/NV', 'Porta'], ['MC-90/NV', 'Marco']])
+        // o Marco cru não é mais coluna
+        expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'MARCO' })).status).toBe(400)
+        // a obra só com marco (sem porta): Portas internas se aplica do mesmo jeito
+        relatorio.mockResolvedValue({ categorias: [doc('PORTA', []), doc('MARCO', [{ codigo: 'MC-90/NV', quantidade: 2, unidade: 'un' }])], semCategoria: [], ambiguos: [] })
+        estado.db.orcamentista_orcamento[0].familia = 'PVC'
+        const g2 = await chamar(rotaDoPcp, 'GET')
+        expect((g2.corpo.obras as Array<{ categoriasComMaterial: unknown; portasSemTipo: unknown }>)[0]).toMatchObject({ categoriasComMaterial: ['PORTA_INTERNA'], portasSemTipo: [] })
     })
 })

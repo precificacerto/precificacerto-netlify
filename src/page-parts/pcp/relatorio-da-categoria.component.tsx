@@ -44,6 +44,8 @@ export function gruposPorFamilia(m: MateriaisDaObra): GrupoDeFamilia[] {
 /** Uma linha CONSOLIDADA para a compra: o código somado entre as precificações, com a parcela de cada uma (na ordem em que aparecem). */
 export type LinhaConsolidada = {
     codigo: string; referencia: string | null; descricao: string | null; unidade: string; quantidade: number
+    /** Nas colunas de porta, a parte ("Porta" ou "Marco"); nula fora delas. */
+    parte: string | null
     familias: string[]; parcelas: Array<{ origem: string; quantidade: number }>
 }
 const arredondar = (x: number) => Math.round(x * 1000) / 1000
@@ -60,7 +62,7 @@ export function consolidarParaCompra(materiais: MateriaisDaObra['materiais']): L
         const chave = JSON.stringify([m.codigo, m.unidade])
         let l = porChave.get(chave)
         if (!l) {
-            l = { codigo: m.codigo, referencia: m.referencia, descricao: m.descricao, unidade: m.unidade, quantidade: 0, familias: [], parcelas: [] }
+            l = { codigo: m.codigo, referencia: m.referencia, descricao: m.descricao, unidade: m.unidade, quantidade: 0, parte: m.parte ?? null, familias: [], parcelas: [] }
             porChave.set(chave, l)
         }
         l.quantidade = arredondar(l.quantidade + m.quantidade)
@@ -146,6 +148,9 @@ export function RelatorioDaCategoria({ obra, categoria, rotuloDaCategoria, lerMa
     const linhas = escolhida === TODAS_AS_FAMILIAS ? grupos.flatMap((g) => g.materiais.map((m) => ({ ...m, grupo: g.rotulo })))
         : (grupos.find((g) => g.chave === escolhida)?.materiais ?? []).map((m) => ({ ...m, grupo: grupos.find((g) => g.chave === escolhida)?.rotulo ?? '' }))
     const consolidadas = useMemo(() => consolidarParaCompra(linhas), [linhas])
+    // nas colunas de porta (Portas internas leva a porta e o marco), a coluna "Parte" identifica cada linha
+    const comParte = linhas.some((m) => !!m.parte)
+    const tdParte = (parte: string | null | undefined) => (comParte ? <td style={td} data-parte-do-material="">{parte ?? ''}</td> : null)
     const blocos = useMemo(() => porPrecificacao(linhas), [linhas])
     const titulo = `${rotuloDaCategoria} — ${obra.cliente ?? 'cliente não informado'}${obra.codigoDaVenda ? ` · ${obra.codigoDaVenda}` : ''} · finalização da obra ${dataBR(obra.entrega)}`
     const botao = (chave: string, rotulo: string, n: number) => (
@@ -180,10 +185,11 @@ export function RelatorioDaCategoria({ obra, categoria, rotuloDaCategoria, lerMa
             )}
             {linhas.length > 0 && visao === 'CONSOLIDADO' && (
                 <table data-tabela-do-relatorio="" data-visao="CONSOLIDADO" style={{ borderCollapse: 'collapse', width: '100%' }}>
-                    <thead><tr>{['Referência', 'Código', 'Descrição', 'Quantidade', 'Unidade', 'Família', 'Precificações'].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
+                    <thead><tr>{[...(comParte ? ['Parte'] : []), 'Referência', 'Código', 'Descrição', 'Quantidade', 'Unidade', 'Família', 'Precificações'].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
                     <tbody>
                         {consolidadas.map((m) => (
                             <tr key={`${m.codigo}|${m.unidade}`} data-material-do-relatorio={m.codigo}>
+                                {tdParte(m.parte)}
                                 <td style={td}>{m.referencia ?? ''}</td>
                                 <td style={{ ...td, whiteSpace: 'nowrap' }}>{m.codigo}</td>
                                 <td style={td}>{m.descricao ?? ''}</td>
@@ -198,16 +204,17 @@ export function RelatorioDaCategoria({ obra, categoria, rotuloDaCategoria, lerMa
             )}
             {linhas.length > 0 && visao === 'POR_PRECIFICACAO' && (
                 <table data-tabela-do-relatorio="" data-visao="POR_PRECIFICACAO" style={{ borderCollapse: 'collapse', width: '100%' }}>
-                    <thead><tr>{['Referência', 'Código', 'Descrição', 'Quantidade', 'Unidade', 'Família'].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
+                    <thead><tr>{[...(comParte ? ['Parte'] : []), 'Referência', 'Código', 'Descrição', 'Quantidade', 'Unidade', 'Família'].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
                     {blocos.map((b) => (
                         <tbody key={b.origem} data-bloco-da-precificacao={b.origem}>
                             <tr>
-                                <td colSpan={6} style={{ ...td, fontWeight: 700, background: 'var(--bg-elevated)' }} data-cabeca-do-bloco="">
+                                <td colSpan={comParte ? 7 : 6} style={{ ...td, fontWeight: 700, background: 'var(--bg-elevated)' }} data-cabeca-do-bloco="">
                                     {b.origem}{b.produto ? ` · ${b.produto}` : ''} — {b.materiais.length} material(is)
                                 </td>
                             </tr>
                             {b.materiais.map((m, k) => (
                                 <tr key={`${m.codigo}-${k}`} data-material-do-relatorio={m.codigo}>
+                                    {tdParte(m.parte)}
                                     <td style={td}>{m.referencia ?? ''}</td>
                                     <td style={{ ...td, whiteSpace: 'nowrap' }}>{m.codigo}</td>
                                     <td style={td}>{m.descricao ?? ''}</td>

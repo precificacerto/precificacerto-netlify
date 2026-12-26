@@ -2,7 +2,7 @@
 """Mutações da 20261224000002 (a entrada do parcelamento e os pedidos de compra): cada cópia estragada tem de derrubar um caso (exit 1) ou abortar
 na base (exit 2). O CONTROLE (sem mutação) tem de passar (exit 0). A segunda passada tira o bloco $verifica$ e exige que os CASOS, sozinhos,
 derrubem cada mutação (ou que a base aborte). Roda sozinho: o harness usa um cluster próprio (mutacao-na-arvore-de-trabalho.md).
-Resultado de 24/12/2026: 20 de 20 mortas nas duas passadas (40 de 40); com a cotação, 25 de 25 (50 de 50); com a instalação (25/12/2026), 30 de 30 (60 de 60); com o fim da produção manual (26/12/2026), 41 de 41 (82 de 82). A CHECK do status em lista saiu: era redundante com a das datas.
+Resultado de 24/12/2026: 20 de 20 mortas nas duas passadas (40 de 40); com a cotação, 25 de 25 (50 de 50); com a instalação (25/12/2026), 30 de 30 (60 de 60); com o fim da produção manual (26/12/2026), 41 de 41 (82 de 82); com o ADICIONAL (26/12/2026), 48 de 48 (96 de 96). A CHECK do status em lista saiu: era redundante com a das datas.
 """
 import os, pathlib, re, subprocess, sys, tempfile
 
@@ -40,6 +40,14 @@ MUTACOES = [
     ("N4 a instalacao como text", [("ADD COLUMN IF NOT EXISTS dias_instalacao integer;", "ADD COLUMN IF NOT EXISTS dias_instalacao text;")]),
     ("N5 a guarda aceita a instalacao de outro tipo", [("column_name = 'dias_instalacao';\n  IF v_forma IS NOT NULL AND v_forma <> 'integer' THEN", "column_name = 'dias_instalacao';\n  IF false THEN")]),
     ("U3 a guarda aceita qualquer forma", [(f"  IF to_regclass('public.{T}') IS NOT NULL\n     AND (SELECT", "  IF false\n     AND (SELECT")]),
+    # o ADICIONAL, o item livre do pedido (26/12/2026)
+    ("A1 sem a CHECK do adicional", [("  CONSTRAINT pcp_pedido_de_compra_adicional CHECK (\n        (categoria_chave = 'ADICIONAL' AND descricao IS NOT NULL AND char_length(btrim(descricao)) BETWEEN 1 AND 500 AND limite_compra IS NOT NULL\n         AND (limite_recebimento IS NULL OR limite_recebimento >= limite_compra))\n     OR (categoria_chave <> 'ADICIONAL' AND descricao IS NULL AND limite_compra IS NULL AND limite_recebimento IS NULL)),\n", "")]),
+    ("A2 a descricao sem teto", [("char_length(btrim(descricao)) BETWEEN 1 AND 500", "char_length(btrim(descricao)) >= 1")]),
+    ("A3 a descricao so de espacos", [("char_length(btrim(descricao)) BETWEEN 1 AND 500", "char_length(descricao) BETWEEN 1 AND 500")]),
+    ("A4 o adicional sem o limite de compra", [("BETWEEN 1 AND 500 AND limite_compra IS NOT NULL", "BETWEEN 1 AND 500")]),
+    ("A5 o recebimento antes da compra", [("AND (limite_recebimento IS NULL OR limite_recebimento >= limite_compra))", ")")]),
+    ("A6 as colunas livres fora do adicional", [("OR (categoria_chave <> 'ADICIONAL' AND descricao IS NULL AND limite_compra IS NULL AND limite_recebimento IS NULL)),", "OR (categoria_chave <> 'ADICIONAL')),")]),
+    ("A7 a descricao com default", [("  descricao text,\n", "  descricao text DEFAULT '',\n")]),
     # o fim da producao manual (pcp_obra, 26/12/2026)
     ("O1 o fim manual com default", [("  fim_producao_manual date,\n", "  fim_producao_manual date DEFAULT current_date,\n")]),
     ("O2 o fim manual como text", [("  fim_producao_manual date,\n", "  fim_producao_manual text,\n")]),

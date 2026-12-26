@@ -66,6 +66,18 @@ export default function Pedidos() {
             return 'Falha ao gravar o fim da produção.'
         }
     }, [carregar])
+    // o item ADICIONAL do pedido (26/12/2026): a descrição e as datas, pela rota própria
+    const aoGravarAdicional = useCallback(async (vendaId: string, item: { descricao: string; limiteCompra: string; limiteRecebimento: string | null }): Promise<string | null> => {
+        try {
+            const r = await fetch('/api/compras/pedidos/adicional', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vendaId, ...item }) })
+            const c = await r.json().catch(() => ({}))
+            if (!r.ok) return c.error ?? `Falha ao gravar o item adicional (${r.status}).`
+            await carregar()
+            return null
+        } catch {
+            return 'Falha ao gravar o item adicional.'
+        }
+    }, [carregar])
     // o MODO EXEMPLO (25/12/2026): só fora da produção; nada é gravado
     const exemplo = useModoExemplo()
 
@@ -76,12 +88,12 @@ export default function Pedidos() {
             {exemplo.quadro ? (
                 // no exemplo nada é gravado: os prazos respondem a recusa; as ações e o fim manual mudam só o estado desta aba
                 <PainelDoPcp dados={exemplo.quadro} aoGravarPrazos={async () => 'No modo exemplo os prazos não são gravados.'}
-                    lerMateriais={async (venda, categoria) => materiaisDoExemplo(venda, categoria)} aoAgir={exemplo.agir} aoGravarFim={exemplo.gravarFim} />
+                    lerMateriais={async (venda, categoria) => materiaisDoExemplo(venda, categoria)} aoAgir={exemplo.agir} aoGravarFim={exemplo.gravarFim} aoGravarAdicional={exemplo.gravarAdicional} />
             ) : (
                 <>
                     {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
                     {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
-                    {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} lerMateriais={lerMateriaisPelaRota} aoAgir={aoAgir} aoGravarFim={aoGravarFim} />}
+                    {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} lerMateriais={lerMateriaisPelaRota} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} />}
                 </>
             )}
         </Layout>

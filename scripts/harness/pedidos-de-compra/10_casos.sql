@@ -218,3 +218,26 @@ DO $c$ BEGIN
   ELSE RAISE EXCEPTION 'FALHOU caso 12b: o super admin le %', (SELECT count(*) FROM public.pcp_obra); END IF;
 END $c$;
 ROLLBACK;
+
+-- CASO 13: o ADICIONAL (o item livre do pedido) — com a descricao e o limite de compra entra; o recebimento opcional; fora do ADICIONAL as
+-- tres colunas nulas; a descricao vazia, so de espacos, com 501 caracteres, sem limite, e o recebimento antes da compra sao recusados (7 de 7)
+DO $c$ DECLARE v_recusas int := 0; v_l text;
+BEGIN
+  INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave, descricao, limite_compra)
+  VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', 'ADICIONAL', 'Fechadura eletrônica da porta principal', '2027-01-10');
+  UPDATE public.pcp_pedido_de_compra SET limite_recebimento = '2027-01-10', status = 'COMPRADO', comprado_em = '2027-01-05' WHERE categoria_chave = 'ADICIONAL';
+  UPDATE public.pcp_pedido_de_compra SET descricao = repeat('x', 500) WHERE categoria_chave = 'ADICIONAL';
+  FOREACH v_l IN ARRAY ARRAY[
+    $$('ADICIONAL', '', '2027-01-10', NULL)$$, $$('ADICIONAL', '   ', '2027-01-10', NULL)$$, $$('ADICIONAL', repeat('x', 501), '2027-01-10', NULL)$$,
+    $$('ADICIONAL', 'Item', NULL, NULL)$$, $$('ADICIONAL', 'Item', '2027-01-10', '2027-01-09')$$, $$('MARCO', 'Item', NULL, NULL)$$,
+    $$('PERSIANAS', NULL, '2027-01-10', NULL)$$] LOOP
+    BEGIN
+      EXECUTE format('INSERT INTO public.pcp_pedido_de_compra (tenant_id, sale_id, categoria_chave, descricao, limite_compra, limite_recebimento) SELECT %L, %L, c, d, l::date, r::date FROM (VALUES %s) v(c, d, l, r)',
+        '20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', v_l);
+    EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  END LOOP;
+  IF v_recusas = 7 AND (SELECT data_type || is_nullable || coalesce(column_default, '-') FROM information_schema.columns WHERE table_name = 'pcp_pedido_de_compra' AND column_name = 'descricao') = 'textYES-'
+     AND (SELECT count(*) FROM public.pcp_pedido_de_compra WHERE categoria_chave <> 'ADICIONAL' AND (descricao IS NOT NULL OR limite_compra IS NOT NULL OR limite_recebimento IS NOT NULL)) = 0
+  THEN RAISE NOTICE 'ok: caso 13 — o ADICIONAL grava a descricao e as datas; as 7 formas invalidas sao recusadas; fora dele as tres colunas sao nulas';
+  ELSE RAISE EXCEPTION 'FALHOU caso 13: % recusas de 7', v_recusas; END IF;
+END $c$;

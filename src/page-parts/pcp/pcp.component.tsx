@@ -16,14 +16,14 @@ import React, { useMemo, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Modal, Table, Tabs, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
-    FRASE_SEM_PRAZO, LIMITE_DE_DIAS, dataBR, montarCalendario, resumoDasCompras,
+    FRASE_SEM_PRAZO, LIMITE_DE_DIAS, TAMANHO_MAXIMO_DO_ADICIONAL, dataBR, montarCalendario, resumoDasCompras,
     type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 import { RelatorioDaCategoria } from './relatorio-da-categoria.component'
 import { PainelDaCategoria, type AoAgir } from './painel-da-categoria.component'
 import { rotuloCurtoDaPorta } from '@/utils/pcp/colunas-de-portas'
 import type { MateriaisDaObra } from '@/page-parts/compras/pedidos-de-compra.component'
-import { COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
+import { CATEGORIA_ADICIONAL, COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
 export type DadosDoPcp = {
     hoje: string
@@ -207,9 +207,11 @@ export type AoGravarFim = (vendaId: string, data: string | null) => Promise<stri
  * perfis. Aí aparece finalização da produção e finalização da obra"): CLIENTE na borda esquerda; as duas datas na direita, nessa ordem.
  */
 export const COLUNA_DA_ESQUERDA = 'Cliente'
-export const COLUNAS_DA_BORDA_DIREITA = ['Finalização da produção', 'Finalização da obra'] as const
+// 26/12/2026 (dono do produto): "Vamos remover a coluna finalização de obra" — a última coluna é a Finalização da produção; a data da obra
+// continua no pop-up da célula e na agenda do PCP
+export const COLUNAS_DA_BORDA_DIREITA = ['Finalização da produção'] as const
 /** Os rótulos curtos das duas datas (na folha impressa e na coluna estreita), inteiros: nada de palavra partida. */
-export const ROTULOS_CURTOS_DA_DIREITA = ['Fim prod.', 'Fim obra'] as const
+export const ROTULOS_CURTOS_DA_DIREITA = ['Fim prod.'] as const
 
 /**
  * AS LARGURAS (dono do produto, 26/12/2026: "todas as colunas de categoria com a mesma largura [...] todos os botões de estado com o mesmo
@@ -218,9 +220,9 @@ export const ROTULOS_CURTOS_DA_DIREITA = ['Fim prod.', 'Fim obra'] as const
  * entre as categorias, quantas houver no catálogo (as que entrarem depois também cabem: a coluna estreita, não a folha).
  */
 export const LARGURA_UTIL_DO_A4_PAISAGEM = 1062
-export const LARGURA_DA_DIREITA = { fim: 64, cliente: 126, finalizacao: 84 } as const
+export const LARGURA_DA_DIREITA = { fim: 64, cliente: 150 } as const
 // o Cliente fica à esquerda; o nome do objeto segue o de antes (as três larguras fixas fora das categorias)
-const SOMA_DA_DIREITA = LARGURA_DA_DIREITA.fim + LARGURA_DA_DIREITA.cliente + LARGURA_DA_DIREITA.finalizacao
+const SOMA_DA_DIREITA = LARGURA_DA_DIREITA.fim + LARGURA_DA_DIREITA.cliente
 /** A largura de cada coluna de categoria: a sobra da folha dividida igual, arredondada para baixo (a soma nunca passa da folha). */
 export function larguraDaCategoria(quantas: number): number {
     return Math.floor((LARGURA_UTIL_DO_A4_PAISAGEM - SOMA_DA_DIREITA) / Math.max(1, quantas))
@@ -285,10 +287,45 @@ function EditarFim({ venda, aoGravarFim, aoFechar }: { venda: PedidoDaVenda; aoG
     )
 }
 
-function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: DadosDoPcp; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim }) {
+/** Gravar o item adicional de um pedido (a descrição e as datas): devolve nulo quando gravou, ou a recusa nomeada. */
+export type AoGravarAdicional = (vendaId: string, item: { descricao: string; limiteCompra: string; limiteRecebimento: string | null }) => Promise<string | null>
+
+/**
+ * O ITEM ADICIONAL (dono do produto, 26/12/2026: "é interessante para que eu consiga escrever alguma coisa importante que eu sei que aquele
+ * pedido tem. E aí a gente consegue mensurar com a data"): o que comprar, a data limite de compra e a de recebimento (vazia = a de compra).
+ */
+function EditarAdicional({ vendaId, atual, aoGravar, aoFechar }: { vendaId: string; atual: { descricao: string; limiteCompra: string; limiteRecebimento: string | null } | null; aoGravar: AoGravarAdicional; aoFechar?: () => void }) {
+    const [descricao, setDescricao] = useState(atual?.descricao ?? '')
+    const [compra, setCompra] = useState(atual?.limiteCompra ?? '')
+    const [recebimento, setRecebimento] = useState(atual?.limiteRecebimento ?? '')
+    const [erro, setErro] = useState<string | null>(null)
+    const [gravando, setGravando] = useState(false)
+    const gravar = async () => {
+        setGravando(true); setErro(null)
+        const e = await aoGravar(vendaId, { descricao, limiteCompra: compra, limiteRecebimento: recebimento || null })
+        setGravando(false)
+        if (e) setErro(e); else aoFechar?.()
+    }
+    return (
+        <div data-editar-adicional={vendaId} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span style={{ color: 'var(--color-text-secondary)' }}>O que comprar para este pedido, e até quando. Depois, ele segue como as outras categorias: comprado e recebido.</span>
+            <Input.TextArea value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={TAMANHO_MAXIMO_DO_ADICIONAL} rows={2} data-campo-adicional="" placeholder="Ex.: fechadura eletrônica da porta da sala" />
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <label>Comprar até <Input type="date" value={compra} onChange={(e) => setCompra(e.target.value)} data-limite-compra="" style={{ width: 170 }} /></label>
+                <label>Receber até (opcional) <Input type="date" value={recebimento} onChange={(e) => setRecebimento(e.target.value)} data-limite-recebimento="" style={{ width: 170 }} /></label>
+            </div>
+            {erro && <Alert type="error" showIcon message={erro} data-erro-do-adicional="" />}
+            <div><Button type="primary" loading={gravando} onClick={gravar} data-gravar-adicional="">{atual ? 'Corrigir o item' : 'Gravar o item'}</Button></div>
+        </div>
+    )
+}
+
+function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional }: { dados: DadosDoPcp; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim; aoGravarAdicional: AoGravarAdicional }) {
     // 26/12/2026: clicar na célula de estado abre o pop-up: as ações (Comprado/Recebido) e as FAMÍLIAS da categoria naquela obra → o relatório
     const [aberta, setAberta] = useState<{ vendaId: string; categoria: string } | null>(null)
     const [fimDe, setFimDe] = useState<string | null>(null)
+    const [adicionarEm, setAdicionarEm] = useState<string | null>(null)
+    const obraDe = useMemo(() => new Map(dados.obras.map((o) => [o.vendaId, o])), [dados.obras])
     const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
     // a ordem das linhas: pelo FIM DA PRODUÇÃO (26/12/2026), o manual se houver; depois a entrega e o cliente
     const vendas = useMemo(() => [...pedidosPorVenda(dados.pedidos)].sort((a, b) => a.fimProducao.localeCompare(b.fimProducao) || a.entrega.localeCompare(b.entrega) || (a.cliente ?? '').localeCompare(b.cliente ?? '', 'pt-BR')), [dados.pedidos])
@@ -333,10 +370,21 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
                     // a porta de família sem coluna: a recusa nomeada, não "—" (não se sabe se a obra tem desta coluna)
                     if (c.recusa) return <span data-celula-do-pcp={c.chave} data-recusa="" title={c.recusa} style={{ ...tamanhoDoEstado(categorias.length), color: 'var(--color-warning)', border: '1px dashed var(--color-warning)' }}><span style={TEXTO_DO_ESTADO}>{c.recusa}</span></span>
                     // a categoria que a obra não usa (lista de materiais conhecida, nenhum material dela): "—", sem cor, fora da conta
-                    if (!c.seAplica) return <span data-celula-do-pcp={c.chave} data-nao-se-aplica="" title="A obra não usa esta categoria" style={{ color: 'var(--color-text-tertiary)' }}>—</span>
+                    // o ADICIONAL sem item: "—" e o "+" discreto para escrever o que comprar
+                    if (!c.seAplica && cat === CATEGORIA_ADICIONAL) {
+                        return (
+                            <span data-celula-do-pcp={c.chave} data-nao-se-aplica="" style={{ color: 'var(--color-text-tertiary)' }}>
+                                —{dados.podeEditar && dados.estrutura.pedidos && (
+                                    <Button className="pcp-nao-imprime" type="link" size="small" title="escrever um item adicional para este pedido" aria-label="escrever um item adicional"
+                                        data-adicionar-adicional={v.vendaId} onClick={() => setAdicionarEm(v.vendaId)} style={{ padding: '0 3px', height: 'auto', fontSize: 12 }}>+</Button>
+                                )}
+                            </span>
+                        )
+                    }
+                    if (!c.seAplica) return <span data-celula-do-pcp={c.chave} data-nao-se-aplica="" title="O pedido não tem esta categoria" style={{ color: 'var(--color-text-tertiary)' }}>—</span>
                     const e = estadoNoPcp(c, dados.hoje)
                     return (
-                        <div data-celula-do-pcp={c.chave} data-estado={e} data-cor={COR_NO_PCP[e]} title={`${ROTULO_NO_PCP[e]} — clique para as ações e as famílias de ${rotulo}`}
+                        <div data-celula-do-pcp={c.chave} data-estado={e} data-cor={COR_NO_PCP[e]} title={c.descricao ? `${c.descricao} — ${ROTULO_NO_PCP[e]}` : `${ROTULO_NO_PCP[e]} — clique para as ações e as famílias de ${rotulo}`}
                             role="button" tabIndex={0} onClick={() => setAberta({ vendaId: v.vendaId, categoria: cat })}
                             onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') setAberta({ vendaId: v.vendaId, categoria: cat }) }}
                             style={{ ...estiloDoEstado(e), ...tamanhoDoEstado(categorias.length), cursor: 'pointer' }}>
@@ -362,11 +410,6 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
                     {!v.fimProducaoManual && v.instalacaoPadrao && <span data-instalacao-padrao="" style={{ position: 'absolute', bottom: 2, left: 0, right: 0, textAlign: 'center', fontSize: 9, lineHeight: '10px', color: 'var(--color-text-tertiary)' }}>padrão {v.diasDeInstalacao} d</span>}
                 </div>
             ),
-        },
-        // a FINALIZAÇÃO DA OBRA é a data informada no orçamento (a previsão de entrega), completa
-        {
-            title: <span title={COLUNAS_DA_BORDA_DIREITA[1]} className="pcp-cabecalho" style={{ display: 'block' }}><span className="pcp-rotulo-cheio"><PalavrasInteiras texto={COLUNAS_DA_BORDA_DIREITA[1]} /></span><span className="pcp-rotulo-curto"><PalavrasInteiras texto={ROTULOS_CURTOS_DA_DIREITA[1]} /></span></span>, key: 'termino', width: LARGURA_DA_DIREITA.finalizacao, fixed: 'right', align: 'center', onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
-            render: (_: unknown, v) => <span data-entrega-da-venda={v.entrega} style={{ ...FONTE_DAS_DATAS, whiteSpace: 'nowrap' }}>{dataBR(v.entrega)}</span>,
         },
     ]
     return (
@@ -403,10 +446,24 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
                             <PainelDaCategoria key={`${celulaAberta.chave}/${celulaAberta.status}`} pedido={celulaAberta} rotulo={rotuloDe.get(aberta.categoria) ?? aberta.categoria}
                                 podeAgir={dados.podeEditar && dados.estrutura.pedidos} aoAgir={aoAgir} />
                         )}
-                        <RelatorioDaCategoria key={`${aberta.vendaId}/${aberta.categoria}`} obra={vendaAberta} categoria={aberta.categoria}
-                            rotuloDaCategoria={rotuloDe.get(aberta.categoria) ?? aberta.categoria} lerMateriais={lerMateriais} />
+                        {aberta.categoria === CATEGORIA_ADICIONAL ? (
+                            // o adicional não tem relatório de materiais: é o item escrito, que se corrige aqui
+                            <>
+                                <strong data-item-adicional="">{celulaAberta?.descricao}</strong>
+                                {dados.podeEditar && dados.estrutura.pedidos && (
+                                    <EditarAdicional key={`${aberta.vendaId}/${celulaAberta?.descricao}`} vendaId={aberta.vendaId} atual={obraDe.get(aberta.vendaId)?.adicional ?? null} aoGravar={aoGravarAdicional} />
+                                )}
+                            </>
+                        ) : (
+                            <RelatorioDaCategoria key={`${aberta.vendaId}/${aberta.categoria}`} obra={vendaAberta} categoria={aberta.categoria}
+                                rotuloDaCategoria={rotuloDe.get(aberta.categoria) ?? aberta.categoria} lerMateriais={lerMateriais} />
+                        )}
                     </div>
                 )}
+            </Modal>
+            <Modal open={!!adicionarEm} onCancel={() => setAdicionarEm(null)} footer={null} width={560} destroyOnClose
+                title={adicionarEm ? `Item adicional — ${vendas.find((x) => x.vendaId === adicionarEm)?.cliente ?? 'cliente não informado'}` : ''}>
+                {adicionarEm && <EditarAdicional vendaId={adicionarEm} atual={null} aoGravar={aoGravarAdicional} aoFechar={() => setAdicionarEm(null)} />}
             </Modal>
             <Modal open={!!vendaDoFim} onCancel={() => setFimDe(null)} footer={null} width={520} destroyOnClose
                 title={vendaDoFim ? `Fim da produção — ${vendaDoFim.cliente ?? 'cliente não informado'}` : ''}>
@@ -416,8 +473,9 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
     )
 }
 
-export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGravarFim }: {
+export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional }: {
     dados: DadosDoPcp; aoGravarPrazos: (prazos: PrazoDaCategoria[]) => Promise<string | null>; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim
+    aoGravarAdicional: AoGravarAdicional
 }) {
     return (
         <>
@@ -425,7 +483,7 @@ export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGra
             <Tabs
                 defaultActiveKey="pcp"
                 items={[
-                    { key: 'pcp', label: 'Quadro', children: <QuadroDoPcp dados={dados} lerMateriais={lerMateriais} aoAgir={aoAgir} aoGravarFim={aoGravarFim} /> },
+                    { key: 'pcp', label: 'Quadro', children: <QuadroDoPcp dados={dados} lerMateriais={lerMateriais} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} /> },
                     { key: 'prazos', label: 'Prazos por categoria', children: <Prazos key={JSON.stringify(dados.prazos)} dados={dados} aoGravar={aoGravarPrazos} /> },
                 ]}
             />

@@ -5,11 +5,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { hojeEmSaoPaulo } from '@/utils/pcp/datas-do-pcp'
-import { FAIXA_DO_EXEMPLO, agirNoExemplo, exemploDisponivel, finsDoExemplo, fimManualNoExemplo, quadroDoExemplo, registrosDoExemplo, type FinsDoExemplo } from '@/utils/pcp/pcp-exemplo'
+import { FAIXA_DO_EXEMPLO, adicionaisDoExemplo, adicionalNoExemplo, agirNoExemplo, exemploDisponivel, finsDoExemplo, fimManualNoExemplo, quadroDoExemplo, registrosDoExemplo, type AdicionaisDoExemplo, type FinsDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import type { Acao, RegistroDoPedido } from '@/utils/pcp/pedidos-de-compra'
 
 const CHAVE = 'pc.pcp.exemplo'
-type Guardado = { ativo: boolean; hoje: string; registros: RegistroDoPedido[]; fins?: FinsDoExemplo }
+type Guardado = { ativo: boolean; hoje: string; registros: RegistroDoPedido[]; fins?: FinsDoExemplo; adicionais?: AdicionaisDoExemplo }
 
 function ler(): Guardado | null {
     try {
@@ -39,7 +39,7 @@ export function useModoExemplo() {
         })
     }, [])
     const agir = useCallback(async (corpo: { vendaId: string; categoria: string; acao: Acao; data: string | null }): Promise<string | null> => {
-        const r = agirNoExemplo(estado.registros, corpo)
+        const r = agirNoExemplo(estado.registros, corpo, estado.adicionais ?? adicionaisDoExemplo(estado.hoje))
         if (!r.ok) return r.erro
         const novo = { ...estado, registros: r.registros }
         guardar(novo)
@@ -54,13 +54,22 @@ export function useModoExemplo() {
         setEstado(novo)
         return null
     }, [estado])
+    const gravarAdicional = useCallback(async (vendaId: string, item: { descricao: string; limiteCompra: string; limiteRecebimento: string | null }): Promise<string | null> => {
+        const r = adicionalNoExemplo(estado.adicionais ?? adicionaisDoExemplo(estado.hoje), { vendaId, ...item })
+        if (!r.ok) return r.erro
+        const novo = { ...estado, adicionais: r.adicionais }
+        guardar(novo)
+        setEstado(novo)
+        return null
+    }, [estado])
     return {
         disponivel,
+        gravarAdicional,
         ativo: disponivel && estado.ativo,
         alternar,
         agir,
         gravarFim,
-        quadro: disponivel && estado.ativo ? quadroDoExemplo(estado.hoje, estado.registros, estado.fins ?? finsDoExemplo(estado.hoje)) : null,
+        quadro: disponivel && estado.ativo ? quadroDoExemplo(estado.hoje, estado.registros, estado.fins ?? finsDoExemplo(estado.hoje), estado.adicionais ?? adicionaisDoExemplo(estado.hoje)) : null,
     }
 }
 

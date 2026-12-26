@@ -37,7 +37,7 @@ export type DadosDosPedidos = {
 }
 /** Os materiais de uma obra numa categoria (a rota `/api/compras/pedidos/materiais`): com a família do orçamento I.A. de onde cada um veio. */
 export type MateriaisDaObra = {
-    materiais: Array<MaterialDoRelatorio & { origem: string; familia?: string | null; produto?: string | null }>
+    materiais: Array<MaterialDoRelatorio & { origem: string; familia?: string | null; produto?: string | null; parte?: string | null }>
     itensSemCalculo: string[]
     semCategoria: string[]
     familias?: Array<{ chave: string; rotulo: string }>

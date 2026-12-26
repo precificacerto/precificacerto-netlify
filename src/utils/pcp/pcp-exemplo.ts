@@ -6,9 +6,9 @@
  * A fixture é pura e relativa a HOJE (nunca envelhece) e passa pelas MESMAS funções do motor que os dados reais usam (`montarPedidos`, e daí o
  * cronograma, as bandeiras e as cores; `proximoEstado` para as ações): o exemplo prova o motor, não um desenho à parte.
  */
-import { diasAntes, ehFimDeSemana, recusaDoFimManual, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
-import { categoriaDoCatalogo, categoriasDeExibicao, colunaDeExibicao, ehColunaDePorta } from './colunas-de-portas'
-import { montarPedidos, proximoEstado, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
+import { diasAntes, ehFimDeSemana, recusaDoFimManual, validarAdicional, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { categoriasDeExibicao, categoriasDoCatalogo, colunaDeExibicao, parteDaColunaDePorta } from './colunas-de-portas'
+import { CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, proximoEstado, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
 
 /**
  * O exemplo aparece fora da produção: no preview e no local. `NEXT_PUBLIC_VERCEL_ENV` é posto pelo `next.config.js` a partir do `VERCEL_ENV` da
@@ -87,14 +87,34 @@ export type FinsDoExemplo = Record<string, string>
 export function finsDoExemplo(hoje: string): FinsDoExemplo {
     return { [id(7)]: diasAntes(hoje, -100) }
 }
-export function obrasDoExemplo(hoje: string, fins: FinsDoExemplo = finsDoExemplo(hoje)): ObraDoPcp[] {
+/**
+ * As categorias de cada obra do exemplo (26/12/2026: "quando aquele cliente não tiver aquela categoria [...] que fique um traço"): cada uma tem
+ * só algumas, e as outras colunas ficam "—". A obra 10 tem a lista do relatório de materiais (PVC, alumínio e portas internas com o marco).
+ */
+const CATEGORIAS_DAS_OBRAS: Readonly<Record<number, readonly string[]>> = {
+    1: ['PERFIL', 'REFORCO', 'FERRAGENS', 'VIDRO', 'VEDACAO'],
+    2: ['PERFIL', 'FERRAGENS', 'ACESSORIOS_VEDACAO', 'VIDRO', 'VEDACAO'],
+    3: ['PERFIL', 'PERSIANAS', 'FERRAGENS', 'VIDRO'],
+    4: ['PERFIL', 'REFORCO', 'VIDRO'],
+    5: ['PERFIL', 'FERRAGENS', 'VIDRO', 'VEDACAO'],
+    6: ['PERFIL', 'VIDRO', 'INSTALACAO'],
+    7: ['PERFIL', 'FERRAGENS', 'VIDRO', 'PORTA_INTERNA'],
+    8: ['PERFIL', 'ACESSORIOS_VEDACAO', 'VIDRO'],
+    9: ['PERFIL', 'PERSIANAS', 'VIDRO'],
+}
+/** Os itens adicionais do exemplo (venda → item): a obra 3 tem um, escrito à mão, com a compra em hoje + 3 e o recebimento em hoje + 10. */
+export type AdicionaisDoExemplo = Record<string, ItemAdicional>
+export function adicionaisDoExemplo(hoje: string): AdicionaisDoExemplo {
+    return { [id(3)]: { descricao: 'Fechadura eletrônica da porta da sala', limiteCompra: diasAntes(hoje, -3), limiteRecebimento: diasAntes(hoje, -10) } }
+}
+export function obrasDoExemplo(hoje: string, fins: FinsDoExemplo = finsDoExemplo(hoje), adicionais: AdicionaisDoExemplo = adicionaisDoExemplo(hoje)): ObraDoPcp[] {
     return OBRAS.map(({ n, dias, instalacao }) => ({
         vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: n === 8 ? entregaDaObra8(hoje) : diasAntes(hoje, -dias), diasInstalacao: instalacao,
         itens: [] as ObraDoPcp['itens'],
-        // a obra 10 tem a lista de materiais (PVC e alumínio): as categorias fora dela são "—"; as outras obras, sem lista, valem todas
-        categoriasComMaterial: n === 10 ? colunasDaObra10() : null,
+        categoriasComMaterial: n === 10 ? colunasDaObra10() : [...CATEGORIAS_DAS_OBRAS[n]],
         portasSemTipo: [] as string[],
         fimProducaoManual: fins[id(n)] ?? null,
+        adicional: adicionais[id(n)] ?? null,
     }))
 }
 
@@ -105,6 +125,8 @@ export function obrasDoExemplo(hoje: string, fins: FinsDoExemplo = finsDoExemplo
 type MaterialDeExemplo = {
     referencia: string | null; codigo: string; descricao: string; unidade: 'm' | 'un' | 'm²'; quantidade: number
     custo_bruto: number | null; custo_liquido: number | null; familia: string; origem: string; produto: string
+    /** Nas colunas de porta, a parte ("Porta" ou "Marco"), posta na leitura (`materiaisDoExemplo`). */
+    parte?: string | null
 }
 // sem custo no exemplo: nulo é "não informado" (o relatório da tela não mostra custo)
 // três precificações no mesmo pedido (26/12/2026: "o pedido é o agrupamento de vários levantamentos e precificações"): duas de PVC e uma de alumínio
@@ -134,6 +156,8 @@ export const MATERIAIS_DA_OBRA_10: Readonly<Record<string, MaterialDeExemplo[]>>
     VEDACAO: [PVC('ES12', 'ES12/WOLFF', 'Escova de vedação', 'm', 40.0), ALU('BR07', 'BR07/VEZA', 'Borracha EPDM', 'm', 26.5)],
     // 26/12/2026: a obra tem PORTAS INTERNAS (a quarta precificação, de família PORTA_INTERNA_MJ): no quadro, a coluna "Portas internas"
     PORTA: [PORTA('PI-80', 'PI-80/MJ', 'Folha de porta interna 80 × 210 — branca', 'un', 3), PORTA('BT-80', 'BT-80/MJ', 'Batente de porta interna 80 — branco', 'un', 3)],
+    // o MARCO das portas internas (26/12/2026: "Marco entra na mesma categoria das portas internas")
+    MARCO: [PORTA('MC-80', 'MC-80/MJ', 'Marco de porta interna 80 — branco', 'un', 3)],
 }
 /** As colunas do quadro em que a obra 10 tem material: a PORTA vai para a coluna da família (`colunaDeExibicao`). */
 function colunasDaObra10(): string[] {
@@ -152,7 +176,8 @@ export function materiaisDoExemplo(vendaId: string, categoria: string) {
     }
     // o pedido também tem um item manual (não é precificação I.A.): nomeado à parte, sem materiais
     // a coluna de porta lê a PORTA, só da família daquela coluna (o mesmo filtro do servidor)
-    const materiais = (MATERIAIS_DA_OBRA_10[categoriaDoCatalogo(categoria)] ?? []).filter((m) => !ehColunaDePorta(categoria) || colunaDeExibicao('PORTA', m.familia).coluna === categoria)
+    const materiais = categoriasDoCatalogo(categoria).flatMap((cat) => (MATERIAIS_DA_OBRA_10[cat] ?? [])
+        .filter((m) => colunaDeExibicao(cat, m.familia).coluna === categoria).map((m) => ({ ...m, parte: parteDaColunaDePorta(categoria, cat) })))
     return { materiais: [...materiais], itensSemCalculo: ['Instalação e arremates (produto manual)'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
 }
 
@@ -167,7 +192,7 @@ export function registrosDoExemplo(hoje: string): RegistroDoPedido[] {
     const comp = (n: number, categoria: string, compra: number): RegistroDoPedido =>
         ({ vendaId: id(n), categoria, status: 'COMPRADO', compradoEm: antes(compra), recebidoEm: null })
     return [
-        ...COLUNAS.map((c) => rec(1, c, 60, 40)),
+        ...CATEGORIAS_DAS_OBRAS[1].map((c) => rec(1, c, 60, 40)),
         comp(2, 'PERFIL', 50), rec(2, 'VIDRO', 15, 5), comp(2, 'FERRAGENS', 8),
         rec(3, 'FERRAGENS', 12, 2),
         comp(4, 'PERFIL', 3), comp(4, 'VIDRO', 1),
@@ -175,19 +200,23 @@ export function registrosDoExemplo(hoje: string): RegistroDoPedido[] {
 }
 
 /** As células (venda × categoria) do exemplo, pelo MESMO montador dos dados reais. */
-export function pedidosDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje)): PedidoDeCompra[] {
-    return montarPedidos(obrasDoExemplo(hoje, fins), COLUNAS, PRAZOS_DO_EXEMPLO, registros, hoje)
+export function pedidosDoExemplo(
+    hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje), adicionais: AdicionaisDoExemplo = adicionaisDoExemplo(hoje),
+): PedidoDeCompra[] {
+    return montarPedidos(obrasDoExemplo(hoje, fins, adicionais), COLUNAS, PRAZOS_DO_EXEMPLO, registros, hoje)
 }
 
 /** O quadro do exemplo, na forma que as duas telas recebem da rota (o mesmo de `lerQuadroDoPcp`). */
-export function quadroDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje)) {
+export function quadroDoExemplo(
+    hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje), adicionais: AdicionaisDoExemplo = adicionaisDoExemplo(hoje),
+) {
     return {
         hoje,
         categorias: CATEGORIAS_DO_EXEMPLO,
         colunas: COLUNAS,
         prazos: PRAZOS_DO_EXEMPLO,
-        obras: obrasDoExemplo(hoje, fins),
-        pedidos: pedidosDoExemplo(hoje, registros, fins),
+        obras: obrasDoExemplo(hoje, fins, adicionais),
+        pedidos: pedidosDoExemplo(hoje, registros, fins, adicionais),
         estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true, fimManual: true },
         avisos: [] as string[],
         podeEditar: true,
@@ -195,7 +224,9 @@ export function quadroDoExemplo(hoje: string, registros: readonly RegistroDoPedi
 }
 
 /** A ação no exemplo: a MESMA transição da rota (`proximoEstado`), aplicada só à lista local. */
-export function agirNoExemplo(registros: readonly RegistroDoPedido[], acao: AcaoValidada): { ok: true; registros: RegistroDoPedido[]; erro?: undefined } | { ok: false; erro: string; registros?: undefined } {
+export function agirNoExemplo(registros: readonly RegistroDoPedido[], acao: AcaoValidada, adicionais: AdicionaisDoExemplo): { ok: true; registros: RegistroDoPedido[]; erro?: undefined } | { ok: false; erro: string; registros?: undefined } {
+    // o ADICIONAL sem item escrito: a MESMA recusa da rota
+    if (acao.categoria === CATEGORIA_ADICIONAL && !adicionais[acao.vendaId]) return { ok: false, erro: RECUSA_DO_ADICIONAL_SEM_ITEM }
     const atual = registros.find((r) => r.vendaId === acao.vendaId && r.categoria === acao.categoria)
     const t = proximoEstado(atual ? { status: atual.status, compradoEm: atual.compradoEm, recebidoEm: atual.recebidoEm } : { status: 'ABERTO', compradoEm: null, recebidoEm: null }, acao)
     if (!t.ok) return { ok: false, erro: t.erro }
@@ -214,4 +245,12 @@ export function fimManualNoExemplo(hoje: string, fins: FinsDoExemplo, vendaId: s
     }
     const recusa = recusaDoFimManual(data, obra.entrega)
     return recusa ? { ok: false, erro: recusa } : { ok: true, fins: { ...fins, [vendaId]: data } }
+}
+
+/** O item adicional no exemplo: a MESMA validação da rota (`validarAdicional`), gravada só no mapa local. */
+export function adicionalNoExemplo(adicionais: AdicionaisDoExemplo, corpo: unknown): { ok: true; adicionais: AdicionaisDoExemplo; erro?: undefined } | { ok: false; erro: string; adicionais?: undefined } {
+    const v = validarAdicional(corpo)
+    if (!v.ok) return { ok: false, erro: v.erro }
+    if (!OBRAS.some(({ n }) => id(n) === v.vendaId)) return { ok: false, erro: 'A venda não é uma obra do exemplo.' }
+    return { ok: true, adicionais: { ...adicionais, [v.vendaId]: v.item } }
 }

@@ -4,7 +4,7 @@
  * recusada com o nome, nunca adivinhada.
  */
 import {
-    CATEGORIA_PORTA, COLUNAS_DE_PORTA, FAMILIAS_DA_COLUNA_DE_PORTA, categoriaDoCatalogo, categoriasDeExibicao, colunaDaPorta, colunaDeExibicao, ehColunaDePorta, rotuloCurtoDaPorta,
+    CATEGORIA_PORTA, COLUNAS_DE_PORTA, FAMILIAS_DA_COLUNA_DE_PORTA, categoriasDoCatalogo, parteDaColunaDePorta, CATEGORIA_MARCO, categoriasDeExibicao, colunaDaPorta, colunaDeExibicao, ehColunaDePorta, rotuloCurtoDaPorta,
 } from '@/utils/pcp/colunas-de-portas'
 import { montarPedidos, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
 import type { ObraDoPcp } from '@/utils/pcp/datas-do-pcp'
@@ -36,10 +36,13 @@ describe('o mapeamento categoria + família → coluna', () => {
             { chave: 'PORTA_INTERNA', rotulo: 'Portas internas', ordem: 9, usada: false },
             { chave: 'PORTA_ACM', rotulo: 'Portas em ACM', ordem: 9, usada: false },
             { chave: 'PORTAO_GARAGEM', rotulo: 'Portão de garagem', ordem: 9, usada: false },
-            { chave: 'MARCO', rotulo: 'Marco', ordem: 10, usada: true },
         ])
-        expect(categoriasDeExibicao(cat.filter((c) => c.chave !== 'PORTA')).map((c) => c.chave)).toEqual(['VIDRO', 'MARCO'])
-        expect(['PORTA_INTERNA', 'PORTA_ACM', 'PORTAO_GARAGEM', 'VIDRO', 'PORTA'].map(categoriaDoCatalogo)).toEqual(['PORTA', 'PORTA', 'PORTA', 'VIDRO', 'PORTA'])
+        // 26/12/2026: "Marco entra na mesma categoria das portas internas" — sem coluna própria; sem a Porta no catálogo, o Marco vira Portas internas
+        expect(categoriasDeExibicao(cat.filter((c) => c.chave !== 'PORTA')).map((c) => [c.chave, c.rotulo])).toEqual([['VIDRO', 'Vidro'], ['PORTA_INTERNA', 'Portas internas']])
+        expect(['PORTA_INTERNA', 'PORTA_ACM', 'PORTAO_GARAGEM', 'VIDRO', 'PORTA'].map(categoriasDoCatalogo)).toEqual([['PORTA', 'MARCO'], ['PORTA'], ['PORTA'], ['VIDRO'], ['PORTA']])
+        // o Marco vai sempre para Portas internas, de qualquer família; e no relatório das colunas de porta cada linha diz a parte
+        expect([colunaDeExibicao(CATEGORIA_MARCO, 'PORTA_INTERNA_NV'), colunaDeExibicao(CATEGORIA_MARCO, null)]).toEqual([{ coluna: 'PORTA_INTERNA' }, { coluna: 'PORTA_INTERNA' }])
+        expect([parteDaColunaDePorta('PORTA_INTERNA', 'MARCO'), parteDaColunaDePorta('PORTA_INTERNA', 'PORTA'), parteDaColunaDePorta('PORTA_ACM', 'PORTA'), parteDaColunaDePorta('VIDRO', 'VIDRO')]).toEqual(['Marco', 'Porta', 'Porta', null])
         expect(['PORTA_INTERNA', 'PORTA', 'MARCO'].map(ehColunaDePorta)).toEqual([true, false, false])
         // as chaves cabem na forma da categoria_chave dos prazos e dos pedidos (^[A-Z][A-Z0-9_]{0,39}$)
         for (const c of COLUNAS_DE_PORTA) expect(c.chave).toMatch(/^[A-Z][A-Z0-9_]{0,39}$/)
@@ -49,7 +52,7 @@ describe('o mapeamento categoria + família → coluna', () => {
 describe('no montador: a coluna de porta da obra com porta sem tipo é a recusa nomeada, fora da conta', () => {
     const COLUNAS = ['VIDRO', 'PORTA_INTERNA', 'PORTA_ACM', 'PORTAO_GARAGEM']
     const obra = (categoriasComMaterial: string[] | null, portasSemTipo: string[]): ObraDoPcp => ({
-        vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-04-12', diasInstalacao: 5, itens: [], categoriasComMaterial, portasSemTipo, fimProducaoManual: null,
+        vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-04-12', diasInstalacao: 5, itens: [], categoriasComMaterial, portasSemTipo, fimProducaoManual: null, adicional: null,
     })
     const ver = (o: ObraDoPcp) => montarPedidos([o], COLUNAS, [], [], '2026-12-24').map((p) => [p.categoria, p.seAplica, p.recusa])
     it('portas internas conhecidas: a coluna se aplica; ACM e portão, "—"', () => {

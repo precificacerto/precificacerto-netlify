@@ -13,22 +13,31 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
 import { lerRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorio-de-materiais-servidor'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
-import { AVISO_ESTRUTURA_AUSENTE, dataValida, ehEstruturaAusente, recusaDoFimManual, type FimManualValidado, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
-import { categoriaDoCatalogo, colunaDaPorta, colunaDeExibicao, ehColunaDePorta } from '@/utils/pcp/colunas-de-portas'
-import { AVISO_PEDIDOS_SEM_ESTRUTURA, montarPedidos, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
+import { AVISO_ESTRUTURA_AUSENTE, dataValida, ehEstruturaAusente, recusaDoFimManual, type FimManualValidado, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { categoriasDoCatalogo, colunaDeExibicao, parteDaColunaDePorta } from '@/utils/pcp/colunas-de-portas'
+import { AVISO_PEDIDOS_SEM_ESTRUTURA, CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
 import { AVISO_COTACAO_SEM_ESTRUTURA, AVISO_INSTALACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
 
-export async function lerRegistrosDosPedidos(tenantId: string): Promise<{ estrutura: boolean; registros: RegistroDoPedido[] }> {
-    const { data, error } = await db().from('pcp_pedido_de_compra').select('sale_id, categoria_chave, status, comprado_em, recebido_em').eq('tenant_id', tenantId)
+export async function lerRegistrosDosPedidos(tenantId: string): Promise<{ estrutura: boolean; registros: RegistroDoPedido[]; adicionais: Map<string, ItemAdicional> }> {
+    const { data, error } = await db().from('pcp_pedido_de_compra').select('sale_id, categoria_chave, status, comprado_em, recebido_em, descricao, limite_compra, limite_recebimento').eq('tenant_id', tenantId)
     if (error) {
-        if (ehEstruturaAusente(error)) return { estrutura: false, registros: [] }
+        if (ehEstruturaAusente(error)) return { estrutura: false, registros: [], adicionais: new Map() }
         throw new FalhaNaLeituraDoPcp('pcp_pedido_de_compra', error.message)
+    }
+    // o item ADICIONAL (26/12/2026): a descrição e as datas informadas, por venda
+    const adicionais = new Map<string, ItemAdicional>()
+    for (const l of (data ?? []) as Array<Record<string, unknown>>) {
+        const compra = dataValida(l.limite_compra)
+        if (String(l.categoria_chave) === CATEGORIA_ADICIONAL && typeof l.descricao === 'string' && compra) {
+            adicionais.set(String(l.sale_id), { descricao: l.descricao, limiteCompra: compra, limiteRecebimento: dataValida(l.limite_recebimento) })
+        }
     }
     return {
         estrutura: true,
+        adicionais,
         registros: ((data ?? []) as Array<Record<string, unknown>>).map((l) => ({
             vendaId: String(l.sale_id),
             categoria: String(l.categoria_chave),
@@ -61,6 +70,8 @@ export async function gravarAcaoDoPedido(tenantId: string, userId: string, acao:
         throw new FalhaNaLeituraDoPcp('pcp_pedido_de_compra', atual.error.message)
     }
     const linha = atual.data as { status: StatusDoPedido; comprado_em: string | null; recebido_em: string | null } | null
+    // o ADICIONAL só existe depois de escrito (a linha nasce na gravação do item, com a descrição e a data): sem ela, não há o que comprar
+    if (acao.categoria === CATEGORIA_ADICIONAL && !linha) return { estrutura: true, recusa: RECUSA_DO_ADICIONAL_SEM_ITEM }
     const estadoAtual: EstadoGravado = linha ? { status: linha.status, compradoEm: linha.comprado_em, recebidoEm: linha.recebido_em } : { status: 'ABERTO', compradoEm: null, recebidoEm: null }
     const t = proximoEstado(estadoAtual, acao)
     if (!t.ok) return { estrutura: true, recusa: t.erro }
@@ -130,6 +141,27 @@ export async function gravarFimManual(tenantId: string, userId: string, fim: Fim
     return { estrutura: true }
 }
 
+/**
+ * Grava (escreve ou corrige) o ITEM ADICIONAL de um pedido (dono do produto, 26/12/2026): a descrição e as datas, na linha ADICIONAL da
+ * `pcp_pedido_de_compra`, por (empresa, venda, categoria). Na primeira gravação a linha nasce ABERTA; depois, só a descrição e as datas mudam
+ * (o status e as datas de compra e recebimento ficam como estão). A venda tem de ser obra efetivada deste tenant.
+ */
+export async function gravarAdicional(tenantId: string, userId: string, vendaId: string, item: ItemAdicional):
+    Promise<{ estrutura: false; recusa?: undefined } | { estrutura: true; recusa: string } | { estrutura: true; recusa?: undefined }> {
+    if (!(await ehObraDoTenant(tenantId, vendaId))) return { estrutura: true, recusa: 'A venda não é uma obra efetivada desta empresa.' }
+    const { error } = await db().from('pcp_pedido_de_compra').upsert({
+        tenant_id: tenantId, sale_id: vendaId, categoria_chave: CATEGORIA_ADICIONAL,
+        descricao: item.descricao, limite_compra: item.limiteCompra, limite_recebimento: item.limiteRecebimento,
+        atualizado_por: userId, updated_at: new Date().toISOString(),
+    }, { onConflict: 'tenant_id,sale_id,categoria_chave' })
+    if (error) {
+        if (ehEstruturaAusente(error)) return { estrutura: false }
+        if (error.code === '23514') return { estrutura: true, recusa: 'O item adicional não passou na conferência do banco (1 a 500 caracteres, a data de compra, e o recebimento não antes dela).' }
+        throw new FalhaNaLeituraDoPcp('pcp_pedido_de_compra', error.message)
+    }
+    return { estrutura: true }
+}
+
 export type MateriaisDaObra = {
     /**
      * A categoria pedida, em cada orçamento I.A. da obra (com o número exibido como origem) e a FAMÍLIA do orçamento (dono do produto, 26/12/2026:
@@ -137,7 +169,7 @@ export type MateriaisDaObra = {
      * E o PRODUTO da venda que levou aquela precificação (o nome do produto `IA-<número>` no item da venda; nulo quando não tem nome): a tela
      * mostra a origem de cada linha pelo número e por ele.
      */
-    materiais: Array<MaterialDoRelatorio & { origem: string; familia: string | null; produto: string | null }>
+    materiais: Array<MaterialDoRelatorio & { origem: string; familia: string | null; produto: string | null; parte: string | null }>
     /** Itens da venda que não são precificação I.A.: não têm lista de materiais calculada. */
     itensSemCalculo: string[]
     /** Códigos sem categoria ou em mais de uma, nos orçamentos da obra: não se põem nesta categoria. */
@@ -163,9 +195,14 @@ export async function lerMateriaisDaObra(tenantId: string, vendaId: string, cate
         for (const orc of ((o.data ?? []) as Array<{ id: string; numero: number; familia: string | null }>).sort((a, b) => a.numero - b.numero)) {
             const r = await lerRelatorioDeMateriais(tenantId, orc.id)
             const produto = itens.find((i) => i.products?.code && numeroDoCodigo(i.products.code) === Number(orc.numero))?.products?.name?.trim() || null
-            // a coluna de porta (portas internas, em ACM, portão) lê a PORTA do catálogo, só das precificações da família daquela coluna
-            if (ehColunaDePorta(categoria) && colunaDaPorta(orc.familia ?? null) !== categoria) continue
-            for (const m of r.categorias.find((c) => c.chave === categoriaDoCatalogo(categoria))?.materiais ?? []) materiais.push({ ...m, origem: `IA-${orc.numero}`, familia: orc.familia ?? null, produto })
+            // a coluna lê as categorias do catálogo dela (Portas internas: a PORTA e o MARCO), e só o que o mapeamento põe nela (a PORTA, pela
+            // família da precificação; `colunaDeExibicao`); nas colunas de porta, cada material diz a parte ("Porta" ou "Marco")
+            for (const cat of categoriasDoCatalogo(categoria)) {
+                if (colunaDeExibicao(cat, orc.familia ?? null).coluna !== categoria) continue
+                for (const m of r.categorias.find((c) => c.chave === cat)?.materiais ?? []) {
+                    materiais.push({ ...m, origem: `IA-${orc.numero}`, familia: orc.familia ?? null, produto, parte: parteDaColunaDePorta(categoria, cat) })
+                }
+            }
             for (const m of [...r.semCategoria, ...r.ambiguos]) semCategoria.add(m.codigo)
         }
     }
@@ -257,6 +294,7 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
     // e o fim da produção manual (nulo = o calculado)
     const obrasComCategorias = obras.obras.map((o) => ({
         ...o, categoriasComMaterial: usadas.categorias.get(o.vendaId) ?? null, portasSemTipo: usadas.portasSemTipo.get(o.vendaId) ?? [], fimProducaoManual: fins.fins.get(o.vendaId) ?? null,
+        adicional: registros.adicionais.get(o.vendaId) ?? null,
     }))
     const avisos: string[] = []
     if (!prazos.estrutura || !obras.estrutura) avisos.push(AVISO_ESTRUTURA_AUSENTE)

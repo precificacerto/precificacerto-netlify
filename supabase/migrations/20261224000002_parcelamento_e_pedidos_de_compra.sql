@@ -42,6 +42,13 @@
 --      RLS ligada; leitura direta so pelo tenant (get_auth_tenant_id()) ou pelo super admin; NENHUMA politica de escrita e nenhum grant a
 --      anon/authenticated (a permissao por modulo, orders, nao existe no RLS: quem grava e a rota, pelo service_role, depois de conferir o
 --      modulo). O service_role le, insere e atualiza, e nao apaga (reabrir e voltar a ABERTO, nao apagar a linha).
+--      O ADICIONAL (dono do produto, 26/12/2026: "e interessante para que eu consiga escrever alguma coisa importante que eu sei que aquele pedido
+--      tem. E ai a gente consegue mensurar com a data"): a categoria ADICIONAL e um item LIVRE do pedido, escrito a mao, com a data limite de
+--      compra (e a de recebimento, opcional) informadas a mao — nao ha prazo de catalogo de onde conta-las. Por isso tres colunas NULAS, usadas
+--      SO no ADICIONAL: descricao text (1 a 500 caracteres, sem so espacos), limite_compra date e limite_recebimento date (nao antes da compra;
+--      nula = a de compra). A CHECK pcp_pedido_de_compra_adicional exige as duas primeiras no ADICIONAL e as tres nulas fora dele. Um item por
+--      pedido (a UNIQUE de empresa, venda e categoria ja garante). Aqui as datas limite SAO gravadas: sao o dado que o usuario informou, nao uma
+--      referencia que se possa reler (fato-vs-referencia.md).
 --   5. pcp_obra: o FIM DA PRODUCAO MANUAL de cada obra (dono do produto, 26/12/2026: "essa data pode ser alterada manualmente"). Uma linha por
 --      (empresa, venda), com fim_producao_manual date NULA: nula = a calculada (entrega - dias de instalacao - 1), sem default
 --      (ausente-vs-falso.md). A linha nasce na primeira gravacao, pela rota; "voltar a calculada" grava nulo (nao apaga). A data manual
@@ -91,7 +98,7 @@ BEGIN
   IF to_regclass('public.pcp_pedido_de_compra') IS NOT NULL
      AND (SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_name) FROM information_schema.columns
            WHERE table_schema = 'public' AND table_name = 'pcp_pedido_de_compra')
-         IS DISTINCT FROM 'atualizado_por uuid, categoria_chave text, comprado_em date, created_at timestamp with time zone, id uuid, recebido_em date, sale_id uuid, status text, tenant_id uuid, updated_at timestamp with time zone' THEN
+         IS DISTINCT FROM 'atualizado_por uuid, categoria_chave text, comprado_em date, created_at timestamp with time zone, descricao text, id uuid, limite_compra date, limite_recebimento date, recebido_em date, sale_id uuid, status text, tenant_id uuid, updated_at timestamp with time zone' THEN
     RAISE EXCEPTION 'guarda: a pcp_pedido_de_compra ja existe com outra forma. Nada foi alterado.';
   END IF;
   IF to_regclass('public.pcp_obra') IS NOT NULL
@@ -144,9 +151,16 @@ CREATE TABLE IF NOT EXISTS public.pcp_pedido_de_compra (
   status text NOT NULL DEFAULT 'ABERTO',
   comprado_em date,
   recebido_em date,
+  descricao text,
+  limite_compra date,
+  limite_recebimento date,
   atualizado_por uuid REFERENCES public.users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT pcp_pedido_de_compra_adicional CHECK (
+        (categoria_chave = 'ADICIONAL' AND descricao IS NOT NULL AND char_length(btrim(descricao)) BETWEEN 1 AND 500 AND limite_compra IS NOT NULL
+         AND (limite_recebimento IS NULL OR limite_recebimento >= limite_compra))
+     OR (categoria_chave <> 'ADICIONAL' AND descricao IS NULL AND limite_compra IS NULL AND limite_recebimento IS NULL)),
   CONSTRAINT pcp_pedido_de_compra_datas_do_status CHECK (
         (status = 'ABERTO' AND comprado_em IS NULL AND recebido_em IS NULL)
      OR (status = 'COMPRADO' AND comprado_em IS NOT NULL AND recebido_em IS NULL)
@@ -154,7 +168,13 @@ CREATE TABLE IF NOT EXISTS public.pcp_pedido_de_compra (
   CONSTRAINT pcp_pedido_de_compra_um_por_obra_e_categoria UNIQUE (tenant_id, sale_id, categoria_chave)
 );
 COMMENT ON TABLE public.pcp_pedido_de_compra IS
-  'Pedidos de compra (dono do produto, 24/12/2026): obra (venda efetivada) × categoria; ABERTO → COMPRADO → RECEBIDO com as datas efetivas. As datas limite são do PCP, relidas na hora (não gravadas).';
+  'Pedidos de compra (dono do produto, 24/12/2026): obra (venda efetivada) × categoria; ABERTO → COMPRADO → RECEBIDO com as datas efetivas. As datas limite são do PCP, relidas na hora (não gravadas) — fora o ADICIONAL, o item livre, que grava a descrição e as datas informadas.';
+COMMENT ON COLUMN public.pcp_pedido_de_compra.descricao IS
+  'Só no ADICIONAL (dono do produto, 26/12/2026): o item livre do pedido, escrito à mão (1 a 500 caracteres). Nula nas outras categorias.';
+COMMENT ON COLUMN public.pcp_pedido_de_compra.limite_compra IS
+  'Só no ADICIONAL: a data limite de compra informada à mão. Nula nas outras categorias (o limite delas é do PCP, relido).';
+COMMENT ON COLUMN public.pcp_pedido_de_compra.limite_recebimento IS
+  'Só no ADICIONAL: a data limite de recebimento, opcional (nula = a de compra); não antes da compra. Nula nas outras categorias.';
 
 ALTER TABLE public.pcp_pedido_de_compra ENABLE ROW LEVEL SECURITY;
 DO $politicas$
@@ -209,12 +229,12 @@ BEGIN
   IF v_n <> 1 THEN RAISE EXCEPTION 'verificacao 1: budgets.parcelamento_com_entrada nao e boolean, nula e sem default.'; END IF;
   SELECT string_agg(column_name || ' ' || data_type || ' ' || is_nullable, ', ' ORDER BY column_name) INTO v_txt FROM information_schema.columns
    WHERE table_schema = 'public' AND table_name = 'pcp_pedido_de_compra';
-  IF v_txt IS DISTINCT FROM 'atualizado_por uuid YES, categoria_chave text NO, comprado_em date YES, created_at timestamp with time zone NO, id uuid NO, recebido_em date YES, sale_id uuid NO, status text NO, tenant_id uuid NO, updated_at timestamp with time zone NO' THEN
+  IF v_txt IS DISTINCT FROM 'atualizado_por uuid YES, categoria_chave text NO, comprado_em date YES, created_at timestamp with time zone NO, descricao text YES, id uuid NO, limite_compra date YES, limite_recebimento date YES, recebido_em date YES, sale_id uuid NO, status text NO, tenant_id uuid NO, updated_at timestamp with time zone NO' THEN
     RAISE EXCEPTION 'verificacao 2: a pcp_pedido_de_compra tem outra forma: %', v_txt;
   END IF;
   SELECT string_agg(conname, ', ' ORDER BY conname) INTO v_txt FROM pg_constraint
    WHERE conrelid = 'public.pcp_pedido_de_compra'::regclass AND contype IN ('c', 'u');
-  IF v_txt IS DISTINCT FROM 'pcp_pedido_de_compra_chave_forma, pcp_pedido_de_compra_datas_do_status, pcp_pedido_de_compra_um_por_obra_e_categoria' THEN
+  IF v_txt IS DISTINCT FROM 'pcp_pedido_de_compra_adicional, pcp_pedido_de_compra_chave_forma, pcp_pedido_de_compra_datas_do_status, pcp_pedido_de_compra_um_por_obra_e_categoria' THEN
     RAISE EXCEPTION 'verificacao 3: as CHECKs e a UNIQUE da pcp_pedido_de_compra sao outras: %', v_txt;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pcp_pedido_de_compra_venda' AND contype = 'f' AND confdeltype = 'c'

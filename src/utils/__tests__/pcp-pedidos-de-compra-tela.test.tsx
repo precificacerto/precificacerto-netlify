@@ -38,7 +38,7 @@ const V2 = '22222222-2222-4222-8222-222222222222'
 const HOJE = '2026-12-24'
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
 const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }
-const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null })
+const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null, adicional: null })
 // Ana (obra seg 18/01, 3 dias úteis de instalação — 14, 15 e 18/01 —, produção qua 13/01): vidro em aberto — cotação 14/12, compra 19/12 (atrasada),
 // recebimento 03/01; perfil comprado — recebimento 14/12 (atrasado)
 // Bia (obra qua 10/02, sem dias de instalação: o padrão de 5 úteis, produção qua 03/02): vidro recebido; perfil em aberto — compra 15/12 (atrasada),

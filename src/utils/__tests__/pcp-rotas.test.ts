@@ -146,7 +146,7 @@ describe('GET /api/producao/pcp', () => {
         expect(r.status).toBe(200)
         const obras = r.corpo.obras as Array<Record<string, unknown>>
         expect(obras.map((o) => o.vendaId)).toEqual(['1'])
-        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null })
+        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null, adicional: null })
         expect(r.corpo.avisos).toEqual([expect.stringContaining('1 venda(s) efetivada(s) sem previsão de entrega')])
         // os filtros: o tenant, o efetivado, o ativo e a ligação ao orçamento
         const s = estado.consultas.find((c) => c.tabela === 'sales')!

@@ -5,7 +5,7 @@
  */
 import {
     AVISO_ESTRUTURA_AUSENTE, DIAS_DA_JANELA_PROXIMA, dataBR, dataValida, diasAntes, diasAte, ehEstruturaAusente, hojeEmSaoPaulo,
-    cronogramaDaObra, diaDaSemana, marcosDaCategoria, montarCalendario, recusaDoFimManual, DIAS_DE_INSTALACAO_PADRAO, diaUtilAnterior, ehFimDeSemana, resumoDasCompras, situacaoDaData, validarFimManual, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
+    cronogramaDaObra, diaDaSemana, marcosDaCategoria, montarCalendario, recusaDoFimManual, validarAdicional, TAMANHO_MAXIMO_DO_ADICIONAL, DIAS_DE_INSTALACAO_PADRAO, diaUtilAnterior, ehFimDeSemana, resumoDasCompras, situacaoDaData, validarFimManual, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
@@ -133,7 +133,7 @@ describe('o fim da produção manual no cronograma, a recusa e a validação do 
 })
 
 describe('o calendário: os dias em linha, o cliente ao lado do dia', () => {
-    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, diasInstalacao: null, itens: [], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null })
+    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, diasInstalacao: null, itens: [], categoriasComMaterial: null, portasSemTipo: [], fimProducaoManual: null, adicional: null })
     it('uma linha por dia de entrega, do mais cedo ao mais tarde; as obras do dia pelo nome; uma coluna por categoria, na ordem dada', () => {
         const dias = montarCalendario(
             [obra('3', 'Zeca', '2027-02-10'), obra('1', 'Ana', '2027-01-20'), obra('2', 'Bruno', '2027-02-10')],
@@ -227,5 +227,29 @@ describe('o dia da semana (25/12/2026: "a data, o dia da semana, o cliente")', (
             .toEqual(['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'])
         expect(diaDaSemana('2027-03-03')).toBe('qua')
         expect(diaDaSemana('2028-02-29')).toBe('ter')
+    })
+})
+
+// 26/12/2026: o item adicional — "escrever alguma coisa importante que eu sei que aquele pedido tem. E aí a gente consegue mensurar com a data"
+describe('validarAdicional: o corpo do item adicional', () => {
+    const V = '11111111-1111-4111-8111-111111111111'
+    it('aceita a descrição (sem os espaços das pontas), a data de compra e a de recebimento opcional (vazia ou nula = a de compra)', () => {
+        expect(validarAdicional({ vendaId: V, descricao: '  Fechadura  ', limiteCompra: '2027-01-10', limiteRecebimento: '2027-01-20' })).toEqual({ ok: true, vendaId: V, item: { descricao: 'Fechadura', limiteCompra: '2027-01-10', limiteRecebimento: '2027-01-20' } })
+        for (const r of [null, '', undefined]) expect(validarAdicional({ vendaId: V, descricao: 'X', limiteCompra: '2027-01-10', limiteRecebimento: r })).toMatchObject({ ok: true, item: { limiteRecebimento: null } })
+        expect(validarAdicional({ vendaId: V, descricao: 'x'.repeat(500), limiteCompra: '2027-01-10' }).ok).toBe(true)
+        // o recebimento no mesmo dia da compra vale
+        expect(validarAdicional({ vendaId: V, descricao: 'X', limiteCompra: '2027-01-10', limiteRecebimento: '2027-01-10' }).ok).toBe(true)
+    })
+    it('recusa com a frase: corpo, campo a mais, venda, descrição vazia ou longa, compra ausente ou inválida, recebimento inválido ou antes da compra', () => {
+        const erro = (c: unknown) => (validarAdicional(c) as { erro?: string }).erro
+        expect(erro(null)).toBe('Corpo inválido: envie { vendaId, descricao, limiteCompra, limiteRecebimento }.')
+        expect(erro({ vendaId: V, descricao: 'X', limiteCompra: '2027-01-10', tenant_id: 't' })).toBe('Campo não aceito: tenant_id.')
+        expect(erro({ vendaId: 'v', descricao: 'X', limiteCompra: '2027-01-10' })).toBe('A venda (vendaId) é obrigatória.')
+        for (const d of ['', '   ', null, 3]) expect(erro({ vendaId: V, descricao: d, limiteCompra: '2027-01-10' })).toBe('Escreva o item adicional: o que precisa ser comprado para este pedido.')
+        expect(erro({ vendaId: V, descricao: 'x'.repeat(501), limiteCompra: '2027-01-10' })).toBe('O item adicional tem 501 caracteres; o máximo é 500.')
+        for (const l of [undefined, '', '10/01/2027', '2027-02-30']) expect(erro({ vendaId: V, descricao: 'X', limiteCompra: l })).toBe('Informe a data limite de compra do item adicional (AAAA-MM-DD).')
+        expect(erro({ vendaId: V, descricao: 'X', limiteCompra: '2027-01-10', limiteRecebimento: '20/01/2027' })).toBe('A data limite de recebimento é inválida (AAAA-MM-DD, ou vazia para usar a de compra).')
+        expect(erro({ vendaId: V, descricao: 'X', limiteCompra: '2027-01-10', limiteRecebimento: '2027-01-09' })).toBe('O recebimento (09/01/2027) não pode ser antes da compra (10/01/2027).')
+        expect(TAMANHO_MAXIMO_DO_ADICIONAL).toBe(500)
     })
 })

@@ -3,10 +3,10 @@
  * recebimento do PCP; a grade com as LINHAS = cliente + material e as COLUNAS = dias, em dois modos ("data limite de compra" e "data limite de
  * recebimento") — "o material não chegou, então eu tenho que ir atrás desse material". Ver `src/utils/pcp/pedidos-de-compra.ts`.
  */
-import { type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import {
-    AVISO_PEDIDOS_SEM_ESTRUTURA, ORDEM_DOS_ESTADOS, estiloDoEstado, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, agendaDoComprador, corDoEstado, marcosDaObra, tarefasDoPedido, vendaEntregue, vendasEmAberto, estadoNoPcp, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
-    type EstadoNoPcp, type PedidoDeCompra,
+    AVISO_PEDIDOS_SEM_ESTRUTURA, ORDEM_DOS_ESTADOS, estiloDoEstado, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, agendaDoComprador, corDoEstado, marcosDaObra, tarefasDoPedido, vendaEntregue, vendasEmAberto, estadoNoPcp, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao, CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, marcosDoAdicional,
+    type EstadoNoPcp, type PedidoDeCompra, type RegistroDoPedido,
 } from '@/utils/pcp/pedidos-de-compra'
 
 const HOJE = '2026-12-24'
@@ -14,7 +14,7 @@ const V1 = '11111111-1111-4111-8111-111111111111'
 const V2 = '22222222-2222-4222-8222-222222222222'
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
 const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }
-const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null, categoriasComMaterial: string[] | null = null, fimProducaoManual: string | null = null, portasSemTipo: string[] = []): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [], categoriasComMaterial, portasSemTipo, fimProducaoManual })
+const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null, categoriasComMaterial: string[] | null = null, fimProducaoManual: string | null = null, portasSemTipo: string[] = []): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [], categoriasComMaterial, portasSemTipo, fimProducaoManual, adicional: null })
 
 describe('montarPedidos — um por obra × categoria, com as datas do PCP', () => {
     it('cada obra × cada coluna, pelo fim da produção e pelo cliente; os limites = fim da produção − dias corridos (sem instalação: o padrão de 5 dias úteis); sem registro é ABERTO', () => {
@@ -24,7 +24,7 @@ describe('montarPedidos — um por obra × categoria, com as datas do PCP', () =
             chave: `${V1}/VIDRO`, vendaId: V1, codigoDaVenda: 'VD-Ana', cliente: 'Ana', entrega: '2027-01-18', diasInstalacao: null,
             // a obra (seg 18/01) sem dias de instalação: o padrão de 5 dias úteis (12 a 18/01, sem o fim de semana); a produção finaliza seg 11/01
             inicioInstalacao: '2027-01-12', diasDaInstalacao: ['2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-18'], diasDeInstalacao: 5, instalacaoPadrao: true,
-            fimProducao: '2027-01-11', fimProducaoCalculado: '2027-01-11', fimProducaoManual: false, categoria: 'VIDRO', seAplica: true, recusa: null,
+            fimProducao: '2027-01-11', fimProducaoCalculado: '2027-01-11', fimProducaoManual: false, categoria: 'VIDRO', seAplica: true, recusa: null, descricao: null,
             inicioCotacao: { estado: 'DATA', data: '2026-12-12', situacao: 'VENCIDO' },
             limiteCompra: { estado: 'DATA', data: '2026-12-17', situacao: 'VENCIDO' },
             limiteRecebimento: { estado: 'DATA', data: '2027-01-01', situacao: 'FUTURO' },
@@ -176,7 +176,7 @@ describe('a categoria que não se aplica à obra', () => {
 
 describe('pedidosPorVenda — um pedido por venda, considerado inteiro', () => {
     const cel = (vendaId: string, categoria: string, status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO') => ({
-        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', diasInstalacao: null as number | null, inicioInstalacao: '2027-01-12', diasDaInstalacao: ['2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-18'], diasDeInstalacao: 5, instalacaoPadrao: true, fimProducao: '2027-01-11', fimProducaoCalculado: '2027-01-11', fimProducaoManual: false, categoria, seAplica: true, recusa: null as string | null,
+        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', diasInstalacao: null as number | null, inicioInstalacao: '2027-01-12', diasDaInstalacao: ['2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-18'], diasDeInstalacao: 5, instalacaoPadrao: true, fimProducao: '2027-01-11', fimProducaoCalculado: '2027-01-11', fimProducaoManual: false, categoria, seAplica: true, recusa: null as string | null, descricao: null as string | null,
         inicioCotacao: { estado: 'SEM_PRAZO' as const }, limiteCompra: { estado: 'SEM_PRAZO' as const }, limiteRecebimento: { estado: 'SEM_PRAZO' as const }, status,
         compradoEm: status === 'ABERTO' ? null : '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null,
     })
@@ -349,5 +349,49 @@ describe('a agenda do comprador: um dia por linha, o cliente só nos marcos da o
         expect(vendasEmAberto(venda('2026-12-20', false), HOJE)).toHaveLength(1)
         expect(vendaEntregue({ entrega: '2026-12-23', situacao: 'COMPLETO' }, HOJE)).toBe(true)
         expect(vendaEntregue({ entrega: '2026-12-24', situacao: 'COMPLETO' }, HOJE)).toBe(false)
+    })
+})
+
+// 26/12/2026 (dono do produto): "na última coluna ali é adicional, é interessante para que eu consiga escrever alguma coisa importante que eu sei
+// que aquele pedido tem. E aí a gente consegue mensurar com a data. E aí ele ativa, no mesmo formato dos outros"
+describe('o ITEM ADICIONAL: o item livre do pedido, com as datas informadas', () => {
+    const ADIC: PrazoDaCategoria = { categoria: 'ADICIONAL', diasCompra: null, diasRecebimento: null, diasPreparo: null, diasCotacao: 3 }
+    const comItem = (item: ItemAdicional | null) => ({ ...obra(V1, 'Ana', '2027-04-12'), adicional: item })
+    const adicional = (item: ItemAdicional | null, registros: RegistroDoPedido[] = [], prazos: PrazoDaCategoria[] = []) =>
+        montarPedidos([comItem(item)], ['VIDRO', 'ADICIONAL'], prazos, registros, HOJE).find((p) => p.categoria === 'ADICIONAL')!
+    it('sem item escrito, a coluna não se aplica ("—"), mesmo com a lista de materiais desconhecida; com item, aplica-se e leva a descrição', () => {
+        expect(adicional(null)).toMatchObject({ seAplica: false, descricao: null })
+        const p = adicional({ descricao: 'Fechadura eletrônica', limiteCompra: '2027-01-10', limiteRecebimento: null })
+        expect(p).toMatchObject({ seAplica: true, descricao: 'Fechadura eletrônica', limiteCompra: { estado: 'DATA', data: '2027-01-10', situacao: 'FUTURO' } })
+        // o recebimento vazio é o dia da compra; sem dias de cotação, sem início de cotação
+        expect([p.limiteRecebimento, p.inicioCotacao]).toEqual([{ estado: 'DATA', data: '2027-01-10', situacao: 'FUTURO' }, { estado: 'SEM_PRAZO' }])
+        // as datas do adicional não contam do fim da produção: o mesmo item numa obra de outra data tem os mesmos limites
+        const outra = montarPedidos([{ ...obra(V1, 'Ana', '2027-09-01'), adicional: { descricao: 'X', limiteCompra: '2027-01-10', limiteRecebimento: '2027-01-20' } }], ['ADICIONAL'], [], [], HOJE)[0]
+        expect([outra.limiteCompra, outra.limiteRecebimento].map((m) => (m.estado === 'DATA' ? m.data : null))).toEqual(['2027-01-10', '2027-01-20'])
+    })
+    it('o estado pela data, como as outras categorias: aguardando, época de comprar (com a cotação da categoria), vencido; depois comprado e recebido', () => {
+        const item = (limiteCompra: string): ItemAdicional => ({ descricao: 'Item', limiteCompra, limiteRecebimento: null })
+        expect(estadoNoPcp(adicional(item('2027-01-10'), [], [ADIC]), HOJE)).toBe('AGUARDANDO')
+        expect(estadoNoPcp(adicional(item('2026-12-26'), [], [ADIC]), HOJE)).toBe('EPOCA_DE_COMPRAR')
+        expect(adicional(item('2026-12-26'), [], [ADIC]).inicioCotacao).toEqual({ estado: 'DATA', data: '2026-12-23', situacao: 'VENCIDO' })
+        expect(estadoNoPcp(adicional(item('2026-12-20')), HOJE)).toBe('VENCIDO')
+        const reg = (status: 'COMPRADO' | 'RECEBIDO'): RegistroDoPedido => ({ vendaId: V1, categoria: 'ADICIONAL', status, compradoEm: '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null })
+        expect(estadoNoPcp(adicional(item('2027-01-10'), [reg('COMPRADO')]), HOJE)).toBe('COMPRADO')
+        expect(estadoNoPcp(adicional(item('2027-01-10'), [reg('RECEBIDO')]), HOJE)).toBe('RECEBIDO')
+        // e entra na conta do pedido só quando escrito
+        expect(pedidosPorVenda(montarPedidos([comItem(null)], ['VIDRO', 'ADICIONAL'], [], [], HOJE))[0].total).toBe(1)
+        expect(pedidosPorVenda(montarPedidos([comItem(item('2027-01-10'))], ['VIDRO', 'ADICIONAL'], [], [], HOJE))[0].total).toBe(2)
+    })
+    it('na agenda do PCP, o item adicional vira as tarefas de comprar e receber nas datas dele', () => {
+        const p = adicional({ descricao: 'Item', limiteCompra: '2027-01-10', limiteRecebimento: '2027-01-20' })
+        expect(tarefasDoPedido(p, HOJE).map((t) => [t.tipo, t.dia])).toEqual([['COMPRAR', '2027-01-10'], ['RECEBER', '2027-01-20']])
+        expect(tarefasDoPedido(adicional(null), HOJE)).toEqual([])
+    })
+    it('marcosDoAdicional e a recusa da ação sem item', () => {
+        expect(marcosDoAdicional({ descricao: 'X', limiteCompra: '2027-01-10', limiteRecebimento: null }, ADIC, HOJE)).toEqual({
+            cotacao: { estado: 'DATA', data: '2027-01-07', situacao: 'FUTURO' }, compra: { estado: 'DATA', data: '2027-01-10', situacao: 'FUTURO' }, recebimento: { estado: 'DATA', data: '2027-01-10', situacao: 'FUTURO' },
+        })
+        expect(CATEGORIA_ADICIONAL).toBe('ADICIONAL')
+        expect(RECUSA_DO_ADICIONAL_SEM_ITEM).toBe('Escreva o item adicional (o que comprar e a data limite) antes de marcar a compra.')
     })
 })
