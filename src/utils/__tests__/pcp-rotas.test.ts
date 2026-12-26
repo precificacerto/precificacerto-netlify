@@ -146,15 +146,16 @@ describe('GET /api/producao/pcp', () => {
         expect(r.status).toBe(200)
         const obras = r.corpo.obras as Array<Record<string, unknown>>
         expect(obras.map((o) => o.vendaId)).toEqual(['1'])
-        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }] })
+        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }], categoriasComMaterial: null })
         expect(r.corpo.avisos).toEqual([expect.stringContaining('1 venda(s) efetivada(s) sem previsão de entrega')])
         // os filtros: o tenant, o efetivado, o ativo e a ligação ao orçamento
         const s = estado.consultas.find((c) => c.tabela === 'sales')!
         expect(s.filtros).toEqual(expect.arrayContaining([['eq', 'tenant_id', T], ['eq', 'status', 'COMPLETED'], ['eq', 'is_active', true], ['not-is', 'budget_id', null]]))
     })
-    it('as colunas: as categorias usadas pela empresa ou com prazo, na ordem do catálogo; o prazo da categoria que saiu do catálogo e o de outra empresa não aparecem', async () => {
+    // 26/12/2026 (dono do produto): "Todas as categorias que foram previamente inseridas [...] devem estar presentes nessas colunas"
+    it('as colunas: TODAS as categorias do catálogo, na ordem dele; o prazo da categoria que saiu do catálogo e o de outra empresa não aparecem', async () => {
         const r = await chamar(rotaDoPcp, 'GET')
-        expect(r.corpo.colunas).toEqual(['VIDRO'])
+        expect(r.corpo.colunas).toEqual(['PERFIL', 'FERRAGENS', 'VIDRO'])
         expect(r.corpo.prazos).toEqual([{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: null }])
         expect((r.corpo.categorias as Array<{ chave: string; usada: boolean }>).map((c) => [c.chave, c.usada])).toEqual([['PERFIL', false], ['FERRAGENS', false], ['VIDRO', true]])
         // toda consulta de dado de conta leva o tenant do chamador
@@ -162,9 +163,9 @@ describe('GET /api/producao/pcp', () => {
             expect(c.filtros).toContainEqual(['eq', 'tenant_id', T])
         }
     })
-    it('a categoria usada pela empresa SEM prazo também é coluna (mostra "prazo não configurado")', async () => {
-        estado.db.orcamentista_mp_categoria.push({ tenant_id: T, categoria_chave: 'PERFIL' })
-        expect((await chamar(rotaDoPcp, 'GET')).corpo.colunas).toEqual(['PERFIL', 'VIDRO'])
+    it('a categoria que a empresa não usa e sem prazo também é coluna (todas, sempre)', async () => {
+        estado.db.orcamentista_mp_categoria = []
+        expect((await chamar(rotaDoPcp, 'GET')).corpo.colunas).toEqual(['PERFIL', 'FERRAGENS', 'VIDRO'])
     })
     it('sem categoria usada nem prazo, as colunas são o catálogo inteiro', async () => {
         estado.db.orcamentista_mp_categoria = []

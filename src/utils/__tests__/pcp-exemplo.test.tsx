@@ -5,7 +5,7 @@
 import React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { agirNoExemplo, exemploDisponivel, idDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
+import { agirNoExemplo, exemploDisponivel, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import { diasAntes, diasAte } from '@/utils/pcp/datas-do-pcp'
 import { agendaDoComprador, estadoNoPcp, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
 
@@ -33,7 +33,7 @@ const Pcp = require('@/pages/producao/pedidos').default as React.ComponentType
 const HOJE = '2026-12-25'
 
 describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo motor', () => {
-    it('10 vendas nomeadas como exemplo, entregas de hoje+10 a hoje+120, uma em março, a de 15/04; 3 a 15 dias de instalação; 5 categorias por venda', () => {
+    it('10 vendas nomeadas como exemplo, entregas de hoje+10 a hoje+120, uma em março, a de 15/04; 3 a 15 dias de instalação; o catálogo inteiro (11) por venda', () => {
         const obras = obrasDoExemplo(HOJE)
         expect(obras).toHaveLength(10)
         expect(obras.every((o) => /^Cliente Exemplo \d+$/.test(o.cliente ?? ''))).toBe(true)
@@ -43,7 +43,11 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         expect(obras.map((o) => o.diasInstalacao)).toEqual([5, 8, 3, 12, 10, 6, 15, 7, 4, 5])
         // ids válidos (uuid) também para a venda 10
         expect(obras.every((o) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(o.vendaId))).toBe(true)
-        expect(pedidosDoExemplo(HOJE)).toHaveLength(50)
+        expect(pedidosDoExemplo(HOJE)).toHaveLength(110)
+        // a obra 10 tem a lista de materiais (PVC e alumínio): as categorias fora dela não se aplicam
+        const obra10 = pedidosDoExemplo(HOJE).filter((p) => p.codigoDaVenda === 'EX-10')
+        expect(obra10.filter((p) => !p.seAplica).map((p) => p.categoria)).toEqual(['ACESSORIOS_VEDACAO', 'INSTALACAO', 'PORTA', 'MARCO', 'ADICIONAL'])
+        expect(materiaisDoExemplo(idDoExemplo(10), 'PERFIL').materiais.map((m) => m.familia)).toEqual(['PVC', 'PVC', 'ALUMINIO', 'ALUMINIO'])
         // em outro dia, as mesmas distâncias: o exemplo nunca envelhece
         expect(obrasDoExemplo('2027-06-01').map((o) => diasAte(o.entrega, '2027-06-01'))).toEqual([10, 20, 30, 55, 70, 95, 120, 61, 70, 111])
     })

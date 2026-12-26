@@ -41,6 +41,11 @@ export type PedidoDeCompra = {
     inicioInstalacao: string | null
     fimProducao: string
     categoria: string
+    /**
+     * A categoria se aplica à obra? Falso só quando a lista de materiais da obra é conhecida (`ObraDoPcp.categoriasComMaterial`) e não tem
+     * nenhum material desta categoria: a célula é "—", sem cor, fora da contagem do pedido completo e sem tarefa na agenda.
+     */
+    seAplica: boolean
     /** O início da cotação: limite de compra − dias de cotação da categoria. */
     inicioCotacao: Marco
     limiteCompra: Marco
@@ -78,6 +83,8 @@ export function montarPedidos(
                 inicioInstalacao: cron.inicioInstalacao,
                 fimProducao: cron.fimProducao,
                 categoria,
+                // a categoria já registrada (comprada/recebida) continua valendo, mesmo fora da lista: o fato não some
+                seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r,
                 inicioCotacao: m.cotacao,
                 limiteCompra: m.compra,
                 limiteRecebimento: m.recebimento,
@@ -122,6 +129,8 @@ export function pedidosPorVenda(celulas: readonly PedidoDeCompra[]): PedidoDaVen
             porVenda.set(c.vendaId, p)
         }
         p.celulas.push(c)
+        // a categoria que não se aplica à obra ("—") não entra na conta do pedido completo
+        if (!c.seAplica) continue
         p.total += 1
         if (c.status !== 'ABERTO') p.compradas += 1
         if (c.status === 'RECEBIDO') p.recebidas += 1
@@ -249,6 +258,8 @@ export function tarefasDoPedido(p: PedidoDeCompra, hoje: string): Tarefa[] {
     const receb = data(p.limiteRecebimento)
     const cotacao = data(p.inicioCotacao)
     const fora: Tarefa[] = []
+    // a categoria que a obra não usa não tem o que orçar, comprar ou receber
+    if (!p.seAplica) return fora
     const por = (tipo: TipoDeTarefa, inicio: string, limite: string, ate: string | null) => {
         const feita = tipo === 'RECEBER' ? p.status === 'RECEBIDO' : p.status !== 'ABERTO'
         const vencida = !feita && diasAte(limite, hoje) < 0

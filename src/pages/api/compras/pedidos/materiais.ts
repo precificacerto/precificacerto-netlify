@@ -1,7 +1,7 @@
 /**
  * GET /api/compras/pedidos/materiais?venda=<uuid>&categoria=<CHAVE> — os materiais (componentes, perfis) de UMA obra numa categoria, do cálculo
  * das esquadrias da precificação I.A. (dono do produto, 24/12/2026: "vinculadas aos pedidos, aos componentes, aos perfis daquele cliente").
- * Login e o módulo `pcp` (ver, desde 26/12/2026: a tela se chama PCP) conferidos no servidor; a venda tem de ser obra efetivada do tenant do chamador (senão 404, sem dizer de quem é).
+ * Login e o módulo `pcp` OU o `orders` (ver: a agenda do PCP e o quadro dos Pedidos abrem o mesmo relatório) conferidos no servidor; a venda tem de ser obra efetivada do tenant do chamador (senão 404, sem dizer de quem é).
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { getCallerContext } from '@/lib/get-caller-tenant'
@@ -16,7 +16,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Método não permitido' }) }
     const caller = await getCallerContext(req, res)
     if (!caller) return
-    if (!(await podeVerModulo(caller as ChamadorAutorizado, MODULES.PCP))) return res.status(403).json({ error: 'Sem permissão para ver o PCP.' })
+    // 26/12/2026: o relatório da categoria abre das duas telas — a agenda (PCP) e o quadro (Pedidos); ver uma delas basta
+    const chamador = caller as ChamadorAutorizado
+    if (!(await podeVerModulo(chamador, MODULES.PCP)) && !(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os materiais da obra.' })
     const venda = typeof req.query.venda === 'string' ? req.query.venda.trim() : ''
     const categoria = typeof req.query.categoria === 'string' ? req.query.categoria.trim() : ''
     if (!UUID.test(venda)) return res.status(400).json({ error: 'A venda do pedido é inválida.' })

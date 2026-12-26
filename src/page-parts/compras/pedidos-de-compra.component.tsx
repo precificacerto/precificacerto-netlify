@@ -35,7 +35,13 @@ export type DadosDosPedidos = {
     pedidos: PedidoDeCompra[]
     avisos: string[]
 }
-export type MateriaisDaObra = { materiais: Array<MaterialDoRelatorio & { origem: string }>; itensSemCalculo: string[]; semCategoria: string[] }
+/** Os materiais de uma obra numa categoria (a rota `/api/compras/pedidos/materiais`): com a família do orçamento I.A. de onde cada um veio. */
+export type MateriaisDaObra = {
+    materiais: Array<MaterialDoRelatorio & { origem: string; familia?: string | null }>
+    itensSemCalculo: string[]
+    semCategoria: string[]
+    familias?: Array<{ chave: string; rotulo: string }>
+}
 
 const ROTULO_DO_STATUS = { ABERTO: 'Não comprado', COMPRADO: 'Comprado', RECEBIDO: 'Recebido (na empresa)' } as const
 
@@ -336,6 +342,18 @@ export function PainelDosPedidos(props: Props) {
     )
 }
 
+/** Os materiais de uma obra numa categoria, pela rota (o mesmo leitor para a agenda do PCP e para o relatório do quadro dos Pedidos). */
+export async function lerMateriaisPelaRota(vendaId: string, categoria: string): Promise<MateriaisDaObra | string> {
+    try {
+        const r = await fetch(`/api/compras/pedidos/materiais?venda=${encodeURIComponent(vendaId)}&categoria=${encodeURIComponent(categoria)}`)
+        const c = await r.json().catch(() => ({}))
+        if (!r.ok) return c.error ?? `Falha ao ler os materiais (${r.status}).`
+        return c as MateriaisDaObra
+    } catch {
+        return 'Falha ao ler os materiais.'
+    }
+}
+
 /** O carregador da página: busca, age e recarrega (a página e o teste usam o mesmo). */
 export function usePedidosDeCompra() {
     const [dados, setDados] = useState<DadosDosPedidos | null>(null)
@@ -361,15 +379,6 @@ export function usePedidosDeCompra() {
             return 'Falha ao gravar o pedido.'
         }
     }, [carregar])
-    const lerMateriais = useCallback<Props['lerMateriais']>(async (vendaId, categoria) => {
-        try {
-            const r = await fetch(`/api/compras/pedidos/materiais?venda=${encodeURIComponent(vendaId)}&categoria=${encodeURIComponent(categoria)}`)
-            const c = await r.json().catch(() => ({}))
-            if (!r.ok) return c.error ?? `Falha ao ler os materiais (${r.status}).`
-            return c as MateriaisDaObra
-        } catch {
-            return 'Falha ao ler os materiais.'
-        }
-    }, [])
+    const lerMateriais = useCallback<Props['lerMateriais']>((vendaId, categoria) => lerMateriaisPelaRota(vendaId, categoria), [])
     return { dados, erro, carregar, aoAgir, lerMateriais }
 }

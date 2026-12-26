@@ -105,6 +105,7 @@ beforeEach(() => {
             { sale_id: V1, description: 'Instalação', products: null },
         ],
         orcamentista_orcamento: [{ id: 'o24', tenant_id: T, numero: 24, familia: 'ALUMINIO', deleted_at: null }, { id: 'oX', tenant_id: OUTRO, numero: 24, familia: 'X', deleted_at: null }],
+        orcamentista_familia_catalogo: [{ chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }, { chave: 'PVC', rotulo: 'PVC Wolff' }],
     }
 })
 
@@ -218,7 +219,21 @@ describe('GET /api/compras/pedidos/materiais', () => {
         expect(r.status).toBe(200)
         expect(relatorio).toHaveBeenCalledWith(T, 'o24')
         expect(relatorio).toHaveBeenCalledTimes(1)
-        expect(r.corpo).toEqual({ materiais: [{ ...mat('SF92'), origem: 'IA-24' }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'] })
+        // 26/12/2026: cada material leva a FAMÍLIA do orçamento de onde veio, e o rótulo dela vem do catálogo de famílias
+        expect(r.corpo).toEqual({
+            materiais: [{ ...mat('SF92'), origem: 'IA-24', familia: 'ALUMINIO' }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'],
+            familias: [{ chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }],
+        })
+    })
+    it('o relatório abre das duas telas: ver o módulo pcp (a agenda) OU o orders (o quadro) basta; nenhum dos dois, 403', async () => {
+        relatorio.mockResolvedValue({ categorias: [], semCategoria: [], ambiguos: [] })
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
+        for (const modulo of ['orders', 'pcp']) {
+            estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: modulo, can_view: true, can_edit: false }]
+            expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })).status).toBe(200)
+        }
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'stock', can_view: true, can_edit: true }]
+        expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V1, categoria: 'PERFIL' })).status).toBe(403)
     })
     it('a venda de outra empresa: 404 sem ler relatório; venda ou categoria inválidas: 400; sem o módulo: 403', async () => {
         expect((await chamar(rotaDosMateriais, 'GET', undefined, { venda: V9, categoria: 'PERFIL' })).status).toBe(404)
@@ -245,6 +260,23 @@ describe('o PCP e os Pedidos leem o MESMO estado', () => {
         expect(doPedidos).toEqual(await celulaNoPcp(`${V1}/PERFIL`))
         expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'REABRIR' })).status).toBe(200)
         expect(await celulaNoPcp(`${V1}/PERFIL`)).toMatchObject({ status: 'ABERTO', compradoEm: null, recebidoEm: null })
+    })
+    // 26/12/2026: "Todas as categorias [...] devem estar presentes nessas colunas"; a que a obra não usa é "—" (dado medido, não suposição)
+    it('a obra só com precificação I.A.: as categorias SEM material no relatório não se aplicam; com item que não é I.A., todas valem', async () => {
+        relatorio.mockResolvedValue({ categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', materiais: [{ codigo: 'SF92' }], total: {} }, { chave: 'VIDRO', rotulo: 'Vidro', materiais: [], total: {} }], semCategoria: [], ambiguos: [] })
+        estado.db.pcp_pedido_de_compra = []
+        let r = await chamar(rotaDoPcp, 'GET')
+        // com o item "Instalação" (sem lista de materiais), não se sabe: as duas se aplicam
+        expect((r.corpo.obras as Array<{ categoriasComMaterial: unknown }>)[0].categoriasComMaterial).toBeNull()
+        expect((r.corpo.pedidos as Array<{ chave: string; seAplica: boolean }>).map((c) => [c.chave, c.seAplica])).toEqual([[`${V1}/PERFIL`, true], [`${V1}/VIDRO`, true]])
+        estado.db.sale_items = estado.db.sale_items.filter((i) => i.products)
+        r = await chamar(rotaDoPcp, 'GET')
+        expect((r.corpo.obras as Array<{ categoriasComMaterial: unknown }>)[0].categoriasComMaterial).toEqual(['PERFIL'])
+        expect((r.corpo.pedidos as Array<{ chave: string; seAplica: boolean }>).map((c) => [c.chave, c.seAplica])).toEqual([[`${V1}/PERFIL`, true], [`${V1}/VIDRO`, false]])
+        // o relatório que falha não inventa a lista: volta o "não se sabe"
+        relatorio.mockRejectedValue(new Error('falhou'))
+        r = await chamar(rotaDoPcp, 'GET')
+        expect((r.corpo.obras as Array<{ categoriasComMaterial: unknown }>)[0].categoriasComMaterial).toBeNull()
     })
     it('o quadro (Pedidos) sem o módulo da agenda (PCP) lê o estado do mesmo jeito (a permissão só diz se a outra tela abre)', async () => {
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }

@@ -14,7 +14,7 @@ const V1 = '11111111-1111-4111-8111-111111111111'
 const V2 = '22222222-2222-4222-8222-222222222222'
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
 const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }
-const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [] })
+const obra = (vendaId: string, cliente: string, entrega: string, diasInstalacao: number | null = null, categoriasComMaterial: string[] | null = null): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${cliente}`, cliente, entrega, diasInstalacao, itens: [], categoriasComMaterial })
 
 describe('montarPedidos — um por obra × categoria, com as datas do PCP', () => {
     it('cada obra × cada coluna, pela entrega e pelo cliente; os limites = fim da produção − dias (sem instalação: a véspera da entrega); sem registro é ABERTO', () => {
@@ -22,7 +22,7 @@ describe('montarPedidos — um por obra × categoria, com as datas do PCP', () =
         expect(p.map((x) => x.chave)).toEqual([`${V1}/PERFIL`, `${V1}/VIDRO`, `${V1}/FERRAGENS`, `${V2}/PERFIL`, `${V2}/VIDRO`, `${V2}/FERRAGENS`])
         expect(p[1]).toEqual({
             chave: `${V1}/VIDRO`, vendaId: V1, codigoDaVenda: 'VD-Ana', cliente: 'Ana', entrega: '2027-01-18', diasInstalacao: null,
-            inicioInstalacao: null, fimProducao: '2027-01-17', categoria: 'VIDRO',
+            inicioInstalacao: null, fimProducao: '2027-01-17', categoria: 'VIDRO', seAplica: true,
             inicioCotacao: { estado: 'DATA', data: '2026-12-18', situacao: 'VENCIDO' },
             limiteCompra: { estado: 'DATA', data: '2026-12-23', situacao: 'VENCIDO' },
             limiteRecebimento: { estado: 'DATA', data: '2027-01-07', situacao: 'FUTURO' },
@@ -120,9 +120,30 @@ describe('validarAcao e proximoEstado — comprado e recebido', () => {
     })
 })
 
+// 26/12/2026: a categoria que a obra não usa (lista de materiais conhecida, sem material dela) é "—": fora da conta e sem tarefa
+describe('a categoria que não se aplica à obra', () => {
+    it('com a lista de materiais conhecida, a categoria fora dela não se aplica; sem a lista (nulo), todas se aplicam; a já registrada continua', () => {
+        const [perfil, vidro, ferragens] = montarPedidos([obra(V1, 'Ana', '2027-02-10', null, ['PERFIL'])], ['PERFIL', 'VIDRO', 'FERRAGENS'], [VIDRO, PERFIL], [
+            { vendaId: V1, categoria: 'FERRAGENS', status: 'COMPRADO', compradoEm: '2026-12-20', recebidoEm: null },
+        ], HOJE)
+        expect([perfil.seAplica, vidro.seAplica, ferragens.seAplica]).toEqual([true, false, true])
+        expect(montarPedidos([obra(V1, 'Ana', '2027-02-10')], ['PERFIL', 'VIDRO'], [VIDRO], [], HOJE).map((c) => c.seAplica)).toEqual([true, true])
+        // fora da conta do pedido: 2 de 2 (o vidro não entra); e sem tarefa na agenda
+        const [v] = pedidosPorVenda([perfil, vidro, ferragens])
+        expect([v.total, v.compradas, v.recebidas]).toEqual([2, 1, 0])
+        expect(tarefasDoPedido(vidro, HOJE)).toEqual([])
+        expect(tarefasDoPedido(perfil, HOJE).length).toBeGreaterThan(0)
+        // tudo o que se aplica recebido = completo, mesmo com a categoria "—" sem nada
+        const recebidos = montarPedidos([obra(V1, 'Ana', '2027-02-10', null, ['PERFIL'])], ['PERFIL', 'VIDRO'], [VIDRO, PERFIL], [
+            { vendaId: V1, categoria: 'PERFIL', status: 'RECEBIDO', compradoEm: '2026-12-01', recebidoEm: '2026-12-10' },
+        ], HOJE)
+        expect(pedidosPorVenda(recebidos)[0].situacao).toBe('COMPLETO')
+    })
+})
+
 describe('pedidosPorVenda — um pedido por venda, considerado inteiro', () => {
     const cel = (vendaId: string, categoria: string, status: 'ABERTO' | 'COMPRADO' | 'RECEBIDO') => ({
-        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', diasInstalacao: null as number | null, inicioInstalacao: null as string | null, fimProducao: '2027-01-17', categoria,
+        chave: `${vendaId}/${categoria}`, vendaId, codigoDaVenda: `VD-${vendaId.slice(0, 2)}`, cliente: `C${vendaId.slice(0, 2)}`, entrega: '2027-01-18', diasInstalacao: null as number | null, inicioInstalacao: null as string | null, fimProducao: '2027-01-17', categoria, seAplica: true,
         inicioCotacao: { estado: 'SEM_PRAZO' as const }, limiteCompra: { estado: 'SEM_PRAZO' as const }, limiteRecebimento: { estado: 'SEM_PRAZO' as const }, status,
         compradoEm: status === 'ABERTO' ? null : '2026-12-20', recebidoEm: status === 'RECEBIDO' ? '2026-12-22' : null,
     })

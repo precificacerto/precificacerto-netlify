@@ -19,12 +19,19 @@ export function exemploDisponivel(ambiente: string | undefined = process.env.NEX
 
 export const FAIXA_DO_EXEMPLO = 'Dados de exemplo — nada é gravado. As ações mudam só o PCP e os Pedidos, nesta aba do navegador.'
 
+/** O catálogo inteiro, como em produção (26/12/2026: "todas as categorias que foram previamente inseridas devem estar presentes nessas colunas"). */
 export const CATEGORIAS_DO_EXEMPLO = [
     { chave: 'PERFIL', rotulo: 'Perfil', ordem: 1, usada: true },
+    { chave: 'PERSIANAS', rotulo: 'Persianas', ordem: 2, usada: true },
+    { chave: 'REFORCO', rotulo: 'Reforço metálico', ordem: 3, usada: true },
     { chave: 'FERRAGENS', rotulo: 'Ferragens', ordem: 4, usada: true },
     { chave: 'ACESSORIOS_VEDACAO', rotulo: 'Acessórios', ordem: 5, usada: true },
     { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6, usada: true },
+    { chave: 'INSTALACAO', rotulo: 'Acabamentos', ordem: 7, usada: true },
     { chave: 'VEDACAO', rotulo: 'Vedação', ordem: 8, usada: true },
+    { chave: 'PORTA', rotulo: 'Porta', ordem: 9, usada: true },
+    { chave: 'MARCO', rotulo: 'Marco', ordem: 10, usada: true },
+    { chave: 'ADICIONAL', rotulo: 'Adicional', ordem: 11, usada: true },
 ]
 const COLUNAS = CATEGORIAS_DO_EXEMPLO.map((c) => c.chave)
 
@@ -62,7 +69,43 @@ export function obrasDoExemplo(hoje: string): ObraDoPcp[] {
     return OBRAS.map(({ n, dias, instalacao }) => ({
         vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: diasAntes(hoje, -dias), diasInstalacao: instalacao,
         itens: [] as ObraDoPcp['itens'],
+        // a obra 10 tem a lista de materiais (PVC e alumínio): as categorias fora dela são "—"; as outras obras, sem lista, valem todas
+        categoriasComMaterial: n === 10 ? Object.keys(MATERIAIS_DA_OBRA_10).sort() : null,
     }))
+}
+
+/**
+ * OS MATERIAIS DE EXEMPLO da obra 10 (26/12/2026: "uma obra pode conter PVC e alumínio ao mesmo tempo [...] abre as opções Perfis de PVC, Perfis
+ * de alumínio"), na forma do relatório de materiais da precificação I.A. (`lerMateriaisDaObra`): dois orçamentos, um PVC e um de alumínio.
+ */
+type MaterialDeExemplo = {
+    referencia: string | null; codigo: string; descricao: string; unidade: 'm' | 'un' | 'm²'; quantidade: number
+    custo_bruto: number | null; custo_liquido: number | null; familia: string; origem: string
+}
+// sem custo no exemplo: nulo é "não informado" (o relatório da tela não mostra custo)
+const PVC = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PVC', origem: 'IA-901' })
+const ALU = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'ALUMINIO', origem: 'IA-902' })
+export const MATERIAIS_DA_OBRA_10: Readonly<Record<string, MaterialDeExemplo[]>> = {
+    PERFIL: [
+        PVC('SF92', 'SF92/WOLFF', 'Marco de correr 3 trilhos — branco', 'm', 24.6), PVC('SF93', 'SF93/WOLFF', 'Folha de correr — branco', 'm', 31.2),
+        ALU('VZ101', 'VZ101/VEZA', 'Batente de alumínio — preto', 'm', 18.4), ALU('VZ205', 'VZ205/VEZA', 'Montante de alumínio — preto', 'm', 9.6),
+    ],
+    PERSIANAS: [PVC('PR40', 'PR40/WOLFF', 'Lâmina de persiana 40 mm — branco', 'm²', 6.2)],
+    REFORCO: [PVC('RF20', 'RF20/WOLFF', 'Reforço galvanizado 20 mm', 'm', 22.0)],
+    FERRAGENS: [PVC('FC10', 'FC10/WOLFF', 'Fecho de correr', 'un', 4), ALU('DB30', 'DB30/VEZA', 'Dobradiça de alumínio', 'un', 6)],
+    VIDRO: [PVC(null, 'VD-LAM8', 'Vidro laminado 8 mm', 'm²', 7.8), ALU(null, 'VD-TEMP10', 'Vidro temperado 10 mm', 'm²', 5.1)],
+    VEDACAO: [PVC('ES12', 'ES12/WOLFF', 'Escova de vedação', 'm', 40.0), ALU('BR07', 'BR07/VEZA', 'Borracha EPDM', 'm', 26.5)],
+}
+/** Os rótulos das famílias do exemplo (os do catálogo de famílias em produção). */
+export const FAMILIAS_DO_EXEMPLO = [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }]
+/** Os materiais de uma obra do exemplo numa categoria: a obra 10 tem a lista; as outras, não (sem precificação I.A.). */
+export function materiaisDoExemplo(vendaId: string, categoria: string) {
+    if (vendaId !== idDoExemplo(10)) {
+        return { materiais: [] as MaterialDeExemplo[], itensSemCalculo: ['as vendas de exemplo, fora a EX-10, não têm precificação I.A.: sem lista de materiais'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
+    }
+    return { materiais: [...(MATERIAIS_DA_OBRA_10[categoria] ?? [])], itensSemCalculo: [] as string[], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
 }
 
 /**

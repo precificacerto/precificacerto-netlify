@@ -134,6 +134,8 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
         cliente: (v.customer?.name ?? '').trim() || (v.description ?? '').trim() || null,
         entrega,
         diasInstalacao: inteiroOuNulo(v.budget?.dias_instalacao),
+        // preenchidas depois, pelo relatório de materiais (`categoriasComMaterialDasObras`); até lá, não se sabe
+        categoriasComMaterial: null as string[] | null,
         itens: (v.sale_items ?? []).map((i) => {
             const numero = i.products?.code ? numeroDoCodigo(i.products.code) : null
             const quantidade = i.quantity === null || i.quantity === undefined ? null : Number(i.quantity)
@@ -147,11 +149,13 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
     return { estrutura: true, instalacao, obras, semPrevisao }
 }
 
-/** As colunas do calendário: as categorias usadas pela empresa ou com prazo, na ordem do catálogo; sem nenhuma, o catálogo inteiro. */
-export function colunasDoCalendario(categorias: readonly CategoriaDoPcp[], prazos: readonly PrazoDaCategoria[]): string[] {
-    const comPrazo = new Set(prazos.map((p) => p.categoria))
-    const escolhidas = categorias.filter((c) => c.usada || comPrazo.has(c.chave)).map((c) => c.chave)
-    return escolhidas.length ? escolhidas : categorias.map((c) => c.chave)
+/**
+ * As colunas: TODAS as categorias do catálogo, na ordem dele, sempre presentes (dono do produto, 26/12/2026: "Todas as categorias que foram
+ * previamente inseridas lá no início devem estar presentes nessas colunas"). Antes eram só as usadas pela empresa ou com prazo. A categoria que a
+ * obra não usa aparece como "—" na célula (`PedidoDeCompra.seAplica`).
+ */
+export function colunasDoCalendario(categorias: readonly CategoriaDoPcp[]): string[] {
+    return categorias.map((c) => c.chave)
 }
 
 /**

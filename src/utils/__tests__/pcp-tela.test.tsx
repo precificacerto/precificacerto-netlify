@@ -25,6 +25,7 @@ jest.mock('@/hooks/use-permissions.hook', () => ({
 }))
 
 import { montarPedidos, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
+import type { ObraDoPcp } from '@/utils/pcp/datas-do-pcp'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 // 26/12/2026: o quadro se chama Pedidos e mora em /producao/pedidos
@@ -44,9 +45,9 @@ const DADOS = {
     colunas: ['PERFIL', 'VIDRO', 'FERRAGENS'],
     prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }, { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }],
     obras: [
-        { vendaId: 'v2', codigoDaVenda: 'VD-2', cliente: 'Zeca', entrega: '2027-02-10', diasInstalacao: null as number | null, itens: [] },
-        { vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-02-10', diasInstalacao: null as number | null, itens: [{ descricao: '43-ALU — Ana', quantidade: 1, familia: 'ALUMINIO' }] },
-        { vendaId: 'v3', codigoDaVenda: 'VD-3', cliente: 'Bia', entrega: '2027-01-18', diasInstalacao: null as number | null, itens: [] },
+        { vendaId: 'v2', codigoDaVenda: 'VD-2', cliente: 'Zeca', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, itens: [] },
+        { vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, itens: [{ descricao: '43-ALU — Ana', quantidade: 1, familia: 'ALUMINIO' }] },
+        { vendaId: 'v3', codigoDaVenda: 'VD-3', cliente: 'Bia', entrega: '2027-01-18', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, itens: [] },
     ],
     avisos: [] as string[],
     pedidos: [] as PedidoDeCompra[],
@@ -60,6 +61,8 @@ DADOS.pedidos = montarPedidos(DADOS.obras, DADOS.colunas, DADOS.prazos, [
 ], '2026-12-24')
 
 const chamadas: Array<{ url: string; init?: { method?: string; body?: string } }> = []
+const mat = (codigo: string, familia: string | null, origem: string) => ({ referencia: codigo.split('/')[0], codigo, descricao: `peça ${codigo}`, unidade: 'm', quantidade: 2.5, custo_bruto: null as number | null, custo_liquido: null as number | null, origem, familia })
+let respostaDosMateriais: unknown = { materiais: [], itensSemCalculo: [], semCategoria: [], familias: [] }
 let resposta: { status: number; corpo: unknown } = { status: 200, corpo: DADOS }
 let respostaDoPut: { status: number; corpo: unknown } = { status: 200, corpo: { prazos: [] } }
 const montadas: Array<{ root: ReturnType<typeof createRoot>; host: HTMLElement }> = []
@@ -69,6 +72,7 @@ beforeEach(() => { PODE_VER = true; chamadas.length = 0; resposta = { status: 20
 async function montar() {
     ;(global as unknown as { fetch: unknown }).fetch = async (url: string, init?: { method?: string; body?: string }) => {
         chamadas.push({ url, init })
+        if (url.startsWith('/api/compras/pedidos/materiais')) return { ok: true, status: 200, json: async () => respostaDosMateriais }
         const r = init?.method === 'PUT' ? respostaDoPut : resposta
         return { ok: r.status < 400, status: r.status, json: async () => r.corpo }
     }
@@ -250,5 +254,72 @@ describe('os prazos por categoria', () => {
         host = await abrirPrazos()
         expect(entrada(host, 'VIDRO.diasCompra').disabled).toBe(true)
         expect(host.textContent).toContain('Você pode ver os prazos, mas não editá-los')
+    })
+})
+
+// 26/12/2026 (dono do produto): "Uma obra pode conter PVC e alumínio ao mesmo tempo. Clicando na célula de Perfis daquele cliente, abre um pop-up
+// com as opções 'Perfis de PVC' e 'Perfis de alumínio' [...] Deve apresentar como um relatório de cada categoria"
+describe('o relatório da categoria, por família, a partir da célula', () => {
+    const COM_LISTA = (() => {
+        const obras = [{ vendaId: 'v4', codigoDaVenda: 'VD-4', cliente: 'Joãozinho', entrega: '2027-04-15', diasInstalacao: 5 as number | null, categoriasComMaterial: ['PERFIL'] as string[] | null, itens: [] as ObraDoPcp['itens'] }]
+        return { ...DADOS, obras, pedidos: montarPedidos(obras, DADOS.colunas, DADOS.prazos, [], '2026-12-24') }
+    })()
+    beforeEach(() => {
+        resposta = { status: 200, corpo: COM_LISTA }
+        respostaDosMateriais = {
+            materiais: [mat('SF92/WOLFF', 'PVC', 'IA-1'), mat('SF93/WOLFF', 'PVC', 'IA-1'), mat('VZ101/VEZA', 'ALUMINIO', 'IA-2'), mat('X9', null, 'IA-3')],
+            itensSemCalculo: [], semCategoria: [], familias: [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }],
+        }
+    })
+    const celula = (host: HTMLElement, chave: string) => host.querySelector(`.ant-tabs-tabpane-active [data-celula-do-pcp="${chave}"]`) as HTMLElement
+    it('a categoria que a obra não usa é "—", sem cor e sem clique; a que usa tem a cor do estado', async () => {
+        const host = await montar()
+        for (const cat of ['VIDRO', 'FERRAGENS']) {
+            expect(celula(host, `v4/${cat}`).textContent).toBe('—')
+            expect(celula(host, `v4/${cat}`).hasAttribute('data-nao-se-aplica')).toBe(true)
+            expect(celula(host, `v4/${cat}`).getAttribute('data-estado')).toBeNull()
+        }
+        expect(celula(host, 'v4/PERFIL').getAttribute('data-estado')).toBe('AGUARDANDO')
+        // fora da conta: 0 de 1 na empresa (só o perfil se aplica)
+        expect(host.querySelector('[data-venda-no-pcp="v4"] [data-progresso]')?.textContent).toBe('0 de 1 na empresa')
+    })
+    it('clicar no Perfil abre o pop-up: as famílias com a contagem ("Sem família" nomeada, por último) e "Todas as famílias"; cada uma, o seu relatório', async () => {
+        const host = await montar()
+        await act(async () => { celula(host, 'v4/PERFIL').click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(chamadas.some((c) => c.url === '/api/compras/pedidos/materiais?venda=v4&categoria=PERFIL')).toBe(true)
+        const rel = document.querySelector('[data-relatorio-da-categoria="v4/PERFIL"]') as HTMLElement
+        expect(rel.querySelector('[data-titulo-do-relatorio]')?.textContent).toBe('Perfil — Joãozinho · VD-4 · entrega 15/04/2027')
+        expect(Array.from(rel.querySelectorAll('[data-familia-da-categoria]')).map((b) => [b.getAttribute('data-familia-da-categoria'), b.textContent])).toEqual([
+            ['PVC', 'Perfil de PVC Wolff (2)'], ['ALUMINIO', 'Perfil de Alumínio VEZA (1)'], ['SEM_FAMILIA', 'Perfil sem família (1)'], ['TODAS', 'Todas as famílias (4)'],
+        ])
+        // com mais de uma família, a pessoa escolhe
+        expect(rel.querySelector('[data-escolha-a-familia]')).not.toBeNull()
+        expect(rel.querySelector('[data-tabela-do-relatorio]')).toBeNull()
+        await act(async () => { (rel.querySelector('[data-familia-da-categoria="PVC"]') as HTMLElement).click() })
+        expect(Array.from(rel.querySelectorAll('[data-material-do-relatorio]')).map((t) => t.getAttribute('data-material-do-relatorio'))).toEqual(['SF92/WOLFF', 'SF93/WOLFF'])
+        expect((rel.querySelector('[data-material-do-relatorio="SF92/WOLFF"]') as HTMLElement).textContent).toBe('SF92SF92/WOLFFpeça SF92/WOLFF2,5mPVC WolffIA-1')
+        await act(async () => { (rel.querySelector('[data-familia-da-categoria="ALUMINIO"]') as HTMLElement).click() })
+        expect(Array.from(rel.querySelectorAll('[data-material-do-relatorio]')).map((t) => t.getAttribute('data-material-do-relatorio'))).toEqual(['VZ101/VEZA'])
+        await act(async () => { (rel.querySelector('[data-familia-da-categoria="TODAS"]') as HTMLElement).click() })
+        expect(Array.from(rel.querySelectorAll('[data-material-do-relatorio]')).map((t) => t.getAttribute('data-material-do-relatorio'))).toEqual(['SF92/WOLFF', 'SF93/WOLFF', 'VZ101/VEZA', 'X9'])
+        // imprimir: só o relatório, no tema escuro (a classe no corpo liga a regra, e sai depois)
+        expect(rel.querySelector('style')?.textContent).toContain('body.imprimindo-relatorio .relatorio-da-categoria { position: absolute; left: 0; top: 0; width: 100%; padding: 12px;\n    background: var(--bg-card) !important;')
+        expect(rel.querySelector('style')?.textContent).toContain('print-color-adjust: exact !important;')
+        const classes: string[] = []
+        ;(window as unknown as { print: () => void }).print = () => { classes.push(document.body.className) }
+        await act(async () => { (rel.querySelector('[data-imprimir-relatorio]') as HTMLElement).click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 5)) })
+        expect(classes).toEqual(['imprimindo-relatorio'])
+        expect(document.body.classList.contains('imprimindo-relatorio')).toBe(false)
+    })
+    it('com UMA família só, o relatório já abre nela', async () => {
+        respostaDosMateriais = { materiais: [mat('SF92/WOLFF', 'PVC', 'IA-1')], itensSemCalculo: [], semCategoria: [], familias: [{ chave: 'PVC', rotulo: 'PVC Wolff' }] }
+        const host = await montar()
+        await act(async () => { celula(host, 'v4/PERFIL').click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        const rel = document.querySelector('[data-relatorio-da-categoria="v4/PERFIL"]') as HTMLElement
+        expect(rel.querySelector('[data-familia-da-categoria="TODAS"]')).toBeNull()
+        expect(Array.from(rel.querySelectorAll('[data-material-do-relatorio]')).map((t) => t.getAttribute('data-material-do-relatorio'))).toEqual(['SF92/WOLFF'])
     })
 })

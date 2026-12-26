@@ -11,6 +11,7 @@ import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { PainelDosPedidos, usePedidosDeCompra } from '@/page-parts/compras/pedidos-de-compra.component'
 import { ControleDoExemplo, useModoExemplo } from '@/page-parts/pcp/modo-exemplo.component'
+import { materiaisDoExemplo } from '@/utils/pcp/pcp-exemplo'
 
 export default function Pcp() {
     const { canView } = usePermissions()
@@ -25,7 +26,7 @@ export default function Pcp() {
             <ControleDoExemplo disponivel={exemplo.disponivel} ativo={exemplo.ativo} alternar={exemplo.alternar} />
             {exemplo.quadro ? (
                 <PainelDosPedidos dados={exemplo.quadro} aoAgir={exemplo.agir}
-                    lerMateriais={async () => ({ materiais: [], itensSemCalculo: ['as vendas de exemplo não têm precificação I.A.: sem lista de materiais'], semCategoria: [] })} />
+                    lerMateriais={async (venda, categoria) => materiaisDoExemplo(venda, categoria)} />
             ) : (
                 <>
                     {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}

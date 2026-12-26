@@ -141,6 +141,12 @@ export type ObraDoPcp = {
     /** Quantos dias a instalação leva, nos dias anteriores à entrega (`budgets.dias_instalacao`, migração 20261224000002). Nulo = não informado: sem default. */
     diasInstalacao: number | null
     itens: Array<{ descricao: string; quantidade: number | null; familia: string | null }>
+    /**
+     * As categorias em que a obra TEM material, lidas do relatório de materiais da precificação I.A. de cada item da venda (dono do produto,
+     * 26/12/2026: a categoria que a obra não usa aparece como "—"). Nulo quando não dá para saber sem inventar: a venda tem item que não é
+     * precificação I.A. (sem lista de materiais), ou o relatório não pôde ser lido — aí toda categoria-coluna vale, como antes.
+     */
+    categoriasComMaterial: string[] | null
 }
 export type ObraNoCalendario = ObraDoPcp & { marcos: MarcosDaCategoria[]; situacaoDaEntrega: Situacao }
 export type DiaDoCalendario = { data: string; situacao: Situacao; obras: ObraNoCalendario[] }

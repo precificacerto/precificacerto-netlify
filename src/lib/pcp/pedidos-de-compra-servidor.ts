@@ -82,12 +82,17 @@ export async function gravarAcaoDoPedido(tenantId: string, userId: string, acao:
 }
 
 export type MateriaisDaObra = {
-    /** A categoria pedida, em cada orçamento I.A. da obra (com o número exibido como origem). */
-    materiais: Array<MaterialDoRelatorio & { origem: string }>
+    /**
+     * A categoria pedida, em cada orçamento I.A. da obra (com o número exibido como origem) e a FAMÍLIA do orçamento (dono do produto, 26/12/2026:
+     * "a obra pode conter PVC e alumínio ao mesmo tempo [...] abre as opções Perfis de PVC, Perfis de alumínio"); nula quando o orçamento não a tem.
+     */
+    materiais: Array<MaterialDoRelatorio & { origem: string; familia: string | null }>
     /** Itens da venda que não são precificação I.A.: não têm lista de materiais calculada. */
     itensSemCalculo: string[]
     /** Códigos sem categoria ou em mais de uma, nos orçamentos da obra: não se põem nesta categoria. */
     semCategoria: string[]
+    /** Os rótulos das famílias, do catálogo de famílias (o que a tela mostra em "Perfis de …"); a família fora do catálogo aparece pela chave. */
+    familias: Array<{ chave: string; rotulo: string }>
 }
 
 /** Os materiais de uma obra numa categoria. A venda é conferida no tenant antes de tudo; a de outra empresa devolve nulo. */
@@ -102,15 +107,61 @@ export async function lerMateriaisDaObra(tenantId: string, vendaId: string, cate
     const materiais: MateriaisDaObra['materiais'] = []
     const semCategoria = new Set<string>()
     if (numeros.length) {
-        const o = await db().from('orcamentista_orcamento').select('id, numero').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)
+        const o = await db().from('orcamentista_orcamento').select('id, numero, familia').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)
         if (o.error) throw new FalhaNaLeituraDoPcp('orcamentista_orcamento', o.error.message)
-        for (const orc of ((o.data ?? []) as Array<{ id: string; numero: number }>).sort((a, b) => a.numero - b.numero)) {
+        for (const orc of ((o.data ?? []) as Array<{ id: string; numero: number; familia: string | null }>).sort((a, b) => a.numero - b.numero)) {
             const r = await lerRelatorioDeMateriais(tenantId, orc.id)
-            for (const m of r.categorias.find((c) => c.chave === categoria)?.materiais ?? []) materiais.push({ ...m, origem: `IA-${orc.numero}` })
+            for (const m of r.categorias.find((c) => c.chave === categoria)?.materiais ?? []) materiais.push({ ...m, origem: `IA-${orc.numero}`, familia: orc.familia ?? null })
             for (const m of [...r.semCategoria, ...r.ambiguos]) semCategoria.add(m.codigo)
         }
     }
-    return { materiais, itensSemCalculo, semCategoria: [...semCategoria].sort() }
+    const chaves = [...new Set(materiais.map((m) => m.familia).filter((f): f is string => !!f))]
+    let familias: MateriaisDaObra['familias'] = []
+    if (chaves.length) {
+        const f = await db().from('orcamentista_familia_catalogo').select('chave, rotulo').in('chave', chaves)
+        if (f.error) throw new FalhaNaLeituraDoPcp('orcamentista_familia_catalogo', f.error.message)
+        familias = ((f.data ?? []) as Array<{ chave: string; rotulo: string }>).map((l) => ({ chave: String(l.chave), rotulo: String(l.rotulo) }))
+    }
+    return { materiais, itensSemCalculo, semCategoria: [...semCategoria].sort(), familias }
+}
+
+/**
+ * AS CATEGORIAS EM QUE CADA OBRA TEM MATERIAL (dono do produto, 26/12/2026: a coluna da categoria que a obra não usa mostra "—"). Pelo MESMO caminho
+ * dos Materiais (`lerMateriaisDaObra`): venda → itens → produto `IA-<número>` → orçamento I.A. → o relatório de materiais do cálculo vigente.
+ * Fica NULO (não se sabe; toda coluna vale, como antes) quando a venda tem item que não é precificação I.A. — não tem lista de materiais —, quando
+ * não tem nenhum orçamento I.A. lido, ou quando a leitura falha: nunca uma lista inventada.
+ */
+export async function categoriasComMaterialDasObras(tenantId: string, vendaIds: readonly string[]): Promise<Map<string, string[] | null>> {
+    const fora = new Map<string, string[] | null>(vendaIds.map((id): [string, string[] | null] => [id, null]))
+    if (!vendaIds.length) return fora
+    const v = await db().from('sale_items').select('sale_id, products(code)').in('sale_id', [...vendaIds])
+    if (v.error) return fora
+    const itens = (v.data ?? []) as Array<{ sale_id: string; products: { code: string | null } | null }>
+    const numerosDa = new Map<string, number[]>()
+    const semCalculo = new Set<string>()
+    for (const i of itens) {
+        const n = i.products?.code ? numeroDoCodigo(i.products.code) : null
+        if (n === null) { semCalculo.add(i.sale_id); continue }
+        numerosDa.set(i.sale_id, [...(numerosDa.get(i.sale_id) ?? []), n])
+    }
+    const numeros = [...new Set([...numerosDa.values()].flat())]
+    if (!numeros.length) return fora
+    const o = await db().from('orcamentista_orcamento').select('id, numero').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)
+    if (o.error) return fora
+    const categoriasDoNumero = new Map<number, Set<string>>()
+    for (const orc of (o.data ?? []) as Array<{ id: string; numero: number }>) {
+        try {
+            const r = await lerRelatorioDeMateriais(tenantId, orc.id)
+            categoriasDoNumero.set(Number(orc.numero), new Set(r.categorias.filter((c) => c.materiais.length > 0).map((c) => c.chave)))
+        } catch {
+            // a leitura que falha deixa o número sem lista: a obra fica "não se sabe"
+        }
+    }
+    for (const [venda, nums] of numerosDa) {
+        if (semCalculo.has(venda) || nums.some((n) => !categoriasDoNumero.has(n))) continue
+        fora.set(venda, [...new Set(nums.flatMap((n) => [...(categoriasDoNumero.get(n) as Set<string>)]))].sort())
+    }
+    return fora
 }
 
 /**
@@ -135,7 +186,10 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
     ])
     const conhecidas = new Set(categorias.map((c) => c.chave))
     const prazosDoCatalogo = prazos.prazos.filter((p) => conhecidas.has(p.categoria))
-    const colunas = colunasDoCalendario(categorias, prazosDoCatalogo)
+    const colunas = colunasDoCalendario(categorias)
+    // as categorias que cada obra usa, do relatório de materiais (a que a obra não usa vira "—")
+    const usadas = await categoriasComMaterialDasObras(tenantId, obras.obras.map((o) => o.vendaId))
+    const obrasComCategorias = obras.obras.map((o) => ({ ...o, categoriasComMaterial: usadas.get(o.vendaId) ?? null }))
     const avisos: string[] = []
     if (!prazos.estrutura || !obras.estrutura) avisos.push(AVISO_ESTRUTURA_AUSENTE)
     if (prazos.estrutura && !prazos.cotacao) avisos.push(AVISO_COTACAO_SEM_ESTRUTURA)
@@ -149,8 +203,8 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
         categorias,
         colunas,
         prazos: prazosDoCatalogo,
-        obras: obras.obras,
-        pedidos: montarPedidos(obras.obras, colunas, prazosDoCatalogo, registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje),
+        obras: obrasComCategorias,
+        pedidos: montarPedidos(obrasComCategorias, colunas, prazosDoCatalogo, registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje),
         estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura, instalacao: obras.instalacao },
         avisos,
     }

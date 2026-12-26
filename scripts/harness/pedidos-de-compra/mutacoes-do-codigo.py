@@ -21,13 +21,15 @@ com ela as mutações dela (I2, I3, I4, I5, I6, I8, I9, I10, I11, I12, I13, I14,
 Oitava rodada (25/12/2026: o tema escuro do sistema, a altura padrão, o "+N"): saíram as que o trecho novo tirou (K20, K26, K27, K28, K34); entraram
 16 (L1–L16).
 Nona rodada (26/12/2026: os cinco estados — aguardando transparente com borda, época de comprar amarela): entraram 12 (M1–M12); a I1 saiu (o mapa de cores mudou; a M5 a substitui).
-Décima rodada (26/12/2026: a troca de nomes PCP ↔ Pedidos): a D32 seguiu a página (o quadro); entraram 10 (T1–T10)."""
+Décima rodada (26/12/2026: a troca de nomes PCP ↔ Pedidos): a D32 seguiu a página (o quadro); entraram 10 (T1–T10).
+Décima primeira rodada (26/12/2026: todas as categorias, o "—" e o relatório por família): entraram 18 (U1–U18).
+Na mesma rodada saíram as que o código de rodadas anteriores já tinha tirado e que abortariam o script (código 3): C7, D21, D22, D25, E11, F1, F6, F7, F8, F11, G2, G9, G10, G11, G12, G13, G14, G15, G16."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
 V='src/pages/vendas/index.tsx'; P='src/utils/pcp/previsao-de-entrega.ts'; D='src/utils/pcp/datas-do-pcp.ts'; C='src/page-parts/pcp/pcp.component.tsx'
 Q='src/utils/pcp/pedidos-de-compra.ts'; EX='src/utils/pcp/pcp-exemplo.ts'; MX='src/page-parts/pcp/modo-exemplo.component.tsx'; SV='src/lib/pcp/pcp-servidor.ts'; S='src/lib/pcp/pedidos-de-compra-servidor.ts'; I='src/pages/api/compras/pedidos/index.ts'
-A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PP='src/pages/producao/pcp.tsx'; AP='src/pages/api/producao/pcp/index.ts'; APZ='src/pages/api/producao/pcp/prazos.ts'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
+A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PP='src/pages/producao/pcp.tsx'; AP='src/pages/api/producao/pcp/index.ts'; RC='src/page-parts/pcp/relatorio-da-categoria.component.tsx'; APZ='src/pages/api/producao/pcp/prazos.ts'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
 VAL='src/utils/validade-do-orcamento.ts'; NAV='src/components/layout/nav.component.tsx'; GAV='src/components/layout/mobile-more-drawer.component.tsx'
 CFG='next.config.js'
 T='src/utils/__tests__/'
@@ -66,7 +68,6 @@ M = [
  ('P25 gravador nao nomeia a entrada', P, PARC, "semColunas: ok ? tiradas : []", "semColunas: ok ? tiradas.filter((c) => c === CAMPO_DA_PREVISAO) : []"),
  ('P26 gravador tenta so uma vez', P, PARC, "for (let i = 0; i < CAMPOS_NOVOS.length; i++) {", "for (let i = 0; i < 1; i++) {"),
  # o PCP
- ('C7 ordem antiga das colunas', C, PCP, "    { campo: 'diasPreparo', titulo: 'Preparo (dias antes da entrega, opcional)' },\n    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes da entrega)' },\n    { campo: 'diasCompra', titulo: 'Compra (dias antes da entrega)' },", "    { campo: 'diasCompra', titulo: 'Compra (dias antes da entrega)' },\n    { campo: 'diasRecebimento', titulo: 'Recebimento (dias antes da entrega)' },\n    { campo: 'diasPreparo', titulo: 'Preparo (dias antes da entrega, opcional)' },"),
  # os pedidos de compra
  ('D1 sem as categorias registradas fora das colunas', Q, PED, "for (const categoria of [...colunas, ...extras]) {", "for (const categoria of colunas) {"),
  ('D2 registro de outra obra', Q, PED, "const extras = registros.filter((r) => r.vendaId === o.vendaId && !colunas.includes(r.categoria))", "const extras = registros.filter((r) => !colunas.includes(r.categoria))"),
@@ -88,10 +89,7 @@ M = [
  ('D18 sem autor', S, PED, "        atualizado_por: userId,\n", ""),
  ('D19 materiais de outro tenant', S, PED, "select('id, numero').eq('tenant_id', tenantId).in('numero', numeros)", "select('id, numero').in('numero', numeros)"),
  ('D20 materiais sem conferir a obra', S, PED, "    if (!(await ehObraDoTenant(tenantId, vendaId))) return null\n", ""),
- ('D21 GET sem modulo', I, PED, "        if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })\n", ""),
- ('D22 PUT com ver', I, PED, "if (!(await podeEditarModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })", "if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })"),
  ('D23 PUT sem 409', I, PED, "            if (!g.estrutura) return res.status(409).json({ error: AVISO_PEDIDOS_SEM_ESTRUTURA })\n", ""),
- ('D25 materiais sem modulo', A, PED, "    if (!(await podeVerModulo(caller as ChamadorAutorizado, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })\n", ""),
  ('D31 reabrir com data', G, PED, "body: JSON.stringify(corpo.data === null ? { vendaId: corpo.vendaId, categoria: corpo.categoria, acao: corpo.acao } : corpo)", "body: JSON.stringify(corpo)"),
  ('D32 pagina sem modulo', PG, PCP, "useEffect(() => { if (podeVer) void carregar() }, [podeVer, carregar])", "useEffect(() => { void carregar() }, [podeVer, carregar])"),
  # 24/12/2026, as respostas do dono do produto ao #639: o pedido inteiro, a validade que some, o menu
@@ -99,22 +97,16 @@ M = [
  ('E2 comprado nao conta', Q, PED, "        if (c.status !== 'ABERTO') p.compradas += 1\n", ""),
  ('E3 recebido conta como comprado so', Q, PED, "        if (c.status === 'RECEBIDO') p.recebidas += 1\n", ""),
  ('E4 em andamento vira aberto', Q, PED, ": p.compradas > 0 ? 'EM_ANDAMENTO' : 'ABERTO'", ": 'ABERTO'"),
- ('E11 sem o redirecionamento', CFG, PED, "      { source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false },\n", ""),
  ('V1 validade nao informada volta', VAL, VALID, "    if (!expiracao) return null", "    if (!expiracao) return 'Não informada'"),
  ('V2 pdf sempre com a linha', PDF, VALID, "  if (validity) {\n    doc.text(`Validade: ${validity}`, margin, cursorY)", "  if (true) {\n    doc.text(`Validade: ${validity}`, margin, cursorY)"),
  ('V3 whatsapp sempre com a linha', WA, VALID, "msgPadrao += validity ? `⏰ *Validade:* ${validity}\\n\\n` : `\\n`", "msgPadrao += `⏰ *Validade:* ${validity ?? 'Não informada'}\\n\\n`"),
  ('N1 pedidos de volta em compras', NAV, MENU, "{ key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'estoque', module: MODULES.ORDERS },", "{ key: 'orders', label: 'Pedidos', icon: 'shopping', href: ROUTES.COMPRAS, section: 'compras', module: MODULES.ORDERS },"),
  ('N2 gaveta com pedidos em compras', GAV, MENU, "{ key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORDERS },", "{ key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Compras', sectionKey: 'compras', module: MODULES.ORDERS },"),
  # 24/12/2026, a correção do dono do produto: o PCP cliente × categoria com as cores, a linha do tempo dos Pedidos, a cotação, o mesmo leitor
- ('F1 cotacao contada da entrega', D, PCP+PED, "? marco(entrega, (prazo?.diasCompra as number) + diasCotacao, hoje)", "? marco(entrega, diasCotacao, hoje)"),
  ('F2 cotacao sem compra aceita', D, PCP, "        if (q !== null && c === null) return", "        if (false) return"),
  ('F3 cotacao fora da validacao', D, PCP, "diasPreparo: 'preparo', diasCotacao: 'cotação' } as const", "diasPreparo: 'preparo' } as const"),
  ('F4 pcp ignora o recebimento vencido', Q, PED+PCP, " || destaqueDoPedido(p, 'RECEBIMENTO', hoje) === 'VENCIDO') return 'VENCIDO'", ") return 'VENCIDO'"),
  ('F5 pcp vencido antes do recebido', Q, PED+PCP, "    if (p.status === 'RECEBIDO') return 'RECEBIDO'\n    if (destaqueDoPedido", "    if (destaqueDoPedido"),
- ('F6 entrega efetivada', Q, PED, "ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: false },", "ENTREGA: { marco: { estado: 'DATA', data: p.entrega, situacao: situacaoDaData(p.entrega, hoje) }, efetivada: p.status === 'RECEBIDO' },"),
- ('F7 cotacao efetiva so com recebido', Q, PED, "        COTACAO: { marco: p.inicioCotacao, efetivada: comprado },", "        COTACAO: { marco: p.inicioCotacao, efetivada: p.status === 'RECEBIDO' },"),
- ('F8 atrasada inclui efetivada', Q, PED, "export const ehAtrasada = (b: Bandeira) => !b.efetivada && b.situacao === 'VENCIDO'", "export const ehAtrasada = (b: Bandeira) => b.situacao === 'VENCIDO'"),
- ('F11 60 dias a frente', Q, PED, "export const DIAS_DA_LINHA_DO_TEMPO = 90", "export const DIAS_DA_LINHA_DO_TEMPO = 60"),
  ('F12 o quadro sem o estado dos pedidos', S, PED, "registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje)", "[], hoje)"),
  ('F13 o quadro sem o aviso da tabela', S, PED, "    if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)\n", ""),
  ('F14 o quadro sem o aviso da cotacao', S, PCP, "    if (prazos.estrutura && !prazos.cotacao) avisos.push(AVISO_COTACAO_SEM_ESTRUTURA)\n", ""),
@@ -127,21 +119,12 @@ M = [
  ('F22 cotacao editavel sem a coluna', C, PCP, "disabled={travado || (campo === 'diasCotacao' && !dados.estrutura.cotacao)}", "disabled={travado}"),
  # 25/12/2026: o PCP unificado (que cabe no A4) e o funil dos Pedidos pela entrega
  ('G1 dia da semana deslocado', D, PCP, "const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const", "const DIAS_DA_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'] as const"),
- ('G2 pcp sem o dia da semana', C, PCP, "        { title: 'Dia', key: 'dia', width: 32, render: (_: unknown, v) => <span data-dia-da-semana=\"\">{diaDaSemana(v.entrega)}</span> },\n", ""),
  ('G3 impressao em retrato sem tamanho', C, PCP, "  @page { size: A4 landscape; margin: 8mm; }", "  @page { margin: 8mm; }"),
  ('G4 impressao com o menu', C, PCP, "  body * { visibility: hidden !important; }", ""),
  ('G5 categoria sem abreviar', C, PCP, "    return `${r.split(/\\s+/)[0].slice(0, 4)}.`", "    return r"),
  ('G6 imprimir sem imprimir', C, PCP, "onClick={() => window.print()}", "onClick={() => undefined}"),
  ('G7 celula comprado sem o recebimento', C, PCP, "    if (e === 'COMPRADO') return `comprado · rec. ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`", "    if (e === 'COMPRADO') return 'comprado'"),
  ('G8 celula vencida sempre recebimento', C, PCP, "c.status === 'ABERTO' && compra !== null && compra < hoje ? `comprar até", "false ? `comprar até"),
- ('G9 funil pelo cliente', Q, PED, ".sort((a, b) => a.venda.entrega.localeCompare(b.venda.entrega) || (a.venda.cliente ?? '')", ".sort((a, b) => (a.venda.cliente ?? '')"),
- ('G10 horizonte sem as entregas', Q, PED, "Math.max(DIAS_DA_LINHA_DO_TEMPO, ...abertas))", "Math.max(DIAS_DA_LINHA_DO_TEMPO))"),
- ('G11 horizonte conta as completas', Q, PED, "blocos.filter((b) => b.venda.situacao !== 'COMPLETO').map(", "blocos.map("),
- ('G12 horizonte sem teto', Q, PED, "export const DIAS_MAXIMOS_DA_LINHA_DO_TEMPO = 366", "export const DIAS_MAXIMOS_DA_LINHA_DO_TEMPO = 9999"),
- ('G13 acoes contam a entrega', Q, PED, "        if (x.tipo === 'ENTREGA' || x.efetivada) continue", "        if (x.efetivada) continue"),
- ('G14 acoes contam as efetivadas', Q, PED, "        if (x.tipo === 'ENTREGA' || x.efetivada) continue", "        if (x.tipo === 'ENTREGA') continue"),
- ('G15 cabecalho sem o resumo', G, PED, "{(resumo.porDia.get(dia) ?? 0) > 0 && <div", "{false && <div"),
- ('G16 hoje sem destaque', G, PED, "onHeaderCell: () => ({ style: k === 0 ? { background: 'rgba(234, 88, 12, 0.25)' } : {} }),", "onHeaderCell: () => ({ style: {} }),"),
  # 25/12/2026: o modo exemplo
  ('H1 exemplo em producao', EX, EXE, "    return ambiente !== 'production'", "    return true"),
  ('H2 exemplo nunca', EX, EXE, "    return ambiente !== 'production'", "    return ambiente === 'production'"),
@@ -236,6 +219,25 @@ M = [
  ('T8 quadro com o titulo antigo', PG, PCP, "<Layout title=\"Pedidos\" subtitle=", "<Layout title=\"PCP\" subtitle="),
  ('T9 redirecionamento antigo', CFG, PED, "{ source: '/compras/pedidos', destination: '/producao/pcp', permanent: false }", "{ source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false }"),
  ('T10 aba do quadro com o nome antigo', C, PCP, "{ key: 'pcp', label: 'Quadro', children:", "{ key: 'pcp', label: 'PCP', children:"),
+ # 26/12/2026: todas as categorias, o "—" da categoria que a obra não usa e o relatório por família
+ ('U1 toda categoria se aplica', Q, PED+EXE, "seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r,", "seAplica: true,"),
+ ('U2 o registrado deixa de valer', Q, PED, "seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r,", "seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria),"),
+ ('U3 o que nao se aplica entra na conta', Q, PED+PCP, "        if (!c.seAplica) continue\n", ""),
+ ('U4 tarefa do que nao se aplica', Q, PED, "    if (!p.seAplica) return fora\n", ""),
+ ('U5 colunas so as usadas', SV, PCP+PED, "    return categorias.map((c) => c.chave)\n}", "    return categorias.filter((c) => c.usada).map((c) => c.chave)\n}"),
+ ('U6 item sem calculo nao anula a lista', S, PED, "if (semCalculo.has(venda) || nums.some((n) => !categoriasDoNumero.has(n))) continue", "if (nums.some((n) => !categoriasDoNumero.has(n))) continue"),
+ ('U7 categoria vazia conta como usada', S, PED, "new Set(r.categorias.filter((c) => c.materiais.length > 0).map((c) => c.chave))", "new Set(r.categorias.map((c) => c.chave))"),
+ ('U8 falha vira lista vazia', S, PED, "        } catch {\n            // a leitura que falha", "        } catch {\n            categoriasDoNumero.set(Number(orc.numero), new Set())\n            // a leitura que falha"),
+ ('U9 material sem a familia', S, PED, "familia: orc.familia ?? null })", "familia: null })"),
+ ('U10 relatorio so pelo pcp', A, PED, "if (!(await podeVerModulo(chamador, MODULES.PCP)) && !(await podeVerModulo(chamador, MODULES.ORDERS)))", "if (!(await podeVerModulo(chamador, MODULES.PCP)))"),
+ ('U11 sem o traco', C, PCP, "if (!c.seAplica) return <span", "if (false) return <span"),
+ ('U12 tudo sem familia', RC, PCP, "const chave = x.familia ?? SEM_FAMILIA", "const chave = SEM_FAMILIA"),
+ ('U13 sem familia nao por ultimo', RC, PCP, "return [...grupos.values()].sort((a, b) => (a.chave === SEM_FAMILIA ? 1 : 0) - (b.chave === SEM_FAMILIA ? 1 : 0))", "return [...grupos.values()].reverse()"),
+ ('U14 uma familia nao abre sozinha', RC, PCP, "const escolhida = familia ?? (grupos.length === 1 ? grupos[0].chave : null)", "const escolhida = familia"),
+ ('U15 sem todas as familias', RC, PCP, "{grupos.length > 1 && botao(TODAS_AS_FAMILIAS", "{false && botao(TODAS_AS_FAMILIAS"),
+ ('U16 imprimir sem a classe', RC, PCP, "    document.body.classList.add('imprimindo-relatorio')\n", ""),
+ ('U17 exemplo sem a lista da obra 10', EX, EXE, "categoriasComMaterial: n === 10 ? Object.keys(MATERIAIS_DA_OBRA_10).sort() : null,", "categoriasComMaterial: null,"),
+ ('U18 rotulo da familia ignorado', RC, PCP, "rotuloDe.get(chave) ?? chave", "chave"),
 ]
 vivas=[]
 SO = sys.argv[1:]
