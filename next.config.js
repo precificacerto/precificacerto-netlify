@@ -27,7 +27,8 @@ const nextConfig = {
     return [
       { source: '/atendimentos-ia/orcamentista', destination: '/conectividade-ia', permanent: false },
       // Os Pedidos foram de Compras para Produção (dono do produto, 24/12/2026): o link salvo de /compras/pedidos não quebra. Temporário (307).
-      { source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false },
+      // 26/12/2026: as telas trocaram de nome; o conteúdo daquele endereço (a agenda de compras) é hoje o PCP.
+      { source: '/compras/pedidos', destination: '/producao/pcp', permanent: false },
     ]
   },
   async headers() {

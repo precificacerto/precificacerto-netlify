@@ -94,7 +94,7 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
                 message="Quantos dias ANTES DO FIM DA PRODUÇÃO cada categoria tem de estar preparada, recebida e comprada — e quantos dias a cotação leva antes do limite de compra. O fim da produção é a entrega menos os dias de instalação do orçamento (sem eles, a própria entrega)."
                 description="Exemplo do vidro: preparo (encaixilhar) 5 dias antes, recebimento 10 dias antes, compra 25 dias antes, e 5 dias de cotação (começa 30 dias antes do fim da produção). Perfil de PVC: recebimento 30, compra 50. Vazio é prazo não configurado — não é zero."
             />
-            {!dados.podeEditar && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Você pode ver os prazos, mas não editá-los (permissão do módulo PCP)." />}
+            {!dados.podeEditar && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Você pode ver os prazos, mas não editá-los (permissão do módulo Pedidos)." />}
             {erro && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={erro} data-erro-dos-prazos="" />}
             <Table rowKey="chave" dataSource={dados.categorias} columns={colunas} pagination={false} bordered size="small" scroll={{ x: 'max-content' }} />
             <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
@@ -212,7 +212,7 @@ function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
         <div className="pcp-folha" data-folha-do-pcp="">
             <style>{REGRA_DE_IMPRESSAO}</style>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }} data-legenda-do-pcp="">
-                <strong style={{ marginRight: 8 }}>PCP — {dataBR(dados.hoje)}</strong>
+                <strong style={{ marginRight: 8 }}>Pedidos — {dataBR(dados.hoje)}</strong>
                 {(['RECEBIDO', 'COMPRADO', 'EPOCA_DE_COMPRAR', 'VENCIDO', 'AGUARDANDO'] as const).map((e) => (
                     <span key={e} data-legenda-do-estado={e} data-estado={e} style={{ ...estiloDoEstado(e), borderRadius: 4, padding: '0 8px', fontSize: 12 }}>{ROTULO_NO_PCP[e]}</span>
                 ))}
@@ -243,7 +243,7 @@ export function PainelDoPcp({ dados, aoGravarPrazos }: { dados: DadosDoPcp; aoGr
             <Tabs
                 defaultActiveKey="pcp"
                 items={[
-                    { key: 'pcp', label: 'PCP', children: <QuadroDoPcp dados={dados} /> },
+                    { key: 'pcp', label: 'Quadro', children: <QuadroDoPcp dados={dados} /> },
                     { key: 'prazos', label: 'Prazos por categoria', children: <Prazos key={JSON.stringify(dados.prazos)} dados={dados} aoGravar={aoGravarPrazos} /> },
                 ]}
             />

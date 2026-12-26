@@ -124,17 +124,20 @@ describe('GET /api/producao/pcp', () => {
         expect((await chamar(rotaDoPcp, 'GET')).status).toBe(401)
         expect((await chamar(rotaDoPcp, 'POST')).status).toBe(405)
     })
-    it('o funcionário sem o módulo pcp: 403; com ver: 200 e podeEditar falso; com editar: podeEditar verdadeiro', async () => {
+    // 26/12/2026: o quadro se chama Pedidos, e o módulo que o abre é o `orders` (o rótulo, o endereço e o módulo andam juntos)
+    it('o funcionário sem o módulo orders: 403; com ver: 200 e podeEditar falso; com editar: podeEditar verdadeiro', async () => {
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
         expect((await chamar(rotaDoPcp, 'GET')).status).toBe(403)
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }]
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false }]
         let r = await chamar(rotaDoPcp, 'GET')
         expect(r.status).toBe(200)
         expect(r.corpo.podeEditar).toBe(false)
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }]
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: true }]
         r = await chamar(rotaDoPcp, 'GET')
         expect(r.corpo.podeEditar).toBe(true)
-        // a permissão de OUTRO módulo não abre o PCP
+        // a permissão de OUTRO módulo (o pcp, inclusive) não abre o quadro
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }]
+        expect((await chamar(rotaDoPcp, 'GET')).status).toBe(403)
         estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'stock', can_view: true, can_edit: true }]
         expect((await chamar(rotaDoPcp, 'GET')).status).toBe(403)
     })
@@ -205,7 +208,10 @@ describe('PUT /api/producao/pcp/prazos', () => {
         expect((await chamar(rotaDosPrazos, 'PUT', corpo)).status).toBe(401)
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
         expect((await chamar(rotaDosPrazos, 'POST', corpo)).status).toBe(405)
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }]
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false }]
+        expect((await chamar(rotaDosPrazos, 'PUT', corpo)).status).toBe(403)
+        // 26/12/2026: os prazos moram nos Pedidos — editar o OUTRO módulo (pcp, a agenda) não grava prazo
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }]
         expect((await chamar(rotaDosPrazos, 'PUT', corpo)).status).toBe(403)
         expect(estado.upserts).toEqual([])
     })

@@ -109,15 +109,16 @@ beforeEach(() => {
 })
 
 describe('GET /api/compras/pedidos', () => {
-    it('sem login 401; outro método 405; o funcionário sem o módulo orders 403; com ver, podeEditar falso', async () => {
+    // 26/12/2026: a agenda se chama PCP, e o módulo que a abre é o `pcp`
+    it('sem login 401; outro método 405; o funcionário sem o módulo pcp 403; com ver, podeEditar falso', async () => {
         estado.chamador = null
         expect((await chamar(rota, 'GET')).status).toBe(401)
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
         expect((await chamar(rota, 'POST')).status).toBe(405)
         expect((await chamar(rota, 'GET')).status).toBe(403)
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }]
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: true }]
         expect((await chamar(rota, 'GET')).status).toBe(403)
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false }]
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }]
         const r = await chamar(rota, 'GET')
         expect(r.status).toBe(200)
         expect(r.corpo.podeEditar).toBe(false)
@@ -151,9 +152,14 @@ describe('GET /api/compras/pedidos', () => {
 })
 
 describe('PUT /api/compras/pedidos', () => {
-    it('sem editar orders: 403, nada gravado', async () => {
+    it('sem editar pcp: 403, nada gravado', async () => {
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false }]
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }]
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-24' })).status).toBe(403)
+        // 26/12/2026: a ação é da agenda (PCP) — editar o OUTRO módulo (orders, o quadro) não grava a ação
+        estado.db.user_module_permissions = [
+            { user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }, { user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: true },
+        ]
         expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-24' })).status).toBe(403)
         expect(estado.upserts).toHaveLength(0)
     })
@@ -240,12 +246,12 @@ describe('o PCP e os Pedidos leem o MESMO estado', () => {
         expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'REABRIR' })).status).toBe(200)
         expect(await celulaNoPcp(`${V1}/PERFIL`)).toMatchObject({ status: 'ABERTO', compradoEm: null, recebidoEm: null })
     })
-    it('o PCP sem o módulo de pedidos lê o estado do mesmo jeito (a permissão de ver pedidos só diz se a tela de Pedidos abre)', async () => {
+    it('o quadro (Pedidos) sem o módulo da agenda (PCP) lê o estado do mesmo jeito (a permissão só diz se a outra tela abre)', async () => {
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }]
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false }]
         const r = await chamar(rotaDoPcp, 'GET')
         expect(r.status).toBe(200)
-        expect(r.corpo.podeVerPedidos).toBe(false)
+        expect(r.corpo.podeVerPcp).toBe(false)
         expect((r.corpo.pedidos as Celula[]).find((c) => c.chave === `${V1}/VIDRO`)).toMatchObject({ status: 'COMPRADO', compradoEm: '2026-12-20' })
     })
 })

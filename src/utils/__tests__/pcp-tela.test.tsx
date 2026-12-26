@@ -18,16 +18,17 @@ Object.defineProperty(window, 'matchMedia', {
 
 let PODE_VER = true
 jest.mock('next/router', () => ({ useRouter: () => ({ replace: () => Promise.resolve(true), push: () => Promise.resolve(true), query: {} }) }))
-jest.mock('@/components/layout/layout.component', () => ({ Layout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
+jest.mock('@/components/layout/layout.component', () => ({ Layout: ({ children, title }: { children: React.ReactNode; title?: string }) => <div data-titulo-da-pagina={title}>{children}</div> }))
 jest.mock('@/hooks/use-permissions.hook', () => ({
     ...jest.requireActual('@/hooks/use-permissions.hook'),
-    usePermissions: () => ({ canView: (m: string) => m === 'pcp' && PODE_VER, canEdit: () => PODE_VER }),
+    usePermissions: () => ({ canView: (m: string) => m === 'orders' && PODE_VER, canEdit: () => PODE_VER }),
 }))
 
 import { montarPedidos, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const Pcp = require('@/pages/producao/pcp').default as React.ComponentType
+// 26/12/2026: o quadro se chama Pedidos e mora em /producao/pedidos
+const Pcp = require('@/pages/producao/pedidos').default as React.ComponentType
 const { abreviarCategoria } = require('@/page-parts/pcp/pcp.component') as { abreviarCategoria: (r: string) => string }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -90,7 +91,7 @@ describe('o PCP: uma visão só, DATA | DIA DA SEMANA | CLIENTE | categorias, qu
     it('chama a rota; o calendário não é mais aba (PCP e Prazos); as colunas na ordem pedida; as linhas pela entrega', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/producao/pcp')
-        expect(Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['PCP', 'Prazos por categoria'])
+        expect(Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['Quadro', 'Prazos por categoria'])
         const titulos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')).map((th) => th.querySelector('.pcp-rotulo-cheio')?.textContent ?? th.textContent)
         expect(titulos).toEqual(['Data', 'Dia', 'Cliente', 'Perfil', 'Vidro', 'Ferragens'])
         expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v3', 'v1', 'v2'])
@@ -171,7 +172,13 @@ describe('o PCP: uma visão só, DATA | DIA DA SEMANA | CLIENTE | categorias, qu
 })
 
 describe('a página sem o módulo', () => {
-    it('sem ver o pcp, a página não chama a rota e diz que não há acesso', async () => {
+    // 26/12/2026 (dono do produto): "aonde está hoje PCP, nós vamos trocar para pedidos" — o quadro se chama Pedidos, com o módulo orders
+    it('o quadro se chama Pedidos; a primeira aba é o Quadro, e a legenda diz Pedidos', async () => {
+        const host = await montar()
+        expect(host.querySelector('[data-titulo-da-pagina]')?.getAttribute('data-titulo-da-pagina')).toBe('Pedidos')
+        expect(host.querySelector('[data-legenda-do-pcp] strong')?.textContent).toMatch(/^Pedidos — /)
+    })
+    it('sem ver os pedidos (módulo orders), a página não chama a rota e diz que não há acesso', async () => {
         PODE_VER = false
         const host = await montar()
         expect(host.textContent).toContain('Você não tem acesso a este módulo.')

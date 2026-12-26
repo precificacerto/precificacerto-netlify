@@ -271,7 +271,7 @@ export function AgendaDoComprador({ dados, aoAgir, lerMateriais }: Props) {
         <div className="pcp-folha">
             <style>{REGRA_DE_IMPRESSAO}</style>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12, color: TEMA.texto }} data-legenda="">
-                <strong style={{ marginRight: 6 }}>Pedidos — {dataBR(dados.hoje)}</strong>
+                <strong style={{ marginRight: 6 }}>PCP — {dataBR(dados.hoje)}</strong>
                 {ORDEM_DOS_ESTADOS.map((e) => <span key={e} data-legenda-do-estado={e} data-estado={e} style={{ ...legenda, ...estiloDoEstado(e) }}>{ROTULO_DO_ESTADO_NO_PCP[e]}</span>)}
                 <span data-legenda-dos-marcos="" style={{ ...legenda, background: COR_DOS_MARCOS.INSTALACAO.fundo, color: COR_DOS_MARCOS.INSTALACAO.texto }}>instalação</span>
                 <span style={{ ...legenda, background: COR_DOS_MARCOS.PRODUCAO.fundo, color: COR_DOS_MARCOS.PRODUCAO.texto }}>fim da produção</span>
@@ -330,7 +330,7 @@ export function PainelDosPedidos(props: Props) {
     return (
         <>
             {dados.avisos.map((a) => <Alert key={a} type="warning" showIcon style={{ marginBottom: 12 }} message={a} data-aviso-dos-pedidos="" />)}
-            {!dados.podeEditar && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Você pode ver os pedidos, mas não marcá-los como comprados ou recebidos (permissão do módulo Pedidos)." />}
+            {!dados.podeEditar && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Você pode ver a agenda, mas não marcar o material como comprado ou recebido (permissão do módulo PCP)." />}
             <AgendaDoComprador {...props} />
         </>
     )
@@ -344,10 +344,10 @@ export function usePedidosDeCompra() {
         try {
             const r = await fetch('/api/compras/pedidos')
             const corpo = await r.json().catch(() => ({}))
-            if (!r.ok) { setErro(corpo.error ?? `Falha ao ler os pedidos (${r.status}).`); return }
+            if (!r.ok) { setErro(corpo.error ?? `Falha ao ler o PCP (${r.status}).`); return }
             setErro(null); setDados(corpo as DadosDosPedidos)
         } catch {
-            setErro('Falha ao ler os pedidos.')
+            setErro('Falha ao ler o PCP.')
         }
     }, [])
     const aoAgir = useCallback<Props['aoAgir']>(async (corpo) => {

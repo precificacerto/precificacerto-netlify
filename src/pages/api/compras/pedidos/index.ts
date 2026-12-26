@@ -1,9 +1,9 @@
 /**
  * /api/compras/pedidos — os PEDIDOS DE COMPRA (dono do produto, 24/12/2026: "Esses pedidos, eles vão existir a partir do PCP"). Um por obra ×
  * categoria, com as datas limite do PCP (relidas na hora) e o que já foi comprado e recebido.
- *  - GET: login (`getCallerContext`) e o módulo `orders` (ver), conferidos no servidor. Sem a migração 20261224000002, responde 200 com os
+ *  - GET: login (`getCallerContext`) e o módulo `pcp` (ver, desde 26/12/2026: a tela se chama PCP), conferidos no servidor. Sem a migração 20261224000002, responde 200 com os
  *    pedidos em aberto, `estrutura.pedidos` falso e o aviso nomeado — nunca 500.
- *  - PUT: o módulo `orders` (editar); o corpo é validado (`validarAcao`: venda, categoria do catálogo, ação, data até hoje; nada de tenant no
+ *  - PUT: o módulo `pcp` (editar); o corpo é validado (`validarAcao`: venda, categoria do catálogo, ação, data até hoje; nada de tenant no
  *    corpo) e a venda tem de ser obra efetivada do tenant do chamador. Sem a migração: 409 com o aviso, nada gravado.
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
@@ -23,7 +23,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const hoje = hojeEmSaoPaulo()
     try {
         if (req.method === 'PUT') {
-            if (!(await podeEditarModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })
+            if (!(await podeEditarModulo(chamador, MODULES.PCP))) return res.status(403).json({ error: 'Sem permissão para editar o PCP.' })
             const categorias = await lerCategoriasDoPcp(caller.tenant_id)
             const v = validarAcao(req.body, new Set(categorias.map((c) => c.chave)), hoje)
             if (!v.ok) return res.status(400).json({ error: v.erro })
@@ -32,9 +32,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             if (g.recusa) return res.status(400).json({ error: g.recusa })
             return res.status(200).json({ estado: g.estado })
         }
-        if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })
+        if (!(await podeVerModulo(chamador, MODULES.PCP))) return res.status(403).json({ error: 'Sem permissão para ver o PCP.' })
         // o MESMO leitor do PCP (`lerQuadroDoPcp`)
-        const [quadro, podeEditar] = await Promise.all([lerQuadroDoPcp(caller.tenant_id, hoje), podeEditarModulo(chamador, MODULES.ORDERS)])
+        const [quadro, podeEditar] = await Promise.all([lerQuadroDoPcp(caller.tenant_id, hoje), podeEditarModulo(chamador, MODULES.PCP)])
         return res.status(200).json({ ...quadro, podeEditar })
     } catch (e) {
         if (e instanceof FalhaNaLeituraDoPcp) return res.status(502).json({ error: `Falha ao ler ${e.onde}` })

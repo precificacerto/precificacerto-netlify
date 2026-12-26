@@ -127,6 +127,8 @@ const Nav = () => {
     // 06/12/2026 (dono do produto): "Relatórios sai do comercial e vai para o menu estoque"; e só a Conectividade I.A. leva "I.A." no menu
     { key: 'relatorios-ia', label: 'Relatórios', icon: 'bar-chart', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, section: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     // 24/12/2026 (dono do produto): "uma seção chamada PCP, Programa de Controle de Produção. Que vai ficar dentro da seção Menu Produção, PCP."
+    // 26/12/2026 (dono do produto): as duas telas trocaram de nome; o rótulo, o endereço e o módulo andam juntos — PCP é a agenda do dia
+    // (/producao/pcp, módulo `pcp`) e Pedidos é o quadro do material por obra (/producao/pedidos, módulo `orders`).
     { key: 'pcp', label: 'PCP', icon: 'project', href: ROUTES.PCP, section: 'estoque', module: MODULES.PCP },
     // 03/12/2026: PEDIDOS saiu de Comercial e foi para COMPRAS. 24/12/2026 (dono do produto): a demonstração virou os PEDIDOS DE COMPRA reais
     // (um por venda efetivada, as categorias em colunas) e "vamos jogar as seções do menu compras (pedidos) dentro do menu produção" — ao lado

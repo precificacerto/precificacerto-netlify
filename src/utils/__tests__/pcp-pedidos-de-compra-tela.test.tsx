@@ -18,10 +18,10 @@ Object.defineProperty(window, 'matchMedia', {
 
 let PODE_VER = true
 jest.mock('next/router', () => ({ useRouter: () => ({ replace: () => Promise.resolve(true), push: () => Promise.resolve(true), query: {} }) }))
-jest.mock('@/components/layout/layout.component', () => ({ Layout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
+jest.mock('@/components/layout/layout.component', () => ({ Layout: ({ children, title }: { children: React.ReactNode; title?: string }) => <div data-titulo-da-pagina={title}>{children}</div> }))
 jest.mock('@/hooks/use-permissions.hook', () => ({
     ...jest.requireActual('@/hooks/use-permissions.hook'),
-    usePermissions: () => ({ canView: (m: string) => m === 'orders' && PODE_VER, canEdit: () => PODE_VER }),
+    usePermissions: () => ({ canView: (m: string) => m === 'pcp' && PODE_VER, canEdit: () => PODE_VER }),
 }))
 
 import { montarPedidos } from '@/utils/pcp/pedidos-de-compra'
@@ -29,7 +29,8 @@ import { ALTURA_DA_LINHA, ALTURA_DO_DOMINGO, TEMA, linhasQueCabem } from '@/page
 import type { ObraDoPcp, PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const Pedidos = require('@/pages/producao/pedidos').default as React.ComponentType
+// 26/12/2026: a agenda se chama PCP e mora em /producao/pcp
+const Pedidos = require('@/pages/producao/pcp').default as React.ComponentType
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const V1 = '11111111-1111-4111-8111-111111111111'
@@ -296,15 +297,21 @@ describe('clicar no material abre a categoria: a obra, as datas e as ações', (
         expect(document.querySelector('.ant-modal [data-material="SF92/WOLFF"]')?.textContent).toContain('12,5 m')
         expect(document.querySelector('.ant-modal-title')?.textContent).toBe('Materiais — Vidro')
     })
-    it('sem o módulo orders, a página não chama a rota', async () => {
+    // 26/12/2026 (dono do produto): "aonde está pedidos, nós vamos trocar para pcp" — a agenda se chama PCP, e quem a abre é o módulo pcp
+    it('a agenda se chama PCP; a legenda diz PCP', async () => {
+        const host = await montar()
+        expect(host.querySelector('[data-titulo-da-pagina]')?.getAttribute('data-titulo-da-pagina')).toBe('PCP')
+        expect(host.querySelector('[data-legenda] strong')?.textContent).toBe('PCP — 24/12/2026')
+    })
+    it('sem o módulo pcp, a página não chama a rota', async () => {
         PODE_VER = false
         const host = await montar()
         expect(chamadas).toHaveLength(0)
         expect(host.textContent).toContain('Você não tem acesso a este módulo.')
     })
-    it('o endereço antigo /compras/pedidos redireciona para /producao/pedidos', async () => {
+    it('o endereço antigo /compras/pedidos (a agenda de compras) redireciona para /producao/pcp, onde a agenda mora desde 26/12/2026', async () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const cfg = require('../../../next.config.js') as { redirects: () => Promise<Array<{ source: string; destination: string; permanent: boolean }>> }
-        expect(await cfg.redirects()).toContainEqual({ source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false })
+        expect(await cfg.redirects()).toContainEqual({ source: '/compras/pedidos', destination: '/producao/pcp', permanent: false })
     })
 })

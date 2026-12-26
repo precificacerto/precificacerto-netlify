@@ -1,6 +1,6 @@
 /**
  * PUT /api/producao/pcp/prazos — grava os prazos por categoria do PCP (dono do produto, 24/12/2026: "nós precisamos inserir ou detalhar,
- * instruir previsão de data de compra que antecede o limite da previsão de entrega"). Login, módulo `pcp` (editar), tenant do chamador em toda
+ * instruir previsão de data de compra que antecede o limite da previsão de entrega"). Login, módulo `orders` (editar), tenant do chamador em toda
  * gravação, a categoria tem de estar no catálogo, e os dias validados (`validarPrazos`) antes do banco, que confere de novo pelas CHECKs.
  * Limpar um prazo é mandá-lo nulo: não há caminho de apagar. Sem a migração 20261224000001: 409 com o aviso nomeado, nada gravado.
  */
@@ -15,7 +15,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method !== 'PUT') { res.setHeader('Allow', 'PUT'); return res.status(405).json({ error: 'Método não permitido' }) }
     const caller = await getCallerContext(req, res)
     if (!caller) return
-    if (!(await podeEditarModulo(caller as ChamadorAutorizado, MODULES.PCP))) return res.status(403).json({ error: 'Sem permissão para editar o PCP.' })
+    if (!(await podeEditarModulo(caller as ChamadorAutorizado, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })
     try {
         const categorias = await lerCategoriasDoPcp(caller.tenant_id)
         const v = validarPrazos(req.body, new Set(categorias.map((c) => c.chave)))

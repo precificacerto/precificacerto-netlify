@@ -17,7 +17,7 @@ export function exemploDisponivel(ambiente: string | undefined = process.env.NEX
     return ambiente !== 'production'
 }
 
-export const FAIXA_DO_EXEMPLO = 'Dados de exemplo — nada é gravado. As ações mudam só esta tela (e o PCP, nesta aba do navegador).'
+export const FAIXA_DO_EXEMPLO = 'Dados de exemplo — nada é gravado. As ações mudam só o PCP e os Pedidos, nesta aba do navegador.'
 
 export const CATEGORIAS_DO_EXEMPLO = [
     { chave: 'PERFIL', rotulo: 'Perfil', ordem: 1, usada: true },

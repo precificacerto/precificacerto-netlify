@@ -24,10 +24,11 @@ jest.mock('@/hooks/use-permissions.hook', () => ({
     ...jest.requireActual('@/hooks/use-permissions.hook'),
     usePermissions: () => ({ canView: () => true, canEdit: () => true }),
 }))
+// 26/12/2026: os nomes trocaram — a agenda é o PCP (/producao/pcp) e o quadro são os Pedidos (/producao/pedidos)
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const Pedidos = require('@/pages/producao/pedidos').default as React.ComponentType
+const Pedidos = require('@/pages/producao/pcp').default as React.ComponentType
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const Pcp = require('@/pages/producao/pcp').default as React.ComponentType
+const Pcp = require('@/pages/producao/pedidos').default as React.ComponentType
 
 const HOJE = '2026-12-25'
 

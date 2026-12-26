@@ -20,13 +20,14 @@ Sétima rodada (25/12/2026: a agenda vertical do comprador e o cronograma entreg
 com ela as mutações dela (I2, I3, I4, I5, I6, I8, I9, I10, I11, I12, I13, I14, I17, J1, J25, J26, J2, J3, J4, J5, J6, J7, J8, J16, J17, J18, J19, J20, J22, J23); entraram 34 (K1–K34).
 Oitava rodada (25/12/2026: o tema escuro do sistema, a altura padrão, o "+N"): saíram as que o trecho novo tirou (K20, K26, K27, K28, K34); entraram
 16 (L1–L16).
-Nona rodada (26/12/2026: os cinco estados — aguardando transparente com borda, época de comprar amarela): entraram 12 (M1–M12); a I1 saiu (o mapa de cores mudou; a M5 a substitui)."""
+Nona rodada (26/12/2026: os cinco estados — aguardando transparente com borda, época de comprar amarela): entraram 12 (M1–M12); a I1 saiu (o mapa de cores mudou; a M5 a substitui).
+Décima rodada (26/12/2026: a troca de nomes PCP ↔ Pedidos): a D32 seguiu a página (o quadro); entraram 10 (T1–T10)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
 V='src/pages/vendas/index.tsx'; P='src/utils/pcp/previsao-de-entrega.ts'; D='src/utils/pcp/datas-do-pcp.ts'; C='src/page-parts/pcp/pcp.component.tsx'
 Q='src/utils/pcp/pedidos-de-compra.ts'; EX='src/utils/pcp/pcp-exemplo.ts'; MX='src/page-parts/pcp/modo-exemplo.component.tsx'; SV='src/lib/pcp/pcp-servidor.ts'; S='src/lib/pcp/pedidos-de-compra-servidor.ts'; I='src/pages/api/compras/pedidos/index.ts'
-A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
+A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PP='src/pages/producao/pcp.tsx'; AP='src/pages/api/producao/pcp/index.ts'; APZ='src/pages/api/producao/pcp/prazos.ts'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
 VAL='src/utils/validade-do-orcamento.ts'; NAV='src/components/layout/nav.component.tsx'; GAV='src/components/layout/mobile-more-drawer.component.tsx'
 CFG='next.config.js'
 T='src/utils/__tests__/'
@@ -92,7 +93,7 @@ M = [
  ('D23 PUT sem 409', I, PED, "            if (!g.estrutura) return res.status(409).json({ error: AVISO_PEDIDOS_SEM_ESTRUTURA })\n", ""),
  ('D25 materiais sem modulo', A, PED, "    if (!(await podeVerModulo(caller as ChamadorAutorizado, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para ver os pedidos.' })\n", ""),
  ('D31 reabrir com data', G, PED, "body: JSON.stringify(corpo.data === null ? { vendaId: corpo.vendaId, categoria: corpo.categoria, acao: corpo.acao } : corpo)", "body: JSON.stringify(corpo)"),
- ('D32 pagina sem modulo', PG, PED, "useEffect(() => { if (podeVer) void carregar() }, [podeVer, carregar])", "useEffect(() => { void carregar() }, [podeVer, carregar])"),
+ ('D32 pagina sem modulo', PG, PCP, "useEffect(() => { if (podeVer) void carregar() }, [podeVer, carregar])", "useEffect(() => { void carregar() }, [podeVer, carregar])"),
  # 24/12/2026, as respostas do dono do produto ao #639: o pedido inteiro, a validade que some, o menu
  ('E1 completo com uma recebida', Q, PED, "p.situacao = p.total > 0 && p.recebidas === p.total ? 'COMPLETO'", "p.situacao = p.recebidas > 0 ? 'COMPLETO'"),
  ('E2 comprado nao conta', Q, PED, "        if (c.status !== 'ABERTO') p.compradas += 1\n", ""),
@@ -224,6 +225,17 @@ M = [
  ('M10 impressao sem a borda do aguardando', C, PED, "\n  .pcp-folha [data-estado=\"AGUARDANDO\"] { color: #374151 !important; border-color: #374151 !important; }", ""),
  ('M11 legenda do pcp sem o aguardando', C, PCP, "'EPOCA_DE_COMPRAR', 'VENCIDO', 'AGUARDANDO'] as const).map", "'EPOCA_DE_COMPRAR', 'VENCIDO'] as const).map"),
  ('M12 legenda dos pedidos fora da funcao', G, PED, "style={{ ...legenda, ...estiloDoEstado(e) }}", "style={{ ...legenda }}"),
+ # 26/12/2026: a troca de nomes (o quadro é Pedidos, módulo orders; a agenda é PCP, módulo pcp)
+ ('T1 quadro aberto pelo modulo pcp', PG, PCP, "const podeVer = canView(MODULES.ORDERS)", "const podeVer = canView(MODULES.PCP)"),
+ ('T2 agenda aberta pelo modulo orders', PP, PED, "const podeVer = canView(MODULES.PCP)", "const podeVer = canView(MODULES.ORDERS)"),
+ ('T3 rota do quadro pelo modulo pcp', AP, PCP+PED, "if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403)", "if (!(await podeVerModulo(chamador, MODULES.PCP))) return res.status(403)"),
+ ('T4 rota da agenda pelo modulo orders', I, PED, "if (!(await podeVerModulo(chamador, MODULES.PCP))) return res.status(403)", "if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403)"),
+ ('T5 prazos pelo modulo pcp', APZ, PCP, "if (!(await podeEditarModulo(caller as ChamadorAutorizado, MODULES.ORDERS)))", "if (!(await podeEditarModulo(caller as ChamadorAutorizado, MODULES.PCP)))"),
+ ('T6 acao da agenda pelo modulo orders', I, PED, "if (!(await podeEditarModulo(chamador, MODULES.PCP))) return res.status(403)", "if (!(await podeEditarModulo(chamador, MODULES.ORDERS))) return res.status(403)"),
+ ('T7 agenda com o titulo antigo', PP, PED, "<Layout title=\"PCP\" subtitle=", "<Layout title=\"Pedidos\" subtitle="),
+ ('T8 quadro com o titulo antigo', PG, PCP, "<Layout title=\"Pedidos\" subtitle=", "<Layout title=\"PCP\" subtitle="),
+ ('T9 redirecionamento antigo', CFG, PED, "{ source: '/compras/pedidos', destination: '/producao/pcp', permanent: false }", "{ source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false }"),
+ ('T10 aba do quadro com o nome antigo', C, PCP, "{ key: 'pcp', label: 'Quadro', children:", "{ key: 'pcp', label: 'PCP', children:"),
 ]
 vivas=[]
 SO = sys.argv[1:]
