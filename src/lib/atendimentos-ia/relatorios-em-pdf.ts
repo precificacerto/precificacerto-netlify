@@ -127,6 +127,49 @@ class Folha {
 }
 
 const AMARELO: [number, number, number] = [150, 100, 0]
+const CINZA: [number, number, number] = [90, 90, 90]
+
+/**
+ * O RELATÓRIO COMO BLOCOS (dono do produto, 26/12/2026: "os relatórios abrem como se já fossem um arquivo numa folha, quando deveriam abrir no
+ * DISPLAY, na tela. Se a pessoa quiser, clica em GERAR PDF"). Cada relatório é montado UMA vez, por uma função pura (`documentoDo…`), numa lista
+ * de blocos — título, parágrafo, tabela, o respiro, a esquadria do orientativo e o grupo recolhível. O PDF desenha esses blocos na folha
+ * (`desenhar`); a TELA desenha os MESMOS blocos em HTML (`relatorio-na-tela.component.tsx`). Os números saem de um lugar só: a tela e o PDF
+ * dizem a mesma coisa por construção (`copia-divergente`).
+ */
+export type TomDoParagrafo = 'normal' | 'aviso' | 'nota'
+export type ColunaDoRelatorio = { titulo: string; w: number; alinha?: 'right' }
+export type BlocoDoRelatorio =
+    | { tipo: 'titulo'; texto: string }
+    | { tipo: 'paragrafo'; texto: string; tom: TomDoParagrafo; /** mm livres exigidos antes, no PDF (o bloco do código no corte) */ cabe?: number }
+    | { tipo: 'tabela'; colunas: readonly ColunaDoRelatorio[]; linhas: string[][]; respiro: number }
+    | { tipo: 'respiro' }
+    | { tipo: 'item'; esquadria: EsquadriaDoOrientativo; novaPagina: boolean }
+    | { tipo: 'grupo'; titulo: string; blocos: BlocoDoRelatorio[] }
+export type DocumentoDoRelatorio = { titulo: string; blocos: BlocoDoRelatorio[] }
+const titulo = (texto: string): BlocoDoRelatorio => ({ tipo: 'titulo', texto })
+const paragrafo = (texto: string, tom: TomDoParagrafo = 'normal'): BlocoDoRelatorio => ({ tipo: 'paragrafo', texto, tom })
+const tabela = (colunas: readonly ColunaDoRelatorio[], linhas: string[][], respiro = 0): BlocoDoRelatorio => ({ tipo: 'tabela', colunas, linhas, respiro })
+const RESPIRO: BlocoDoRelatorio = { tipo: 'respiro' }
+const COR_DO_TOM: Record<TomDoParagrafo, [number, number, number]> = { normal: [0, 0, 0], aviso: AMARELO, nota: CINZA }
+
+/** Desenha os blocos na folha, na ordem: o PDF é só isto. */
+function desenhar(f: Folha, blocos: readonly BlocoDoRelatorio[]) {
+    for (const b of blocos) {
+        if (b.tipo === 'titulo') f.titulo2(b.texto)
+        else if (b.tipo === 'paragrafo') { if (b.cabe) f.cabe(b.cabe); f.paragrafo(b.texto, COR_DO_TOM[b.tom]) }
+        else if (b.tipo === 'tabela') f.tabela(b.colunas, b.linhas, b.respiro)
+        else if (b.tipo === 'respiro') respirar(f)
+        else if (b.tipo === 'item') { f.extra = () => topoDaEsquadria(f, b.esquadria); if (b.novaPagina) f.novaPagina(); else topoDaEsquadria(f, b.esquadria) }
+        else { f.titulo2(b.titulo); desenhar(f, b.blocos) }
+    }
+}
+/** O PDF de um documento: a folha com o cabeçalho, os blocos e o rodapé. */
+export function pdfDoDocumento(d: DocumentoDoRelatorio, c: CabecalhoDoRelatorio): Uint8Array {
+    const f = new Folha(d.titulo, c)
+    desenhar(f, d.blocos)
+    f.extra = null
+    return f.fechar()
+}
 /** O RESPIRO ENTRE OS PERFIS, em mm (dono do produto, 22/11/2026): cada perfil, com a sua linha e a sua Observação, é um bloco, e há espaço entre os blocos. */
 export const RESPIRO_ENTRE_PERFIS = 3
 /** A categoria dos perfis no relatório de materiais: as linhas dela levam o respiro. */
@@ -155,63 +198,69 @@ export const textoDoTotal = (nome: string, t: TotalDoGrupo) =>
  * O relatório de materiais em PDF: uma tabela por categoria (a da tabela de onde o preço saiu), na ordem da base de conhecimento, com o total
  * dela; à parte, os ambíguos e os sem categoria, cada um com o motivo; no fim, o total geral do pedido.
  */
-export function pdfDoRelatorioDeMateriais(r: RelatorioDeMateriais & Extras & { modo?: RotuloDoModo }, c: CabecalhoDoRelatorio): Uint8Array {
-    const f = new Folha('Relatório de materiais', c)
-    const ag = !!c.agrupado
-    const colunas = ag ? COLUNAS_DE_MATERIAL_AGRUPADO : COLUNAS_DE_MATERIAL
+export function documentoDoRelatorioDeMateriais(r: RelatorioDeMateriais & Extras & { modo?: RotuloDoModo }, agrupado: boolean): DocumentoDoRelatorio {
+    const blocos: BlocoDoRelatorio[] = []
+    const doc = { titulo: 'Relatório de materiais', blocos }
+    const colunas = agrupado ? COLUNAS_DE_MATERIAL_AGRUPADO : COLUNAS_DE_MATERIAL
     // 0107: o modo de custo do perfil, logo abaixo do cabeçalho, com a linha explicativa do dono do produto
-    if (ag) f.paragrafo(NOTA_DO_AGRUPADO, [90, 90, 90])
-    if (r.modo) f.paragrafo(`Custo do perfil: ${r.modo}. ${EXPLICACAO_DO_MODO[r.modo]}`)
-    if (r.itensSemCalculo.length) f.paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: os materiais não estão neste relatório.`, AMARELO)
-    for (const a of r.avisos ?? []) f.paragrafo(a, AMARELO)
-    if (!r.categorias.length && !r.semCategoria.length && !r.ambiguos.length) { f.paragrafo('Nenhum material calculado neste orçamento.'); return f.fechar() }
+    if (agrupado) blocos.push(paragrafo(NOTA_DO_AGRUPADO, 'nota'))
+    if (r.modo) blocos.push(paragrafo(`Custo do perfil: ${r.modo}. ${EXPLICACAO_DO_MODO[r.modo]}`))
+    if (r.itensSemCalculo.length) blocos.push(paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: os materiais não estão neste relatório.`, 'aviso'))
+    for (const a of r.avisos ?? []) blocos.push(paragrafo(a, 'aviso'))
+    if (!r.categorias.length && !r.semCategoria.length && !r.ambiguos.length) { blocos.push(paragrafo('Nenhum material calculado neste orçamento.')); return doc }
     for (const cat of r.categorias) {
-        f.titulo2(cat.rotulo)
-        f.tabela(colunas, cat.materiais.map((m) => linhaDeMaterial(m, undefined, ag)), cat.chave === CATEGORIA_DOS_PERFIS ? RESPIRO_ENTRE_PERFIS : 0)
-        f.paragrafo(textoDoTotal(`Total de ${cat.rotulo}`, cat.total))
+        blocos.push(titulo(cat.rotulo))
+        blocos.push(tabela(colunas, cat.materiais.map((m) => linhaDeMaterial(m, undefined, agrupado)), cat.chave === CATEGORIA_DOS_PERFIS ? RESPIRO_ENTRE_PERFIS : 0))
+        blocos.push(paragrafo(textoDoTotal(`Total de ${cat.rotulo}`, cat.total)))
     }
     if (r.ambiguos.length) {
-        f.titulo2('Em mais de uma categoria')
-        f.tabela(colunas, r.ambiguos.map((a) => linhaDeMaterial(a, `${a.descricao ?? '—'} (${a.categorias.join(', ')}: ${a.motivo})`, ag)))
+        blocos.push(titulo('Em mais de uma categoria'))
+        blocos.push(tabela(colunas, r.ambiguos.map((a) => linhaDeMaterial(a, `${a.descricao ?? '—'} (${a.categorias.join(', ')}: ${a.motivo})`, agrupado))))
     }
     if (r.semCategoria.length) {
-        f.titulo2('Sem categoria')
-        f.tabela(colunas, r.semCategoria.map((m) => linhaDeMaterial(m, `${m.descricao ?? '—'} (${m.motivo})`, ag)))
+        blocos.push(titulo('Sem categoria'))
+        blocos.push(tabela(colunas, r.semCategoria.map((m) => linhaDeMaterial(m, `${m.descricao ?? '—'} (${m.motivo})`, agrupado))))
     }
-    f.titulo2('Total geral')
-    f.paragrafo(textoDoTotal('Total geral do pedido', r.totalGeral))
-    return f.fechar()
+    blocos.push(titulo('Total geral'))
+    blocos.push(paragrafo(textoDoTotal('Total geral do pedido', r.totalGeral)))
+    return doc
+}
+export function pdfDoRelatorioDeMateriais(r: RelatorioDeMateriais & Extras & { modo?: RotuloDoModo }, c: CabecalhoDoRelatorio): Uint8Array {
+    return pdfDoDocumento(documentoDoRelatorioDeMateriais(r, !!c.agrupado), c)
 }
 
 const COLUNAS_DE_CORTE = [{ titulo: 'Medida', w: 40, alinha: 'right' as const }, { titulo: 'Corte', w: 50 }, { titulo: 'Posição', w: 56 }, { titulo: 'Quantidade', w: 40, alinha: 'right' as const }]
 /** O AGRUPADO (0111): mais a ORIGEM (orçamento nº / cliente) em cada linha somada. */
 const COLUNAS_DE_CORTE_AGRUPADO = [{ titulo: 'Medida', w: 26, alinha: 'right' as const }, { titulo: 'Corte', w: 30 }, { titulo: 'Posição', w: 34 }, { titulo: 'Quantidade', w: 26, alinha: 'right' as const }, { titulo: 'Origem (nº / cliente)', w: 70 }]
 
-function blocoDoCodigo(f: Folha, k: CodigoDoCorte, agrupado = false) {
-    f.cabe(20)
-    f.paragrafo(`${k.codigo}${k.descricao ? ` — ${k.descricao}` : ''} (${k.perfil})${k.cor ? ` · ${k.cor}` : ''}`)
-    f.tabela(agrupado ? COLUNAS_DE_CORTE_AGRUPADO : COLUNAS_DE_CORTE, k.linhas.map((l) => [mm(l.comprimento_mm), l.corte ?? '—', l.posicao ?? '—', String(l.quantidade), ...(agrupado ? [l.origem ?? '—'] : [])]))
-    if ('semPlano' in k.plano) { f.paragrafo(`Sem plano de barras: ${k.plano.semPlano.replace(/\.$/, '')}.`, AMARELO); return }
+function blocosDoCodigo(k: CodigoDoCorte, agrupado = false): BlocoDoRelatorio[] {
+    const blocos: BlocoDoRelatorio[] = [{ tipo: 'paragrafo', texto: `${k.codigo}${k.descricao ? ` — ${k.descricao}` : ''} (${k.perfil})${k.cor ? ` · ${k.cor}` : ''}`, tom: 'normal', cabe: 20 }]
+    blocos.push(tabela(agrupado ? COLUNAS_DE_CORTE_AGRUPADO : COLUNAS_DE_CORTE, k.linhas.map((l) => [mm(l.comprimento_mm), l.corte ?? '—', l.posicao ?? '—', String(l.quantidade), ...(agrupado ? [l.origem ?? '—'] : [])])))
+    if ('semPlano' in k.plano) { blocos.push(paragrafo(`Sem plano de barras: ${k.plano.semPlano.replace(/\.$/, '')}.`, 'aviso')); return blocos }
     const p = k.plano
-    f.paragrafo(`Barra de ${mm(p.barra_mm)}, serra de ${mm(p.serra_mm)}: ${p.n_barras} ${p.n_barras === 1 ? 'barra' : 'barras'}, uso da barra de ${pct(p.aproveitamento_pct)}`)
-    p.barras.forEach((b, i) => f.paragrafo(`Barra ${i + 1}: ${b.pecas_mm.map(mm).join(' + ')} · sobra ${mm(b.sobra_mm)}`))
+    blocos.push(paragrafo(`Barra de ${mm(p.barra_mm)}, serra de ${mm(p.serra_mm)}: ${p.n_barras} ${p.n_barras === 1 ? 'barra' : 'barras'}, uso da barra de ${pct(p.aproveitamento_pct)}`))
+    p.barras.forEach((b, i) => blocos.push(paragrafo(`Barra ${i + 1}: ${b.pecas_mm.map(mm).join(' + ')} · sobra ${mm(b.sobra_mm)}`)))
+    return blocos
 }
 /** O respiro depois do bloco de um perfil (o código e o plano dele) — o próximo perfil começa separado. */
 const respirar = (f: Folha) => { f.y += RESPIRO_ENTRE_PERFIS }
 
-/** O relatório de corte em PDF: por categoria, cada código com as peças a cortar e o plano de barras gravado. */
+/** O relatório de corte: por categoria, cada código com as peças a cortar e o plano de barras gravado. */
+export function documentoDoRelatorioDeCorte(r: RelatorioDeCorte & Extras, agrupado: boolean): DocumentoDoRelatorio {
+    const blocos: BlocoDoRelatorio[] = []
+    if (agrupado) blocos.push(paragrafo(NOTA_DO_AGRUPADO, 'nota'))
+    for (const a of r.avisos ?? []) blocos.push(paragrafo(a, 'aviso'))
+    if (r.itensSemCalculo.length) blocos.push(paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: as peças não estão neste relatório.`, 'aviso'))
+    if (r.itensSemPecas?.length) blocos.push(paragrafo(`${lista(r.itensSemPecas)} calculado(s) antes do relatório de corte existir: recalcule o orçamento para ver as peças.`, 'aviso'))
+    if (!r.categorias.length && !r.semCategoria.length && !r.ambiguos.length) blocos.push(paragrafo('Nenhuma peça de corte neste orçamento.'))
+    const codigos = (ks: readonly CodigoDoCorte[]) => { for (const k of ks) blocos.push(...blocosDoCodigo(k, agrupado), RESPIRO) }
+    for (const cat of r.categorias) { blocos.push(titulo(cat.rotulo)); codigos(cat.codigos) }
+    if (r.ambiguos.length) { blocos.push(titulo('Em mais de uma categoria')); codigos(r.ambiguos) }
+    if (r.semCategoria.length) { blocos.push(titulo('Sem categoria')); codigos(r.semCategoria) }
+    return { titulo: 'Relatório de corte', blocos }
+}
 export function pdfDoRelatorioDeCorte(r: RelatorioDeCorte & Extras, c: CabecalhoDoRelatorio): Uint8Array {
-    const f = new Folha('Relatório de corte', c)
-    const ag = !!c.agrupado
-    if (ag) f.paragrafo(NOTA_DO_AGRUPADO, [90, 90, 90])
-    for (const a of r.avisos ?? []) f.paragrafo(a, AMARELO)
-    if (r.itensSemCalculo.length) f.paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: as peças não estão neste relatório.`, AMARELO)
-    if (r.itensSemPecas?.length) f.paragrafo(`${lista(r.itensSemPecas)} calculado(s) antes do relatório de corte existir: recalcule o orçamento para ver as peças.`, AMARELO)
-    if (!r.categorias.length && !r.semCategoria.length && !r.ambiguos.length) f.paragrafo('Nenhuma peça de corte neste orçamento.')
-    for (const cat of r.categorias) { f.titulo2(cat.rotulo); for (const k of cat.codigos) { blocoDoCodigo(f, k, ag); respirar(f) } }
-    if (r.ambiguos.length) { f.titulo2('Em mais de uma categoria'); for (const k of r.ambiguos) { blocoDoCodigo(f, k, ag); respirar(f) } }
-    if (r.semCategoria.length) { f.titulo2('Sem categoria'); for (const k of r.semCategoria) { blocoDoCodigo(f, k, ag); respirar(f) } }
-    return f.fechar()
+    return pdfDoDocumento(documentoDoRelatorioDeCorte(r, !!c.agrupado), c)
 }
 
 const kg = (n: number | null) => (n === null ? '—' : `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} kg`)
@@ -229,37 +278,41 @@ const COLUNAS_DO_RESUMO_DE_BARRAS = [{ titulo: 'Perfil', w: 66 }, { titulo: 'Cor
     { titulo: 'Peso bruto', w: 26, alinha: 'right' as const }, { titulo: 'Peso líquido', w: 26, alinha: 'right' as const }, { titulo: 'Uso', w: 24, alinha: 'right' as const }]
 const COLUNAS_DAS_BARRAS = [{ titulo: 'Barra', w: 14, alinha: 'right' as const }, { titulo: 'Frações (medida, corte e origem)', w: 146 }, { titulo: 'Sobra', w: 26, alinha: 'right' as const }]
 
-/** As barras do pedido em PDF: o resumo por perfil e o total; depois, por perfil, uma barra por linha com as frações e a sobra. */
-export function pdfDasBarrasDoPedido(r: BarrasDoPedido & Extras & { codigosSemPeso?: readonly string[] }, c: CabecalhoDoRelatorio): Uint8Array {
-    const f = new Folha('Barras do pedido', c)
-    if (c.agrupado) { f.paragrafo(NOTA_DO_AGRUPADO, [90, 90, 90]); f.paragrafo(NOTA_DAS_BARRAS_AGRUPADAS, [90, 90, 90]) }
-    else f.paragrafo(AVISO_DAS_BARRAS_DO_PEDIDO, [90, 90, 90])
-    for (const a of r.avisos ?? []) f.paragrafo(a, AMARELO)
-    if (r.itensSemCalculo.length) f.paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: as peças não estão neste relatório.`, AMARELO)
-    if (r.itensSemPecas?.length) f.paragrafo(`${lista(r.itensSemPecas)} calculado(s) antes do relatório de corte existir: recalcule o orçamento para ver as peças.`, AMARELO)
-    if (r.codigosSemPeso?.length) f.paragrafo(`Sem peso na tabela de preço: ${r.codigosSemPeso.join(', ')} — o peso desses perfis não sai, e o total de peso também não.`, AMARELO)
-    if (!r.perfis.length && !r.semPlano.length) { f.paragrafo('Nenhuma peça de corte neste orçamento.'); return f.fechar() }
+/** As barras do pedido: o resumo por perfil e o total; depois, por perfil (um grupo recolhível na tela), uma barra por linha com as frações e a sobra. */
+export function documentoDasBarrasDoPedido(r: BarrasDoPedido & Extras & { codigosSemPeso?: readonly string[] }, agrupado: boolean): DocumentoDoRelatorio {
+    const blocos: BlocoDoRelatorio[] = []
+    const doc = { titulo: 'Barras do pedido', blocos }
+    if (agrupado) blocos.push(paragrafo(NOTA_DO_AGRUPADO, 'nota'), paragrafo(NOTA_DAS_BARRAS_AGRUPADAS, 'nota'))
+    else blocos.push(paragrafo(AVISO_DAS_BARRAS_DO_PEDIDO, 'nota'))
+    for (const a of r.avisos ?? []) blocos.push(paragrafo(a, 'aviso'))
+    if (r.itensSemCalculo.length) blocos.push(paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: as peças não estão neste relatório.`, 'aviso'))
+    if (r.itensSemPecas?.length) blocos.push(paragrafo(`${lista(r.itensSemPecas)} calculado(s) antes do relatório de corte existir: recalcule o orçamento para ver as peças.`, 'aviso'))
+    if (r.codigosSemPeso?.length) blocos.push(paragrafo(`Sem peso na tabela de preço: ${r.codigosSemPeso.join(', ')} — o peso desses perfis não sai, e o total de peso também não.`, 'aviso'))
+    if (!r.perfis.length && !r.semPlano.length) { blocos.push(paragrafo('Nenhuma peça de corte neste orçamento.')); return doc }
     if (r.perfis.length) {
-        f.titulo2('Resumo por perfil')
-        f.tabela(COLUNAS_DO_RESUMO_DE_BARRAS, [
+        blocos.push(titulo('Resumo por perfil'))
+        blocos.push(tabela(COLUNAS_DO_RESUMO_DE_BARRAS, [
             ...r.perfis.map((p) => [`${p.codigo}${p.descricao ? ` — ${p.descricao}` : ''}`, p.cor ?? '—', String(p.n_barras), kg(p.peso_bruto_kg), kg(p.peso_liquido_kg), pct(p.aproveitamento_pct)]),
             ['Total', '', String(r.total.n_barras), kg(r.total.peso_bruto_kg), kg(r.total.peso_liquido_kg), r.total.aproveitamento_pct === null ? '—' : pct(r.total.aproveitamento_pct)],
-        ], RESPIRO_ENTRE_PERFIS)
+        ], RESPIRO_ENTRE_PERFIS))
     }
     for (const p of r.perfis) {
-        f.titulo2(tituloDoPerfil(p))
-        f.paragrafo(resumoDoPerfil(p))
-        f.tabela(COLUNAS_DAS_BARRAS, p.barras.map((b, i) => [String(i + 1), b.fracoes.map(fracaoNoRelatorio).join(' + '), mm(b.sobra_mm)]))
-        respirar(f)
+        blocos.push({ tipo: 'grupo', titulo: tituloDoPerfil(p), blocos: [
+            paragrafo(resumoDoPerfil(p)),
+            tabela(COLUNAS_DAS_BARRAS, p.barras.map((b, i) => [String(i + 1), b.fracoes.map(fracaoNoRelatorio).join(' + '), mm(b.sobra_mm)])),
+            RESPIRO,
+        ] })
     }
     if (r.semPlano.length) {
-        f.titulo2('Sem plano de barras')
-        for (const s of r.semPlano) f.paragrafo(`${tituloDoPerfil(s)}: ${s.motivo.replace(/\.$/, '')}.`, AMARELO)
+        blocos.push(titulo('Sem plano de barras'))
+        for (const s of r.semPlano) blocos.push(paragrafo(`${tituloDoPerfil(s)}: ${s.motivo.replace(/\.$/, '')}.`, 'aviso'))
     }
-    return f.fechar()
+    return doc
+}
+export function pdfDasBarrasDoPedido(r: BarrasDoPedido & Extras & { codigosSemPeso?: readonly string[] }, c: CabecalhoDoRelatorio): Uint8Array {
+    return pdfDoDocumento(documentoDasBarrasDoPedido(r, !!c.agrupado), c)
 }
 
-/** Baixa os bytes como arquivo, no navegador. */
 // ── O ORIENTATIVO DE MONTAGEM ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const comLargura = (titulos: readonly string[], larguras: readonly number[], direita: readonly number[] = []) =>
     titulos.map((titulo, i) => ({ titulo, w: larguras[i], ...(direita.includes(i) ? { alinha: 'right' as const } : {}) }))
@@ -298,40 +351,38 @@ function topoDaEsquadria(f: Folha, e: EsquadriaDoOrientativo) {
     f.y = Math.max(y0 + CAIXA_DO_DESENHO.h, y0 + 5 + titulo.length * 4.6 + medida.length * 4 + 1 + obs.length * 4) + 4
 }
 
+export function documentoDoOrientativoDeMontagem(r: OrientativoDeMontagem, agrupado: boolean): DocumentoDoRelatorio {
+    const blocos: BlocoDoRelatorio[] = []
+    const doc = { titulo: 'Orientativo de montagem', blocos }
+    if (agrupado) blocos.push(paragrafo(NOTA_DO_AGRUPADO, 'nota'))
+    for (const a of r.avisosDoAgrupado ?? []) blocos.push(paragrafo(a, 'aviso'))
+    if (r.itensSemCalculo.length) blocos.push(paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: não estão neste orientativo.`, 'aviso'))
+    if (!r.esquadrias.length) { blocos.push(paragrafo('Nenhum item calculado neste orçamento.')); return doc }
+    r.esquadrias.forEach((e, k) => {
+        blocos.push({ tipo: 'item', esquadria: e, novaPagina: k > 0 || r.itensSemCalculo.length > 0 })
+        if (e.aviso) blocos.push(paragrafo(e.aviso, 'aviso'))
+        blocos.push(titulo('Perfis'), tabela(COLUNAS_PDF_DOS_PERFIS, e.perfis.linhas.map(celulasDoPerfil), RESPIRO_ENTRE_PERFIS), paragrafo(fimDosPerfis(e.perfis)))
+        blocos.push(titulo('Acessórios'))
+        if (e.acessorios.length) blocos.push(tabela(COLUNAS_PDF_DOS_ACESSORIOS, e.acessorios.map(celulasDoAcessorio)))
+        else blocos.push(paragrafo('Nenhum acessório neste item.'))
+        blocos.push(titulo('Vidro'))
+        if (e.vidros.linhas.length) blocos.push(tabela(COLUNAS_PDF_DO_VIDRO, e.vidros.linhas.map(celulasDoVidro)), paragrafo(fimDoVidro(e.vidros)))
+        else blocos.push(paragrafo('Nenhum pano de vidro neste item.'))
+        blocos.push(titulo('Serviços'), tabela(COLUNAS_PDF_DOS_SERVICOS, []), paragrafo(e.servicos.falta, 'aviso'))
+        for (const l of e.lacunas) blocos.push(paragrafo(l, 'aviso'))
+        blocos.push(paragrafo(r.avisosDoRodape.join(' '), 'nota'))
+    })
+    return doc
+}
 /**
  * O orientativo de montagem em PDF: UMA esquadria por página (ou mais páginas, se ela não couber), com o desenho, a tipologia e a medida no
  * topo de CADA página dela; os blocos na ordem que a fábrica conhece — PERFIS, ACESSÓRIOS, VIDRO, SERVIÇOS —, as lacunas nomeadas e os avisos.
  */
 export function pdfDoOrientativoDeMontagem(r: OrientativoDeMontagem, c: CabecalhoDoRelatorio): Uint8Array {
-    const f = new Folha('Orientativo de montagem', c)
-    if (c.agrupado) f.paragrafo(NOTA_DO_AGRUPADO, [90, 90, 90])
-    for (const a of r.avisosDoAgrupado ?? []) f.paragrafo(a, AMARELO)
-    if (r.itensSemCalculo.length) f.paragrafo(`${lista(r.itensSemCalculo)} sem cálculo: não estão neste orientativo.`, AMARELO)
-    if (!r.esquadrias.length) { f.paragrafo('Nenhum item calculado neste orçamento.'); return f.fechar() }
-    r.esquadrias.forEach((e, k) => {
-        f.extra = () => topoDaEsquadria(f, e)
-        if (k > 0 || r.itensSemCalculo.length) f.novaPagina()
-        else topoDaEsquadria(f, e)
-        if (e.aviso) f.paragrafo(e.aviso, AMARELO)
-        f.titulo2('Perfis')
-        f.tabela(COLUNAS_PDF_DOS_PERFIS, e.perfis.linhas.map(celulasDoPerfil), RESPIRO_ENTRE_PERFIS)
-        f.paragrafo(fimDosPerfis(e.perfis))
-        f.titulo2('Acessórios')
-        if (e.acessorios.length) f.tabela(COLUNAS_PDF_DOS_ACESSORIOS, e.acessorios.map(celulasDoAcessorio))
-        else f.paragrafo('Nenhum acessório neste item.')
-        f.titulo2('Vidro')
-        if (e.vidros.linhas.length) { f.tabela(COLUNAS_PDF_DO_VIDRO, e.vidros.linhas.map(celulasDoVidro)); f.paragrafo(fimDoVidro(e.vidros)) }
-        else f.paragrafo('Nenhum pano de vidro neste item.')
-        f.titulo2('Serviços')
-        f.tabela(COLUNAS_PDF_DOS_SERVICOS, [])
-        f.paragrafo(e.servicos.falta, AMARELO)
-        for (const l of e.lacunas) f.paragrafo(l, AMARELO)
-        f.paragrafo(r.avisosDoRodape.join(' '), [90, 90, 90])
-    })
-    f.extra = null
-    return f.fechar()
+    return pdfDoDocumento(documentoDoOrientativoDeMontagem(r, !!c.agrupado), c)
 }
 
+/** Baixa os bytes como arquivo, no navegador. */
 export function baixarPdf(bytes: Uint8Array, nome: string): void {
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
     const a = document.createElement('a')

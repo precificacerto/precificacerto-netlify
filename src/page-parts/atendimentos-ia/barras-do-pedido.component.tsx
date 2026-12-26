@@ -1,7 +1,7 @@
 /**
  * A ABA "Barras do pedido" dos Relatórios I.A. (dono do produto, 22/11/2026): "a relação das barras e como elas devem ser cortadas para que a
  * gente consiga identificar um aproveitamento do pedido." Por perfil + cor, uma barra por linha, com as frações (medida, corte e origem) e a
- * sobra, e o resumo por perfil. Desde o pedido 0111 é SÓ A FOLHA (o PDF no visor). No AGRUPADO por família, o plano é o do CONJUNTO: os cortes de
+ * sobra, e o resumo por perfil. Desde 26/12/2026 abre NA TELA, com "Gerar PDF" (`relatorio-na-tela.component.tsx`). No AGRUPADO por família, o plano é o do CONJUNTO: os cortes de
  * todos os orçamentos no mesmo plano, por perfil + cor — o ganho do pedido grande. Não muda o preço do orçamento.
  */
 import React from 'react'
@@ -15,6 +15,6 @@ export const AVISO_DO_PRECO = AVISO_DAS_BARRAS_DO_PEDIDO
 const MENSAGEM = 'Não foi possível ler as barras do pedido.'
 
 export function BarrasDoPedidoDoOrcamento({ orcamentoId, numero, cliente, agrupado }: { orcamentoId: string; numero: number | string; cliente: string; agrupado?: AgrupadoNaTela }) {
-    return <RelatorioEmFolha<Pronto> aba="barras" rotaDoOrcamento="barras-do-pedido" mensagemDoErro={MENSAGEM} titulo="Barras do pedido" tipoDoArquivo="barras_do_pedido"
-        pdf={(m, r, c) => m.pdfDasBarrasDoPedido(r, c)} orcamentoId={orcamentoId} numero={numero} cliente={cliente} agrupado={agrupado} atributo="data-barras-do-pedido" />
+    return <RelatorioEmFolha<Pronto> aba="barras" rotaDoOrcamento="barras-do-pedido" mensagemDoErro={MENSAGEM} tipoDoArquivo="barras_do_pedido"
+        documento={(m, r, ag) => m.documentoDasBarrasDoPedido(r, ag)} orcamentoId={orcamentoId} numero={numero} cliente={cliente} agrupado={agrupado} atributo="data-barras-do-pedido" />
 }

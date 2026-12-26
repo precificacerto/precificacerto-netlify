@@ -23,14 +23,15 @@ import { CATEGORIA_ADICIONAL } from './pedidos-de-compra'
 export type TipoDoPdf = 'barras' | 'materiais'
 /** O relatório que o botão abre: o tipo (a rota e a função do PDF), o nome da compra e a frase que diz qual PDF dos Relatórios I.A. é. */
 export type PdfDaCategoria = { tipo: TipoDoPdf; titulo: string; nota: string }
-export const ROTULO_DO_BOTAO_DO_PDF = 'Acessar PDF'
+/** 26/12/2026: o relatório abre NA TELA, com "Gerar PDF" dentro (o botão era "Acessar PDF"). */
+export const ROTULO_DO_BOTAO_DO_PDF = 'Ver relatório'
 export const ROTULO_POR_PRECIFICACAO = 'Por precificação'
-export const FRASE_DO_PDF_NO_EXEMPLO = 'PDF disponível nos dados reais'
+export const FRASE_DO_PDF_NO_EXEMPLO = 'Relatório disponível nos dados reais'
 export const RECUSA_DO_PDF_DO_ADICIONAL = 'O Adicional é escrito à mão no pedido, fora das precificações: não há relatório em PDF dele.'
-export const NOTA_DA_COMPRA_DE_PERFIS = 'O PDF é o "Barras do pedido" dos Relatórios I.A.: as barras a comprar por perfil e cor, com o peso e o uso da barra.'
-export const NOTA_DA_COMPRA_DE_VIDROS = 'Não há relatório só de vidro: o PDF é o relatório de materiais dos Relatórios I.A., com o Vidro na seção dele.'
+export const NOTA_DA_COMPRA_DE_PERFIS = 'O relatório é o "Barras do pedido" dos Relatórios I.A.: as barras a comprar por perfil e cor, com o peso e o uso da barra.'
+export const NOTA_DA_COMPRA_DE_VIDROS = 'Não há relatório só de vidro: é o relatório de materiais dos Relatórios I.A., com o Vidro na seção dele.'
 export const notaDaCompraDeComponentes = (rotulo: string) =>
-    `O PDF é o relatório de materiais dos Relatórios I.A.: todas as categorias da família (os perfis também, em metros), com ${rotulo} na seção dele.`
+    `O relatório é o de materiais dos Relatórios I.A.: todas as categorias da família (os perfis também, em metros), com ${rotulo} na seção dele.`
 
 /** A coluna → o relatório de compra que já existe. Perfil: as barras; Vidro: materiais, dizendo; as outras: materiais (componentes); Adicional: recusa. */
 export function pdfDaCategoria(categoria: string, rotulo: string): PdfDaCategoria | { recusa: string } {

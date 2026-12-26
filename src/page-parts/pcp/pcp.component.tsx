@@ -7,12 +7,13 @@
  * comprado, cinza não comprado, vermelho prazo vencido"). A célula lê o estado que os Pedidos gravam (`lerQuadroDoPcp`, o mesmo leitor).
  * Desde 26/12/2026 a borda direita é FIM DA PRODUÇÃO | CLIENTE | TÉRMINO DA INSTALAÇÃO, as linhas seguem o fim da produção (que pode ser manual,
  * `EditarFim`), e a célula de estado é um botão: o pop-up traz as ações (Comprado, Recebido, Reabrir) e as famílias da categoria na obra, cada uma
- * com o relatório de componentes (o "arquivo do pedido"), imprimível. O botão Imprimir usa a regra de impressão (A4 paisagem, sem menu, sem scroll, fonte compacta, categoria abreviada).
+ * com o relatório de componentes (o "arquivo do pedido"), imprimível. O botão "Gerar PDF" (era "Imprimir") usa a regra de impressão (A4 paisagem, sem menu, sem scroll, fonte compacta, categoria abreviada, e desde 26/12/2026 o tema escuro da tela).
  *
  * Os prazos: "em outra aba nós teremos as informações específicas de cada coluna que virá posterior ao nome [...] instruir previsão de data de
  * compra que antecede o limite da previsão de entrega". Sem prazo, a coluna diz "prazo não configurado" — nunca 0 (`ausente-vs-falso.md`).
  */
 import React, { useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Alert, Button, Input, InputNumber, Modal, Table, Tabs, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
@@ -146,14 +147,19 @@ function textoDaCelula(c: PedidoDeCompra, e: EstadoNoPcp, hoje: string): string 
  * A REGRA DE IMPRESSÃO (25/12/2026: "elas têm que caber numa folha A4 em paisagem"): só a folha do PCP aparece; sem menu e sem scroll; fonte e
  * colunas compactas; a categoria abreviada; as cores impressas como estão. Exportada para o teste conferir que existe.
  */
+/** 26/12/2026: "Imprimir" virou "Gerar PDF" — a impressão do navegador da própria tela ("Salvar como PDF"), no tema do display. */
+export const ROTULO_GERAR_PDF_DO_QUADRO = 'Gerar PDF'
 export const REGRA_DE_IMPRESSAO = `
 @media print {
-  @page { size: A4 landscape; margin: 8mm; }
+  @page { size: A4 landscape; margin: 8mm; background: #0a1628; }
+  /* a margem da página também escura: #0a1628 é o --bg-page do tema (a variável não vale dentro de @page) */
   body * { visibility: hidden !important; }
   .pcp-folha, .pcp-folha * { visibility: visible !important; }
   /* a folha parte do canto da página: nenhum ancestral posicionado a desloca (medido: 1.059 px de tabela em 1.062 px úteis, uma página) */
   body *:has(.pcp-folha) { position: static !important; transform: none !important; overflow: visible !important; }
-  body:not(.imprimindo-relatorio) { background: #fff !important; }
+  /* 26/12/2026 (dono do produto): "o arquivo gerado em PDF deve seguir a mesma configuração apresentada no display" — o fundo escuro, as cores dos
+     estados e a zebra saem como na tela; nada clareia a folha */
+  html, body { background: var(--bg-page) !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .pcp-folha { position: absolute; left: 0; top: 0; width: 100%; }
   .ant-tabs-nav { display: none !important; }
   .pcp-folha .pcp-nao-imprime { display: none !important; }
@@ -164,12 +170,10 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha [data-marca-manual], .pcp-folha [data-instalacao-padrao] { position: static !important; display: block; }
   .pcp-folha .pcp-rotulo-cheio { display: none !important; }
   .pcp-folha .pcp-rotulo-curto { display: inline !important; }
-  .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  .pcp-folha, .pcp-folha .pcp-rolagem, .pcp-folha table, .pcp-folha th, .pcp-folha td,
-  .pcp-folha .ant-table, .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }
-  .pcp-folha [data-legenda], .pcp-folha [data-legenda-do-pcp], .pcp-folha [data-entrega-da-venda],
-  .pcp-folha [data-entrega-da-venda] strong, .pcp-folha [data-entrega-da-venda] span:not([data-situacao-do-pedido]) { color: #111827 !important; }
-  .pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }
+  .pcp-folha, .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  /* a altura é livre: várias páginas, com o cabeçalho das colunas repetido em cada uma, e nenhuma linha partida ao meio */
+  .pcp-folha thead { display: table-header-group !important; }
+  .pcp-folha tr { break-inside: avoid; }
   .pcp-folha [data-tarefa], .pcp-folha [data-marco], .pcp-folha [data-entrega-da-venda], .pcp-folha [data-mais] { font-size: 8px !important; }
   .pcp-folha [data-venda-no-pcp], .pcp-folha [data-venda-no-pcp] *, .pcp-folha [data-fim-da-producao], .pcp-folha [data-fim-da-producao] *,
   .pcp-folha [data-celula-do-pcp], .pcp-folha [data-celula-do-pcp] * { font-size: 8px !important; line-height: 10px !important; }
@@ -187,13 +191,27 @@ export const REGRA_DE_IMPRESSAO = `
   @container (max-width: 66px) { .pcp-folha .pcp-rotulo-cheio { display: none; } .pcp-folha .pcp-rotulo-curto { display: inline; } }
 }
 .pcp-folha .ant-table-tbody > tr > td { height: 48px; }
-@media screen {
-  /* a ZEBRA (26/12/2026: "uma linha permanece na mesma tonalidade e a outra fica um pouquinho mais ofuscada [...] para correr horizontalmente") */
-  .pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }
-}
+/* a ZEBRA (26/12/2026: "uma linha permanece na mesma tonalidade e a outra fica um pouquinho mais ofuscada [...] para correr horizontalmente"),
+   a MESMA na tela e no PDF */
+.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }
 @media print {
   .pcp-folha .ant-table-tbody > tr > td { height: 34px !important; }
-  .pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #eef2f7 !important; }
+}
+`
+
+/**
+ * A FOLHA CLARA da AGENDA do PCP (`/producao/pcp`): a correção de 26/12/2026 ("em Pedidos, o PDF segue a configuração do display") é do quadro dos
+ * Pedidos; a agenda continua imprimindo no fundo claro, como antes. Vai DEPOIS de `REGRA_DE_IMPRESSAO`, e por isso vence.
+ */
+export const REGRA_DA_FOLHA_CLARA_DA_AGENDA = `
+@media print {
+  @page { background: #fff; }
+  html, body { background: #fff !important; }
+  .pcp-folha, .pcp-folha .pcp-rolagem, .pcp-folha table, .pcp-folha th, .pcp-folha td,
+  .pcp-folha .ant-table, .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }
+  .pcp-folha [data-legenda], .pcp-folha [data-legenda-do-pcp], .pcp-folha [data-entrega-da-venda],
+  .pcp-folha [data-entrega-da-venda] strong, .pcp-folha [data-entrega-da-venda] span:not([data-situacao-do-pedido]) { color: #111827 !important; }
+  .pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }
 }
 `
 
@@ -325,6 +343,13 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
     const [aberta, setAberta] = useState<{ vendaId: string; categoria: string } | null>(null)
     const [fimDe, setFimDe] = useState<string | null>(null)
     const [adicionarEm, setAdicionarEm] = useState<string | null>(null)
+    // o PDF (a impressão da tela): enquanto imprime, a tabela não vira os cartões do celular — a folha de impressão é mais estreita que o desktop
+    // (medido no Chrome: a largura da mídia de impressão do A4 paisagem cai abaixo dos 1.024 px do empilhamento móvel de globals.scss)
+    const [imprimindo, setImprimindo] = useState(false)
+    const gerarPdf = () => {
+        flushSync(() => setImprimindo(true))
+        try { window.print() } finally { setImprimindo(false) }
+    }
     const obraDe = useMemo(() => new Map(dados.obras.map((o) => [o.vendaId, o])), [dados.obras])
     const rotuloDe = useMemo(() => new Map(dados.categorias.map((c) => [c.chave, c.rotulo])), [dados.categorias])
     // a ordem das linhas: pelo FIM DA PRODUÇÃO (26/12/2026), o manual se houver; depois a entrega e o cliente
@@ -423,10 +448,11 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
                 <span data-resumo-do-pcp="" style={{ fontSize: 12, color: 'var(--color-neutral-500)' }}>
                     · compras vencidas {resumo.compra.VENCIDO}, hoje {resumo.compra.HOJE}, próximos 7 dias {resumo.compra.PROXIMO} · recebimentos vencidos {resumo.recebimento.VENCIDO}
                 </span>
-                <Button className="pcp-nao-imprime" size="small" style={{ marginLeft: 'auto' }} data-imprimir-pcp="" onClick={() => window.print()}>Imprimir</Button>
+                <Button className="pcp-nao-imprime" size="small" style={{ marginLeft: 'auto' }} data-imprimir-pcp="" onClick={gerarPdf}>{ROTULO_GERAR_PDF_DO_QUADRO}</Button>
             </div>
             <Table<PedidoDaVenda>
                 rowKey="vendaId"
+                className={imprimindo ? 'no-mobile-stack' : undefined}
                 dataSource={vendas}
                 columns={colunas}
                 pagination={false}

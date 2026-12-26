@@ -3,9 +3,10 @@
  * 'Imprimir' deve ser 'Acessar PDF', e é o MESMO relatório gerado na produção [...] É o mesmo arquivo."
  *
  * A correção do mesmo dia: "É o relatório de COMPRA de perfil e o de COMPRA de componentes [...] o total do pedido daquela família". Um botão
- * "Acessar PDF" POR FAMÍLIA, com o total do pedido (o agrupado da família; com uma precificação só, o individual dela), e os botões por
+ * "Ver relatório" (era "Acessar PDF") POR FAMÍLIA, com o total do pedido (o agrupado da família; com uma precificação só, o individual dela), e os botões por
  * precificação num recolhível. O botão abre o COMPONENTE dos Relatórios I.A. (`BarrasDoPedidoDoOrcamento` / `RelatorioDeMateriais`): a mesma
- * rota, a mesma função `jsPDF`, o mesmo visor A4 — o mesmo arquivo, sem segundo gerador. O mapeamento da coluna e o que cada PDF contém estão em
+ * rota e o mesmo montador, desenhado NA TELA com "Gerar PDF" dentro (26/12/2026: "Em Pedidos, o arquivo gerado em PDF deve seguir a mesma
+ * configuração apresentada no display"), sem segundo gerador. O mapeamento da coluna e o que cada PDF contém estão em
  * `utils/pcp/pdf-da-categoria.ts`.
  *
  * "Ver consolidado" (botão secundário) mostra o relatório da tela, que soma o código entre as precificações (`RelatorioDaCategoria`), com os
@@ -21,7 +22,7 @@ import { RelatorioDaCategoria } from './relatorio-da-categoria.component'
 
 export const ROTULO_DO_CONSOLIDADO = 'Ver consolidado'
 export const ROTULO_DE_ESCONDER_O_CONSOLIDADO = 'Esconder consolidado'
-export const FRASE_SEM_PRECIFICACAO = 'Nenhuma precificação desta obra tem material nesta categoria: não há PDF para abrir.'
+export const FRASE_SEM_PRECIFICACAO = 'Nenhuma precificação desta obra tem material nesta categoria: não há relatório para abrir.'
 
 type Obra = { vendaId: string; cliente: string | null; codigoDaVenda: string | null; entrega: string }
 type Props = {
@@ -33,7 +34,7 @@ type Props = {
     pdfReal: boolean
 }
 
-/** A folha do PDF: o componente dos Relatórios I.A. do tipo, com o id da precificação (ou os ids do agrupado). */
+/** O relatório na tela: o componente dos Relatórios I.A. do tipo, com o id da precificação (ou os ids do agrupado). */
 export function FolhaDoPdf({ pdf, botao }: { pdf: PdfDaCategoria; botao: BotaoDoPdf }) {
     const comum = { orcamentoId: botao.orcamentoId, numero: botao.numero, cliente: botao.cliente, agrupado: botao.agrupado ?? undefined }
     return pdf.tipo === 'barras' ? <BarrasDoPedidoDoOrcamento {...comum} /> : <RelatorioDeMateriais {...comum} />
@@ -72,7 +73,7 @@ export function PdfsDaCategoria({ obra, categoria, rotuloDaCategoria, lerMateria
     )
     return (
         <div data-pdfs-da-categoria={`${obra.vendaId}/${categoria}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--color-text-primary)' }}>
-            <strong style={{ fontSize: 12 }}>{`${pdf.titulo} — PDF`}</strong>
+            <strong style={{ fontSize: 12 }}>{pdf.titulo}</strong>
             {botoes.length === 0 && <div data-sem-precificacao="" style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>{FRASE_SEM_PRECIFICACAO}</div>}
             {botoes.map(linha)}
             {!pdfReal && botoes.length > 0 && <div data-pdf-no-exemplo="" style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>{FRASE_DO_PDF_NO_EXEMPLO}</div>}
@@ -91,7 +92,7 @@ export function PdfsDaCategoria({ obra, categoria, rotuloDaCategoria, lerMateria
                 </Button>
             </div>
             {consolidado && <RelatorioDaCategoria obra={obra} categoria={categoria} rotuloDaCategoria={rotuloDaCategoria} lerMateriais={jaLidos} />}
-            <Modal open={!!aberto} onCancel={() => setAberto(null)} footer={null} width={980} destroyOnClose title={aberto?.rotulo ?? ''}>
+            <Modal open={!!aberto} onCancel={() => setAberto(null)} footer={null} width={1120} destroyOnClose title={aberto?.rotulo ?? ''}>
                 {aberto && <div data-folha-do-pdf={aberto.chave}><FolhaDoPdf key={aberto.chave} pdf={pdf} botao={aberto} /></div>}
             </Modal>
         </div>

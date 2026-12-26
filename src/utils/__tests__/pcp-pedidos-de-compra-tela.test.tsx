@@ -234,9 +234,10 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         const host = await montar()
         const folha = host.querySelector('.pcp-folha') as HTMLElement
         expect(folha.querySelector('[data-agenda]')?.classList.contains('pcp-rolagem')).toBe(true)
-        expect(folha.querySelector('style')?.textContent).toContain('@page { size: A4 landscape; margin: 8mm; }')
+        expect(folha.querySelector('style')?.textContent).toContain('@page { size: A4 landscape; margin: 8mm; background: #0a1628; }')
         expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }')
-        // no papel, o fundo claro e o texto escuro (a tela é escura)
+        // no papel, o fundo claro e o texto escuro (a tela é escura) — a AGENDA continua clara (o PDF igual à tela, de 26/12/2026, é do quadro dos Pedidos)
+        expect(folha.querySelector('style')?.textContent).toContain('@page { background: #fff; }')
         expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }')
         expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha [data-entrega-da-venda] strong')
         // o "aguardando prazo" (transparente) mantém a borda visível na folha clara

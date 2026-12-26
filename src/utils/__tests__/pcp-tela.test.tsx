@@ -76,8 +76,8 @@ async function montar() {
     ;(global as unknown as { fetch: unknown }).fetch = async (url: string, init?: { method?: string; body?: string }) => {
         chamadas.push({ url, init })
         if (url.startsWith('/api/compras/pedidos/materiais')) return { ok: true, status: 200, json: async () => respostaDosMateriais }
-        // as rotas dos Relatórios I.A. (o PDF que o "Acessar PDF" abre): o relatório vazio, na forma delas
-        if (url.startsWith('/api/atendimentos-ia/')) return { ok: true, status: 200, json: async () => ({ relatorio: { categorias: [] as unknown[], semCategoria: [] as unknown[], ambiguos: [] as unknown[], itensSemCalculo: [] as number[], itensSemPecas: [] as number[] } }) }
+        // as rotas dos Relatórios I.A. (o relatório que o "Ver relatório" abre na tela): o relatório vazio, na forma delas
+        if (url.startsWith('/api/atendimentos-ia/')) return { ok: true, status: 200, json: async () => ({ relatorio: { categorias: [] as unknown[], semCategoria: [] as unknown[], ambiguos: [] as unknown[], itensSemCalculo: [] as number[], itensSemPecas: [] as number[], perfis: [] as unknown[], semPlano: [] as unknown[], esquadrias: [] as unknown[], avisosDoRodape: [] as string[] } }) }
         const r = init?.method === 'PUT' ? respostaDoPut : resposta
         return { ok: r.status < 400, status: r.status, json: async () => r.corpo }
     }
@@ -168,11 +168,11 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         expect(ana.getAttribute('data-linha-completa')).toBe('nao')
         expect(ana.querySelector('[data-progresso]')?.textContent).toBe('0 de 3 na empresa')
     })
-    it('a IMPRESSÃO: A4 paisagem, só a folha, sem scroll, fonte compacta, categoria abreviada; o botão Imprimir chama a impressão', async () => {
+    it('o PDF (a IMPRESSÃO da tela): A4 paisagem, só a folha, sem scroll, fonte compacta, categoria abreviada, NO TEMA DA TELA; o botão "Gerar PDF" chama a impressão', async () => {
         const host = await montar()
         const regra = host.querySelector('.pcp-folha style')?.textContent ?? ''
         expect(regra).toContain('@media print')
-        expect(regra).toContain('@page { size: A4 landscape; margin: 8mm; }')
+        expect(regra).toContain('@page { size: A4 landscape; margin: 8mm; background: #0a1628; }')
         expect(regra).toContain('body * { visibility: hidden !important; }')
         expect(regra).toContain('.pcp-folha .ant-table-content, .pcp-folha .ant-table-body, .pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }')
         expect(regra).toContain('font-size: 8px !important')
@@ -181,18 +181,33 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         expect(regra).toContain('.pcp-folha .ant-table-measure-row { display: none !important; }')
         // 26/12/2026: a folha começa no canto da página (nenhum ancestral posicionado a desloca para a direita)
         expect(regra).toContain('body *:has(.pcp-folha) { position: static !important; transform: none !important; overflow: visible !important; }')
+        // 26/12/2026 (dono do produto): "o arquivo gerado em PDF deve seguir a mesma configuração apresentada no display" — o fundo escuro e as
+        // cores como estão; nada clareia a folha; o cabeçalho das colunas se repete em cada página
+        expect(regra).toContain('html, body { background: var(--bg-page) !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }')
+        expect(regra).toContain('.pcp-folha, .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }')
+        expect(regra).toContain('.pcp-folha thead { display: table-header-group !important; }')
+        expect(regra).toContain('.pcp-folha tr { break-inside: avoid; }')
+        expect(regra).not.toMatch(/#fff\b/)
+        expect(regra).not.toContain('#111827')
+        expect(regra).not.toContain('#eef2f7')
+        expect(host.querySelector('[data-imprimir-pcp]')?.textContent).toBe('Gerar PDF')
         const curtos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead .pcp-rotulo-curto')).map((e) => e.textContent)
         expect(curtos).toEqual(['Perfil', 'Vidro', 'Ferr.', 'Fim prod.'])
-        const imprimir = jest.fn()
+        // durante a impressão a tabela não vira os cartões do celular (no-mobile-stack), e volta depois
+        const classes: Array<string | null> = []
+        const imprimir = jest.fn(() => { classes.push(host.querySelector('.ant-tabs-tabpane-active .ant-table-wrapper')?.className ?? null) })
         ;(window as unknown as { print: () => void }).print = imprimir
+        expect(host.querySelector('.ant-tabs-tabpane-active .ant-table-wrapper')?.classList.contains('no-mobile-stack')).toBe(false)
         await act(async () => { (host.querySelector('[data-imprimir-pcp]') as HTMLElement).click() })
         expect(imprimir).toHaveBeenCalledTimes(1)
+        expect(classes[0]).toContain('no-mobile-stack')
+        expect(host.querySelector('.ant-tabs-tabpane-active .ant-table-wrapper')?.classList.contains('no-mobile-stack')).toBe(false)
         expect(host.querySelector('[data-imprimir-pcp]')?.classList.contains('pcp-nao-imprime')).toBe(true)
     })
-    it('no quadro, os botões são Imprimir e o ✎ (alterar) do fim de cada obra; as ações de pedido moram no pop-up da célula', async () => {
+    it('no quadro, os botões são Gerar PDF e o ✎ (alterar) do fim de cada obra; as ações de pedido moram no pop-up da célula', async () => {
         const host = await montar()
         expect(host.querySelector('.ant-tabs-tabpane-active [data-acao]')).toBeNull()
-        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active button')).map((b) => b.textContent)).toEqual(['Imprimir', '✎', '✎', '✎'])
+        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active button')).map((b) => b.textContent)).toEqual(['Gerar PDF', '✎', '✎', '✎'])
         expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active [data-editar-fim]')).map((b) => b.getAttribute('aria-label'))).toEqual(Array(3).fill('alterar o fim da produção'))
         // sem editar, ou sem a tabela do fim manual, o "alterar" não aparece
         resposta = { status: 200, corpo: { ...DADOS, estrutura: { ...DADOS.estrutura, fimManual: false } } }
@@ -586,13 +601,13 @@ describe('o pedido agrupa as precificações: consolidado para compra e por prec
 // 26/12/2026 (dono do produto): "que exista um espaçamento de linha confortável entre cada cliente [...] uma linha permanece na mesma tonalidade
 // e a outra fica um pouquinho mais ofuscada [...] a gente consegue bater o olho e correr horizontalmente"
 describe('as linhas: altura confortável e igual, a zebra pelo tema, e a data no centro', () => {
-    it('a zebra alterna as classes das linhas; a cor vem do tema (var(--bg-page)) na tela e de um cinza claro na impressão; a altura é a mesma', async () => {
+    it('a zebra alterna as classes das linhas; a cor vem do tema (var(--bg-page)), a MESMA na tela e no PDF; a altura é a mesma', async () => {
         const host = await montar()
         expect(linhas(host).map((l) => l.className.split(' ').find((c) => c.startsWith('pcp-linha-')))).toEqual(['pcp-linha-clara', 'pcp-linha-ofuscada', 'pcp-linha-clara'])
         const regra = host.querySelector('.pcp-folha style')?.textContent ?? ''
-        expect(regra).toContain('@media screen {\n  /* a ZEBRA')
-        expect(regra).toContain('.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }')
-        expect(regra).toContain('.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #eef2f7 !important; }')
+        // fora de qualquer @media: vale na tela e na impressão (26/12/2026, o PDF igual ao display)
+        expect(regra).toContain('a MESMA na tela e no PDF */\n.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }')
+        expect(regra.match(/tr\.pcp-linha-ofuscada > td \{ background:[^}]*\}/g)).toEqual(['tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }'])
         expect(regra).toContain(`.pcp-folha .ant-table-tbody > tr > td { height: ${ALTURA_DA_LINHA_DO_QUADRO}px; }`)
         expect(ALTURA_DA_LINHA_DO_QUADRO).toBe(48)
         // 26/12/2026: nenhuma palavra do cabeçalho quebra no meio — sem caixa alta forçada nem espaçamento, e a quebra só entre palavras
@@ -720,7 +735,7 @@ describe('o relatório das colunas de porta identifica a parte (Porta ou Marco)'
 // O relatório dos perfis eu acesso clicando num botão. O botão 'Imprimir' deve ser 'Acessar PDF', e é o MESMO relatório gerado na produção." E a
 // correção do mesmo dia: "É o relatório de COMPRA de perfil e o de COMPRA de componentes: total de componentes daquele pedido da família do PVC,
 // total de componentes da família do alumínio, total de perfis de PVC. Fazendo o montante: esse pedido vai consumir tudo isso aqui."
-describe('"Acessar PDF": o pop-up enxuto e a COMPRA da família (total do pedido), com o PDF dos Relatórios I.A.', () => {
+describe('"Ver relatório" (era "Acessar PDF"): o pop-up enxuto e a COMPRA da família (total do pedido), o relatório dos Relatórios I.A. na tela', () => {
     const prec = (orcamentoId: string, origem: string, familia: string | null, numero = origem.slice(3), cliente: string | null = 'Ana') => ({ orcamentoId, origem, numero, cliente, familia })
     const FAMILIAS = [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }]
     const ID1 = '11111111-1111-4111-8111-111111111111'
@@ -778,6 +793,12 @@ describe('"Acessar PDF": o pop-up enxuto e a COMPRA da família (total do pedido
         // a MESMA rota agrupada dos Relatórios I.A., e o MESMO componente (o atributo que ele mesmo põe)
         expect(chamadas.slice(antes).map((c) => c.url)).toEqual([`/api/atendimentos-ia/relatorios-agrupados?aba=barras&ids=${encodeURIComponent(`${ID1},${ID3}`)}`])
         expect(document.querySelector('[data-folha-do-pdf="familia:PVC"] [data-barras-do-pedido]')).not.toBeNull()
+        // 26/12/2026: o relatório abre NA TELA (não num visor de PDF), com "Gerar PDF" dentro
+        const naTela = document.querySelector('[data-folha-do-pdf="familia:PVC"] [data-relatorio-na-tela]') as HTMLElement
+        expect(naTela.getAttribute('data-relatorio-na-tela')).toBe('Barras do pedido')
+        expect(naTela.querySelector('iframe')).toBeNull()
+        expect(naTela.querySelector('[data-gerar-pdf]')?.textContent).toBe('Gerar PDF')
+        expect(ROTULO_DO_BOTAO_DO_PDF).toBe('Ver relatório')
         antes = chamadas.length
         await act(async () => { (pop.querySelector('[data-acessar-pdf="familia:ALUMINIO"]') as HTMLElement).click() })
         await esperar()
@@ -819,7 +840,7 @@ describe('"Acessar PDF": o pop-up enxuto e a COMPRA da família (total do pedido
         expect(pop.querySelector('[data-recolhivel-por-precificacao]')).toBeNull()
         expect((pop.querySelector('[data-ver-consolidado]') as HTMLButtonElement).disabled).toBe(true)
     })
-    it('no MODO EXEMPLO os botões aparecem, desligados, com "PDF disponível nos dados reais"; nada é lido das rotas do PDF', async () => {
+    it('no MODO EXEMPLO os botões aparecem, desligados, com "Relatório disponível nos dados reais"; nada é lido das rotas dos relatórios', async () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { PainelDoPcp } = require('@/page-parts/pcp/pcp.component') as { PainelDoPcp: React.ComponentType<Record<string, unknown>> }
         const lidos: string[] = []
@@ -837,7 +858,7 @@ describe('"Acessar PDF": o pop-up enxuto e a COMPRA da família (total do pedido
         const pop = document.querySelector('[data-popup-da-celula="v1/PERFIL"]') as HTMLElement
         const botao = pop.querySelector('[data-acessar-pdf="familia:PVC"]') as HTMLButtonElement
         expect([botao.textContent, botao.disabled, botao.getAttribute('title')]).toEqual([ROTULO_DO_BOTAO_DO_PDF, true, FRASE_DO_PDF_NO_EXEMPLO])
-        expect(pop.querySelector('[data-pdf-no-exemplo]')?.textContent).toBe('PDF disponível nos dados reais')
+        expect(pop.querySelector('[data-pdf-no-exemplo]')?.textContent).toBe('Relatório disponível nos dados reais')
         await act(async () => { botao.click() })
         await esperar()
         expect(document.querySelector('[data-folha-do-pdf]')).toBeNull()
