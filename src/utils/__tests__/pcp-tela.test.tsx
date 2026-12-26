@@ -28,7 +28,7 @@ import { montarPedidos, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compr
 import type { ItemAdicional, ObraDoPcp } from '@/utils/pcp/datas-do-pcp'
 import { ALTURA_DA_LINHA_DO_QUADRO, LARGURA_DA_DIREITA, LARGURA_UTIL_DO_A4_PAISAGEM, larguraDaCategoria, tamanhoDoEstado } from '@/page-parts/pcp/pcp.component'
 import { consolidarParaCompra, porPrecificacao } from '@/page-parts/pcp/relatorio-da-categoria.component'
-import { FRASE_DO_PDF_NO_EXEMPLO, RECUSA_DO_PDF_DO_ADICIONAL, ROTULO_DO_BOTAO_DO_PDF, botoesDoPdf, fraseDoRelatorioDeMateriais, pdfDaCategoria } from '@/utils/pcp/pdf-da-categoria'
+import { FRASE_DO_PDF_NO_EXEMPLO, NOTA_DA_COMPRA_DE_PERFIS, NOTA_DA_COMPRA_DE_VIDROS, RECUSA_DO_PDF_DO_ADICIONAL, ROTULO_DO_BOTAO_DO_PDF, botoesPorFamilia, botoesPorPrecificacao, notaDaCompraDeComponentes, pdfDaCategoria } from '@/utils/pcp/pdf-da-categoria'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 // 26/12/2026: o quadro se chama Pedidos e mora em /producao/pedidos
@@ -717,42 +717,48 @@ describe('o relatório das colunas de porta identifica a parte (Porta ou Marco)'
 })
 
 // 26/12/2026 (dono do produto): "Clicando na coluna Perfil do cliente, abre o pop-up com a data, se foi comprado ou não, e eu clico para informar.
-// O relatório dos perfis eu acesso clicando num botão. O botão 'Imprimir' deve ser 'Acessar PDF', e é o MESMO relatório gerado na produção dos
-// pedidos dos componentes: relatório de perfis. É o mesmo arquivo."
-describe('"Acessar PDF": o pop-up enxuto e o PDF dos Relatórios I.A., um botão por precificação', () => {
+// O relatório dos perfis eu acesso clicando num botão. O botão 'Imprimir' deve ser 'Acessar PDF', e é o MESMO relatório gerado na produção." E a
+// correção do mesmo dia: "É o relatório de COMPRA de perfil e o de COMPRA de componentes: total de componentes daquele pedido da família do PVC,
+// total de componentes da família do alumínio, total de perfis de PVC. Fazendo o montante: esse pedido vai consumir tudo isso aqui."
+describe('"Acessar PDF": o pop-up enxuto e a COMPRA da família (total do pedido), com o PDF dos Relatórios I.A.', () => {
     const prec = (orcamentoId: string, origem: string, familia: string | null, numero = origem.slice(3), cliente: string | null = 'Ana') => ({ orcamentoId, origem, numero, cliente, familia })
     const FAMILIAS = [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }]
     const ID1 = '11111111-1111-4111-8111-111111111111'
     const ID2 = '22222222-2222-4222-8222-222222222222'
     const ID3 = '33333333-3333-4333-8333-333333333333'
-    it('a categoria → o relatório que já existe: Perfil, o de corte; as outras, o de materiais, dizendo qual foi usado; o Adicional, recusado', () => {
-        expect(pdfDaCategoria('PERFIL', 'Perfil')).toEqual({ tipo: 'corte', titulo: 'Relatório de corte', nota: null })
-        expect(pdfDaCategoria('VIDRO', 'Vidro')).toEqual({ tipo: 'materiais', titulo: 'Relatório de materiais', nota: 'Não há relatório só de Vidro: o PDF é o relatório de materiais da precificação, com Vidro na seção dele.' })
-        for (const [c, r] of [['FERRAGENS', 'Ferragens'], ['ACESSORIOS_VEDACAO', 'Acessórios'], ['VEDACAO', 'Vedação'], ['PORTA_INTERNA', 'Portas internas'], ['REFORCO', 'Reforço metálico']]) {
-            expect(pdfDaCategoria(c, r)).toEqual({ tipo: 'materiais', titulo: 'Relatório de materiais', nota: fraseDoRelatorioDeMateriais(r) })
+    const ROTULOS = new Map(FAMILIAS.map((f) => [f.chave, f.rotulo]))
+    type Pdf = Exclude<ReturnType<typeof pdfDaCategoria>, { recusa: string }>
+    it('a coluna → o relatório de compra que já existe: Perfil, as BARRAS do pedido; Vidro, materiais dizendo; componentes, materiais; Adicional, recusa', () => {
+        expect(pdfDaCategoria('PERFIL', 'Perfil')).toEqual({ tipo: 'barras', titulo: 'Compra de perfis', nota: NOTA_DA_COMPRA_DE_PERFIS })
+        expect(pdfDaCategoria('VIDRO', 'Vidro')).toEqual({ tipo: 'materiais', titulo: 'Compra de vidros', nota: NOTA_DA_COMPRA_DE_VIDROS })
+        for (const [c, r] of [['FERRAGENS', 'Ferragens'], ['ACESSORIOS_VEDACAO', 'Acessórios'], ['VEDACAO', 'Vedação'], ['REFORCO', 'Reforço metálico'], ['PERSIANAS', 'Persianas'], ['INSTALACAO', 'Acabamentos'], ['PORTA_INTERNA', 'Portas internas'], ['PORTA_ACM', 'Portas em ACM'], ['PORTAO_GARAGEM', 'Portão de garagem']]) {
+            expect(pdfDaCategoria(c, r)).toEqual({ tipo: 'materiais', titulo: 'Compra de componentes', nota: notaDaCompraDeComponentes(r) })
         }
         expect(pdfDaCategoria('ADICIONAL', 'Adicional')).toEqual({ recusa: RECUSA_DO_PDF_DO_ADICIONAL })
     })
-    it('os botões: um por precificação, na ordem dada, com o número e a família; o agrupado só da família com duas ou mais (a sem família não agrupa)', () => {
-        const pdf = pdfDaCategoria('PERFIL', 'Perfil') as Exclude<ReturnType<typeof pdfDaCategoria>, { recusa: string }>
-        const b = botoesDoPdf(pdf, [prec(ID1, 'IA-901', 'PVC', '41-PVC'), prec(ID2, 'IA-902', 'ALUMINIO', '43-ALU', null), prec(ID3, 'IA-903', 'PVC'), prec('x', 'IA-905', null), prec('y', 'IA-906', null)],
-            new Map(FAMILIAS.map((f) => [f.chave, f.rotulo])), 'Cliente da obra')
-        expect(b.map((x) => [x.rotulo, x.orcamentoId, x.numero, x.cliente, x.agrupado])).toEqual([
-            ['IA-901 · PVC Wolff — Relatório de corte (PDF)', ID1, '41-PVC', 'Ana', null],
-            ['IA-902 · Alumínio VEZA — Relatório de corte (PDF)', ID2, '43-ALU', 'Cliente da obra', null],
-            ['IA-903 · PVC Wolff — Relatório de corte (PDF)', ID3, '903', 'Ana', null],
-            ['IA-905 · sem família — Relatório de corte (PDF)', 'x', '905', 'Ana', null],
-            ['IA-906 · sem família — Relatório de corte (PDF)', 'y', '906', 'Ana', null],
-            ['Agrupado · PVC Wolff (IA-901 + IA-903) — Relatório de corte (PDF)', ID1, '', '', { ids: [ID1, ID3] }],
+    it('por família: com 2+ precificações, a rota AGRUPADA (os ids na ordem); com 1, o INDIVIDUAL dela (o agrupado recusa um id só); sem família, uma a uma', () => {
+        const pdf = pdfDaCategoria('PERFIL', 'Perfil') as Pdf
+        const b = botoesPorFamilia(pdf, [prec(ID1, 'IA-901', 'PVC', '41-PVC'), prec(ID2, 'IA-902', 'ALUMINIO', '43-ALU', null), prec(ID3, 'IA-903', 'PVC'), prec('x', 'IA-905', null)], ROTULOS, 'Cliente da obra')
+        expect(b.map((x) => [x.chave, x.rotulo, x.orcamentoId, x.numero, x.cliente, x.agrupado])).toEqual([
+            ['familia:PVC', 'PVC Wolff — Compra de perfis (total do pedido)', ID1, '', '', { ids: [ID1, ID3] }],
+            ['familia:ALUMINIO', 'Alumínio VEZA — Compra de perfis (total do pedido)', ID2, '43-ALU', 'Cliente da obra', null],
+            ['familia:sem:x', 'IA-905 · sem família — Compra de perfis', 'x', '905', 'Ana', null],
         ])
         // a família fora do catálogo aparece pela chave
-        expect(botoesDoPdf(pdf, [prec(ID1, 'IA-1', 'NOVA')], new Map(), null)[0].rotulo).toBe('IA-1 · NOVA — Relatório de corte (PDF)')
+        expect(botoesPorFamilia(pdf, [prec(ID1, 'IA-1', 'NOVA')], new Map(), null)[0].rotulo).toBe('NOVA — Compra de perfis (total do pedido)')
     })
-    it('na tela, o Perfil: o pop-up sem a tabela; um "Acessar PDF" por precificação, que abre o RELATÓRIO DE CORTE dos Relatórios I.A. pela MESMA rota', async () => {
+    it('por precificação (o recolhível): uma por precificação, o individual dela, com o número e a família', () => {
+        const pdf = pdfDaCategoria('FERRAGENS', 'Ferragens') as Pdf
+        expect(botoesPorPrecificacao(pdf, [prec(ID1, 'IA-901', 'PVC'), prec(ID2, 'IA-902', null, '902', null)], ROTULOS, 'Obra').map((x) => [x.chave, x.rotulo, x.cliente, x.agrupado])).toEqual([
+            [`precificacao:${ID1}`, 'IA-901 · PVC Wolff — Compra de componentes', 'Ana', null],
+            [`precificacao:${ID2}`, 'IA-902 · sem família — Compra de componentes', 'Obra', null],
+        ])
+    })
+    it('na tela, o Perfil: o pop-up sem a tabela; a compra de perfis por família abre as BARRAS DO PEDIDO — agrupada (PVC, 2) e individual (Alumínio, 1)', async () => {
         resposta = { status: 200, corpo: DADOS }
         respostaDosMateriais = {
-            materiais: [mat('SF92/WOLFF', 'PVC', 'IA-901'), mat('VZ101/VEZA', 'ALUMINIO', 'IA-902')], itensSemCalculo: [], semCategoria: [], familias: FAMILIAS,
-            precificacoes: [prec(ID1, 'IA-901', 'PVC', '41-PVC', 'Ana — sala'), prec(ID2, 'IA-902', 'ALUMINIO', '43-ALU', 'Ana — fachada')],
+            materiais: [mat('SF92/WOLFF', 'PVC', 'IA-901'), mat('VZ101/VEZA', 'ALUMINIO', 'IA-902'), mat('SF90/WOLFF', 'PVC', 'IA-903')], itensSemCalculo: [], semCategoria: [], familias: FAMILIAS,
+            precificacoes: [prec(ID1, 'IA-901', 'PVC'), prec(ID2, 'IA-902', 'ALUMINIO', '43-ALU'), prec(ID3, 'IA-903', 'PVC')],
         }
         const host = await montar()
         await act(async () => { (host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/PERFIL"]') as HTMLElement).click() })
@@ -761,24 +767,23 @@ describe('"Acessar PDF": o pop-up enxuto e o PDF dos Relatórios I.A., um botão
         expect(pop.querySelector('[data-painel-da-categoria="v1/PERFIL"]')).not.toBeNull()
         expect(pop.querySelector('[data-relatorio-da-categoria]')).toBeNull()
         expect(pop.querySelector('table')).toBeNull()
-        const linhasDoPdf = Array.from(pop.querySelectorAll('[data-pdf-da-precificacao]')) as HTMLElement[]
-        expect(linhasDoPdf.map((l) => [l.getAttribute('data-pdf-da-precificacao'), l.querySelector('[data-rotulo-do-pdf]')?.textContent, l.querySelector('[data-acessar-pdf]')?.textContent])).toEqual([
-            [ID1, 'IA-901 · PVC Wolff — Relatório de corte (PDF)', ROTULO_DO_BOTAO_DO_PDF],
-            [ID2, 'IA-902 · Alumínio VEZA — Relatório de corte (PDF)', ROTULO_DO_BOTAO_DO_PDF],
+        expect(Array.from(pop.querySelectorAll('[data-pdf-da-familia]')).map((l) => [l.getAttribute('data-pdf-da-familia'), l.getAttribute('data-rota-do-pdf'), l.querySelector('[data-rotulo-do-pdf]')?.textContent, l.querySelector('[data-acessar-pdf]')?.textContent])).toEqual([
+            ['familia:PVC', 'agrupada', 'PVC Wolff — Compra de perfis (total do pedido)', ROTULO_DO_BOTAO_DO_PDF],
+            ['familia:ALUMINIO', 'individual', 'Alumínio VEZA — Compra de perfis (total do pedido)', ROTULO_DO_BOTAO_DO_PDF],
         ])
-        expect(ROTULO_DO_BOTAO_DO_PDF).toBe('Acessar PDF')
-        // o Perfil tem o relatório próprio: sem a frase do de materiais
-        expect(pop.querySelector('[data-nota-do-pdf]')).toBeNull()
-        const antes = chamadas.length
-        await act(async () => { (pop.querySelector(`[data-acessar-pdf="${ID2}"]`) as HTMLElement).click() })
+        expect(pop.querySelector('[data-nota-do-pdf]')?.textContent).toBe(NOTA_DA_COMPRA_DE_PERFIS)
+        let antes = chamadas.length
+        await act(async () => { (pop.querySelector('[data-acessar-pdf="familia:PVC"]') as HTMLElement).click() })
         await esperar()
-        // a MESMA rota dos Relatórios I.A. (o id do orçamento), e o MESMO componente (o atributo que ele mesmo põe)
-        expect(chamadas.slice(antes).map((c) => c.url)).toEqual([`/api/atendimentos-ia/orcamentos/${ID2}/relatorio-de-corte`])
-        const folha = document.querySelector(`[data-folha-do-pdf="${ID2}"]`) as HTMLElement
-        expect(folha.querySelector('[data-relatorio-de-corte]')).not.toBeNull()
-        expect(folha.querySelector('[data-relatorio-de-materiais]')).toBeNull()
+        // a MESMA rota agrupada dos Relatórios I.A., e o MESMO componente (o atributo que ele mesmo põe)
+        expect(chamadas.slice(antes).map((c) => c.url)).toEqual([`/api/atendimentos-ia/relatorios-agrupados?aba=barras&ids=${encodeURIComponent(`${ID1},${ID3}`)}`])
+        expect(document.querySelector('[data-folha-do-pdf="familia:PVC"] [data-barras-do-pedido]')).not.toBeNull()
+        antes = chamadas.length
+        await act(async () => { (pop.querySelector('[data-acessar-pdf="familia:ALUMINIO"]') as HTMLElement).click() })
+        await esperar()
+        expect(chamadas.slice(antes).map((c) => c.url)).toEqual([`/api/atendimentos-ia/orcamentos/${ID2}/barras-do-pedido`])
     })
-    it('na tela, o Vidro: o relatório de materiais da precificação, com a frase; o agrupado da família lê a rota agrupada dos Relatórios I.A.', async () => {
+    it('o recolhível "Por precificação" começa fechado e, aberto, traz uma por precificação, cada uma com a rota individual', async () => {
         resposta = { status: 200, corpo: DADOS }
         respostaDosMateriais = {
             materiais: [mat('VD-LAM8', 'PVC', 'IA-901'), mat('VD-LAM8', 'PVC', 'IA-903')], itensSemCalculo: [], semCategoria: [], familias: FAMILIAS,
@@ -788,21 +793,21 @@ describe('"Acessar PDF": o pop-up enxuto e o PDF dos Relatórios I.A., um botão
         await act(async () => { (host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/VIDRO"]') as HTMLElement).click() })
         await esperar()
         const pop = document.querySelector('[data-popup-da-celula="v1/VIDRO"]') as HTMLElement
-        expect(Array.from(pop.querySelectorAll('[data-acessar-pdf]')).map((b) => [b.getAttribute('data-acessar-pdf'), b.getAttribute('data-tipo-do-pdf')])).toEqual([
-            [ID1, 'materiais'], [ID3, 'materiais'], ['agrupado:PVC', 'materiais'],
+        expect(pop.querySelector('[data-recolhivel-por-precificacao]')?.getAttribute('data-recolhivel-por-precificacao')).toBe('fechado')
+        expect(Array.from(pop.querySelectorAll('[data-acessar-pdf]')).map((b) => [b.getAttribute('data-acessar-pdf'), b.getAttribute('data-tipo-do-pdf')])).toEqual([['familia:PVC', 'materiais']])
+        expect(pop.querySelector('[data-nota-do-pdf]')?.textContent).toBe(NOTA_DA_COMPRA_DE_VIDROS)
+        expect(pop.querySelector('[data-abrir-por-precificacao]')?.textContent).toBe('▸ Por precificação (2)')
+        await act(async () => { (pop.querySelector('[data-abrir-por-precificacao]') as HTMLElement).click() })
+        expect(Array.from(pop.querySelectorAll('[data-pdf-da-familia]')).map((l) => [l.getAttribute('data-pdf-da-familia'), l.getAttribute('data-rota-do-pdf')])).toEqual([
+            ['familia:PVC', 'agrupada'], [`precificacao:${ID1}`, 'individual'], [`precificacao:${ID3}`, 'individual'],
         ])
-        expect(pop.querySelector('[data-nota-do-pdf]')?.textContent).toBe(fraseDoRelatorioDeMateriais('Vidro'))
-        let antes = chamadas.length
-        await act(async () => { (pop.querySelector(`[data-acessar-pdf="${ID1}"]`) as HTMLElement).click() })
+        const antes = chamadas.length
+        await act(async () => { (pop.querySelector(`[data-acessar-pdf="precificacao:${ID3}"]`) as HTMLElement).click() })
         await esperar()
-        expect(chamadas.slice(antes).map((c) => c.url)).toEqual([`/api/atendimentos-ia/orcamentos/${ID1}/relatorio-de-materiais`])
-        expect(document.querySelector(`[data-folha-do-pdf="${ID1}"] [data-relatorio-de-materiais]`)).not.toBeNull()
-        antes = chamadas.length
-        await act(async () => { (pop.querySelector('[data-acessar-pdf="agrupado:PVC"]') as HTMLElement).click() })
-        await esperar()
-        expect(chamadas.slice(antes).map((c) => c.url)).toEqual([`/api/atendimentos-ia/relatorios-agrupados?aba=materiais&ids=${encodeURIComponent(`${ID1},${ID3}`)}`])
+        expect(chamadas.slice(antes).map((c) => c.url)).toEqual([`/api/atendimentos-ia/orcamentos/${ID3}/relatorio-de-materiais`])
+        expect(document.querySelector(`[data-folha-do-pdf="precificacao:${ID3}"] [data-relatorio-de-materiais]`)).not.toBeNull()
     })
-    it('sem precificação com a categoria: a frase, nenhum botão; "Ver consolidado" desligado sem material', async () => {
+    it('sem precificação com a categoria: a frase, nenhum botão, sem o recolhível; "Ver consolidado" desligado sem material', async () => {
         resposta = { status: 200, corpo: DADOS }
         respostaDosMateriais = { materiais: [], itensSemCalculo: ['Instalação'], semCategoria: [], familias: [], precificacoes: [] }
         const host = await montar()
@@ -811,6 +816,7 @@ describe('"Acessar PDF": o pop-up enxuto e o PDF dos Relatórios I.A., um botão
         const pop = document.querySelector('[data-popup-da-celula="v1/VIDRO"]') as HTMLElement
         expect(pop.querySelector('[data-sem-precificacao]')).not.toBeNull()
         expect(pop.querySelector('[data-acessar-pdf]')).toBeNull()
+        expect(pop.querySelector('[data-recolhivel-por-precificacao]')).toBeNull()
         expect((pop.querySelector('[data-ver-consolidado]') as HTMLButtonElement).disabled).toBe(true)
     })
     it('no MODO EXEMPLO os botões aparecem, desligados, com "PDF disponível nos dados reais"; nada é lido das rotas do PDF', async () => {
@@ -829,7 +835,7 @@ describe('"Acessar PDF": o pop-up enxuto e o PDF dos Relatórios I.A., um botão
         await act(async () => { (host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/PERFIL"]') as HTMLElement).click() })
         await esperar()
         const pop = document.querySelector('[data-popup-da-celula="v1/PERFIL"]') as HTMLElement
-        const botao = pop.querySelector('[data-acessar-pdf="exemplo-IA-901"]') as HTMLButtonElement
+        const botao = pop.querySelector('[data-acessar-pdf="familia:PVC"]') as HTMLButtonElement
         expect([botao.textContent, botao.disabled, botao.getAttribute('title')]).toEqual([ROTULO_DO_BOTAO_DO_PDF, true, FRASE_DO_PDF_NO_EXEMPLO])
         expect(pop.querySelector('[data-pdf-no-exemplo]')?.textContent).toBe('PDF disponível nos dados reais')
         await act(async () => { botao.click() })

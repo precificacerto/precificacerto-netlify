@@ -1,64 +1,72 @@
 /**
- * O PDF DA CATEGORIA NO POP-UP DOS PEDIDOS (dono do produto, 26/12/2026): "Clicando na coluna Perfil do cliente, abre o pop-up com a data, se foi
- * comprado ou não, e eu clico para informar. O relatório dos perfis eu acesso clicando num botão. O botão 'Imprimir' deve ser 'Acessar PDF', e é
- * o MESMO relatório gerado na produção dos pedidos dos componentes: relatório de perfis. É o mesmo arquivo."
+ * O PDF DA CATEGORIA NO POP-UP DOS PEDIDOS (dono do produto, 26/12/2026): "O relatório dos perfis eu acesso clicando num botão. O botão
+ * 'Imprimir' deve ser 'Acessar PDF', e é o MESMO relatório gerado na produção [...] É o mesmo arquivo." E, na correção do mesmo dia: "É o
+ * relatório de COMPRA de perfil e o relatório de COMPRA de componentes: total de componentes daquele pedido da família do PVC, total de
+ * componentes da família do alumínio, total de perfis de PVC. Fazendo o montante: esse pedido vai consumir tudo isso aqui."
  *
- * O ARQUIVO É O QUE JÁ EXISTE (medido em 26/12/2026): os Relatórios I.A. (Produção → Relatórios, `/atendimentos-ia/relatorios-ia`) geram, por
- * orçamento I.A., quatro PDFs no navegador, com `jsPDF` (`src/lib/atendimentos-ia/relatorios-em-pdf.ts`), a partir de uma rota de leitura:
- *  - Relatório de materiais — `GET /api/atendimentos-ia/orcamentos/<id>/relatorio-de-materiais` → `pdfDoRelatorioDeMateriais`: TODAS as
- *    categorias do orçamento, uma seção por categoria (Perfil, Persianas, Reforço, Ferragens, Acessórios, Vidro, Vedação, Porta, Marco…);
- *  - Relatório de corte — `…/relatorio-de-corte` → `pdfDoRelatorioDeCorte`: as peças de PERFIL a cortar e o plano de barras;
- *  - Barras do pedido e Orientativo de montagem (não são de uma categoria).
- * A folha é o componente `RelatorioEmFolha` (a leitura + `FolhaA4`, o visor do PDF com baixar e imprimir). O pop-up usa ESSE componente, com o
- * id do orçamento: nenhuma segunda montagem (`copia-divergente`).
+ * O ARQUIVO É O QUE JÁ EXISTE (medido em 26/12/2026): os Relatórios I.A. (Produção → Relatórios) geram, por orçamento I.A., quatro PDFs no
+ * navegador, com `jsPDF` (`src/lib/atendimentos-ia/relatorios-em-pdf.ts`), a partir de uma rota de leitura:
+ *  - BARRAS DO PEDIDO (`…/barras-do-pedido` → `pdfDasBarrasDoPedido`): por perfil + cor, quantas BARRAS comprar, o peso bruto e o líquido e o
+ *    uso da barra, e cada barra com as frações e a sobra. É o relatório de COMPRA DE PERFIS: no agrupado, o plano é o do conjunto;
+ *  - MATERIAIS (`…/relatorio-de-materiais` → `pdfDoRelatorioDeMateriais`): uma tabela por categoria (Perfil em metros, Persianas, Reforço,
+ *    Ferragens, Acessórios, Vidro, Vedação, Porta, Marco…), com quantidade, custo e o total de cada uma e o geral. É o de COMPRA DE COMPONENTES —
+ *    não há um "sem perfis": ele traz também a seção Perfil, em metros;
+ *  - CORTE (as peças a cortar e o plano de barras, por código) e ORIENTATIVO DE MONTAGEM: são de produção, não de compra.
+ * Não há relatório só de vidro: a coluna Vidro abre o de materiais, e a frase diz.
  *
- * VÁRIOS ORÇAMENTOS: o gerador aceita o AGRUPADO (`GET /api/atendimentos-ia/relatorios-agrupados?aba=…&ids=a,b`, pedido 0111), mas SÓ da mesma
- * família e com dois ou mais: família diferente ou sem família é 400 nomeado. Por isso o agrupado aparece por família, quando ela tem duas ou
- * mais precificações na coluna; o "Consolidado para compra" da tela (que soma entre famílias, só a coluna) continua sem PDF próprio.
+ * O TOTAL DA FAMÍLIA é a rota agrupada que já existe (`/api/atendimentos-ia/relatorios-agrupados`, pedido 0111): só da mesma família e com dois
+ * ou mais — com um id só ela recusa ("escolha 2 ou mais orçamentos"). Com UMA precificação da família, o botão abre o relatório individual dela,
+ * que é o mesmo conteúdo. A precificação sem família não agrupa: tem o botão dela. Os botões por precificação ficam no recolhível.
  */
 import { CATEGORIA_ADICIONAL } from './pedidos-de-compra'
 
-export type TipoDoPdf = 'materiais' | 'corte'
-/** O relatório que o botão abre: o tipo (a rota e a função do PDF), o nome e, quando o relatório não é só da categoria, a frase que diz qual foi usado. */
-export type PdfDaCategoria = { tipo: TipoDoPdf; titulo: string; nota: string | null }
-export const TITULO_DO_PDF: Record<TipoDoPdf, string> = { materiais: 'Relatório de materiais', corte: 'Relatório de corte' }
+export type TipoDoPdf = 'barras' | 'materiais'
+/** O relatório que o botão abre: o tipo (a rota e a função do PDF), o nome da compra e a frase que diz qual PDF dos Relatórios I.A. é. */
+export type PdfDaCategoria = { tipo: TipoDoPdf; titulo: string; nota: string }
 export const ROTULO_DO_BOTAO_DO_PDF = 'Acessar PDF'
+export const ROTULO_POR_PRECIFICACAO = 'Por precificação'
 export const FRASE_DO_PDF_NO_EXEMPLO = 'PDF disponível nos dados reais'
 export const RECUSA_DO_PDF_DO_ADICIONAL = 'O Adicional é escrito à mão no pedido, fora das precificações: não há relatório em PDF dele.'
-export const fraseDoRelatorioDeMateriais = (rotulo: string) =>
-    `Não há relatório só de ${rotulo}: o PDF é o relatório de materiais da precificação, com ${rotulo} na seção dele.`
+export const NOTA_DA_COMPRA_DE_PERFIS = 'O PDF é o "Barras do pedido" dos Relatórios I.A.: as barras a comprar por perfil e cor, com o peso e o uso da barra.'
+export const NOTA_DA_COMPRA_DE_VIDROS = 'Não há relatório só de vidro: o PDF é o relatório de materiais dos Relatórios I.A., com o Vidro na seção dele.'
+export const notaDaCompraDeComponentes = (rotulo: string) =>
+    `O PDF é o relatório de materiais dos Relatórios I.A.: todas as categorias da família (os perfis também, em metros), com ${rotulo} na seção dele.`
 
-/**
- * A categoria → o relatório que já existe. Perfil tem o seu (o de corte: as peças de perfil e as barras); as outras com material de precificação
- * abrem o de materiais, que separa por categoria, e a frase diz isso; o Adicional não vem de precificação e é recusado, nomeado.
- */
+/** A coluna → o relatório de compra que já existe. Perfil: as barras; Vidro: materiais, dizendo; as outras: materiais (componentes); Adicional: recusa. */
 export function pdfDaCategoria(categoria: string, rotulo: string): PdfDaCategoria | { recusa: string } {
     if (categoria === CATEGORIA_ADICIONAL) return { recusa: RECUSA_DO_PDF_DO_ADICIONAL }
-    if (categoria === 'PERFIL') return { tipo: 'corte', titulo: TITULO_DO_PDF.corte, nota: null }
-    return { tipo: 'materiais', titulo: TITULO_DO_PDF.materiais, nota: fraseDoRelatorioDeMateriais(rotulo) }
+    if (categoria === 'PERFIL') return { tipo: 'barras', titulo: 'Compra de perfis', nota: NOTA_DA_COMPRA_DE_PERFIS }
+    if (categoria === 'VIDRO') return { tipo: 'materiais', titulo: 'Compra de vidros', nota: NOTA_DA_COMPRA_DE_VIDROS }
+    return { tipo: 'materiais', titulo: 'Compra de componentes', nota: notaDaCompraDeComponentes(rotulo) }
 }
 
 export type PrecificacaoDoPdf = { orcamentoId: string; origem: string; numero: string; cliente: string | null; familia: string | null }
-/** Um botão: o de UMA precificação, ou o AGRUPADO de uma família (os ids na ordem do número). */
+/** Um botão: o relatório individual de UMA precificação, ou o AGRUPADO de uma família (os ids na ordem dada). */
 export type BotaoDoPdf =
     | { chave: string; rotulo: string; orcamentoId: string; numero: string; cliente: string; agrupado: null }
     | { chave: string; rotulo: string; orcamentoId: string; numero: ''; cliente: ''; agrupado: { ids: string[] } }
 
+const nomeDaFamilia = (f: string | null, rotulos: ReadonlyMap<string, string>) => (f ? rotulos.get(f) ?? f : 'sem família')
+const individual = (p: PrecificacaoDoPdf, chave: string, rotulo: string, clienteDaObra: string | null): BotaoDoPdf =>
+    ({ chave, rotulo, orcamentoId: p.orcamentoId, numero: p.numero, cliente: p.cliente ?? clienteDaObra ?? '', agrupado: null })
+
 /**
- * Os botões: UM por precificação ("IA-901 · PVC Wolff — Relatório de corte (PDF)"), na ordem do número; e, para cada família com duas ou mais
- * precificações, o agrupado dela ("Agrupado · PVC Wolff (IA-901 + IA-903) — …"), que o gerador aceita. A precificação sem família não agrupa.
+ * Os botões POR FAMÍLIA, com o total do pedido ("PVC Wolff — Compra de perfis (total do pedido)"), na ordem em que a família aparece: com duas ou
+ * mais precificações, o agrupado; com uma, o individual dela (o agrupado recusa um id só). A precificação sem família, uma a uma, pelo número.
  */
-export function botoesDoPdf(pdf: PdfDaCategoria, precificacoes: readonly PrecificacaoDoPdf[], rotuloDaFamilia: ReadonlyMap<string, string>, clienteDaObra: string | null): BotaoDoPdf[] {
-    const familia = (f: string | null) => (f ? rotuloDaFamilia.get(f) ?? f : 'sem família')
-    const individuais: BotaoDoPdf[] = precificacoes.map((p) => ({
-        chave: p.orcamentoId, rotulo: `${p.origem} · ${familia(p.familia)} — ${pdf.titulo} (PDF)`,
-        orcamentoId: p.orcamentoId, numero: p.numero, cliente: p.cliente ?? clienteDaObra ?? '', agrupado: null as null,
-    }))
+export function botoesPorFamilia(pdf: PdfDaCategoria, precificacoes: readonly PrecificacaoDoPdf[], rotulos: ReadonlyMap<string, string>, clienteDaObra: string | null): BotaoDoPdf[] {
     const porFamilia = new Map<string, PrecificacaoDoPdf[]>()
     for (const p of precificacoes) if (p.familia) porFamilia.set(p.familia, [...(porFamilia.get(p.familia) ?? []), p])
-    const agrupados: BotaoDoPdf[] = [...porFamilia.entries()].filter(([, ps]) => ps.length >= 2).map(([f, ps]) => ({
-        chave: `agrupado:${f}`, rotulo: `Agrupado · ${familia(f)} (${ps.map((p) => p.origem).join(' + ')}) — ${pdf.titulo} (PDF)`,
-        orcamentoId: ps[0].orcamentoId, numero: '', cliente: '', agrupado: { ids: ps.map((p) => p.orcamentoId) },
-    }))
-    return [...individuais, ...agrupados]
+    const daFamilia: BotaoDoPdf[] = [...porFamilia.entries()].map(([f, ps]) => {
+        const rotulo = `${nomeDaFamilia(f, rotulos)} — ${pdf.titulo} (total do pedido)`
+        if (ps.length === 1) return individual(ps[0], `familia:${f}`, rotulo, clienteDaObra)
+        return { chave: `familia:${f}`, rotulo, orcamentoId: ps[0].orcamentoId, numero: '', cliente: '', agrupado: { ids: ps.map((p) => p.orcamentoId) } }
+    })
+    const semFamilia = precificacoes.filter((p) => !p.familia).map((p) => individual(p, `familia:sem:${p.orcamentoId}`, `${p.origem} · sem família — ${pdf.titulo}`, clienteDaObra))
+    return [...daFamilia, ...semFamilia]
+}
+
+/** Os botões POR PRECIFICAÇÃO (o recolhível): um por precificação, "IA-901 · PVC Wolff — Compra de perfis", o relatório individual dela. */
+export function botoesPorPrecificacao(pdf: PdfDaCategoria, precificacoes: readonly PrecificacaoDoPdf[], rotulos: ReadonlyMap<string, string>, clienteDaObra: string | null): BotaoDoPdf[] {
+    return precificacoes.map((p) => individual(p, `precificacao:${p.orcamentoId}`, `${p.origem} · ${nomeDaFamilia(p.familia, rotulos)} — ${pdf.titulo}`, clienteDaObra))
 }

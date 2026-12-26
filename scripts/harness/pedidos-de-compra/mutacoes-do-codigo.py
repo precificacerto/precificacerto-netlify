@@ -32,8 +32,9 @@ Décima quarta rodada (26/12/2026: o cliente à esquerda, a zebra, as datas cent
 portas): Y1–Y20 e D19b, 21 de 21 mortas (a Y12 e a Y13 com a suíte pura das portas; a D19 seguiu para a leitura dos materiais e ganhou a D19b, a das colunas da obra, com o orçamento de outra empresa no caso); seguiram o trecho novo, e morreram, H4, K1, K2, K3, K29, L13, U1, U2, U7, U17, W21 e X5. Os cabeçalhos sem palavra partida: Y21–Y24.
 Décima quinta rodada (26/12/2026: o traço, o ADICIONAL — o item livre —, o Marco em Portas internas e a coluna da obra que saiu): Z1–Z24, 24 de 24 mortas; a Y5
 saiu com a coluna da obra; seguiram o trecho novo, e morreram, D15, D16, D17, H5, K4, U1, U2, U9, U17, W5, X5, X15, Y1 e Y15.
-Décima sexta rodada (26/12/2026: o pop-up enxuto e o "Acessar PDF" — o PDF dos Relatórios I.A., um botão por precificação): AA1–AA18; a U16 saiu com
-o "Imprimir" do relatório da tela, e a Z14 seguiu o trecho novo (o item do adicional no pop-up)."""
+Décima sexta rodada (26/12/2026: o pop-up enxuto e o "Acessar PDF" — o PDF dos Relatórios I.A.): AA1–AA18; a U16 saiu com o "Imprimir" do
+relatório da tela, e a Z14 seguiu o trecho novo (o item do adicional no pop-up). Décima sétima (26/12/2026: a COMPRA por família, o total do
+pedido, e os Relatórios I.A. abertos por quem vê os Pedidos ou o PCP): AA1–AA20 reescritas e AB1–AB15."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -50,6 +51,7 @@ PCP=[T+'pcp-datas.test.ts',T+'pcp-tela.test.tsx',T+'pcp-rotas.test.ts']
 VALID=[T+'validade-some-dos-documentos.test.ts']
 MENU=[T+'atendimentos-ia-secao-do-orcamentista-tela.test.tsx']
 EXE=[T+'pcp-exemplo.test.tsx']
+PDFS=[T+'relatorios-ia-pelos-pedidos.test.ts']
 PED=[T+'pcp-pedidos-de-compra.test.ts',T+'pcp-pedidos-de-compra-rotas.test.ts',T+'pcp-pedidos-de-compra-tela.test.tsx']
 M = [
  # o parcelamento
@@ -346,16 +348,16 @@ M = [
  ('Z22 o exemplo sem o adicional', EX, EXE, "adicional: adicionais[id(n)] ?? null,", "adicional: null,"),
  ('Z23 o exemplo age sem item', EX, EXE, "    if (acao.categoria === CATEGORIA_ADICIONAL && !adicionais[acao.vendaId]) return { ok: false, erro: RECUSA_DO_ADICIONAL_SEM_ITEM }\n", ""),
  ('Z24 o adicional nao le a descricao', S, PED, "if (String(l.categoria_chave) === CATEGORIA_ADICIONAL && typeof l.descricao === 'string' && compra) {", "if (false) {"),
- ('AA1 o perfil abre o de materiais', PDU, PCP, "if (categoria === 'PERFIL') return { tipo: 'corte'", "if (false) return { tipo: 'corte'"),
+ ('AA1 o perfil abre o de materiais', PDU, PCP, "if (categoria === 'PERFIL') return { tipo: 'barras'", "if (categoria === 'PERFIL') return { tipo: 'materiais'"),
  ('AA2 o adicional sem a recusa', PDU, PCP, "    if (categoria === CATEGORIA_ADICIONAL) return { recusa: RECUSA_DO_PDF_DO_ADICIONAL }\n", ""),
- ('AA3 o de materiais sem dizer qual', PDU, PCP, "nota: fraseDoRelatorioDeMateriais(rotulo) }", "nota: null }"),
- ('AA4 o agrupado com uma so', PDU, PCP+EXE, "filter(([, ps]) => ps.length >= 2)", "filter(([, ps]) => ps.length >= 1)"),
- ('AA5 o sem familia agrupa', PDU, PCP, "if (p.familia) porFamilia.set(p.familia, [...(porFamilia.get(p.familia) ?? []), p])", "porFamilia.set(p.familia ?? '', [...(porFamilia.get(p.familia ?? '') ?? []), p])"),
+ ('AA3 o vidro como componente', PDU, PCP, "    if (categoria === 'VIDRO') return { tipo: 'materiais', titulo: 'Compra de vidros', nota: NOTA_DA_COMPRA_DE_VIDROS }\n", ""),
+ ('AA4 a familia de um so agrupa', PDU, PCP+EXE, "if (ps.length === 1) return individual(ps[0], `familia:${f}`, rotulo, clienteDaObra)", "if (ps.length === 0) return individual(ps[0], `familia:${f}`, rotulo, clienteDaObra)"),
+ ('AA5 o sem familia agrupa', PDU, PCP, "for (const p of precificacoes) if (p.familia) porFamilia.set(p.familia,", "for (const p of precificacoes) porFamilia.set(p.familia ?? 'sem familia',"),
  ('AA6 o cliente da obra ignorado', PDU, PCP, "cliente: p.cliente ?? clienteDaObra ?? ''", "cliente: p.cliente ?? ''"),
- ('AA7 o rotulo sem a familia', PDU, PCP, "rotulo: `${p.origem} · ${familia(p.familia)} — ${pdf.titulo} (PDF)`", "rotulo: `${p.origem} — ${pdf.titulo} (PDF)`"),
- ('AA8 o agrupado sem os ids', PDU, PCP, "agrupado: { ids: ps.map((p) => p.orcamentoId) },", "agrupado: { ids: [ps[0].orcamentoId] },"),
+ ('AA7 o rotulo sem o total do pedido', PDU, PCP+EXE, "— ${pdf.titulo} (total do pedido)`", "— ${pdf.titulo}`"),
+ ('AA8 o agrupado sem os ids', PDU, PCP+EXE, "agrupado: { ids: ps.map((p) => p.orcamentoId) }", "agrupado: { ids: [ps[0].orcamentoId] }"),
  ('AA9 o exemplo liga o botao', PDFC, PCP+EXE, "disabled={!pdfReal}", "disabled={false}"),
- ('AA10 a folha sempre de materiais', PDFC, PCP, "return pdf.tipo === 'corte' ? <RelatorioDeCorte {...comum} /> : <RelatorioDeMateriais {...comum} />", "return <RelatorioDeMateriais {...comum} />"),
+ ('AA10 a folha sempre de materiais', PDFC, PCP, "return pdf.tipo === 'barras' ? <BarrasDoPedidoDoOrcamento {...comum} /> : <RelatorioDeMateriais {...comum} />", "return <RelatorioDeMateriais {...comum} />"),
  ('AA11 a folha sem o agrupado', PDFC, PCP, "agrupado: botao.agrupado ?? undefined", "agrupado: undefined"),
  ('AA12 o consolidado abre direto', PDFC, PCP, "const [consolidado, setConsolidado] = useState(false)", "const [consolidado, setConsolidado] = useState(true)"),
  ('AA13 o adicional le os materiais', PDFC, PCP, "        if (recusa) return\n", ""),
@@ -364,6 +366,23 @@ M = [
  ('AA16 o numero exibido ignorado', S, PED, "numero: exibidos.get(orc.id) ?? String(orc.numero)", "numero: String(orc.numero)"),
  ('AA17 a falha do numero derruba', S, PED, "} catch { /* o número próprio */ }", "} finally { /* o número próprio */ }"),
  ('AA18 a pagina do exemplo com o pdf real', PG, EXE, "pdfReal={false}", "pdfReal={true}"),
+ ('AA19 o recolhivel comeca aberto', PDFC, PCP, "const [porPrecificacao, setPorPrecificacao] = useState(false)", "const [porPrecificacao, setPorPrecificacao] = useState(true)"),
+ ('AA20 sem os botoes por precificacao', PDFC, PCP, "{porPrecificacao && <div", "{false && <div"),
+ ('AB1 o pcp nao abre', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, " || (await podeVerModulo(c, MODULES.PCP))", ""),
+ ('AB2 qualquer um entra pela obra', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "    if (!vePedidos) return autorizarNoOrcamentista(c, res, 'ver', MODULO_DO_ORCAMENTISTA)\n", ""),
+ ('AB3 o orcamentista com a secao desligada', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "if ((await podeVerModulo(c, MODULO_DO_ORCAMENTISTA)) && (await secaoLigada(c.tenant_id))) return c", "if (await podeVerModulo(c, MODULO_DO_ORCAMENTISTA)) return c"),
+ ('AB4 a obra sem conferir', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "        if (await orcamentosEmObrasDoTenant(c.tenant_id, ids)) return c\n", "        return c\n"),
+ ('AB5 o orcamento de outro tenant', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "select('id, numero').eq('tenant_id', tenantId).in('id', unicos)", "select('id, numero').in('id', unicos)"),
+ ('AB6 o apagado vale', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, ".in('id', unicos).is('deleted_at', null)", ".in('id', unicos)"),
+ ('AB7 basta um dos ids', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "    if (orcs.length !== unicos.length) return false\n", ""),
+ ('AB8 o produto de outro tenant', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "select('id, code').eq('tenant_id', tenantId)", "select('id, code')"),
+ ('AB9 a venda de outro tenant', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "select('id').eq('tenant_id', tenantId).in('id', [...new Set(itens.map((x) => x.sale_id))])", "select('id').in('id', [...new Set(itens.map((x) => x.sale_id))])"),
+ ('AB10 a venda nao efetivada vale', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, ".eq('status', 'COMPLETED').eq('is_active', true)", ".eq('is_active', true)"),
+ ('AB11 a venda inativa vale', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, ".eq('status', 'COMPLETED').eq('is_active', true).not('budget_id', 'is', null)", ".eq('status', 'COMPLETED').not('budget_id', 'is', null)"),
+ ('AB12 basta um codigo em obra', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "return codigos.every((c) => emObra.has(c))", "return codigos.some((c) => emObra.has(c))"),
+ ('AB13 a falha do elo vira 200', 'src/lib/atendimentos-ia/acesso-pelos-pedidos.ts', PDFS, "        res.status(502).json({ error: FRASE_DA_LEITURA_DO_ELO })\n        return null\n", "        return c\n"),
+ ('AB14 o agrupado confere so o primeiro', 'src/pages/api/atendimentos-ia/relatorios-agrupados.ts', PDFS, "chamadorDosRelatoriosIA(req, res, ids)", "chamadorDosRelatoriosIA(req, res, ids.slice(0, 1))"),
+ ('AB15 as barras sem o acesso pelos pedidos', 'src/pages/api/atendimentos-ia/orcamentos/[id]/barras-do-pedido.ts', PDFS, "chamadorDosRelatoriosIA(req, res, [id])", "chamadorDosRelatoriosIA(req, res, [])"),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

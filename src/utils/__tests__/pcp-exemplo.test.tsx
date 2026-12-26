@@ -274,7 +274,7 @@ describe('o botão na tela', () => {
         const guardado = JSON.parse(window.sessionStorage.getItem('pc.pcp.exemplo') ?? '{}') as { fins: Record<string, string> }
         expect(guardado.fins).toEqual({})
     })
-    it('nos Pedidos do exemplo, o Perfil da obra 10: um "Acessar PDF" por precificação, DESLIGADO, com "PDF disponível nos dados reais"', async () => {
+    it('nos Pedidos do exemplo, o Perfil da obra 10: um "Acessar PDF" por família, DESLIGADO, com "PDF disponível nos dados reais"', async () => {
         const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
         window.sessionStorage.setItem('pc.pcp.exemplo', JSON.stringify({ ativo: true, hoje, registros: registrosDoExemplo(hoje) }))
         const { host, chamadas } = await montarPedidos('preview', Pcp)
@@ -284,7 +284,11 @@ describe('o botão na tela', () => {
         const pop = document.querySelector(`[data-popup-da-celula="${chave}"]`) as HTMLElement
         const botoes = Array.from(pop.querySelectorAll('[data-acessar-pdf]')) as HTMLButtonElement[]
         expect(botoes.map((b) => [b.getAttribute('data-acessar-pdf'), b.disabled])).toEqual([
-            ['exemplo-IA-901', true], ['exemplo-IA-902', true], ['exemplo-IA-903', true], ['agrupado:PVC', true],
+            ['familia:PVC', true], ['familia:ALUMINIO', true],
+        ])
+        // a compra de perfis por família (o total do pedido): PVC soma o IA-901 e o IA-903 (a rota agrupada); o alumínio é o IA-902 sozinho (a individual)
+        expect(Array.from(pop.querySelectorAll('[data-pdf-da-familia]')).map((l) => [l.querySelector('[data-rotulo-do-pdf]')?.textContent, l.getAttribute('data-rota-do-pdf')])).toEqual([
+            ['PVC Wolff — Compra de perfis (total do pedido)', 'agrupada'], ['Alumínio VEZA — Compra de perfis (total do pedido)', 'individual'],
         ])
         expect(pop.querySelector('[data-pdf-no-exemplo]')?.textContent).toBe('PDF disponível nos dados reais')
         expect(chamadas.filter((x) => x.includes('/api/atendimentos-ia/'))).toEqual([])
