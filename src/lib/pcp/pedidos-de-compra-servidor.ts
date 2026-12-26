@@ -133,8 +133,10 @@ export type MateriaisDaObra = {
     /**
      * A categoria pedida, em cada orçamento I.A. da obra (com o número exibido como origem) e a FAMÍLIA do orçamento (dono do produto, 26/12/2026:
      * "a obra pode conter PVC e alumínio ao mesmo tempo [...] abre as opções Perfis de PVC, Perfis de alumínio"); nula quando o orçamento não a tem.
+     * E o PRODUTO da venda que levou aquela precificação (o nome do produto `IA-<número>` no item da venda; nulo quando não tem nome): a tela
+     * mostra a origem de cada linha pelo número e por ele.
      */
-    materiais: Array<MaterialDoRelatorio & { origem: string; familia: string | null }>
+    materiais: Array<MaterialDoRelatorio & { origem: string; familia: string | null; produto: string | null }>
     /** Itens da venda que não são precificação I.A.: não têm lista de materiais calculada. */
     itensSemCalculo: string[]
     /** Códigos sem categoria ou em mais de uma, nos orçamentos da obra: não se põem nesta categoria. */
@@ -159,7 +161,8 @@ export async function lerMateriaisDaObra(tenantId: string, vendaId: string, cate
         if (o.error) throw new FalhaNaLeituraDoPcp('orcamentista_orcamento', o.error.message)
         for (const orc of ((o.data ?? []) as Array<{ id: string; numero: number; familia: string | null }>).sort((a, b) => a.numero - b.numero)) {
             const r = await lerRelatorioDeMateriais(tenantId, orc.id)
-            for (const m of r.categorias.find((c) => c.chave === categoria)?.materiais ?? []) materiais.push({ ...m, origem: `IA-${orc.numero}`, familia: orc.familia ?? null })
+            const produto = itens.find((i) => i.products?.code && numeroDoCodigo(i.products.code) === Number(orc.numero))?.products?.name?.trim() || null
+            for (const m of r.categorias.find((c) => c.chave === categoria)?.materiais ?? []) materiais.push({ ...m, origem: `IA-${orc.numero}`, familia: orc.familia ?? null, produto })
             for (const m of [...r.semCategoria, ...r.ambiguos]) semCategoria.add(m.codigo)
         }
     }

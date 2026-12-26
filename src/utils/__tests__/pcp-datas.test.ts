@@ -112,7 +112,7 @@ describe('o fim da produção manual no cronograma, a recusa e a validação do 
         for (const data of ['2027-02-30', ' 2027-04-01', '01/04/2027', undefined, 3]) {
             expect(validarFimManual({ vendaId: V, data }).erro).toBe('A data do fim da produção é inválida (AAAA-MM-DD, ou nula para voltar à calculada).')
         }
-        for (const corpo of [null, [], 'x']) expect(validarFimManual(corpo).erro).toBe('Corpo inválido: envie { vendaId, data }.')
+        for (const corpo of [null, [], 'x'] as unknown[]) expect(validarFimManual(corpo).erro).toBe('Corpo inválido: envie { vendaId, data }.')
     })
 })
 

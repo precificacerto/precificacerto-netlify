@@ -86,22 +86,31 @@ export function obrasDoExemplo(hoje: string, fins: FinsDoExemplo = finsDoExemplo
  */
 type MaterialDeExemplo = {
     referencia: string | null; codigo: string; descricao: string; unidade: 'm' | 'un' | 'm²'; quantidade: number
-    custo_bruto: number | null; custo_liquido: number | null; familia: string; origem: string
+    custo_bruto: number | null; custo_liquido: number | null; familia: string; origem: string; produto: string
 }
 // sem custo no exemplo: nulo é "não informado" (o relatório da tela não mostra custo)
+// três precificações no mesmo pedido (26/12/2026: "o pedido é o agrupamento de vários levantamentos e precificações"): duas de PVC e uma de alumínio
 const PVC = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
-    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PVC', origem: 'IA-901' })
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PVC', origem: 'IA-901', produto: '41-PVC — sala e quartos' })
 const ALU = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
-    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'ALUMINIO', origem: 'IA-902' })
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'ALUMINIO', origem: 'IA-902', produto: '43-ALU — fachada' })
+const PVC2 = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PVC', origem: 'IA-903', produto: '44-PVC — cozinha' })
 export const MATERIAIS_DA_OBRA_10: Readonly<Record<string, MaterialDeExemplo[]>> = {
     PERFIL: [
         PVC('SF92', 'SF92/WOLFF', 'Marco de correr 3 trilhos — branco', 'm', 24.6), PVC('SF93', 'SF93/WOLFF', 'Folha de correr — branco', 'm', 31.2),
         ALU('VZ101', 'VZ101/VEZA', 'Batente de alumínio — preto', 'm', 18.4), ALU('VZ205', 'VZ205/VEZA', 'Montante de alumínio — preto', 'm', 9.6),
+        // a cozinha repete o marco da sala (o mesmo código: soma na compra) e usa o marco de 2 trilhos (outro código: não se junta)
+        PVC2('SF92', 'SF92/WOLFF', 'Marco de correr 3 trilhos — branco', 'm', 12.3), PVC2('SF90', 'SF90/WOLFF', 'Marco de correr 2 trilhos — branco', 'm', 8.4),
     ],
     PERSIANAS: [PVC('PR40', 'PR40/WOLFF', 'Lâmina de persiana 40 mm — branco', 'm²', 6.2)],
     REFORCO: [PVC('RF20', 'RF20/WOLFF', 'Reforço galvanizado 20 mm', 'm', 22.0)],
     FERRAGENS: [PVC('FC10', 'FC10/WOLFF', 'Fecho de correr', 'un', 4), ALU('DB30', 'DB30/VEZA', 'Dobradiça de alumínio', 'un', 6)],
-    VIDRO: [PVC(null, 'VD-LAM8', 'Vidro laminado 8 mm', 'm²', 7.8), ALU(null, 'VD-TEMP10', 'Vidro temperado 10 mm', 'm²', 5.1)],
+    // o vidro nas três: o laminado 8 mm na sala (PVC), na fachada (alumínio) e na cozinha (PVC) soma 7,8 + 2,4 + 1,6 = 11,8 m² para a compra
+    VIDRO: [
+        PVC(null, 'VD-LAM8', 'Vidro laminado 8 mm', 'm²', 7.8), ALU(null, 'VD-TEMP10', 'Vidro temperado 10 mm', 'm²', 5.1), ALU(null, 'VD-LAM8', 'Vidro laminado 8 mm', 'm²', 2.4),
+        PVC2(null, 'VD-LAM8', 'Vidro laminado 8 mm', 'm²', 1.6),
+    ],
     VEDACAO: [PVC('ES12', 'ES12/WOLFF', 'Escova de vedação', 'm', 40.0), ALU('BR07', 'BR07/VEZA', 'Borracha EPDM', 'm', 26.5)],
 }
 /** Os rótulos das famílias do exemplo (os do catálogo de famílias em produção). */
@@ -111,7 +120,8 @@ export function materiaisDoExemplo(vendaId: string, categoria: string) {
     if (vendaId !== idDoExemplo(10)) {
         return { materiais: [] as MaterialDeExemplo[], itensSemCalculo: ['as vendas de exemplo, fora a EX-10, não têm precificação I.A.: sem lista de materiais'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
     }
-    return { materiais: [...(MATERIAIS_DA_OBRA_10[categoria] ?? [])], itensSemCalculo: [] as string[], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
+    // o pedido também tem um item manual (não é precificação I.A.): nomeado à parte, sem materiais
+    return { materiais: [...(MATERIAIS_DA_OBRA_10[categoria] ?? [])], itensSemCalculo: ['Instalação e arremates (produto manual)'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
 }
 
 /**

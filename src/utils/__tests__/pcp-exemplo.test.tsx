@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { agirNoExemplo, exemploDisponivel, fimManualNoExemplo, finsDoExemplo, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import { dataBR, diasAntes, diasAte } from '@/utils/pcp/datas-do-pcp'
 import { agendaDoComprador, estadoNoPcp, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
+import { consolidarParaCompra } from '@/page-parts/pcp/relatorio-da-categoria.component'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 Object.defineProperty(window, 'matchMedia', {
@@ -47,7 +48,16 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         // a obra 10 tem a lista de materiais (PVC e alumínio): as categorias fora dela não se aplicam
         const obra10 = pedidosDoExemplo(HOJE).filter((p) => p.codigoDaVenda === 'EX-10')
         expect(obra10.filter((p) => !p.seAplica).map((p) => p.categoria)).toEqual(['ACESSORIOS_VEDACAO', 'INSTALACAO', 'PORTA', 'MARCO', 'ADICIONAL'])
-        expect(materiaisDoExemplo(idDoExemplo(10), 'PERFIL').materiais.map((m) => m.familia)).toEqual(['PVC', 'PVC', 'ALUMINIO', 'ALUMINIO'])
+        expect(materiaisDoExemplo(idDoExemplo(10), 'PERFIL').materiais.map((m) => m.familia)).toEqual(['PVC', 'PVC', 'ALUMINIO', 'ALUMINIO', 'PVC', 'PVC'])
+        // 26/12/2026: o pedido 10 agrupa três precificações (IA-901 e IA-903 de PVC, IA-902 de alumínio); o laminado 8 mm está nas três e soma na compra;
+        // o marco SF92 da sala e da cozinha soma; o SF90 (outro código) não; e o item manual fica nomeado
+        expect(consolidarParaCompra(materiaisDoExemplo(idDoExemplo(10), 'VIDRO').materiais).map((l) => [l.codigo, l.quantidade, l.parcelas.map((p) => p.origem)])).toEqual([
+            ['VD-LAM8', 11.8, ['IA-901', 'IA-902', 'IA-903']], ['VD-TEMP10', 5.1, ['IA-902']],
+        ])
+        expect(consolidarParaCompra(materiaisDoExemplo(idDoExemplo(10), 'PERFIL').materiais).map((l) => [l.codigo, l.quantidade])).toEqual([
+            ['SF92/WOLFF', 36.9], ['SF93/WOLFF', 31.2], ['VZ101/VEZA', 18.4], ['VZ205/VEZA', 9.6], ['SF90/WOLFF', 8.4],
+        ])
+        expect(materiaisDoExemplo(idDoExemplo(10), 'VIDRO').itensSemCalculo).toEqual(['Instalação e arremates (produto manual)'])
         // em outro dia, as mesmas distâncias: o exemplo nunca envelhece
         expect(obrasDoExemplo('2027-06-01').map((o) => diasAte(o.entrega, '2027-06-01'))).toEqual([10, 20, 30, 55, 70, 95, 120, 61, 70, 111])
     })

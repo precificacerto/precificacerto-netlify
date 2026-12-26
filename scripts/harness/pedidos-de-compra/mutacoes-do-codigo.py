@@ -25,7 +25,9 @@ Décima rodada (26/12/2026: a troca de nomes PCP ↔ Pedidos): a D32 seguiu a p�
 Décima primeira rodada (26/12/2026: todas as categorias, o "—" e o relatório por família): entraram 18 (U1–U18).
 Na mesma rodada saíram as que o código de rodadas anteriores já tinha tirado e que abortariam o script (código 3): C7, D21, D22, D25, E11, F1, F6, F7, F8, F11, G2, G9, G10, G11, G12, G13, G14, G15, G16.
 Décima segunda rodada (26/12/2026: o fim da produção manual, a borda direita fim | cliente | término, e as ações no pop-up da célula): entraram
-W1–W30; a T6 saiu (a ação passou a aceitar o editar do PCP OU dos Pedidos; a W18 e a W19 a substituem)."""
+W1–W32; a T6 saiu (a ação passou a aceitar o editar do PCP OU dos Pedidos; a W18 e a W19 a substituem). 38 de 38 mortas (com F20, I16, K1, K2,
+K3 e K5, que seguiram o trecho novo).
+Décima terceira rodada (26/12/2026: larguras iguais e o A4, e o pedido que agrupa as precificações — consolidado e por precificação): X1–X16, 16 de 16 mortas (e a M8 e a U9, que seguiram o trecho novo)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -205,7 +207,7 @@ M = [
  ('M5 outro amarelo', Q, PED+PCP, "EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: 'transparent',", "EPOCA_DE_COMPRAR: '#ca8a04', VENCIDO: '#dc2626', AGUARDANDO: 'transparent',"),
  ('M6 aguardando opaco', Q, PED+PCP+EXE, "EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: 'transparent',", "EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: '#9ca3af',"),
  ('M7 tarefa sem a epoca', Q, PED+EXE, ": p.status === 'COMPRADO' ? 'COMPRADO' : epocaDeComprar(p, hoje) ? 'EPOCA_DE_COMPRAR' : 'AGUARDANDO'", ": p.status === 'COMPRADO' ? 'COMPRADO' : 'AGUARDANDO'"),
- ('M8 celula do pcp sem a funcao', C, PCP, "style={{ ...estiloDoEstado(e), borderRadius: 3, padding: '0 3px'", "style={{ background: COR_NO_PCP[e], borderRadius: 3, padding: '0 3px'"),
+ ('M8 celula do pcp sem a funcao', C, PCP, "style={{ ...estiloDoEstado(e), ...tamanhoDoEstado(categorias.length), cursor", "style={{ background: COR_NO_PCP[e], ...tamanhoDoEstado(categorias.length), cursor"),
  ('M9 material sem a funcao', G, PED+EXE, "style={{ ...umaLinha, cursor: 'pointer', ...estiloDoEstado(t.cor) }}", "style={{ ...umaLinha, cursor: 'pointer' }}"),
  ('M10 impressao sem a borda do aguardando', C, PED, "\n  .pcp-folha [data-estado=\"AGUARDANDO\"] { color: #374151 !important; border-color: #374151 !important; }", ""),
  ('M11 legenda do pcp sem o aguardando', C, PCP, "'EPOCA_DE_COMPRAR', 'VENCIDO', 'AGUARDANDO'] as const).map", "'EPOCA_DE_COMPRAR', 'VENCIDO'] as const).map"),
@@ -229,7 +231,7 @@ M = [
  ('U6 item sem calculo nao anula a lista', S, PED, "if (semCalculo.has(venda) || nums.some((n) => !categoriasDoNumero.has(n))) continue", "if (nums.some((n) => !categoriasDoNumero.has(n))) continue"),
  ('U7 categoria vazia conta como usada', S, PED, "new Set(r.categorias.filter((c) => c.materiais.length > 0).map((c) => c.chave))", "new Set(r.categorias.map((c) => c.chave))"),
  ('U8 falha vira lista vazia', S, PED, "        } catch {\n            // a leitura que falha", "        } catch {\n            categoriasDoNumero.set(Number(orc.numero), new Set())\n            // a leitura que falha"),
- ('U9 material sem a familia', S, PED, "familia: orc.familia ?? null })", "familia: null })"),
+ ('U9 material sem a familia', S, PED, "familia: orc.familia ?? null, produto })", "familia: null, produto })"),
  ('U10 relatorio so pelo pcp', A, PED, "if (!(await podeVerModulo(chamador, MODULES.PCP)) && !(await podeVerModulo(chamador, MODULES.ORDERS)))", "if (!(await podeVerModulo(chamador, MODULES.PCP)))"),
  ('U11 sem o traco', C, PCP, "if (!c.seAplica) return <span", "if (false) return <span"),
  ('U12 tudo sem familia', RC, PCP, "const chave = x.familia ?? SEM_FAMILIA", "const chave = SEM_FAMILIA"),
@@ -260,7 +262,7 @@ M = [
  ('W18 a acao so pelo pcp', I, PED, "if (!pcp && !pedidos)", "if (!pcp)"),
  ('W19 a acao so pelos pedidos', I, PED, "if (!pcp && !pedidos)", "if (!pedidos)"),
  ('W20 o quadro pela entrega', C, PCP, "a.fimProducao.localeCompare(b.fimProducao) || a.entrega", "a.entrega"),
- ('W21 sem a marca manual', C, PCP, "{v.fimProducaoManual && <span data-marca-manual", "{false && <span data-marca-manual"),
+ ('W21 sem a marca manual', C, PCP, "{v.fimProducaoManual && <div data-marca-manual", "{false && <div data-marca-manual"),
  ('W22 alterar sem a estrutura', C, PCP, "const podeMudarFim = dados.podeEditar && dados.estrutura.fimManual", "const podeMudarFim = dados.podeEditar"),
  ('W23 sem voltar a calculada', C, PCP, "{venda.fimProducaoManual && (", "{false && ("),
  ('W24 pop-up sem as acoes', C, PCP, "podeAgir={dados.podeEditar && dados.estrutura.pedidos}", "podeAgir={false}"),
@@ -271,6 +273,22 @@ M = [
  ('W29 o exemplo sem a recusa', EX, EXE, "return recusa ? { ok: false, erro: recusa } :", "return false ? { ok: false, erro: recusa } :"),
  ('W30 o painel sem o manual', PD, PCP, "{c.fimProducaoManual ? ' (manual)' : ''}", "{''}"),
  ('W31 o modo exemplo nao guarda o fim', MX, EXE, "const novo = { ...estado, fins: r.fins }", "const novo = { ...estado }"),
+ ('X1 a largura sem dividir igual', C, PCP, "return Math.floor((LARGURA_UTIL_DO_A4_PAISAGEM - SOMA_DA_DIREITA) / Math.max(1, quantas))", "return Math.ceil((LARGURA_UTIL_DO_A4_PAISAGEM - SOMA_DA_DIREITA) / Math.max(1, quantas))"),
+ ('X2 a categoria com largura fixa', C, PCP, "key: `cat-${cat}`, width: largura,", "key: `cat-${cat}`, width: 68,"),
+ ('X3 o botao sem altura fixa', C, PCP, "height: ALTURA_DO_ESTADO, margin: '0 auto',", "margin: '0 auto',"),
+ ('X4 o botao sem o tamanho', C, PCP, "style={{ ...estiloDoEstado(e), ...tamanhoDoEstado(categorias.length), cursor: 'pointer' }}", "style={{ ...estiloDoEstado(e), cursor: 'pointer' }}"),
+ ('X5 o rotulo antigo da finalizacao', C, PCP, "'Cliente', 'Finalização da obra'] as const", "'Cliente', 'Término da instalação'] as const"),
+ ('X6 a consolidacao normaliza a caixa', RC, PCP+EXE, "const chave = JSON.stringify([m.codigo, m.unidade])", "const chave = JSON.stringify([m.codigo.toUpperCase().trim(), m.unidade])"),
+ ('X7 a consolidacao ignora a unidade', RC, PCP+EXE, "const chave = JSON.stringify([m.codigo, m.unidade])", "const chave = JSON.stringify([m.codigo])"),
+ ('X8 a consolidacao nao soma', RC, PCP+EXE, "l.quantidade = arredondar(l.quantidade + m.quantidade)", "l.quantidade = m.quantidade"),
+ ('X9 a parcela repetida nao soma', RC, PCP, "if (p) p.quantidade = arredondar(p.quantidade + m.quantidade); else", "if (p) p.quantidade = m.quantidade; else"),
+ ('X10 a familia repetida', RC, PCP, "if (!l.familias.includes(familia)) l.familias.push(familia)", "l.familias.push(familia)"),
+ ('X11 as parcelas fora de ordem', RC, PCP+EXE, "    for (const l of porChave.values()) l.parcelas.sort(pelaOrigem)\n", ""),
+ ('X12 os blocos fora de ordem', RC, PCP, "return [...blocos.values()].sort(pelaOrigem)", "return [...blocos.values()]"),
+ ('X13 a ordem pelo texto', RC, PCP, "return m ? Number(m[1]) : Number.POSITIVE_INFINITY }", "return m ? Number(m[1].slice(0, 1)) : Number.POSITIVE_INFINITY }"),
+ ('X14 por precificacao sem o produto', RC, PCP, "b = { origem: m.origem, produto: m.produto ?? null, materiais: [] }", "b = { origem: m.origem, produto: null, materiais: [] }"),
+ ('X15 o servidor sem o produto', S, PED, "familia: orc.familia ?? null, produto })", "familia: orc.familia ?? null, produto: null })"),
+ ('X16 a visao padrao por precificacao', RC, PCP, "useState<Visao>('CONSOLIDADO')", "useState<Visao>('POR_PRECIFICACAO')"),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

@@ -231,7 +231,7 @@ describe('GET /api/compras/pedidos/materiais', () => {
         expect(relatorio).toHaveBeenCalledTimes(1)
         // 26/12/2026: cada material leva a FAMÍLIA do orçamento de onde veio, e o rótulo dela vem do catálogo de famílias
         expect(r.corpo).toEqual({
-            materiais: [{ ...mat('SF92'), origem: 'IA-24', familia: 'ALUMINIO' }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'],
+            materiais: [{ ...mat('SF92'), origem: 'IA-24', familia: 'ALUMINIO', produto: '43-ALU' }], itensSemCalculo: ['Instalação'], semCategoria: ['X1'],
             familias: [{ chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }],
         })
     })

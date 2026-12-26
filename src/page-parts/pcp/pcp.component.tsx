@@ -149,6 +149,9 @@ export const REGRA_DE_IMPRESSAO = `
   @page { size: A4 landscape; margin: 8mm; }
   body * { visibility: hidden !important; }
   .pcp-folha, .pcp-folha * { visibility: visible !important; }
+  /* a folha parte do canto da página: nenhum ancestral posicionado a desloca (medido: 1.059 px de tabela em 1.062 px úteis, uma página) */
+  body *:has(.pcp-folha) { position: static !important; transform: none !important; overflow: visible !important; }
+  body:not(.imprimindo-relatorio) { background: #fff !important; }
   .pcp-folha { position: absolute; left: 0; top: 0; width: 100%; }
   .ant-tabs-nav { display: none !important; }
   .pcp-folha .pcp-nao-imprime { display: none !important; }
@@ -165,8 +168,12 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha [data-entrega-da-venda] strong, .pcp-folha [data-entrega-da-venda] span:not([data-situacao-do-pedido]) { color: #111827 !important; }
   .pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }
   .pcp-folha [data-tarefa], .pcp-folha [data-marco], .pcp-folha [data-entrega-da-venda], .pcp-folha [data-mais] { font-size: 8px !important; }
+  .pcp-folha [data-venda-no-pcp], .pcp-folha [data-venda-no-pcp] *, .pcp-folha [data-fim-da-producao], .pcp-folha [data-fim-da-producao] *,
+  .pcp-folha [data-celula-do-pcp], .pcp-folha [data-celula-do-pcp] * { font-size: 8px !important; line-height: 10px !important; }
 }
 .pcp-folha .pcp-rotulo-curto { display: none; }
+.pcp-folha .ant-table { font-size: 11px; }
+.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; }
 `
 
 /** Ler os materiais de uma obra numa categoria (a rota dos materiais; no exemplo, a lista local). */
@@ -175,7 +182,34 @@ export type LerMateriais = (vendaId: string, categoria: string) => Promise<Mater
 export type AoGravarFim = (vendaId: string, data: string | null) => Promise<string | null>
 
 /** As colunas da borda direita, na ordem do dono do produto (26/12/2026): FIM DA PRODUÇÃO | CLIENTE | TÉRMINO DA INSTALAÇÃO. */
-export const COLUNAS_DA_BORDA_DIREITA = ['Fim da produção', 'Cliente', 'Término da instalação'] as const
+export const COLUNAS_DA_BORDA_DIREITA = ['Fim da produção', 'Cliente', 'Finalização da obra'] as const
+
+/**
+ * AS LARGURAS (dono do produto, 26/12/2026: "todas as colunas de categoria com a mesma largura [...] todos os botões de estado com o mesmo
+ * tamanho [...] a fonte um pouco menor [...] ao imprimir, a tabela inteira cabe numa folha A4 paisagem"). A largura útil do A4 paisagem é
+ * 297 mm − 2 × 8 mm de margem = 281 mm ≈ 1.062 px (96 px por polegada). As três colunas da direita têm largura fixa; o resto se divide IGUAL
+ * entre as categorias, quantas houver no catálogo (as que entrarem depois também cabem: a coluna estreita, não a folha).
+ */
+export const LARGURA_UTIL_DO_A4_PAISAGEM = 1062
+export const LARGURA_DA_DIREITA = { fim: 72, cliente: 130, finalizacao: 72 } as const
+const SOMA_DA_DIREITA = LARGURA_DA_DIREITA.fim + LARGURA_DA_DIREITA.cliente + LARGURA_DA_DIREITA.finalizacao
+/** A largura de cada coluna de categoria: a sobra da folha dividida igual, arredondada para baixo (a soma nunca passa da folha). */
+export function larguraDaCategoria(quantas: number): number {
+    return Math.floor((LARGURA_UTIL_DO_A4_PAISAGEM - SOMA_DA_DIREITA) / Math.max(1, quantas))
+}
+/** O espaço interno da célula de categoria e a altura do botão de estado (duas linhas de 11 px). */
+export const RESPIRO_DA_CELULA = 3
+export const ALTURA_DO_ESTADO = 26
+/** O botão de estado: o mesmo tamanho em toda célula (a largura da coluna menos o respiro), o texto centrado, em até duas linhas, com reticências. */
+export function tamanhoDoEstado(quantas: number): React.CSSProperties {
+    return {
+        boxSizing: 'border-box', width: larguraDaCategoria(quantas) - 2 * RESPIRO_DA_CELULA, height: ALTURA_DO_ESTADO, margin: '0 auto',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', textOverflow: 'ellipsis',
+        textAlign: 'center', fontSize: 10, lineHeight: '11px', padding: '1px 2px', borderRadius: 3, wordBreak: 'break-word',
+    }
+}
+/** O texto dentro do botão: em até duas linhas, com reticências quando não cabe. */
+const TEXTO_DO_ESTADO: React.CSSProperties = { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', textOverflow: 'ellipsis' }
 
 /** O pop-up do fim da produção: a data manual (substitui a calculada) e a volta à calculada. */
 function EditarFim({ venda, aoGravarFim, aoFechar }: { venda: PedidoDaVenda; aoGravarFim: AoGravarFim; aoFechar: () => void }) {
@@ -224,15 +258,16 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
     }, [dados.colunas, dados.pedidos])
     // 26/12/2026 (dono do produto): "As colunas de data e cliente passarão para o final, a borda direita. O dia, coluna dia, pode ser removida." E,
     // no mesmo dia: "a primeira data ali é a data de entrega da produção, aí vem o nome do cliente, e depois [...] a data de término da instalação".
-    // As categorias primeiro; FIM DA PRODUÇÃO | CLIENTE | TÉRMINO DA INSTALAÇÃO no fim, fixas à direita quando houver rolagem.
+    // As categorias primeiro; FIM DA PRODUÇÃO | CLIENTE | FINALIZAÇÃO DA OBRA no fim, fixas à direita quando houver rolagem.
+    const largura = larguraDaCategoria(categorias.length)
+    const celulaDaCategoria = () => ({ style: { padding: RESPIRO_DA_CELULA } })
     const colunas: ColumnsType<PedidoDaVenda> = [
         ...categorias.map((cat) => {
             const rotulo = rotuloDe.get(cat) ?? cat
             return {
                 title: <span title={rotulo}><span className="pcp-rotulo-cheio">{rotulo}</span><span className="pcp-rotulo-curto">{abreviarCategoria(rotulo)}</span></span>,
-                // as larguras somam 1.048 px com as 11 categorias (68), o fim da produção (80), o cliente (140) e o término (80): cabem nos ≈ 1.062 px
-                // úteis do A4 paisagem (297 mm − 2 × 8 mm)
-                key: `cat-${cat}`, width: 68, align: 'center' as const,
+                // a mesma largura para todas (`larguraDaCategoria`): com as 11 do catálogo, 71 px cada; somadas às três da direita, 1.055 px ≤ 1.062
+                key: `cat-${cat}`, width: largura, align: 'center' as const, onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria,
                 render: (_: unknown, v: PedidoDaVenda) => {
                     const c = v.celulas.find((x) => x.categoria === cat)
                     if (!c) return null
@@ -243,41 +278,43 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
                         <div data-celula-do-pcp={c.chave} data-estado={e} data-cor={COR_NO_PCP[e]} title={`${ROTULO_NO_PCP[e]} — clique para as ações e as famílias de ${rotulo}`}
                             role="button" tabIndex={0} onClick={() => setAberta({ vendaId: v.vendaId, categoria: cat })}
                             onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') setAberta({ vendaId: v.vendaId, categoria: cat }) }}
-                            style={{ ...estiloDoEstado(e), borderRadius: 3, padding: '0 3px', fontSize: 11, lineHeight: 1.25, cursor: 'pointer' }}>
-                            {textoDaCelula(c, e, dados.hoje)}
+                            style={{ ...estiloDoEstado(e), ...tamanhoDoEstado(categorias.length), cursor: 'pointer' }}>
+                            <span style={TEXTO_DO_ESTADO}>{textoDaCelula(c, e, dados.hoje)}</span>
                         </div>
                     )
                 },
             }
         }),
         {
-            title: COLUNAS_DA_BORDA_DIREITA[0], key: 'fim', width: 80, fixed: 'right',
+            title: COLUNAS_DA_BORDA_DIREITA[0], key: 'fim', width: LARGURA_DA_DIREITA.fim, fixed: 'right', onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria,
             render: (_: unknown, v) => (
                 <div data-fim-da-producao={v.fimProducao} data-fim-manual={v.fimProducaoManual ? 'sim' : 'nao'} style={{ whiteSpace: 'nowrap', lineHeight: 1.2 }}
                     title={v.fimProducaoManual ? `Manual (o calculado é ${dataBR(v.fimProducaoCalculado)})` : 'Calculado: entrega − dias de instalação − 1'}>
                     <strong>{dataBR(v.fimProducao).slice(0, 5)}</strong>
-                    {v.fimProducaoManual && <span data-marca-manual="" style={{ marginLeft: 3, fontSize: 10, color: 'var(--color-warning)' }}>manual</span>}
                     {podeMudarFim && (
-                        <Button className="pcp-nao-imprime" type="link" size="small" style={{ padding: '0 2px', height: 'auto', fontSize: 11 }}
-                            data-editar-fim={v.vendaId} onClick={() => setFimDe(v.vendaId)}>alterar</Button>
+                        <Button className="pcp-nao-imprime" type="link" size="small" style={{ padding: '0 3px', height: 'auto', fontSize: 12 }}
+                            title="alterar o fim da produção" aria-label="alterar o fim da produção" data-editar-fim={v.vendaId} onClick={() => setFimDe(v.vendaId)}>✎</Button>
                     )}
+                    {/* a marca na segunda linha: a coluna é estreita (72 px) para caber no A4 */}
+                    {v.fimProducaoManual && <div data-marca-manual="" style={{ fontSize: 9, lineHeight: '10px', color: 'var(--color-warning)' }}>manual</div>}
                 </div>
             ),
         },
         {
-            title: COLUNAS_DA_BORDA_DIREITA[1], key: 'cliente', width: 140, fixed: 'right',
+            title: COLUNAS_DA_BORDA_DIREITA[1], key: 'cliente', width: LARGURA_DA_DIREITA.cliente, fixed: 'right', onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria,
             render: (_: unknown, v) => (
-                <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao}>
+                <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao} title={`${v.cliente ?? 'cliente não informado'}${v.codigoDaVenda ? ` · ${v.codigoDaVenda}` : ''}`}
+                    style={{ fontSize: 11, lineHeight: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     <strong>{v.cliente ?? 'cliente não informado'}</strong>
                     {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
-                    <div data-progresso="" style={{ fontSize: 11, color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
+                    <div data-progresso="" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
                         {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
                     </div>
                 </div>
             ),
         },
-        // o término da instalação é a ENTREGA da obra (a previsão do orçamento)
-        { title: COLUNAS_DA_BORDA_DIREITA[2], key: 'termino', width: 80, fixed: 'right', render: (_: unknown, v) => <strong data-entrega-da-venda={v.entrega} style={{ whiteSpace: 'nowrap' }}>{dataBR(v.entrega)}</strong> },
+        // a finalização da obra (o término da instalação) é a ENTREGA da obra (a previsão do orçamento)
+        { title: COLUNAS_DA_BORDA_DIREITA[2], key: 'termino', width: LARGURA_DA_DIREITA.finalizacao, fixed: 'right', onCell: celulaDaCategoria, onHeaderCell: celulaDaCategoria, render: (_: unknown, v) => <strong data-entrega-da-venda={v.entrega} style={{ whiteSpace: 'nowrap', fontSize: 10 }}>{dataBR(v.entrega)}</strong> },
     ]
     return (
         <div className="pcp-folha" data-folha-do-pcp="">
