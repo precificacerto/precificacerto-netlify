@@ -266,7 +266,9 @@ describe('PORTÃO 2 (c) — e o grupo de Permissões acompanhou, no MESMO commit
     expect(gruposDasPermissoes()['Estoque']).toBeUndefined()
     // 07/12/2026 (dono do produto): a seção Cadastros saiu do menu — Funcionários em Operacional, Serviços em Produção (`decisao-sob-regra-da-epoca.md`)
     // 24/12/2026 (dono do produto): o PCP entra em Produção com módulo próprio
-    expect(gruposDasPermissoes()['Produção']).toEqual(['stock', 'products', 'items', 'services', 'orcamentista', 'pcp'])
+    // 24/12/2026 (dono do produto): "vamos jogar as seções do menu compras (pedidos) dentro do menu produção" — Pedidos depois do PCP
+    expect(gruposDasPermissoes()['Produção']).toEqual(['stock', 'products', 'items', 'services', 'orcamentista', 'pcp', 'orders'])
+    expect(gruposDasPermissoes()['Compras']).toEqual(['stock'])
   })
 })
 

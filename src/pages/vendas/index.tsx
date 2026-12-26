@@ -28,6 +28,7 @@ import { ExportFormatModal } from '@/components/ui/export-format-modal.component
 // Onda 3 / CRÍT-perf: exportTableToPdf (jsPDF ~100KB) via dynamic import no handler abaixo.
 import { calculateDiscountedPrice, discountModeToAbsorptionPolicy, DiscountMode } from '@/utils/calculate-discount'
 import { formatBRL } from '@/utils/formatters'
+import { efetivacaoDasParcelas } from '@/utils/parcelamento-do-orcamento'
 import { getEffectiveCommissionPercent } from '@/utils/get-effective-commission'
 import { computeSaleRtAmount, resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
 import { mapBudgetItemsToSaleItems, BUDGET_ITEM_SELECT_FOR_SALE } from '@/utils/budget-item-to-sale-item'
@@ -1099,8 +1100,11 @@ function Sales() {
                 const { error: errMudo18 } = await (supabase as any).from('cash_entries').insert(installmentEntries)
                 if (errMudo18) throw errMudo18
             } else {
-                const isBoletoOrCheque = values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO'
-                if (isBoletoOrCheque) {
+                // 24/12/2026 (dono do produto, o parcelamento do orçamento): as parcelas gravadas no orçamento viram uma entrada de caixa cada —
+                // boleto e cheque pré-datado como antes (e sem parcela continuam recusados); Pix, dinheiro, transferência e cheque quando o
+                // orçamento definiu 2 ou mais vezes. Sem parcelas, o à vista segue como era (uma entrada paga na data do recebimento).
+                const usaAsParcelas = efetivacaoDasParcelas(values.payment_method, registerCustomInstallments.filter(r => r.date && r.amount > 0).length) !== 'NAO'
+                if (usaAsParcelas) {
                     const validInstallments = registerCustomInstallments.filter(r => r.date && r.amount > 0)
                     if (validInstallments.length === 0) {
                         messageApi.error('Informe ao menos uma data e valor de recebimento.')
@@ -3632,7 +3636,8 @@ function Sales() {
                     <Form.Item noStyle shouldUpdate={(prev, curr) => prev.payment_method !== curr.payment_method}>
                         {({ getFieldValue }) => {
                             const pm = getFieldValue('payment_method')
-                            if (pm !== 'CHEQUE_PRE_DATADO' && pm !== 'BOLETO') return null
+                            // as parcelas do orçamento aparecem para editar quando a efetivação vai lançá-las (`efetivacaoDasParcelas`)
+                            if (efetivacaoDasParcelas(pm, registerCustomInstallments.filter(r => r.date && r.amount > 0).length) === 'NAO') return null
                             return (
                                 <PaymentWithInstallments
                                     preset={registerInstallmentPreset}

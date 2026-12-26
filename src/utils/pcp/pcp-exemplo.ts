@@ -1,0 +1,175 @@
+/**
+ * O MODO EXEMPLO do PCP e dos Pedidos (dono do produto, 25/12/2026: "eu preciso que você insira clientes fake, só para fazer o teste se está
+ * funcionando"). O banco de produção é só leitura para o assistente, e o preview usa o MESMO banco: por isso NADA é gravado — o exemplo vive só na
+ * tela, e só fora da produção (`exemploDisponivel`).
+ *
+ * A fixture é pura e relativa a HOJE (nunca envelhece) e passa pelas MESMAS funções do motor que os dados reais usam (`montarPedidos`, e daí o
+ * cronograma, as bandeiras e as cores; `proximoEstado` para as ações): o exemplo prova o motor, não um desenho à parte.
+ */
+import { diasAntes, recusaDoFimManual, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { montarPedidos, proximoEstado, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
+
+/**
+ * O exemplo aparece fora da produção: no preview e no local. `NEXT_PUBLIC_VERCEL_ENV` é posto pelo `next.config.js` a partir do `VERCEL_ENV` da
+ * Vercel ('production', 'preview' ou 'development'); vazio no `npm run dev` — que também mostra.
+ */
+export function exemploDisponivel(ambiente: string | undefined = process.env.NEXT_PUBLIC_VERCEL_ENV): boolean {
+    return ambiente !== 'production'
+}
+
+export const FAIXA_DO_EXEMPLO = 'Dados de exemplo — nada é gravado. As ações mudam só o PCP e os Pedidos, nesta aba do navegador.'
+
+/** O catálogo inteiro, como em produção (26/12/2026: "todas as categorias que foram previamente inseridas devem estar presentes nessas colunas"). */
+export const CATEGORIAS_DO_EXEMPLO = [
+    { chave: 'PERFIL', rotulo: 'Perfil', ordem: 1, usada: true },
+    { chave: 'PERSIANAS', rotulo: 'Persianas', ordem: 2, usada: true },
+    { chave: 'REFORCO', rotulo: 'Reforço metálico', ordem: 3, usada: true },
+    { chave: 'FERRAGENS', rotulo: 'Ferragens', ordem: 4, usada: true },
+    { chave: 'ACESSORIOS_VEDACAO', rotulo: 'Acessórios', ordem: 5, usada: true },
+    { chave: 'VIDRO', rotulo: 'Vidro', ordem: 6, usada: true },
+    { chave: 'INSTALACAO', rotulo: 'Acabamentos', ordem: 7, usada: true },
+    { chave: 'VEDACAO', rotulo: 'Vedação', ordem: 8, usada: true },
+    { chave: 'PORTA', rotulo: 'Porta', ordem: 9, usada: true },
+    { chave: 'MARCO', rotulo: 'Marco', ordem: 10, usada: true },
+    { chave: 'ADICIONAL', rotulo: 'Adicional', ordem: 11, usada: true },
+]
+const COLUNAS = CATEGORIAS_DO_EXEMPLO.map((c) => c.chave)
+
+/**
+ * Os prazos do exemplo, em dias ANTES DO FIM DA PRODUÇÃO (`cronogramaDaObra`). Perfil: compra 48, cotação 5 (recebimento 35, preparo 20) —
+ * o caso do dono do produto (25/12/2026): "15/04 eu entrego o cliente Joãozinho. Em 15/02 vai estar mencionado que deve ser feito o orçamento
+ * daquele material." Com 5 dias de instalação, a produção fecha em 09/04, e 48 + 5 = 53 dias antes dela é 15/02.
+ * Vidro 25/10/5 e 5; Ferragens 30/20/10 e 3; Acessórios e Vedação 20/10/5 e 2.
+ */
+export const PRAZOS_DO_EXEMPLO: PrazoDaCategoria[] = [
+    { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 },
+    { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 },
+    { categoria: 'FERRAGENS', diasCompra: 30, diasRecebimento: 20, diasPreparo: 10, diasCotacao: 3 },
+    { categoria: 'ACESSORIOS_VEDACAO', diasCompra: 20, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 2 },
+    { categoria: 'VEDACAO', diasCompra: 20, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 2 },
+]
+
+export const idDoExemplo = (n: number) => `e0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const id = idDoExemplo
+/**
+ * As vendas fictícias, relativas a hoje: entregas de hoje+10 a hoje+120 (a de +70 cai em março quando hoje é o fim de dezembro), cada uma com os
+ * seus dias de instalação (3 a 15).
+ *  - a 10: a obra do JOÃOZINHO do dono do produto — entrega hoje + 111 (15/04 quando hoje é 25/12), 5 dias de instalação (10/04 a 14/04), a
+ *    produção fecha em 09/04, e "Orçar Perfil · p/ 15/04" cai em 15/02;
+ *  - a 8: o Perfil começa a cotação HOJE ("5 dias para negociar [o perfil], então vai de 25/12 até 30/12"): com 7 dias de instalação e os prazos
+ *    do Perfil (48 + 5), a entrega é hoje + 61 — pelo mesmo motor, sem atalho;
+ *  - a 5 e a 9 entregam no MESMO dia (hoje + 70): os materiais delas levam o código da obra.
+ */
+const OBRAS: Array<{ n: number; dias: number; instalacao: number }> = [
+    { n: 1, dias: 10, instalacao: 5 }, { n: 2, dias: 20, instalacao: 8 }, { n: 3, dias: 30, instalacao: 3 }, { n: 4, dias: 55, instalacao: 12 },
+    { n: 5, dias: 70, instalacao: 10 }, { n: 6, dias: 95, instalacao: 6 }, { n: 7, dias: 120, instalacao: 15 }, { n: 8, dias: 61, instalacao: 7 },
+    { n: 9, dias: 70, instalacao: 4 }, { n: 10, dias: 111, instalacao: 5 },
+]
+/** Os fins da produção manuais do exemplo (venda → data): a obra 7 começa com o fim 4 dias antes do calculado (hoje + 100 em vez de + 104). */
+export type FinsDoExemplo = Record<string, string>
+export function finsDoExemplo(hoje: string): FinsDoExemplo {
+    return { [id(7)]: diasAntes(hoje, -100) }
+}
+export function obrasDoExemplo(hoje: string, fins: FinsDoExemplo = finsDoExemplo(hoje)): ObraDoPcp[] {
+    return OBRAS.map(({ n, dias, instalacao }) => ({
+        vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: diasAntes(hoje, -dias), diasInstalacao: instalacao,
+        itens: [] as ObraDoPcp['itens'],
+        // a obra 10 tem a lista de materiais (PVC e alumínio): as categorias fora dela são "—"; as outras obras, sem lista, valem todas
+        categoriasComMaterial: n === 10 ? Object.keys(MATERIAIS_DA_OBRA_10).sort() : null,
+        fimProducaoManual: fins[id(n)] ?? null,
+    }))
+}
+
+/**
+ * OS MATERIAIS DE EXEMPLO da obra 10 (26/12/2026: "uma obra pode conter PVC e alumínio ao mesmo tempo [...] abre as opções Perfis de PVC, Perfis
+ * de alumínio"), na forma do relatório de materiais da precificação I.A. (`lerMateriaisDaObra`): dois orçamentos, um PVC e um de alumínio.
+ */
+type MaterialDeExemplo = {
+    referencia: string | null; codigo: string; descricao: string; unidade: 'm' | 'un' | 'm²'; quantidade: number
+    custo_bruto: number | null; custo_liquido: number | null; familia: string; origem: string
+}
+// sem custo no exemplo: nulo é "não informado" (o relatório da tela não mostra custo)
+const PVC = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'PVC', origem: 'IA-901' })
+const ALU = (referencia: string | null, codigo: string, descricao: string, unidade: MaterialDeExemplo['unidade'], quantidade: number): MaterialDeExemplo =>
+    ({ referencia, codigo, descricao, unidade, quantidade, custo_bruto: null, custo_liquido: null, familia: 'ALUMINIO', origem: 'IA-902' })
+export const MATERIAIS_DA_OBRA_10: Readonly<Record<string, MaterialDeExemplo[]>> = {
+    PERFIL: [
+        PVC('SF92', 'SF92/WOLFF', 'Marco de correr 3 trilhos — branco', 'm', 24.6), PVC('SF93', 'SF93/WOLFF', 'Folha de correr — branco', 'm', 31.2),
+        ALU('VZ101', 'VZ101/VEZA', 'Batente de alumínio — preto', 'm', 18.4), ALU('VZ205', 'VZ205/VEZA', 'Montante de alumínio — preto', 'm', 9.6),
+    ],
+    PERSIANAS: [PVC('PR40', 'PR40/WOLFF', 'Lâmina de persiana 40 mm — branco', 'm²', 6.2)],
+    REFORCO: [PVC('RF20', 'RF20/WOLFF', 'Reforço galvanizado 20 mm', 'm', 22.0)],
+    FERRAGENS: [PVC('FC10', 'FC10/WOLFF', 'Fecho de correr', 'un', 4), ALU('DB30', 'DB30/VEZA', 'Dobradiça de alumínio', 'un', 6)],
+    VIDRO: [PVC(null, 'VD-LAM8', 'Vidro laminado 8 mm', 'm²', 7.8), ALU(null, 'VD-TEMP10', 'Vidro temperado 10 mm', 'm²', 5.1)],
+    VEDACAO: [PVC('ES12', 'ES12/WOLFF', 'Escova de vedação', 'm', 40.0), ALU('BR07', 'BR07/VEZA', 'Borracha EPDM', 'm', 26.5)],
+}
+/** Os rótulos das famílias do exemplo (os do catálogo de famílias em produção). */
+export const FAMILIAS_DO_EXEMPLO = [{ chave: 'PVC', rotulo: 'PVC Wolff' }, { chave: 'ALUMINIO', rotulo: 'Alumínio VEZA' }]
+/** Os materiais de uma obra do exemplo numa categoria: a obra 10 tem a lista; as outras, não (sem precificação I.A.). */
+export function materiaisDoExemplo(vendaId: string, categoria: string) {
+    if (vendaId !== idDoExemplo(10)) {
+        return { materiais: [] as MaterialDeExemplo[], itensSemCalculo: ['as vendas de exemplo, fora a EX-10, não têm precificação I.A.: sem lista de materiais'], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
+    }
+    return { materiais: [...(MATERIAIS_DA_OBRA_10[categoria] ?? [])], itensSemCalculo: [] as string[], semCategoria: [] as string[], familias: FAMILIAS_DO_EXEMPLO }
+}
+
+/**
+ * Os estados iniciais (relativos a hoje): a venda 1 toda recebida; na 2 o perfil comprado com o recebimento vencido; na 3 o perfil com a compra
+ * vencida e não comprado; comprados e recebidos espalhados; o resto não comprado.
+ */
+export function registrosDoExemplo(hoje: string): RegistroDoPedido[] {
+    const antes = (d: number) => diasAntes(hoje, d)
+    const rec = (n: number, categoria: string, compra: number, receb: number): RegistroDoPedido =>
+        ({ vendaId: id(n), categoria, status: 'RECEBIDO', compradoEm: antes(compra), recebidoEm: antes(receb) })
+    const comp = (n: number, categoria: string, compra: number): RegistroDoPedido =>
+        ({ vendaId: id(n), categoria, status: 'COMPRADO', compradoEm: antes(compra), recebidoEm: null })
+    return [
+        ...COLUNAS.map((c) => rec(1, c, 60, 40)),
+        comp(2, 'PERFIL', 50), rec(2, 'VIDRO', 15, 5), comp(2, 'FERRAGENS', 8),
+        rec(3, 'FERRAGENS', 12, 2),
+        comp(4, 'PERFIL', 3), comp(4, 'VIDRO', 1),
+    ]
+}
+
+/** As células (venda × categoria) do exemplo, pelo MESMO montador dos dados reais. */
+export function pedidosDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje)): PedidoDeCompra[] {
+    return montarPedidos(obrasDoExemplo(hoje, fins), COLUNAS, PRAZOS_DO_EXEMPLO, registros, hoje)
+}
+
+/** O quadro do exemplo, na forma que as duas telas recebem da rota (o mesmo de `lerQuadroDoPcp`). */
+export function quadroDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje)) {
+    return {
+        hoje,
+        categorias: CATEGORIAS_DO_EXEMPLO,
+        colunas: COLUNAS,
+        prazos: PRAZOS_DO_EXEMPLO,
+        obras: obrasDoExemplo(hoje, fins),
+        pedidos: pedidosDoExemplo(hoje, registros, fins),
+        estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true, fimManual: true },
+        avisos: [] as string[],
+        podeEditar: true,
+    }
+}
+
+/** A ação no exemplo: a MESMA transição da rota (`proximoEstado`), aplicada só à lista local. */
+export function agirNoExemplo(registros: readonly RegistroDoPedido[], acao: AcaoValidada): { ok: true; registros: RegistroDoPedido[]; erro?: undefined } | { ok: false; erro: string; registros?: undefined } {
+    const atual = registros.find((r) => r.vendaId === acao.vendaId && r.categoria === acao.categoria)
+    const t = proximoEstado(atual ? { status: atual.status, compradoEm: atual.compradoEm, recebidoEm: atual.recebidoEm } : { status: 'ABERTO', compradoEm: null, recebidoEm: null }, acao)
+    if (!t.ok) return { ok: false, erro: t.erro }
+    const novo: RegistroDoPedido = { vendaId: acao.vendaId, categoria: acao.categoria, ...t.estado }
+    return { ok: true, registros: [...registros.filter((r) => r !== atual), novo] }
+}
+
+/** O fim manual no exemplo: a MESMA recusa da rota (`recusaDoFimManual`), aplicada só ao mapa local; nulo volta à calculada. */
+export function fimManualNoExemplo(hoje: string, fins: FinsDoExemplo, vendaId: string, data: string | null): { ok: true; fins: FinsDoExemplo; erro?: undefined } | { ok: false; erro: string; fins?: undefined } {
+    const obra = obrasDoExemplo(hoje, fins).find((o) => o.vendaId === vendaId)
+    if (!obra) return { ok: false, erro: 'A venda não é uma obra do exemplo.' }
+    if (data === null) {
+        const resto = { ...fins }
+        delete resto[vendaId]
+        return { ok: true, fins: resto }
+    }
+    const recusa = recusaDoFimManual(data, obra.entrega)
+    return recusa ? { ok: false, erro: recusa } : { ok: true, fins: { ...fins, [vendaId]: data } }
+}

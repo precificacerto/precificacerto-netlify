@@ -43,20 +43,48 @@ export async function lerCategoriasDoPcp(tenantId: string): Promise<CategoriaDoP
 
 const inteiroOuNulo = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
 
-export async function lerPrazosDoPcp(tenantId: string): Promise<{ estrutura: boolean; prazos: PrazoDaCategoria[] }> {
-    const { data, error } = await db().from('pcp_prazo_categoria')
-        .select('categoria_chave, dias_compra_antes, dias_recebimento_antes, dias_preparo_antes').eq('tenant_id', tenantId)
+/**
+ * A coluna dos DIAS DE COTAÇÃO (`dias_cotacao`) chega na migração 20261224000002, depois da tabela (20261224000001, aplicada). Na janela entre as
+ * duas, ler ou gravar com ela daria "coluna não existe": o leitor relê sem ela (a cotação fica nula = não configurada) e o gravador grava sem ela,
+ * dizendo que os dias de cotação ficaram de fora — a tabela não some por causa de uma coluna nova.
+ */
+const COLUNA_DA_COTACAO = 'dias_cotacao'
+function faltaAColuna(erro: unknown, coluna: string): boolean {
+    if (!ehEstruturaAusente(erro)) return false
+    const e = erro as { message?: unknown; details?: unknown; hint?: unknown }
+    return [e.message, e.details, e.hint].some((t) => typeof t === 'string' && t.includes(coluna))
+}
+const faltaACotacao = (erro: unknown) => faltaAColuna(erro, COLUNA_DA_COTACAO)
+
+/** Os dias de instalação da obra (`budgets.dias_instalacao`, migração 20261224000002): sem a coluna, as obras vêm sem eles e a tela avisa. */
+const COLUNA_DA_INSTALACAO = 'dias_instalacao'
+export const AVISO_INSTALACAO_SEM_ESTRUTURA =
+    'Os dias de instalação ainda não são lidos: a coluna nova do orçamento ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). A coluna Instalação fica vazia até lá.'
+export const AVISO_COTACAO_SEM_ESTRUTURA =
+    'Os dias de cotação ainda não são gravados: a coluna nova ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). Os outros prazos foram gravados.'
+
+export async function lerPrazosDoPcp(tenantId: string): Promise<{ estrutura: boolean; cotacao: boolean; prazos: PrazoDaCategoria[] }> {
+    const colunas = 'categoria_chave, dias_compra_antes, dias_recebimento_antes, dias_preparo_antes'
+    let cotacao = true
+    let r = await db().from('pcp_prazo_categoria').select(`${colunas}, ${COLUNA_DA_COTACAO}`).eq('tenant_id', tenantId)
+    if (r.error && faltaACotacao(r.error)) {
+        cotacao = false
+        r = await db().from('pcp_prazo_categoria').select(colunas).eq('tenant_id', tenantId)
+    }
+    const { data, error } = r
     if (error) {
-        if (ehEstruturaAusente(error)) return { estrutura: false, prazos: [] }
+        if (ehEstruturaAusente(error)) return { estrutura: false, cotacao: false, prazos: [] }
         throw new FalhaNaLeituraDoPcp('pcp_prazo_categoria', error.message)
     }
     return {
         estrutura: true,
+        cotacao,
         prazos: ((data ?? []) as Array<Record<string, unknown>>).map((l) => ({
             categoria: String(l.categoria_chave),
             diasCompra: inteiroOuNulo(l.dias_compra_antes),
             diasRecebimento: inteiroOuNulo(l.dias_recebimento_antes),
             diasPreparo: inteiroOuNulo(l.dias_preparo_antes),
+            diasCotacao: inteiroOuNulo(l.dias_cotacao),
         })),
     }
 }
@@ -67,16 +95,23 @@ type LinhaDaVenda = {
     sale_code: string | null
     description: string | null
     customer: { name: string | null } | null
-    budget: { id: string; tenant_id: string; delivery_forecast: string | null } | null
+    budget: { id: string; tenant_id: string; delivery_forecast: string | null; dias_instalacao?: number | string | null } | null
     sale_items: Array<{ quantity: number | string | null; description: string | null; products: { code: string | null; name: string | null } | null }> | null
 }
 
-export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: boolean; obras: ObraDoPcp[]; semPrevisao: number }> {
-    const { data, error } = await db().from('sales')
-        .select('id, tenant_id, sale_code, description, customer:customers(name), budget:budgets!sales_budget_id_fkey(id, tenant_id, delivery_forecast), sale_items(quantity, description, products(code, name))')
+export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: boolean; instalacao: boolean; obras: ObraDoPcp[]; semPrevisao: number }> {
+    const ler = (comInstalacao: boolean) => db().from('sales')
+        .select(`id, tenant_id, sale_code, description, customer:customers(name), budget:budgets!sales_budget_id_fkey(id, tenant_id, delivery_forecast${comInstalacao ? `, ${COLUNA_DA_INSTALACAO}` : ''}), sale_items(quantity, description, products(code, name))`)
         .eq('tenant_id', tenantId).eq('status', 'COMPLETED').eq('is_active', true).not('budget_id', 'is', null)
+    let instalacao = true
+    let r = await ler(true)
+    if (r.error && faltaAColuna(r.error, COLUNA_DA_INSTALACAO)) {
+        instalacao = false
+        r = await ler(false)
+    }
+    const { data, error } = r
     if (error) {
-        if (ehEstruturaAusente(error)) return { estrutura: false, obras: [], semPrevisao: 0 }
+        if (ehEstruturaAusente(error)) return { estrutura: false, instalacao: false, obras: [], semPrevisao: 0 }
         throw new FalhaNaLeituraDoPcp('sales', error.message)
     }
     // o orçamento é do mesmo tenant da venda (medido em 20 de 20 em produção, 24/12/2026); o de outro tenant não é lido, por defesa
@@ -98,6 +133,11 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
         codigoDaVenda: v.sale_code ?? null,
         cliente: (v.customer?.name ?? '').trim() || (v.description ?? '').trim() || null,
         entrega,
+        diasInstalacao: inteiroOuNulo(v.budget?.dias_instalacao),
+        // preenchidas depois, pelo relatório de materiais (`categoriasComMaterialDasObras`); até lá, não se sabe
+        categoriasComMaterial: null as string[] | null,
+        // preenchido depois, pela pcp_obra (`lerFinsManuaisDasObras`); até lá, o calculado
+        fimProducaoManual: null as string | null,
         itens: (v.sale_items ?? []).map((i) => {
             const numero = i.products?.code ? numeroDoCodigo(i.products.code) : null
             const quantidade = i.quantity === null || i.quantity === undefined ? null : Number(i.quantity)
@@ -108,18 +148,23 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
             }
         }),
     }))
-    return { estrutura: true, obras, semPrevisao }
+    return { estrutura: true, instalacao, obras, semPrevisao }
 }
 
-/** As colunas do calendário: as categorias usadas pela empresa ou com prazo, na ordem do catálogo; sem nenhuma, o catálogo inteiro. */
-export function colunasDoCalendario(categorias: readonly CategoriaDoPcp[], prazos: readonly PrazoDaCategoria[]): string[] {
-    const comPrazo = new Set(prazos.map((p) => p.categoria))
-    const escolhidas = categorias.filter((c) => c.usada || comPrazo.has(c.chave)).map((c) => c.chave)
-    return escolhidas.length ? escolhidas : categorias.map((c) => c.chave)
+/**
+ * As colunas: TODAS as categorias do catálogo, na ordem dele, sempre presentes (dono do produto, 26/12/2026: "Todas as categorias que foram
+ * previamente inseridas lá no início devem estar presentes nessas colunas"). Antes eram só as usadas pela empresa ou com prazo. A categoria que a
+ * obra não usa aparece como "—" na célula (`PedidoDeCompra.seAplica`).
+ */
+export function colunasDoCalendario(categorias: readonly CategoriaDoPcp[]): string[] {
+    return categorias.map((c) => c.chave)
 }
 
-/** Grava os prazos (upsert por empresa e categoria). Sem a tabela, devolve `estrutura: false` sem gravar nada. */
-export async function gravarPrazosDoPcp(tenantId: string, userId: string, prazos: readonly PrazoDaCategoria[]): Promise<{ estrutura: boolean; recusa?: string }> {
+/**
+ * Grava os prazos (upsert por empresa e categoria). Sem a tabela, devolve `estrutura: false` sem gravar nada. Sem só a coluna da cotação, grava
+ * sem ela e devolve `semCotacao` (a tela avisa).
+ */
+export async function gravarPrazosDoPcp(tenantId: string, userId: string, prazos: readonly PrazoDaCategoria[]): Promise<{ estrutura: boolean; recusa?: string; semCotacao?: boolean }> {
     const agora = new Date().toISOString()
     const linhas = prazos.map((p) => ({
         tenant_id: tenantId,
@@ -127,15 +172,21 @@ export async function gravarPrazosDoPcp(tenantId: string, userId: string, prazos
         dias_compra_antes: p.diasCompra,
         dias_recebimento_antes: p.diasRecebimento,
         dias_preparo_antes: p.diasPreparo,
+        dias_cotacao: p.diasCotacao,
         atualizado_por: userId,
         updated_at: agora,
     }))
-    const { error } = await db().from('pcp_prazo_categoria').upsert(linhas, { onConflict: 'tenant_id,categoria_chave' })
+    let semCotacao = false
+    let { error } = await db().from('pcp_prazo_categoria').upsert(linhas, { onConflict: 'tenant_id,categoria_chave' })
+    if (error && faltaACotacao(error)) {
+        semCotacao = true
+        ;({ error } = await db().from('pcp_prazo_categoria').upsert(linhas.map((l) => { const resto: Record<string, unknown> = { ...l }; delete resto.dias_cotacao; return resto }), { onConflict: 'tenant_id,categoria_chave' }))
+    }
     if (error) {
         if (ehEstruturaAusente(error)) return { estrutura: false }
         // a CHECK do banco (faixa, ordem, forma) é a segunda trava: a validação da rota já recusa antes, e o que passar dela vira 400, não 500
-        if (error.code === '23514') return { estrutura: true, recusa: 'Os prazos não passaram na conferência do banco (faixa de 0 a 365, compra ≥ recebimento ≥ preparo).' }
+        if (error.code === '23514') return { estrutura: true, recusa: 'Os prazos não passaram na conferência do banco (faixa de 0 a 365, compra ≥ recebimento ≥ preparo, cotação só com a compra).' }
         throw new FalhaNaLeituraDoPcp('pcp_prazo_categoria', error.message)
     }
-    return { estrutura: true }
+    return { estrutura: true, ...(semCotacao ? { semCotacao: true } : {}) }
 }

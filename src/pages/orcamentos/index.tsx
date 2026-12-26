@@ -39,7 +39,9 @@ import {
     type InstallmentRow,
 } from '@/components/payment-with-installments.component'
 import dayjs, { type Dayjs } from 'dayjs'
-import { AVISO_PREVISAO_SEM_ESTRUTURA, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
+import { AVISO_ENTRADA_SEM_ESTRUTURA, AVISO_INSTALACAO_NAO_GRAVADA, AVISO_PREVISAO_SEM_ESTRUTURA, CAMPO_DA_ENTRADA, CAMPO_DA_INSTALACAO, DIAS_DE_INSTALACAO_MAX, DIAS_DE_INSTALACAO_MIN, diasDeInstalacaoParaGravar, gravarComPrevisao, previsaoParaGravar } from '@/utils/pcp/previsao-de-entrega'
+import { ParcelamentoDoOrcamento, linhasGeradas, linhasParaParcelas } from '@/components/parcelamento-do-orcamento.component'
+import { QUANTIDADE_MAXIMA, efetivacaoDasParcelas, modoDoFormato, parcelamentoParaGravar } from '@/utils/parcelamento-do-orcamento'
 import { formatBRL } from '@/utils/formatters'
 import { avisosDaDecupagem, clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, lucroPrecificadoDoProduto, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type ItemParaOAviso, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
@@ -257,10 +259,10 @@ function Budgets() {
     const [customInstallments, setCustomInstallments] = useState<InstallmentRow[]>([{ date: null, amount: 0 }])
     const [installmentPreset, setInstallmentPreset] = useState<InstallmentPresetValue>('customizado')
     // Informative installments in the budget create/edit form (not saved to DB)
-    const [budgetFormInstallmentPreset, setBudgetFormInstallmentPreset] = useState<InstallmentPresetValue>('customizado')
+    // 24/12/2026 (dono do produto): o parcelamento é "com entrada ou sem entrada, e depois em quantidade de vezes" — `parcelamento-do-orcamento.ts`.
+    const [budgetFormQuantidade, setBudgetFormQuantidade] = useState(1)
     const [budgetFormCustomInstallments, setBudgetFormCustomInstallments] = useState<InstallmentRow[]>([{ date: null, amount: 0 }])
     const [budgetFormWithEntry, setBudgetFormWithEntry] = useState(false)
-    const [budgetFormBaseDate, setBudgetFormBaseDate] = useState<Dayjs | undefined>(undefined)
     const [attachFile, setAttachFile] = useState<File | null>(null)
     const [attachDesc, setAttachDesc] = useState('')
     const [customerMode, setCustomerMode] = useState<'existing' | 'manual'>('existing')
@@ -732,10 +734,9 @@ function Budgets() {
         setGlobalDiscountPercent(0)
         setDiscountMode('PROPORTIONAL')
         setEditingBudgetId(null)
-        setBudgetFormInstallmentPreset('customizado')
+        setBudgetFormQuantidade(1)
         setBudgetFormCustomInstallments([{ date: null, amount: 0 }])
         setBudgetFormWithEntry(false)
-        setBudgetFormBaseDate(undefined)
         setDrawerOpen(true)
     }
 
@@ -1253,6 +1254,15 @@ function Budgets() {
         icms_compl_value: icmsComplAmount,
     })
 
+    /** O parcelamento do formulário, conferido contra o total a cobrar (a soma que não fecha recusa o salvar) — `parcelamento-do-orcamento.ts`. */
+    const conferirOParcelamentoDoFormulario = () => parcelamentoParaGravar({
+        formato: form.getFieldValue('payment_method'),
+        comEntrada: budgetFormWithEntry,
+        quantidade: budgetFormQuantidade,
+        parcelas: linhasParaParcelas(budgetFormCustomInstallments),
+        total: budgetTotalACobrar,
+    })
+
     // Spec Felipe 31/07 (DISPLAY): a dedução da Etapa 11 da Memória Cascata deve virar DUAS
     // linhas SEPARADAS — "Produtos inseridos manualmente" e "Despesas acessórias" — em vez de
     // uma linha agregada. Ambos são valores congelados (imunes ao desconto). Somamos aqui os
@@ -1605,6 +1615,8 @@ function Budgets() {
     const handleSave = async () => {
         try {
             await form.validateFields()
+            const parcelamentoConferido = conferirOParcelamentoDoFormulario()
+            if (!parcelamentoConferido.ok) { messageApi.error(parcelamentoConferido.erro); return }
             /*
               ESPEC VII.2 — O ESTADO AMARELO NÃO AVANÇA SEM O CLIQUE.
               É o único bloqueio que sobrou, e ele é de AUTORIZAÇÃO, não de valor: o campo
@@ -1750,7 +1762,7 @@ function Budgets() {
             }
 
             // 24/12/2026: a previsão de entrega vai junto; sem a coluna (migração pendente), o orçamento grava sem ela e a tela avisa
-            const { data: budget, error, semEstrutura: previsaoSemEstrutura } = await gravarComPrevisao({
+            const { data: budget, error, semEstrutura: previsaoSemEstrutura, semColunas } = await gravarComPrevisao({
                 tenant_id,
                 created_by: createdBy,
                 customer_id: customerId,
@@ -1787,19 +1799,20 @@ function Budgets() {
                     limiteIncompleto: limiteIncompletoVII,
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
-                expiration_date: values.expiration_date?.format('YYYY-MM-DD') || null,
                 delivery_forecast: previsaoParaGravar(values.delivery_forecast),
+                dias_instalacao: diasDeInstalacaoParaGravar(values.dias_instalacao),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
-                installment_preset: (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO')
-                    ? budgetFormInstallmentPreset
-                    : null,
+                // 24/12/2026: o parcelamento (formato → com/sem entrada → quantidade → tabela), conferido antes de gravar
+                ...parcelamentoConferido.colunas,
                 // MRM S2.3: flag persiste para listing badge "Requer revisão"
                 requires_review: requiresReview,
             }, (p) => (supabase as any).from('budgets').insert(p).select().single())
 
             if (error) throw error
             if (previsaoSemEstrutura) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
+            if (semColunas.includes(CAMPO_DA_ENTRADA)) messageApi.warning(AVISO_ENTRADA_SEM_ESTRUTURA)
+            if (semColunas.includes(CAMPO_DA_INSTALACAO)) messageApi.warning(AVISO_INSTALACAO_NAO_GRAVADA)
 
             const items = hydratedItems.map(({ src: i, snap }) => ({
                 budget_id: budget.id,
@@ -1832,20 +1845,12 @@ function Budgets() {
                 if (itemsErr) throw itemsErr
             }
 
-            // Salvar parcelas (BOLETO/CHEQUE_PRE_DATADO)
-            if (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO') {
-                const validInstRows = budgetFormCustomInstallments.filter(r => r.date && r.amount > 0)
-                if (validInstRows.length > 0) {
-                    const { error: errMudo55 } = await (supabase as any).from('budget_installment_rows').insert(
-                        validInstRows.map((r, i) => ({
-                            budget_id: budget.id,
-                            due_date: dayjs(r.date).format('YYYY-MM-DD'),
-                            amount: r.amount,
-                            sort_order: i,
-                        }))
-                    )
-                    if (errMudo55) throw errMudo55
-                }
+            // As parcelas (a tabela do parcelamento, já conferida): a mesma `budget_installment_rows` que a efetivação da venda lê
+            if (parcelamentoConferido.linhas.length > 0) {
+                const { error: errMudo55 } = await (supabase as any).from('budget_installment_rows').insert(
+                    parcelamentoConferido.linhas.map((r, i) => ({ budget_id: budget.id, due_date: r.data, amount: r.valor, sort_order: i }))
+                )
+                if (errMudo55) throw errMudo55
             }
 
             messageApi.success('Orçamento criado!')
@@ -1867,6 +1872,8 @@ function Budgets() {
         if (!editingBudgetId) return
         try {
             await form.validateFields()
+            const parcelamentoConferido = conferirOParcelamentoDoFormulario()
+            if (!parcelamentoConferido.ok) { messageApi.error(parcelamentoConferido.erro); return }
             const validItems = budgetItems.filter(i => i.product_id || i.service_id || (i.isManual && i.product_name?.trim()))
             if (validItems.length === 0) {
                 messageApi.warning('Adicione pelo menos um produto, serviço ou item manual com descrição.')
@@ -1974,7 +1981,7 @@ function Budgets() {
                 }
             }
 
-            const { error, semEstrutura: previsaoSemEstruturaUpd } = await gravarComPrevisao({
+            const { error, semEstrutura: previsaoSemEstruturaUpd, semColunas: semColunasUpd } = await gravarComPrevisao({
                 customer_id: customerId,
                 employee_id: values.employee_id || null,
                 total_value: budgetTotalWithDiscount,
@@ -2008,19 +2015,20 @@ function Budgets() {
                     limiteIncompleto: limiteIncompletoVII,
                 }),
                 engine_version: mrmConfig.enabled ? MRM_ENGINE_VERSION : 'legacy',
-                expiration_date: values.expiration_date?.format('YYYY-MM-DD') || null,
                 delivery_forecast: previsaoParaGravar(values.delivery_forecast),
+                dias_instalacao: diasDeInstalacaoParaGravar(values.dias_instalacao),
                 notes: values.notes || null,
                 payment_method: values.payment_method || null,
-                installment_preset: (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO')
-                    ? budgetFormInstallmentPreset
-                    : null,
+                // 24/12/2026: o parcelamento (formato → com/sem entrada → quantidade → tabela), conferido antes de gravar
+                ...parcelamentoConferido.colunas,
                 updated_at: new Date().toISOString(),
                 // MRM S2.3: atualiza flag a cada edição (pode ter saído ou entrado em RRO<=0).
                 requires_review: requiresReviewUpd,
             }, (p) => (supabase as any).from('budgets').update(p).eq('id', editingBudgetId))
             if (error) throw error
             if (previsaoSemEstruturaUpd) messageApi.warning(AVISO_PREVISAO_SEM_ESTRUTURA)
+            if (semColunasUpd.includes(CAMPO_DA_ENTRADA)) messageApi.warning(AVISO_ENTRADA_SEM_ESTRUTURA)
+            if (semColunasUpd.includes(CAMPO_DA_INSTALACAO)) messageApi.warning(AVISO_INSTALACAO_NAO_GRAVADA)
             const { error: errMudo54 } = await supabase.from('budget_items').delete().eq('budget_id', editingBudgetId)
             if (errMudo54) throw errMudo54
             const items = hydratedItemsEdit.map(({ src: i, snap }) => ({
@@ -2053,22 +2061,14 @@ function Budgets() {
                 if (itemsErr) throw itemsErr
             }
 
-            // Atualizar parcelas (BOLETO/CHEQUE_PRE_DATADO)
+            // Atualizar parcelas: apaga e regrava a tabela inteira (as três colunas que ela tem saem do parcelamento conferido)
             const { error: errMudo53 } = await (supabase as any).from('budget_installment_rows').delete().eq('budget_id', editingBudgetId)
             if (errMudo53) throw errMudo53
-            if (values.payment_method === 'BOLETO' || values.payment_method === 'CHEQUE_PRE_DATADO') {
-                const validInstRows = budgetFormCustomInstallments.filter(r => r.date && r.amount > 0)
-                if (validInstRows.length > 0) {
-                    const { error: errMudo52 } = await (supabase as any).from('budget_installment_rows').insert(
-                        validInstRows.map((r, i) => ({
-                            budget_id: editingBudgetId,
-                            due_date: dayjs(r.date).format('YYYY-MM-DD'),
-                            amount: r.amount,
-                            sort_order: i,
-                        }))
-                    )
-                    if (errMudo52) throw errMudo52
-                }
+            if (parcelamentoConferido.linhas.length > 0) {
+                const { error: errMudo52 } = await (supabase as any).from('budget_installment_rows').insert(
+                    parcelamentoConferido.linhas.map((r, i) => ({ budget_id: editingBudgetId, due_date: r.data, amount: r.valor, sort_order: i }))
+                )
+                if (errMudo52) throw errMudo52
             }
 
             messageApi.success('Orçamento atualizado!')
@@ -2226,17 +2226,20 @@ function Budgets() {
         form.setFieldsValue({
             customer_id: record.customer_id || undefined,
             employee_id: record.employee_id || undefined,
-            expiration_date: record.expiration_date ? dayjs(record.expiration_date) : undefined,
             delivery_forecast: record.delivery_forecast ? dayjs(record.delivery_forecast) : undefined,
+            // nulo (ou orçamento de antes) = campo vazio, nunca um default
+            dias_instalacao: (record as unknown as { dias_instalacao?: number | null }).dias_instalacao ?? undefined,
             notes: record.notes || undefined,
             payment_method: (record as any).payment_method || undefined,
             // ICMS Complementar — parâmetros de operação da hierarquia (Etapa 17).
             freight_mode: (record as any).freight_mode || 'CIF',
             icms_compl_override: (record as any).icms_compl_override === 'FORCE_OFF' ? 'FORCE_OFF' : 'AUTO',
         })
-        setBudgetFormInstallmentPreset((record as any).installment_preset || 'customizado')
-        setBudgetFormWithEntry(false)
-        setBudgetFormBaseDate(record.created_at ? dayjs(record.created_at) : undefined)
+        // o parcelamento gravado: a entrada (nula = não se aplica ou orçamento de antes → sem entrada) e a quantidade (as linhas, quando há tabela;
+        // senão `installments`, que o cartão de crédito usa)
+        const parcelamentoGravado = record as unknown as { parcelamento_com_entrada?: boolean | null; installments?: number | null }
+        setBudgetFormWithEntry(parcelamentoGravado.parcelamento_com_entrada === true)
+        setBudgetFormQuantidade(Math.min(QUANTIDADE_MAXIMA, Math.max(1, Number(parcelamentoGravado.installments) || 1)))
 
         // Carregar parcelas salvas
         const { data: savedInstRows } = await (supabase as any)
@@ -2245,7 +2248,8 @@ function Budgets() {
             .eq('budget_id', record.id)
             .order('sort_order')
         if (savedInstRows && savedInstRows.length > 0) {
-            setBudgetFormCustomInstallments(savedInstRows.map((r: any) => ({ date: dayjs(r.due_date), amount: r.amount })))
+            setBudgetFormCustomInstallments(savedInstRows.map((r: any) => ({ date: dayjs(r.due_date), amount: Number(r.amount) || 0 })))
+            setBudgetFormQuantidade(Math.min(QUANTIDADE_MAXIMA, savedInstRows.length))
         } else {
             setBudgetFormCustomInstallments([{ date: null, amount: 0 }])
         }
@@ -2598,7 +2602,8 @@ function Budgets() {
                     created_by: createdBy,
                 })
                 if (errMudo43) throw errMudo43
-            } else if (values.payment_method === 'CHEQUE_PRE_DATADO' || values.payment_method === 'BOLETO') {
+            } else if (efetivacaoDasParcelas(values.payment_method, customInstallments.filter(r => r.date && r.amount > 0).length) !== 'NAO') {
+                // 24/12/2026: as parcelas do orçamento (boleto e cheque pré-datado, como antes; e Pix, dinheiro, transferência e cheque em 2+ vezes)
                 const validInstallments = customInstallments.filter(r => r.date && r.amount > 0)
                 if (validInstallments.length === 0) {
                     messageApi.error('Informe ao menos uma data e valor de recebimento.')
@@ -3239,10 +3244,10 @@ function Budgets() {
                 // colunas de produtos/serviços (qtd, preço un. e total sem truncar).
                 width="75vw"
                 open={drawerOpen}
-                onClose={() => { setDrawerOpen(false); setEditingBudgetId(null); form.resetFields(); setBudgetItems([]); setGlobalDiscountPercent(0); setDiscountMode('PROPORTIONAL'); setTableSections([{key: 'ts-0', tableId: null}]); setEmpProductTables([]); setEmpServiceTables([]); setBudgetFormInstallmentPreset('customizado'); setBudgetFormCustomInstallments([{ date: null, amount: 0 }]); setBudgetFormWithEntry(false); setBudgetFormBaseDate(undefined) }}
+                onClose={() => { setDrawerOpen(false); setEditingBudgetId(null); form.resetFields(); setBudgetItems([]); setGlobalDiscountPercent(0); setDiscountMode('PROPORTIONAL'); setTableSections([{key: 'ts-0', tableId: null}]); setEmpProductTables([]); setEmpServiceTables([]); setBudgetFormQuantidade(1); setBudgetFormCustomInstallments([{ date: null, amount: 0 }]); setBudgetFormWithEntry(false) }}
                 extra={
                     <Space>
-                        <Button onClick={() => { setDrawerOpen(false); setEditingBudgetId(null); form.resetFields(); setBudgetItems([]); setGlobalDiscountPercent(0); setDiscountMode('PROPORTIONAL'); setTableSections([{key: 'ts-0', tableId: null}]); setEmpProductTables([]); setEmpServiceTables([]); setBudgetFormInstallmentPreset('customizado'); setBudgetFormCustomInstallments([{ date: null, amount: 0 }]); setBudgetFormWithEntry(false); setBudgetFormBaseDate(undefined) }}>Cancelar</Button>
+                        <Button onClick={() => { setDrawerOpen(false); setEditingBudgetId(null); form.resetFields(); setBudgetItems([]); setGlobalDiscountPercent(0); setDiscountMode('PROPORTIONAL'); setTableSections([{key: 'ts-0', tableId: null}]); setEmpProductTables([]); setEmpServiceTables([]); setBudgetFormQuantidade(1); setBudgetFormCustomInstallments([{ date: null, amount: 0 }]); setBudgetFormWithEntry(false) }}>Cancelar</Button>
                         <Button
                             onClick={editingBudgetId ? handleUpdate : handleSave}
                             type="primary"
@@ -3777,54 +3782,54 @@ function Budgets() {
                     </Row>
 
                     {/* 24/12/2026 (dono do produto): "o método de pagamento e o orçamento válido também devem ficar na mesma linha. O orçamento válido à
-                        borda direita." */}
+                        borda direita." E no mesmo dia, depois: "Dentro de orçamentos, nós temos orçamento válido. Nós vamos remover ele e vamos colocar
+                        naquele local o previsão de entrega." O "válido até" saiu da tela (a coluna `expiration_date` fica no banco, sem gravação nova:
+                        o PDF e a mensagem do WhatsApp continuam lendo a dos orçamentos de antes); a previsão de entrega, obrigatória, ocupa o lugar dele. */}
                     <Row gutter={16} justify="space-between" align="top" data-linha-do-pagamento="" style={{ marginTop: 16 }}>
-                    <Col xs={24} md={14}>
-                    <Form.Item name="payment_method" label="Método de Pagamento">
+                    <Col xs={24} md={12}>
+                    {/* "fazer a definição primeiro do formato de pagamento, se é dinheiro, se é cartão, se é boleto, e depois [...] parcelamento" */}
+                    <Form.Item name="payment_method" label="Formato de pagamento">
                         <Select
                             allowClear
                             placeholder="Selecione (opcional)"
                             options={PAYMENT_METHODS}
-                            onChange={() => {
-                                setBudgetFormInstallmentPreset('customizado')
-                                setBudgetFormCustomInstallments([{ date: null, amount: 0 }])
+                            onChange={(formato?: string) => {
                                 setBudgetFormWithEntry(false)
+                                setBudgetFormQuantidade(1)
+                                setBudgetFormCustomInstallments(modoDoFormato(formato) === 'PARCELAS' ? linhasGeradas(budgetTotalACobrar, 1, false) : [{ date: null, amount: 0 }])
                             }}
                         />
                     </Form.Item>
                     </Col>
-                    <Col xs={24} md={8}>
-                    <Form.Item name="expiration_date" label="Orçamento válido até">
+                    <Col xs={24} md={6}>
+                    {/* "abaixo deles, acima da observação, nós vamos ter ali mais uma forma de previsão de entrega, que também deve ter o asterisco de
+                        obrigatório preencher. Essa data ela vai ser inserida posteriormente numa seção chamada PCP". */}
+                    <Form.Item name="delivery_forecast" label="Previsão de entrega" rules={[{ required: true, message: 'Informe a previsão de entrega' }]}>
                         <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                    </Form.Item>
+                    </Col>
+                    <Col xs={24} md={5}>
+                    {/* 25/12/2026 (dono do produto): "a coluna da INSTALAÇÃO: a quantidade de dias que levará para finalizar aquela obra". Opcional:
+                        vazio grava nulo (não informado), e a coluna Instalação dos Pedidos fica vazia. */}
+                    <Form.Item name="dias_instalacao" label="Instalação (dias)" data-campo-instalacao="">
+                        <InputNumber style={{ width: '100%' }} min={DIAS_DE_INSTALACAO_MIN} max={DIAS_DE_INSTALACAO_MAX} precision={0} placeholder="opcional" />
                     </Form.Item>
                     </Col>
                     </Row>
 
                     <Form.Item noStyle shouldUpdate={(prev, curr) => prev.payment_method !== curr.payment_method}>
-                        {({ getFieldValue }) => {
-                            const pm = getFieldValue('payment_method')
-                            if (pm !== 'CHEQUE_PRE_DATADO' && pm !== 'BOLETO') return null
-                            return (
-                                <PaymentWithInstallments
-                                    preset={budgetFormInstallmentPreset}
-                                    onPresetChange={setBudgetFormInstallmentPreset}
-                                    rows={budgetFormCustomInstallments}
-                                    onRowsChange={setBudgetFormCustomInstallments}
-                                    total={budgetTotalACobrar}
-                                    title="📅 Previsão de parcelas (informativo)"
-                                    withEntry={budgetFormWithEntry}
-                                    onWithEntryChange={setBudgetFormWithEntry}
-                                    baseDate={budgetFormBaseDate}
-                                    paymentMethod={pm}
-                                />
-                            )
-                        }}
-                    </Form.Item>
-
-                    {/* 24/12/2026 (dono do produto): "abaixo deles, acima da observação, nós vamos ter ali mais uma forma de previsão de entrega, que também
-                        deve ter o asterisco de obrigatório preencher. Essa data ela vai ser inserida posteriormente numa seção chamada PCP". */}
-                    <Form.Item name="delivery_forecast" label="Previsão de entrega" rules={[{ required: true, message: 'Informe a previsão de entrega' }]}>
-                        <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                        {({ getFieldValue }) => (
+                            <ParcelamentoDoOrcamento
+                                formato={getFieldValue('payment_method')}
+                                comEntrada={budgetFormWithEntry}
+                                onComEntradaChange={setBudgetFormWithEntry}
+                                quantidade={budgetFormQuantidade}
+                                onQuantidadeChange={setBudgetFormQuantidade}
+                                rows={budgetFormCustomInstallments}
+                                onRowsChange={setBudgetFormCustomInstallments}
+                                total={budgetTotalACobrar}
+                            />
+                        )}
                     </Form.Item>
 
                     <Form.Item name="notes" label="Observação">
@@ -3870,7 +3875,9 @@ function Budgets() {
                                 <div><span style={{ color: 'var(--color-neutral-500)' }}>Cliente:</span> <strong>{selectedBudget.customer?.name || 'Sem cliente'}</strong></div>
                                 {selectedBudget.employee && <div><span style={{ color: 'var(--color-neutral-500)' }}>Funcionário:</span> {selectedBudget.employee.name}</div>}
                                 <div><span style={{ color: 'var(--color-neutral-500)' }}>Data:</span> {new Date(selectedBudget.created_at).toLocaleDateString('pt-BR')}</div>
-                                <div><span style={{ color: 'var(--color-neutral-500)' }}>Validade:</span> {selectedBudget.expiration_date ? new Date(selectedBudget.expiration_date).toLocaleDateString('pt-BR') : '-'}</div>
+                                {/* 24/12/2026: a previsão de entrega no lugar do "válido até"; a validade só aparece nos orçamentos de antes, que a têm */}
+                                {selectedBudget.delivery_forecast && <div><span style={{ color: 'var(--color-neutral-500)' }}>Previsão de entrega:</span> {dayjs(selectedBudget.delivery_forecast).format('DD/MM/YYYY')}</div>}
+                                {selectedBudget.expiration_date && <div><span style={{ color: 'var(--color-neutral-500)' }}>Validade:</span> {new Date(selectedBudget.expiration_date).toLocaleDateString('pt-BR')}</div>}
                                 {/* EPIC-POR-FORA-V2 R1: quando há tributos por fora (ICMS-ST/DIFAL/FCP/ICMS Compl.),
                                     exibe "Total do orçamento" (base = total_value), os tributos por fora e, ao final,
                                     o "Total a cobrar" (base + tributos). Doutrina: icms-st-difal.ts computeTotalACobrar.
@@ -4027,7 +4034,8 @@ function Budgets() {
                     <Form.Item noStyle shouldUpdate={(prev, curr) => prev.payment_method !== curr.payment_method}>
                         {({ getFieldValue }) => {
                             const pm = getFieldValue('payment_method')
-                            if (pm !== 'CHEQUE_PRE_DATADO' && pm !== 'BOLETO') return null
+                            // as parcelas do orçamento aparecem para editar quando a efetivação vai lançá-las (`efetivacaoDasParcelas`)
+                            if (efetivacaoDasParcelas(pm, customInstallments.filter(r => r.date && r.amount > 0).length) === 'NAO') return null
                             return (
                                 <PaymentWithInstallments
                                     preset={installmentPreset}
