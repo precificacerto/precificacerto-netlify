@@ -29,7 +29,7 @@ W1–W32; a T6 saiu (a ação passou a aceitar o editar do PCP OU dos Pedidos; a
 K3 e K5, que seguiram o trecho novo).
 Décima terceira rodada (26/12/2026: larguras iguais e o A4, e o pedido que agrupa as precificações — consolidado e por precificação): X1–X16, 16 de 16 mortas (e a M8 e a U9, que seguiram o trecho novo).
 Décima quarta rodada (26/12/2026: o cliente à esquerda, a zebra, as datas centradas, a instalação em dias úteis com o padrão de 5, e as colunas de
-portas): Y1–Y20 e D19b, 21 de 21 mortas (a Y12 e a Y13 com a suíte pura das portas; a D19 seguiu para a leitura dos materiais e ganhou a D19b, a das colunas da obra, com o orçamento de outra empresa no caso); seguiram o trecho novo, e morreram, H4, K1, K2, K3, K29, L13, U1, U2, U7, U17, W21 e X5."""
+portas): Y1–Y20 e D19b, 21 de 21 mortas (a Y12 e a Y13 com a suíte pura das portas; a D19 seguiu para a leitura dos materiais e ganhou a D19b, a das colunas da obra, com o orçamento de outra empresa no caso); seguiram o trecho novo, e morreram, H4, K1, K2, K3, K29, L13, U1, U2, U7, U17, W21 e X5. Os cabeçalhos sem palavra partida: Y21–Y24."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -314,6 +314,10 @@ M = [
  ('Y18 a recusa vira estado', C, PCP, "if (c.recusa) return <span data-celula-do-pcp", "if (false) return <span data-celula-do-pcp"),
  ('Y19 o exemplo sem portas internas', EX, EXE, "familia: 'PORTA_INTERNA_MJ', origem: 'IA-904'", "familia: 'PORTA_X', origem: 'IA-904'"),
  ('Y20 o rotulo antigo na agenda', G, PED, "{ chave: 'entrega', titulo: 'Finalização da obra', largura: '22%' },", "{ chave: 'entrega', titulo: 'Entrega', largura: '22%' },"),
+ ('Y21 a palavra do cabecalho quebra', C, PCP, "<span data-palavra-do-cabecalho=\"\" style={{ whiteSpace: 'nowrap' }}>", "<span data-palavra-do-cabecalho=\"\">"),
+ ('Y22 o cabecalho em caixa alta', C, PCP, "text-align: center !important; text-transform: none !important;", "text-align: center !important;"),
+ ('Y23 a acabamentos inteira', C, PCP, "(p.length > 10 ? `${p.slice(0, 6)}.` : p)", "p"),
+ ('Y24 sem o rotulo curto na coluna estreita', C, PCP, "@container (max-width: 66px) { .pcp-folha .pcp-rotulo-cheio { display: none; }", "@container (max-width: 1px) { .pcp-folha .pcp-rotulo-cheio { display: none; }"),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

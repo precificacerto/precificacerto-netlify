@@ -32,7 +32,7 @@ import { consolidarParaCompra, porPrecificacao } from '@/page-parts/pcp/relatori
 /* eslint-disable @typescript-eslint/no-require-imports */
 // 26/12/2026: o quadro se chama Pedidos e mora em /producao/pedidos
 const Pcp = require('@/pages/producao/pedidos').default as React.ComponentType
-const { abreviarCategoria } = require('@/page-parts/pcp/pcp.component') as { abreviarCategoria: (r: string) => string }
+const { abreviarCategoria, rotuloDaTela } = require('@/page-parts/pcp/pcp.component') as { abreviarCategoria: (r: string) => string; rotuloDaTela: (r: string) => string }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const DADOS = {
@@ -173,7 +173,7 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         // 26/12/2026: a folha começa no canto da página (nenhum ancestral posicionado a desloca para a direita)
         expect(regra).toContain('body *:has(.pcp-folha) { position: static !important; transform: none !important; overflow: visible !important; }')
         const curtos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead .pcp-rotulo-curto')).map((e) => e.textContent)
-        expect(curtos).toEqual(['Perfil', 'Vidro', 'Ferr.'])
+        expect(curtos).toEqual(['Perfil', 'Vidro', 'Ferr.', 'Fim prod.', 'Fim obra'])
         const imprimir = jest.fn()
         ;(window as unknown as { print: () => void }).print = imprimir
         await act(async () => { (host.querySelector('[data-imprimir-pcp]') as HTMLElement).click() })
@@ -202,6 +202,10 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         resposta = { status: 403, corpo: { error: 'Sem permissão para ver o PCP.' } }
         host = await montar()
         expect(host.textContent).toContain('Sem permissão para ver o PCP.')
+    })
+    it('rotuloDaTela: a palavra de mais de 10 letras vira as 6 primeiras e um ponto; as outras ficam inteiras', () => {
+        expect(['Acabamentos', 'Persianas', 'Reforço metálico', 'Portão de garagem', 'Acessórios', 'Ferragens'].map(rotuloDaTela))
+            .toEqual(['Acabam.', 'Persianas', 'Reforço metálico', 'Portão de garagem', 'Acessórios', 'Ferragens'])
     })
     it('abreviarCategoria: até 6 letras fica; senão as 4 primeiras da primeira palavra', () => {
         expect(['Perfil', 'Vidro', 'Persianas', 'Reforço metálico', 'Acessórios', 'Acabamentos', 'Vedação', 'Porta', 'Marco', 'Adicional', 'Ferragens'].map(abreviarCategoria))
@@ -580,7 +584,15 @@ describe('as linhas: altura confortável e igual, a zebra pelo tema, e a data no
         expect(regra).toContain('.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #eef2f7 !important; }')
         expect(regra).toContain(`.pcp-folha .ant-table-tbody > tr > td { height: ${ALTURA_DA_LINHA_DO_QUADRO}px; }`)
         expect(ALTURA_DA_LINHA_DO_QUADRO).toBe(48)
-        expect(regra).toContain('.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; text-align: center !important; }')
+        // 26/12/2026: nenhuma palavra do cabeçalho quebra no meio — sem caixa alta forçada nem espaçamento, e a quebra só entre palavras
+        expect(regra).toContain('.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; text-align: center !important; text-transform: none !important;')
+        expect(regra).toContain('letter-spacing: 0 !important; word-break: normal !important; overflow-wrap: normal !important; hyphens: none !important; }')
+        const palavras = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead [data-palavra-do-cabecalho]')) as HTMLElement[]
+        expect(palavras.filter((p) => !p.closest('.pcp-rotulo-curto')).map((p) => p.textContent)).toEqual(['Cliente', 'Perfil', 'Vidro', 'Ferragens', 'Finalização', 'da', 'produção', 'Finalização', 'da', 'obra'])
+        expect(palavras.every((p) => p.style.whiteSpace === 'nowrap')).toBe(true)
+        expect(host.querySelector('.ant-tabs-tabpane-active .ant-table-thead th:last-child span[title]')?.getAttribute('title')).toBe('Finalização da obra')
+        // na coluna estreita da tela, o rótulo curto (inteiro): a regra de contêiner troca o cheio pelo curto abaixo de 66 px
+        expect(regra).toContain('@container (max-width: 66px) { .pcp-folha .pcp-rotulo-cheio { display: none; } .pcp-folha .pcp-rotulo-curto { display: inline; } }')
     })
     it('o ✎ e a marca "manual" ficam por cima, nos cantos (posição absoluta): a data continua no centro da célula', async () => {
         resposta = { status: 200, corpo: comFim({ v2: '2027-01-05' }) }
@@ -603,6 +615,6 @@ describe('as linhas: altura confortável e igual, a zebra pelo tema, e a data no
         expect(host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PORTA_ACM"]')?.getAttribute('data-estado')).toBe('AGUARDANDO')
         expect(host.querySelector('[data-venda-no-pcp="v1"] [data-progresso]')?.textContent).toBe('0 de 1 na empresa')
         // o rótulo curto da folha impressa da coluna de porta é o dela ("P. ACM"), não a abreviação comum ("Port.")
-        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead .pcp-rotulo-curto')).map((e) => e.textContent)).toEqual(['Perfil', 'Vidro', 'Ferr.', 'P. ACM'])
+        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead .pcp-rotulo-curto')).map((e) => e.textContent)).toEqual(['Perfil', 'Vidro', 'Ferr.', 'P. ACM', 'Fim prod.', 'Fim obra'])
     })
 })

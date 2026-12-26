@@ -176,7 +176,16 @@ export const REGRA_DE_IMPRESSAO = `
 }
 .pcp-folha .pcp-rotulo-curto { display: none; }
 .pcp-folha .ant-table { font-size: 11px; }
-.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; text-align: center !important; }
+/* os cabeçalhos (26/12/2026): nenhuma palavra quebra no meio — só entre palavras (cada palavra é um bloco sem quebra, \`PalavrasInteiras\`) */
+.pcp-folha .ant-table-thead > tr > th { font-size: 10px; line-height: 12px; text-align: center !important; text-transform: none !important;
+  letter-spacing: 0 !important; word-break: normal !important; overflow-wrap: normal !important; hyphens: none !important; }
+@media print { .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-thead > tr > th * { font-size: 8.5px !important; } }
+/* na TELA, a coluna estreita (janela pequena) usa o rótulo curto: a palavra inteira mais longa ("Acessórios") pede 66 px a 10 px */
+@media screen {
+  /* o contêiner é um bloco dentro do th (a contenção de tamanho não vale em célula de tabela) */
+  .pcp-folha .pcp-cabecalho { container-type: inline-size; }
+  @container (max-width: 66px) { .pcp-folha .pcp-rotulo-cheio { display: none; } .pcp-folha .pcp-rotulo-curto { display: inline; } }
+}
 .pcp-folha .ant-table-tbody > tr > td { height: 48px; }
 @media screen {
   /* a ZEBRA (26/12/2026: "uma linha permanece na mesma tonalidade e a outra fica um pouquinho mais ofuscada [...] para correr horizontalmente") */
@@ -199,6 +208,8 @@ export type AoGravarFim = (vendaId: string, data: string | null) => Promise<stri
  */
 export const COLUNA_DA_ESQUERDA = 'Cliente'
 export const COLUNAS_DA_BORDA_DIREITA = ['Finalização da produção', 'Finalização da obra'] as const
+/** Os rótulos curtos das duas datas (na folha impressa e na coluna estreita), inteiros: nada de palavra partida. */
+export const ROTULOS_CURTOS_DA_DIREITA = ['Fim prod.', 'Fim obra'] as const
 
 /**
  * AS LARGURAS (dono do produto, 26/12/2026: "todas as colunas de categoria com a mesma largura [...] todos os botões de estado com o mesmo
@@ -220,6 +231,18 @@ export function larguraDaCategoria(quantas: number): number {
  */
 export const ALTURA_DA_LINHA_DO_QUADRO = 48
 export const FONTE_DAS_DATAS: React.CSSProperties = { fontSize: 12, fontWeight: 700 }
+/**
+ * O rótulo da categoria NA TELA: a palavra de mais de 10 letras não cabe inteira na coluna de categoria (medido: "Acabamentos" pede 80 px numa
+ * coluna de 69 px úteis) e vira as 6 primeiras e um ponto ("Acabam."); as outras ficam inteiras. O nome completo fica no `title`.
+ */
+export function rotuloDaTela(rotulo: string): string {
+    return rotulo.trim().split(/\s+/).map((p) => (p.length > 10 ? `${p.slice(0, 6)}.` : p)).join(' ')
+}
+/** O texto de um cabeçalho com cada palavra inteira (sem quebra dentro dela): a linha só quebra entre palavras. */
+export function PalavrasInteiras({ texto }: { texto: string }) {
+    const palavras = texto.split(/\s+/).filter(Boolean)
+    return <>{palavras.map((p, i) => <React.Fragment key={i}>{i > 0 && ' '}<span data-palavra-do-cabecalho="" style={{ whiteSpace: 'nowrap' }}>{p}</span></React.Fragment>)}</>
+}
 const CABECALHO_CENTRADO = () => ({ style: { padding: 3, textAlign: 'center' as const } })
 /** O espaço interno da célula de categoria e a altura do botão de estado (duas linhas de 11 px). */
 export const RESPIRO_DA_CELULA = 3
@@ -286,7 +309,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
     const celulaDaCategoria = () => ({ style: { padding: RESPIRO_DA_CELULA } })
     const colunas: ColumnsType<PedidoDaVenda> = [
         {
-            title: COLUNA_DA_ESQUERDA, key: 'cliente', width: LARGURA_DA_DIREITA.cliente, fixed: 'left', onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
+            title: <PalavrasInteiras texto={COLUNA_DA_ESQUERDA} />, key: 'cliente', width: LARGURA_DA_DIREITA.cliente, fixed: 'left', onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
             render: (_: unknown, v) => (
                 <div data-venda-no-pcp={v.vendaId} data-situacao-do-pedido={v.situacao} title={`${v.cliente ?? 'cliente não informado'}${v.codigoDaVenda ? ` · ${v.codigoDaVenda}` : ''}`}
                     style={{ fontSize: 11, lineHeight: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -301,7 +324,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
         ...categorias.map((cat) => {
             const rotulo = rotuloDe.get(cat) ?? cat
             return {
-                title: <span title={rotulo}><span className="pcp-rotulo-cheio">{rotulo}</span><span className="pcp-rotulo-curto">{rotuloCurtoDaPorta(cat) ?? abreviarCategoria(rotulo)}</span></span>,
+                title: <span title={rotulo} className="pcp-cabecalho" style={{ display: 'block' }}><span className="pcp-rotulo-cheio"><PalavrasInteiras texto={rotuloDaTela(rotulo)} /></span><span className="pcp-rotulo-curto"><PalavrasInteiras texto={rotuloCurtoDaPorta(cat) ?? abreviarCategoria(rotulo)} /></span></span>,
                 // a mesma largura para todas (`larguraDaCategoria`): com as 13 colunas (o catálogo, com a Porta em três), 60 px cada
                 key: `cat-${cat}`, width: largura, align: 'center' as const, onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
                 render: (_: unknown, v: PedidoDaVenda) => {
@@ -324,7 +347,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
             }
         }),
         {
-            title: COLUNAS_DA_BORDA_DIREITA[0], key: 'fim', width: LARGURA_DA_DIREITA.fim, fixed: 'right', align: 'center',
+            title: <span title={COLUNAS_DA_BORDA_DIREITA[0]} className="pcp-cabecalho" style={{ display: 'block' }}><span className="pcp-rotulo-cheio"><PalavrasInteiras texto={COLUNAS_DA_BORDA_DIREITA[0]} /></span><span className="pcp-rotulo-curto"><PalavrasInteiras texto={ROTULOS_CURTOS_DA_DIREITA[0]} /></span></span>, key: 'fim', width: LARGURA_DA_DIREITA.fim, fixed: 'right', align: 'center',
             onCell: () => ({ style: { padding: RESPIRO_DA_CELULA, position: 'relative' as const } }), onHeaderCell: CABECALHO_CENTRADO,
             // a data no centro, só dia/mês; o ✎ e o "manual" ficam por cima, nos cantos, e não a tiram do centro
             render: (_: unknown, v) => (
@@ -342,7 +365,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim }: { dados: Dado
         },
         // a FINALIZAÇÃO DA OBRA é a data informada no orçamento (a previsão de entrega), completa
         {
-            title: COLUNAS_DA_BORDA_DIREITA[1], key: 'termino', width: LARGURA_DA_DIREITA.finalizacao, fixed: 'right', align: 'center', onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
+            title: <span title={COLUNAS_DA_BORDA_DIREITA[1]} className="pcp-cabecalho" style={{ display: 'block' }}><span className="pcp-rotulo-cheio"><PalavrasInteiras texto={COLUNAS_DA_BORDA_DIREITA[1]} /></span><span className="pcp-rotulo-curto"><PalavrasInteiras texto={ROTULOS_CURTOS_DA_DIREITA[1]} /></span></span>, key: 'termino', width: LARGURA_DA_DIREITA.finalizacao, fixed: 'right', align: 'center', onCell: celulaDaCategoria, onHeaderCell: CABECALHO_CENTRADO,
             render: (_: unknown, v) => <span data-entrega-da-venda={v.entrega} style={{ ...FONTE_DAS_DATAS, whiteSpace: 'nowrap' }}>{dataBR(v.entrega)}</span>,
         },
     ]
