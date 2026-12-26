@@ -140,16 +140,19 @@ describe('"Gerar PDF": a impressão DESTA tela, no tema do display', () => {
         expect(host.querySelector('[data-imprimindo]')).toBeNull()
         expect(document.title).toBe('Relatórios')
     })
-    it('a regra: A4 paisagem, só o relatório marcado, o fundo ESCURO e as cores como estão, o cabeçalho das tabelas repetido, os recolhidos abertos', async () => {
+    it('a regra: A4 paisagem, só o relatório marcado, a FOLHA BRANCA com texto escuro, o cabeçalho das tabelas repetido, os recolhidos abertos', async () => {
         const host = await montar(documentoDoRelatorioDeMateriais(materiais, false))
         const regra = host.querySelector('.relatorio-na-tela style')?.textContent ?? ''
         expect(regra).toBe(REGRA_DE_IMPRESSAO_DO_RELATORIO)
-        expect(regra).toContain('@page { size: A4 landscape; margin: 8mm; background: #0a1628; }')
-        expect(regra).toContain(`body.${CLASSE_DA_IMPRESSAO} { background: var(--bg-page) !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }`)
+        expect(regra).toContain('@page { size: A4 landscape; margin: 8mm; }')
+        // a FOLHA BRANCA (26/12/2026): fundo branco, texto escuro, bordas cinza; a tela continua escura
+        expect(regra).toContain(`body.${CLASSE_DA_IMPRESSAO} { background: #fff !important; }`)
+        expect(regra).toContain('.relatorio-na-tela, .relatorio-na-tela * { background: #fff !important; color: #111827 !important; border-color: #d1d5db !important; }')
+        expect(regra).toContain('.relatorio-na-tela th { background: #f3f4f6 !important; color: #374151 !important; }')
+        expect(regra).not.toContain('#0a1628')
         expect(regra).toContain(`body.${CLASSE_DA_IMPRESSAO} .relatorio-na-tela[data-imprimindo], body.${CLASSE_DA_IMPRESSAO} .relatorio-na-tela[data-imprimindo] * { visibility: visible !important; }`)
         expect(regra).toContain(`body.${CLASSE_DA_IMPRESSAO} .pcp-folha { display: none !important; }`)
         expect(regra).toContain('.relatorio-na-tela thead { display: table-header-group; }')
         expect(regra).toContain('.relatorio-na-tela .rnt-recolhido { display: block !important; }')
-        expect(regra).not.toMatch(/#fff\b/)
     })
 })

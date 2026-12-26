@@ -35,7 +35,7 @@ saiu com a coluna da obra; seguiram o trecho novo, e morreram, D15, D16, D17, H5
 Décima sexta rodada (26/12/2026: o pop-up enxuto e o "Acessar PDF" — o PDF dos Relatórios I.A.): AA1–AA18; a U16 saiu com o "Imprimir" do
 relatório da tela, e a Z14 seguiu o trecho novo (o item do adicional no pop-up). Décima sétima (26/12/2026: a COMPRA por família, o total do
 pedido, e os Relatórios I.A. abertos por quem vê os Pedidos ou o PCP): AA1–AA20 reescritas e AB1–AB15. Décima oitava (26/12/2026: os relatórios
-NA TELA com "Gerar PDF", e o PDF dos Pedidos igual ao display): AC1–AC21."""
+NA TELA com "Gerar PDF", e o PDF dos Pedidos igual ao display, na folha BRANCA): AC1–AC21 (a AC19 saiu com a regra própria da agenda)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -136,7 +136,7 @@ M = [
  ('F22 cotacao editavel sem a coluna', C, PCP, "disabled={travado || (campo === 'diasCotacao' && !dados.estrutura.cotacao)}", "disabled={travado}"),
  # 25/12/2026: o PCP unificado (que cabe no A4) e o funil dos Pedidos pela entrega
  ('G1 dia da semana deslocado', D, PCP, "const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const", "const DIAS_DA_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'] as const"),
- ('G3 impressao em retrato sem tamanho', C, PCP, "  @page { size: A4 landscape; margin: 8mm; background: #0a1628; }", "  @page { margin: 8mm; background: #0a1628; }"),
+ ('G3 impressao em retrato sem tamanho', C, PCP, "  @page { size: A4 landscape; margin: 8mm; }", "  @page { margin: 8mm; }"),
  ('G4 impressao com o menu', C, PCP, "  body * { visibility: hidden !important; }", ""),
  ('G5 categoria sem abreviar', C, PCP, "    return `${r.split(/\\s+/)[0].slice(0, 4)}.`", "    return r"),
  ('G6 imprimir sem imprimir', C, PCP, "        try { window.print() } finally { setImprimindo(false) }", "        try { /* sem imprimir */ } finally { setImprimindo(false) }"),
@@ -187,7 +187,7 @@ M = [
  ('K21 chip com a cor propria', G, PED, "const cor = corDoEstado(t.cor)", "const cor = '#000000'"),
  ('K22 chip sem o venceu', G, PED, "const extra = t.venceu ? ` · venceu ${ddmm(t.venceu)}` :", "const extra = t.venceu ? '' :"),
  ('K23 mouse nao destaca', G, PED, "onMouseEnter: () => setDestacada(vendaId),", "onMouseEnter: () => undefined,"),
- ('K24 sem a regra de impressao', G, PED, "            <style>{REGRA_DE_IMPRESSAO + REGRA_DA_FOLHA_CLARA_DA_AGENDA}</style>\n            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10", "            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10"),
+ ('K24 sem a regra de impressao', G, PED, "            <style>{REGRA_DE_IMPRESSAO}</style>\n            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10", "            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10"),
  ('K25 rola para o lado', G, PED, "overflowY: 'auto', overflowX: 'hidden'", "overflow: 'auto'"),
  ('K29 instalacao sem o nome', G, PED+EXE, "`${nome} · ${m.n}/${v.diasDeInstalacao}`", "`${m.n}/${v.diasDeInstalacao}`"),
  ('K30 obra do joaozinho fora de 15/04', EX, EXE, "{ n: 10, dias: 111, instalacao: 5 }", "{ n: 10, dias: 110, instalacao: 5 }"),
@@ -211,7 +211,7 @@ M = [
  ('L13 sem o aviso do padrao', G, PED, "? <span data-sem-instalacao=\"\" style={{ color: 'var(--color-warning)', flex: 'none' }}>padrão {v.diasDeInstalacao} d</span>", "? null"),
  ('L14 a entrega sem o nome', G, PED+EXE, ">{v.cliente ?? 'cliente não informado'}</strong>", "></strong>"),
  ('L15 a lista do mais so com os visiveis', G, PED, "maxWidth: 360 }}>{itens}</div>}", "maxWidth: 360 }}>{visiveis}</div>}"),
- ('L16 impressao escura', C, PED, " { background: #fff !important; color: #111827 !important; }\n", "\n"),
+ ('L16 impressao escura', C, PED, " { background: #fff !important; color: #111827 !important; border-color: #d1d5db !important; }\n", "\n"),
  # 26/12/2026: os cinco estados (aguardando transparente, época de comprar amarela)
  ('M1 epoca nunca', Q, PED+EXE+PCP, "    return epocaDeComprar(p, hoje) ? 'EPOCA_DE_COMPRAR' : 'AGUARDANDO'\n", "    return 'AGUARDANDO'\n"),
  ('M2 epoca so no limite', Q, PED+EXE+PCP, "const inicio = p.inicioCotacao.estado === 'DATA' ? p.inicioCotacao.data : p.limiteCompra.estado === 'DATA' ? p.limiteCompra.data : null", "const inicio = p.limiteCompra.estado === 'DATA' ? p.limiteCompra.data : null"),
@@ -391,7 +391,7 @@ M = [
  ('AC4 o pdf sem a classe da impressao', 'src/page-parts/atendimentos-ia/relatorio-na-tela.component.tsx', NT, "    document.body.classList.add(CLASSE_DA_IMPRESSAO)\n", ""),
  ('AC5 o pdf sem marcar o relatorio', 'src/page-parts/atendimentos-ia/relatorio-na-tela.component.tsx', NT, "    elemento.setAttribute('data-imprimindo', '')\n", ""),
  ('AC6 o titulo nao volta', 'src/page-parts/atendimentos-ia/relatorio-na-tela.component.tsx', NT, "        document.title = tituloDeAntes\n", ""),
- ('AC7 o relatorio impresso claro', 'src/page-parts/atendimentos-ia/relatorio-na-tela.component.tsx', NT, "background: var(--bg-page) !important; -webkit-print-color-adjust", "background: #fff !important; -webkit-print-color-adjust"),
+ ('AC7 o relatorio impresso escuro', 'src/page-parts/atendimentos-ia/relatorio-na-tela.component.tsx', NT, ".relatorio-na-tela, .relatorio-na-tela * { background: #fff !important;", ".relatorio-na-tela, .relatorio-na-tela * { background: #0a1628 !important;"),
  ('AC8 o cabecalho da tabela nao repete', 'src/page-parts/atendimentos-ia/relatorio-na-tela.component.tsx', NT, ".relatorio-na-tela thead { display: table-header-group; }", ".relatorio-na-tela thead { display: table-row-group; }"),
  ('AC9 o recolhido nao sai no pdf', 'src/page-parts/atendimentos-ia/relatorio-na-tela.component.tsx', NT, "  .relatorio-na-tela .rnt-recolhido { display: block !important; }\n", ""),
  ('AC10 o cabecalho sem o cliente', 'src/page-parts/atendimentos-ia/relatorio-em-folha.component.tsx', NT, ": `Orçamento ${numero} — ${cliente}`", ": `Orçamento ${numero}`"),
@@ -399,13 +399,13 @@ M = [
  ('AC12 o documento sem o agrupado', 'src/page-parts/atendimentos-ia/relatorio-em-folha.component.tsx', NT+PCP, "documento(m, corpo.relatorio, !!doAgrupado)", "documento(m, corpo.relatorio, false)"),
  ('AC13 o total da categoria some', 'src/lib/atendimentos-ia/relatorios-em-pdf.ts', NT, "        blocos.push(paragrafo(textoDoTotal(`Total de ${cat.rotulo}`, cat.total)))\n", ""),
  ('AC14 o bloco do codigo sem o cabe', 'src/lib/atendimentos-ia/relatorios-em-pdf.ts', NT, "tom: 'normal', cabe: 20 }", "tom: 'normal' }"),
- ('AC15 o quadro impresso claro', C, PCP, "  html, body { background: var(--bg-page) !important;", "  html, body { background: #fff !important;"),
+ ('AC15 o quadro impresso escuro', C, PCP, "  html, body { background: #fff !important; }", "  html, body { background: var(--bg-page) !important; }"),
  ('AC16 o quadro sem repetir o cabecalho', C, PCP, "  .pcp-folha thead { display: table-header-group !important; }\n", ""),
  ('AC17 o pdf do quadro empilha', C, PCP, "className={imprimindo ? 'no-mobile-stack' : undefined}", "className={undefined}"),
- ('AC18 a zebra clara no pdf', C, PCP, ".pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }", ".pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #eef2f7 !important; }"),
- ('AC19 a agenda impressa escura', G, PED, "REGRA_DE_IMPRESSAO + REGRA_DA_FOLHA_CLARA_DA_AGENDA", "REGRA_DE_IMPRESSAO"),
+ ('AC18 a zebra escura no pdf', C, PCP, "tr.pcp-linha-ofuscada > td { background: #f6f7f9 !important; }", "tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }"),
+ ('AC22 a zebra escura fora da tela', C, PCP, "@media screen {\n  /* a ZEBRA (26/12/2026", "@media all {\n  /* a ZEBRA (26/12/2026"),
  ('AC20 o botao volta a acessar pdf', PDU, PCP, "export const ROTULO_DO_BOTAO_DO_PDF = 'Ver relatório'", "export const ROTULO_DO_BOTAO_DO_PDF = 'Acessar PDF'"),
- ('AC21 a pagina do pdf sem fundo', C, PCP, "margin: 8mm; background: #0a1628; }", "margin: 8mm; }"),
+ ('AC21 os chips sem cor no pdf', C, PCP, "  .pcp-folha [data-estado], .pcp-folha [data-estado] * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }\n", ""),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

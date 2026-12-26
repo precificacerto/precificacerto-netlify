@@ -7,8 +7,9 @@
  * `relatorios-em-pdf.ts`): título, parágrafo (normal, aviso, nota), tabela, o respiro entre perfis, o item do orientativo (título, medida,
  * OBS e o desenho) e o grupo recolhível (cada perfil das barras do pedido). Nada é calculado aqui.
  *
- * "GERAR PDF" é a impressão do navegador desta MESMA tela ("Salvar como PDF"), com a regra abaixo: A4 paisagem, só este relatório, o fundo escuro
- * e as cores como estão (`print-color-adjust: exact`), o cabeçalho de cada tabela repetido em cada página e os grupos recolhidos abertos. O nome
+ * "GERAR PDF" é a impressão do navegador desta MESMA tela ("Salvar como PDF"), com a regra abaixo: A4 paisagem, só este relatório, as mesmas
+ * tabelas, o cabeçalho de cada tabela repetido em cada página e os grupos recolhidos abertos — numa FOLHA BRANCA, com texto escuro e bordas
+ * cinza (dono do produto, 26/12/2026: "No PDF, o fundo tem que ser BRANCO, como se fosse uma folha A4"). A tela continua escura. O nome
  * sugerido do arquivo é o de sempre (`nomeDoRelatorio`). Uma configuração só: a do display.
  */
 import React, { useState } from 'react'
@@ -22,16 +23,19 @@ export const CLASSE_DA_IMPRESSAO = 'imprimindo-relatorio-na-tela'
 /** A impressão do relatório: só o marcado, A4 paisagem, no tema escuro, com o cabeçalho das tabelas repetido e os recolhidos abertos. */
 export const REGRA_DE_IMPRESSAO_DO_RELATORIO = `
 @media print {
-  @page { size: A4 landscape; margin: 8mm; background: #0a1628; }
-  /* a margem da página também escura: #0a1628 é o --bg-page do tema (a variável não vale dentro de @page) */
-  html:has(body.${CLASSE_DA_IMPRESSAO}), body.${CLASSE_DA_IMPRESSAO} { background: var(--bg-page) !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  @page { size: A4 landscape; margin: 8mm; }
+  /* a FOLHA BRANCA (dono do produto, 26/12/2026: "No PDF, o fundo tem que ser BRANCO, como se fosse uma folha A4") */
+  html:has(body.${CLASSE_DA_IMPRESSAO}), body.${CLASSE_DA_IMPRESSAO} { background: #fff !important; }
   body.${CLASSE_DA_IMPRESSAO} * { visibility: hidden !important; }
   body.${CLASSE_DA_IMPRESSAO} .pcp-folha { display: none !important; }
   body.${CLASSE_DA_IMPRESSAO} *:has(.relatorio-na-tela[data-imprimindo]) { position: static !important; transform: none !important; overflow: visible !important;
     width: auto !important; max-width: none !important; max-height: none !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; }
   body.${CLASSE_DA_IMPRESSAO} .relatorio-na-tela[data-imprimindo], body.${CLASSE_DA_IMPRESSAO} .relatorio-na-tela[data-imprimindo] * { visibility: visible !important; }
   body.${CLASSE_DA_IMPRESSAO} .relatorio-na-tela[data-imprimindo] { position: absolute; left: 0; top: 0; width: 100%; padding: 0 4px; }
-  .relatorio-na-tela, .relatorio-na-tela * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .relatorio-na-tela, .relatorio-na-tela * { background: #fff !important; color: #111827 !important; border-color: #d1d5db !important; }
+  .relatorio-na-tela th { background: #f3f4f6 !important; color: #374151 !important; }
+  .relatorio-na-tela [data-paragrafo-na-tela="nota"] { color: #4b5563 !important; }
+  .relatorio-na-tela [data-paragrafo-na-tela="aviso"] { color: #92400e !important; }
   .relatorio-na-tela .rnt-nao-imprime { display: none !important; }
   .relatorio-na-tela .rnt-recolhido { display: block !important; }
   .relatorio-na-tela thead { display: table-header-group; }

@@ -23,7 +23,7 @@ import {
     agendaDoComprador, corDoEstado, estiloDoEstado, ORDEM_DOS_ESTADOS, ROTULO_DO_ESTADO_NO_PCP, TIPOS_DE_TAREFA,
     type MarcoDaObra, type PedidoDaVenda, type PedidoDeCompra, type Tarefa, type TipoDeTarefa,
 } from '@/utils/pcp/pedidos-de-compra'
-import { REGRA_DA_FOLHA_CLARA_DA_AGENDA, REGRA_DE_IMPRESSAO } from '@/page-parts/pcp/pcp.component'
+import { REGRA_DE_IMPRESSAO } from '@/page-parts/pcp/pcp.component'
 import { PainelDaCategoria, type AoAgir } from '@/page-parts/pcp/painel-da-categoria.component'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 
@@ -239,7 +239,7 @@ export function AgendaDoComprador({ dados, aoAgir, lerMateriais }: Props) {
 
     return (
         <div className="pcp-folha">
-            <style>{REGRA_DE_IMPRESSAO + REGRA_DA_FOLHA_CLARA_DA_AGENDA}</style>
+            <style>{REGRA_DE_IMPRESSAO}</style>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12, color: TEMA.texto }} data-legenda="">
                 <strong style={{ marginRight: 6 }}>PCP — {dataBR(dados.hoje)}</strong>
                 {ORDEM_DOS_ESTADOS.map((e) => <span key={e} data-legenda-do-estado={e} data-estado={e} style={{ ...legenda, ...estiloDoEstado(e) }}>{ROTULO_DO_ESTADO_NO_PCP[e]}</span>)}

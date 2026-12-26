@@ -172,7 +172,7 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         const host = await montar()
         const regra = host.querySelector('.pcp-folha style')?.textContent ?? ''
         expect(regra).toContain('@media print')
-        expect(regra).toContain('@page { size: A4 landscape; margin: 8mm; background: #0a1628; }')
+        expect(regra).toContain('@page { size: A4 landscape; margin: 8mm; }')
         expect(regra).toContain('body * { visibility: hidden !important; }')
         expect(regra).toContain('.pcp-folha .ant-table-content, .pcp-folha .ant-table-body, .pcp-folha .pcp-rolagem { overflow: visible !important; max-height: none !important; }')
         expect(regra).toContain('font-size: 8px !important')
@@ -181,15 +181,18 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         expect(regra).toContain('.pcp-folha .ant-table-measure-row { display: none !important; }')
         // 26/12/2026: a folha começa no canto da página (nenhum ancestral posicionado a desloca para a direita)
         expect(regra).toContain('body *:has(.pcp-folha) { position: static !important; transform: none !important; overflow: visible !important; }')
-        // 26/12/2026 (dono do produto): "o arquivo gerado em PDF deve seguir a mesma configuração apresentada no display" — o fundo escuro e as
-        // cores como estão; nada clareia a folha; o cabeçalho das colunas se repete em cada página
-        expect(regra).toContain('html, body { background: var(--bg-page) !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }')
-        expect(regra).toContain('.pcp-folha, .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }')
+        // 26/12/2026 (dono do produto): "o arquivo gerado em PDF deve seguir a mesma configuração apresentada no display" e, na correção do mesmo
+        // dia, "No PDF, o fundo tem que ser BRANCO, como se fosse uma folha A4": a folha branca, o texto escuro, as bordas cinza, a zebra cinza bem
+        // claro; só os chips de estado guardam a cor; o cabeçalho das colunas se repete em cada página
+        expect(regra).toContain('html, body { background: #fff !important; }')
+        expect(regra).toContain('.pcp-folha .ant-table, .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; border-color: #d1d5db !important; }')
+        expect(regra).toContain('.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #f6f7f9 !important; }')
+        expect(regra).toContain('.pcp-folha [data-estado], .pcp-folha [data-estado] * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }')
+        expect(regra).toContain('.pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }')
         expect(regra).toContain('.pcp-folha thead { display: table-header-group !important; }')
         expect(regra).toContain('.pcp-folha tr { break-inside: avoid; }')
-        expect(regra).not.toMatch(/#fff\b/)
-        expect(regra).not.toContain('#111827')
-        expect(regra).not.toContain('#eef2f7')
+        expect(regra).not.toContain('#0a1628')
+        expect(regra).not.toContain('background: var(--bg-page) !important; -webkit-print')
         expect(host.querySelector('[data-imprimir-pcp]')?.textContent).toBe('Gerar PDF')
         const curtos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead .pcp-rotulo-curto')).map((e) => e.textContent)
         expect(curtos).toEqual(['Perfil', 'Vidro', 'Ferr.', 'Fim prod.'])
@@ -601,13 +604,13 @@ describe('o pedido agrupa as precificações: consolidado para compra e por prec
 // 26/12/2026 (dono do produto): "que exista um espaçamento de linha confortável entre cada cliente [...] uma linha permanece na mesma tonalidade
 // e a outra fica um pouquinho mais ofuscada [...] a gente consegue bater o olho e correr horizontalmente"
 describe('as linhas: altura confortável e igual, a zebra pelo tema, e a data no centro', () => {
-    it('a zebra alterna as classes das linhas; a cor vem do tema (var(--bg-page)), a MESMA na tela e no PDF; a altura é a mesma', async () => {
+    it('a zebra alterna as classes das linhas; na tela, a cor do tema (var(--bg-page)); no PDF, um cinza bem claro na folha branca; a altura é a mesma', async () => {
         const host = await montar()
         expect(linhas(host).map((l) => l.className.split(' ').find((c) => c.startsWith('pcp-linha-')))).toEqual(['pcp-linha-clara', 'pcp-linha-ofuscada', 'pcp-linha-clara'])
         const regra = host.querySelector('.pcp-folha style')?.textContent ?? ''
-        // fora de qualquer @media: vale na tela e na impressão (26/12/2026, o PDF igual ao display)
-        expect(regra).toContain('a MESMA na tela e no PDF */\n.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }')
-        expect(regra.match(/tr\.pcp-linha-ofuscada > td \{ background:[^}]*\}/g)).toEqual(['tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }'])
+        // a zebra escura só na TELA: fora do @media screen ela venceria a da folha branca (mesma especificidade, depois na folha de estilo)
+        expect(regra).toContain('@media screen {\n  /* a ZEBRA')
+        expect(regra.match(/tr\.pcp-linha-ofuscada > td \{ background:[^}]*\}/g)).toEqual(['tr.pcp-linha-ofuscada > td { background: #f6f7f9 !important; }', 'tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }'])
         expect(regra).toContain(`.pcp-folha .ant-table-tbody > tr > td { height: ${ALTURA_DA_LINHA_DO_QUADRO}px; }`)
         expect(ALTURA_DA_LINHA_DO_QUADRO).toBe(48)
         // 26/12/2026: nenhuma palavra do cabeçalho quebra no meio — sem caixa alta forçada nem espaçamento, e a quebra só entre palavras

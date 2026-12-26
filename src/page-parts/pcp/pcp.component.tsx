@@ -147,19 +147,22 @@ function textoDaCelula(c: PedidoDeCompra, e: EstadoNoPcp, hoje: string): string 
  * A REGRA DE IMPRESSÃO (25/12/2026: "elas têm que caber numa folha A4 em paisagem"): só a folha do PCP aparece; sem menu e sem scroll; fonte e
  * colunas compactas; a categoria abreviada; as cores impressas como estão. Exportada para o teste conferir que existe.
  */
-/** 26/12/2026: "Imprimir" virou "Gerar PDF" — a impressão do navegador da própria tela ("Salvar como PDF"), no tema do display. */
+/**
+ * 26/12/2026: "Imprimir" virou "Gerar PDF" — a impressão do navegador da própria tela ("Salvar como PDF"), com a MESMA configuração do display
+ * (colunas, rótulos, ordem, centralização e as cores dos estados). Correção do dono do produto no mesmo dia: "No PDF, o fundo tem que ser BRANCO,
+ * como se fosse uma folha A4, porque vai ser impresso numa folha A4" — a folha é branca, o texto escuro, as bordas cinza e a zebra um cinza bem
+ * claro; só os chips de estado guardam a cor (`print-color-adjust: exact`). A tela continua escura.
+ */
 export const ROTULO_GERAR_PDF_DO_QUADRO = 'Gerar PDF'
 export const REGRA_DE_IMPRESSAO = `
 @media print {
-  @page { size: A4 landscape; margin: 8mm; background: #0a1628; }
-  /* a margem da página também escura: #0a1628 é o --bg-page do tema (a variável não vale dentro de @page) */
+  @page { size: A4 landscape; margin: 8mm; }
   body * { visibility: hidden !important; }
   .pcp-folha, .pcp-folha * { visibility: visible !important; }
   /* a folha parte do canto da página: nenhum ancestral posicionado a desloca (medido: 1.059 px de tabela em 1.062 px úteis, uma página) */
   body *:has(.pcp-folha) { position: static !important; transform: none !important; overflow: visible !important; }
-  /* 26/12/2026 (dono do produto): "o arquivo gerado em PDF deve seguir a mesma configuração apresentada no display" — o fundo escuro, as cores dos
-     estados e a zebra saem como na tela; nada clareia a folha */
-  html, body { background: var(--bg-page) !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  /* a FOLHA BRANCA (dono do produto, 26/12/2026): fundo branco, texto escuro, bordas cinza discretas */
+  html, body { background: #fff !important; }
   .pcp-folha { position: absolute; left: 0; top: 0; width: 100%; }
   .ant-tabs-nav { display: none !important; }
   .pcp-folha .pcp-nao-imprime { display: none !important; }
@@ -170,7 +173,15 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha [data-marca-manual], .pcp-folha [data-instalacao-padrao] { position: static !important; display: block; }
   .pcp-folha .pcp-rotulo-cheio { display: none !important; }
   .pcp-folha .pcp-rotulo-curto { display: inline !important; }
-  .pcp-folha, .pcp-folha * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pcp-folha, .pcp-folha .pcp-rolagem, .pcp-folha table, .pcp-folha th, .pcp-folha td,
+  .pcp-folha .ant-table, .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; border-color: #d1d5db !important; }
+  .pcp-folha .ant-table-thead > tr > th { background: #f3f4f6 !important; }
+  .pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: #f6f7f9 !important; }
+  .pcp-folha [data-legenda], .pcp-folha [data-legenda-do-pcp], .pcp-folha [data-entrega-da-venda], .pcp-folha [data-venda-no-pcp], .pcp-folha [data-venda-no-pcp] *,
+  .pcp-folha [data-entrega-da-venda] strong, .pcp-folha [data-entrega-da-venda] span:not([data-situacao-do-pedido]) { color: #111827 !important; }
+  /* os chips de estado saem com a cor da tela (verde, azul, amarelo, vermelho); o "aguardando", com a borda */
+  .pcp-folha [data-estado], .pcp-folha [data-estado] * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }
   /* a altura é livre: várias páginas, com o cabeçalho das colunas repetido em cada uma, e nenhuma linha partida ao meio */
   .pcp-folha thead { display: table-header-group !important; }
   .pcp-folha tr { break-inside: avoid; }
@@ -191,27 +202,13 @@ export const REGRA_DE_IMPRESSAO = `
   @container (max-width: 66px) { .pcp-folha .pcp-rotulo-cheio { display: none; } .pcp-folha .pcp-rotulo-curto { display: inline; } }
 }
 .pcp-folha .ant-table-tbody > tr > td { height: 48px; }
-/* a ZEBRA (26/12/2026: "uma linha permanece na mesma tonalidade e a outra fica um pouquinho mais ofuscada [...] para correr horizontalmente"),
-   a MESMA na tela e no PDF */
-.pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }
+@media screen {
+  /* a ZEBRA (26/12/2026: "uma linha permanece na mesma tonalidade e a outra fica um pouquinho mais ofuscada [...] para correr horizontalmente"):
+     na tela, a cor do tema; no PDF (a folha branca), o cinza bem claro da regra de impressão */
+  .pcp-folha .ant-table-tbody > tr.pcp-linha-ofuscada > td { background: var(--bg-page) !important; }
+}
 @media print {
   .pcp-folha .ant-table-tbody > tr > td { height: 34px !important; }
-}
-`
-
-/**
- * A FOLHA CLARA da AGENDA do PCP (`/producao/pcp`): a correção de 26/12/2026 ("em Pedidos, o PDF segue a configuração do display") é do quadro dos
- * Pedidos; a agenda continua imprimindo no fundo claro, como antes. Vai DEPOIS de `REGRA_DE_IMPRESSAO`, e por isso vence.
- */
-export const REGRA_DA_FOLHA_CLARA_DA_AGENDA = `
-@media print {
-  @page { background: #fff; }
-  html, body { background: #fff !important; }
-  .pcp-folha, .pcp-folha .pcp-rolagem, .pcp-folha table, .pcp-folha th, .pcp-folha td,
-  .pcp-folha .ant-table, .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }
-  .pcp-folha [data-legenda], .pcp-folha [data-legenda-do-pcp], .pcp-folha [data-entrega-da-venda],
-  .pcp-folha [data-entrega-da-venda] strong, .pcp-folha [data-entrega-da-venda] span:not([data-situacao-do-pedido]) { color: #111827 !important; }
-  .pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }
 }
 `
 
