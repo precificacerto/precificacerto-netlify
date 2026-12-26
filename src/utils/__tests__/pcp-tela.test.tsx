@@ -35,7 +35,7 @@ const { abreviarCategoria } = require('@/page-parts/pcp/pcp.component') as { abr
 
 const DADOS = {
     hoje: '2026-12-24',
-    estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true },
+    estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true, fimManual: true },
     podeEditar: true,
     categorias: [
         { chave: 'PERFIL', rotulo: 'Perfil', ordem: 1, usada: true },
@@ -45,9 +45,9 @@ const DADOS = {
     colunas: ['PERFIL', 'VIDRO', 'FERRAGENS'],
     prazos: [{ categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }, { categoria: 'PERFIL', diasCompra: 50, diasRecebimento: 30, diasPreparo: null, diasCotacao: null }],
     obras: [
-        { vendaId: 'v2', codigoDaVenda: 'VD-2', cliente: 'Zeca', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, itens: [] },
-        { vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, itens: [{ descricao: '43-ALU — Ana', quantidade: 1, familia: 'ALUMINIO' }] },
-        { vendaId: 'v3', codigoDaVenda: 'VD-3', cliente: 'Bia', entrega: '2027-01-18', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, itens: [] },
+        { vendaId: 'v2', codigoDaVenda: 'VD-2', cliente: 'Zeca', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, fimProducaoManual: null as string | null, itens: [] },
+        { vendaId: 'v1', codigoDaVenda: 'VD-1', cliente: 'Ana', entrega: '2027-02-10', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, fimProducaoManual: null as string | null, itens: [{ descricao: '43-ALU — Ana', quantidade: 1, familia: 'ALUMINIO' }] },
+        { vendaId: 'v3', codigoDaVenda: 'VD-3', cliente: 'Bia', entrega: '2027-01-18', diasInstalacao: null as number | null, categoriasComMaterial: null as string[] | null, fimProducaoManual: null as string | null, itens: [] },
     ],
     avisos: [] as string[],
     pedidos: [] as PedidoDeCompra[],
@@ -90,25 +90,29 @@ const linhas = (host: HTMLElement) => Array.from(host.querySelectorAll('.ant-tab
 // 25/12/2026 (dono do produto): "Dentro do PCP, nós temos a seção aba, PCP e calendário. As duas têm que se unificar e elas têm que caber numa
 // folha A4 em paisagem [...] a data, o dia da semana, o cliente e as colunas" — e as cores: "verde recebido, azul comprado, cinza não comprado,
 // vermelho prazo vencido".
-describe('o quadro dos Pedidos: categorias … | DATA | CLIENTE (na borda direita), que cabe na folha A4', () => {
+describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | TÉRMINO DA INSTALAÇÃO (na borda direita), que cabe na folha A4', () => {
     const celula = (host: HTMLElement, chave: string) => host.querySelector(`.ant-tabs-tabpane-active [data-celula-do-pcp="${chave}"]`) as HTMLElement
-    it('chama a rota; o calendário não é mais aba (PCP e Prazos); as colunas na ordem pedida; as linhas pela entrega', async () => {
+    it('chama a rota; o calendário não é mais aba (PCP e Prazos); as colunas na ordem pedida; as linhas pelo fim da produção', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/producao/pcp')
         expect(Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['Quadro', 'Prazos por categoria'])
         const titulos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')).map((th) => th.querySelector('.pcp-rotulo-cheio')?.textContent ?? th.textContent)
-        // 26/12/2026 (dono do produto): "As colunas de data e cliente passarão para o final, a borda direita. O dia, coluna dia, pode ser removida."
-        expect(titulos).toEqual(['Perfil', 'Vidro', 'Ferragens', 'Data', 'Cliente'])
+        // 26/12/2026 (dono do produto): "As colunas de data e cliente passarão para o final, a borda direita. O dia, coluna dia, pode ser removida." E:
+        // "a primeira data ali é a data de entrega da produção, aí vem o nome do cliente, e depois [...] a data de término da instalação"
+        expect(titulos).toEqual(['Perfil', 'Vidro', 'Ferragens', 'Fim da produção', 'Cliente', 'Término da instalação'])
         expect(host.querySelector('[data-dia-da-semana]')).toBeNull()
-        // a Data e o Cliente ficam fixos à direita (a rolagem passa por baixo deles)
+        // as três ficam fixas à direita (a rolagem passa por baixo delas)
         const ths = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')) as HTMLElement[]
-        expect(ths.slice(-2).map((th) => th.classList.contains('ant-table-cell-fix-right'))).toEqual([true, true])
+        expect(ths.slice(-3).map((th) => th.classList.contains('ant-table-cell-fix-right'))).toEqual([true, true, true])
         expect(ths.slice(0, 3).some((th) => th.classList.contains('ant-table-cell-fix-right'))).toBe(false)
-        // as linhas continuam pela entrega; a data e o cliente são as duas últimas células da linha
+        // as linhas pelo fim da produção (sem instalação nem manual, a véspera da entrega); fim, cliente e término são as três últimas células
         expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v3', 'v1', 'v2'])
-        const ultimas = Array.from(linhas(host)[0].children).slice(-2)
-        expect(ultimas[0].querySelector('[data-entrega-da-venda]')?.textContent).toBe('18/01/2027')
+        const ultimas = Array.from(linhas(host)[0].children).slice(-3)
+        expect(ultimas[0].querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-da-producao')).toBe('2027-01-17')
+        expect(ultimas[0].querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-manual')).toBe('nao')
+        expect(ultimas[0].querySelector('[data-fim-da-producao] strong')?.textContent).toBe('17/01')
         expect(ultimas[1].querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp')).toBe('v3')
+        expect(ultimas[2].querySelector('[data-entrega-da-venda]')?.textContent).toBe('18/01/2027')
     })
     it('as cores definidas e o texto compacto da célula', async () => {
         const host = await montar()
@@ -163,10 +167,17 @@ describe('o quadro dos Pedidos: categorias … | DATA | CLIENTE (na borda direit
         expect(imprimir).toHaveBeenCalledTimes(1)
         expect(host.querySelector('[data-imprimir-pcp]')?.classList.contains('pcp-nao-imprime')).toBe(true)
     })
-    it('o PCP não tem ação de pedido: o estado vem dos Pedidos', async () => {
+    it('no quadro, os botões são Imprimir e o "alterar" do fim de cada obra; as ações de pedido moram no pop-up da célula', async () => {
         const host = await montar()
         expect(host.querySelector('.ant-tabs-tabpane-active [data-acao]')).toBeNull()
-        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active button')).map((b) => b.textContent)).toEqual(['Imprimir'])
+        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active button')).map((b) => b.textContent)).toEqual(['Imprimir', 'alterar', 'alterar', 'alterar'])
+        // sem editar, ou sem a tabela do fim manual, o "alterar" não aparece
+        resposta = { status: 200, corpo: { ...DADOS, estrutura: { ...DADOS.estrutura, fimManual: false } } }
+        let h = await montar()
+        expect(h.querySelector('[data-editar-fim]')).toBeNull()
+        resposta = { status: 200, corpo: { ...DADOS, podeEditar: false } }
+        h = await montar()
+        expect(h.querySelector('[data-editar-fim]')).toBeNull()
     })
     it('sem obra e sem a estrutura: a folha existe, vazia, com o aviso do servidor; a falha da rota aparece com a frase dela', async () => {
         resposta = { status: 200, corpo: { ...DADOS, obras: [], pedidos: [], estrutura: { previsao: false, prazos: false, cotacao: false, pedidos: true }, avisos: ['A estrutura do PCP ainda não foi aplicada no banco'] } }
@@ -261,7 +272,7 @@ describe('os prazos por categoria', () => {
 // com as opções 'Perfis de PVC' e 'Perfis de alumínio' [...] Deve apresentar como um relatório de cada categoria"
 describe('o relatório da categoria, por família, a partir da célula', () => {
     const COM_LISTA = (() => {
-        const obras = [{ vendaId: 'v4', codigoDaVenda: 'VD-4', cliente: 'Joãozinho', entrega: '2027-04-15', diasInstalacao: 5 as number | null, categoriasComMaterial: ['PERFIL'] as string[] | null, itens: [] as ObraDoPcp['itens'] }]
+        const obras = [{ vendaId: 'v4', codigoDaVenda: 'VD-4', cliente: 'Joãozinho', entrega: '2027-04-15', diasInstalacao: 5 as number | null, categoriasComMaterial: ['PERFIL'] as string[] | null, fimProducaoManual: null as string | null, itens: [] as ObraDoPcp['itens'] }]
         return { ...DADOS, obras, pedidos: montarPedidos(obras, DADOS.colunas, DADOS.prazos, [], '2026-12-24') }
     })()
     beforeEach(() => {
@@ -321,5 +332,137 @@ describe('o relatório da categoria, por família, a partir da célula', () => {
         const rel = document.querySelector('[data-relatorio-da-categoria="v4/PERFIL"]') as HTMLElement
         expect(rel.querySelector('[data-familia-da-categoria="TODAS"]')).toBeNull()
         expect(Array.from(rel.querySelectorAll('[data-material-do-relatorio]')).map((t) => t.getAttribute('data-material-do-relatorio'))).toEqual(['SF92/WOLFF'])
+    })
+})
+
+const digitar = async (inp: HTMLInputElement, valor: string) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => { setter.call(inp, valor); inp.dispatchEvent(new Event('input', { bubbles: true })) })
+}
+const esperar = () => act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+const comFim = (fins: Record<string, string>) => {
+    const obras = DADOS.obras.map((o) => ({ ...o, fimProducaoManual: fins[o.vendaId] ?? null }))
+    return { ...DADOS, obras, pedidos: montarPedidos(obras, DADOS.colunas, DADOS.prazos, [], '2026-12-24') }
+}
+
+// 26/12/2026 (dono do produto): "a última linha vai informar a data de entrega da produção. E essa data pode ser alterada manualmente."
+describe('o fim da produção manual no quadro', () => {
+    it('o fim manual marca "manual", muda os limites da obra e a ordem das linhas (pelo fim da produção)', async () => {
+        // Zeca (v2) entrega 10/02 como Ana, mas com o fim manual em 05/01 passa para a primeira linha; o perfil compra 50 dias antes de 05/01
+        resposta = { status: 200, corpo: comFim({ v2: '2027-01-05' }) }
+        const host = await montar()
+        expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v2', 'v3', 'v1'])
+        const fim = host.querySelector('[data-venda-no-pcp="v2"]')!.closest('tr')!.querySelector('[data-fim-da-producao]') as HTMLElement
+        expect([fim.getAttribute('data-fim-da-producao'), fim.getAttribute('data-fim-manual'), fim.querySelector('[data-marca-manual]')?.textContent]).toEqual(['2027-01-05', 'sim', 'manual'])
+        expect(fim.getAttribute('title')).toBe('Manual (o calculado é 09/02/2027)')
+        expect((host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PERFIL"]') as HTMLElement).textContent).toBe('comprar até 16/11')
+        // o resumo das compras (o calendário) e o pop-up da célula contam do mesmo fim manual
+        const resumoManual = host.querySelector('[data-resumo-do-pcp]')?.textContent
+        await act(async () => { (host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PERFIL"]') as HTMLElement).click() })
+        await esperar()
+        expect(document.querySelector('[data-popup-da-celula="v2/PERFIL"]')?.textContent).toContain('Comprar até 16/11/2026 · Receber até 06/12/2026 · Fim da produção 05/01/2027 (manual) · Entrega 10/02/2027')
+        // sem o manual, a mesma obra compra até 21/12 (50 dias antes de 09/02)
+        resposta = { status: 200, corpo: DADOS }
+        const h = await montar()
+        expect((h.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v2/PERFIL"]') as HTMLElement).textContent).toBe('comprar até 21/12')
+        expect(h.querySelector('[data-venda-no-pcp="v2"]')!.closest('tr')!.querySelector('[data-marca-manual]')).toBeNull()
+        // com o fim manual de Zeca em 05/01, o recebimento do perfil (06/12) também venceu: 5 compras e 2 recebimentos vencidos, contra 4 e 1
+        expect([resumoManual, h.querySelector('[data-resumo-do-pcp]')?.textContent]).toEqual([
+            '· compras vencidas 5, hoje 0, próximos 7 dias 0 · recebimentos vencidos 2', '· compras vencidas 4, hoje 0, próximos 7 dias 0 · recebimentos vencidos 1',
+        ])
+    })
+    it('"alterar" abre o pop-up com o calculado; gravar manda { vendaId, data } à rota e relê; a recusa do servidor aparece nomeada', async () => {
+        const host = await montar()
+        await act(async () => { (host.querySelector('[data-editar-fim="v1"]') as HTMLElement).click() })
+        const pop = document.querySelector('[data-editar-fim-da-obra="v1"]') as HTMLElement
+        expect(pop.textContent).toContain('Calculado: 09/02/2027 (entrega 10/02/2027 − 1, sem dias de instalação)')
+        expect(pop.querySelector('[data-voltar-calculada]')).toBeNull()
+        const inp = pop.querySelector('input[data-campo-fim]') as HTMLInputElement
+        expect(inp.value).toBe('2027-02-09')
+        // a recusa (depois do término da instalação) vem do servidor e fica no pop-up
+        respostaDoPut = { status: 400, corpo: { error: 'O fim da produção (11/02/2027) não pode cair depois do término da instalação, a entrega da obra (10/02/2027).' } }
+        await digitar(inp, '2027-02-11')
+        await act(async () => { (pop.querySelector('[data-gravar-fim]') as HTMLElement).click() })
+        await esperar()
+        let put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
+        expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/fim-da-producao', { vendaId: 'v1', data: '2027-02-11' }])
+        expect(pop.querySelector('[data-erro-do-fim]')?.textContent).toBe('O fim da produção (11/02/2027) não pode cair depois do término da instalação, a entrega da obra (10/02/2027).')
+        // a gravação aceita: relê a rota e fecha o pop-up
+        respostaDoPut = { status: 200, corpo: { vendaId: 'v1', fimProducaoManual: '2027-01-30' } }
+        resposta = { status: 200, corpo: comFim({ v1: '2027-01-30' }) }
+        await digitar(inp, '2027-01-30')
+        const leiturasAntes = chamadas.filter((c) => c.url === '/api/producao/pcp').length
+        await act(async () => { (pop.querySelector('[data-gravar-fim]') as HTMLElement).click() })
+        await esperar()
+        put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
+        expect(JSON.parse(put.init!.body!)).toEqual({ vendaId: 'v1', data: '2027-01-30' })
+        expect(chamadas.filter((c) => c.url === '/api/producao/pcp').length).toBe(leiturasAntes + 1)
+        expect(document.querySelector('[data-editar-fim-da-obra="v1"]')).toBeNull()
+        expect(host.querySelector('[data-venda-no-pcp="v1"]')!.closest('tr')!.querySelector('[data-fim-manual]')?.getAttribute('data-fim-manual')).toBe('sim')
+    })
+    it('a obra com o fim manual oferece a VOLTA À CALCULADA, que manda data nula', async () => {
+        resposta = { status: 200, corpo: comFim({ v1: '2027-01-30' }) }
+        const host = await montar()
+        await act(async () => { (host.querySelector('[data-editar-fim="v1"]') as HTMLElement).click() })
+        const pop = document.querySelector('[data-editar-fim-da-obra="v1"]') as HTMLElement
+        expect(pop.textContent).toContain('Agora vale: 30/01/2027 (manual)')
+        const voltar = pop.querySelector('[data-voltar-calculada]') as HTMLElement
+        expect(voltar.textContent).toBe('Voltar à calculada (09/02/2027)')
+        respostaDoPut = { status: 200, corpo: { vendaId: 'v1', fimProducaoManual: null } }
+        resposta = { status: 200, corpo: DADOS }
+        await act(async () => { voltar.click() })
+        await esperar()
+        const put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
+        expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/fim-da-producao', { vendaId: 'v1', data: null }])
+        expect(host.querySelector('[data-venda-no-pcp="v1"]')!.closest('tr')!.querySelector('[data-fim-manual]')?.getAttribute('data-fim-manual')).toBe('nao')
+    })
+})
+
+// 26/12/2026 (dono do produto): "nesses botões ali que aparece o agendado para comprar, comprado ou atrasado, se eu clicar neles, vai abrir o
+// pop-up com as opções [...] de qual família" — e as ações Comprado/Recebido ficam dentro do pop-up
+describe('a célula de estado é um botão: o pop-up com as ações e as famílias', () => {
+    it('a célula é role=button; o pop-up traz o estado, as datas, o Comprado (grava pela rota dos pedidos e relê) e o relatório da categoria', async () => {
+        const host = await montar()
+        const cel = host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/VIDRO"]') as HTMLElement
+        expect([cel.getAttribute('role'), cel.getAttribute('tabindex')]).toEqual(['button', '0'])
+        await act(async () => { cel.click() })
+        await esperar()
+        const pop = document.querySelector('[data-popup-da-celula="v1/VIDRO"]') as HTMLElement
+        expect(pop.querySelector('[data-painel-da-categoria="v1/VIDRO"] [data-status]')?.textContent).toBe('Não comprado')
+        expect(pop.textContent).toContain('Comprar até 15/01/2027 · Receber até 30/01/2027 · Fim da produção 09/02/2027 · Entrega 10/02/2027')
+        expect(pop.querySelector('[data-relatorio-da-categoria="v1/VIDRO"]')).not.toBeNull()
+        expect(pop.querySelector('[data-abrir-materiais]')).toBeNull()
+        expect(Array.from(pop.querySelectorAll('[data-acao]')).map((b) => b.getAttribute('data-acao'))).toEqual(['COMPRAR'])
+        respostaDoPut = { status: 200, corpo: { estado: { status: 'COMPRADO', compradoEm: '2026-12-24', recebidoEm: null } } }
+        resposta = { status: 200, corpo: { ...DADOS, pedidos: montarPedidos(DADOS.obras, DADOS.colunas, DADOS.prazos, [
+            { vendaId: 'v1', categoria: 'VIDRO', status: 'COMPRADO', compradoEm: '2026-12-24', recebidoEm: null },
+        ], '2026-12-24') } }
+        await act(async () => { (pop.querySelector('[data-acao="COMPRAR"]') as HTMLElement).click() })
+        await esperar()
+        const put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
+        expect(put.url).toBe('/api/compras/pedidos')
+        expect(JSON.parse(put.init!.body!)).toMatchObject({ vendaId: 'v1', categoria: 'VIDRO', acao: 'COMPRAR' })
+        // relido: o pop-up mostra o estado novo e oferece Recebido e Reabrir; a célula ficou azul
+        const pop2 = document.querySelector('[data-popup-da-celula="v1/VIDRO"]') as HTMLElement
+        expect(pop2.querySelector('[data-status]')?.textContent).toBe('Comprado em 24/12/2026')
+        expect(Array.from(pop2.querySelectorAll('[data-acao]')).map((b) => b.getAttribute('data-acao'))).toEqual(['RECEBER', 'REABRIR'])
+        expect(host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/VIDRO"]')?.getAttribute('data-estado')).toBe('COMPRADO')
+    })
+    it('a recusa da ação aparece no pop-up; sem editar, o pop-up abre só com o estado e o relatório', async () => {
+        const host = await montar()
+        await act(async () => { (host.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/VIDRO"]') as HTMLElement).click() })
+        await esperar()
+        respostaDoPut = { status: 403, corpo: { error: 'Sem permissão para marcar o material (editar o PCP ou os Pedidos).' } }
+        await act(async () => { (document.querySelector('[data-popup-da-celula="v1/VIDRO"] [data-acao="COMPRAR"]') as HTMLElement).click() })
+        await esperar()
+        expect(document.querySelector('[data-popup-da-celula="v1/VIDRO"] [data-erro-da-acao]')?.textContent).toBe('Sem permissão para marcar o material (editar o PCP ou os Pedidos).')
+        resposta = { status: 200, corpo: { ...DADOS, podeEditar: false } }
+        const h = await montar()
+        await act(async () => { (h.querySelector('.ant-tabs-tabpane-active [data-celula-do-pcp="v1/PERFIL"]') as HTMLElement).click() })
+        await esperar()
+        const pops = document.querySelectorAll('[data-popup-da-celula="v1/PERFIL"]')
+        const pop = pops[pops.length - 1] as HTMLElement
+        expect(pop.querySelector('[data-acao]')).toBeNull()
+        expect(pop.querySelector('[data-relatorio-da-categoria="v1/PERFIL"]')).not.toBeNull()
     })
 })

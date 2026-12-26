@@ -40,6 +40,9 @@ export type PedidoDeCompra = {
     /** O cronograma da obra (`cronogramaDaObra`): o início da instalação (nulo sem os dias) e o fim da produção, de onde os prazos contam. */
     inicioInstalacao: string | null
     fimProducao: string
+    /** O fim da produção calculado (entrega − instalação − 1) e se o `fimProducao` é o manual (`pcp_obra`, 26/12/2026). */
+    fimProducaoCalculado: string
+    fimProducaoManual: boolean
     categoria: string
     /**
      * A categoria se aplica à obra? Falso só quando a lista de materiais da obra é conhecida (`ObraDoPcp.categoriasComMaterial`) e não tem
@@ -59,7 +62,8 @@ export const chaveDoPedido = (vendaId: string, categoria: string) => `${vendaId}
 
 /**
  * Os pedidos: cada obra × cada categoria-coluna do PCP, mais as categorias que já têm registro para a obra (o comprado não some se a categoria
- * deixar de ser coluna). Ordem: pela entrega, depois pelo cliente, depois pela ordem das colunas.
+ * deixar de ser coluna). Ordem (dono do produto, 26/12/2026: "ordene as linhas pelo fim da produção"): pelo FIM DA PRODUÇÃO (o manual, se houver),
+ * depois pela entrega, pelo cliente, e pela ordem das colunas.
  */
 export function montarPedidos(
     obras: readonly ObraDoPcp[], colunas: readonly string[], prazos: readonly PrazoDaCategoria[], registros: readonly RegistroDoPedido[], hoje: string,
@@ -67,9 +71,11 @@ export function montarPedidos(
     const prazoDe = new Map(prazos.map((p) => [p.categoria, p]))
     const registroDe = new Map(registros.map((r) => [chaveDoPedido(r.vendaId, r.categoria), r]))
     const fora: PedidoDeCompra[] = []
-    for (const o of [...obras].sort((a, b) => (a.entrega < b.entrega ? -1 : a.entrega > b.entrega ? 1 : (a.cliente ?? '').localeCompare(b.cliente ?? '', 'pt-BR') || a.vendaId.localeCompare(b.vendaId)))) {
+    const comCronograma = obras.map((o) => ({ o, cron: cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual) }))
+    comCronograma.sort((a, b) => a.cron.fimProducao.localeCompare(b.cron.fimProducao) || a.o.entrega.localeCompare(b.o.entrega)
+        || (a.o.cliente ?? '').localeCompare(b.o.cliente ?? '', 'pt-BR') || a.o.vendaId.localeCompare(b.o.vendaId))
+    for (const { o, cron } of comCronograma) {
         const extras = registros.filter((r) => r.vendaId === o.vendaId && !colunas.includes(r.categoria)).map((r) => r.categoria).sort()
-        const cron = cronogramaDaObra(o.entrega, o.diasInstalacao)
         for (const categoria of [...colunas, ...extras]) {
             const m = marcosDaCategoria(cron.fimProducao, categoria, prazoDe.get(categoria), hoje)
             const r = registroDe.get(chaveDoPedido(o.vendaId, categoria))
@@ -82,6 +88,8 @@ export function montarPedidos(
                 diasInstalacao: o.diasInstalacao,
                 inicioInstalacao: cron.inicioInstalacao,
                 fimProducao: cron.fimProducao,
+                fimProducaoCalculado: cron.fimProducaoCalculado,
+                fimProducaoManual: cron.fimProducaoManual,
                 categoria,
                 // a categoria já registrada (comprada/recebida) continua valendo, mesmo fora da lista: o fato não some
                 seAplica: o.categoriasComMaterial === null || o.categoriasComMaterial.includes(categoria) || !!r,
@@ -112,6 +120,8 @@ export type PedidoDaVenda = {
     diasInstalacao: number | null
     inicioInstalacao: string | null
     fimProducao: string
+    fimProducaoCalculado: string
+    fimProducaoManual: boolean
     celulas: PedidoDeCompra[]
     compradas: number
     recebidas: number
@@ -119,13 +129,13 @@ export type PedidoDaVenda = {
     situacao: SituacaoDoPedido
 }
 
-/** Agrupa as células (venda × categoria) em pedidos (uma venda), na ordem em que chegam (`montarPedidos` já ordena pela entrega). */
+/** Agrupa as células (venda × categoria) em pedidos (uma venda), na ordem em que chegam (`montarPedidos` já ordena pelo fim da produção). */
 export function pedidosPorVenda(celulas: readonly PedidoDeCompra[]): PedidoDaVenda[] {
     const porVenda = new Map<string, PedidoDaVenda>()
     for (const c of celulas) {
         let p = porVenda.get(c.vendaId)
         if (!p) {
-            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, diasInstalacao: c.diasInstalacao, inicioInstalacao: c.inicioInstalacao, fimProducao: c.fimProducao, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
+            p = { vendaId: c.vendaId, codigoDaVenda: c.codigoDaVenda, cliente: c.cliente, entrega: c.entrega, diasInstalacao: c.diasInstalacao, inicioInstalacao: c.inicioInstalacao, fimProducao: c.fimProducao, fimProducaoCalculado: c.fimProducaoCalculado, fimProducaoManual: c.fimProducaoManual, celulas: [], compradas: 0, recebidas: 0, total: 0, situacao: 'ABERTO' }
             porVenda.set(c.vendaId, p)
         }
         p.celulas.push(c)

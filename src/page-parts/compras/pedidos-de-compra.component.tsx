@@ -17,14 +17,14 @@
  * (`cronogramaDaObra`).
  */
 import React, { useCallback, useMemo, useState } from 'react'
-import { Alert, Button, DatePicker, Modal, Popover, Space } from 'antd'
-import dayjs, { type Dayjs } from 'dayjs'
+import { Alert, Button, Modal, Popover } from 'antd'
 import { dataBR, diaDaSemana } from '@/utils/pcp/datas-do-pcp'
 import {
     agendaDoComprador, corDoEstado, estiloDoEstado, ORDEM_DOS_ESTADOS, ROTULO_DO_ESTADO_NO_PCP, TIPOS_DE_TAREFA,
-    type Acao, type MarcoDaObra, type PedidoDaVenda, type PedidoDeCompra, type Tarefa, type TipoDeTarefa,
+    type MarcoDaObra, type PedidoDaVenda, type PedidoDeCompra, type Tarefa, type TipoDeTarefa,
 } from '@/utils/pcp/pedidos-de-compra'
 import { REGRA_DE_IMPRESSAO } from '@/page-parts/pcp/pcp.component'
+import { PainelDaCategoria, type AoAgir } from '@/page-parts/pcp/painel-da-categoria.component'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 
 export type DadosDosPedidos = {
@@ -43,45 +43,7 @@ export type MateriaisDaObra = {
     familias?: Array<{ chave: string; rotulo: string }>
 }
 
-const ROTULO_DO_STATUS = { ABERTO: 'Não comprado', COMPRADO: 'Comprado', RECEBIDO: 'Recebido (na empresa)' } as const
-
 type Celula = Pick<PedidoDeCompra, 'vendaId' | 'categoria' | 'chave'>
-
-/** O que abre ao clicar numa barra: a categoria daquela obra, as datas e as ações. */
-function PainelDaCategoria({ pedido, rotulo, podeAgir, aoAgir, aoAbrirMateriais }: {
-    pedido: PedidoDeCompra; rotulo: string; podeAgir: boolean; aoAgir: Props['aoAgir']; aoAbrirMateriais: (c: Celula) => void
-}) {
-    const c = pedido
-    const [data, setData] = useState<Dayjs | null>(dayjs())
-    const [erro, setErro] = useState<string | null>(null)
-    const [gravando, setGravando] = useState(false)
-    const agir = async (acao: Acao) => {
-        if (acao !== 'REABRIR' && !data) { setErro('Informe a data.'); return }
-        setGravando(true); setErro(null)
-        const e = await aoAgir({ vendaId: c.vendaId, categoria: c.categoria, acao, data: acao === 'REABRIR' ? null : (data as Dayjs).format('YYYY-MM-DD') })
-        setGravando(false); setErro(e)
-    }
-    const lim = (m: PedidoDeCompra['limiteCompra']) => (m.estado === 'DATA' ? dataBR(m.data) : 'prazo não configurado')
-    return (
-        <div data-painel-da-categoria={c.chave} style={{ width: 260, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
-            <strong>{rotulo} · {c.cliente ?? 'cliente não informado'}</strong>
-            <span data-status={c.status}>{ROTULO_DO_STATUS[c.status]}{c.recebidoEm ? ` em ${dataBR(c.recebidoEm)}` : c.compradoEm ? ` em ${dataBR(c.compradoEm)}` : ''}</span>
-            <span style={{ color: 'var(--color-neutral-500)' }}>
-                {c.inicioCotacao.estado === 'DATA' && <>Cotação desde {dataBR(c.inicioCotacao.data)} · </>}Comprar até {lim(c.limiteCompra)} · Receber até {lim(c.limiteRecebimento)} · Fim da produção {dataBR(c.fimProducao)} · Entrega {dataBR(c.entrega)}
-            </span>
-            {podeAgir && c.status !== 'RECEBIDO' && (
-                <DatePicker size="small" value={data} onChange={setData} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
-            )}
-            {erro && <span style={{ color: '#dc2626' }} data-erro-da-acao="">{erro}</span>}
-            <Space size={4} wrap>
-                {podeAgir && c.status === 'ABERTO' && <Button size="small" type="primary" loading={gravando} data-acao="COMPRAR" onClick={() => agir('COMPRAR')}>Comprado</Button>}
-                {podeAgir && c.status === 'COMPRADO' && <Button size="small" type="primary" loading={gravando} data-acao="RECEBER" onClick={() => agir('RECEBER')}>Recebido</Button>}
-                {podeAgir && c.status !== 'ABERTO' && <Button size="small" danger loading={gravando} data-acao="REABRIR" onClick={() => agir('REABRIR')}>Reabrir</Button>}
-                <Button size="small" type="link" data-abrir-materiais={c.chave} onClick={() => aoAbrirMateriais(c)}>Materiais</Button>
-            </Space>
-        </div>
-    )
-}
 
 function ListaDeMateriais({ linha, lerMateriais }: { linha: Celula; lerMateriais: Props['lerMateriais'] }) {
     const [estado, setEstado] = useState<{ carregando: boolean; erro: string | null; dados: MateriaisDaObra | null }>({ carregando: true, erro: null, dados: null })
@@ -129,7 +91,7 @@ function ListaDeMateriais({ linha, lerMateriais }: { linha: Celula; lerMateriais
 
 type Props = {
     dados: DadosDosPedidos
-    aoAgir: (corpo: { vendaId: string; categoria: string; acao: Acao; data: string | null }) => Promise<string | null>
+    aoAgir: AoAgir
     lerMateriais: (vendaId: string, categoria: string) => Promise<MateriaisDaObra | string>
 }
 

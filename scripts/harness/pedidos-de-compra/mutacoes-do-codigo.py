@@ -23,13 +23,15 @@ Oitava rodada (25/12/2026: o tema escuro do sistema, a altura padrão, o "+N"): 
 Nona rodada (26/12/2026: os cinco estados — aguardando transparente com borda, época de comprar amarela): entraram 12 (M1–M12); a I1 saiu (o mapa de cores mudou; a M5 a substitui).
 Décima rodada (26/12/2026: a troca de nomes PCP ↔ Pedidos): a D32 seguiu a página (o quadro); entraram 10 (T1–T10).
 Décima primeira rodada (26/12/2026: todas as categorias, o "—" e o relatório por família): entraram 18 (U1–U18).
-Na mesma rodada saíram as que o código de rodadas anteriores já tinha tirado e que abortariam o script (código 3): C7, D21, D22, D25, E11, F1, F6, F7, F8, F11, G2, G9, G10, G11, G12, G13, G14, G15, G16."""
+Na mesma rodada saíram as que o código de rodadas anteriores já tinha tirado e que abortariam o script (código 3): C7, D21, D22, D25, E11, F1, F6, F7, F8, F11, G2, G9, G10, G11, G12, G13, G14, G15, G16.
+Décima segunda rodada (26/12/2026: o fim da produção manual, a borda direita fim | cliente | término, e as ações no pop-up da célula): entraram
+W1–W30; a T6 saiu (a ação passou a aceitar o editar do PCP OU dos Pedidos; a W18 e a W19 a substituem)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
 V='src/pages/vendas/index.tsx'; P='src/utils/pcp/previsao-de-entrega.ts'; D='src/utils/pcp/datas-do-pcp.ts'; C='src/page-parts/pcp/pcp.component.tsx'
 Q='src/utils/pcp/pedidos-de-compra.ts'; EX='src/utils/pcp/pcp-exemplo.ts'; MX='src/page-parts/pcp/modo-exemplo.component.tsx'; SV='src/lib/pcp/pcp-servidor.ts'; S='src/lib/pcp/pedidos-de-compra-servidor.ts'; I='src/pages/api/compras/pedidos/index.ts'
-A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PP='src/pages/producao/pcp.tsx'; AP='src/pages/api/producao/pcp/index.ts'; RC='src/page-parts/pcp/relatorio-da-categoria.component.tsx'; APZ='src/pages/api/producao/pcp/prazos.ts'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
+A='src/pages/api/compras/pedidos/materiais.ts'; G='src/page-parts/compras/pedidos-de-compra.component.tsx'; PG='src/pages/producao/pedidos.tsx'; PP='src/pages/producao/pcp.tsx'; AP='src/pages/api/producao/pcp/index.ts'; RC='src/page-parts/pcp/relatorio-da-categoria.component.tsx'; APF='src/pages/api/producao/pcp/fim-da-producao.ts'; PD='src/page-parts/pcp/painel-da-categoria.component.tsx'; APZ='src/pages/api/producao/pcp/prazos.ts'; PDF='src/lib/create-budget-pdf.ts'; WA='src/pages/api/orcamentos/[id]/send-whatsapp.ts'
 VAL='src/utils/validade-do-orcamento.ts'; NAV='src/components/layout/nav.component.tsx'; GAV='src/components/layout/mobile-more-drawer.component.tsx'
 CFG='next.config.js'
 T='src/utils/__tests__/'
@@ -114,7 +116,7 @@ M = [
  ('F16 gravador da cotacao sem a volta', SV, PCP, "    if (error && faltaACotacao(error)) {\n        semCotacao = true", "    if (false) {\n        semCotacao = true"),
  ('F17 gravador sem a cotacao', SV, PCP, "        dias_cotacao: p.diasCotacao,\n", ""),
  ('F19 pcp linha completa nunca', C, PCP, "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'COMPLETO' ? 'sim' : 'nao',", "onRow={(v) => ({ 'data-linha-completa': v.situacao === 'EM_ANDAMENTO' ? 'sim' : 'nao',"),
- ('F20 pcp fora da ordem da entrega', C, PCP, "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => a.entrega.localeCompare(b.entrega) ||", "[...pedidosPorVenda(dados.pedidos)].sort((a, b) => b.entrega.localeCompare(a.entrega) ||"),
+ ('F20 pcp fora da ordem da entrega', C, PCP, "a.fimProducao.localeCompare(b.fimProducao) || a.entrega.localeCompare(b.entrega) ||", "b.fimProducao.localeCompare(a.fimProducao) || a.entrega.localeCompare(b.entrega) ||"),
  ('F21 pcp abre nos prazos', C, PCP, "defaultActiveKey=\"pcp\"", "defaultActiveKey=\"prazos\""),
  ('F22 cotacao editavel sem a coluna', C, PCP, "disabled={travado || (campo === 'diasCotacao' && !dados.estrutura.cotacao)}", "disabled={travado}"),
  # 25/12/2026: o PCP unificado (que cabe no A4) e o funil dos Pedidos pela entrega
@@ -136,7 +138,7 @@ M = [
  # 25/12/2026: as barras dentro da linha da obra, as cores únicas, a obra entregue sai, o painel da barra
  ('I7 entregue com material faltando sai', Q, PED, "    return v.situacao === 'COMPLETO' && diasAte(v.entrega, hoje) < 0", "    return diasAte(v.entrega, hoje) < 0"),
  ('I15 painel age sem permissao', G, PED, "    const podeAgir = dados.podeEditar && dados.estrutura.pedidos", "    const podeAgir = dados.estrutura.pedidos"),
- ('I16 recebido no comprado errado', G, PED, "{podeAgir && c.status === 'COMPRADO' && <Button", "{podeAgir && c.status !== 'ABERTO' && <Button"),
+ ('I16 recebido no comprado errado', PD, PED, "{podeAgir && c.status === 'COMPRADO' && <Button", "{podeAgir && c.status !== 'ABERTO' && <Button"),
 
  # 25/12/2026: os dois eixos de dias e a instalação
  ('J9 montar sem a instalacao', Q, PED, "                diasInstalacao: o.diasInstalacao,\n", "                diasInstalacao: null,\n"),
@@ -148,11 +150,11 @@ M = [
  ('J15 gravador nao tira a instalacao', P, PARC, "const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA, CAMPO_DA_INSTALACAO] as const", "const CAMPOS_NOVOS = [CAMPO_DA_PREVISAO, CAMPO_DA_ENTRADA] as const"),
  ('J21 campo da instalacao sem a faixa', O, PARC, "min={DIAS_DE_INSTALACAO_MIN} max={DIAS_DE_INSTALACAO_MAX} precision={0}", "min={0}"),
  ('J24 edicao nao rele a instalacao', O, PARC, "dias_instalacao: (record as unknown as { dias_instalacao?: number | null }).dias_instalacao ?? undefined,", "dias_instalacao: undefined,"), # 25/12/2026: a agenda do comprador (vertical) e o cronograma entrega → instalação → produção
- ('K1 instalacao comeca um dia depois', D, PCP+PED, "inicioInstalacao: diasAntes(entrega, diasInstalacao), fimInstalacao", "inicioInstalacao: diasAntes(entrega, diasInstalacao - 1), fimInstalacao"),
- ('K2 producao no inicio da instalacao', D, PCP+PED, "fimProducao: diasAntes(entrega, diasInstalacao + 1), semInstalacao: false", "fimProducao: diasAntes(entrega, diasInstalacao), semInstalacao: false"),
- ('K3 sem instalacao a producao e a entrega', D, PCP+PED, "fimProducao: diasAntes(entrega, 1), semInstalacao: true", "fimProducao: entrega, semInstalacao: true"),
+ ('K1 instalacao comeca um dia depois', D, PCP+PED, "inicioInstalacao: comInstalacao ? diasAntes(entrega, diasInstalacao as number) : null,", "inicioInstalacao: comInstalacao ? diasAntes(entrega, (diasInstalacao as number) - 1) : null,"),
+ ('K2 producao no inicio da instalacao', D, PCP+PED, "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 1)", "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) : 1)"),
+ ('K3 sem instalacao a producao e a entrega', D, PCP+PED, "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 1)", "const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 0)"),
  ('K4 motor conta da entrega', Q, PED+EXE, "const m = marcosDaCategoria(cron.fimProducao,", "const m = marcosDaCategoria(o.entrega,"),
- ('K5 calendario do pcp conta da entrega', D, PCP, "marcosDaCategoria(cronogramaDaObra(o.entrega, o.diasInstalacao).fimProducao, c,", "marcosDaCategoria(o.entrega, c,"),
+ ('K5 calendario do pcp conta da entrega', D, PCP, "marcosDaCategoria(cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual).fimProducao, c,", "marcosDaCategoria(o.entrega, c,"),
  ('K6 orcar vencido repetido', Q, PED, "        if (vencida && tipo === 'ORCAR') return\n", ""),
  ('K7 feita passada aparece', Q, PED, "        if (feita && diasAte(inicio, hoje) < 0) return\n", ""),
  ('K8 vencida nao sobe para hoje', Q, PED, "dia: antes ? hoje : inicio, ate,", "dia: inicio, ate,"),
@@ -214,7 +216,6 @@ M = [
  ('T3 rota do quadro pelo modulo pcp', AP, PCP+PED, "if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403)", "if (!(await podeVerModulo(chamador, MODULES.PCP))) return res.status(403)"),
  ('T4 rota da agenda pelo modulo orders', I, PED, "if (!(await podeVerModulo(chamador, MODULES.PCP))) return res.status(403)", "if (!(await podeVerModulo(chamador, MODULES.ORDERS))) return res.status(403)"),
  ('T5 prazos pelo modulo pcp', APZ, PCP, "if (!(await podeEditarModulo(caller as ChamadorAutorizado, MODULES.ORDERS)))", "if (!(await podeEditarModulo(caller as ChamadorAutorizado, MODULES.PCP)))"),
- ('T6 acao da agenda pelo modulo orders', I, PED, "if (!(await podeEditarModulo(chamador, MODULES.PCP))) return res.status(403)", "if (!(await podeEditarModulo(chamador, MODULES.ORDERS))) return res.status(403)"),
  ('T7 agenda com o titulo antigo', PP, PED, "<Layout title=\"PCP\" subtitle=", "<Layout title=\"Pedidos\" subtitle="),
  ('T8 quadro com o titulo antigo', PG, PCP, "<Layout title=\"Pedidos\" subtitle=", "<Layout title=\"PCP\" subtitle="),
  ('T9 redirecionamento antigo', CFG, PED, "{ source: '/compras/pedidos', destination: '/producao/pcp', permanent: false }", "{ source: '/compras/pedidos', destination: '/producao/pedidos', permanent: false }"),
@@ -238,6 +239,39 @@ M = [
  ('U16 imprimir sem a classe', RC, PCP, "    document.body.classList.add('imprimindo-relatorio')\n", ""),
  ('U17 exemplo sem a lista da obra 10', EX, EXE, "categoriasComMaterial: n === 10 ? Object.keys(MATERIAIS_DA_OBRA_10).sort() : null,", "categoriasComMaterial: null,"),
  ('U18 rotulo da familia ignorado', RC, PCP, "rotuloDe.get(chave) ?? chave", "chave"),
+ # 26/12/2026: o fim da produção manual, a borda direita e as ações no pop-up
+ ('W1 o manual ignorado no cronograma', D, PCP, "fimProducao: manual ?? calculado,", "fimProducao: calculado,"),
+ ('W2 nunca manual', D, PCP, "fimProducaoManual: manual !== null,", "fimProducaoManual: false,"),
+ ('W3 aceita um dia depois da entrega', D, PCP, "return fim > entrega", "return fim > diasAntes(entrega, -1)"),
+ ('W4 recusa o proprio dia da entrega', D, PCP, "return fim > entrega", "return fim >= entrega"),
+ ('W5 aceita campo a mais', D, PCP, "if (extras.length) return { ok: false, erro: `Campo não aceito", "if (false) return { ok: false, erro: `Campo não aceito"),
+ ('W6 aceita a data fora da forma', D, PCP, "typeof c.data === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(c.data) ? dataValida(c.data) : null", "dataValida(c.data)"),
+ ('W7 ordena pela entrega', Q, PED, "a.cron.fimProducao.localeCompare(b.cron.fimProducao) || ", ""),
+ ('W8 o montador ignora o manual', Q, PED+PCP, "cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual) }))", "cronogramaDaObra(o.entrega, o.diasInstalacao, null) }))"),
+ ('W9 o calendario ignora o manual', D, PCP, "cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual).fimProducao", "cronogramaDaObra(o.entrega, o.diasInstalacao, null).fimProducao"),
+ ('W10 o servidor ignora a pcp_obra', S, PED, "fimProducaoManual: fins.fins.get(o.vendaId) ?? null", "fimProducaoManual: null"),
+ ('W11 a pcp_obra sem o tenant', S, PED, ".from('pcp_obra').select('sale_id, fim_producao_manual').eq('tenant_id', tenantId)", ".from('pcp_obra').select('sale_id, fim_producao_manual')"),
+ ('W12 sem a pcp_obra vira 502', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false, fins: new Map() }\n", ""),
+ ('W13 sem o aviso do fim manual', S, PED, "    if (!fins.estrutura) avisos.push(AVISO_FIM_MANUAL_SEM_ESTRUTURA)\n", ""),
+ ('W14 grava depois da entrega', S, PED, "        if (recusa) return { estrutura: true, recusa }\n", ""),
+ ('W15 a estrutura do fim sempre verdadeira', S, PED, "instalacao: obras.instalacao, fimManual: fins.estrutura },", "instalacao: obras.instalacao, fimManual: true },"),
+ ('W16 o fim pelo modulo pcp', APF, PED, "MODULES.ORDERS", "MODULES.PCP"),
+ ('W17 o fim sem a gravacao ausente', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false }\n        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)", "        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)"),
+ ('W18 a acao so pelo pcp', I, PED, "if (!pcp && !pedidos)", "if (!pcp)"),
+ ('W19 a acao so pelos pedidos', I, PED, "if (!pcp && !pedidos)", "if (!pedidos)"),
+ ('W20 o quadro pela entrega', C, PCP, "a.fimProducao.localeCompare(b.fimProducao) || a.entrega", "a.entrega"),
+ ('W21 sem a marca manual', C, PCP, "{v.fimProducaoManual && <span data-marca-manual", "{false && <span data-marca-manual"),
+ ('W22 alterar sem a estrutura', C, PCP, "const podeMudarFim = dados.podeEditar && dados.estrutura.fimManual", "const podeMudarFim = dados.podeEditar"),
+ ('W23 sem voltar a calculada', C, PCP, "{venda.fimProducaoManual && (", "{false && ("),
+ ('W24 pop-up sem as acoes', C, PCP, "podeAgir={dados.podeEditar && dados.estrutura.pedidos}", "podeAgir={false}"),
+ ('W25 o fim sem fechar o pop-up', C, PCP, "if (e) setErro(e); else aoFechar()", "if (e) setErro(e)"),
+ ('W26 a rota do fim errada', PG, PCP, "'/api/producao/pcp/fim-da-producao'", "'/api/producao/pcp/fim'"),
+ ('W27 o fim sem reler', PG, PCP, "Falha ao gravar o fim da produção (${r.status}).`\n            await carregar()\n", "Falha ao gravar o fim da produção (${r.status}).`\n"),
+ ('W28 o exemplo ignora os fins', EX, EXE, "fimProducaoManual: fins[id(n)] ?? null,", "fimProducaoManual: null,"),
+ ('W29 o exemplo sem a recusa', EX, EXE, "return recusa ? { ok: false, erro: recusa } :", "return false ? { ok: false, erro: recusa } :"),
+ ('W30 o painel sem o manual', PD, PCP, "{c.fimProducaoManual ? ' (manual)' : ''}", "{''}"),
+ ('W31 o modo exemplo nao guarda o fim', MX, EXE, "const novo = { ...estado, fins: r.fins }", "const novo = { ...estado }"),
+ ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]
 SO = sys.argv[1:]

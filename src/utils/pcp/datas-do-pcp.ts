@@ -101,16 +101,56 @@ function marco(entrega: string, dias: number | null | undefined, hoje: string): 
  *  - os prazos de cada categoria (recebimento, compra, cotação, preparo) contam dias ANTES DA PRODUÇÃO FINALIZADA (`marcosDaCategoria`).
  * Sem os dias de instalação (nulo: não informado), não há instalação: a produção finalizada é a véspera da entrega (entrega − 1, o mesmo
  * "dia anterior" da regra com N = 0), e `semInstalacao` diz isso para a tela avisar — nunca um número de dias inventado (`ausente-vs-falso.md`).
+ *
+ * O FIM DA PRODUÇÃO MANUAL (dono do produto, 26/12/2026: "essa data pode ser alterada manualmente"): quando a obra tem a data informada à mão
+ * (`pcp_obra.fim_producao_manual`), ela SUBSTITUI a calculada, e toda a engenharia reversa das compras conta dela (`fimProducao`). A calculada
+ * continua em `fimProducaoCalculado` (para a tela oferecer a volta). A instalação não muda: ela é da entrega.
  */
-export type CronogramaDaObra = { entrega: string; inicioInstalacao: string | null; fimInstalacao: string | null; fimProducao: string; semInstalacao: boolean }
-export function cronogramaDaObra(entrega: string, diasInstalacao: number | null): CronogramaDaObra {
-    if (diasInstalacao === null || !Number.isInteger(diasInstalacao) || diasInstalacao < 1) {
-        return { entrega, inicioInstalacao: null, fimInstalacao: null, fimProducao: diasAntes(entrega, 1), semInstalacao: true }
-    }
+export type CronogramaDaObra = {
+    entrega: string; inicioInstalacao: string | null; fimInstalacao: string | null; semInstalacao: boolean
+    /** De onde os prazos contam: a manual, se houver; senão a calculada. */
+    fimProducao: string
+    fimProducaoCalculado: string
+    fimProducaoManual: boolean
+}
+export function cronogramaDaObra(entrega: string, diasInstalacao: number | null, fimManual: string | null): CronogramaDaObra {
+    const comInstalacao = diasInstalacao !== null && Number.isInteger(diasInstalacao) && diasInstalacao >= 1
+    const calculado = diasAntes(entrega, comInstalacao ? (diasInstalacao as number) + 1 : 1)
+    const manual = dataValida(fimManual)
     return {
-        entrega, inicioInstalacao: diasAntes(entrega, diasInstalacao), fimInstalacao: diasAntes(entrega, 1),
-        fimProducao: diasAntes(entrega, diasInstalacao + 1), semInstalacao: false,
+        entrega,
+        inicioInstalacao: comInstalacao ? diasAntes(entrega, diasInstalacao as number) : null,
+        fimInstalacao: comInstalacao ? diasAntes(entrega, 1) : null,
+        semInstalacao: !comInstalacao,
+        fimProducao: manual ?? calculado,
+        fimProducaoCalculado: calculado,
+        fimProducaoManual: manual !== null,
     }
+}
+
+/**
+ * A recusa do fim da produção manual (dono do produto, 26/12/2026): "a data manual não pode cair depois do término da instalação" — o término da
+ * instalação é a ENTREGA da obra (a previsão do orçamento). No próprio dia vale; depois, a recusa nomeada com as duas datas. Nulo = aceita.
+ */
+export function recusaDoFimManual(fim: string, entrega: string): string | null {
+    return fim > entrega
+        ? `O fim da produção (${dataBR(fim)}) não pode cair depois do término da instalação, a entrega da obra (${dataBR(entrega)}).`
+        : null
+}
+
+/** O corpo da gravação do fim manual: `{ vendaId, data }`, a data em AAAA-MM-DD ou nula (nula = voltar à calculada). Nada de tenant no corpo. */
+export type FimManualValidado = { vendaId: string; data: string | null }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export function validarFimManual(corpo: unknown): { ok: true; fim: FimManualValidado; erro?: undefined } | { ok: false; erro: string; fim?: undefined } {
+    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return { ok: false, erro: 'Corpo inválido: envie { vendaId, data }.' }
+    const c = corpo as Record<string, unknown>
+    const extras = Object.keys(c).filter((k) => k !== 'vendaId' && k !== 'data')
+    if (extras.length) return { ok: false, erro: `Campo não aceito: ${extras.join(', ')}.` }
+    if (typeof c.vendaId !== 'string' || !UUID.test(c.vendaId)) return { ok: false, erro: 'A venda (vendaId) é obrigatória.' }
+    if (c.data === null) return { ok: true, fim: { vendaId: c.vendaId, data: null } }
+    const data = typeof c.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.data) ? dataValida(c.data) : null
+    if (data === null) return { ok: false, erro: 'A data do fim da produção é inválida (AAAA-MM-DD, ou nula para voltar à calculada).' }
+    return { ok: true, fim: { vendaId: c.vendaId, data } }
 }
 
 /**
@@ -147,6 +187,11 @@ export type ObraDoPcp = {
      * precificação I.A. (sem lista de materiais), ou o relatório não pôde ser lido — aí toda categoria-coluna vale, como antes.
      */
     categoriasComMaterial: string[] | null
+    /**
+     * O fim da produção informado à mão (`pcp_obra.fim_producao_manual`, migração 20261224000002; dono do produto, 26/12/2026). Nulo = o calculado
+     * (entrega − dias de instalação − 1): sem default.
+     */
+    fimProducaoManual: string | null
 }
 export type ObraNoCalendario = ObraDoPcp & { marcos: MarcosDaCategoria[]; situacaoDaEntrega: Situacao }
 export type DiaDoCalendario = { data: string; situacao: Situacao; obras: ObraNoCalendario[] }
@@ -162,7 +207,7 @@ export function montarCalendario(obras: readonly ObraDoPcp[], categorias: readon
         const lista = porDia.get(o.entrega) ?? []
         lista.push({
             ...o,
-            marcos: categorias.map((c) => marcosDaCategoria(cronogramaDaObra(o.entrega, o.diasInstalacao).fimProducao, c, prazoDe.get(c), hoje)),
+            marcos: categorias.map((c) => marcosDaCategoria(cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual).fimProducao, c, prazoDe.get(c), hoje)),
             situacaoDaEntrega: situacaoDaData(o.entrega, hoje),
         })
         porDia.set(o.entrega, lista)

@@ -5,7 +5,7 @@
  */
 import {
     AVISO_ESTRUTURA_AUSENTE, DIAS_DA_JANELA_PROXIMA, dataBR, dataValida, diasAntes, diasAte, ehEstruturaAusente, hojeEmSaoPaulo,
-    cronogramaDaObra, diaDaSemana, marcosDaCategoria, montarCalendario, resumoDasCompras, situacaoDaData, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
+    cronogramaDaObra, diaDaSemana, marcosDaCategoria, montarCalendario, recusaDoFimManual, resumoDasCompras, situacaoDaData, validarFimManual, validarPrazos, type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
 
 const VIDRO: PrazoDaCategoria = { categoria: 'VIDRO', diasCompra: 25, diasRecebimento: 10, diasPreparo: 5, diasCotacao: 5 }
@@ -38,19 +38,19 @@ describe('entrega − dias, em dias de calendário', () => {
 describe('o cronograma da obra: entrega → instalação → produção → recebimento → compra → cotação', () => {
     const PERFIL: PrazoDaCategoria = { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 }
     it('entrega 15/04 com 5 dias de instalação: a instalação de 10/04 a 14/04, a produção fecha em 09/04, e os limites contam de 09/04', () => {
-        const c = cronogramaDaObra('2027-04-15', 5)
-        expect(c).toEqual({ entrega: '2027-04-15', inicioInstalacao: '2027-04-10', fimInstalacao: '2027-04-14', fimProducao: '2027-04-09', semInstalacao: false })
+        const c = cronogramaDaObra('2027-04-15', 5, null)
+        expect(c).toEqual({ entrega: '2027-04-15', inicioInstalacao: '2027-04-10', fimInstalacao: '2027-04-14', fimProducao: '2027-04-09', fimProducaoCalculado: '2027-04-09', fimProducaoManual: false, semInstalacao: false })
         const m = marcosDaCategoria(c.fimProducao, 'PERFIL', PERFIL, '2026-12-25')
         expect([m.preparo, m.recebimento, m.compra, m.cotacao].map((x) => (x.estado === 'DATA' ? x.data : null))).toEqual(['2027-03-20', '2027-03-05', '2027-02-20', '2027-02-15'])
     })
     it('1 dia de instalação: a véspera da entrega; a produção, dois dias antes', () => {
-        expect(cronogramaDaObra('2027-04-15', 1)).toMatchObject({ inicioInstalacao: '2027-04-14', fimInstalacao: '2027-04-14', fimProducao: '2027-04-13' })
+        expect(cronogramaDaObra('2027-04-15', 1, null)).toMatchObject({ inicioInstalacao: '2027-04-14', fimInstalacao: '2027-04-14', fimProducao: '2027-04-13' })
     })
     it('SEM os dias de instalação (nulo): não há instalação; a produção fecha na véspera da entrega, e a obra leva o aviso — nada inventado', () => {
         for (const sem of [null, 0, -2, 2.5]) {
-            expect(cronogramaDaObra('2027-04-15', sem)).toEqual({ entrega: '2027-04-15', inicioInstalacao: null, fimInstalacao: null, fimProducao: '2027-04-14', semInstalacao: true })
+            expect(cronogramaDaObra('2027-04-15', sem, null)).toEqual({ entrega: '2027-04-15', inicioInstalacao: null, fimInstalacao: null, fimProducao: '2027-04-14', fimProducaoCalculado: '2027-04-14', fimProducaoManual: false, semInstalacao: true })
         }
-        const m = marcosDaCategoria(cronogramaDaObra('2027-04-15', null).fimProducao, 'PERFIL', PERFIL, '2026-12-25')
+        const m = marcosDaCategoria(cronogramaDaObra('2027-04-15', null, null).fimProducao, 'PERFIL', PERFIL, '2026-12-25')
         expect(m.compra).toMatchObject({ data: '2027-02-25' })
     })
 })
@@ -86,8 +86,38 @@ describe('o prazo ausente não é zero', () => {
     })
 })
 
+// 26/12/2026 (dono do produto): "essa data [o fim da produção] pode ser alterada manualmente"; "não pode cair depois do término da instalação"
+describe('o fim da produção manual no cronograma, a recusa e a validação do corpo', () => {
+    it('a data manual substitui a calculada (que continua ao lado); a instalação não muda; a manual inválida é ignorada', () => {
+        expect(cronogramaDaObra('2027-04-15', 5, '2027-04-01')).toEqual({
+            entrega: '2027-04-15', inicioInstalacao: '2027-04-10', fimInstalacao: '2027-04-14', semInstalacao: false,
+            fimProducao: '2027-04-01', fimProducaoCalculado: '2027-04-09', fimProducaoManual: true,
+        })
+        expect(cronogramaDaObra('2027-04-15', null, '2027-04-14')).toMatchObject({ fimProducao: '2027-04-14', fimProducaoCalculado: '2027-04-14', fimProducaoManual: true })
+        expect(cronogramaDaObra('2027-04-15', 5, '2027-02-30')).toMatchObject({ fimProducao: '2027-04-09', fimProducaoManual: false })
+        const m = marcosDaCategoria(cronogramaDaObra('2027-04-15', 5, '2027-04-01').fimProducao, 'PERFIL', { categoria: 'PERFIL', diasCompra: 48, diasRecebimento: 35, diasPreparo: 20, diasCotacao: 5 }, '2026-12-25')
+        expect([m.compra, m.cotacao].map((x) => (x.estado === 'DATA' ? x.data : null))).toEqual(['2027-02-12', '2027-02-07'])
+    })
+    it('a recusa: depois da entrega (o término da instalação) é recusada com as duas datas; no próprio dia e antes vale', () => {
+        expect(recusaDoFimManual('2027-04-16', '2027-04-15')).toBe('O fim da produção (16/04/2027) não pode cair depois do término da instalação, a entrega da obra (15/04/2027).')
+        expect(recusaDoFimManual('2027-04-15', '2027-04-15')).toBeNull()
+        expect(recusaDoFimManual('2027-04-01', '2027-04-15')).toBeNull()
+    })
+    it('o corpo: { vendaId, data } com a data AAAA-MM-DD ou nula; campo a mais, venda inválida e data fora da forma são recusados', () => {
+        const V = '11111111-1111-4111-8111-111111111111'
+        expect(validarFimManual({ vendaId: V, data: '2027-04-01' })).toEqual({ ok: true, fim: { vendaId: V, data: '2027-04-01' } })
+        expect(validarFimManual({ vendaId: V, data: null })).toEqual({ ok: true, fim: { vendaId: V, data: null } })
+        expect(validarFimManual({ vendaId: V, data: '2027-04-01', tenant_id: 'x' }).erro).toBe('Campo não aceito: tenant_id.')
+        expect(validarFimManual({ vendaId: 'v1', data: null }).erro).toBe('A venda (vendaId) é obrigatória.')
+        for (const data of ['2027-02-30', ' 2027-04-01', '01/04/2027', undefined, 3]) {
+            expect(validarFimManual({ vendaId: V, data }).erro).toBe('A data do fim da produção é inválida (AAAA-MM-DD, ou nula para voltar à calculada).')
+        }
+        for (const corpo of [null, [], 'x']) expect(validarFimManual(corpo).erro).toBe('Corpo inválido: envie { vendaId, data }.')
+    })
+})
+
 describe('o calendário: os dias em linha, o cliente ao lado do dia', () => {
-    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, diasInstalacao: null, itens: [], categoriasComMaterial: null })
+    const obra = (vendaId: string, cliente: string | null, entrega: string): ObraDoPcp => ({ vendaId, codigoDaVenda: `VD-${vendaId}`, cliente, entrega, diasInstalacao: null, itens: [], categoriasComMaterial: null, fimProducaoManual: null })
     it('uma linha por dia de entrega, do mais cedo ao mais tarde; as obras do dia pelo nome; uma coluna por categoria, na ordem dada', () => {
         const dias = montarCalendario(
             [obra('3', 'Zeca', '2027-02-10'), obra('1', 'Ana', '2027-01-20'), obra('2', 'Bruno', '2027-02-10')],

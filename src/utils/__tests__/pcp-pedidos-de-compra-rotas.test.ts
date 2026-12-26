@@ -70,6 +70,7 @@ jest.mock('@/utils/pcp/datas-do-pcp', () => ({ ...jest.requireActual('@/utils/pc
 const rota = require('@/pages/api/compras/pedidos').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 const rotaDosMateriais = require('@/pages/api/compras/pedidos/materiais').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 const rotaDoPcp = require('@/pages/api/producao/pcp').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
+const rotaDoFim = require('@/pages/api/producao/pcp/fim-da-producao').default as (q: NextApiRequest, s: NextApiResponse) => Promise<unknown>
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 function chamar(r0: typeof rota, method: string, body?: unknown, query: Linha = {}) {
@@ -134,7 +135,7 @@ describe('GET /api/compras/pedidos', () => {
             limiteCompra: { estado: 'DATA', data: '2026-12-24', situacao: 'HOJE' }, limiteRecebimento: { estado: 'DATA', data: '2027-01-08', situacao: 'FUTURO' },
         })
         expect(pedidos[0]).toMatchObject({ status: 'ABERTO', limiteCompra: { estado: 'SEM_PRAZO' } })
-        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true })
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true, fimManual: true })
         expect(r.corpo.avisos).toEqual([])
         expect(estado.consultas.filter((c) => c.tabela === 'pcp_pedido_de_compra').every((c) => c.filtros.some(([t, k, v]) => t === 'eq' && k === 'tenant_id' && v === T))).toBe(true)
     })
@@ -143,7 +144,7 @@ describe('GET /api/compras/pedidos', () => {
         let r = await chamar(rota, 'GET')
         expect(r.status).toBe(200)
         expect((r.corpo.pedidos as Array<{ status: string }>).map((p) => p.status)).toEqual(['ABERTO', 'ABERTO'])
-        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: false, instalacao: true })
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: false, instalacao: true, fimManual: true })
         expect((r.corpo.avisos as string[])[0]).toContain('20261224000002')
         estado.erros.pcp_pedido_de_compra = { code: '57014', message: 'timeout' }
         r = await chamar(rota, 'GET')
@@ -153,16 +154,25 @@ describe('GET /api/compras/pedidos', () => {
 })
 
 describe('PUT /api/compras/pedidos', () => {
-    it('sem editar pcp: 403, nada gravado', async () => {
+    it('sem editar o pcp NEM os pedidos: 403, nada gravado; editar só os Pedidos (o pop-up do quadro, 26/12/2026) basta', async () => {
         estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
-        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }]
-        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-24' })).status).toBe(403)
-        // 26/12/2026: a ação é da agenda (PCP) — editar o OUTRO módulo (orders, o quadro) não grava a ação
+        estado.db.user_module_permissions = [
+            { user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }, { user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false },
+        ]
+        const r403 = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-24' })
+        expect(r403.status).toBe(403)
+        expect(r403.corpo.error).toBe('Sem permissão para marcar o material (editar o PCP ou os Pedidos).')
+        expect(estado.upserts).toHaveLength(0)
+        // 26/12/2026: "As ações Comprado/Recebido ficam dentro do pop-up" do quadro dos Pedidos (módulo orders)
         estado.db.user_module_permissions = [
             { user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: false }, { user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: true },
         ]
-        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-24' })).status).toBe(403)
-        expect(estado.upserts).toHaveLength(0)
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-24' })).status).toBe(200)
+        estado.db.user_module_permissions = [
+            { user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }, { user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false },
+        ]
+        expect((await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'REABRIR' })).status).toBe(200)
+        expect(estado.upserts).toHaveLength(2)
     })
     it('COMPRAR grava no tenant do chamador, por (empresa, venda, categoria), com o autor', async () => {
         const r = await chamar(rota, 'PUT', { vendaId: V1, categoria: 'PERFIL', acao: 'COMPRAR', data: '2026-12-23' })
@@ -285,5 +295,74 @@ describe('o PCP e os Pedidos leem o MESMO estado', () => {
         expect(r.status).toBe(200)
         expect(r.corpo.podeVerPcp).toBe(false)
         expect((r.corpo.pedidos as Celula[]).find((c) => c.chave === `${V1}/VIDRO`)).toMatchObject({ status: 'COMPRADO', compradoEm: '2026-12-20' })
+    })
+})
+
+// 26/12/2026 (dono do produto): "a última linha vai informar a data de entrega da produção. E essa data pode ser alterada manualmente."
+describe('o FIM DA PRODUÇÃO MANUAL: PUT /api/producao/pcp/fim-da-producao e a leitura', () => {
+    const vidro = (corpo: Record<string, unknown>) => (corpo.pedidos as Array<Record<string, unknown>>).find((p) => p.chave === `${V1}/VIDRO`) as Record<string, unknown>
+    it('a data manual substitui a calculada e os limites das compras da obra contam dela; nulo volta à calculada', async () => {
+        // calculada: entrega 19/01 sem instalação → fim 18/01; Vidro compra 25 dias antes = 24/12, recebimento 10 = 08/01
+        let g = await chamar(rotaDoPcp, 'GET')
+        expect(vidro(g.corpo)).toMatchObject({ fimProducao: '2027-01-18', fimProducaoCalculado: '2027-01-18', fimProducaoManual: false, limiteCompra: { data: '2026-12-24' } })
+        let r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10' })
+        expect(r.status).toBe(200)
+        expect(estado.upserts.at(-1)).toMatchObject({ tabela: 'pcp_obra', linhas: { tenant_id: T, sale_id: V1, fim_producao_manual: '2027-01-10', atualizado_por: 'u' }, opcoes: { onConflict: 'tenant_id,sale_id' } })
+        g = await chamar(rotaDoPcp, 'GET')
+        expect(vidro(g.corpo)).toMatchObject({
+            fimProducao: '2027-01-10', fimProducaoCalculado: '2027-01-18', fimProducaoManual: true,
+            limiteCompra: { data: '2026-12-16', situacao: 'VENCIDO' }, limiteRecebimento: { data: '2026-12-31' },
+        })
+        // a mesma obra na agenda do PCP (a outra rota, o mesmo leitor)
+        const a = await chamar(rota, 'GET')
+        expect(vidro(a.corpo)).toMatchObject({ fimProducao: '2027-01-10', limiteCompra: { data: '2026-12-16' } })
+        r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: null })
+        expect(r.status).toBe(200)
+        expect(estado.upserts.at(-1)?.linhas).toMatchObject({ fim_producao_manual: null })
+        g = await chamar(rotaDoPcp, 'GET')
+        expect(vidro(g.corpo)).toMatchObject({ fimProducao: '2027-01-18', fimProducaoManual: false, limiteCompra: { data: '2026-12-24' } })
+        expect(estado.consultas.filter((c) => c.tabela === 'pcp_obra').every((c) => c.filtros.some(([t, k, v]) => t === 'eq' && k === 'tenant_id' && v === T))).toBe(true)
+    })
+    it('a data depois do término da instalação (a entrega) é recusada com a mensagem nomeada; no próprio dia vale', async () => {
+        let r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-20' })
+        expect(r.status).toBe(400)
+        expect(r.corpo.error).toBe('O fim da produção (20/01/2027) não pode cair depois do término da instalação, a entrega da obra (19/01/2027).')
+        expect(estado.upserts).toHaveLength(0)
+        r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-19' })
+        expect(r.status).toBe(200)
+    })
+    it('login, método e o módulo orders (editar); a venda de outra empresa, o tenant no corpo e a data inválida recusados sem gravar', async () => {
+        expect((await chamar(rotaDoFim, 'GET')).status).toBe(405)
+        estado.chamador = null
+        expect((await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10' })).status).toBe(401)
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'user', is_super_admin: false }
+        estado.db.user_module_permissions = [
+            { user_id: 'u', tenant_id: T, module: 'pcp', can_view: true, can_edit: true }, { user_id: 'u', tenant_id: T, module: 'orders', can_view: true, can_edit: false },
+        ]
+        expect((await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10' })).status).toBe(403)
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false }
+        let r = await chamar(rotaDoFim, 'PUT', { vendaId: V9, data: '2027-01-10' })
+        expect([r.status, r.corpo.error]).toEqual([400, 'A venda não é uma obra efetivada desta empresa.'])
+        r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10', tenant_id: OUTRO })
+        expect([r.status, r.corpo.error]).toEqual([400, 'Campo não aceito: tenant_id.'])
+        for (const data of ['2027-02-30', '10/01/2027', '', 20270110]) {
+            r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data })
+            expect([r.status, r.corpo.error]).toEqual([400, 'A data do fim da produção é inválida (AAAA-MM-DD, ou nula para voltar à calculada).'])
+        }
+        expect(estado.upserts).toHaveLength(0)
+    })
+    it('SEM A MIGRAÇÃO (sem a pcp_obra): a leitura vale com o calculado, estrutura.fimManual falso e o aviso; a gravação é 409 — nunca 500', async () => {
+        estado.erros.pcp_obra = { code: 'PGRST205', message: "Could not find the table 'public.pcp_obra'" }
+        const g = await chamar(rotaDoPcp, 'GET')
+        expect(g.status).toBe(200)
+        expect((g.corpo.estrutura as Record<string, boolean>).fimManual).toBe(false)
+        expect(g.corpo.avisos).toContain('O fim da produção manual ainda não é lido nem gravado: a tabela nova (pcp_obra) ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). Até lá vale o fim calculado.')
+        expect(vidro(g.corpo)).toMatchObject({ fimProducao: '2027-01-18', fimProducaoManual: false })
+        estado.erros['upsert:pcp_obra'] = { code: '42P01', message: 'relation "pcp_obra" does not exist' }
+        const r = await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10' })
+        expect(r.status).toBe(409)
+        expect(r.corpo.error).toContain('pcp_obra')
+        estado.erros['upsert:pcp_obra'] = { code: '08006', message: 'conexão' }
+        expect((await chamar(rotaDoFim, 'PUT', { vendaId: V1, data: '2027-01-10' })).status).toBe(502)
     })
 })

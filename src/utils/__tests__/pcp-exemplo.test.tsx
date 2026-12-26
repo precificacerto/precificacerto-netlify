@@ -5,8 +5,8 @@
 import React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { agirNoExemplo, exemploDisponivel, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
-import { diasAntes, diasAte } from '@/utils/pcp/datas-do-pcp'
+import { agirNoExemplo, exemploDisponivel, fimManualNoExemplo, finsDoExemplo, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
+import { dataBR, diasAntes, diasAte } from '@/utils/pcp/datas-do-pcp'
 import { agendaDoComprador, estadoNoPcp, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -103,6 +103,23 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         // a lista original não muda (imutável)
         expect(reg.find((x) => x.vendaId === venda5)).toBeUndefined()
     })
+    // 26/12/2026: o fim da produção manual também vive só na tela do exemplo, com a MESMA recusa da rota
+    it('o fim manual no exemplo: a obra 7 começa manual (hoje + 100, calculado hoje + 104); depois da entrega recusa; nulo volta à calculada', () => {
+        const fins = finsDoExemplo(HOJE)
+        const v7 = (q: ReturnType<typeof quadroDoExemplo>) => pedidosPorVenda(q.pedidos).find((v) => v.vendaId === idDoExemplo(7))!
+        expect(v7(quadroDoExemplo(HOJE))).toMatchObject({ fimProducao: diasAntes(HOJE, -100), fimProducaoCalculado: diasAntes(HOJE, -104), fimProducaoManual: true })
+        const entrega10 = diasAntes(HOJE, -111)
+        expect(fimManualNoExemplo(HOJE, fins, idDoExemplo(10), diasAntes(HOJE, -112))).toEqual({ ok: false, erro: `O fim da produção (${dataBR(diasAntes(HOJE, -112))}) não pode cair depois do término da instalação, a entrega da obra (${dataBR(entrega10)}).` })
+        const g = fimManualNoExemplo(HOJE, fins, idDoExemplo(10), diasAntes(HOJE, -90))
+        expect(g.ok).toBe(true)
+        const p10 = pedidosPorVenda(quadroDoExemplo(HOJE, registrosDoExemplo(HOJE), g.fins).pedidos).find((v) => v.vendaId === idDoExemplo(10))!
+        expect([p10.fimProducao, p10.fimProducaoManual]).toEqual([diasAntes(HOJE, -90), true])
+        const volta = fimManualNoExemplo(HOJE, g.fins!, idDoExemplo(7), null)
+        expect(v7(quadroDoExemplo(HOJE, registrosDoExemplo(HOJE), volta.fins))).toMatchObject({ fimProducao: diasAntes(HOJE, -104), fimProducaoManual: false })
+        expect(fimManualNoExemplo(HOJE, fins, 'outra', null)).toEqual({ ok: false, erro: 'A venda não é uma obra do exemplo.' })
+        // imutável
+        expect(fins).toEqual({ [idDoExemplo(7)]: diasAntes(HOJE, -100) })
+    })
     it('exemploDisponivel: fora da produção sim; em produção não', () => {
         expect(exemploDisponivel('production')).toBe(false)
         expect(exemploDisponivel('preview')).toBe(true)
@@ -185,5 +202,24 @@ describe('o botão na tela', () => {
         expect(celula.getAttribute('data-cor')).toBe('#2563eb')
         expect(host.querySelector('[data-linha-completa="sim"] [data-venda-no-pcp="e0000000-0000-4000-8000-000000000001"]')).not.toBeNull()
         expect(chamadas.filter((x) => x.startsWith('PUT'))).toEqual([])
+    })
+    it('nos Pedidos do exemplo, o fim manual e o Comprado do pop-up mudam só esta aba, sem chamar a API', async () => {
+        const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+        window.sessionStorage.setItem('pc.pcp.exemplo', JSON.stringify({ ativo: true, hoje, registros: registrosDoExemplo(hoje) }))
+        const { host, chamadas } = await montarPedidos('preview', Pcp)
+        const v7 = idDoExemplo(7)
+        const fim7 = () => host.querySelector(`[data-venda-no-pcp="${v7}"]`)!.closest('tr')!.querySelector('[data-fim-da-producao]') as HTMLElement
+        expect([fim7().getAttribute('data-fim-da-producao'), fim7().getAttribute('data-fim-manual')]).toEqual([diasAntes(hoje, -100), 'sim'])
+        await act(async () => { (host.querySelector(`[data-editar-fim="${v7}"]`) as HTMLElement).click() })
+        await act(async () => { (document.querySelector(`[data-editar-fim-da-obra="${v7}"] [data-voltar-calculada]`) as HTMLElement).click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect([fim7().getAttribute('data-fim-da-producao'), fim7().getAttribute('data-fim-manual')]).toEqual([diasAntes(hoje, -104), 'nao'])
+        const chave = `${idDoExemplo(5)}/VIDRO`
+        await act(async () => { (host.querySelector(`[data-celula-do-pcp="${chave}"]`) as HTMLElement).click() })
+        await act(async () => { (document.querySelector(`[data-popup-da-celula="${chave}"] [data-acao="COMPRAR"]`) as HTMLElement).click() })
+        expect(host.querySelector(`[data-celula-do-pcp="${chave}"]`)?.getAttribute('data-estado')).toBe('COMPRADO')
+        expect(chamadas.filter((x) => x.startsWith('PUT'))).toEqual([])
+        const guardado = JSON.parse(window.sessionStorage.getItem('pc.pcp.exemplo') ?? '{}') as { fins: Record<string, string> }
+        expect(guardado.fins).toEqual({})
     })
 })

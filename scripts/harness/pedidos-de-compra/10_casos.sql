@@ -155,3 +155,66 @@ BEGIN
   THEN RAISE NOTICE 'ok: caso 9 — dias de instalacao: nulo nos de antes; 1 e 365 entram; 0, -1 e 366 sao recusados (3 de 3)';
   ELSE RAISE EXCEPTION 'FALHOU caso 9: % recusas de 3', v_recusas; END IF;
 END $c$;
+
+-- CASO 10: o fim da producao manual (pcp_obra) — date nula sem default: a linha sem data e a calculada; grava, volta a nula (UPDATE, sem
+-- apagar); uma por (empresa, venda); o service_role nao apaga; a venda apagada de vez leva a linha (CASCADE)
+SET ROLE service_role;
+DO $c$ DECLARE v_unica boolean := false; v_apaga boolean := false;
+BEGIN
+  INSERT INTO public.pcp_obra (tenant_id, sale_id) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001');
+  IF (SELECT fim_producao_manual FROM public.pcp_obra WHERE sale_id = 'e0000000-0000-0000-0000-000000000001') IS NOT NULL THEN RAISE EXCEPTION 'FALHOU caso 10: nasceu com data'; END IF;
+  UPDATE public.pcp_obra SET fim_producao_manual = '2027-04-07' WHERE sale_id = 'e0000000-0000-0000-0000-000000000001';
+  IF (SELECT fim_producao_manual FROM public.pcp_obra WHERE sale_id = 'e0000000-0000-0000-0000-000000000001') <> '2027-04-07' THEN RAISE EXCEPTION 'FALHOU caso 10: nao gravou'; END IF;
+  UPDATE public.pcp_obra SET fim_producao_manual = NULL WHERE sale_id = 'e0000000-0000-0000-0000-000000000001';
+  BEGIN
+    INSERT INTO public.pcp_obra (tenant_id, sale_id, fim_producao_manual) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'e0000000-0000-0000-0000-000000000001', '2027-01-01');
+  EXCEPTION WHEN unique_violation THEN v_unica := true; END;
+  BEGIN DELETE FROM public.pcp_obra; EXCEPTION WHEN insufficient_privilege THEN v_apaga := true; END;
+  IF v_unica AND v_apaga AND (SELECT fim_producao_manual FROM public.pcp_obra WHERE sale_id = 'e0000000-0000-0000-0000-000000000001') IS NULL
+     AND (SELECT data_type || is_nullable || coalesce(column_default, '-') FROM information_schema.columns WHERE table_name = 'pcp_obra' AND column_name = 'fim_producao_manual') = 'dateYES-'
+  THEN RAISE NOTICE 'ok: caso 10 — o fim manual: nulo ao nascer, grava, volta a nulo; a segunda linha da obra e o DELETE do service_role sao recusados';
+  ELSE RAISE EXCEPTION 'FALHOU caso 10: unica=% apaga=%', v_unica, v_apaga; END IF;
+END $c$;
+RESET ROLE;
+
+-- CASO 11: a venda apagada de vez leva o fim manual (CASCADE); deixa uma linha da empresa B para o caso 12
+DO $c$ BEGIN
+  INSERT INTO public.sales (id, tenant_id, budget_id, status, is_active, sale_type)
+  VALUES ('e0000000-0000-0000-0000-000000000003', '14363adf-857e-48fe-9b18-1bceb7856ee9', NULL, 'COMPLETED', true, 'DIRECT'),
+         ('e0000000-0000-0000-0000-000000000004', '14363adf-857e-48fe-9b18-1bceb7856ee9', NULL, 'COMPLETED', true, 'DIRECT');
+  INSERT INTO public.pcp_obra (tenant_id, sale_id, fim_producao_manual) VALUES
+    ('14363adf-857e-48fe-9b18-1bceb7856ee9', 'e0000000-0000-0000-0000-000000000003', '2027-02-01'),
+    ('14363adf-857e-48fe-9b18-1bceb7856ee9', 'e0000000-0000-0000-0000-000000000004', '2027-02-02');
+  DELETE FROM public.sales WHERE id = 'e0000000-0000-0000-0000-000000000004';
+  IF (SELECT count(*) FROM public.pcp_obra WHERE sale_id = 'e0000000-0000-0000-0000-000000000004') = 0
+  THEN RAISE NOTICE 'ok: caso 11 — a venda apagada de vez leva o fim manual (CASCADE)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 11'; END IF;
+END $c$;
+
+-- CASO 12: authenticated nao le nem grava a pcp_obra; com o SELECT emprestado (transacao desfeita), a empresa A le so o seu e o super admin os 2
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+DO $c$ DECLARE v_le boolean := false; v_grava boolean := false;
+BEGIN
+  BEGIN PERFORM 1 FROM public.pcp_obra; EXCEPTION WHEN insufficient_privilege THEN v_le := true; END;
+  BEGIN
+    UPDATE public.pcp_obra SET fim_producao_manual = '2027-01-01';
+  EXCEPTION WHEN insufficient_privilege THEN v_grava := true; END;
+  IF v_le AND v_grava THEN RAISE NOTICE 'ok: caso 12a — authenticated nao le nem grava a pcp_obra';
+  ELSE RAISE EXCEPTION 'FALHOU caso 12a: le recusado=% grava recusado=%', v_le, v_grava; END IF;
+END $c$;
+ROLLBACK;
+BEGIN;
+GRANT SELECT ON public.pcp_obra TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+DO $c$ BEGIN
+  IF NOT ((SELECT count(*) FROM public.pcp_obra) = 1 AND (SELECT tenant_id FROM public.pcp_obra) = '20e08592-f957-4e72-b7eb-251387e34eb9') THEN RAISE EXCEPTION 'FALHOU caso 12: a empresa A le outro'; END IF;
+END $c$;
+SELECT set_config('request.jwt.claim.sub', 'c0000000-0000-0000-0000-000000000001', true);
+DO $c$ BEGIN
+  IF (SELECT count(*) FROM public.pcp_obra) = 2 THEN RAISE NOTICE 'ok: caso 12b — com o SELECT emprestado a empresa A le so o seu e o super admin os 2';
+  ELSE RAISE EXCEPTION 'FALHOU caso 12b: o super admin le %', (SELECT count(*) FROM public.pcp_obra); END IF;
+END $c$;
+ROLLBACK;

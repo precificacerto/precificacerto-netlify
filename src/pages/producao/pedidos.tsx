@@ -12,6 +12,7 @@ import { PainelDoPcp, type DadosDoPcp } from '@/page-parts/pcp/pcp.component'
 import type { PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import { ControleDoExemplo, useModoExemplo } from '@/page-parts/pcp/modo-exemplo.component'
 import { lerMateriaisPelaRota } from '@/page-parts/compras/pedidos-de-compra.component'
+import type { AoAgir } from '@/page-parts/pcp/painel-da-categoria.component'
 import { materiaisDoExemplo } from '@/utils/pcp/pcp-exemplo'
 
 export default function Pedidos() {
@@ -41,6 +42,30 @@ export default function Pedidos() {
             return 'Falha ao gravar os prazos.'
         }
     }, [carregar])
+    // as ações do pop-up da célula (Comprado/Recebido/Reabrir): a mesma rota da agenda do PCP, que aceita o editar do PCP ou dos Pedidos
+    const aoAgir = useCallback<AoAgir>(async (corpo) => {
+        try {
+            const r = await fetch('/api/compras/pedidos', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo.data === null ? { vendaId: corpo.vendaId, categoria: corpo.categoria, acao: corpo.acao } : corpo) })
+            const c = await r.json().catch(() => ({}))
+            if (!r.ok) return c.error ?? `Falha ao gravar o pedido (${r.status}).`
+            await carregar()
+            return null
+        } catch {
+            return 'Falha ao gravar o pedido.'
+        }
+    }, [carregar])
+    // o fim da produção manual da obra (nulo = voltar à calculada)
+    const aoGravarFim = useCallback(async (vendaId: string, data: string | null): Promise<string | null> => {
+        try {
+            const r = await fetch('/api/producao/pcp/fim-da-producao', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vendaId, data }) })
+            const c = await r.json().catch(() => ({}))
+            if (!r.ok) return c.error ?? `Falha ao gravar o fim da produção (${r.status}).`
+            await carregar()
+            return null
+        } catch {
+            return 'Falha ao gravar o fim da produção.'
+        }
+    }, [carregar])
     // o MODO EXEMPLO (25/12/2026): só fora da produção; nada é gravado
     const exemplo = useModoExemplo()
 
@@ -49,14 +74,14 @@ export default function Pedidos() {
         <Layout title="Pedidos" subtitle="O material de cada obra, por categoria: o que está na empresa, comprado, na época de comprar ou aguardando — e os prazos por categoria">
             <ControleDoExemplo disponivel={exemplo.disponivel} ativo={exemplo.ativo} alternar={exemplo.alternar} />
             {exemplo.quadro ? (
-                // no exemplo os prazos não se editam (seriam gravados no banco)
-                <PainelDoPcp dados={{ ...exemplo.quadro, podeEditar: false }} aoGravarPrazos={async () => 'No modo exemplo os prazos não são gravados.'}
-                    lerMateriais={async (venda, categoria) => materiaisDoExemplo(venda, categoria)} />
+                // no exemplo nada é gravado: os prazos respondem a recusa; as ações e o fim manual mudam só o estado desta aba
+                <PainelDoPcp dados={exemplo.quadro} aoGravarPrazos={async () => 'No modo exemplo os prazos não são gravados.'}
+                    lerMateriais={async (venda, categoria) => materiaisDoExemplo(venda, categoria)} aoAgir={exemplo.agir} aoGravarFim={exemplo.gravarFim} />
             ) : (
                 <>
                     {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
                     {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
-                    {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} lerMateriais={lerMateriaisPelaRota} />}
+                    {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} lerMateriais={lerMateriaisPelaRota} aoAgir={aoAgir} aoGravarFim={aoGravarFim} />}
                 </>
             )}
         </Layout>

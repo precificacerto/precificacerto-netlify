@@ -5,11 +5,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { hojeEmSaoPaulo } from '@/utils/pcp/datas-do-pcp'
-import { FAIXA_DO_EXEMPLO, agirNoExemplo, exemploDisponivel, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
+import { FAIXA_DO_EXEMPLO, agirNoExemplo, exemploDisponivel, finsDoExemplo, fimManualNoExemplo, quadroDoExemplo, registrosDoExemplo, type FinsDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import type { Acao, RegistroDoPedido } from '@/utils/pcp/pedidos-de-compra'
 
 const CHAVE = 'pc.pcp.exemplo'
-type Guardado = { ativo: boolean; hoje: string; registros: RegistroDoPedido[] }
+type Guardado = { ativo: boolean; hoje: string; registros: RegistroDoPedido[]; fins?: FinsDoExemplo }
 
 function ler(): Guardado | null {
     try {
@@ -46,12 +46,21 @@ export function useModoExemplo() {
         setEstado(novo)
         return null
     }, [estado])
+    const gravarFim = useCallback(async (vendaId: string, data: string | null): Promise<string | null> => {
+        const r = fimManualNoExemplo(estado.hoje, estado.fins ?? finsDoExemplo(estado.hoje), vendaId, data)
+        if (!r.ok) return r.erro
+        const novo = { ...estado, fins: r.fins }
+        guardar(novo)
+        setEstado(novo)
+        return null
+    }, [estado])
     return {
         disponivel,
         ativo: disponivel && estado.ativo,
         alternar,
         agir,
-        quadro: disponivel && estado.ativo ? quadroDoExemplo(estado.hoje, estado.registros) : null,
+        gravarFim,
+        quadro: disponivel && estado.ativo ? quadroDoExemplo(estado.hoje, estado.registros, estado.fins ?? finsDoExemplo(estado.hoje)) : null,
     }
 }
 

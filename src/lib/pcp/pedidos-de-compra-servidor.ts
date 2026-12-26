@@ -13,7 +13,7 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
 import { lerRelatorioDeMateriais } from '@/lib/atendimentos-ia/relatorio-de-materiais-servidor'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
-import { AVISO_ESTRUTURA_AUSENTE, ehEstruturaAusente, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
+import { AVISO_ESTRUTURA_AUSENTE, dataValida, ehEstruturaAusente, recusaDoFimManual, type FimManualValidado, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import { AVISO_PEDIDOS_SEM_ESTRUTURA, montarPedidos, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
 import { AVISO_COTACAO_SEM_ESTRUTURA, AVISO_INSTALACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
 
@@ -79,6 +79,54 @@ export async function gravarAcaoDoPedido(tenantId: string, userId: string, acao:
         throw new FalhaNaLeituraDoPcp('pcp_pedido_de_compra', error.message)
     }
     return { estrutura: true, estado: t.estado }
+}
+
+/**
+ * O FIM DA PRODUÇÃO MANUAL de cada obra (`pcp_obra`, migração 20261224000002; dono do produto, 26/12/2026). Só as linhas com a data entram no
+ * mapa (nula = a calculada). Sem a tabela, `estrutura` falso: todas ficam com a calculada e a tela avisa — nunca 500.
+ */
+export const AVISO_FIM_MANUAL_SEM_ESTRUTURA =
+    'O fim da produção manual ainda não é lido nem gravado: a tabela nova (pcp_obra) ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). Até lá vale o fim calculado.'
+export async function lerFinsManuaisDasObras(tenantId: string): Promise<{ estrutura: boolean; fins: Map<string, string> }> {
+    const { data, error } = await db().from('pcp_obra').select('sale_id, fim_producao_manual').eq('tenant_id', tenantId).not('fim_producao_manual', 'is', null)
+    if (error) {
+        if (ehEstruturaAusente(error)) return { estrutura: false, fins: new Map() }
+        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)
+    }
+    const fins = new Map<string, string>()
+    for (const l of (data ?? []) as Array<{ sale_id: string; fim_producao_manual: string | null }>) {
+        const d = dataValida(l.fim_producao_manual)
+        if (d) fins.set(String(l.sale_id), d)
+    }
+    return { estrutura: true, fins }
+}
+
+/**
+ * Grava (ou volta à calculada, com nulo) o fim da produção de uma obra. A venda tem de ser obra efetivada DESTE tenant, com a previsão de entrega
+ * no orçamento; a data manual não cai depois da entrega (o término da instalação; `recusaDoFimManual`). Upsert por (empresa, venda): voltar à
+ * calculada grava nulo, não apaga.
+ */
+export async function gravarFimManual(tenantId: string, userId: string, fim: FimManualValidado):
+    Promise<{ estrutura: false; recusa?: undefined } | { estrutura: true; recusa: string } | { estrutura: true; recusa?: undefined }> {
+    const v = await db().from('sales').select('id, budget:budgets!sales_budget_id_fkey(tenant_id, delivery_forecast)')
+        .eq('tenant_id', tenantId).eq('id', fim.vendaId).eq('status', 'COMPLETED').eq('is_active', true).not('budget_id', 'is', null).maybeSingle()
+    if (v.error) throw new FalhaNaLeituraDoPcp('sales', v.error.message)
+    const venda = v.data as { budget: { tenant_id: string; delivery_forecast: string | null } | null } | null
+    if (!venda || !venda.budget || venda.budget.tenant_id !== tenantId) return { estrutura: true, recusa: 'A venda não é uma obra efetivada desta empresa.' }
+    const entrega = dataValida(venda.budget.delivery_forecast)
+    if (entrega === null) return { estrutura: true, recusa: 'A obra não tem previsão de entrega no orçamento: o fim da produção não tem de onde ser conferido.' }
+    if (fim.data !== null) {
+        const recusa = recusaDoFimManual(fim.data, entrega)
+        if (recusa) return { estrutura: true, recusa }
+    }
+    const { error } = await db().from('pcp_obra').upsert({
+        tenant_id: tenantId, sale_id: fim.vendaId, fim_producao_manual: fim.data, atualizado_por: userId, updated_at: new Date().toISOString(),
+    }, { onConflict: 'tenant_id,sale_id' })
+    if (error) {
+        if (ehEstruturaAusente(error)) return { estrutura: false }
+        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)
+    }
+    return { estrutura: true }
 }
 
 export type MateriaisDaObra = {
@@ -176,25 +224,27 @@ export type QuadroDoPcp = {
     prazos: PrazoDaCategoria[]
     obras: ObraDoPcp[]
     pedidos: PedidoDeCompra[]
-    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean; instalacao: boolean }
+    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean; instalacao: boolean; fimManual: boolean }
     avisos: string[]
 }
 
 export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<QuadroDoPcp> {
-    const [categorias, prazos, obras, registros] = await Promise.all([
-        lerCategoriasDoPcp(tenantId), lerPrazosDoPcp(tenantId), lerObrasDoPcp(tenantId), lerRegistrosDosPedidos(tenantId),
+    const [categorias, prazos, obras, registros, fins] = await Promise.all([
+        lerCategoriasDoPcp(tenantId), lerPrazosDoPcp(tenantId), lerObrasDoPcp(tenantId), lerRegistrosDosPedidos(tenantId), lerFinsManuaisDasObras(tenantId),
     ])
     const conhecidas = new Set(categorias.map((c) => c.chave))
     const prazosDoCatalogo = prazos.prazos.filter((p) => conhecidas.has(p.categoria))
     const colunas = colunasDoCalendario(categorias)
     // as categorias que cada obra usa, do relatório de materiais (a que a obra não usa vira "—")
     const usadas = await categoriasComMaterialDasObras(tenantId, obras.obras.map((o) => o.vendaId))
-    const obrasComCategorias = obras.obras.map((o) => ({ ...o, categoriasComMaterial: usadas.get(o.vendaId) ?? null }))
+    // e o fim da produção manual (nulo = o calculado)
+    const obrasComCategorias = obras.obras.map((o) => ({ ...o, categoriasComMaterial: usadas.get(o.vendaId) ?? null, fimProducaoManual: fins.fins.get(o.vendaId) ?? null }))
     const avisos: string[] = []
     if (!prazos.estrutura || !obras.estrutura) avisos.push(AVISO_ESTRUTURA_AUSENTE)
     if (prazos.estrutura && !prazos.cotacao) avisos.push(AVISO_COTACAO_SEM_ESTRUTURA)
     if (!registros.estrutura) avisos.push(AVISO_PEDIDOS_SEM_ESTRUTURA)
     if (obras.estrutura && !obras.instalacao) avisos.push(AVISO_INSTALACAO_SEM_ESTRUTURA)
+    if (!fins.estrutura) avisos.push(AVISO_FIM_MANUAL_SEM_ESTRUTURA)
     if (obras.semPrevisao > 0) {
         avisos.push(`${obras.semPrevisao} venda(s) efetivada(s) sem previsão de entrega no orçamento (os de antes de 24/12/2026): não entram no PCP nem nos pedidos até a previsão ser preenchida no orçamento.`)
     }
@@ -205,7 +255,7 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
         prazos: prazosDoCatalogo,
         obras: obrasComCategorias,
         pedidos: montarPedidos(obrasComCategorias, colunas, prazosDoCatalogo, registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje),
-        estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura, instalacao: obras.instalacao },
+        estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura, instalacao: obras.instalacao, fimManual: fins.estrutura },
         avisos,
     }
 }

@@ -136,6 +136,8 @@ export async function lerObrasDoPcp(tenantId: string): Promise<{ estrutura: bool
         diasInstalacao: inteiroOuNulo(v.budget?.dias_instalacao),
         // preenchidas depois, pelo relatório de materiais (`categoriasComMaterialDasObras`); até lá, não se sabe
         categoriasComMaterial: null as string[] | null,
+        // preenchido depois, pela pcp_obra (`lerFinsManuaisDasObras`); até lá, o calculado
+        fimProducaoManual: null as string | null,
         itens: (v.sale_items ?? []).map((i) => {
             const numero = i.products?.code ? numeroDoCodigo(i.products.code) : null
             const quantidade = i.quantity === null || i.quantity === undefined ? null : Number(i.quantity)

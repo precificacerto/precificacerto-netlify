@@ -6,7 +6,7 @@
  * A fixture é pura e relativa a HOJE (nunca envelhece) e passa pelas MESMAS funções do motor que os dados reais usam (`montarPedidos`, e daí o
  * cronograma, as bandeiras e as cores; `proximoEstado` para as ações): o exemplo prova o motor, não um desenho à parte.
  */
-import { diasAntes, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { diasAntes, recusaDoFimManual, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
 import { montarPedidos, proximoEstado, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
 
 /**
@@ -65,12 +65,18 @@ const OBRAS: Array<{ n: number; dias: number; instalacao: number }> = [
     { n: 5, dias: 70, instalacao: 10 }, { n: 6, dias: 95, instalacao: 6 }, { n: 7, dias: 120, instalacao: 15 }, { n: 8, dias: 61, instalacao: 7 },
     { n: 9, dias: 70, instalacao: 4 }, { n: 10, dias: 111, instalacao: 5 },
 ]
-export function obrasDoExemplo(hoje: string): ObraDoPcp[] {
+/** Os fins da produção manuais do exemplo (venda → data): a obra 7 começa com o fim 4 dias antes do calculado (hoje + 100 em vez de + 104). */
+export type FinsDoExemplo = Record<string, string>
+export function finsDoExemplo(hoje: string): FinsDoExemplo {
+    return { [id(7)]: diasAntes(hoje, -100) }
+}
+export function obrasDoExemplo(hoje: string, fins: FinsDoExemplo = finsDoExemplo(hoje)): ObraDoPcp[] {
     return OBRAS.map(({ n, dias, instalacao }) => ({
         vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: diasAntes(hoje, -dias), diasInstalacao: instalacao,
         itens: [] as ObraDoPcp['itens'],
         // a obra 10 tem a lista de materiais (PVC e alumínio): as categorias fora dela são "—"; as outras obras, sem lista, valem todas
         categoriasComMaterial: n === 10 ? Object.keys(MATERIAIS_DA_OBRA_10).sort() : null,
+        fimProducaoManual: fins[id(n)] ?? null,
     }))
 }
 
@@ -127,20 +133,20 @@ export function registrosDoExemplo(hoje: string): RegistroDoPedido[] {
 }
 
 /** As células (venda × categoria) do exemplo, pelo MESMO montador dos dados reais. */
-export function pedidosDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje)): PedidoDeCompra[] {
-    return montarPedidos(obrasDoExemplo(hoje), COLUNAS, PRAZOS_DO_EXEMPLO, registros, hoje)
+export function pedidosDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje)): PedidoDeCompra[] {
+    return montarPedidos(obrasDoExemplo(hoje, fins), COLUNAS, PRAZOS_DO_EXEMPLO, registros, hoje)
 }
 
 /** O quadro do exemplo, na forma que as duas telas recebem da rota (o mesmo de `lerQuadroDoPcp`). */
-export function quadroDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje)) {
+export function quadroDoExemplo(hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje)) {
     return {
         hoje,
         categorias: CATEGORIAS_DO_EXEMPLO,
         colunas: COLUNAS,
         prazos: PRAZOS_DO_EXEMPLO,
-        obras: obrasDoExemplo(hoje),
-        pedidos: pedidosDoExemplo(hoje, registros),
-        estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true },
+        obras: obrasDoExemplo(hoje, fins),
+        pedidos: pedidosDoExemplo(hoje, registros, fins),
+        estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true, fimManual: true },
         avisos: [] as string[],
         podeEditar: true,
     }
@@ -153,4 +159,17 @@ export function agirNoExemplo(registros: readonly RegistroDoPedido[], acao: Acao
     if (!t.ok) return { ok: false, erro: t.erro }
     const novo: RegistroDoPedido = { vendaId: acao.vendaId, categoria: acao.categoria, ...t.estado }
     return { ok: true, registros: [...registros.filter((r) => r !== atual), novo] }
+}
+
+/** O fim manual no exemplo: a MESMA recusa da rota (`recusaDoFimManual`), aplicada só ao mapa local; nulo volta à calculada. */
+export function fimManualNoExemplo(hoje: string, fins: FinsDoExemplo, vendaId: string, data: string | null): { ok: true; fins: FinsDoExemplo; erro?: undefined } | { ok: false; erro: string; fins?: undefined } {
+    const obra = obrasDoExemplo(hoje, fins).find((o) => o.vendaId === vendaId)
+    if (!obra) return { ok: false, erro: 'A venda não é uma obra do exemplo.' }
+    if (data === null) {
+        const resto = { ...fins }
+        delete resto[vendaId]
+        return { ok: true, fins: resto }
+    }
+    const recusa = recusaDoFimManual(data, obra.entrega)
+    return recusa ? { ok: false, erro: recusa } : { ok: true, fins: { ...fins, [vendaId]: data } }
 }

@@ -42,13 +42,22 @@
 --      RLS ligada; leitura direta so pelo tenant (get_auth_tenant_id()) ou pelo super admin; NENHUMA politica de escrita e nenhum grant a
 --      anon/authenticated (a permissao por modulo, orders, nao existe no RLS: quem grava e a rota, pelo service_role, depois de conferir o
 --      modulo). O service_role le, insere e atualiza, e nao apaga (reabrir e voltar a ABERTO, nao apagar a linha).
+--   5. pcp_obra: o FIM DA PRODUCAO MANUAL de cada obra (dono do produto, 26/12/2026: "essa data pode ser alterada manualmente"). Uma linha por
+--      (empresa, venda), com fim_producao_manual date NULA: nula = a calculada (entrega - dias de instalacao - 1), sem default
+--      (ausente-vs-falso.md). A linha nasce na primeira gravacao, pela rota; "voltar a calculada" grava nulo (nao apaga). A data manual
+--      substitui a calculada e toda a engenharia reversa das compras daquela obra conta dela (o mesmo motor, cronogramaDaObra). Nao fica em
+--      pcp_pedido_de_compra (e por categoria) nem em budgets (o orcamento e gravado pelo navegador; esta so o service_role grava). A regra
+--      "nao depois do termino da instalacao" e da rota: a entrega mora no orcamento e muda depois, e uma CHECK aqui nao a enxerga.
+--      Mesma forma de acesso da pcp_pedido_de_compra: RLS ligada, so SELECT do tenant ou do super admin, nada a anon/authenticated, o
+--      service_role le, insere e atualiza. FK da venda ON DELETE CASCADE.
 --
 -- GUARDA (aborta, nada e alterado): falta tabela ou funcao de que esta depende (budgets, sales, tenants, users, budget_installment_rows,
 -- pcp_prazo_categoria — a 20261224000001 —, get_auth_tenant_id(), is_super_admin()); a coluna ja existe com outro tipo; a tabela ja existe com
--- outra forma; pcp_prazo_categoria.dias_cotacao ou budgets.dias_instalacao ja existem com outro tipo. Nomeia o banco e o usuario.
+-- outra forma; a pcp_obra ja existe com outra forma; pcp_prazo_categoria.dias_cotacao ou budgets.dias_instalacao ja existem com outro tipo. Nomeia o banco e o usuario.
 -- VERIFICACAO (aborta): a coluna boolean, nula, sem default; a coluna da cotacao integer, nula, sem default, com as duas CHECKs; a coluna
 -- da instalacao integer, nula, sem default, com a CHECK 1..365; a tabela com as colunas, as CHECKs, a UNIQUE e a FK da venda; RLS ligada; a unica
 -- politica, de SELECT, com a condicao de tenant; nenhum privilegio a anon, authenticated ou PUBLIC; o service_role le, insere e atualiza, e so.
+-- E o mesmo para a pcp_obra (verificacoes 13 a 16): as colunas, a UNIQUE e a FK, a RLS e a politica, e os privilegios.
 
 BEGIN;
 
@@ -84,6 +93,12 @@ BEGIN
            WHERE table_schema = 'public' AND table_name = 'pcp_pedido_de_compra')
          IS DISTINCT FROM 'atualizado_por uuid, categoria_chave text, comprado_em date, created_at timestamp with time zone, id uuid, recebido_em date, sale_id uuid, status text, tenant_id uuid, updated_at timestamp with time zone' THEN
     RAISE EXCEPTION 'guarda: a pcp_pedido_de_compra ja existe com outra forma. Nada foi alterado.';
+  END IF;
+  IF to_regclass('public.pcp_obra') IS NOT NULL
+     AND (SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_name) FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'pcp_obra')
+         IS DISTINCT FROM 'atualizado_por uuid, created_at timestamp with time zone, fim_producao_manual date, id uuid, sale_id uuid, tenant_id uuid, updated_at timestamp with time zone' THEN
+    RAISE EXCEPTION 'guarda: a pcp_obra ja existe com outra forma. Nada foi alterado.';
   END IF;
 END
 $guarda$;
@@ -155,6 +170,36 @@ REVOKE ALL ON public.pcp_pedido_de_compra FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.pcp_pedido_de_compra FROM service_role;
 GRANT SELECT, INSERT, UPDATE ON public.pcp_pedido_de_compra TO service_role;
 
+-- 5. O fim da producao manual, por obra
+CREATE TABLE IF NOT EXISTS public.pcp_obra (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  sale_id uuid NOT NULL CONSTRAINT pcp_obra_venda REFERENCES public.sales(id) ON DELETE CASCADE,
+  fim_producao_manual date,
+  atualizado_por uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT pcp_obra_uma_por_venda UNIQUE (tenant_id, sale_id)
+);
+COMMENT ON TABLE public.pcp_obra IS
+  'PCP (dono do produto, 26/12/2026): o que é da obra (venda efetivada) inteira. fim_producao_manual nulo = o fim da produção calculado (entrega − dias de instalação − 1).';
+COMMENT ON COLUMN public.pcp_obra.fim_producao_manual IS
+  'O fim da produção informado à mão; substitui o calculado, e as compras da obra contam dele. Nulo = o calculado. Não depois da entrega (a rota confere).';
+
+ALTER TABLE public.pcp_obra ENABLE ROW LEVEL SECURITY;
+DO $politicas_obra$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'pcp_obra' AND policyname = 'pcp_obra_select_tenant') THEN
+    CREATE POLICY pcp_obra_select_tenant ON public.pcp_obra FOR SELECT
+      USING (tenant_id = public.get_auth_tenant_id() OR public.is_super_admin());
+  END IF;
+END
+$politicas_obra$;
+
+REVOKE ALL ON public.pcp_obra FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.pcp_obra FROM service_role;
+GRANT SELECT, INSERT, UPDATE ON public.pcp_obra TO service_role;
+
 DO $verifica$
 DECLARE v_n int; v_txt text;
 BEGIN
@@ -213,7 +258,35 @@ BEGIN
   IF v_txt IS DISTINCT FROM 'CHECK (((dias_instalacao IS NULL) OR ((dias_instalacao >= 1) AND (dias_instalacao <= 365))))' THEN
     RAISE EXCEPTION 'verificacao 12: a CHECK budgets_dias_instalacao_faixa e outra: %', v_txt;
   END IF;
-  RAISE NOTICE 'parcelamento e pedidos de compra: a coluna e a tabela conferidas; % pedido(s) gravado(s).', (SELECT count(*) FROM public.pcp_pedido_de_compra);
+  SELECT string_agg(column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '-'), ', ' ORDER BY column_name) INTO v_txt
+    FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pcp_obra' AND column_name <> 'id' AND column_name NOT LIKE '%_at';
+  IF v_txt IS DISTINCT FROM 'atualizado_por uuid YES -, fim_producao_manual date YES -, sale_id uuid NO -, tenant_id uuid NO -' THEN
+    RAISE EXCEPTION 'verificacao 13: a pcp_obra tem outra forma (o fim manual e date, nulo, sem default): %', v_txt;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pcp_obra_uma_por_venda' AND contype = 'u' AND conrelid = 'public.pcp_obra'::regclass)
+     OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pcp_obra_venda' AND contype = 'f' AND confdeltype = 'c'
+                     AND conrelid = 'public.pcp_obra'::regclass AND confrelid = 'public.sales'::regclass) THEN
+    RAISE EXCEPTION 'verificacao 14: a pcp_obra nao tem a UNIQUE (empresa, venda) ou a FK da venda com ON DELETE CASCADE.';
+  END IF;
+  SELECT string_agg(policyname || ' ' || cmd || ' ' || coalesce(qual, '-') || ' ' || coalesce(with_check, '-'), '; ') INTO v_txt
+    FROM pg_policies WHERE schemaname = 'public' AND tablename = 'pcp_obra';
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.pcp_obra'::regclass)
+     OR v_txt IS DISTINCT FROM 'pcp_obra_select_tenant SELECT ((tenant_id = get_auth_tenant_id()) OR is_super_admin()) -' THEN
+    RAISE EXCEPTION 'verificacao 15: a RLS ou as politicas da pcp_obra sao outras: %', v_txt;
+  END IF;
+  SELECT string_agg(DISTINCT grantee, ', ') INTO v_txt FROM information_schema.role_table_grants
+   WHERE table_schema = 'public' AND table_name = 'pcp_obra' AND grantee IN ('anon', 'authenticated', 'PUBLIC');
+  IF v_txt IS NOT NULL THEN RAISE EXCEPTION 'verificacao 16: a pcp_obra esta aberta a %.', v_txt; END IF;
+  IF NOT (has_table_privilege('service_role', 'public.pcp_obra', 'SELECT')
+          AND has_table_privilege('service_role', 'public.pcp_obra', 'INSERT')
+          AND has_table_privilege('service_role', 'public.pcp_obra', 'UPDATE')
+          AND NOT EXISTS (SELECT 1 FROM pg_class c, aclexplode(c.relacl) a
+                           WHERE c.oid = 'public.pcp_obra'::regclass AND a.grantee = 'service_role'::regrole
+                             AND a.privilege_type NOT IN ('SELECT', 'INSERT', 'UPDATE'))) THEN
+    RAISE EXCEPTION 'verificacao 16: o service_role nao le, insere e atualiza (e so isso) a pcp_obra.';
+  END IF;
+  RAISE NOTICE 'parcelamento e pedidos de compra: a coluna e a tabela conferidas; % pedido(s) gravado(s); % fim(ns) manual(is).',
+    (SELECT count(*) FROM public.pcp_pedido_de_compra), (SELECT count(*) FROM public.pcp_obra WHERE fim_producao_manual IS NOT NULL);
 END
 $verifica$;
 

@@ -3,7 +3,8 @@
  * categoria, com as datas limite do PCP (relidas na hora) e o que já foi comprado e recebido.
  *  - GET: login (`getCallerContext`) e o módulo `pcp` (ver, desde 26/12/2026: a tela se chama PCP), conferidos no servidor. Sem a migração 20261224000002, responde 200 com os
  *    pedidos em aberto, `estrutura.pedidos` falso e o aviso nomeado — nunca 500.
- *  - PUT: o módulo `pcp` (editar); o corpo é validado (`validarAcao`: venda, categoria do catálogo, ação, data até hoje; nada de tenant no
+ *  - PUT: o módulo `pcp` OU o `orders` (editar): as ações Comprado/Recebido moram na agenda do PCP e, desde 26/12/2026, também no pop-up da
+ *    célula do quadro dos Pedidos (dono do produto: "As ações Comprado/Recebido ficam dentro do pop-up"); o corpo é validado (`validarAcao`: venda, categoria do catálogo, ação, data até hoje; nada de tenant no
  *    corpo) e a venda tem de ser obra efetivada do tenant do chamador. Sem a migração: 409 com o aviso, nada gravado.
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
@@ -23,7 +24,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const hoje = hojeEmSaoPaulo()
     try {
         if (req.method === 'PUT') {
-            if (!(await podeEditarModulo(chamador, MODULES.PCP))) return res.status(403).json({ error: 'Sem permissão para editar o PCP.' })
+            const [pcp, pedidos] = await Promise.all([podeEditarModulo(chamador, MODULES.PCP), podeEditarModulo(chamador, MODULES.ORDERS)])
+            if (!pcp && !pedidos) return res.status(403).json({ error: 'Sem permissão para marcar o material (editar o PCP ou os Pedidos).' })
             const categorias = await lerCategoriasDoPcp(caller.tenant_id)
             const v = validarAcao(req.body, new Set(categorias.map((c) => c.chave)), hoje)
             if (!v.ok) return res.status(400).json({ error: v.erro })

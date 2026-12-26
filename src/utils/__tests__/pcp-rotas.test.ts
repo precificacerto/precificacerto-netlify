@@ -146,7 +146,7 @@ describe('GET /api/producao/pcp', () => {
         expect(r.status).toBe(200)
         const obras = r.corpo.obras as Array<Record<string, unknown>>
         expect(obras.map((o) => o.vendaId)).toEqual(['1'])
-        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }], categoriasComMaterial: null })
+        expect(obras[0]).toEqual({ vendaId: '1', codigoDaVenda: 'VD-1', cliente: 'Cliente 1', entrega: '2027-02-10', diasInstalacao: null, itens: [{ descricao: '43-ALU — Cliente', quantidade: 1, familia: 'ALUMINIO' }], categoriasComMaterial: null, fimProducaoManual: null })
         expect(r.corpo.avisos).toEqual([expect.stringContaining('1 venda(s) efetivada(s) sem previsão de entrega')])
         // os filtros: o tenant, o efetivado, o ativo e a ligação ao orçamento
         const s = estado.consultas.find((c) => c.tabela === 'sales')!
@@ -177,7 +177,7 @@ describe('GET /api/producao/pcp', () => {
         estado.erros.pcp_prazo_categoria = { code: 'PGRST205', message: "Could not find the table 'public.pcp_prazo_categoria' in the schema cache" }
         const r = await chamar(rotaDoPcp, 'GET')
         expect(r.status).toBe(200)
-        expect(r.corpo.estrutura).toEqual({ previsao: false, prazos: false, cotacao: false, pedidos: true, instalacao: false })
+        expect(r.corpo.estrutura).toEqual({ previsao: false, prazos: false, cotacao: false, pedidos: true, instalacao: false, fimManual: true })
         expect(r.corpo.obras).toEqual([])
         expect(r.corpo.avisos).toEqual([expect.stringContaining('A estrutura do PCP ainda não foi aplicada no banco (migração 20261224000001')])
     })
@@ -191,7 +191,7 @@ describe('GET /api/producao/pcp', () => {
         r = await chamar(rotaDoPcp, 'GET')
         expect(r.status).toBe(200)
         expect((r.corpo.obras as Array<Record<string, unknown>>).map((o) => [o.vendaId, o.diasInstalacao])).toEqual([['1', null]])
-        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: false })
+        expect(r.corpo.estrutura).toEqual({ previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: false, fimManual: true })
         expect(r.corpo.avisos).toEqual(expect.arrayContaining([expect.stringContaining('Os dias de instalação ainda não são lidos')]))
     })
     it('outra falha do banco é 502 nomeando a tabela, e não um aviso de estrutura', async () => {
