@@ -132,7 +132,7 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         expect(celula(host, 'v3/VIDRO').textContent).toBe('✓ 20/12')
         expect(celula(host, 'v1/PERFIL').getAttribute('data-estado')).toBe('COMPRADO')
         expect(celula(host, 'v1/PERFIL').getAttribute('data-cor')).toBe('#2563eb')
-        expect(celula(host, 'v1/PERFIL').textContent).toBe('comprado rec. 04/01')
+        expect(celula(host, 'v1/PERFIL').textContent).toBe('rec. até 04/01')
         expect(celula(host, 'v1/VIDRO').getAttribute('data-estado')).toBe('AGUARDANDO')
         expect(celula(host, 'v1/VIDRO').getAttribute('data-cor')).toBe('transparent')
         expect(celula(host, 'v1/VIDRO').style.background).toBe('transparent')

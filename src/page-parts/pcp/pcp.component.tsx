@@ -134,8 +134,8 @@ export function abreviarCategoria(rotulo: string): string {
 function textoDaCelula(c: PedidoDeCompra, e: EstadoNoPcp, hoje: string): string {
     const dd = (d: string | null) => (d ? dataBR(d).slice(0, 5) : '')
     if (e === 'RECEBIDO') return `✓ ${dd(c.recebidoEm)}`
-    // "comprado · rec." não cabia em duas linhas no botão de 54 px (o "·" prendia a primeira palavra): sem ele, "comprado" e "rec. dd/mm"
-    if (e === 'COMPRADO') return `comprado rec. ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`
+    // "comprado · rec. dd/mm" não cabe no botão de 54 px ("comprado" sozinho quebra no meio): o azul já diz comprado; o texto, até quando receber
+    if (e === 'COMPRADO') return `rec. até ${dd(limiteNoModo(c, 'RECEBIMENTO')) || '—'}`
     const compra = limiteNoModo(c, 'COMPRA')
     // vencido: a compra (se ainda não comprou e o limite passou) ou, senão, o recebimento
     if (e === 'VENCIDO') return c.status === 'ABERTO' && compra !== null && compra < hoje ? `comprar até ${dd(compra)}` : `receber até ${dd(limiteNoModo(c, 'RECEBIMENTO'))}`
