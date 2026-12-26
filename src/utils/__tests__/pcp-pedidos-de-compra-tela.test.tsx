@@ -122,8 +122,13 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         expect(textos(host, HOJE, 'RECEBER')).toEqual([['Receber Perfil · p/ 18/01 · venceu 15/12', '#dc2626']])
         // o vidro da Bia já recebido: verde em todos os dias que ainda vêm; o perfil dela a receber, cinza
         expect(textos(host, '2027-01-10', 'ORCAR')).toEqual([['Orçar Vidro · p/ 10/02 · até 15/01', '#16a34a']])
-        expect(textos(host, '2027-01-10', 'RECEBER')).toEqual([['Receber Perfil · p/ 10/02', '#9ca3af']])
-        expect(textos(host, '2027-01-04', 'RECEBER')).toEqual([['Receber Vidro · p/ 18/01', '#9ca3af']])
+        // não comprados com a compra já na época (ou vencida): o receber fica amarelo
+        expect(textos(host, '2027-01-10', 'RECEBER')).toEqual([['Receber Perfil · p/ 10/02', '#eab308']])
+        expect(textos(host, '2027-01-04', 'RECEBER')).toEqual([['Receber Vidro · p/ 18/01', '#eab308']])
+        // o estilo inteiro do material vem da função única: no amarelo, o texto escuro; nos cheios, a borda transparente
+        const amarelo = chips(host, '2027-01-04', 'RECEBER')[0]
+        expect([amarelo.style.background, amarelo.style.color, amarelo.style.border]).toEqual(['rgb(234, 179, 8)', 'rgb(17, 24, 39)', '1px solid transparent'])
+        expect(amarelo.getAttribute('data-estado')).toBe('EPOCA_DE_COMPRAR')
         // o nome do cliente não está em nenhum chip de tarefa (o literal vem dos dados, e a busca é no texto de cada chip)
         const nomes = DADOS.pedidos.map((p) => p.cliente as string)
         const todos = Array.from(host.querySelectorAll('[data-tarefa]')).map((c) => c.textContent ?? '')
@@ -232,6 +237,14 @@ describe('a agenda do comprador: um dia por linha; o cliente só na entrega, na 
         // no papel, o fundo claro e o texto escuro (a tela é escura)
         expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }')
         expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha [data-entrega-da-venda] strong')
+        // o "aguardando prazo" (transparente) mantém a borda visível na folha clara
+        expect(folha.querySelector('style')?.textContent).toContain('.pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }')
+        // a legenda dos CINCO estados, na mesma ordem e com a mesma função de estilo do PCP
+        const legenda = Array.from(host.querySelectorAll('[data-legenda] [data-legenda-do-estado]')) as HTMLElement[]
+        expect(legenda.map((e) => [e.getAttribute('data-estado'), e.textContent, e.style.background])).toEqual([
+            ['AGUARDANDO', 'aguardando prazo', 'transparent'], ['EPOCA_DE_COMPRAR', 'época de comprar', 'rgb(234, 179, 8)'], ['COMPRADO', 'comprado', 'rgb(37, 99, 235)'],
+            ['RECEBIDO', 'na empresa', 'rgb(22, 163, 74)'], ['VENCIDO', 'prazo vencido', 'rgb(220, 38, 38)'],
+        ])
         const print = jest.fn()
         ;(window as unknown as { print: () => void }).print = print
         await act(async () => { (host.querySelector('[data-imprimir-pedidos]') as HTMLElement).click() })

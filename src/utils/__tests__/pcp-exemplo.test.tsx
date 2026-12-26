@@ -56,9 +56,11 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         expect(p.find((x) => x.chave.endsWith('3/PERFIL'))!.status).toBe('ABERTO')
         expect(estado(4, 'PERFIL')).toBe('COMPRADO')
         expect(estado(2, 'VIDRO')).toBe('RECEBIDO')
-        expect(estado(5, 'VIDRO')).toBe('NAO_COMPRADO')
+        expect(estado(5, 'VIDRO')).toBe('AGUARDANDO')
+        expect(estado(8, 'PERFIL')).toBe('EPOCA_DE_COMPRAR')
         const contagem = p.reduce<Record<string, number>>((a, x) => ({ ...a, [estadoNoPcp(x, HOJE)]: (a[estadoNoPcp(x, HOJE)] ?? 0) + 1 }), {})
-        expect(Object.keys(contagem).sort()).toEqual(['COMPRADO', 'NAO_COMPRADO', 'RECEBIDO', 'VENCIDO'])
+        // os CINCO estados aparecem no exemplo (26/12/2026)
+        expect(Object.keys(contagem).sort()).toEqual(['AGUARDANDO', 'COMPRADO', 'EPOCA_DE_COMPRAR', 'RECEBIDO', 'VENCIDO'])
     })
     // 25/12/2026: "15/04 eu entrego o cliente Joãozinho. Em 15/02 vai estar mencionado que deve ser feito o orçamento daquele material" — a venda
     // 10 prova o caso pelo mesmo motor: 5 dias de instalação (10 a 14/04), a produção em 09/04, e os prazos do Perfil contando de 09/04
@@ -71,7 +73,7 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         )
         expect(dia('2027-04-09').producao.map((m) => m.venda.codigoDaVenda)).toEqual(['EX-10'])
         const perfil = (d: string, tipo: 'ORCAR' | 'COMPRAR' | 'RECEBER') => dia(d).tarefas[tipo].filter((t) => t.pedido.codigoDaVenda === 'EX-10' && t.pedido.categoria === 'PERFIL')
-        expect(perfil('2027-02-15', 'ORCAR').map((t) => [t.ate, t.cor])).toEqual([['2027-02-20', 'NAO_COMPRADO']])
+        expect(perfil('2027-02-15', 'ORCAR').map((t) => [t.ate, t.cor])).toEqual([['2027-02-20', 'AGUARDANDO']])
         expect(perfil('2027-02-20', 'COMPRAR')).toHaveLength(1)
         expect(perfil('2027-03-05', 'RECEBER')).toHaveLength(1)
         expect(a.codigos.has(idDoExemplo(10))).toBe(false)
@@ -80,7 +82,7 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
     it('a venda 8: o Perfil começa a orçar HOJE e vai até o limite de compra, 5 dias depois; a 5 e a 9 entregam no mesmo dia e levam o código', () => {
         const a = agendaDoComprador(pedidosDoExemplo(HOJE), HOJE)
         const orcar = a.dias.find((x) => x.dia === HOJE)!.tarefas.ORCAR.find((t) => t.pedido.codigoDaVenda === 'EX-8' && t.pedido.categoria === 'PERFIL')!
-        expect([orcar.dia, orcar.ate, orcar.desde, orcar.cor]).toEqual([HOJE, '2026-12-30', null, 'NAO_COMPRADO'])
+        expect([orcar.dia, orcar.ate, orcar.desde, orcar.cor]).toEqual([HOJE, '2026-12-30', null, 'EPOCA_DE_COMPRAR'])
         expect([...a.codigos.values()].sort()).toEqual(['EX-5', 'EX-9'])
     })
     it('a ação no exemplo usa a MESMA transição da rota: comprar, receber antes da compra recusa, reabrir', () => {
@@ -156,7 +158,7 @@ describe('o botão na tela', () => {
         expect(celula(hoje, 'ORCAR').querySelector(`[data-tarefa="${idDoExemplo(8)}/PERFIL/ORCAR"]`)).not.toBeNull()
         const chave = 'e0000000-0000-4000-8000-000000000005/VIDRO'
         const cores = () => Array.from(host.querySelectorAll(`[data-tarefa^="${chave}/"]`)).map((b) => [b.getAttribute('data-tipo'), b.getAttribute('data-cor')])
-        expect(cores()).toEqual([['ORCAR', '#9ca3af'], ['COMPRAR', '#9ca3af'], ['RECEBER', '#9ca3af']])
+        expect(cores()).toEqual([['ORCAR', 'transparent'], ['COMPRAR', 'transparent'], ['RECEBER', 'transparent']])
         await act(async () => { (host.querySelector(`[data-tarefa="${chave}/COMPRAR"]`) as HTMLElement).click() })
         await act(async () => { (document.querySelector(`[data-painel-da-categoria="${chave}"] [data-acao="COMPRAR"]`) as HTMLElement).click() })
         // comprado: as tarefas do vidro ficam azuis, cada uma no seu dia (a de receber aguarda)

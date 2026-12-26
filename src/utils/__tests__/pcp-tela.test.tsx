@@ -106,8 +106,17 @@ describe('o PCP: uma visão só, DATA | DIA DA SEMANA | CLIENTE | categorias, qu
         expect(celula(host, 'v1/PERFIL').getAttribute('data-estado')).toBe('COMPRADO')
         expect(celula(host, 'v1/PERFIL').getAttribute('data-cor')).toBe('#2563eb')
         expect(celula(host, 'v1/PERFIL').textContent).toBe('comprado · rec. 10/01')
-        expect(celula(host, 'v1/VIDRO').getAttribute('data-estado')).toBe('NAO_COMPRADO')
-        expect(celula(host, 'v1/VIDRO').getAttribute('data-cor')).toBe('#9ca3af')
+        expect(celula(host, 'v1/VIDRO').getAttribute('data-estado')).toBe('AGUARDANDO')
+        expect(celula(host, 'v1/VIDRO').getAttribute('data-cor')).toBe('transparent')
+        expect(celula(host, 'v1/VIDRO').style.background).toBe('transparent')
+        // o estilo inteiro vem da função única: o texto e a borda (transparente nos cheios, para o tamanho não mudar)
+        expect([celula(host, 'v3/VIDRO').style.color, celula(host, 'v3/VIDRO').style.border]).toEqual(['rgb(255, 255, 255)', '1px solid transparent'])
+        // 26/12/2026: a legenda com os CINCO estados, cada um com o estilo da mesma função dos Pedidos
+        const legenda = Array.from(host.querySelectorAll('[data-legenda-do-pcp] [data-legenda-do-estado]')) as HTMLElement[]
+        expect(legenda.map((e) => [e.getAttribute('data-estado'), e.textContent])).toEqual([
+            ['RECEBIDO', 'Na empresa'], ['COMPRADO', 'Comprado'], ['EPOCA_DE_COMPRAR', 'Época de comprar'], ['VENCIDO', 'Prazo vencido'], ['AGUARDANDO', 'Aguardando prazo'],
+        ])
+        expect(legenda.map((e) => e.style.background)).toEqual(['rgb(22, 163, 74)', 'rgb(37, 99, 235)', 'rgb(234, 179, 8)', 'rgb(220, 38, 38)', 'transparent'])
         expect(celula(host, 'v1/VIDRO').textContent).toBe('comprar até 15/01')
         expect(celula(host, 'v1/FERRAGENS').textContent).toBe('sem prazo')
         // Zeca: perfil com o limite de compra em 22/12 (vencido) e não comprado

@@ -5,7 +5,7 @@
  */
 import { type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import {
-    AVISO_PEDIDOS_SEM_ESTRUTURA, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, agendaDoComprador, corDoEstado, marcosDaObra, tarefasDoPedido, vendaEntregue, vendasEmAberto, estadoNoPcp, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
+    AVISO_PEDIDOS_SEM_ESTRUTURA, ORDEM_DOS_ESTADOS, estiloDoEstado, destaqueDoPedido, limiteNoModo, COR_DO_ESTADO_NO_PCP, agendaDoComprador, corDoEstado, marcosDaObra, tarefasDoPedido, vendaEntregue, vendasEmAberto, estadoNoPcp, montarPedidos, pedidosPorVenda, proximoEstado, validarAcao,
     type EstadoNoPcp, type PedidoDeCompra,
 } from '@/utils/pcp/pedidos-de-compra'
 
@@ -159,10 +159,24 @@ describe('o estado no PCP (a régua das duas telas)', () => {
         expect(estadoNoPcp(vidro('ABERTO', '2027-01-10'), HOJE)).toBe('VENCIDO')
         expect(estadoNoPcp(vidro('COMPRADO', '2027-01-01'), HOJE)).toBe('VENCIDO')
         expect(estadoNoPcp(vidro('COMPRADO'), HOJE)).toBe('COMPRADO')
-        expect(estadoNoPcp(vidro('ABERTO'), HOJE)).toBe('NAO_COMPRADO')
+        // não comprado: antes do início da cotação (11/01), AGUARDANDO; da cotação ao limite de compra, ÉPOCA DE COMPRAR
+        expect(estadoNoPcp(vidro('ABERTO'), HOJE)).toBe('AGUARDANDO')
+        expect(estadoNoPcp(vidro('ABERTO', '2027-01-20'), HOJE)).toBe('EPOCA_DE_COMPRAR')
+        expect(estadoNoPcp(vidro('ABERTO', '2027-01-20'), '2026-12-19')).toBe('AGUARDANDO')
+        expect(estadoNoPcp(vidro('ABERTO', '2027-01-20'), '2026-12-20')).toBe('EPOCA_DE_COMPRAR')
+        // sem dias de cotação, a época é o próprio dia do limite de compra; sem prazo nenhum, aguarda
+        const [perfil] = montarPedidos([obra(V1, 'Ana', '2027-02-10')], ['PERFIL'], [PERFIL], [], HOJE)
+        expect([estadoNoPcp(perfil, '2026-12-20'), estadoNoPcp(perfil, '2026-12-21')]).toEqual(['AGUARDANDO', 'EPOCA_DE_COMPRAR'])
+        const [sem] = montarPedidos([obra(V1, 'Ana', '2027-02-10')], ['FERRAGENS'], [], [], HOJE)
+        expect(estadoNoPcp(sem, HOJE)).toBe('AGUARDANDO')
         // o limite de compra vence só se não comprado; comprado com a compra vencida e o recebimento no prazo é azul
         expect(estadoNoPcp(vidro('COMPRADO', '2027-01-15'), HOJE)).toBe('COMPRADO')
-        expect(COR_DO_ESTADO_NO_PCP).toEqual({ RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' })
+        expect(COR_DO_ESTADO_NO_PCP).toEqual({ RECEBIDO: '#16a34a', COMPRADO: '#2563eb', EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: 'transparent' })
+        // 26/12/2026: o aguardando é transparente, com a borda fina na MESMA cor do texto; os cheios têm a borda transparente (o mesmo tamanho)
+        expect(estiloDoEstado('AGUARDANDO')).toEqual({ background: 'transparent', color: 'var(--color-text-secondary)', border: '1px solid var(--color-text-secondary)' })
+        expect(estiloDoEstado('EPOCA_DE_COMPRAR')).toEqual({ background: '#eab308', color: '#111827', border: '1px solid transparent' })
+        expect(estiloDoEstado('VENCIDO')).toEqual({ background: '#dc2626', color: '#ffffff', border: '1px solid transparent' })
+        expect(ORDEM_DOS_ESTADOS).toEqual(['AGUARDANDO', 'EPOCA_DE_COMPRAR', 'COMPRADO', 'RECEBIDO', 'VENCIDO'])
     })
 })
 
@@ -177,13 +191,13 @@ describe('as tarefas do comprador: orçar, comprar e receber, cada uma no seu di
         return p
     }
     const resumo = (p: PedidoDeCompra) => tarefasDoPedido(p, HOJE).map((t) => [t.tipo, t.dia, t.ate, t.desde, t.venceu, t.cor])
-    it('o caso dele: entrega 15/04, 5 dias de instalação → produção 09/04; orçar de 15/02 até 20/02, comprar 20/02, receber 05/03 — cinza', () => {
+    it('o caso dele: entrega 15/04, 5 dias de instalação → produção 09/04; orçar de 15/02 até 20/02, comprar 20/02, receber 05/03 — aguardando prazo', () => {
         const p = cel('2027-04-15', 5)
         expect([p.inicioInstalacao, p.fimProducao]).toEqual(['2027-04-10', '2027-04-09'])
         expect(resumo(p)).toEqual([
-            ['ORCAR', '2027-02-15', '2027-02-20', null, null, 'NAO_COMPRADO'],
-            ['COMPRAR', '2027-02-20', null, null, null, 'NAO_COMPRADO'],
-            ['RECEBER', '2027-03-05', null, null, null, 'NAO_COMPRADO'],
+            ['ORCAR', '2027-02-15', '2027-02-20', null, null, 'AGUARDANDO'],
+            ['COMPRAR', '2027-02-20', null, null, null, 'AGUARDANDO'],
+            ['RECEBER', '2027-03-05', null, null, null, 'AGUARDANDO'],
         ])
     })
     it('comprado: as tarefas que ainda vêm ficam AZUIS (a de receber aguarda); recebido: VERDES', () => {
@@ -201,20 +215,21 @@ describe('as tarefas do comprador: orçar, comprar e receber, cada uma no seu di
     })
     it('o orçar começado antes de hoje, ainda aberto, cai em hoje com "desde"; sem dias de cotação, não há orçar; sem prazo, nenhuma tarefa', () => {
         // a compra em 26/12: produção 12/02 (entrega 13/02 sem instalação); a cotação desde 21/12
-        expect(resumo(cel('2027-02-13', null))[0]).toEqual(['ORCAR', HOJE, '2026-12-26', '2026-12-21', null, 'NAO_COMPRADO'])
+        expect(resumo(cel('2027-02-13', null))[0]).toEqual(['ORCAR', HOJE, '2026-12-26', '2026-12-21', null, 'EPOCA_DE_COMPRAR'])
         expect(resumo(cel('2027-04-15', 5, 'ABERTO', PERFIL)).map((x) => x[0])).toEqual(['COMPRAR', 'RECEBER'])
         const [sem] = montarPedidos([obra(V1, 'Ana', '2027-02-01')], ['FERRAGENS'], [], [], HOJE)
         expect(tarefasDoPedido(sem, HOJE)).toEqual([])
     })
-    it('a cor da tarefa e a da célula do PCP são a MESMA função, nos quatro estados', () => {
+    it('a cor da tarefa e a da célula do PCP são a MESMA função, nos cinco estados', () => {
         const casos: Array<[PedidoDeCompra, EstadoNoPcp]> = [
-            [cel('2027-04-15', 5), 'NAO_COMPRADO'], [cel('2027-01-20', null), 'VENCIDO'], [cel('2027-04-15', 5, 'COMPRADO'), 'COMPRADO'], [cel('2027-04-15', 5, 'RECEBIDO'), 'RECEBIDO'],
+            [cel('2027-04-15', 5), 'AGUARDANDO'], [cel('2027-02-13', null), 'EPOCA_DE_COMPRAR'], [cel('2027-01-20', null), 'VENCIDO'], [cel('2027-04-15', 5, 'COMPRADO'), 'COMPRADO'], [cel('2027-04-15', 5, 'RECEBIDO'), 'RECEBIDO'],
         ]
         for (const [p, esperado] of casos) {
             const comprar = tarefasDoPedido(p, HOJE).find((t) => t.tipo === 'COMPRAR')!
             expect(estadoNoPcp(p, HOJE)).toBe(esperado)
             expect(comprar.cor).toBe(esperado)
             expect(corDoEstado(comprar.cor)).toBe(corDoEstado(estadoNoPcp(p, HOJE)))
+            expect(estiloDoEstado(comprar.cor)).toEqual(estiloDoEstado(estadoNoPcp(p, HOJE)))
         }
     })
 })

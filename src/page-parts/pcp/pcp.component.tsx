@@ -17,7 +17,7 @@ import {
     FRASE_SEM_PRAZO, LIMITE_DE_DIAS, dataBR, diaDaSemana, montarCalendario, resumoDasCompras,
     type ObraDoPcp, type PrazoDaCategoria,
 } from '@/utils/pcp/datas-do-pcp'
-import { COR_DO_ESTADO_NO_PCP, estadoNoPcp, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
+import { COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
 export type DadosDoPcp = {
     hoje: string
@@ -108,9 +108,14 @@ function Prazos({ dados, aoGravar }: { dados: DadosDoPcp; aoGravar: (prazos: Pra
     )
 }
 
-/** As cores definidas pelo dono do produto (24/12/2026): "verde recebido, azul comprado, cinza não comprado, vermelho prazo vencido". */
+/**
+ * As cores do dono do produto (24/12 e 26/12/2026): verde na empresa, azul comprado, amarelo época de comprar, vermelho prazo vencido, e o
+ * transparente com a borda fina para o que ainda aguarda o prazo — pela MESMA função dos Pedidos (`estiloDoEstado`).
+ */
 export const COR_NO_PCP = COR_DO_ESTADO_NO_PCP
-export const ROTULO_NO_PCP: Record<EstadoNoPcp, string> = { RECEBIDO: 'Na empresa', COMPRADO: 'Comprado', NAO_COMPRADO: 'Não comprado', VENCIDO: 'Prazo vencido' }
+export const ROTULO_NO_PCP: Record<EstadoNoPcp, string> = {
+    RECEBIDO: 'Na empresa', COMPRADO: 'Comprado', EPOCA_DE_COMPRAR: 'Época de comprar', VENCIDO: 'Prazo vencido', AGUARDANDO: 'Aguardando prazo',
+}
 
 /** O rótulo curto da categoria para caber na folha: até 6 letras fica; senão as 4 primeiras da primeira palavra e um ponto ("Persianas" → "Pers."). */
 export function abreviarCategoria(rotulo: string): string {
@@ -152,6 +157,7 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha .ant-table, .pcp-folha .ant-table-thead > tr > th, .pcp-folha .ant-table-tbody > tr > td { background: #fff !important; color: #111827 !important; }
   .pcp-folha [data-legenda], .pcp-folha [data-legenda-do-pcp], .pcp-folha [data-entrega-da-venda],
   .pcp-folha [data-entrega-da-venda] strong, .pcp-folha [data-entrega-da-venda] span:not([data-situacao-do-pedido]) { color: #111827 !important; }
+  .pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }
   .pcp-folha [data-tarefa], .pcp-folha [data-marco], .pcp-folha [data-entrega-da-venda], .pcp-folha [data-mais] { font-size: 8px !important; }
 }
 .pcp-folha .pcp-rotulo-curto { display: none; }
@@ -194,7 +200,7 @@ function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
                     const e = estadoNoPcp(c, dados.hoje)
                     return (
                         <div data-celula-do-pcp={c.chave} data-estado={e} data-cor={COR_NO_PCP[e]} title={ROTULO_NO_PCP[e]}
-                            style={{ background: COR_NO_PCP[e], color: '#fff', borderRadius: 3, padding: '1px 3px', fontSize: 11, lineHeight: 1.25 }}>
+                            style={{ ...estiloDoEstado(e), borderRadius: 3, padding: '0 3px', fontSize: 11, lineHeight: 1.25 }}>
                             {textoDaCelula(c, e, dados.hoje)}
                         </div>
                     )
@@ -207,8 +213,8 @@ function QuadroDoPcp({ dados }: { dados: DadosDoPcp }) {
             <style>{REGRA_DE_IMPRESSAO}</style>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }} data-legenda-do-pcp="">
                 <strong style={{ marginRight: 8 }}>PCP — {dataBR(dados.hoje)}</strong>
-                {(['RECEBIDO', 'COMPRADO', 'NAO_COMPRADO', 'VENCIDO'] as const).map((e) => (
-                    <span key={e} style={{ background: COR_NO_PCP[e], color: '#fff', borderRadius: 4, padding: '1px 8px', fontSize: 12 }}>{ROTULO_NO_PCP[e]}</span>
+                {(['RECEBIDO', 'COMPRADO', 'EPOCA_DE_COMPRAR', 'VENCIDO', 'AGUARDANDO'] as const).map((e) => (
+                    <span key={e} data-legenda-do-estado={e} data-estado={e} style={{ ...estiloDoEstado(e), borderRadius: 4, padding: '0 8px', fontSize: 12 }}>{ROTULO_NO_PCP[e]}</span>
                 ))}
                 <span data-resumo-do-pcp="" style={{ fontSize: 12, color: 'var(--color-neutral-500)' }}>
                     · compras vencidas {resumo.compra.VENCIDO}, hoje {resumo.compra.HOJE}, próximos 7 dias {resumo.compra.PROXIMO} · recebimentos vencidos {resumo.recebimento.VENCIDO}

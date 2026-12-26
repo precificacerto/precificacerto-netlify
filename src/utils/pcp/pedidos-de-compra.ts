@@ -151,18 +151,49 @@ export function limiteNoModo(p: Pick<PedidoDeCompra, 'limiteCompra' | 'limiteRec
 
 
 /**
- * A CÉLULA DO PCP (dono do produto, 24/12/2026): "Cada célula diz se o material daquela categoria JÁ ESTÁ NA EMPRESA ou não" e "o PCP já fica
- * verde, já recebido". VERDE = recebido; VERMELHO = algum limite vencido sem efetivar (compra vencida sem comprar, ou recebimento vencido sem
- * receber — "ir atrás do material"); AZUL = comprado, aguardando; CINZA = não comprado (no prazo, ou sem prazo configurado).
+ * O ESTADO DA CÉLULA (do PCP) E DA TAREFA (dos Pedidos) — uma régua só para as duas telas. Dono do produto, 24/12/2026: "verde recebido, azul
+ * comprado, [...] vermelho prazo vencido"; e 26/12/2026: "se tiver na época de comprar, fica amarelo [...] Se ele não chegou na época de comprar,
+ * tem que ficar na cor transparente, que seria o tom do fundo, só fazendo a bordinha na mesma cor da escrita — no sentido de prazo aguardando".
+ *  - RECEBIDO (na empresa): VERDE;
+ *  - VENCIDO (algum limite passou sem efetivar: a compra sem comprar, ou o recebimento sem receber — "ir atrás do material"): VERMELHO;
+ *  - COMPRADO (aguardando a entrega do fornecedor): AZUL;
+ *  - ÉPOCA DE COMPRAR (não comprado, de o início da cotação até o limite de compra; sem dias de cotação, o próprio dia do limite): AMARELO;
+ *  - AGUARDANDO (não comprado e ainda antes da época; e também sem prazo configurado, que não tem época a mostrar): TRANSPARENTE — o fundo do
+ *    tema, uma borda fina na cor do texto, e o texto neutro.
  */
-export type EstadoNoPcp = 'RECEBIDO' | 'VENCIDO' | 'COMPRADO' | 'NAO_COMPRADO'
-/** A cor de cada estado — a ÚNICA régua das duas telas (a célula do PCP e a barra dos Pedidos): "verde recebido, azul comprado, cinza não comprado, vermelho prazo vencido". */
-export const COR_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb', NAO_COMPRADO: '#9ca3af', VENCIDO: '#dc2626' }
+export type EstadoNoPcp = 'RECEBIDO' | 'VENCIDO' | 'COMPRADO' | 'EPOCA_DE_COMPRAR' | 'AGUARDANDO'
+export const ORDEM_DOS_ESTADOS: readonly EstadoNoPcp[] = ['AGUARDANDO', 'EPOCA_DE_COMPRAR', 'COMPRADO', 'RECEBIDO', 'VENCIDO']
+/** A cor de fundo de cada estado; a do AGUARDANDO é transparente (o fundo do tema aparece). */
+export const COR_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = {
+    RECEBIDO: '#16a34a', COMPRADO: '#2563eb', EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: 'transparent',
+}
+/** A cor do texto sobre cada fundo: o amarelo pede texto escuro; o transparente, o tom neutro do tema (e a borda na mesma cor). */
+export const TEXTO_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = {
+    RECEBIDO: '#ffffff', COMPRADO: '#ffffff', EPOCA_DE_COMPRAR: '#111827', VENCIDO: '#ffffff', AGUARDANDO: 'var(--color-text-secondary)',
+}
+export const ROTULO_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = {
+    AGUARDANDO: 'aguardando prazo', EPOCA_DE_COMPRAR: 'época de comprar', COMPRADO: 'comprado', RECEBIDO: 'na empresa', VENCIDO: 'prazo vencido',
+}
 export const corDoEstado = (e: EstadoNoPcp): string => COR_DO_ESTADO_NO_PCP[e]
-export function estadoNoPcp(p: Pick<PedidoDeCompra, 'status' | 'limiteCompra' | 'limiteRecebimento'>, hoje: string): EstadoNoPcp {
+/**
+ * O ESTILO de um estado, o mesmo na célula do PCP, no material dos Pedidos e nas legendas das duas telas. A borda tem sempre 1px (transparente
+ * nos estados cheios), para que o transparente não mude o tamanho de nada.
+ */
+export function estiloDoEstado(e: EstadoNoPcp): { background: string; color: string; border: string } {
+    const texto = TEXTO_DO_ESTADO_NO_PCP[e]
+    return { background: COR_DO_ESTADO_NO_PCP[e], color: texto, border: `1px solid ${e === 'AGUARDANDO' ? texto : 'transparent'}` }
+}
+
+/** Não comprado: a ÉPOCA DE COMPRAR começa no início da cotação (sem cotação, no limite de compra); antes dela, e sem prazo, AGUARDANDO. */
+export function epocaDeComprar(p: Pick<PedidoDeCompra, 'inicioCotacao' | 'limiteCompra'>, hoje: string): boolean {
+    const inicio = p.inicioCotacao.estado === 'DATA' ? p.inicioCotacao.data : p.limiteCompra.estado === 'DATA' ? p.limiteCompra.data : null
+    return inicio !== null && diasAte(inicio, hoje) <= 0
+}
+export function estadoNoPcp(p: Pick<PedidoDeCompra, 'status' | 'inicioCotacao' | 'limiteCompra' | 'limiteRecebimento'>, hoje: string): EstadoNoPcp {
     if (p.status === 'RECEBIDO') return 'RECEBIDO'
     if (destaqueDoPedido(p, 'COMPRA', hoje) === 'VENCIDO' || destaqueDoPedido(p, 'RECEBIMENTO', hoje) === 'VENCIDO') return 'VENCIDO'
-    return p.status === 'COMPRADO' ? 'COMPRADO' : 'NAO_COMPRADO'
+    if (p.status === 'COMPRADO') return 'COMPRADO'
+    return epocaDeComprar(p, hoje) ? 'EPOCA_DE_COMPRAR' : 'AGUARDANDO'
 }
 
 // ── A AGENDA DO COMPRADOR (a tela dos Pedidos) ────────────────────────────────────────────────────────────────────────────────────────
@@ -191,8 +222,8 @@ export function vendasEmAberto(celulas: readonly PedidoDeCompra[], hoje: string)
  *    (ou zero), não há tarefa de orçar;
  *  - COMPRAR: no dia do limite de compra;
  *  - RECEBER: no dia do limite de recebimento.
- * A COR é a da régua do PCP (`corDoEstado`): o material recebido é verde em todas; comprado, azul (inclusive a de receber, que aguarda); não
- * comprado, cinza; e a tarefa cujo limite passou sem ser feita é VERMELHA e sobe para HOJE com "venceu dd/mm". A de orçar vencida não se
+ * A COR é a da régua do PCP (`estiloDoEstado`): o material recebido é verde em todas; comprado, azul (inclusive a de receber, que aguarda); não
+ * comprado, amarelo na época de comprar e transparente antes dela (aguardando prazo); e a tarefa cujo limite passou sem ser feita é VERMELHA e sobe para HOJE com "venceu dd/mm". A de orçar vencida não se
  * repete: o limite dela é o mesmo da de comprar, que já aparece vencida. A tarefa já feita cujo dia passou não aparece.
  */
 export type TipoDeTarefa = 'ORCAR' | 'COMPRAR' | 'RECEBER'
@@ -223,7 +254,7 @@ export function tarefasDoPedido(p: PedidoDeCompra, hoje: string): Tarefa[] {
         const vencida = !feita && diasAte(limite, hoje) < 0
         if (vencida && tipo === 'ORCAR') return
         if (feita && diasAte(inicio, hoje) < 0) return
-        const cor: EstadoNoPcp = p.status === 'RECEBIDO' ? 'RECEBIDO' : vencida ? 'VENCIDO' : p.status === 'COMPRADO' ? 'COMPRADO' : 'NAO_COMPRADO'
+        const cor: EstadoNoPcp = p.status === 'RECEBIDO' ? 'RECEBIDO' : vencida ? 'VENCIDO' : p.status === 'COMPRADO' ? 'COMPRADO' : epocaDeComprar(p, hoje) ? 'EPOCA_DE_COMPRAR' : 'AGUARDANDO'
         const antes = diasAte(inicio, hoje) < 0
         fora.push({
             chave: `${p.chave}/${tipo}`, tipo, pedido: p, dia: antes ? hoje : inicio, ate,

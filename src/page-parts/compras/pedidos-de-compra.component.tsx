@@ -21,8 +21,8 @@ import { Alert, Button, DatePicker, Modal, Popover, Space } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { dataBR, diaDaSemana } from '@/utils/pcp/datas-do-pcp'
 import {
-    agendaDoComprador, corDoEstado, TIPOS_DE_TAREFA,
-    type Acao, type EstadoNoPcp, type MarcoDaObra, type PedidoDaVenda, type PedidoDeCompra, type Tarefa, type TipoDeTarefa,
+    agendaDoComprador, corDoEstado, estiloDoEstado, ORDEM_DOS_ESTADOS, ROTULO_DO_ESTADO_NO_PCP, TIPOS_DE_TAREFA,
+    type Acao, type MarcoDaObra, type PedidoDaVenda, type PedidoDeCompra, type Tarefa, type TipoDeTarefa,
 } from '@/utils/pcp/pedidos-de-compra'
 import { REGRA_DE_IMPRESSAO } from '@/page-parts/pcp/pcp.component'
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
@@ -145,8 +145,6 @@ export const TEMA = {
 } as const
 /** Os marcos da obra (não são estado de compra): fora da régua do PCP, legíveis no escuro. */
 export const COR_DOS_MARCOS = { INSTALACAO: { fundo: '#c4b5fd', texto: '#2e1065' }, PRODUCAO: { fundo: '#64748b', texto: '#f8fafc' } } as const
-/** O texto do chip sobre a cor da régua: o cinza claro pede texto escuro; o resto, branco. */
-const TEXTO_SOBRE: Record<EstadoNoPcp, string> = { NAO_COMPRADO: '#111827', COMPRADO: '#ffffff', RECEBIDO: '#ffffff', VENCIDO: '#ffffff' }
 /**
  * A ALTURA PADRÃO (25/12/2026: "as linhas têm que ter tudo a mesma altura, padrão; no máximo o domingo com uma dimensão menor [...] uma linha
  * um pouco mais escura, que faz a divisão de 7 dias"): toda linha de dia tem a mesma altura, inclusive as vazias; o domingo, um pouco menor e
@@ -174,7 +172,8 @@ const COLUNAS = [
 
 /** Uma linha da célula: o conteúdo numa linha só, cortado com reticências (o texto inteiro no `title`). */
 const umaLinha: React.CSSProperties = {
-    display: 'block', height: ALTURA_DO_CHIP - 2, lineHeight: `${ALTURA_DO_CHIP - 2}px`, marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden',
+    // border-box: a borda fina do "aguardando prazo" não muda a altura
+    display: 'block', boxSizing: 'border-box', height: ALTURA_DO_CHIP - 2, lineHeight: `${ALTURA_DO_CHIP - 4}px`, marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden',
     textOverflow: 'ellipsis', borderRadius: 3, padding: '0 5px', fontSize: 11,
 }
 
@@ -222,10 +221,10 @@ export function AgendaDoComprador({ dados, aoAgir, lerMateriais }: Props) {
         const extra = t.venceu ? ` · venceu ${ddmm(t.venceu)}` : t.desde ? ` · desde ${ddmm(t.desde)}${t.ate ? ` até ${ddmm(t.ate)}` : ''}` : t.ate ? ` · até ${ddmm(t.ate)}` : ''
         const texto = `${ROTULO_DA_TAREFA[t.tipo]} ${rotulo(p.categoria)} · ${paraA(p.vendaId, p.entrega)}${extra}`
         return (
-            <span key={t.chave} data-tarefa={t.chave} data-tipo={t.tipo} data-cor={cor} data-venda={p.vendaId} role="button" tabIndex={0}
+            <span key={t.chave} data-tarefa={t.chave} data-tipo={t.tipo} data-estado={t.cor} data-cor={cor} data-venda={p.vendaId} role="button" tabIndex={0}
                 onClick={() => setAberta(p)} onKeyDown={(e) => { if (e.key === 'Enter') setAberta(p) }} {...realce(p.vendaId)}
                 title={`${texto} — obra de ${p.cliente ?? 'cliente não informado'} (entrega ${dataBR(p.entrega)})`}
-                style={{ ...umaLinha, cursor: 'pointer', background: cor, color: TEXTO_SOBRE[t.cor] }}>
+                style={{ ...umaLinha, cursor: 'pointer', ...estiloDoEstado(t.cor) }}>
                 {texto}
             </span>
         )
@@ -273,10 +272,7 @@ export function AgendaDoComprador({ dados, aoAgir, lerMateriais }: Props) {
             <style>{REGRA_DE_IMPRESSAO}</style>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12, color: TEMA.texto }} data-legenda="">
                 <strong style={{ marginRight: 6 }}>Pedidos — {dataBR(dados.hoje)}</strong>
-                <span style={{ ...legenda, background: corDoEstado('NAO_COMPRADO'), color: TEXTO_SOBRE.NAO_COMPRADO }}>a fazer (não comprado)</span>
-                <span style={{ ...legenda, background: corDoEstado('COMPRADO'), color: TEXTO_SOBRE.COMPRADO }}>comprado</span>
-                <span style={{ ...legenda, background: corDoEstado('RECEBIDO'), color: TEXTO_SOBRE.RECEBIDO }}>recebido (na empresa)</span>
-                <span style={{ ...legenda, background: corDoEstado('VENCIDO'), color: TEXTO_SOBRE.VENCIDO }}>vencido</span>
+                {ORDEM_DOS_ESTADOS.map((e) => <span key={e} data-legenda-do-estado={e} data-estado={e} style={{ ...legenda, ...estiloDoEstado(e) }}>{ROTULO_DO_ESTADO_NO_PCP[e]}</span>)}
                 <span data-legenda-dos-marcos="" style={{ ...legenda, background: COR_DOS_MARCOS.INSTALACAO.fundo, color: COR_DOS_MARCOS.INSTALACAO.texto }}>instalação</span>
                 <span style={{ ...legenda, background: COR_DOS_MARCOS.PRODUCAO.fundo, color: COR_DOS_MARCOS.PRODUCAO.texto }}>fim da produção</span>
                 <span className="pcp-nao-imprime" style={{ color: TEMA.textoFraco }}>clique num material para comprar, receber, reabrir ou ver a lista; passe o mouse para achar a obra</span>

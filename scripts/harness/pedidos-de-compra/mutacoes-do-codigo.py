@@ -19,7 +19,8 @@ trecho novo (e a I12, a indentação nova); entraram 26 (J1–J26; a instalaçã
 Sétima rodada (25/12/2026: a agenda vertical do comprador e o cronograma entrega → instalação → produção): a grade de dois eixos saiu, e
 com ela as mutações dela (I2, I3, I4, I5, I6, I8, I9, I10, I11, I12, I13, I14, I17, J1, J25, J26, J2, J3, J4, J5, J6, J7, J8, J16, J17, J18, J19, J20, J22, J23); entraram 34 (K1–K34).
 Oitava rodada (25/12/2026: o tema escuro do sistema, a altura padrão, o "+N"): saíram as que o trecho novo tirou (K20, K26, K27, K28, K34); entraram
-16 (L1–L16)."""
+16 (L1–L16).
+Nona rodada (26/12/2026: os cinco estados — aguardando transparente com borda, época de comprar amarela): entraram 12 (M1–M12); a I1 saiu (o mapa de cores mudou; a M5 a substitui)."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -149,7 +150,6 @@ M = [
  ('H6 acao do exemplo nao guarda', MX, EXE, "        const novo = { ...estado, registros: r.registros }\n        guardar(novo)", "        const novo = { ...estado, registros: r.registros }"),
  ('H7 exemplo sem a faixa', MX, EXE, "{ativo && <Alert type=\"info\" showIcon banner", "{false && <Alert type=\"info\" showIcon banner"),
  # 25/12/2026: as barras dentro da linha da obra, as cores únicas, a obra entregue sai, o painel da barra
- ('I1 cor da barra diferente da do pcp', Q, PED, "export const COR_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = { RECEBIDO: '#16a34a', COMPRADO: '#2563eb',", "export const COR_DO_ESTADO_NO_PCP: Readonly<Record<EstadoNoPcp, string>> = { RECEBIDO: '#16a34a', COMPRADO: '#1d4ed8',"),
  ('I7 entregue com material faltando sai', Q, PED, "    return v.situacao === 'COMPLETO' && diasAte(v.entrega, hoje) < 0", "    return diasAte(v.entrega, hoje) < 0"),
  ('I15 painel age sem permissao', G, PED, "    const podeAgir = dados.podeEditar && dados.estrutura.pedidos", "    const podeAgir = dados.estrutura.pedidos"),
  ('I16 recebido no comprado errado', G, PED, "{podeAgir && c.status === 'COMPRADO' && <Button", "{podeAgir && c.status !== 'ABERTO' && <Button"),
@@ -211,6 +211,19 @@ M = [
  ('L14 a entrega sem o nome', G, PED+EXE, ">{v.cliente ?? 'cliente não informado'}</strong>", "></strong>"),
  ('L15 a lista do mais so com os visiveis', G, PED, "maxWidth: 360 }}>{itens}</div>}", "maxWidth: 360 }}>{visiveis}</div>}"),
  ('L16 impressao escura', C, PED, " { background: #fff !important; color: #111827 !important; }\n", "\n"),
+ # 26/12/2026: os cinco estados (aguardando transparente, época de comprar amarela)
+ ('M1 epoca nunca', Q, PED+EXE+PCP, "    return epocaDeComprar(p, hoje) ? 'EPOCA_DE_COMPRAR' : 'AGUARDANDO'\n", "    return 'AGUARDANDO'\n"),
+ ('M2 epoca so no limite', Q, PED+EXE+PCP, "const inicio = p.inicioCotacao.estado === 'DATA' ? p.inicioCotacao.data : p.limiteCompra.estado === 'DATA' ? p.limiteCompra.data : null", "const inicio = p.limiteCompra.estado === 'DATA' ? p.limiteCompra.data : null"),
+ ('M3 epoca um dia depois', Q, PED+EXE+PCP, "return inicio !== null && diasAte(inicio, hoje) <= 0", "return inicio !== null && diasAte(inicio, hoje) < 0"),
+ ('M4 aguardando sem borda', Q, PED+PCP, "border: `1px solid ${e === 'AGUARDANDO' ? texto : 'transparent'}`", "border: '1px solid transparent'"),
+ ('M5 outro amarelo', Q, PED+PCP, "EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: 'transparent',", "EPOCA_DE_COMPRAR: '#ca8a04', VENCIDO: '#dc2626', AGUARDANDO: 'transparent',"),
+ ('M6 aguardando opaco', Q, PED+PCP+EXE, "EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: 'transparent',", "EPOCA_DE_COMPRAR: '#eab308', VENCIDO: '#dc2626', AGUARDANDO: '#9ca3af',"),
+ ('M7 tarefa sem a epoca', Q, PED+EXE, ": p.status === 'COMPRADO' ? 'COMPRADO' : epocaDeComprar(p, hoje) ? 'EPOCA_DE_COMPRAR' : 'AGUARDANDO'", ": p.status === 'COMPRADO' ? 'COMPRADO' : 'AGUARDANDO'"),
+ ('M8 celula do pcp sem a funcao', C, PCP, "style={{ ...estiloDoEstado(e), borderRadius: 3, padding: '0 3px'", "style={{ background: COR_NO_PCP[e], borderRadius: 3, padding: '0 3px'"),
+ ('M9 material sem a funcao', G, PED+EXE, "style={{ ...umaLinha, cursor: 'pointer', ...estiloDoEstado(t.cor) }}", "style={{ ...umaLinha, cursor: 'pointer' }}"),
+ ('M10 impressao sem a borda do aguardando', C, PED, "\n  .pcp-folha [data-estado=\"AGUARDANDO\"] { color: #374151 !important; border-color: #374151 !important; }", ""),
+ ('M11 legenda do pcp sem o aguardando', C, PCP, "'EPOCA_DE_COMPRAR', 'VENCIDO', 'AGUARDANDO'] as const).map", "'EPOCA_DE_COMPRAR', 'VENCIDO'] as const).map"),
+ ('M12 legenda dos pedidos fora da funcao', G, PED, "style={{ ...legenda, ...estiloDoEstado(e) }}", "style={{ ...legenda }}"),
 ]
 vivas=[]
 SO = sys.argv[1:]
