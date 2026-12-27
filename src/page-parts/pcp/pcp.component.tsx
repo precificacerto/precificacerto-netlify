@@ -14,7 +14,7 @@
  */
 import React, { useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Alert, Button, Input, InputNumber, Modal, Popconfirm, Table, Tabs, Tag, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, Input, InputNumber, Modal, Table, Tabs, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
     FRASE_SEM_PRAZO, LIMITE_DE_DIAS, TAMANHO_MAXIMO_DO_ADICIONAL, dataBR, montarCalendario, resumoDasCompras,
@@ -24,7 +24,7 @@ import { PdfsDaCategoria } from './pdfs-da-categoria.component'
 import { PainelDaCategoria, type AoAgir } from './painel-da-categoria.component'
 import { rotuloCurtoDaPorta } from '@/utils/pcp/colunas-de-portas'
 import type { MateriaisDaObra } from '@/page-parts/compras/pedidos-de-compra.component'
-import { CATEGORIA_ADICIONAL, PERGUNTA_DE_FINALIZAR, ROTULO_FINALIZAR, categoriasQueFaltam, fraseDasQueFaltam, type ObraFinalizada, COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
+import { CATEGORIA_ADICIONAL, ROTULO_FINALIZAR, perguntaDeFinalizar, categoriasQueFaltam, fraseDasQueFaltam, type ObraFinalizada, COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
 export type DadosDoPcp = {
     hoje: string
@@ -156,6 +156,8 @@ function textoDaCelula(c: PedidoDeCompra, e: EstadoNoPcp, hoje: string): string 
  * claro; só os chips de estado guardam a cor (`print-color-adjust: exact`). A tela continua escura.
  */
 export const ROTULO_GERAR_PDF_DO_QUADRO = 'Gerar PDF'
+/** A largura da última coluna, a da caixa de finalizar produção (27/12/2026: "essa última coluna é bem pequena"). Fora do A4: não sai no PDF. */
+export const LARGURA_DA_CAIXA_DE_FINALIZAR = 30
 export const REGRA_DE_IMPRESSAO = `
 @media print {
   @page { size: A4 landscape; margin: 8mm; }
@@ -186,6 +188,9 @@ export const REGRA_DE_IMPRESSAO = `
   .pcp-folha [data-estado="AGUARDANDO"] { color: #374151 !important; border-color: #374151 !important; }
   /* a altura é livre: várias páginas, com o cabeçalho das colunas repetido em cada uma, e nenhuma linha partida ao meio */
   .pcp-folha thead { display: table-header-group !important; }
+  /* a coluna de finalizar não sai no papel (o botão "Gerar PDF" a tira antes de imprimir; aqui, o Ctrl+P) */
+  .pcp-folha .pcp-coluna-finalizar { display: none !important; }
+  .pcp-folha table:has(th.pcp-coluna-finalizar) colgroup col:last-child { width: 0 !important; }
   .pcp-folha tr { break-inside: avoid; }
   .pcp-folha [data-tarefa], .pcp-folha [data-marco], .pcp-folha [data-entrega-da-venda], .pcp-folha [data-mais] { font-size: 8px !important; }
   .pcp-folha [data-venda-no-pcp], .pcp-folha [data-venda-no-pcp] *, .pcp-folha [data-fim-da-producao], .pcp-folha [data-fim-da-producao] *,
@@ -340,23 +345,38 @@ function EditarAdicional({ vendaId, atual, aoGravar, aoFechar }: { vendaId: stri
 }
 
 /**
- * O ✓ de FINALIZAR PRODUÇÃO (dono do produto, 27/12/2026: "um botão de finalizar produção [...] bem pequeno, só como um check [...] ao final"),
- * no canto da célula do fim da produção. A confirmação é curta e diz o que ainda não está na empresa ("Faltam: Vidro, Ferragens."), mas deixa
- * finalizar. Some na impressão.
+ * A CAIXA DE FINALIZAR PRODUÇÃO (dono do produto, 27/12/2026: "nós vamos adicionar mais uma coluna e essa última coluna é bem pequena [...] um
+ * quadradinho aberto, e se a gente apertar no quadradinho, ele dá o check [...] abre um pop-up perguntando se finaliza [...] a produção da obra,
+ * e aí vai para finalizados"). Marcar abre a confirmação, que diz o que ainda não está na empresa ("Faltam: Vidro, Ferragens.") e deixa
+ * finalizar: confirmar grava (a caixa fica marcada e o pedido vai para Finalizados); cancelar, ou a recusa da rota, desmarca.
  */
-function FinalizarProducao({ venda, faltam, aoFinalizar }: { venda: PedidoDaVenda; faltam: string[]; aoFinalizar: AoFinalizar }) {
+function CaixaDeFinalizar({ venda, faltam, aoFinalizar }: { venda: PedidoDaVenda; faltam: string[]; aoFinalizar: AoFinalizar }) {
+    const [marcada, setMarcada] = useState(false)
+    const [confirmando, setConfirmando] = useState(false)
+    const [gravando, setGravando] = useState(false)
     const [erro, setErro] = useState<string | null>(null)
+    const cancelar = () => { setConfirmando(false); setMarcada(false); setErro(null) }
+    const confirmar = async () => {
+        setGravando(true)
+        const r = await aoFinalizar(venda.vendaId, true)
+        setGravando(false)
+        if (r) { setErro(r); return }
+        setErro(null)
+        setConfirmando(false)
+    }
     return (
-        <Popconfirm
-            title={PERGUNTA_DE_FINALIZAR}
-            description={<span data-confirmar-finalizar={venda.vendaId}><span data-faltam="">{fraseDasQueFaltam(faltam)}</span>{erro && <span data-erro-de-finalizar="" style={{ display: 'block', color: '#f87171' }}>{erro}</span>}</span>}
-            okText="Finalizar" cancelText="Cancelar" okButtonProps={{ 'data-confirma-finalizar': venda.vendaId } as Record<string, string>}
-            onConfirm={async () => { const r = await aoFinalizar(venda.vendaId, true); setErro(r); if (r) throw new Error(r) }}>
-            <Tooltip title={ROTULO_FINALIZAR}>
-                <Button className="pcp-nao-imprime" type="link" size="small" aria-label={ROTULO_FINALIZAR} data-finalizar-producao={venda.vendaId}
-                    style={{ position: 'absolute', top: 1, left: 1, padding: '0 2px', height: 'auto', fontSize: 11, lineHeight: '12px', color: '#16a34a' }}>✓</Button>
-            </Tooltip>
-        </Popconfirm>
+        <>
+            <Checkbox checked={marcada} aria-label={`${ROTULO_FINALIZAR}: ${venda.cliente ?? 'cliente não informado'}`} data-caixa-finalizar={venda.vendaId}
+                onChange={(e) => { if (e.target.checked && !marcada) { setMarcada(true); setConfirmando(true) } }} />
+            <Modal open={confirmando} onCancel={cancelar} onOk={confirmar} okText="Finalizar" cancelText="Cancelar" confirmLoading={gravando} width={420} destroyOnClose
+                okButtonProps={{ 'data-confirma-finalizar': venda.vendaId } as Record<string, string>} cancelButtonProps={{ 'data-cancela-finalizar': venda.vendaId } as Record<string, string>}
+                title={perguntaDeFinalizar(venda.cliente)}>
+                <div data-confirmar-finalizar={venda.vendaId}>
+                    <span data-faltam="">{fraseDasQueFaltam(faltam)}</span>
+                    {erro && <span data-erro-de-finalizar="" style={{ display: 'block', marginTop: 6, color: '#f87171' }}>{erro}</span>}
+                </div>
+            </Modal>
+        </>
     )
 }
 
@@ -478,7 +498,6 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
                 <div data-fim-da-producao={v.fimProducao} data-fim-manual={v.fimProducaoManual ? 'sim' : 'nao'} style={{ textAlign: 'center', whiteSpace: 'nowrap' }}
                     title={v.fimProducaoManual ? `Manual (o calculado é ${dataBR(v.fimProducaoCalculado)})` : `Calculada: a finalização da obra menos ${v.diasDeInstalacao} dias úteis de instalação${v.instalacaoPadrao ? ' (o padrão: o orçamento não os informa)' : ''}`}>
                     <span data-data-do-fim="" style={FONTE_DAS_DATAS}>{dataBR(v.fimProducao).slice(0, 5)}</span>
-                    {podeFinalizar && <FinalizarProducao venda={v} faltam={categoriasQueFaltam(v.celulas, (c) => rotuloDe.get(c) ?? c)} aoFinalizar={aoFinalizar} />}
                     {podeMudarFim && (
                         <Button className="pcp-nao-imprime" type="link" size="small" style={{ position: 'absolute', top: 1, right: 1, padding: '0 2px', height: 'auto', fontSize: 11, lineHeight: '12px' }}
                             title="alterar o fim da produção" aria-label="alterar o fim da produção" data-editar-fim={v.vendaId} onClick={() => setFimDe(v.vendaId)}>✎</Button>
@@ -488,6 +507,13 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
                 </div>
             ),
         },
+        // a ÚLTIMA COLUNA, bem estreita (27/12/2026): a caixa de FINALIZAR PRODUÇÃO; não sai no PDF (nem na impressão)
+        ...(imprimindo ? [] : [{
+            title: <Tooltip title={ROTULO_FINALIZAR}><span data-cabecalho-finalizar="" aria-label={ROTULO_FINALIZAR} style={{ fontSize: 11, color: '#16a34a' }}>✓</span></Tooltip>,
+            key: 'finalizar', width: LARGURA_DA_CAIXA_DE_FINALIZAR, fixed: 'right' as const, align: 'center' as const, className: 'pcp-coluna-finalizar',
+            onCell: () => ({ style: { padding: 0 } }),
+            render: (_: unknown, v: PedidoDaVenda) => podeFinalizar ? <CaixaDeFinalizar venda={v} faltam={categoriasQueFaltam(v.celulas, (c) => rotuloDe.get(c) ?? c)} aoFinalizar={aoFinalizar} /> : null,
+        }]),
     ]
     return (
         <div className="pcp-folha" data-folha-do-pcp="">

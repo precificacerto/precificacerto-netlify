@@ -291,18 +291,18 @@ describe('o botão na tela', () => {
         const guardado = JSON.parse(window.sessionStorage.getItem('pc.pcp.exemplo') ?? '{}') as { fins: Record<string, string> }
         expect(guardado.fins).toEqual({})
     })
-    it('nos Pedidos do exemplo, o ✓ finaliza a obra 1 (sai do quadro e entra em Finalizados) e o Reabrir a devolve — tudo sem chamar a API', async () => {
+    it('nos Pedidos do exemplo, a caixa da última coluna finaliza a obra 1 (sai do quadro e entra em Finalizados) e o Reabrir a devolve — tudo sem chamar a API', async () => {
         const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
         window.sessionStorage.setItem('pc.pcp.exemplo', JSON.stringify({ ativo: true, hoje, registros: registrosDoExemplo(hoje) }))
         const { host, chamadas } = await montarPedidos('preview', Pcp)
         const v1 = idDoExemplo(1)
         const abaFinalizados = () => Array.from(host.querySelectorAll('.ant-tabs-tab')).find((t) => t.textContent?.startsWith('Finalizados')) as HTMLElement
         expect(abaFinalizados().textContent).toBe('Finalizados (1)')
-        await act(async () => { (host.querySelector(`[data-finalizar-producao="${v1}"]`) as HTMLElement).click() })
+        const el = host.querySelector(`[data-caixa-finalizar="${v1}"]`) as HTMLElement
+        await act(async () => { ((el.tagName === 'INPUT' ? el : el.querySelector('input')) as HTMLElement).click() })
         await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
         expect(document.querySelector(`[data-confirmar-finalizar="${v1}"] [data-faltam]`)?.textContent).toBe('Todas as categorias estão na empresa.')
-        const ok = Array.from(document.querySelectorAll('.ant-popconfirm-buttons button')).find((b) => b.textContent === 'Finalizar') as HTMLElement
-        await act(async () => { ok.click() })
+        await act(async () => { (document.querySelector(`[data-confirma-finalizar="${v1}"]`) as HTMLElement).click() })
         await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
         expect(host.querySelector(`.ant-tabs-tabpane-active [data-venda-no-pcp="${v1}"]`)).toBeNull()
         expect(abaFinalizados().textContent).toBe('Finalizados (2)')

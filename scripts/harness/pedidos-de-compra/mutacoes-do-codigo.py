@@ -36,7 +36,7 @@ Décima sexta rodada (26/12/2026: o pop-up enxuto e o "Acessar PDF" — o PDF do
 relatório da tela, e a Z14 seguiu o trecho novo (o item do adicional no pop-up). Décima sétima (26/12/2026: a COMPRA por família, o total do
 pedido, e os Relatórios I.A. abertos por quem vê os Pedidos ou o PCP): AA1–AA20 reescritas e AB1–AB15. Décima oitava (26/12/2026: os relatórios
 NA TELA com "Gerar PDF", e o PDF dos Pedidos igual ao display, na folha BRANCA): AC1–AC21 (a AC19 saiu com a regra própria da agenda).
-Décima nona (27/12/2026: o PCP fora do menu, o FINALIZAR PRODUÇÃO e a aba Finalizados): AD1–AD20; W11, W12, W15 e W17 seguiram o trecho novo."""
+Décima nona (27/12/2026: o PCP fora do menu, o FINALIZAR PRODUÇÃO e a aba Finalizados): AD1–AD20; W11, W12, W15 e W17 seguiram o trecho novo. A caixa na última coluna (27/12/2026): AE1–AE9."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -427,6 +427,15 @@ M = [
  ('AD17 o menu mostra o pcp', 'src/components/layout/nav.component.tsx', MENU, "module: MODULES.PCP, hidden: true },", "module: MODULES.PCP },"),
  ('AD18 a gaveta mostra o pcp', 'src/components/layout/mobile-more-drawer.component.tsx', MENU, "module: MODULES.PCP, hidden: true },", "module: MODULES.PCP },"),
  ('AD19 a leitura sem a finalizacao', S, PED, "if (typeof l.producao_finalizada_em === 'string' && l.producao_finalizada_em) finalizadas.set(", "if (false) finalizadas.set("),
+ ('AE1 a caixa no pdf', C, PCP, "        ...(imprimindo ? [] : [{", "        ...(false ? [] : [{"),
+ ('AE2 a regra nao esconde a caixa', C, PCP, "  .pcp-folha .pcp-coluna-finalizar { display: none !important; }\n", ""),
+ ('AE3 cancelar nao desmarca', C, PCP, "const cancelar = () => { setConfirmando(false); setMarcada(false); setErro(null) }", "const cancelar = () => { setConfirmando(false); setErro(null) }"),
+ ('AE4 marcar finaliza sem perguntar', C, PCP+EXE, "if (e.target.checked && !marcada) { setMarcada(true); setConfirmando(true) }", "if (e.target.checked && !marcada) { setMarcada(true); void aoFinalizar(venda.vendaId, true) }"),
+ ('AE5 confirmar sem gravar', C, PCP+EXE, "        const r = await aoFinalizar(venda.vendaId, true)\n", "        const r = null as string | null\n"),
+ ('AE6 a recusa some', C, PCP, "        if (r) { setErro(r); return }", "        if (r) { return }"),
+ ('AE7 a pergunta sem o cliente', Q, PCP, "`Finalizar a produção da obra de ${cliente ?? 'cliente não informado'}?`", "'Finalizar a produção?'"),
+ ('AE9 a largura da caixa no papel', C, PCP, "  .pcp-folha table:has(th.pcp-coluna-finalizar) colgroup col:last-child { width: 0 !important; }\n", ""),
+ ('AE8 a caixa sem editar', C, PCP, "render: (_: unknown, v: PedidoDaVenda) => podeFinalizar ?", "render: (_: unknown, v: PedidoDaVenda) => true ?"),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

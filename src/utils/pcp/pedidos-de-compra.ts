@@ -483,7 +483,8 @@ export function categoriasQueFaltam(celulas: ReadonlyArray<Pick<PedidoDeCompra, 
 /** A frase da confirmação: "Faltam: Vidro, Ferragens." — ou que tudo está na empresa. Finalizar é permitido nos dois casos. */
 export const fraseDasQueFaltam = (faltam: readonly string[]) =>
     faltam.length ? `Faltam: ${faltam.join(', ')}.` : 'Todas as categorias estão na empresa.'
-export const PERGUNTA_DE_FINALIZAR = 'Finalizar a produção deste pedido?'
+/** A pergunta do pop-up de finalizar (27/12/2026: "abre um pop-up perguntando se finaliza [...] a produção da obra"). */
+export const perguntaDeFinalizar = (cliente: string | null) => `Finalizar a produção da obra de ${cliente ?? 'cliente não informado'}?`
 export const ROTULO_FINALIZAR = 'Finalizar produção'
 
 /** O corpo da rota que finaliza ou reabre: `{ vendaId, finalizada }`. Campo a mais, venda fora da forma ou finalizada não booleana: recusa. */

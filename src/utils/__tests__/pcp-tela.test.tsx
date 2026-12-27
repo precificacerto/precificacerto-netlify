@@ -26,7 +26,7 @@ jest.mock('@/hooks/use-permissions.hook', () => ({
 
 import { categoriasQueFaltam, fraseDasQueFaltam, montarPedidos, separarFinalizadas, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 import type { ItemAdicional, ObraDoPcp } from '@/utils/pcp/datas-do-pcp'
-import { ALTURA_DA_LINHA_DO_QUADRO, LARGURA_DA_DIREITA, LARGURA_UTIL_DO_A4_PAISAGEM, larguraDaCategoria, tamanhoDoEstado } from '@/page-parts/pcp/pcp.component'
+import { ALTURA_DA_LINHA_DO_QUADRO, LARGURA_DA_CAIXA_DE_FINALIZAR, LARGURA_DA_DIREITA, LARGURA_UTIL_DO_A4_PAISAGEM, larguraDaCategoria, tamanhoDoEstado } from '@/page-parts/pcp/pcp.component'
 import { consolidarParaCompra, porPrecificacao } from '@/page-parts/pcp/relatorio-da-categoria.component'
 import { FRASE_DO_PDF_NO_EXEMPLO, NOTA_DA_COMPRA_DE_PERFIS, NOTA_DA_COMPRA_DE_VIDROS, RECUSA_DO_PDF_DO_ADICIONAL, ROTULO_DO_BOTAO_DO_PDF, botoesPorFamilia, botoesPorPrecificacao, notaDaCompraDeComponentes, pdfDaCategoria } from '@/utils/pcp/pdf-da-categoria'
 
@@ -110,19 +110,20 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
         const titulos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')).map((th) => th.querySelector('.pcp-rotulo-cheio')?.textContent ?? th.textContent)
         // 26/12/2026 (dono do produto): "Vamos trazer o nome, coluna nome, para a borda esquerda. Aí começa com os perfis. Aí aparece finalização da
         // produção e finalização da obra"
-        // 26/12/2026: "Vamos remover a coluna finalização de obra" — a última é a Finalização da produção
-        expect(titulos).toEqual(['Cliente', 'Perfil', 'Vidro', 'Ferragens', 'Finalização da produção'])
+        // 26/12/2026: "Vamos remover a coluna finalização de obra"; 27/12/2026: a última, estreita, é a caixa de finalizar (✓ no cabeçalho)
+        expect(titulos).toEqual(['Cliente', 'Perfil', 'Vidro', 'Ferragens', 'Finalização da produção', '✓'])
         expect(host.querySelector('[data-dia-da-semana]')).toBeNull()
         // o Cliente fixo à esquerda; as duas datas fixas à direita (a rolagem passa por baixo delas)
         const ths = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')) as HTMLElement[]
-        expect(ths.map((th) => (th.classList.contains('ant-table-cell-fix-left') ? 'E' : th.classList.contains('ant-table-cell-fix-right') ? 'D' : '-'))).toEqual(['E', '-', '-', '-', 'D'])
+        expect(ths.map((th) => (th.classList.contains('ant-table-cell-fix-left') ? 'E' : th.classList.contains('ant-table-cell-fix-right') ? 'D' : '-'))).toEqual(['E', '-', '-', '-', 'D', 'D'])
         // os cabeçalhos todos centrados
-        expect(ths.map((th) => th.style.textAlign)).toEqual(Array(5).fill('center'))
+        expect(ths.map((th) => th.style.textAlign)).toEqual(Array(6).fill('center'))
         // as linhas pelo fim da produção (sem dias nem manual: o padrão de 5 dias úteis); o cliente é a primeira célula, as duas datas as últimas
         expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v3', 'v1', 'v2'])
         const celulas = Array.from(linhas(host)[0].children)
         expect(celulas[0].querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp')).toBe('v3')
-        const fim = celulas[celulas.length - 1]
+        // a penúltima: a última é a caixa de finalizar (27/12/2026)
+        const fim = celulas[celulas.length - 2]
         expect(fim.querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-da-producao')).toBe('2027-01-11')
         expect(fim.querySelector('[data-fim-da-producao]')?.getAttribute('data-fim-manual')).toBe('nao')
         // a produção só com dia/mês, centrada; a data da obra saiu do quadro (fica no pop-up e no PCP)
@@ -619,7 +620,9 @@ describe('as linhas: altura confortável e igual, a zebra pelo tema, e a data no
         const palavras = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead [data-palavra-do-cabecalho]')) as HTMLElement[]
         expect(palavras.filter((p) => !p.closest('.pcp-rotulo-curto')).map((p) => p.textContent)).toEqual(['Cliente', 'Perfil', 'Vidro', 'Ferragens', 'Finalização', 'da', 'produção'])
         expect(palavras.every((p) => p.style.whiteSpace === 'nowrap')).toBe(true)
-        expect(host.querySelector('.ant-tabs-tabpane-active .ant-table-thead th:last-child span[title]')?.getAttribute('title')).toBe('Finalização da produção')
+        // a Finalização da produção é a penúltima (27/12/2026: a última, estreita, é a caixa de finalizar)
+        const ths = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th'))
+        expect(ths.at(-2)?.querySelector('span[title]')?.getAttribute('title')).toBe('Finalização da produção')
         // na coluna estreita da tela, o rótulo curto (inteiro): a regra de contêiner troca o cheio pelo curto abaixo de 66 px
         expect(regra).toContain('@container (max-width: 66px) { .pcp-folha .pcp-rotulo-cheio { display: none; } .pcp-folha .pcp-rotulo-curto { display: inline; } }')
     })
@@ -871,7 +874,7 @@ describe('"Ver relatório" (era "Acessar PDF"): o pop-up enxuto e a COMPRA da fa
 
 // 27/12/2026 (dono do produto): "um botão de finalizar produção, mas bem pequeno, só como um check [...] ao final [...] quando finaliza aqui no
 // quadro [...] ele vai lá para os finalizados"
-describe('FINALIZAR PRODUÇÃO: o ✓ no fim da linha, a confirmação com o que falta, e a aba Finalizados com o Reabrir', () => {
+describe('FINALIZAR PRODUÇÃO: a caixa na última coluna, a confirmação com o que falta, e a aba Finalizados com o Reabrir', () => {
     const FINALIZADOS = (() => {
         const obras = DADOS.obras.map((o) => (o.vendaId === 'v3' ? { ...o, producaoFinalizada: { em: '2026-12-26T20:00:00.000Z', por: 'Ana' } } : o))
         const sep = separarFinalizadas(obras)
@@ -890,26 +893,76 @@ describe('FINALIZAR PRODUÇÃO: o ✓ no fim da linha, a confirmação com o que
         expect(fraseDasQueFaltam(faltam)).toBe('Faltam: Vidro, Ferragens.')
         expect(fraseDasQueFaltam([])).toBe('Todas as categorias estão na empresa.')
     })
-    it('o ✓ pequeno no fim de cada linha, com o tooltip; a confirmação diz o que falta e, confirmada, grava pela rota e relê', async () => {
+    // 27/12/2026 (dono do produto): "essa última coluna é bem pequena [...] um quadradinho aberto, e se a gente apertar no quadradinho, ele dá o
+    // check [...] abre um pop-up perguntando se finaliza a obra [...] e aí vai para finalizados"
+    const caixa = (host: HTMLElement, v: string) => { const e = host.querySelector(`.ant-tabs-tabpane-active [data-caixa-finalizar="${v}"]`) as HTMLElement; return (e.tagName === 'INPUT' ? e : e.querySelector('input')) as HTMLInputElement }
+    it('a ÚLTIMA coluna, estreita, com a caixa vazia em cada linha e o ✓ no cabeçalho, com o tooltip; o ✓ saiu da célula do fim', async () => {
         resposta = { status: 200, corpo: FINALIZADOS }
         const host = await montar()
         // o v3 finalizado saiu do quadro
         expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v1', 'v2'])
-        const check = host.querySelector('.ant-tabs-tabpane-active [data-finalizar-producao="v1"]') as HTMLElement
-        expect([check.textContent, check.getAttribute('aria-label'), check.classList.contains('pcp-nao-imprime')]).toEqual(['✓', 'Finalizar produção', true])
-        expect(check.closest('[data-fim-da-producao]')).not.toBeNull()
-        await act(async () => { check.click() })
+        const ths = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')) as HTMLElement[]
+        expect(ths.at(-1)?.querySelector('[data-cabecalho-finalizar]')?.textContent).toBe('✓')
+        expect(ths.at(-1)?.querySelector('[data-cabecalho-finalizar]')?.getAttribute('aria-label')).toBe('Finalizar produção')
+        expect(ths.at(-1)?.classList.contains('pcp-coluna-finalizar')).toBe(true)
+        expect(LARGURA_DA_CAIXA_DE_FINALIZAR).toBe(30)
+        for (const l of linhas(host)) {
+            const tds = Array.from(l.querySelectorAll('td'))
+            expect(tds.at(-1)?.classList.contains('pcp-coluna-finalizar')).toBe(true)
+            expect(tds.at(-2)?.querySelector('[data-fim-da-producao]')).not.toBeNull()
+        }
+        expect(caixa(host, 'v1').checked).toBe(false)
+        expect(host.querySelector('[data-finalizar-producao]')).toBeNull()
+        expect(host.querySelector('[data-fim-da-producao] [data-caixa-finalizar]')).toBeNull()
+    })
+    it('marcar abre a confirmação (a obra pelo cliente e o que falta); CONFIRMAR grava pela rota e relê, e a caixa fica marcada', async () => {
+        resposta = { status: 200, corpo: FINALIZADOS }
+        const host = await montar()
+        expect(document.querySelector('[data-confirmar-finalizar="v1"]')).toBeNull()
+        await act(async () => { caixa(host, 'v1').click() })
         await esperar()
+        expect(caixa(host, 'v1').checked).toBe(true)
         const confirma = document.querySelector('[data-confirmar-finalizar="v1"]') as HTMLElement
         expect(confirma.querySelector('[data-faltam]')?.textContent).toBe('Faltam: Vidro, Ferragens.')
-        expect(document.body.textContent).toContain('Finalizar a produção deste pedido?')
+        expect(document.body.textContent).toContain('Finalizar a produção da obra de Ana?')
         respostaDoPut = { status: 200, corpo: { vendaId: 'v1' } }
-        const ok = Array.from(document.querySelectorAll('.ant-popconfirm-buttons button')).find((b) => b.textContent === 'Finalizar') as HTMLElement
-        await act(async () => { ok.click() })
+        await act(async () => { (document.querySelector('[data-confirma-finalizar="v1"]') as HTMLElement).click() })
         await esperar()
         const put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
         expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/finalizar-producao', { vendaId: 'v1', finalizada: true }])
         expect(chamadas.filter((c) => c.url === '/api/producao/pcp' && !c.init?.method).length).toBeGreaterThan(1)
+    })
+    it('CANCELAR desmarca a caixa e não grava; a recusa da rota aparece no pop-up, e fechá-lo desmarca', async () => {
+        resposta = { status: 200, corpo: FINALIZADOS }
+        const host = await montar()
+        await act(async () => { caixa(host, 'v2').click() })
+        await esperar()
+        await act(async () => { (document.querySelector('[data-cancela-finalizar="v2"]') as HTMLElement).click() })
+        await esperar()
+        expect(caixa(host, 'v2').checked).toBe(false)
+        expect(chamadas.filter((c) => c.init?.method === 'PUT')).toEqual([])
+        respostaDoPut = { status: 409, corpo: { error: 'A tabela nova (pcp_obra) ainda não foi aplicada.' } }
+        await act(async () => { caixa(host, 'v2').click() })
+        await esperar()
+        await act(async () => { (document.querySelector('[data-confirma-finalizar="v2"]') as HTMLElement).click() })
+        await esperar()
+        expect(document.querySelector('[data-confirmar-finalizar="v2"] [data-erro-de-finalizar]')?.textContent).toBe('A tabela nova (pcp_obra) ainda não foi aplicada.')
+        const cancelas = document.querySelectorAll('[data-cancela-finalizar="v2"]')
+        await act(async () => { (cancelas[cancelas.length - 1] as HTMLElement).click() })
+        await esperar()
+        expect(caixa(host, 'v2').checked).toBe(false)
+    })
+    it('a coluna NÃO sai na impressão: o "Gerar PDF" a tira antes de imprimir (e a devolve depois), e a regra a esconde no Ctrl+P', async () => {
+        resposta = { status: 200, corpo: FINALIZADOS }
+        const host = await montar()
+        const durante: number[] = []
+        ;(window as unknown as { print: () => void }).print = () => { durante.push(host.querySelectorAll('.ant-tabs-tabpane-active .pcp-coluna-finalizar').length) }
+        await act(async () => { (host.querySelector('[data-imprimir-pcp]') as HTMLElement).click() })
+        expect(durante).toEqual([0])
+        expect(host.querySelectorAll('.ant-tabs-tabpane-active .pcp-coluna-finalizar').length).toBeGreaterThan(0)
+        expect(host.querySelector('.pcp-folha style')?.textContent).toContain('.pcp-folha .pcp-coluna-finalizar { display: none !important; }')
+        // e a largura dela sai da conta (a tabela continua cabendo no A4: medido 1.059 px em 1.062 úteis), só quando a coluna está lá
+        expect(host.querySelector('.pcp-folha style')?.textContent).toContain('.pcp-folha table:has(th.pcp-coluna-finalizar) colgroup col:last-child { width: 0 !important; }')
     })
     it('a aba FINALIZADOS: o cliente, o fim previsto, quando e quem; "Reabrir" grava finalizada falso e relê', async () => {
         resposta = { status: 200, corpo: FINALIZADOS }
@@ -928,12 +981,13 @@ describe('FINALIZAR PRODUÇÃO: o ✓ no fim da linha, a confirmação com o que
         const put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
         expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/finalizar-producao', { vendaId: 'v3', finalizada: false }])
     })
-    it('sem editar, ou sem a estrutura (a migração pendente), nem o ✓ nem o Reabrir', async () => {
+    it('sem editar, ou sem a estrutura (a migração pendente), a coluna fica vazia: sem caixa', async () => {
         resposta = { status: 200, corpo: { ...FINALIZADOS, podeEditar: false } }
         let host = await montar()
-        expect(host.querySelector('[data-finalizar-producao]')).toBeNull()
+        expect(host.querySelector('[data-caixa-finalizar]')).toBeNull()
+        expect(host.querySelector('[data-reabrir-producao]')).toBeNull()
         resposta = { status: 200, corpo: { ...FINALIZADOS, estrutura: { ...FINALIZADOS.estrutura, finalizacao: false } } }
         host = await montar()
-        expect(host.querySelector('.ant-tabs-tabpane-active [data-finalizar-producao]')).toBeNull()
+        expect(host.querySelector('.ant-tabs-tabpane-active [data-caixa-finalizar]')).toBeNull()
     })
 })
