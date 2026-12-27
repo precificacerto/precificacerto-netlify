@@ -24,7 +24,7 @@ jest.mock('@/hooks/use-permissions.hook', () => ({
     usePermissions: () => ({ canView: (m: string) => m === 'orders' && PODE_VER, canEdit: () => PODE_VER }),
 }))
 
-import { montarPedidos, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
+import { categoriasQueFaltam, fraseDasQueFaltam, montarPedidos, separarFinalizadas, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 import type { ItemAdicional, ObraDoPcp } from '@/utils/pcp/datas-do-pcp'
 import { ALTURA_DA_LINHA_DO_QUADRO, LARGURA_DA_DIREITA, LARGURA_UTIL_DO_A4_PAISAGEM, larguraDaCategoria, tamanhoDoEstado } from '@/page-parts/pcp/pcp.component'
 import { consolidarParaCompra, porPrecificacao } from '@/page-parts/pcp/relatorio-da-categoria.component'
@@ -106,7 +106,7 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
     it('chama a rota; o calendário não é mais aba (PCP e Prazos); as colunas na ordem pedida; as linhas pelo fim da produção', async () => {
         const host = await montar()
         expect(chamadas[0].url).toBe('/api/producao/pcp')
-        expect(Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['Quadro', 'Prazos por categoria'])
+        expect(Array.from(host.querySelectorAll('.ant-tabs-tab')).map((t) => t.textContent)).toEqual(['Quadro', 'Finalizados', 'Prazos por categoria'])
         const titulos = Array.from(host.querySelectorAll('.ant-tabs-tabpane-active .ant-table-thead th')).map((th) => th.querySelector('.pcp-rotulo-cheio')?.textContent ?? th.textContent)
         // 26/12/2026 (dono do produto): "Vamos trazer o nome, coluna nome, para a borda esquerda. Aí começa com os perfis. Aí aparece finalização da
         // produção e finalização da obra"
@@ -866,5 +866,74 @@ describe('"Ver relatório" (era "Acessar PDF"): o pop-up enxuto e a COMPRA da fa
         await esperar()
         expect(document.querySelector('[data-folha-do-pdf]')).toBeNull()
         expect(lidos.filter((u) => u.startsWith('/api/atendimentos-ia/'))).toEqual([])
+    })
+})
+
+// 27/12/2026 (dono do produto): "um botão de finalizar produção, mas bem pequeno, só como um check [...] ao final [...] quando finaliza aqui no
+// quadro [...] ele vai lá para os finalizados"
+describe('FINALIZAR PRODUÇÃO: o ✓ no fim da linha, a confirmação com o que falta, e a aba Finalizados com o Reabrir', () => {
+    const FINALIZADOS = (() => {
+        const obras = DADOS.obras.map((o) => (o.vendaId === 'v3' ? { ...o, producaoFinalizada: { em: '2026-12-26T20:00:00.000Z', por: 'Ana' } } : o))
+        const sep = separarFinalizadas(obras)
+        return { ...DADOS, estrutura: { ...DADOS.estrutura, finalizacao: true }, obras: sep.noQuadro, finalizadas: sep.finalizadas,
+            pedidos: montarPedidos(sep.noQuadro, DADOS.colunas, DADOS.prazos, [{ vendaId: 'v1', categoria: 'PERFIL', status: 'RECEBIDO', compradoEm: '2026-12-01', recebidoEm: '2026-12-10' }], '2026-12-24') }
+    })()
+    it('puro: separa as finalizadas (a mais recente primeiro, com o fim previsto pelo motor); o que falta é o que se aplica e não foi recebido', () => {
+        const o = (vendaId: string, em: string | null) => ({ ...DADOS.obras[0], vendaId, producaoFinalizada: em ? { em, por: null as string | null } : null })
+        const s = separarFinalizadas([o('a', null), o('b', '2026-12-20T10:00:00Z'), o('c', '2026-12-26T10:00:00Z')])
+        expect(s.noQuadro.map((x) => x.vendaId)).toEqual(['a'])
+        expect(s.finalizadas.map((x) => [x.vendaId, x.fimProducao])).toEqual([['c', '2027-02-03'], ['b', '2027-02-03']])
+        const celulas = [{ categoria: 'PERFIL', seAplica: true, status: 'RECEBIDO' as const }, { categoria: 'VIDRO', seAplica: true, status: 'COMPRADO' as const },
+            { categoria: 'FERRAGENS', seAplica: true, status: 'ABERTO' as const }, { categoria: 'PORTA_ACM', seAplica: false, status: 'ABERTO' as const }]
+        const faltam = categoriasQueFaltam(celulas, (c) => ({ VIDRO: 'Vidro', FERRAGENS: 'Ferragens' } as Record<string, string>)[c] ?? c)
+        expect(faltam).toEqual(['Vidro', 'Ferragens'])
+        expect(fraseDasQueFaltam(faltam)).toBe('Faltam: Vidro, Ferragens.')
+        expect(fraseDasQueFaltam([])).toBe('Todas as categorias estão na empresa.')
+    })
+    it('o ✓ pequeno no fim de cada linha, com o tooltip; a confirmação diz o que falta e, confirmada, grava pela rota e relê', async () => {
+        resposta = { status: 200, corpo: FINALIZADOS }
+        const host = await montar()
+        // o v3 finalizado saiu do quadro
+        expect(linhas(host).map((l) => l.querySelector('[data-venda-no-pcp]')?.getAttribute('data-venda-no-pcp'))).toEqual(['v1', 'v2'])
+        const check = host.querySelector('.ant-tabs-tabpane-active [data-finalizar-producao="v1"]') as HTMLElement
+        expect([check.textContent, check.getAttribute('aria-label'), check.classList.contains('pcp-nao-imprime')]).toEqual(['✓', 'Finalizar produção', true])
+        expect(check.closest('[data-fim-da-producao]')).not.toBeNull()
+        await act(async () => { check.click() })
+        await esperar()
+        const confirma = document.querySelector('[data-confirmar-finalizar="v1"]') as HTMLElement
+        expect(confirma.querySelector('[data-faltam]')?.textContent).toBe('Faltam: Vidro, Ferragens.')
+        expect(document.body.textContent).toContain('Finalizar a produção deste pedido?')
+        respostaDoPut = { status: 200, corpo: { vendaId: 'v1' } }
+        const ok = Array.from(document.querySelectorAll('.ant-popconfirm-buttons button')).find((b) => b.textContent === 'Finalizar') as HTMLElement
+        await act(async () => { ok.click() })
+        await esperar()
+        const put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
+        expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/finalizar-producao', { vendaId: 'v1', finalizada: true }])
+        expect(chamadas.filter((c) => c.url === '/api/producao/pcp' && !c.init?.method).length).toBeGreaterThan(1)
+    })
+    it('a aba FINALIZADOS: o cliente, o fim previsto, quando e quem; "Reabrir" grava finalizada falso e relê', async () => {
+        resposta = { status: 200, corpo: FINALIZADOS }
+        const host = await montar()
+        const abas = Array.from(host.querySelectorAll('.ant-tabs-tab')) as HTMLElement[]
+        expect(abas.map((t) => t.textContent)).toEqual(['Quadro', 'Finalizados (1)', 'Prazos por categoria'])
+        await act(async () => { (abas[1].querySelector('.ant-tabs-tab-btn') as HTMLElement).click() })
+        const linha = host.querySelector('[data-finalizado="v3"]') as HTMLElement
+        expect(linha.textContent).toContain('Bia · VD-3')
+        expect(linha.querySelector('[data-fim-previsto]')?.textContent).toBe('11/01/2027')
+        expect(linha.querySelector('[data-finalizada-em]')?.textContent).toBe('26/12/2026, 17:00')
+        expect(linha.querySelector('[data-finalizada-por]')?.textContent).toBe('Ana')
+        respostaDoPut = { status: 200, corpo: { vendaId: 'v3' } }
+        await act(async () => { (linha.querySelector('[data-reabrir-producao="v3"]') as HTMLElement).click() })
+        await esperar()
+        const put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
+        expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/finalizar-producao', { vendaId: 'v3', finalizada: false }])
+    })
+    it('sem editar, ou sem a estrutura (a migração pendente), nem o ✓ nem o Reabrir', async () => {
+        resposta = { status: 200, corpo: { ...FINALIZADOS, podeEditar: false } }
+        let host = await montar()
+        expect(host.querySelector('[data-finalizar-producao]')).toBeNull()
+        resposta = { status: 200, corpo: { ...FINALIZADOS, estrutura: { ...FINALIZADOS.estrutura, finalizacao: false } } }
+        host = await montar()
+        expect(host.querySelector('.ant-tabs-tabpane-active [data-finalizar-producao]')).toBeNull()
     })
 })

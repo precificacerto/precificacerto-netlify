@@ -14,7 +14,7 @@
  */
 import React, { useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Alert, Button, Input, InputNumber, Modal, Table, Tabs, Tag, Tooltip } from 'antd'
+import { Alert, Button, Input, InputNumber, Modal, Popconfirm, Table, Tabs, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
     FRASE_SEM_PRAZO, LIMITE_DE_DIAS, TAMANHO_MAXIMO_DO_ADICIONAL, dataBR, montarCalendario, resumoDasCompras,
@@ -24,11 +24,11 @@ import { PdfsDaCategoria } from './pdfs-da-categoria.component'
 import { PainelDaCategoria, type AoAgir } from './painel-da-categoria.component'
 import { rotuloCurtoDaPorta } from '@/utils/pcp/colunas-de-portas'
 import type { MateriaisDaObra } from '@/page-parts/compras/pedidos-de-compra.component'
-import { CATEGORIA_ADICIONAL, COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
+import { CATEGORIA_ADICIONAL, PERGUNTA_DE_FINALIZAR, ROTULO_FINALIZAR, categoriasQueFaltam, fraseDasQueFaltam, type ObraFinalizada, COR_DO_ESTADO_NO_PCP, estadoNoPcp, estiloDoEstado, limiteNoModo, pedidosPorVenda, type EstadoNoPcp, type PedidoDaVenda, type PedidoDeCompra } from '@/utils/pcp/pedidos-de-compra'
 
 export type DadosDoPcp = {
     hoje: string
-    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean; fimManual: boolean }
+    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean; fimManual: boolean; finalizacao?: boolean }
     podeEditar: boolean
     /** As células (venda × categoria) com o estado gravado pelos Pedidos — o mesmo leitor (`lerQuadroDoPcp`). */
     pedidos: PedidoDeCompra[]
@@ -37,6 +37,8 @@ export type DadosDoPcp = {
     prazos: PrazoDaCategoria[]
     obras: ObraDoPcp[]
     avisos: string[]
+    /** As obras com a produção finalizada (a aba Finalizados, 27/12/2026). Ausente na rota de antes: a aba fica vazia. */
+    finalizadas?: ObraFinalizada[]
 }
 
 type Rascunho = Record<string, { diasCompra: number | null; diasRecebimento: number | null; diasPreparo: number | null; diasCotacao: number | null }>
@@ -303,6 +305,8 @@ function EditarFim({ venda, aoGravarFim, aoFechar }: { venda: PedidoDaVenda; aoG
 }
 
 /** Gravar o item adicional de um pedido (a descrição e as datas): devolve nulo quando gravou, ou a recusa nomeada. */
+/** Finalizar (true) ou reabrir (false) a produção de uma obra; devolve a recusa, ou nulo. */
+export type AoFinalizar = (vendaId: string, finalizada: boolean) => Promise<string | null>
 export type AoGravarAdicional = (vendaId: string, item: { descricao: string; limiteCompra: string; limiteRecebimento: string | null }) => Promise<string | null>
 
 /**
@@ -335,7 +339,56 @@ function EditarAdicional({ vendaId, atual, aoGravar, aoFechar }: { vendaId: stri
     )
 }
 
-function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional, pdfReal }: { dados: DadosDoPcp; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim; aoGravarAdicional: AoGravarAdicional; pdfReal: boolean }) {
+/**
+ * O ✓ de FINALIZAR PRODUÇÃO (dono do produto, 27/12/2026: "um botão de finalizar produção [...] bem pequeno, só como um check [...] ao final"),
+ * no canto da célula do fim da produção. A confirmação é curta e diz o que ainda não está na empresa ("Faltam: Vidro, Ferragens."), mas deixa
+ * finalizar. Some na impressão.
+ */
+function FinalizarProducao({ venda, faltam, aoFinalizar }: { venda: PedidoDaVenda; faltam: string[]; aoFinalizar: AoFinalizar }) {
+    const [erro, setErro] = useState<string | null>(null)
+    return (
+        <Popconfirm
+            title={PERGUNTA_DE_FINALIZAR}
+            description={<span data-confirmar-finalizar={venda.vendaId}><span data-faltam="">{fraseDasQueFaltam(faltam)}</span>{erro && <span data-erro-de-finalizar="" style={{ display: 'block', color: '#f87171' }}>{erro}</span>}</span>}
+            okText="Finalizar" cancelText="Cancelar" okButtonProps={{ 'data-confirma-finalizar': venda.vendaId } as Record<string, string>}
+            onConfirm={async () => { const r = await aoFinalizar(venda.vendaId, true); setErro(r); if (r) throw new Error(r) }}>
+            <Tooltip title={ROTULO_FINALIZAR}>
+                <Button className="pcp-nao-imprime" type="link" size="small" aria-label={ROTULO_FINALIZAR} data-finalizar-producao={venda.vendaId}
+                    style={{ position: 'absolute', top: 1, left: 1, padding: '0 2px', height: 'auto', fontSize: 11, lineHeight: '12px', color: '#16a34a' }}>✓</Button>
+            </Tooltip>
+        </Popconfirm>
+    )
+}
+
+/** A ABA FINALIZADOS (27/12/2026): os pedidos com a produção finalizada, prontos — quando, quem, o cliente e o fim previsto — e o "Reabrir". */
+function Finalizados({ dados, aoFinalizar }: { dados: DadosDoPcp; aoFinalizar: AoFinalizar }) {
+    const [erro, setErro] = useState<string | null>(null)
+    const finalizadas = dados.finalizadas ?? []
+    const podeReabrir = dados.podeEditar && dados.estrutura.finalizacao !== false
+    const quando = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
+    return (
+        <div data-finalizados="">
+            {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 8 }} data-erro-de-reabrir="" />}
+            <Table<ObraFinalizada> rowKey="vendaId" dataSource={finalizadas} pagination={false} size="small" className="no-mobile-stack"
+                locale={{ emptyText: 'Nenhum pedido com a produção finalizada.' }}
+                onRow={(o) => ({ 'data-finalizado': o.vendaId } as React.HTMLAttributes<HTMLElement>)}
+                columns={[
+                    { title: 'Cliente', key: 'cliente', render: (_: unknown, o) => <span><strong>{o.cliente ?? 'cliente não informado'}</strong>{o.codigoDaVenda ? ` · ${o.codigoDaVenda}` : ''}</span> },
+                    { title: 'Fim da produção previsto', key: 'fim', align: 'center', render: (_: unknown, o) => <span data-fim-previsto="">{dataBR(o.fimProducao)}{o.fimProducaoManual ? ' (manual)' : ''}</span> },
+                    { title: 'Finalizada em', key: 'em', align: 'center', render: (_: unknown, o) => <span data-finalizada-em="">{quando(o.finalizada.em)}</span> },
+                    { title: 'Por', key: 'por', render: (_: unknown, o) => <span data-finalizada-por="">{o.finalizada.por ?? 'não informado'}</span> },
+                    {
+                        title: '', key: 'reabrir', width: 100, align: 'center',
+                        render: (_: unknown, o) => podeReabrir ? (
+                            <Button size="small" data-reabrir-producao={o.vendaId} onClick={async () => setErro(await aoFinalizar(o.vendaId, false))}>Reabrir</Button>
+                        ) : null,
+                    },
+                ]} />
+        </div>
+    )
+}
+
+function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional, aoFinalizar, pdfReal }: { dados: DadosDoPcp; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim; aoGravarAdicional: AoGravarAdicional; aoFinalizar: AoFinalizar; pdfReal: boolean }) {
     // 26/12/2026: clicar na célula de estado abre o pop-up: as ações (Comprado/Recebido) e as FAMÍLIAS da categoria naquela obra → o relatório
     const [aberta, setAberta] = useState<{ vendaId: string; categoria: string } | null>(null)
     const [fimDe, setFimDe] = useState<string | null>(null)
@@ -356,6 +409,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
     const celulaAberta = aberta && vendaAberta ? vendaAberta.celulas.find((c) => c.categoria === aberta.categoria) ?? null : null
     const vendaDoFim = fimDe ? vendas.find((v) => v.vendaId === fimDe) ?? null : null
     const podeMudarFim = dados.podeEditar && dados.estrutura.fimManual
+    const podeFinalizar = dados.podeEditar && !!dados.estrutura.finalizacao
     const resumo = useMemo(() => resumoDasCompras(montarCalendario(dados.obras, dados.colunas, dados.prazos, dados.hoje)), [dados])
     const categorias = useMemo(() => {
         const vistas = [...dados.colunas]
@@ -424,6 +478,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
                 <div data-fim-da-producao={v.fimProducao} data-fim-manual={v.fimProducaoManual ? 'sim' : 'nao'} style={{ textAlign: 'center', whiteSpace: 'nowrap' }}
                     title={v.fimProducaoManual ? `Manual (o calculado é ${dataBR(v.fimProducaoCalculado)})` : `Calculada: a finalização da obra menos ${v.diasDeInstalacao} dias úteis de instalação${v.instalacaoPadrao ? ' (o padrão: o orçamento não os informa)' : ''}`}>
                     <span data-data-do-fim="" style={FONTE_DAS_DATAS}>{dataBR(v.fimProducao).slice(0, 5)}</span>
+                    {podeFinalizar && <FinalizarProducao venda={v} faltam={categoriasQueFaltam(v.celulas, (c) => rotuloDe.get(c) ?? c)} aoFinalizar={aoFinalizar} />}
                     {podeMudarFim && (
                         <Button className="pcp-nao-imprime" type="link" size="small" style={{ position: 'absolute', top: 1, right: 1, padding: '0 2px', height: 'auto', fontSize: 11, lineHeight: '12px' }}
                             title="alterar o fim da produção" aria-label="alterar o fim da produção" data-editar-fim={v.vendaId} onClick={() => setFimDe(v.vendaId)}>✎</Button>
@@ -497,9 +552,11 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
     )
 }
 
-export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional, pdfReal = true }: {
+export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicional, aoFinalizar = async () => 'Finalizar a produção não está disponível aqui.', pdfReal = true }: {
     dados: DadosDoPcp; aoGravarPrazos: (prazos: PrazoDaCategoria[]) => Promise<string | null>; lerMateriais: LerMateriais; aoAgir: AoAgir; aoGravarFim: AoGravarFim
     aoGravarAdicional: AoGravarAdicional
+    /** Finalizar/reabrir a produção (27/12/2026). */
+    aoFinalizar?: AoFinalizar
     /** Falso no modo de exemplo: os botões "Acessar PDF" aparecem desligados ("PDF disponível nos dados reais"). */
     pdfReal?: boolean
 }) {
@@ -509,7 +566,9 @@ export function PainelDoPcp({ dados, aoGravarPrazos, lerMateriais, aoAgir, aoGra
             <Tabs
                 defaultActiveKey="pcp"
                 items={[
-                    { key: 'pcp', label: 'Quadro', children: <QuadroDoPcp dados={dados} lerMateriais={lerMateriais} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} pdfReal={pdfReal} /> },
+                    { key: 'pcp', label: 'Quadro', children: <QuadroDoPcp dados={dados} lerMateriais={lerMateriais} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} aoFinalizar={aoFinalizar} pdfReal={pdfReal} /> },
+                    // 27/12/2026: os pedidos com a produção finalizada, prontos
+                    { key: 'finalizados', label: `Finalizados${dados.finalizadas?.length ? ` (${dados.finalizadas.length})` : ''}`, children: <Finalizados dados={dados} aoFinalizar={aoFinalizar} /> },
                     { key: 'prazos', label: 'Prazos por categoria', children: <Prazos key={JSON.stringify(dados.prazos)} dados={dados} aoGravar={aoGravarPrazos} /> },
                 ]}
             />

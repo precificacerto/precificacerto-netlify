@@ -2,7 +2,7 @@
 """Mutações da 20261224000002 (a entrada do parcelamento e os pedidos de compra): cada cópia estragada tem de derrubar um caso (exit 1) ou abortar
 na base (exit 2). O CONTROLE (sem mutação) tem de passar (exit 0). A segunda passada tira o bloco $verifica$ e exige que os CASOS, sozinhos,
 derrubem cada mutação (ou que a base aborte). Roda sozinho: o harness usa um cluster próprio (mutacao-na-arvore-de-trabalho.md).
-Resultado de 24/12/2026: 20 de 20 mortas nas duas passadas (40 de 40); com a cotação, 25 de 25 (50 de 50); com a instalação (25/12/2026), 30 de 30 (60 de 60); com o fim da produção manual (26/12/2026), 41 de 41 (82 de 82); com o ADICIONAL (26/12/2026), 48 de 48 (96 de 96). A CHECK do status em lista saiu: era redundante com a das datas.
+Resultado de 24/12/2026: 20 de 20 mortas nas duas passadas (40 de 40); com a cotação, 25 de 25 (50 de 50); com a instalação (25/12/2026), 30 de 30 (60 de 60); com o fim da produção manual (26/12/2026), 41 de 41 (82 de 82); com o ADICIONAL (26/12/2026), 48 de 48 (96 de 96); com a producao finalizada (27/12/2026), 54 de 54 (108 de 108). A CHECK do status em lista saiu: era redundante com a das datas.
 """
 import os, pathlib, re, subprocess, sys, tempfile
 
@@ -59,6 +59,13 @@ MUTACOES = [
     ("O8 a obra sem o REVOKE", [("REVOKE ALL ON public.pcp_obra FROM PUBLIC, anon, authenticated;\n", "")]),
     ("O9 o service_role com tudo na obra", [("REVOKE ALL ON public.pcp_obra FROM service_role;\n", "")]),
     ("O10 o service_role sem UPDATE na obra", [("GRANT SELECT, INSERT, UPDATE ON public.pcp_obra TO service_role;", "GRANT SELECT, INSERT ON public.pcp_obra TO service_role;")]),
+    # a producao finalizada (27/12/2026)
+    ("F1 sem o instante da finalizacao", [("  producao_finalizada_em timestamptz,\n", "")]),
+    ("F2 a finalizacao com default", [("  producao_finalizada_em timestamptz,\n", "  producao_finalizada_em timestamptz DEFAULT now(),\n")]),
+    ("F3 a finalizacao como date", [("  producao_finalizada_em timestamptz,\n", "  producao_finalizada_em date,\n")]),
+    ("F4 quem finalizou sem a FK", [("  producao_finalizada_por uuid REFERENCES public.users(id) ON DELETE SET NULL,\n", "  producao_finalizada_por uuid,\n")]),
+    ("F5 quem finalizou sem o SET NULL", [("  producao_finalizada_por uuid REFERENCES public.users(id) ON DELETE SET NULL,\n", "  producao_finalizada_por uuid REFERENCES public.users(id),\n")]),
+    ("F6 a finalizacao obrigatoria", [("  producao_finalizada_em timestamptz,\n", "  producao_finalizada_em timestamptz NOT NULL DEFAULT now(),\n")]),
     ("O11 a guarda aceita a obra de qualquer forma", [("  IF to_regclass('public.pcp_obra') IS NOT NULL\n     AND (SELECT", "  IF false\n     AND (SELECT")]),
 ]
 

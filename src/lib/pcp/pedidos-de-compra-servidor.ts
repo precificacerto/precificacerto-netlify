@@ -16,7 +16,7 @@ import { numerosExibidos } from '@/lib/atendimentos-ia/numero-do-orcamento-servi
 import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-materiais'
 import { AVISO_ESTRUTURA_AUSENTE, dataValida, ehEstruturaAusente, recusaDoFimManual, type FimManualValidado, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import { categoriasDoCatalogo, colunaDeExibicao, parteDaColunaDePorta } from '@/utils/pcp/colunas-de-portas'
-import { AVISO_PEDIDOS_SEM_ESTRUTURA, CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
+import { AVISO_PEDIDOS_SEM_ESTRUTURA, CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, separarFinalizadas, type ObraFinalizada, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
 import { AVISO_COTACAO_SEM_ESTRUTURA, AVISO_INSTALACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
@@ -99,19 +99,53 @@ export async function gravarAcaoDoPedido(tenantId: string, userId: string, acao:
  * mapa (nula = a calculada). Sem a tabela, `estrutura` falso: todas ficam com a calculada e a tela avisa — nunca 500.
  */
 export const AVISO_FIM_MANUAL_SEM_ESTRUTURA =
-    'O fim da produção manual ainda não é lido nem gravado: a tabela nova (pcp_obra) ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). Até lá vale o fim calculado.'
-export async function lerFinsManuaisDasObras(tenantId: string): Promise<{ estrutura: boolean; fins: Map<string, string> }> {
-    const { data, error } = await db().from('pcp_obra').select('sale_id, fim_producao_manual').eq('tenant_id', tenantId).not('fim_producao_manual', 'is', null)
+    'O fim da produção manual e a produção finalizada ainda não são lidos nem gravados: a tabela nova (pcp_obra) ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge). Até lá vale o fim calculado, e nenhum pedido sai do quadro.'
+/** O que a `pcp_obra` guarda de cada obra: o fim da produção manual e a PRODUÇÃO FINALIZADA (o instante e o id de quem finalizou). */
+export async function lerFinsManuaisDasObras(tenantId: string): Promise<{ estrutura: boolean; fins: Map<string, string>; finalizadas: Map<string, { em: string; porId: string | null }> }> {
+    const { data, error } = await db().from('pcp_obra').select('sale_id, fim_producao_manual, producao_finalizada_em, producao_finalizada_por').eq('tenant_id', tenantId)
     if (error) {
-        if (ehEstruturaAusente(error)) return { estrutura: false, fins: new Map() }
+        if (ehEstruturaAusente(error)) return { estrutura: false, fins: new Map(), finalizadas: new Map() }
         throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)
     }
     const fins = new Map<string, string>()
-    for (const l of (data ?? []) as Array<{ sale_id: string; fim_producao_manual: string | null }>) {
+    const finalizadas = new Map<string, { em: string; porId: string | null }>()
+    for (const l of (data ?? []) as Array<{ sale_id: string; fim_producao_manual: string | null; producao_finalizada_em?: string | null; producao_finalizada_por?: string | null }>) {
         const d = dataValida(l.fim_producao_manual)
         if (d) fins.set(String(l.sale_id), d)
+        if (typeof l.producao_finalizada_em === 'string' && l.producao_finalizada_em) finalizadas.set(String(l.sale_id), { em: l.producao_finalizada_em, porId: l.producao_finalizada_por ?? null })
     }
-    return { estrutura: true, fins }
+    return { estrutura: true, fins, finalizadas }
+}
+
+/** Os nomes de quem finalizou (só para exibir): a leitura que falha não derruba o quadro — o nome fica nulo ("não se sabe"), nunca inventado. */
+async function nomesDosUsuarios(tenantId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map()
+    const { data, error } = await db().from('users').select('id, name').eq('tenant_id', tenantId).in('id', [...new Set(ids)])
+    if (error) return new Map()
+    return new Map(((data ?? []) as Array<{ id: string; name: string | null }>).filter((u) => u.name?.trim()).map((u) => [String(u.id), String(u.name).trim()]))
+}
+
+/**
+ * FINALIZA (ou REABRE) a produção de uma obra (dono do produto, 27/12/2026): grava o instante e quem finalizou na `pcp_obra`, por (empresa,
+ * venda); reabrir grava nulo nas duas (não apaga a linha, e o fim manual fica como está). A venda tem de ser obra efetivada deste tenant.
+ *
+ * O PONTO DE EXTENSÃO DO ESTOQUE (o próximo passo, registrado e NÃO feito aqui — "automaticamente nós vamos construir no futuro que os
+ * finalizados já reduzem do estoque"): a baixa entra AQUI, depois da gravação da finalização, e o reabrir a estorna. Esta função não toca em
+ * estoque nenhum hoje.
+ */
+export async function gravarFinalizacao(tenantId: string, userId: string, vendaId: string, finalizada: boolean, agora: Date = new Date()):
+    Promise<{ estrutura: false; recusa?: undefined } | { estrutura: true; recusa: string } | { estrutura: true; recusa?: undefined; em: string | null }> {
+    if (!(await ehObraDoTenant(tenantId, vendaId))) return { estrutura: true, recusa: 'A venda não é uma obra efetivada desta empresa.' }
+    const em = finalizada ? agora.toISOString() : null
+    const { error } = await db().from('pcp_obra').upsert({
+        tenant_id: tenantId, sale_id: vendaId, producao_finalizada_em: em, producao_finalizada_por: finalizada ? userId : null,
+        atualizado_por: userId, updated_at: agora.toISOString(),
+    }, { onConflict: 'tenant_id,sale_id' })
+    if (error) {
+        if (ehEstruturaAusente(error)) return { estrutura: false }
+        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)
+    }
+    return { estrutura: true, em }
 }
 
 /**
@@ -295,7 +329,9 @@ export type QuadroDoPcp = {
     prazos: PrazoDaCategoria[]
     obras: ObraDoPcp[]
     pedidos: PedidoDeCompra[]
-    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean; instalacao: boolean; fimManual: boolean }
+    /** As obras com a produção finalizada (a aba Finalizados): fora do quadro, do PCP e da agenda. */
+    finalizadas: ObraFinalizada[]
+    estrutura: { previsao: boolean; prazos: boolean; cotacao: boolean; pedidos: boolean; instalacao: boolean; fimManual: boolean; finalizacao: boolean }
     avisos: string[]
 }
 
@@ -309,10 +345,17 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
     // as categorias que cada obra usa, do relatório de materiais (a que a obra não usa vira "—")
     const usadas = await categoriasComMaterialDasObras(tenantId, obras.obras.map((o) => o.vendaId))
     // e o fim da produção manual (nulo = o calculado)
-    const obrasComCategorias = obras.obras.map((o) => ({
-        ...o, categoriasComMaterial: usadas.categorias.get(o.vendaId) ?? null, portasSemTipo: usadas.portasSemTipo.get(o.vendaId) ?? [], fimProducaoManual: fins.fins.get(o.vendaId) ?? null,
-        adicional: registros.adicionais.get(o.vendaId) ?? null,
-    }))
+    const nomes = await nomesDosUsuarios(tenantId, [...fins.finalizadas.values()].map((f) => f.porId).filter((x): x is string => !!x))
+    const todas = obras.obras.map((o) => {
+        const f = fins.finalizadas.get(o.vendaId)
+        return {
+            ...o, categoriasComMaterial: usadas.categorias.get(o.vendaId) ?? null, portasSemTipo: usadas.portasSemTipo.get(o.vendaId) ?? [], fimProducaoManual: fins.fins.get(o.vendaId) ?? null,
+            adicional: registros.adicionais.get(o.vendaId) ?? null,
+            producaoFinalizada: f ? { em: f.em, por: f.porId ? nomes.get(f.porId) ?? null : null } : null,
+        }
+    })
+    // a produção finalizada sai do quadro (e do PCP e da agenda, que leem estas obras) e vai para a aba Finalizados (27/12/2026)
+    const { noQuadro: obrasComCategorias, finalizadas } = separarFinalizadas(todas)
     const avisos: string[] = []
     if (!prazos.estrutura || !obras.estrutura) avisos.push(AVISO_ESTRUTURA_AUSENTE)
     if (prazos.estrutura && !prazos.cotacao) avisos.push(AVISO_COTACAO_SEM_ESTRUTURA)
@@ -329,7 +372,8 @@ export async function lerQuadroDoPcp(tenantId: string, hoje: string): Promise<Qu
         prazos: prazosDoCatalogo,
         obras: obrasComCategorias,
         pedidos: montarPedidos(obrasComCategorias, colunas, prazosDoCatalogo, registros.registros.filter((r) => conhecidas.has(r.categoria)), hoje),
-        estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura, instalacao: obras.instalacao, fimManual: fins.estrutura },
+        finalizadas,
+        estrutura: { previsao: obras.estrutura, prazos: prazos.estrutura, cotacao: prazos.cotacao, pedidos: registros.estrutura, instalacao: obras.instalacao, fimManual: fins.estrutura, finalizacao: fins.estrutura },
         avisos,
     }
 }

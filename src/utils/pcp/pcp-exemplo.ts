@@ -6,9 +6,9 @@
  * A fixture é pura e relativa a HOJE (nunca envelhece) e passa pelas MESMAS funções do motor que os dados reais usam (`montarPedidos`, e daí o
  * cronograma, as bandeiras e as cores; `proximoEstado` para as ações): o exemplo prova o motor, não um desenho à parte.
  */
-import { diasAntes, ehFimDeSemana, recusaDoFimManual, validarAdicional, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { diasAntes, ehFimDeSemana, recusaDoFimManual, validarAdicional, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria, type ProducaoFinalizada } from './datas-do-pcp'
 import { categoriasDeExibicao, categoriasDoCatalogo, colunaDeExibicao, parteDaColunaDePorta } from './colunas-de-portas'
-import { CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, proximoEstado, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
+import { CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, proximoEstado, separarFinalizadas, type AcaoValidada, type PedidoDeCompra, type RegistroDoPedido } from './pedidos-de-compra'
 
 /**
  * O exemplo aparece fora da produção: no preview e no local. `NEXT_PUBLIC_VERCEL_ENV` é posto pelo `next.config.js` a partir do `VERCEL_ENV` da
@@ -215,17 +215,45 @@ export function pedidosDoExemplo(
 }
 
 /** O quadro do exemplo, na forma que as duas telas recebem da rota (o mesmo de `lerQuadroDoPcp`). */
+/**
+ * A OBRA FINALIZADA do exemplo (27/12/2026): a 11, pronta, que começa na aba Finalizados — fora das dez do quadro. Reaberta, ela entra no quadro
+ * como qualquer outra (sem compra marcada).
+ */
+export const N_DA_OBRA_FINALIZADA = 11
+function obraFinalizadaDoExemplo(hoje: string): ObraDoPcp {
+    const n = N_DA_OBRA_FINALIZADA
+    return { vendaId: id(n), codigoDaVenda: `EX-${n}`, cliente: `Cliente Exemplo ${n}`, entrega: diasAntes(hoje, -6), diasInstalacao: 3, itens: [], categoriasComMaterial: ['PERFIL', 'VIDRO'], portasSemTipo: [], fimProducaoManual: null, adicional: null }
+}
+/** As produções finalizadas do exemplo (venda → quando e quem): a obra 11, finalizada ontem às 17h. */
+export type FinalizadasDoExemplo = Record<string, ProducaoFinalizada>
+export function finalizadasDoExemplo(hoje: string): FinalizadasDoExemplo {
+    return { [id(N_DA_OBRA_FINALIZADA)]: { em: `${diasAntes(hoje, 1)}T20:00:00.000Z`, por: 'Usuário do exemplo' } }
+}
+/** Finalizar ou reabrir no exemplo: só o mapa local (a obra tem de ser do exemplo). */
+export function finalizarNoExemplo(finalizadas: FinalizadasDoExemplo, vendaId: string, finalizada: boolean, agora: Date = new Date()):
+    { ok: true; finalizadas: FinalizadasDoExemplo; erro?: undefined } | { ok: false; erro: string; finalizadas?: undefined } {
+    if (![...OBRAS.map(({ n }) => n), N_DA_OBRA_FINALIZADA].some((n) => id(n) === vendaId)) return { ok: false, erro: 'A venda não é uma obra do exemplo.' }
+    const resto = { ...finalizadas }
+    delete resto[vendaId]
+    return { ok: true, finalizadas: finalizada ? { ...resto, [vendaId]: { em: agora.toISOString(), por: 'Você (exemplo)' } } : resto }
+}
+
 export function quadroDoExemplo(
     hoje: string, registros: readonly RegistroDoPedido[] = registrosDoExemplo(hoje), fins: FinsDoExemplo = finsDoExemplo(hoje), adicionais: AdicionaisDoExemplo = adicionaisDoExemplo(hoje),
+    finalizadas: FinalizadasDoExemplo = finalizadasDoExemplo(hoje),
 ) {
+    // as finalizadas saem do quadro (e do PCP) e vão para a aba Finalizados, pelo MESMO separador do servidor
+    const todas = [...obrasDoExemplo(hoje, fins, adicionais), obraFinalizadaDoExemplo(hoje)].map((o) => ({ ...o, producaoFinalizada: finalizadas[o.vendaId] ?? null }))
+    const separadas = separarFinalizadas(todas)
     return {
         hoje,
         categorias: CATEGORIAS_DO_EXEMPLO,
         colunas: COLUNAS,
         prazos: PRAZOS_DO_EXEMPLO,
-        obras: obrasDoExemplo(hoje, fins, adicionais),
-        pedidos: pedidosDoExemplo(hoje, registros, fins, adicionais),
-        estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true, fimManual: true },
+        obras: separadas.noQuadro,
+        pedidos: montarPedidos(separadas.noQuadro, COLUNAS, PRAZOS_DO_EXEMPLO, registros, hoje),
+        finalizadas: separadas.finalizadas,
+        estrutura: { previsao: true, prazos: true, cotacao: true, pedidos: true, instalacao: true, fimManual: true, finalizacao: true },
         avisos: [] as string[],
         podeEditar: true,
     }

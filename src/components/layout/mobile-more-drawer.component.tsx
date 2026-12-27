@@ -86,7 +86,8 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     { key: 'relatorios-ia', label: 'Relatórios', href: ROUTES.ATENDIMENTOS_IA_RELATORIOS, icon: iconeDoMenu('relatorios-ia'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORCAMENTISTA, hideForSuperAdmin: true, exigeSecaoDoOrcamentista: true },
     // 24/12/2026 (dono do produto): o PCP no menu Produção, como no menu lateral
     // 26/12/2026: as telas trocaram de nome (o rótulo, o endereço e o módulo andam juntos), como no menu lateral
-    { key: 'pcp', label: 'PCP', href: ROUTES.PCP, icon: iconeDoMenu('pcp'), section: 'Produção', sectionKey: 'estoque', module: MODULES.PCP },
+    // 27/12/2026 (dono do produto): o PCP sai do menu, como no menu lateral; a rota e o módulo continuam
+    { key: 'pcp', label: 'PCP', href: ROUTES.PCP, icon: iconeDoMenu('pcp'), section: 'Produção', sectionKey: 'estoque', module: MODULES.PCP, hidden: true },
     // 24/12/2026 (dono do produto): os Pedidos de Compras para Produção, ao lado do PCP, como no menu lateral
     { key: 'orders', label: 'Pedidos', href: ROUTES.COMPRAS, icon: iconeDoMenu('orders'), section: 'Produção', sectionKey: 'estoque', module: MODULES.ORDERS },
     { key: 'clients', label: 'Clientes', href: ROUTES.CLIENTS, icon: iconeDoMenu('clients'), section: 'Clientes', sectionKey: 'clientes', module: MODULES.CUSTOMERS },

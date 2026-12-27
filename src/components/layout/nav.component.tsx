@@ -129,7 +129,8 @@ const Nav = () => {
     // 24/12/2026 (dono do produto): "uma seção chamada PCP, Programa de Controle de Produção. Que vai ficar dentro da seção Menu Produção, PCP."
     // 26/12/2026 (dono do produto): as duas telas trocaram de nome; o rótulo, o endereço e o módulo andam juntos — PCP é a agenda do dia
     // (/producao/pcp, módulo `pcp`) e Pedidos é o quadro do material por obra (/producao/pedidos, módulo `orders`).
-    { key: 'pcp', label: 'PCP', icon: 'project', href: ROUTES.PCP, section: 'estoque', module: MODULES.PCP },
+    // 27/12/2026 (dono do produto): "Vamos ocultar o PCP do menu." O item fica (escondido); a rota /producao/pcp e o módulo `pcp` continuam.
+    { key: 'pcp', label: 'PCP', icon: 'project', href: ROUTES.PCP, section: 'estoque', module: MODULES.PCP, hidden: true },
     // 03/12/2026: PEDIDOS saiu de Comercial e foi para COMPRAS. 24/12/2026 (dono do produto): a demonstração virou os PEDIDOS DE COMPRA reais
     // (um por venda efetivada, as categorias em colunas) e "vamos jogar as seções do menu compras (pedidos) dentro do menu produção" — ao lado
     // do PCP. A chave e o módulo (`orders`) continuam os de antes. A página antiga (/pedidos, o pedido de VENDA da tabela `orders`) fica, fora do menu.

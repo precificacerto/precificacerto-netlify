@@ -5,7 +5,7 @@
 import React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { adicionaisDoExemplo, adicionalNoExemplo, agirNoExemplo, entregaDaObra8, exemploDisponivel, fimManualNoExemplo, finsDoExemplo, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
+import { adicionaisDoExemplo, adicionalNoExemplo, agirNoExemplo, finalizadasDoExemplo, finalizarNoExemplo, entregaDaObra8, exemploDisponivel, fimManualNoExemplo, finsDoExemplo, idDoExemplo, materiaisDoExemplo, obrasDoExemplo, pedidosDoExemplo, quadroDoExemplo, registrosDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import { cronogramaDaObra, dataBR, diasAntes, diasAte } from '@/utils/pcp/datas-do-pcp'
 import { agendaDoComprador, estadoNoPcp, pedidosPorVenda } from '@/utils/pcp/pedidos-de-compra'
 import { consolidarParaCompra } from '@/page-parts/pcp/relatorio-da-categoria.component'
@@ -171,6 +171,23 @@ describe('a fixture: as datas relativas a hoje, os estados e as cores pelo mesmo
         // imutável
         expect(Object.keys(ad)).toEqual([idDoExemplo(3)])
     })
+    it('a PRODUÇÃO FINALIZADA no exemplo (27/12/2026): a obra 11 começa em Finalizados, fora do quadro; finalizar e reabrir mudam só o mapa local', () => {
+        const q = quadroDoExemplo(HOJE)
+        expect(q.finalizadas.map((f) => [f.vendaId, f.codigoDaVenda, f.finalizada.por])).toEqual([[idDoExemplo(11), 'EX-11', 'Usuário do exemplo']])
+        expect(q.obras.map((o) => o.codigoDaVenda)).not.toContain('EX-11')
+        expect(q.obras).toHaveLength(10)
+        expect(q.estrutura.finalizacao).toBe(true)
+        const f = finalizarNoExemplo(finalizadasDoExemplo(HOJE), idDoExemplo(1), true, new Date('2026-12-27T12:00:00Z'))
+        if (!f.ok) throw new Error(f.erro)
+        const q2 = quadroDoExemplo(HOJE, registrosDoExemplo(HOJE), finsDoExemplo(HOJE), adicionaisDoExemplo(HOJE), f.finalizadas)
+        expect(q2.finalizadas.map((x) => x.codigoDaVenda)).toEqual(['EX-1', 'EX-11'])
+        expect(q2.pedidos.some((p) => p.codigoDaVenda === 'EX-1')).toBe(false)
+        const r = finalizarNoExemplo(f.finalizadas, idDoExemplo(11), false)
+        if (!r.ok) throw new Error(r.erro)
+        const q3 = quadroDoExemplo(HOJE, registrosDoExemplo(HOJE), finsDoExemplo(HOJE), adicionaisDoExemplo(HOJE), r.finalizadas)
+        expect(q3.obras.map((o) => o.codigoDaVenda)).toContain('EX-11')
+        expect(finalizarNoExemplo({}, 'e0000000-0000-4000-8000-000000000099', true)).toEqual({ ok: false, erro: 'A venda não é uma obra do exemplo.' })
+    })
     it('exemploDisponivel: fora da produção sim; em produção não', () => {
         expect(exemploDisponivel('production')).toBe(false)
         expect(exemploDisponivel('preview')).toBe(true)
@@ -273,6 +290,28 @@ describe('o botão na tela', () => {
         expect(chamadas.filter((x) => x.startsWith('PUT'))).toEqual([])
         const guardado = JSON.parse(window.sessionStorage.getItem('pc.pcp.exemplo') ?? '{}') as { fins: Record<string, string> }
         expect(guardado.fins).toEqual({})
+    })
+    it('nos Pedidos do exemplo, o ✓ finaliza a obra 1 (sai do quadro e entra em Finalizados) e o Reabrir a devolve — tudo sem chamar a API', async () => {
+        const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+        window.sessionStorage.setItem('pc.pcp.exemplo', JSON.stringify({ ativo: true, hoje, registros: registrosDoExemplo(hoje) }))
+        const { host, chamadas } = await montarPedidos('preview', Pcp)
+        const v1 = idDoExemplo(1)
+        const abaFinalizados = () => Array.from(host.querySelectorAll('.ant-tabs-tab')).find((t) => t.textContent?.startsWith('Finalizados')) as HTMLElement
+        expect(abaFinalizados().textContent).toBe('Finalizados (1)')
+        await act(async () => { (host.querySelector(`[data-finalizar-producao="${v1}"]`) as HTMLElement).click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(document.querySelector(`[data-confirmar-finalizar="${v1}"] [data-faltam]`)?.textContent).toBe('Todas as categorias estão na empresa.')
+        const ok = Array.from(document.querySelectorAll('.ant-popconfirm-buttons button')).find((b) => b.textContent === 'Finalizar') as HTMLElement
+        await act(async () => { ok.click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(host.querySelector(`.ant-tabs-tabpane-active [data-venda-no-pcp="${v1}"]`)).toBeNull()
+        expect(abaFinalizados().textContent).toBe('Finalizados (2)')
+        await act(async () => { (abaFinalizados().querySelector('.ant-tabs-tab-btn') as HTMLElement).click() })
+        await act(async () => { (host.querySelector(`[data-reabrir-producao="${v1}"]`) as HTMLElement).click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(abaFinalizados().textContent).toBe('Finalizados (1)')
+        expect(host.querySelector(`[data-venda-no-pcp="${v1}"]`)).not.toBeNull()
+        expect(chamadas.filter((x) => x.startsWith('PUT'))).toEqual([])
     })
     it('nos Pedidos do exemplo, o Perfil da obra 10: um "Ver relatório" por família, DESLIGADO, com "Relatório disponível nos dados reais"', async () => {
         const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

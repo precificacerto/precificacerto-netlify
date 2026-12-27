@@ -24,7 +24,7 @@
  *    situação da data limite (vencido, hoje, próximos 7 dias, no prazo) — vencido no recebimento é "ir atrás do material".
  */
 import { ehColunaDePorta } from './colunas-de-portas'
-import { DIAS_DA_JANELA_PROXIMA, marcoNaData, type ItemAdicional, cronogramaDaObra, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
+import { DIAS_DA_JANELA_PROXIMA, marcoNaData, type ItemAdicional, type ProducaoFinalizada, cronogramaDaObra, dataValida, diasAntes, diasAte, marcosDaCategoria, situacaoDaData, type Marco, type ObraDoPcp, type PrazoDaCategoria } from './datas-do-pcp'
 
 export type StatusDoPedido = 'ABERTO' | 'COMPRADO' | 'RECEBIDO'
 export type ModoDaGrade = 'COMPRA' | 'RECEBIMENTO'
@@ -442,3 +442,57 @@ export function proximoEstado(atual: EstadoGravado, acao: AcaoValidada): { ok: t
 
 export const AVISO_PEDIDOS_SEM_ESTRUTURA =
     'A tabela dos pedidos de compra ainda não foi aplicada no banco (migração 20261224000002, aplicada depois do merge): os pedidos aparecem em aberto e as ações de comprado e recebido não gravam até lá.'
+
+// ── A PRODUÇÃO FINALIZADA (dono do produto, 27/12/2026) ────────────────────────────────────────────────────────────────────────────────────
+// "Dentro de pedidos, nós temos que criar mais uma aba que é dos pedidos finalizados que estão prontos [...] um botão de finalizar produção [...]
+// quando finaliza aqui no quadro [...] ele vai lá para os finalizados. E automaticamente nós vamos construir no futuro que os finalizados já
+// reduzem do estoque."
+
+/** A obra finalizada, como a aba Finalizados a mostra: o cliente, o fim da produção previsto, quando e quem finalizou. */
+export type ObraFinalizada = {
+    vendaId: string
+    codigoDaVenda: string | null
+    cliente: string | null
+    entrega: string
+    /** O fim da produção que estava previsto (o manual, se houver; senão o calculado), pelo mesmo motor do quadro. */
+    fimProducao: string
+    fimProducaoManual: boolean
+    finalizada: ProducaoFinalizada
+}
+
+/**
+ * Separa as obras: as NÃO finalizadas ficam no quadro (e no PCP e na agenda, que leem as mesmas); as finalizadas vão para a aba Finalizados, da
+ * finalizada mais recente para a mais antiga.
+ */
+export function separarFinalizadas<T extends ObraDoPcp>(obras: readonly T[]): { noQuadro: T[]; finalizadas: ObraFinalizada[] } {
+    const noQuadro: T[] = []
+    const finalizadas: ObraFinalizada[] = []
+    for (const o of obras) {
+        if (!o.producaoFinalizada) { noQuadro.push(o); continue }
+        const c = cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual)
+        finalizadas.push({ vendaId: o.vendaId, codigoDaVenda: o.codigoDaVenda, cliente: o.cliente, entrega: o.entrega, fimProducao: c.fimProducao, fimProducaoManual: o.fimProducaoManual !== null, finalizada: o.producaoFinalizada })
+    }
+    finalizadas.sort((a, b) => b.finalizada.em.localeCompare(a.finalizada.em))
+    return { noQuadro, finalizadas }
+}
+
+/** As categorias do pedido que ainda NÃO estão na empresa (a célula que se aplica e não foi recebida), pelo rótulo, na ordem das colunas. */
+export function categoriasQueFaltam(celulas: ReadonlyArray<Pick<PedidoDeCompra, 'categoria' | 'seAplica' | 'status'>>, rotuloDe: (categoria: string) => string): string[] {
+    return celulas.filter((c) => c.seAplica && c.status !== 'RECEBIDO').map((c) => rotuloDe(c.categoria))
+}
+/** A frase da confirmação: "Faltam: Vidro, Ferragens." — ou que tudo está na empresa. Finalizar é permitido nos dois casos. */
+export const fraseDasQueFaltam = (faltam: readonly string[]) =>
+    faltam.length ? `Faltam: ${faltam.join(', ')}.` : 'Todas as categorias estão na empresa.'
+export const PERGUNTA_DE_FINALIZAR = 'Finalizar a produção deste pedido?'
+export const ROTULO_FINALIZAR = 'Finalizar produção'
+
+/** O corpo da rota que finaliza ou reabre: `{ vendaId, finalizada }`. Campo a mais, venda fora da forma ou finalizada não booleana: recusa. */
+export function validarFinalizacao(corpo: unknown): { ok: true; vendaId: string; finalizada: boolean; erro?: undefined } | { ok: false; erro: string } {
+    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return { ok: false, erro: 'O corpo tem de ser { vendaId, finalizada }.' }
+    const o = corpo as Record<string, unknown>
+    const fora = Object.keys(o).filter((k) => k !== 'vendaId' && k !== 'finalizada')
+    if (fora.length) return { ok: false, erro: `Campo não aceito: ${fora.join(', ')}.` }
+    if (typeof o.vendaId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.vendaId)) return { ok: false, erro: 'A venda do pedido é inválida.' }
+    if (typeof o.finalizada !== 'boolean') return { ok: false, erro: 'Diga se a produção fica finalizada (true) ou reaberta (false).' }
+    return { ok: true, vendaId: o.vendaId, finalizada: o.finalizada }
+}

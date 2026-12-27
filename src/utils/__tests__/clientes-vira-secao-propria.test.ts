@@ -286,7 +286,8 @@ describe('PORTÃO 2 (d) — PARIDADE: mover num lado e esquecer o outro fica VER
   it('nenhum grupo de Permissões tem módulo que o menu não tenha', () => {
     const doNav = Object.keys(secaoPorModuloDoNav())
     // Custos Itens (`items`) não está no menu: é a aba de Produtos (03/12/2026) e tem módulo próprio — a exceção declarada.
-    expect(Object.keys(grupoPorModulo()).filter((m) => !doNav.includes(m) && m !== 'items')).toEqual([])
+    // 27/12/2026: o PCP saiu do menu (oculto), e a permissão fica — a rota /producao/pcp continua e o módulo `pcp` abre materiais e relatórios
+    expect(Object.keys(grupoPorModulo()).filter((m) => !doNav.includes(m) && m !== 'items' && m !== 'pcp')).toEqual([])
   })
 
   it('>>> a SEÇÃO do menu corresponde ao GRUPO das permissões, módulo a módulo <<<', () => {

@@ -35,7 +35,8 @@ saiu com a coluna da obra; seguiram o trecho novo, e morreram, D15, D16, D17, H5
 Décima sexta rodada (26/12/2026: o pop-up enxuto e o "Acessar PDF" — o PDF dos Relatórios I.A.): AA1–AA18; a U16 saiu com o "Imprimir" do
 relatório da tela, e a Z14 seguiu o trecho novo (o item do adicional no pop-up). Décima sétima (26/12/2026: a COMPRA por família, o total do
 pedido, e os Relatórios I.A. abertos por quem vê os Pedidos ou o PCP): AA1–AA20 reescritas e AB1–AB15. Décima oitava (26/12/2026: os relatórios
-NA TELA com "Gerar PDF", e o PDF dos Pedidos igual ao display, na folha BRANCA): AC1–AC21 (a AC19 saiu com a regra própria da agenda)."""
+NA TELA com "Gerar PDF", e o PDF dos Pedidos igual ao display, na folha BRANCA): AC1–AC21 (a AC19 saiu com a regra própria da agenda).
+Décima nona (27/12/2026: o PCP fora do menu, o FINALIZAR PRODUÇÃO e a aba Finalizados): AD1–AD20; W11, W12, W15 e W17 seguiram o trecho novo."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -264,13 +265,14 @@ M = [
  ('W8 o montador ignora o manual', Q, PED+PCP, "cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual) }))", "cronogramaDaObra(o.entrega, o.diasInstalacao, null) }))"),
  ('W9 o calendario ignora o manual', D, PCP, "cronogramaDaObra(o.entrega, o.diasInstalacao, o.fimProducaoManual).fimProducao", "cronogramaDaObra(o.entrega, o.diasInstalacao, null).fimProducao"),
  ('W10 o servidor ignora a pcp_obra', S, PED, "fimProducaoManual: fins.fins.get(o.vendaId) ?? null", "fimProducaoManual: null"),
- ('W11 a pcp_obra sem o tenant', S, PED, ".from('pcp_obra').select('sale_id, fim_producao_manual').eq('tenant_id', tenantId)", ".from('pcp_obra').select('sale_id, fim_producao_manual')"),
- ('W12 sem a pcp_obra vira 502', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false, fins: new Map() }\n", ""),
+ ('W11 a pcp_obra sem o tenant', S, PED, ".from('pcp_obra').select('sale_id, fim_producao_manual, producao_finalizada_em, producao_finalizada_por').eq('tenant_id', tenantId)", ".from('pcp_obra').select('sale_id, fim_producao_manual, producao_finalizada_em, producao_finalizada_por')"),
+ ('W12 sem a pcp_obra vira 502', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false, fins: new Map(), finalizadas: new Map() }\n", ""),
  ('W13 sem o aviso do fim manual', S, PED, "    if (!fins.estrutura) avisos.push(AVISO_FIM_MANUAL_SEM_ESTRUTURA)\n", ""),
  ('W14 grava depois da entrega', S, PED, "        if (recusa) return { estrutura: true, recusa }\n", ""),
- ('W15 a estrutura do fim sempre verdadeira', S, PED, "instalacao: obras.instalacao, fimManual: fins.estrutura },", "instalacao: obras.instalacao, fimManual: true },"),
+ ('W15 a estrutura do fim sempre verdadeira', S, PED, "instalacao: obras.instalacao, fimManual: fins.estrutura, finalizacao: fins.estrutura },", "instalacao: obras.instalacao, fimManual: true, finalizacao: fins.estrutura },"),
  ('W16 o fim pelo modulo pcp', APF, PED, "MODULES.ORDERS", "MODULES.PCP"),
- ('W17 o fim sem a gravacao ausente', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false }\n        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)", "        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)"),
+ ('W17 o fim sem a gravacao ausente', S, PED, "    }, { onConflict: 'tenant_id,sale_id' })\n    if (error) {\n        if (ehEstruturaAusente(error)) return { estrutura: false }\n        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)\n    }\n    return { estrutura: true }\n}", "    }, { onConflict: 'tenant_id,sale_id' })\n    if (error) {\n        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)\n    }\n    return { estrutura: true }\n}"),
+ ('AD20 finalizar sem a gravacao ausente', S, PED, "        if (ehEstruturaAusente(error)) return { estrutura: false }\n        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)\n    }\n    return { estrutura: true, em }", "        throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)\n    }\n    return { estrutura: true, em }"),
  ('W18 a acao so pelo pcp', I, PED, "if (!pcp && !pedidos)", "if (!pcp)"),
  ('W19 a acao so pelos pedidos', I, PED, "if (!pcp && !pedidos)", "if (!pedidos)"),
  ('W20 o quadro pela entrega', C, PCP, "a.fimProducao.localeCompare(b.fimProducao) || a.entrega", "a.entrega"),
@@ -406,6 +408,25 @@ M = [
  ('AC22 a zebra escura fora da tela', C, PCP, "@media screen {\n  /* a ZEBRA (26/12/2026", "@media all {\n  /* a ZEBRA (26/12/2026"),
  ('AC20 o botao volta a acessar pdf', PDU, PCP, "export const ROTULO_DO_BOTAO_DO_PDF = 'Ver relatório'", "export const ROTULO_DO_BOTAO_DO_PDF = 'Acessar PDF'"),
  ('AC21 os chips sem cor no pdf', C, PCP, "  .pcp-folha [data-estado], .pcp-folha [data-estado] * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }\n", ""),
+ ('AD1 o quadro nao separa as finalizadas', Q, PCP+PED+EXE, "        if (!o.producaoFinalizada) { noQuadro.push(o); continue }", "        if (true) { noQuadro.push(o); continue }"),
+ ('AD2 as finalizadas fora de ordem', Q, PCP, "    finalizadas.sort((a, b) => b.finalizada.em.localeCompare(a.finalizada.em))\n", ""),
+ ('AD3 o recebido falta', Q, PCP+EXE, "c.seAplica && c.status !== 'RECEBIDO'", "c.seAplica"),
+ ('AD4 o que nao se aplica falta', Q, PCP, "c.seAplica && c.status !== 'RECEBIDO'", "c.status !== 'RECEBIDO'"),
+ ('AD5 a finalizacao aceita campo a mais', Q, PED, "    if (fora.length) return { ok: false, erro: `Campo não aceito: ${fora.join(', ')}.` }\n    if (typeof o.vendaId", "    if (typeof o.vendaId"),
+ ('AD6 finalizar sem conferir a obra', S, PED, "    if (!(await ehObraDoTenant(tenantId, vendaId))) return { estrutura: true, recusa: 'A venda não é uma obra efetivada desta empresa.' }\n    const em = finalizada", "    const em = finalizada"),
+ ('AD7 reabrir guarda quem finalizou', S, PED, "producao_finalizada_por: finalizada ? userId : null", "producao_finalizada_por: userId"),
+ ('AD8 o quadro com as finalizadas', S, PED, "    const { noQuadro: obrasComCategorias, finalizadas } = separarFinalizadas(todas)", "    const { finalizadas } = separarFinalizadas(todas)\n    const obrasComCategorias = todas"),
+ ('AD9 o nome de outra empresa', S, PED, "select('id, name').eq('tenant_id', tenantId)", "select('id, name')"),
+ ('AD10 finalizar sem o editar dos pedidos', 'src/pages/api/producao/pcp/finalizar-producao.ts', PED, "    if (!(await podeEditarModulo(caller as ChamadorAutorizado, MODULES.ORDERS))) return res.status(403).json({ error: 'Sem permissão para editar os pedidos.' })\n", ""),
+ ('AD11 o check sem editar', C, PCP, "const podeFinalizar = dados.podeEditar && !!dados.estrutura.finalizacao", "const podeFinalizar = !!dados.estrutura.finalizacao"),
+ ('AD12 a confirmacao sem o que falta', C, PCP+EXE, "<span data-faltam=\"\">{fraseDasQueFaltam(faltam)}</span>", "<span data-faltam=\"\"></span>"),
+ ('AD13 reabrir finaliza', C, PCP+EXE, "aoFinalizar(o.vendaId, false)", "aoFinalizar(o.vendaId, true)"),
+ ('AD14 a pagina em outra rota', PG, PCP, "'/api/producao/pcp/finalizar-producao'", "'/api/producao/pcp/finalizar'"),
+ ('AD15 o exemplo sem a finalizada', EX, EXE, "    return { [id(N_DA_OBRA_FINALIZADA)]: { em: `${diasAntes(hoje, 1)}T20:00:00.000Z`, por: 'Usuário do exemplo' } }", "    return {}"),
+ ('AD16 o exemplo nao reabre', EX, EXE, "por: 'Você (exemplo)' } } : resto }", "por: 'Você (exemplo)' } } : finalizadas }"),
+ ('AD17 o menu mostra o pcp', 'src/components/layout/nav.component.tsx', MENU, "module: MODULES.PCP, hidden: true },", "module: MODULES.PCP },"),
+ ('AD18 a gaveta mostra o pcp', 'src/components/layout/mobile-more-drawer.component.tsx', MENU, "module: MODULES.PCP, hidden: true },", "module: MODULES.PCP },"),
+ ('AD19 a leitura sem a finalizacao', S, PED, "if (typeof l.producao_finalizada_em === 'string' && l.producao_finalizada_em) finalizadas.set(", "if (false) finalizadas.set("),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
 vivas=[]

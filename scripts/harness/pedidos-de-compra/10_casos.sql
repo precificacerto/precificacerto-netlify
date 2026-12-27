@@ -241,3 +241,29 @@ BEGIN
   THEN RAISE NOTICE 'ok: caso 13 — o ADICIONAL grava a descricao e as datas; as 7 formas invalidas sao recusadas; fora dele as tres colunas sao nulas';
   ELSE RAISE EXCEPTION 'FALHOU caso 13: % recusas de 7', v_recusas; END IF;
 END $c$;
+
+-- CASO 14: a PRODUCAO FINALIZADA (dono do produto, 27/12/2026) — timestamptz e uuid nulos sem default; o service_role finaliza e reabre (nulo,
+-- sem apagar a linha); quem finalizou vira nulo se o usuario for apagado (SET NULL), e o instante fica
+SET ROLE service_role;
+DO $c$ BEGIN
+  IF (SELECT producao_finalizada_em FROM public.pcp_obra WHERE sale_id = 'e0000000-0000-0000-0000-000000000001') IS NOT NULL THEN RAISE EXCEPTION 'FALHOU caso 14: nasceu finalizada'; END IF;
+  UPDATE public.pcp_obra SET producao_finalizada_em = '2026-12-27 15:00:00+00', producao_finalizada_por = 'a0000000-0000-0000-0000-000000000001'
+   WHERE sale_id = 'e0000000-0000-0000-0000-000000000001';
+  IF (SELECT producao_finalizada_por FROM public.pcp_obra WHERE sale_id = 'e0000000-0000-0000-0000-000000000001') <> 'a0000000-0000-0000-0000-000000000001' THEN RAISE EXCEPTION 'FALHOU caso 14: nao finalizou'; END IF;
+  UPDATE public.pcp_obra SET producao_finalizada_em = NULL, producao_finalizada_por = NULL WHERE sale_id = 'e0000000-0000-0000-0000-000000000001';
+  UPDATE public.pcp_obra SET producao_finalizada_em = '2026-12-27 16:00:00+00', producao_finalizada_por = 'a0000000-0000-0000-0000-000000000001'
+   WHERE sale_id = 'e0000000-0000-0000-0000-000000000001';
+END $c$;
+RESET ROLE;
+DO $c$ DECLARE v_fk boolean := false;
+BEGIN
+  BEGIN
+    UPDATE public.pcp_obra SET producao_finalizada_por = 'f0000000-0000-0000-0000-00000000000f' WHERE sale_id = 'e0000000-0000-0000-0000-000000000001';
+  EXCEPTION WHEN foreign_key_violation THEN v_fk := true; END;
+  DELETE FROM public.users WHERE id = 'a0000000-0000-0000-0000-000000000001';
+  IF v_fk AND (SELECT producao_finalizada_por IS NULL AND producao_finalizada_em = '2026-12-27 16:00:00+00' FROM public.pcp_obra WHERE sale_id = 'e0000000-0000-0000-0000-000000000001')
+     AND (SELECT string_agg(column_name || ' ' || data_type || is_nullable || coalesce(column_default, '-'), ', ' ORDER BY column_name) FROM information_schema.columns
+           WHERE table_name = 'pcp_obra' AND column_name LIKE 'producao_finalizada_%') = 'producao_finalizada_em timestamp with time zoneYES-, producao_finalizada_por uuidYES-'
+  THEN RAISE NOTICE 'ok: caso 14 — a producao finalizada: nula ao nascer, finaliza, reabre (nulo), finaliza de novo; quem finalizou aponta users e vira nulo se ele for apagado';
+  ELSE RAISE EXCEPTION 'FALHOU caso 14: fk=%', v_fk; END IF;
+END $c$;

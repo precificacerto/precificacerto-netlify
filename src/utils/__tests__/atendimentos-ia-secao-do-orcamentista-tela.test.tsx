@@ -154,9 +154,14 @@ describe('(1)(2)(3) o menu desktop', () => {
         expect(texto(host, '[data-section-key="estoque"] .nav-section-label')).toBe('Produção')
         // 24/12/2026 (dono do produto): o PCP entra em Produção, depois de Relatórios
         // 24/12/2026 (dono do produto): os Pedidos de Compras para Produção, ao lado do PCP
-        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS, ROUTES.PCP, ROUTES.COMPRAS])
+        // 27/12/2026 (dono do produto): "Vamos ocultar o PCP do menu" — o item some; a rota continua
+        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS, ROUTES.COMPRAS])
         expect(texto(host, `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
-        expect(texto(host, `[data-section-key="estoque"] a[href="${ROUTES.PCP}"]`)).toBe('PCP')
+        expect(host.querySelector(`a[href="${ROUTES.PCP}"]`)).toBeNull()
+        // ... e a rota continua: o endereço é o mesmo e a página existe (só saiu do menu)
+        expect(ROUTES.PCP).toBe('/producao/pcp')
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        expect(typeof require('@/pages/producao/pcp').default).toBe('function')
         expect(texto(host, `[data-section-key="estoque"] a[href="${ROUTES.COMPRAS}"]`)).toBe('Pedidos')
         expect(host.querySelector(`[data-section-key="compras"] a[href="${ROUTES.COMPRAS}"]`)).toBeNull()
         expect(ROUTES.COMPRAS).toBe('/producao/pedidos')
@@ -209,9 +214,10 @@ describe('(1)(2)(3) o drawer mobile', () => {
         // 07/12/2026 (dono do produto): a seção Estoque passa a chamar-se Produção; os quatro itens continuam nela
         expect(texto(drawer(), '[data-section-key="estoque"] .pc-mobile-more-section-title')).toBe('Produção')
         // 24/12/2026 (dono do produto): os Pedidos de Compras para Produção, ao lado do PCP
-        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS, ROUTES.PCP, ROUTES.COMPRAS])
+        // 27/12/2026 (dono do produto): "Vamos ocultar o PCP do menu" — o item some; a rota continua
+        expect(e).toEqual([ROUTES.STOCK, ROUTES.PRODUCTS, ROUTES.STOCK_MOVIMENTACOES, ROUTES.ATENDIMENTOS_IA_RELATORIOS, ROUTES.COMPRAS])
         expect(texto(drawer(), `[data-section-key="estoque"] a[href="${ROUTES.ATENDIMENTOS_IA_RELATORIOS}"]`)).toBe('Relatórios')
-        expect(texto(drawer(), `[data-section-key="estoque"] a[href="${ROUTES.PCP}"]`)).toBe('PCP')
+        expect(drawer().querySelector(`a[href="${ROUTES.PCP}"]`)).toBeNull()
         expect(comIA(drawer())).toEqual(['Conectividade I.A.'])
         expect(drawer().querySelector(`[data-section-key="operacional"] a[href="${ROUTES.CONECTIVIDADE_IA}"]`)?.textContent).toContain('Conectividade I.A.')
     })
@@ -422,7 +428,8 @@ describe('Permissões de Acesso = o menu, item a item (dono do produto, 07/12/20
             }))
             .filter((s) => s.itens.length > 0)
         // o DONO é de Industrialização: Serviços só existe em Prestação de Serviços, e não aparece nem no menu nem na tela
-        const daTela = SECOES_DA_PERMISSAO.map((s) => ({ titulo: s.titulo, itens: s.itens.filter((i) => i.item !== 'items' && i.item !== 'services').map((i) => i.rotulo) }))
+        // o PCP (oculto no menu desde 27/12/2026) fica na tela de permissões: a rota e o módulo continuam
+        const daTela = SECOES_DA_PERMISSAO.map((s) => ({ titulo: s.titulo, itens: s.itens.filter((i) => i.item !== 'items' && i.item !== 'services' && i.item !== 'pcp').map((i) => i.rotulo) }))
         expect(doMenu).toEqual(daTela)
     })
 

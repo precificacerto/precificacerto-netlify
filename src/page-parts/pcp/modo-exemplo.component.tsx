@@ -5,11 +5,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { hojeEmSaoPaulo } from '@/utils/pcp/datas-do-pcp'
-import { FAIXA_DO_EXEMPLO, adicionaisDoExemplo, adicionalNoExemplo, agirNoExemplo, exemploDisponivel, finsDoExemplo, fimManualNoExemplo, quadroDoExemplo, registrosDoExemplo, type AdicionaisDoExemplo, type FinsDoExemplo } from '@/utils/pcp/pcp-exemplo'
+import { FAIXA_DO_EXEMPLO, adicionaisDoExemplo, adicionalNoExemplo, agirNoExemplo, exemploDisponivel, finalizadasDoExemplo, finalizarNoExemplo, finsDoExemplo, fimManualNoExemplo, quadroDoExemplo, registrosDoExemplo, type AdicionaisDoExemplo, type FinalizadasDoExemplo, type FinsDoExemplo } from '@/utils/pcp/pcp-exemplo'
 import type { Acao, RegistroDoPedido } from '@/utils/pcp/pedidos-de-compra'
 
 const CHAVE = 'pc.pcp.exemplo'
-type Guardado = { ativo: boolean; hoje: string; registros: RegistroDoPedido[]; fins?: FinsDoExemplo; adicionais?: AdicionaisDoExemplo }
+type Guardado = { ativo: boolean; hoje: string; registros: RegistroDoPedido[]; fins?: FinsDoExemplo; adicionais?: AdicionaisDoExemplo; finalizadas?: FinalizadasDoExemplo }
 
 function ler(): Guardado | null {
     try {
@@ -62,14 +62,24 @@ export function useModoExemplo() {
         setEstado(novo)
         return null
     }, [estado])
+    // finalizar ou reabrir a produção (27/12/2026): só o mapa desta aba
+    const finalizar = useCallback(async (vendaId: string, finalizada: boolean): Promise<string | null> => {
+        const r = finalizarNoExemplo(estado.finalizadas ?? finalizadasDoExemplo(estado.hoje), vendaId, finalizada)
+        if (!r.ok) return r.erro
+        const novo = { ...estado, finalizadas: r.finalizadas }
+        guardar(novo)
+        setEstado(novo)
+        return null
+    }, [estado])
     return {
         disponivel,
+        finalizar,
         gravarAdicional,
         ativo: disponivel && estado.ativo,
         alternar,
         agir,
         gravarFim,
-        quadro: disponivel && estado.ativo ? quadroDoExemplo(estado.hoje, estado.registros, estado.fins ?? finsDoExemplo(estado.hoje), estado.adicionais ?? adicionaisDoExemplo(estado.hoje)) : null,
+        quadro: disponivel && estado.ativo ? quadroDoExemplo(estado.hoje, estado.registros, estado.fins ?? finsDoExemplo(estado.hoje), estado.adicionais ?? adicionaisDoExemplo(estado.hoje), estado.finalizadas ?? finalizadasDoExemplo(estado.hoje)) : null,
     }
 }
 

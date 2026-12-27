@@ -57,6 +57,11 @@
 --      "nao depois do termino da instalacao" e da rota: a entrega mora no orcamento e muda depois, e uma CHECK aqui nao a enxerga.
 --      Mesma forma de acesso da pcp_pedido_de_compra: RLS ligada, so SELECT do tenant ou do super admin, nada a anon/authenticated, o
 --      service_role le, insere e atualiza. FK da venda ON DELETE CASCADE.
+--      A PRODUCAO FINALIZADA (dono do produto, 27/12/2026: "um botao de finalizar producao [...] quando finaliza aqui no quadro [...] ele vai la para
+--      os finalizados"): producao_finalizada_em timestamptz e producao_finalizada_por uuid, NULAS, sem default. Nula = a producao nao foi
+--      finalizada (o pedido esta no quadro); preenchida = o instante e quem finalizou (o pedido esta em Finalizados). "Reabrir" grava nulo nas
+--      duas (nao apaga a linha). O "por" vira nulo se o usuario for apagado (ON DELETE SET NULL): por isso nao ha CHECK de par entre as duas.
+--      O PROXIMO PASSO (registrado, NAO feito aqui): os finalizados vao baixar do estoque automaticamente.
 --
 -- GUARDA (aborta, nada e alterado): falta tabela ou funcao de que esta depende (budgets, sales, tenants, users, budget_installment_rows,
 -- pcp_prazo_categoria — a 20261224000001 —, get_auth_tenant_id(), is_super_admin()); a coluna ja existe com outro tipo; a tabela ja existe com
@@ -64,7 +69,8 @@
 -- VERIFICACAO (aborta): a coluna boolean, nula, sem default; a coluna da cotacao integer, nula, sem default, com as duas CHECKs; a coluna
 -- da instalacao integer, nula, sem default, com a CHECK 1..365; a tabela com as colunas, as CHECKs, a UNIQUE e a FK da venda; RLS ligada; a unica
 -- politica, de SELECT, com a condicao de tenant; nenhum privilegio a anon, authenticated ou PUBLIC; o service_role le, insere e atualiza, e so.
--- E o mesmo para a pcp_obra (verificacoes 13 a 16): as colunas, a UNIQUE e a FK, a RLS e a politica, e os privilegios.
+-- E o mesmo para a pcp_obra (verificacoes 13 a 16): as colunas (com a finalizacao e a FK de quem finalizou), a UNIQUE e a FK, a RLS e a
+-- politica, e os privilegios.
 
 BEGIN;
 
@@ -104,7 +110,7 @@ BEGIN
   IF to_regclass('public.pcp_obra') IS NOT NULL
      AND (SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_name) FROM information_schema.columns
            WHERE table_schema = 'public' AND table_name = 'pcp_obra')
-         IS DISTINCT FROM 'atualizado_por uuid, created_at timestamp with time zone, fim_producao_manual date, id uuid, sale_id uuid, tenant_id uuid, updated_at timestamp with time zone' THEN
+         IS DISTINCT FROM 'atualizado_por uuid, created_at timestamp with time zone, fim_producao_manual date, id uuid, producao_finalizada_em timestamp with time zone, producao_finalizada_por uuid, sale_id uuid, tenant_id uuid, updated_at timestamp with time zone' THEN
     RAISE EXCEPTION 'guarda: a pcp_obra ja existe com outra forma. Nada foi alterado.';
   END IF;
 END
@@ -196,6 +202,8 @@ CREATE TABLE IF NOT EXISTS public.pcp_obra (
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   sale_id uuid NOT NULL CONSTRAINT pcp_obra_venda REFERENCES public.sales(id) ON DELETE CASCADE,
   fim_producao_manual date,
+  producao_finalizada_em timestamptz,
+  producao_finalizada_por uuid REFERENCES public.users(id) ON DELETE SET NULL,
   atualizado_por uuid REFERENCES public.users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -203,6 +211,10 @@ CREATE TABLE IF NOT EXISTS public.pcp_obra (
 );
 COMMENT ON TABLE public.pcp_obra IS
   'PCP (dono do produto, 26/12/2026): o que é da obra (venda efetivada) inteira. fim_producao_manual nulo = o fim da produção calculado (entrega − dias de instalação − 1).';
+COMMENT ON COLUMN public.pcp_obra.producao_finalizada_em IS
+  'O instante em que a produção da obra foi finalizada (Pedidos, 27/12/2026): preenchido = a obra está em Finalizados; nulo = no quadro. Reabrir grava nulo.';
+COMMENT ON COLUMN public.pcp_obra.producao_finalizada_por IS
+  'Quem finalizou a produção. Nulo com producao_finalizada_em nulo, ou se o usuário foi apagado depois.';
 COMMENT ON COLUMN public.pcp_obra.fim_producao_manual IS
   'O fim da produção informado à mão; substitui o calculado, e as compras da obra contam dele. Nulo = o calculado. Não depois da entrega (a rota confere).';
 
@@ -280,8 +292,12 @@ BEGIN
   END IF;
   SELECT string_agg(column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '-'), ', ' ORDER BY column_name) INTO v_txt
     FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pcp_obra' AND column_name <> 'id' AND column_name NOT LIKE '%_at';
-  IF v_txt IS DISTINCT FROM 'atualizado_por uuid YES -, fim_producao_manual date YES -, sale_id uuid NO -, tenant_id uuid NO -' THEN
-    RAISE EXCEPTION 'verificacao 13: a pcp_obra tem outra forma (o fim manual e date, nulo, sem default): %', v_txt;
+  IF v_txt IS DISTINCT FROM 'atualizado_por uuid YES -, fim_producao_manual date YES -, producao_finalizada_em timestamp with time zone YES -, producao_finalizada_por uuid YES -, sale_id uuid NO -, tenant_id uuid NO -' THEN
+    RAISE EXCEPTION 'verificacao 13: a pcp_obra tem outra forma (o fim manual e date, a finalizacao timestamptz e uuid, nulos, sem default): %', v_txt;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE contype = 'f' AND conrelid = 'public.pcp_obra'::regclass AND confrelid = 'public.users'::regclass
+                  AND confdeltype = 'n' AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = 'public.pcp_obra'::regclass AND attname = 'producao_finalizada_por')]) THEN
+    RAISE EXCEPTION 'verificacao 13: quem finalizou (producao_finalizada_por) nao aponta public.users com ON DELETE SET NULL.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pcp_obra_uma_por_venda' AND contype = 'u' AND conrelid = 'public.pcp_obra'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pcp_obra_venda' AND contype = 'f' AND confdeltype = 'c'
@@ -305,8 +321,9 @@ BEGIN
                              AND a.privilege_type NOT IN ('SELECT', 'INSERT', 'UPDATE'))) THEN
     RAISE EXCEPTION 'verificacao 16: o service_role nao le, insere e atualiza (e so isso) a pcp_obra.';
   END IF;
-  RAISE NOTICE 'parcelamento e pedidos de compra: a coluna e a tabela conferidas; % pedido(s) gravado(s); % fim(ns) manual(is).',
-    (SELECT count(*) FROM public.pcp_pedido_de_compra), (SELECT count(*) FROM public.pcp_obra WHERE fim_producao_manual IS NOT NULL);
+  RAISE NOTICE 'parcelamento e pedidos de compra: a coluna e a tabela conferidas; % pedido(s) gravado(s); % fim(ns) manual(is); % producao(oes) finalizada(s).',
+    (SELECT count(*) FROM public.pcp_pedido_de_compra), (SELECT count(*) FROM public.pcp_obra WHERE fim_producao_manual IS NOT NULL),
+    (SELECT count(*) FROM public.pcp_obra WHERE producao_finalizada_em IS NOT NULL);
 END
 $verifica$;
 

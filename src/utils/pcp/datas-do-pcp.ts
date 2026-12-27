@@ -235,7 +235,14 @@ export type ObraDoPcp = {
      * recebimento (opcional), gravado na `pcp_pedido_de_compra` com a categoria ADICIONAL. Nulo = o pedido não tem: a célula é "—" e um "+".
      */
     adicional: ItemAdicional | null
+    /**
+     * A PRODUÇÃO FINALIZADA (`pcp_obra.producao_finalizada_em/_por`, migração 20261224000002; dono do produto, 27/12/2026: "quando finaliza aqui no
+     * quadro [...] ele vai lá para os finalizados"). Ausente ou nula = não finalizada: a obra está no quadro, no PCP e na agenda.
+     */
+    producaoFinalizada?: ProducaoFinalizada | null
 }
+/** O instante em que a produção foi finalizada (ISO) e o nome de quem finalizou (nulo: não se sabe — o usuário foi apagado, ou o nome não veio). */
+export type ProducaoFinalizada = { em: string; por: string | null }
 /** O item adicional (o livre) de um pedido: a descrição e as datas informadas à mão. */
 export type ItemAdicional = { descricao: string; limiteCompra: string; limiteRecebimento: string | null }
 
