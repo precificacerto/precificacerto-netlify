@@ -912,6 +912,14 @@ describe('FINALIZAR PRODUÇÃO: a caixa na última coluna, a confirmação com o
             expect(tds.at(-2)?.querySelector('[data-fim-da-producao]')).not.toBeNull()
         }
         expect(caixa(host, 'v1').checked).toBe(false)
+        // o QUADRADINHO (27/12/2026): quadrado, 16 px, borda clara visível; marcada, verde com o ✓ branco; hover visível — só nesta coluna
+        const regra = host.querySelector('.pcp-folha style')?.textContent ?? ''
+        expect(regra).toContain('.pcp-folha .pcp-coluna-finalizar .ant-checkbox-inner { width: 16px !important; height: 16px !important; border-radius: 3px !important;\n  border: 2px solid #cbd5e1 !important; background: transparent !important; }')
+        expect(regra).toContain('.pcp-folha .pcp-coluna-finalizar .ant-checkbox-checked .ant-checkbox-inner { background: #16a34a !important; border-color: #16a34a !important; }')
+        expect(regra).toContain('.pcp-folha .pcp-coluna-finalizar .ant-checkbox-checked .ant-checkbox-inner::after { border-color: #fff !important; }')
+        expect(regra).toContain('.pcp-folha .pcp-coluna-finalizar .ant-checkbox-wrapper:hover .ant-checkbox-inner')
+        // local: todo seletor de checkbox da regra vem preso à coluna
+        expect(regra.split('\n').filter((l) => l.includes('.ant-checkbox')).every((l) => l.split(',').every((sel) => !sel.includes('.ant-checkbox') || sel.trim().startsWith('.pcp-folha .pcp-coluna-finalizar')))).toBe(true)
         expect(host.querySelector('[data-finalizar-producao]')).toBeNull()
         expect(host.querySelector('[data-fim-da-producao] [data-caixa-finalizar]')).toBeNull()
     })

@@ -209,6 +209,13 @@ export const REGRA_DE_IMPRESSAO = `
   @container (max-width: 66px) { .pcp-folha .pcp-rotulo-cheio { display: none; } .pcp-folha .pcp-rotulo-curto { display: inline; } }
 }
 .pcp-folha .ant-table-tbody > tr > td { height: 48px; }
+/* a CAIXA de finalizar (27/12/2026: "um quadradinho aberto"): quadrada, 16 px, borda clara bem visível no tema escuro (2 px: o Chrome arredonda 1,5 px para 1 px na tela); marcada, verde com o ✓ branco;
+   local à coluna — o checkbox do resto do sistema não muda */
+.pcp-folha .pcp-coluna-finalizar .ant-checkbox-inner { width: 16px !important; height: 16px !important; border-radius: 3px !important;
+  border: 2px solid #cbd5e1 !important; background: transparent !important; }
+.pcp-folha .pcp-coluna-finalizar .ant-checkbox-wrapper:hover .ant-checkbox-inner, .pcp-folha .pcp-coluna-finalizar .ant-checkbox:hover .ant-checkbox-inner { border-color: #22c55e !important; background: rgba(34, 197, 94, 0.15) !important; }
+.pcp-folha .pcp-coluna-finalizar .ant-checkbox-checked .ant-checkbox-inner { background: #16a34a !important; border-color: #16a34a !important; }
+.pcp-folha .pcp-coluna-finalizar .ant-checkbox-checked .ant-checkbox-inner::after { border-color: #fff !important; }
 @media screen {
   /* a ZEBRA (26/12/2026: "uma linha permanece na mesma tonalidade e a outra fica um pouquinho mais ofuscada [...] para correr horizontalmente"):
      na tela, a cor do tema; no PDF (a folha branca), o cinza bem claro da regra de impressão */

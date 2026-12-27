@@ -36,7 +36,7 @@ Décima sexta rodada (26/12/2026: o pop-up enxuto e o "Acessar PDF" — o PDF do
 relatório da tela, e a Z14 seguiu o trecho novo (o item do adicional no pop-up). Décima sétima (26/12/2026: a COMPRA por família, o total do
 pedido, e os Relatórios I.A. abertos por quem vê os Pedidos ou o PCP): AA1–AA20 reescritas e AB1–AB15. Décima oitava (26/12/2026: os relatórios
 NA TELA com "Gerar PDF", e o PDF dos Pedidos igual ao display, na folha BRANCA): AC1–AC21 (a AC19 saiu com a regra própria da agenda).
-Décima nona (27/12/2026: o PCP fora do menu, o FINALIZAR PRODUÇÃO e a aba Finalizados): AD1–AD20; W11, W12, W15 e W17 seguiram o trecho novo. A caixa na última coluna (27/12/2026): AE1–AE9."""
+Décima nona (27/12/2026: o PCP fora do menu, o FINALIZAR PRODUÇÃO e a aba Finalizados): AD1–AD20; W11, W12, W15 e W17 seguiram o trecho novo. A caixa na última coluna (27/12/2026): AE1–AE11."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 U='src/utils/parcelamento-do-orcamento.ts'; K='src/components/parcelamento-do-orcamento.component.tsx'; O='src/pages/orcamentos/index.tsx'
@@ -435,6 +435,8 @@ M = [
  ('AE6 a recusa some', C, PCP, "        if (r) { setErro(r); return }", "        if (r) { return }"),
  ('AE7 a pergunta sem o cliente', Q, PCP, "`Finalizar a produção da obra de ${cliente ?? 'cliente não informado'}?`", "'Finalizar a produção?'"),
  ('AE9 a largura da caixa no papel', C, PCP, "  .pcp-folha table:has(th.pcp-coluna-finalizar) colgroup col:last-child { width: 0 !important; }\n", ""),
+ ('AE10 a caixa redonda', C, PCP, "height: 16px !important; border-radius: 3px !important;", "height: 16px !important; border-radius: 50% !important;"),
+ ('AE11 marcada sem o verde', C, PCP, ".ant-checkbox-checked .ant-checkbox-inner { background: #16a34a !important; border-color: #16a34a !important; }", ".ant-checkbox-checked .ant-checkbox-inner { }"),
  ('AE8 a caixa sem editar', C, PCP, "render: (_: unknown, v: PedidoDaVenda) => podeFinalizar ?", "render: (_: unknown, v: PedidoDaVenda) => true ?"),
  ('W32 a acao do quadro em outra rota', PG, PCP, "const r = await fetch('/api/compras/pedidos', { method: 'PUT'", "const r = await fetch('/api/producao/pcp', { method: 'PUT'"),
 ]
