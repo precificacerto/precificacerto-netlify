@@ -83,7 +83,7 @@ export function CondicaoDePagamento({ aberto, nota, valorAPagar, sugestao, dupli
     }
 
     return (
-        <Modal open={aberto} title={`Condição de pagamento — NF ${nota.numero}-${nota.serie}`} width={860} onCancel={aoCancelar} destroyOnClose
+        <Modal open={aberto} title={`Condição de pagamento — NF ${nota.numero}-${nota.serie}`} width={860} onCancel={aoCancelar} destroyOnHidden
             footer={[<Button key="c" onClick={aoCancelar}>Cancelar</Button>,
                 <Button key="ok" type="primary" disabled={!!conferencia} onClick={confirmar} data-confirmar-condicao="">Aceitar a nota com esta condição</Button>]}>
             <div data-condicao-de-pagamento={nota.chave ?? nota.numero}>
