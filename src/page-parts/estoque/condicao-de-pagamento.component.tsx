@@ -189,8 +189,10 @@ export function CondicaoDePagamento({ aberto, nota, valorAPagar, sugestao, dupli
                                         if (!ops.length && !l.vinculo) return <Typography.Text type="secondary" style={{ fontSize: 12 }}>{sugestoes[l.chave] ? 'nenhum parecido: criar novo' : 'criar novo'}</Typography.Text>
                                         return (
                                             <Select size="small" style={{ width: 250 }} value={l.vinculo?.id ?? ''} onChange={(v: string) => vincular(l, v || null)} data-vinculo-da-parcela=""
-                                                options={[{ value: '', label: 'Criar novo' }, ...ops.map((x) => ({ value: x.id, label: `Possível lançamento existente: ${rotuloDoVinculo(x)}` })),
-                                                    ...(l.vinculo && !ops.some((x) => x.id === l.vinculo!.id) ? [{ value: l.vinculo.id, label: 'Lançamento escolhido antes' }] : [])]} />
+                                                popupMatchSelectWidth={false} optionLabelProp="title"
+                                                options={[{ value: '', label: 'Criar novo', title: 'Criar novo' },
+                                                    ...ops.map((x) => ({ value: x.id, label: `Possível lançamento existente: ${rotuloDoVinculo(x)}`, title: `Vinculado: ${rotuloDoVinculo(x)}` })),
+                                                    ...(l.vinculo && !ops.some((x) => x.id === l.vinculo!.id) ? [{ value: l.vinculo.id, label: 'Lançamento escolhido antes', title: 'Lançamento escolhido antes' }] : [])]} />
                                         )
                                     },
                                 },
