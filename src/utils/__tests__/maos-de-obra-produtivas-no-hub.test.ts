@@ -8,6 +8,9 @@
 import { calculateHubData, calculateHubDataPrevMonth, type ClienteDoHub } from '@/utils/hub-engine'
 import { recalcExpenseConfigFromCashflow } from '@/utils/recalc-expense-config'
 
+/** O livro de créditos vazio (sem crédito de despesa): o recálculo lê o livro desde 28/12/2026, e aqui ele não muda nada. */
+const LIVRO_VAZIO = async () => ({ porMes: {}, despesas: [] })
+
 type Linha = Record<string, unknown>
 
 const VERTENTE_ALUMINIO = '11111111-0000-0000-0000-00000000a1a1'
@@ -93,17 +96,17 @@ describe('o custo mensal da mão de obra principal é só o dela', () => {
   })
 
   it('com uma vertente lançada, a principal não leva o salário dela', async () => {
-    const r = await recalcExpenseConfigFromCashflow('t', clienteFalso(tabelas(COM_VERTENTE)))
+    const r = await recalcExpenseConfigFromCashflow('t', clienteFalso(tabelas(COM_VERTENTE)), LIVRO_VAZIO)
     expect(r?.production_labor_cost_hub).toBe(5000)
   })
 
   it('sem vertente nenhuma, é a média do grupo, como antes', async () => {
-    const r = await recalcExpenseConfigFromCashflow('t', clienteFalso(tabelas(SO_PRINCIPAL)))
+    const r = await recalcExpenseConfigFromCashflow('t', clienteFalso(tabelas(SO_PRINCIPAL)), LIVRO_VAZIO)
     expect(r?.production_labor_cost_hub).toBe(5000)
   })
 
   it('o percentual de estrutura segue com o total do grupo', async () => {
-    const r = await recalcExpenseConfigFromCashflow('t', clienteFalso(tabelas(COM_VERTENTE)))
+    const r = await recalcExpenseConfigFromCashflow('t', clienteFalso(tabelas(COM_VERTENTE)), LIVRO_VAZIO)
     // 16000 de 80000 de receita = 20%
     expect(r?.production_labor_percent).toBe(20)
   })

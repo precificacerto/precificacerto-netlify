@@ -38,7 +38,9 @@ import {
  * `copia-divergente.md`: o remédio é apagar a cópia, não conferir as duas.
  */
 import type { TaxRegime } from '@/supabase/types'
-import { creditoRecuperavelDaCompra, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'
+import { creditoRecuperavelDaCompra, detalheDoCreditoPorGrupo, GRUPOS_DO_CREDITO, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'
+import type { CreditoDeDespesaDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
+import { montarSecaoDeCreditosSobreDespesas, LINHAS_DA_SECAO } from '@/utils/creditos/creditos-sobre-despesas'
 import { buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
 
 type CalcType = 'INDUSTRIALIZATION' | 'RESALE' | 'SERVICE' | string
@@ -352,6 +354,157 @@ export type AggregatedData = {
   compromissoPorCategoria: Record<string, MonthlyValues>
   repasse: MonthlyValues // Valor que atravessa a empresa sem gerar lucro — ver `expense-groups.ts`
   investimento: MonthlyValues // Só acontece se sobrar dinheiro: SAI DO LUCRO, depois dele
+  /**
+   * OS IMPOSTOS RECUPERÁVEIS SOBRE COMPRAS, separados nos dois grupos (dono do produto, 28/12/2026): por dentro (ICMS, PIS, COFINS) e por fora
+   * (IPI, CBS, IBS). Somados, dão `impostosRecuperaveisCusto`. Só detalhe: nenhum subtotal os lê.
+   */
+  impostosRecuperaveisCustoPorDentro: MonthlyValues
+  impostosRecuperaveisCustoPorFora: MonthlyValues
+  /**
+   * CRÉDITOS SOBRE DESPESAS (dono do produto, 28/12/2026): o crédito do livro de toda despesa que não é custo dos produtos. Ele SAI da linha da
+   * despesa (que fica com o custo líquido) e entra aqui; a linha fica dentro das Despesas Operacionais, e o Lucro Líquido não muda.
+   * `…PorDentro` e `…PorFora` são o detalhe (somados, dão o total).
+   */
+  creditosSobreDespesas: MonthlyValues
+  creditosSobreDespesasPorDentro: MonthlyValues
+  creditosSobreDespesasPorFora: MonthlyValues
+}
+
+/** Os baldes da Análise Financeira que guardam um valor por mês (os que uma despesa pode alimentar). */
+export type BaldeDaDespesa = Exclude<keyof AggregatedData, 'compromissoPorCategoria' | 'receitaBruta'>
+
+// Category keys considered as product cost (CMV) — matches CASHIER_CATEGORY.EXPENSE keys
+const PRODUCT_COST_KEYS = new Set([
+  'FORNECEDORES', 'MATERIA_PRIMA_BASE_DOS_PROD_ROUPA_ALIMENTO_MADEIRA',
+  'EMBALAGENS', 'EMBALAGENS_DIVERSAS', 'FRETES_FOB',
+])
+
+// Comissoes category key
+const COMISSAO_KEYS = new Set(['COMISSOES_DE_VENDA'])
+
+/**
+ * EM QUE LINHA DA ANÁLISE FINANCEIRA uma despesa cai — o balde, ou nulo quando ela não compõe a demonstração (LUCRO, grupo desconhecido).
+ *
+ * Saiu de dentro do laço de `aggregateEntries` (28/12/2026) porque o crédito do livro de uma despesa ("Créditos sobre despesas") precisa sair
+ * da MESMA linha onde a despesa caiu: escrever a escolha de novo para o crédito seria `copia-divergente.md`. O laço e o crédito chamam esta.
+ */
+export function baldeDaDespesa(entry: Pick<CashEntry, 'expense_group' | 'expense_category' | 'description'> & { category?: string | null }): BaldeDaDespesa | null {
+  const group = entry.expense_group || ''
+  // Use expense_category first (newer field), fall back to category (legacy)
+  const cat = entry.expense_category || entry.category || ''
+  const desc = entry.description || ''
+
+  // BUG-DFC-RTCOMISSOES-AUSENTE-001: RT — Comissão Reserva Técnica tem linha própria.
+  // Precisa ser detectada ANTES do check de comissões, senão o fallback textual
+  // `desc.includes('comiss')` (RT = "Comissão Reserva Técnica") a somaria em Comissões.
+  if (group === 'RESERVA_TECNICA') return 'reservaTecnica'
+
+  // >>> COMPROMISSOS FINANCEIROS — pela CATEGORIA, antes do switch de grupo <<<
+  //
+  // É o mesmo padrão que a RT, as comissões e o custo dos produtos já usam acima, e pela
+  // mesma razão: o que decide a linha é a CATEGORIA, e o `expense_group` gravado continua
+  // sendo `DESPESA_FIXA` ou `AMORTIZACAO`.
+  //
+  // >>> VEM ANTES DA COMISSÃO DE PROPÓSITO <<<
+  // O fallback textual da comissão é `desc.includes('comiss')`, e a descrição de uma parcela
+  // de financiamento pode conter a palavra. Posto depois, um compromisso com "comissão" na
+  // descrição viraria linha de comissão — o mesmo defeito que a RT já teve
+  // (BUG-DFC-RTCOMISSOES-AUSENTE-001).
+  //
+  // A ordem no DRE é o §5: ele entra DEPOIS do IRPJ/CSLL e depois do Lucro Líquido. Abaixo da
+  // despesa financeira ele apareceria ANTES do imposto, e a leitura do DRE passaria a sugerir
+  // que ele é dedutível — o que não é.
+  // O detalhe por subcategoria (`compromissoPorCategoria`) é somado por quem chama.
+  if (ehCompromissoFinanceiro(entry.expense_category)) return 'compromissosFinanceiros'
+
+  // Comissoes check — match by category key first, fallback to description text
+  if (COMISSAO_KEYS.has(cat) || desc.toLowerCase().includes('comiss')) return 'comissoes'
+
+  // Product cost check (CMV) — match by category key first, then by expense_group. A separação dos impostos recuperáveis é de quem chama.
+  if (PRODUCT_COST_KEYS.has(cat) || group === 'CUSTO_PRODUTOS') return 'custoProduto'
+
+  switch (group) {
+    case 'MAO_DE_OBRA_PRODUTIVA':
+      return 'maoDeObraProdutiva'
+    case 'MAO_DE_OBRA_ADMINISTRATIVA':
+      return 'maoDeObraAdministrativa'
+    case 'MAO_DE_OBRA':
+      return 'maoDeObra'
+    case 'DESPESA_FIXA':
+      return 'despesaFixa'
+    case 'DESPESA_VARIAVEL':
+      return 'despesaVariavel'
+    case 'DESPESA_FINANCEIRA':
+      return 'despesaFinanceira'
+    case 'IMPOSTO':
+    case 'REGIME_TRIBUTARIO': // DAS/impostos pelo regime caem em imposto
+      return 'imposto'
+    case 'COMISSOES':
+      return 'comissoes'
+    case 'ATIVIDADES_TERCEIRIZADAS':
+      return 'atividadesTerceirizadas'
+    case 'IMPOSTO_FATURAMENTO_DENTRO':
+      return 'impostoPorDentro'
+    case 'DEDUCAO_RECEITA':
+      // LP RET: INSS retido na fonte e ISS retido pelo tomador são deduções da receita bruta
+      return 'deducaoReceita'
+    case 'IMPOSTO_LUCRO':
+      // IRPJ, CSLL — classificados em impostos, não em despesa variável
+      return 'imposto'
+    case 'AMORTIZACAO':
+      // >>> O GRUPO FICOU SEM CATEGORIA, E O `case` É REDE PARA DADO LEGADO — 02/10/2026 <<<
+      //
+      // A amortização de principal virou UMA das cinco subcategorias de
+      // `COMPROMISSOS_FINANCEIROS`: nenhuma categoria declara `AMORTIZACAO` mais, e o `if` por
+      // categoria acima já captura a dela. Um lançamento que ainda chegue com este grupo
+      // gravado é dado anterior à migração `20261002000002`, ou tem categoria fora do bloco.
+      //
+      // Ele soma no MESMO balde, e não num próprio: pagamento de principal É compromisso, e
+      // um balde separado voltaria a exigir a soma de dois na linha do DRE — que é exatamente
+      // o remendo que esta rodada tirou.
+      return 'compromissosFinanceiros'
+    case 'COMPROMISSOS_FINANCEIROS':
+      // O grupo DERIVADO do Compromissos Financeiros. Nenhum `cash_entry` é gravado com ele
+      // hoje — quem o produz é a LEITURA do HUB (`classificarLancamentoDeDespesa`) — e o `if`
+      // por categoria acima é o que de fato captura os lançamentos.
+      //
+      // O `case` existe assim mesmo, e não é decoração: `DFC_GROUPS_QUE_SOMAM` exige que todo
+      // grupo da fonte única some em algum lugar, e abrir exceção para este abriria a porta
+      // para o próximo grupo esquecido — que é exatamente o defeito que aquele portão existe
+      // para pegar. Se um dia alguém GRAVAR este grupo, o valor soma na linha certa em vez de
+      // desaparecer no `default`.
+      return 'compromissosFinanceiros'
+    case 'REPASSE':
+      // Valor que ATRAVESSA a empresa: entrou pela receita bruta junto com a venda e sai
+      // aqui, na dedução logo abaixo. Linha PRÓPRIA, ao lado das devoluções e nunca somada
+      // a elas — ver o comentário do grupo em `expense-groups.ts`.
+      return 'repasse'
+    case 'INVESTIMENTO':
+      // Aquisição de máquina, obra, software, participação societária. Só acontece SE
+      // SOBRAR DINHEIRO — não é despesa operacional e não entra no preço. Aparece DEPOIS
+      // do lucro líquido, nas três variantes, pela mesma razão que a amortização aparece
+      // depois do resultado: pô-la antes a faria compor a margem.
+      //
+      // Sem este `case` o grupo cairia no `default` e o valor SUMIRIA da demonstração sem
+      // erro nenhum — é a armadilha que o comentário do `default` descreve, e o caso sobre
+      // `DFC_GROUPS_QUE_SOMAM` ficou vermelho exatamente aqui antes desta linha existir.
+      return 'investimento'
+    case 'LUCRO':
+      // Distribuição de lucros / Investimentos — não compõem o DRE de estrutura.
+      // REGISTRADO E NÃO CORRIGIDO nesta rodada: isto descarta 15 lançamentos, R$ 125.318,22
+      // confirmados, dos quais R$ 124.754,26 de "INVESTIMENTOS". Pode ser intencional ou
+      // defeito — é levantamento próprio, e `DFC_GROUPS_QUE_SOMAM` registra a exclusão como
+      // DELIBERADA para que o teste do `default` não a confunda com esquecimento.
+      return null
+    default:
+      // Grupos desconhecidos são silenciosamente ignorados para evitar inflação de despesa variável.
+      //
+      // ESTA É A ARMADILHA: um grupo NOVO que não ganhe um `case` acima cai aqui e o valor
+      // DESAPARECE da Análise Financeira, sem erro nenhum. Quem proteje disso é o caso de
+      // teste sobre `DFC_GROUPS_QUE_SOMAM` — ele fica vermelho quando um grupo da fonte única
+      // não soma em lugar nenhum, em vez de o dinheiro sumir da demonstração em silêncio.
+      return null
+  }
 }
 
 // EXPORTADA para que o teste afirme EFEITO (o lançamento cai no balde certo) em vez de
@@ -362,7 +515,7 @@ export type AggregatedData = {
  * `creditosDoLivroPorMes` (`creditos/creditos-do-livro-na-dre.ts`, a mesma soma da DRE do ano e do Hub). `ano` escolhe os meses; `regime`
  * decide o que credita (nada no Simples e no MEI; CBS e IBS no Híbrido).
  */
-export type CreditoDoLivroNoDfc = { porMes: Record<string, TributosDaCompra>; ano: number; regime: RegimeDoBloco }
+export type CreditoDoLivroNoDfc = { porMes: Record<string, TributosDaCompra>; despesas: readonly CreditoDeDespesaDoLivro[]; ano: number; regime: RegimeDoBloco }
 
 export function aggregateEntries(entries: CashEntry[], livro?: CreditoDoLivroNoDfc): AggregatedData {
   const data: AggregatedData = {
@@ -385,16 +538,12 @@ export function aggregateEntries(entries: CashEntry[], livro?: CreditoDoLivroNoD
     compromissoPorCategoria: {},
     repasse: { ...EMPTY_MONTHS },
     investimento: { ...EMPTY_MONTHS },
+    impostosRecuperaveisCustoPorDentro: { ...EMPTY_MONTHS },
+    impostosRecuperaveisCustoPorFora: { ...EMPTY_MONTHS },
+    creditosSobreDespesas: { ...EMPTY_MONTHS },
+    creditosSobreDespesasPorDentro: { ...EMPTY_MONTHS },
+    creditosSobreDespesasPorFora: { ...EMPTY_MONTHS },
   }
-
-  // Category keys considered as product cost (CMV) — matches CASHIER_CATEGORY.EXPENSE keys
-  const PRODUCT_COST_KEYS = new Set([
-    'FORNECEDORES', 'MATERIA_PRIMA_BASE_DOS_PROD_ROUPA_ALIMENTO_MADEIRA',
-    'EMBALAGENS', 'EMBALAGENS_DIVERSAS', 'FRETES_FOB',
-  ])
-
-  // Comissoes category key
-  const COMISSAO_KEYS = new Set(['COMISSOES_DE_VENDA'])
 
   for (const entry of entries) {
     // Parse month directly from YYYY-MM-DD to avoid UTC→local timezone shifts
@@ -411,52 +560,11 @@ export function aggregateEntries(entries: CashEntry[], livro?: CreditoDoLivroNoD
 
     // EXPENSE — mesma regra do HUB: só despesas confirmadas (paid_date preenchido)
     if (!entry.paid_date) continue
-    const group = entry.expense_group || ''
-    // Use expense_category first (newer field), fall back to category (legacy)
-    const cat = entry.expense_category || entry.category || ''
-    const desc = entry.description || ''
 
-    // BUG-DFC-RTCOMISSOES-AUSENTE-001: RT — Comissão Reserva Técnica tem linha própria.
-    // Precisa ser detectada ANTES do check de comissões, senão o fallback textual
-    // `desc.includes('comiss')` (RT = "Comissão Reserva Técnica") a somaria em Comissões.
-    if (group === 'RESERVA_TECNICA') {
-      data.reservaTecnica[monthKey] += entry.amount
-      continue
-    }
+    const balde = baldeDaDespesa(entry)
+    if (balde === null) continue
 
-    // >>> COMPROMISSOS FINANCEIROS — pela CATEGORIA, antes do switch de grupo <<<
-    //
-    // É o mesmo padrão que a RT, as comissões e o custo dos produtos já usam acima, e pela
-    // mesma razão: o que decide a linha é a CATEGORIA, e o `expense_group` gravado continua
-    // sendo `DESPESA_FIXA` ou `AMORTIZACAO`.
-    //
-    // >>> VEM ANTES DA COMISSÃO DE PROPÓSITO <<<
-    // O fallback textual da comissão é `desc.includes('comiss')`, e a descrição de uma parcela
-    // de financiamento pode conter a palavra. Posto depois, um compromisso com "comissão" na
-    // descrição viraria linha de comissão — o mesmo defeito que a RT já teve
-    // (BUG-DFC-RTCOMISSOES-AUSENTE-001).
-    //
-    // A ordem no DRE é o §5: ele entra DEPOIS do IRPJ/CSLL e depois do Lucro Líquido. Abaixo da
-    // despesa financeira ele apareceria ANTES do imposto, e a leitura do DRE passaria a sugerir
-    // que ele é dedutível — o que não é.
-    if (ehCompromissoFinanceiro(entry.expense_category)) {
-      data.compromissosFinanceiros[monthKey] += entry.amount
-      const rotulo = entry.expense_category as string
-      if (!data.compromissoPorCategoria[rotulo]) {
-        data.compromissoPorCategoria[rotulo] = { ...EMPTY_MONTHS }
-      }
-      data.compromissoPorCategoria[rotulo][monthKey] += entry.amount
-      continue
-    }
-
-    // Comissoes check — match by category key first, fallback to description text
-    if (COMISSAO_KEYS.has(cat) || desc.toLowerCase().includes('comiss')) {
-      data.comissoes[monthKey] += entry.amount
-      continue
-    }
-
-    // Product cost check (CMV) — match by category key first, then by expense_group
-    if (PRODUCT_COST_KEYS.has(cat) || group === 'CUSTO_PRODUTOS') {
+    if (balde === 'custoProduto') {
       // Para Lucro Real / Simples Híbrido: separa impostos recuperáveis do custo líquido
       const hasLrBreakdown = entry.valor_icms != null || entry.valor_pis != null || entry.valor_cofins != null
         || entry.valor_ipi != null || entry.valor_cbs != null || entry.valor_ibs != null
@@ -465,107 +573,23 @@ export function aggregateEntries(entries: CashEntry[], livro?: CreditoDoLivroNoD
           + (Number(entry.valor_ipi) || 0) + (Number(entry.valor_cbs) || 0) + (Number(entry.valor_ibs) || 0)
         : 0
       data.custoProduto[monthKey] += entry.amount - taxSum
-      if (taxSum > 0) data.impostosRecuperaveisCusto[monthKey] += taxSum
+      if (taxSum > 0) {
+        data.impostosRecuperaveisCusto[monthKey] += taxSum
+        // os dois grupos: por dentro (ICMS, PIS, COFINS) e por fora (IPI, CBS, IBS)
+        data.impostosRecuperaveisCustoPorDentro[monthKey] += (Number(entry.valor_icms) || 0) + (Number(entry.valor_pis) || 0) + (Number(entry.valor_cofins) || 0)
+        data.impostosRecuperaveisCustoPorFora[monthKey] += (Number(entry.valor_ipi) || 0) + (Number(entry.valor_cbs) || 0) + (Number(entry.valor_ibs) || 0)
+      }
       continue
     }
 
-    switch (group) {
-      case 'MAO_DE_OBRA_PRODUTIVA':
-        data.maoDeObraProdutiva[monthKey] += entry.amount
-        break
-      case 'MAO_DE_OBRA_ADMINISTRATIVA':
-        data.maoDeObraAdministrativa[monthKey] += entry.amount
-        break
-      case 'MAO_DE_OBRA':
-        data.maoDeObra[monthKey] += entry.amount
-        break
-      case 'DESPESA_FIXA':
-        data.despesaFixa[monthKey] += entry.amount
-        break
-      case 'DESPESA_VARIAVEL':
-        data.despesaVariavel[monthKey] += entry.amount
-        break
-      case 'DESPESA_FINANCEIRA':
-        data.despesaFinanceira[monthKey] += entry.amount
-        break
-      case 'IMPOSTO':
-      case 'REGIME_TRIBUTARIO': // DAS/impostos pelo regime caem em imposto
-        data.imposto[monthKey] += entry.amount
-        break
-      case 'COMISSOES':
-        data.comissoes[monthKey] += entry.amount
-        break
-      case 'ATIVIDADES_TERCEIRIZADAS':
-        data.atividadesTerceirizadas[monthKey] += entry.amount
-        break
-      case 'IMPOSTO_FATURAMENTO_DENTRO':
-        data.impostoPorDentro[monthKey] += entry.amount
-        break
-      case 'DEDUCAO_RECEITA':
-        // LP RET: INSS retido na fonte e ISS retido pelo tomador são deduções da receita bruta
-        data.deducaoReceita[monthKey] += entry.amount
-        break
-      case 'IMPOSTO_LUCRO':
-        // IRPJ, CSLL — classificados em impostos, não em despesa variável
-        data.imposto[monthKey] += entry.amount
-        break
-      case 'AMORTIZACAO':
-        // >>> O GRUPO FICOU SEM CATEGORIA, E O `case` É REDE PARA DADO LEGADO — 02/10/2026 <<<
-        //
-        // A amortização de principal virou UMA das cinco subcategorias de
-        // `COMPROMISSOS_FINANCEIROS`: nenhuma categoria declara `AMORTIZACAO` mais, e o `if` por
-        // categoria acima já captura a dela. Um lançamento que ainda chegue com este grupo
-        // gravado é dado anterior à migração `20261002000002`, ou tem categoria fora do bloco.
-        //
-        // Ele soma no MESMO balde, e não num próprio: pagamento de principal É compromisso, e
-        // um balde separado voltaria a exigir a soma de dois na linha do DRE — que é exatamente
-        // o remendo que esta rodada tirou.
-        data.compromissosFinanceiros[monthKey] += entry.amount
-        break
-      case 'COMPROMISSOS_FINANCEIROS':
-        // O grupo DERIVADO do Compromissos Financeiros. Nenhum `cash_entry` é gravado com ele
-        // hoje — quem o produz é a LEITURA do HUB (`classificarLancamentoDeDespesa`) — e o `if`
-        // por categoria acima é o que de fato captura os lançamentos.
-        //
-        // O `case` existe assim mesmo, e não é decoração: `DFC_GROUPS_QUE_SOMAM` exige que todo
-        // grupo da fonte única some em algum lugar, e abrir exceção para este abriria a porta
-        // para o próximo grupo esquecido — que é exatamente o defeito que aquele portão existe
-        // para pegar. Se um dia alguém GRAVAR este grupo, o valor soma na linha certa em vez de
-        // desaparecer no `default`.
-        data.compromissosFinanceiros[monthKey] += entry.amount
-        break
-      case 'REPASSE':
-        // Valor que ATRAVESSA a empresa: entrou pela receita bruta junto com a venda e sai
-        // aqui, na dedução logo abaixo. Linha PRÓPRIA, ao lado das devoluções e nunca somada
-        // a elas — ver o comentário do grupo em `expense-groups.ts`.
-        data.repasse[monthKey] += entry.amount
-        break
-      case 'INVESTIMENTO':
-        // Aquisição de máquina, obra, software, participação societária. Só acontece SE
-        // SOBRAR DINHEIRO — não é despesa operacional e não entra no preço. Aparece DEPOIS
-        // do lucro líquido, nas três variantes, pela mesma razão que a amortização aparece
-        // depois do resultado: pô-la antes a faria compor a margem.
-        //
-        // Sem este `case` o grupo cairia no `default` e o valor SUMIRIA da demonstração sem
-        // erro nenhum — é a armadilha que o comentário do `default` descreve, e o caso sobre
-        // `DFC_GROUPS_QUE_SOMAM` ficou vermelho exatamente aqui antes desta linha existir.
-        data.investimento[monthKey] += entry.amount
-        break
-      case 'LUCRO':
-        // Distribuição de lucros / Investimentos — não compõem o DRE de estrutura.
-        // REGISTRADO E NÃO CORRIGIDO nesta rodada: isto descarta 15 lançamentos, R$ 125.318,22
-        // confirmados, dos quais R$ 124.754,26 de "INVESTIMENTOS". Pode ser intencional ou
-        // defeito — é levantamento próprio, e `DFC_GROUPS_QUE_SOMAM` registra a exclusão como
-        // DELIBERADA para que o teste do `default` não a confunda com esquecimento.
-        break
-      default:
-        // Grupos desconhecidos são silenciosamente ignorados para evitar inflação de despesa variável.
-        //
-        // ESTA É A ARMADILHA: um grupo NOVO que não ganhe um `case` acima cai aqui e o valor
-        // DESAPARECE da Análise Financeira, sem erro nenhum. Quem proteje disso é o caso de
-        // teste sobre `DFC_GROUPS_QUE_SOMAM` — ele fica vermelho quando um grupo da fonte única
-        // não soma em lugar nenhum, em vez de o dinheiro sumir da demonstração em silêncio.
-        break
+    data[balde][monthKey] += entry.amount
+    // O detalhe por SUBCATEGORIA do compromisso (§6.4): só as categorias do bloco; o grupo AMORTIZACAO com outra categoria soma só o total.
+    if (balde === 'compromissosFinanceiros' && ehCompromissoFinanceiro(entry.expense_category)) {
+      const rotulo = entry.expense_category as string
+      if (!data.compromissoPorCategoria[rotulo]) {
+        data.compromissoPorCategoria[rotulo] = { ...EMPTY_MONTHS }
+      }
+      data.compromissoPorCategoria[rotulo][monthKey] += entry.amount
     }
   }
 
@@ -579,6 +603,33 @@ export function aggregateEntries(entries: CashEntry[], livro?: CreditoDoLivroNoD
     if (credito === 0) continue
     data.custoProduto[monthKey] -= credito
     data.impostosRecuperaveisCusto[monthKey] += credito
+    for (const d of detalheDoCreditoPorGrupo(tributos, livro?.regime)) {
+      if (d.key === GRUPOS_DO_CREDITO.porDentro.key) data.impostosRecuperaveisCustoPorDentro[monthKey] += d.valor
+      if (d.key === GRUPOS_DO_CREDITO.porFora.key) data.impostosRecuperaveisCustoPorFora[monthKey] += d.valor
+    }
+  }
+
+  // CRÉDITOS SOBRE DESPESAS (dono do produto, 28/12/2026): o crédito de cada despesa sai da linha onde ela caiu (`baldeDaDespesa`, a mesma
+  // escolha do laço) e entra na seção, no mês da competência. A despesa que não compõe a demonstração (LUCRO) não tem de onde o crédito sair, e
+  // ele não entra. A conta que caiu no custo dos produtos pela CATEGORIA (Fornecedores num grupo de despesa) sai do custo líquido.
+  const baldeDoCredito = (d: { grupo: string; categoria: string | null; descricao: string | null }) =>
+    baldeDaDespesa({ expense_group: d.grupo, expense_category: d.categoria, description: d.descricao })
+  const secao = montarSecaoDeCreditosSobreDespesas((livro?.despesas ?? []).filter((d) => baldeDoCredito(d) !== null), livro?.regime, (mesIso) =>
+    mesIso.slice(0, 4) === String(livro?.ano) ? MONTH_INDEX_TO_KEY[parseInt(mesIso.slice(5, 7), 10) - 1] ?? null : null)
+  for (const a of secao.abatimentos) {
+    const balde = baldeDoCredito(a)
+    if (balde === null) continue
+    const mes = a.mes as keyof MonthlyValues
+    data[balde][mes] -= a.credito
+    if (balde === 'compromissosFinanceiros' && a.categoria && data.compromissoPorCategoria[a.categoria]) data.compromissoPorCategoria[a.categoria][mes] -= a.credito
+  }
+  for (const [mesChave, linhas] of Object.entries(secao.linhasPorMes)) {
+    const mes = mesChave as keyof MonthlyValues
+    for (const l of linhas) {
+      if (l.total) data.creditosSobreDespesas[mes] += l.valor
+      if (l.key === LINHAS_DA_SECAO.porDentro.key) data.creditosSobreDespesasPorDentro[mes] += l.valor
+      if (l.key === LINHAS_DA_SECAO.porFora.key) data.creditosSobreDespesasPorFora[mes] += l.valor
+    }
   }
 
   return data
@@ -602,6 +653,29 @@ function buildRow(
     pctOfRL: pctMonths(values, receitaBruta),
     ...opts,
   }
+}
+
+/**
+ * A LINHA "CRÉDITOS SOBRE DESPESAS" NAS DESPESAS OPERACIONAIS — dono do produto, 28/12/2026.
+ *
+ * O crédito do livro de toda despesa que o gera (fixa, variável, financeira…) saiu da linha dela, que mostra o custo líquido, e fica aqui,
+ * agrupado, com o detalhe por dentro × por fora. A linha soma nas Despesas Operacionais: o Lucro Líquido não muda (líquido + crédito = o pago).
+ * O crédito de uma despesa financeira sobe para cá, acima do Lucro Operacional, para que a seção agrupe tudo, como o dono do produto pediu;
+ * o Resultado Financeiro e o Lucro Líquido não mudam.
+ *
+ * Sem crédito, nenhuma linha (`ausente-vs-falso.md`): a demonstração fica idêntica à de antes. UMA função para as três variantes
+ * (`copia-divergente.md`). Devolve o valor que a variante soma nas Despesas Operacionais.
+ */
+function pushCreditosSobreDespesas(rows: DreRow[], agg: AggregatedData, baseAV: MonthlyValues): MonthlyValues {
+  if (MONTH_KEYS.every((k) => agg.creditosSobreDespesas[k] === 0)) return agg.creditosSobreDespesas
+  rows.push(buildRow('desp_creditos', LINHAS_DA_SECAO.total.label, agg.creditosSobreDespesas, baseAV, { indent: 2 }))
+  if (MONTH_KEYS.some((k) => agg.creditosSobreDespesasPorDentro[k] !== 0)) {
+    rows.push(buildRow('desp_creditos_por_dentro', 'Por dentro (ICMS, PIS/COFINS)', agg.creditosSobreDespesasPorDentro, baseAV, { indent: 3 }))
+  }
+  if (MONTH_KEYS.some((k) => agg.creditosSobreDespesasPorFora[k] !== 0)) {
+    rows.push(buildRow('desp_creditos_por_fora', 'Por fora (IPI, CBS, IBS)', agg.creditosSobreDespesasPorFora, baseAV, { indent: 3 }))
+  }
+  return agg.creditosSobreDespesas
 }
 
 /**
@@ -812,6 +886,13 @@ export function buildDreLucroRealPresumido(
   rows.push(buildRow('cmv_custo_prod', 'Custo Líquido dos Produtos', custoProdutos, baseAV, { indent: 2 }))
   if (isLrOrHibrido) {
     rows.push(buildRow('cmv_impostos_rec', 'Custos dos Impostos Recuperáveis sobre Compras', agg.impostosRecuperaveisCusto, baseAV, { indent: 2 }))
+    // Os dois grupos do crédito das compras (dono do produto, 28/12/2026). Só detalhe, e só quando há valor (`ausente-vs-falso.md`).
+    if (MONTH_KEYS.some((k) => agg.impostosRecuperaveisCustoPorDentro[k] !== 0)) {
+      rows.push(buildRow('cmv_impostos_rec_por_dentro', 'Por dentro (ICMS, PIS/COFINS)', agg.impostosRecuperaveisCustoPorDentro, baseAV, { indent: 3 }))
+    }
+    if (MONTH_KEYS.some((k) => agg.impostosRecuperaveisCustoPorFora[k] !== 0)) {
+      rows.push(buildRow('cmv_impostos_rec_por_fora', 'Por fora (IPI, CBS, IBS)', agg.impostosRecuperaveisCustoPorFora, baseAV, { indent: 3 }))
+    }
   }
   rows.push(buildRow('cmv_mo_direta', 'Custo Mão de Obra Direta (Produtiva)', agg.maoDeObraProdutiva, baseAV, { indent: 2 }))
 
@@ -821,13 +902,14 @@ export function buildDreLucroRealPresumido(
 
   // Despesas Operacionais — MO Indireta/Administrativa (exclui MO Produtiva que já está no CMV)
   const moIndireta = sumMonths(agg.maoDeObraAdministrativa, agg.maoDeObra)
-  const despesasOp = sumMonths(sumMonths(sumMonths(sumMonths(moIndireta, agg.despesaFixa), agg.despesaVariavel), agg.comissoes), agg.reservaTecnica)
+  const despesasOp = sumMonths(sumMonths(sumMonths(sumMonths(sumMonths(moIndireta, agg.despesaFixa), agg.despesaVariavel), agg.comissoes), agg.reservaTecnica), agg.creditosSobreDespesas)
   rows.push(buildRow('desp_op_header', '(-) Despesas Operacionais', despesasOp, baseAV, { sign: '-' }))
   rows.push(buildRow('desp_mo_indireta', 'Despesa MO Indireta', moIndireta, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_fixa', 'Despesa Fixa', agg.despesaFixa, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_variavel', 'Despesa Variável', agg.despesaVariavel, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_comissoes', 'Comissões', agg.comissoes, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_reserva_tecnica', 'RT — Comissão Reserva Técnica', agg.reservaTecnica, baseAV, { indent: 2 }))
+  pushCreditosSobreDespesas(rows, agg, baseAV)
 
   // Lucro Operacional (EBITDA/EBIT)
   const lucroOperacional = subtractMonths(lucroBruto, despesasOp)
@@ -916,12 +998,13 @@ export function buildDrePresumidoRET(agg: AggregatedData): DreRow[] {
   rows.push(buildRow('resultado_bruto', '(=) Resultado Bruto (Margem Bruta)', resultadoBruto, baseAV, { isSubtotal: true, sign: '=' }))
 
   // Despesas Operacionais
-  const despesasOp = sumMonths(sumMonths(sumMonths(agg.despesaFixa, agg.despesaVariavel), agg.comissoes), agg.reservaTecnica)
+  const despesasOp = sumMonths(sumMonths(sumMonths(sumMonths(agg.despesaFixa, agg.despesaVariavel), agg.comissoes), agg.reservaTecnica), agg.creditosSobreDespesas)
   rows.push(buildRow('desp_op', '(-) Despesas Operacionais', despesasOp, baseAV, { sign: '-' }))
   rows.push(buildRow('desp_fixa', 'Despesas Administrativas e Fixas', agg.despesaFixa, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_variavel', 'Despesas Variáveis e Subempreitada', agg.despesaVariavel, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_comissoes', 'Comissões', agg.comissoes, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_reserva_tecnica', 'RT — Comissão Reserva Técnica', agg.reservaTecnica, baseAV, { indent: 2 }))
+  pushCreditosSobreDespesas(rows, agg, baseAV)
 
   const resultadoAntesImposto = subtractMonths(resultadoBruto, despesasOp)
   rows.push(buildRow('resultado_antes_imposto', '(=) Resultado Antes dos Impostos sobre o Lucro', resultadoAntesImposto, baseAV, { isSubtotal: true, sign: '=' }))
@@ -1017,13 +1100,14 @@ export function buildDreSimplesNacional(agg: AggregatedData, _calcType: CalcType
   // Despesas Operacionais — MO Indireta/Administrativa (exclui MO Produtiva que já está no CMV)
   const moIndireta = sumMonths(agg.maoDeObraAdministrativa, agg.maoDeObra)
 
-  const despesasOp = sumMonths(sumMonths(sumMonths(sumMonths(moIndireta, agg.despesaFixa), agg.despesaVariavel), agg.comissoes), agg.reservaTecnica)
+  const despesasOp = sumMonths(sumMonths(sumMonths(sumMonths(sumMonths(moIndireta, agg.despesaFixa), agg.despesaVariavel), agg.comissoes), agg.reservaTecnica), agg.creditosSobreDespesas)
   rows.push(buildRow('desp_op', '(-) Despesas Operacionais', despesasOp, baseAV, { sign: '-' }))
   rows.push(buildRow('desp_mo_indireta', 'MO Indireta', moIndireta, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_fixa', 'Despesa Fixa', agg.despesaFixa, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_variavel', 'Despesa Variável', agg.despesaVariavel, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_comissoes', 'Comissões', agg.comissoes, baseAV, { indent: 2 }))
   rows.push(buildRow('desp_reserva_tecnica', 'RT — Comissão Reserva Técnica', agg.reservaTecnica, baseAV, { indent: 2 }))
+  pushCreditosSobreDespesas(rows, agg, baseAV)
 
   const lucroOperacional = subtractMonths(lucroBruto, despesasOp)
   rows.push(buildRow('lucro_operacional', '(=) Lucro Operacional', lucroOperacional, baseAV, { isSubtotal: true, sign: '=' }))
@@ -1212,7 +1296,7 @@ export default function DfcPage() {
       setCalcType(ct)
 
       setAvisoDoLivro(livro.aviso)
-      const agg = aggregateEntries(entries, { porMes: livro.porMes, ano: year, regime: settings?.tax_regime ?? null })
+      const agg = aggregateEntries(entries, { porMes: livro.porMes, despesas: livro.despesas, ano: year, regime: settings?.tax_regime ?? null })
       const rows = buildDre(agg, regime, ct)
       setDreRows(rows)
     } catch (err: any) {

@@ -21,6 +21,7 @@ import { buildCalcBase } from '@/utils/build-calc-base'
 import { fetchTaxPreview } from '@/utils/calc-tax-preview'
 import { usuarioDoCalculo } from '@/utils/usuario-do-calculo'
 import { mergeExpenseConfig } from '@/utils/recalc-expense-config'
+import { lerLivroDoHubNoServidor } from '@/lib/creditos/creditos-servidor'
 import { gravarPrecificacao, lerOrcamentoParaPrecificar, type ResultadoDaGravacao } from './orcamento-precificado'
 import { formarPrecoDoOrcamento, type EmpresaDoPreco } from './preco-do-orcamento'
 import { aliquotaEfetivaDoSimples, type FaixaDoSimples } from '@/lib/simples-das'
@@ -41,7 +42,7 @@ export async function lerEmpresaDoPreco(tenantId: string): Promise<EmpresaDoPrec
     // 0077 — ATUALIZAR É REFAZER A CADEIA COM OS DADOS DE HOJE (dono do produto, 30/11/2026): as despesas e os coeficientes do mês são refeitos do fluxo de
     // caixa como a tela faz ao abrir (`mergeExpenseConfig`), e não lidos como o último merge de alguém que abriu uma tela deixou. Revoga a "DIFERENÇA
     // DECLARADA" do cabeçalho. Falha do merge não derruba o preço: a configuração gravada é a que vale (e o log diz que o merge falhou)
-    try { await mergeExpenseConfig(tenantId, supabaseAdmin as unknown as Parameters<typeof mergeExpenseConfig>[1]) } catch (e) {
+    try { await mergeExpenseConfig(tenantId, supabaseAdmin as unknown as Parameters<typeof mergeExpenseConfig>[1], (ate) => lerLivroDoHubNoServidor(tenantId, ate)) } catch (e) {
         console.error(`[ATUALIZAR] merge das despesas falhou: ${e instanceof Error ? e.message : String(e)}`)
     }
     const [settings, despesas] = await Promise.all([

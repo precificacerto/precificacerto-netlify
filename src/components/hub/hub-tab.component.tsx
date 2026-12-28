@@ -109,13 +109,14 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
     useEffect(() => {
         if (!tenantId) return
         setLoadingData(true)
-        // O crédito do LIVRO NOVO, apropriado, até o fim do mês anterior (o corte do Hub): a mesma soma da DRE do ano. Só apresentação.
+        // O crédito do LIVRO NOVO, apropriado, até o fim do mês anterior (o corte do Hub): a mesma soma da DRE do ano. O do custo dos produtos é
+        // só apresentação; o das outras despesas sai do grupo (o percentual da precificação usa o líquido) e vai para "Créditos sobre despesas".
         const fimDoMesAnterior = new Date(new Date().getFullYear(), new Date().getMonth(), 0)
         const ate = `${fimDoMesAnterior.getFullYear()}-${String(fimDoMesAnterior.getMonth() + 1).padStart(2, '0')}-${String(fimDoMesAnterior.getDate()).padStart(2, '0')}`
         buscarCreditosDoLivroPorMes('2000-01-01', ate)
             .then((livro) => {
                 if (livro.aviso) messageApi.warning(livro.aviso)
-                return calculateHubData(tenantId, undefined, livro.porMes)
+                return calculateHubData(tenantId, undefined, livro.porMes, livro.despesas)
             })
             .then((data) => setHubData(data))
             .catch(() => messageApi.error('Erro ao carregar dados do Hub'))

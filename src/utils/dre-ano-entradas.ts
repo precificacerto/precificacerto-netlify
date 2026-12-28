@@ -28,7 +28,8 @@ import {
   LABEL_DO_BLOCO,
   ordemNoBloco,
 } from '@/utils/compromissos-financeiros'
-import { acumularCreditoDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
+import { acumularCreditoDoLivro, type CreditoDeDespesaDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
+import { montarSecaoDeCreditosSobreDespesas, GRUPO_CREDITOS_SOBRE_DESPESAS } from '@/utils/creditos/creditos-sobre-despesas'
 
 /**
  * As chaves que NÃO são mês. `apenasApresentacao` e `ordem` PRECISAM estar aqui: quem soma os
@@ -99,8 +100,19 @@ export type ProcessItem = {
  * `livroPorMes`: o crédito APROPRIADO do livro novo (`credito_lancamento`), por mês da competência 'AAAA-MM', já filtrado por
  * `creditosDoLivroPorMes` (`creditos/creditos-do-livro-na-dre.ts`). Entra na dedução do bloco Custo dos Produtos do mês da competência, ao lado
  * do crédito das notas antigas; o resultado do mês não muda (as linhas do bloco são apresentação). Ausente = só o caminho antigo, como antes.
+ *
+ * `despesasDoLivro`: o crédito APROPRIADO das despesas que NÃO são custo dos produtos (`creditosDeDespesaDoLivro`). A linha da categoria passa a
+ * mostrar o custo líquido (pago − crédito, no mês da competência do crédito) e a seção "Créditos sobre despesas" mostra o crédito, com o detalhe
+ * por dentro × por fora, por tributo e por grupo de despesa (dono do produto, 28/12/2026). O resultado do mês não muda: o total da seção soma,
+ * e líquido + crédito = o pago. Ausente ou vazio = a DRE de antes.
  */
-export function processYearEntries(entries: any[], _year: number, regime: RegimeDoBloco, livroPorMes?: Record<string, TributosDaCompra>): ResultData {
+export function processYearEntries(
+  entries: any[],
+  _year: number,
+  regime: RegimeDoBloco,
+  livroPorMes?: Record<string, TributosDaCompra>,
+  despesasDoLivro?: readonly CreditoDeDespesaDoLivro[],
+): ResultData {
   const incomeItems: ProcessItem[] = []
   const expenseItems: ProcessItem[] = []
   const custoProdutosBrutoPorMes: Record<string, number> = {}
@@ -182,6 +194,29 @@ export function processYearEntries(entries: any[], _year: number, regime: Regime
 
     expenseItems.push({ category, expenseGroup: group, price: amount, month: monthVal })
   })
+
+  // CRÉDITOS SOBRE DESPESAS (dono do produto, 28/12/2026): o crédito sai da linha da despesa (que fica com o custo líquido) e entra na seção.
+  // A linha é achada como o laço acima a acha: a categoria (ou a descrição), e o compromisso financeiro lido em Despesa Fixa, dentro do bloco.
+  // Vem ANTES do subtotal do bloco dos compromissos, para que ele também fique líquido.
+  const secao = montarSecaoDeCreditosSobreDespesas(despesasDoLivro ?? [], regime, (mesIso) =>
+    mesIso.slice(0, 4) === String(_year) ? months[parseInt(mesIso.slice(5, 7), 10) - 1]?.value ?? null : null)
+  for (const a of secao.abatimentos) {
+    const category = a.categoria || a.descricao || 'DESPESA_GERAL'
+    if (ehCompromissoFinanceiro(category)) {
+      expenseItems.push({ category, expenseGroup: 'DESPESA_FIXA', price: -a.credito, month: a.mes, ordem: ordemNoBloco(category) ?? undefined })
+      subtotalDoBlocoPorMes[a.mes] = (subtotalDoBlocoPorMes[a.mes] || 0) - a.credito
+      continue
+    }
+    expenseItems.push({ category, expenseGroup: a.grupo, price: -a.credito, month: a.mes })
+  }
+  for (const [month, linhas] of Object.entries(secao.linhasPorMes)) {
+    for (const l of linhas) {
+      expenseItems.push({
+        category: l.label, expenseGroup: GRUPO_CREDITOS_SOBRE_DESPESAS, price: l.valor, month,
+        apenasApresentacao: l.total ? undefined : true, ordem: l.ordem,
+      })
+    }
+  }
 
   // O SUBTOTAL do bloco. Ele NÃO entra no resultado do mês: é a soma de linhas que já estão
   // lá, e somá-lo contaria o bloco duas vezes. Sem compromisso lançado, nenhuma linha — um

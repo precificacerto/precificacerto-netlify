@@ -25,7 +25,7 @@ const compra = (due_date: string, paid_date: string | null, amount: number, valo
     type: 'EXPENSE', amount, due_date, paid_date, is_active: true, expense_group: 'CUSTO_PRODUTOS', expense_category: 'FORNECEDORES',
     valor_icms: null, valor_pis: null, valor_cofins: null, valor_ipi: null, valor_cbs: null, valor_ibs: null, ...valores,
 })
-const contaNova = { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: {} }
+const contaNova = { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: {}, categoria: 'FORNECEDORES', descricao: null as string | null }
 const credito = (tributo: string, valor: number, competencia: string | null, status = 'APROPRIADO', conta: CreditoDoLivroNaDre['conta'] = contaNova): CreditoDoLivroNaDre =>
     ({ tributo, valor, status, competencia, conta })
 
@@ -229,15 +229,15 @@ describe('a Análise Financeira separa custo líquido e crédito do livro', () =
     const entradas = PARCELAS.map((p) => ({ ...p, description: null as string | null, category: null as string | null, payment_method: 'PIX', anticipated_amount: null as number | null })) as unknown as Parameters<typeof aggregateEntries>[0]
     it('o crédito sai do custo líquido e entra nos impostos recuperáveis, no mês da competência; a soma dos dois não muda', () => {
         const sem = aggregateEntries(entradas)
-        const com = aggregateEntries(entradas, { porMes: creditosDoLivroPorMes(LIVRO), ano: 2026, regime: 'LUCRO_REAL' })
+        const com = aggregateEntries(entradas, { porMes: creditosDoLivroPorMes(LIVRO), despesas: [], ano: 2026, regime: 'LUCRO_REAL' })
         expect([com.custoProduto.mar, com.impostosRecuperaveisCusto.mar]).toEqual([820, 180])
         expect([com.custoProduto.may, com.impostosRecuperaveisCusto.may]).toEqual([-10, 10])
         for (const m of ['mar', 'apr', 'may'] as const) expect(com.custoProduto[m] + com.impostosRecuperaveisCusto[m]).toBe(sem.custoProduto[m] + sem.impostosRecuperaveisCusto[m])
     })
     it('o Simples não credita; outro ano não entra', () => {
-        const simples = aggregateEntries(entradas, { porMes: creditosDoLivroPorMes(LIVRO), ano: 2026, regime: 'SIMPLES_NACIONAL' })
+        const simples = aggregateEntries(entradas, { porMes: creditosDoLivroPorMes(LIVRO), despesas: [], ano: 2026, regime: 'SIMPLES_NACIONAL' })
         expect(simples).toEqual(aggregateEntries(entradas))
-        expect(aggregateEntries(entradas, { porMes: creditosDoLivroPorMes(LIVRO), ano: 2027, regime: 'LUCRO_REAL' })).toEqual(aggregateEntries(entradas))
+        expect(aggregateEntries(entradas, { porMes: creditosDoLivroPorMes(LIVRO), despesas: [], ano: 2027, regime: 'LUCRO_REAL' })).toEqual(aggregateEntries(entradas))
     })
 })
 
@@ -250,14 +250,14 @@ describe('buscarCreditosDoLivroPorMes', () => {
 
     it('soma o que a rota devolve, pelo filtro da DRE', async () => {
         responder(200, { linhas: [credito('ICMS', 170, '2026-03-05'), credito('CBS', 9, null, 'A_APROPRIAR')] })
-        expect(await buscarCreditosDoLivroPorMes('2026-01-01', '2026-12-31')).toEqual({ porMes: { '2026-03': { icms: 170 } }, aviso: null })
+        expect(await buscarCreditosDoLivroPorMes('2026-01-01', '2026-12-31')).toEqual({ porMes: { '2026-03': { icms: 170 } }, despesas: [], aviso: null, lido: true })
         expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe('/api/creditos/dre?de=2026-01-01&ate=2026-12-31')
     })
     it('sem a tabela (409) não há livro nem aviso; outra falha avisa que o bloco mostra só as notas antigas', async () => {
         responder(409, {})
-        expect(await buscarCreditosDoLivroPorMes('2026-01-01', '2026-12-31')).toEqual({ porMes: {}, aviso: null })
+        expect(await buscarCreditosDoLivroPorMes('2026-01-01', '2026-12-31')).toEqual({ porMes: {}, despesas: [], aviso: null, lido: true })
         responder(500, {})
-        expect(await buscarCreditosDoLivroPorMes('2026-01-01', '2026-12-31')).toEqual({ porMes: {}, aviso: AVISO_DO_LIVRO_NAO_LIDO })
+        expect(await buscarCreditosDoLivroPorMes('2026-01-01', '2026-12-31')).toEqual({ porMes: {}, despesas: [], aviso: AVISO_DO_LIVRO_NAO_LIDO, lido: false })
     })
 })
 
@@ -313,7 +313,7 @@ describe('GET /api/creditos/dre', () => {
                 { id: 'd', tenant_id: OUTRO, tributo: 'ICMS', valor: 999, status: 'APROPRIADO', competencia: '2026-03-05', cash_entry_id: 'x1' },
             ],
             cash_entries: [
-                { id: 'c1', tenant_id: T, expense_group: 'CUSTO_PRODUTOS', is_active: true, valor_icms: null, valor_pis: null, valor_cofins: null, valor_ipi: null, valor_cbs: null, valor_ibs: null },
+                { id: 'c1', tenant_id: T, expense_group: 'CUSTO_PRODUTOS', expense_category: 'FORNECEDORES', description: 'Perfis', is_active: true, valor_icms: null, valor_pis: null, valor_cofins: null, valor_ipi: null, valor_cbs: null, valor_ibs: null },
                 { id: 'x1', tenant_id: OUTRO, expense_group: 'CUSTO_PRODUTOS', is_active: true },
             ],
         }
@@ -323,7 +323,8 @@ describe('GET /api/creditos/dre', () => {
         const r = await chamar({ de: '2026-01-01', ate: '2026-12-31' })
         expect(r.status).toBe(200)
         expect(r.corpo.linhas).toEqual([{ tributo: 'CBS', valor: 9, status: 'APROPRIADO', competencia: '2026-03-12',
-            conta: { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: { icms: null, pis: null, cofins: null, ipi: null, cbs: null, ibs: null } } },
+            conta: { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: { icms: null, pis: null, cofins: null, ipi: null, cbs: null, ibs: null },
+                categoria: 'FORNECEDORES', descricao: 'Perfis' } },
             // a conta de outra empresa não é lida, mesmo que a linha do livro aponte para ela
             { tributo: 'IBS', valor: 2, status: 'APROPRIADO', competencia: '2026-05-01', conta: null }])
     })

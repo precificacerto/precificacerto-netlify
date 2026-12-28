@@ -14,7 +14,7 @@ import {
   type TributosDaCompra,
   type RegimeDoBloco,
 } from '@/utils/custo-produtos-no-dre'
-import { HUB_GROUPS as HUB_GROUPS_FONTE } from '@/constants/expense-groups'
+import { HUB_GROUPS as HUB_GROUPS_FONTE, EXPENSE_GROUP_KEYS, GRUPOS_SO_DA_LEITURA } from '@/constants/expense-groups'
 import { CASHIER_CATEGORY } from '@/constants/cashier-category'
 import {
   GRUPOS_DA_BASE_DA_DESPESA_FIXA,
@@ -25,7 +25,16 @@ import {
   classificarLancamentoDeDespesa,
   ordemNoBloco,
 } from '@/utils/compromissos-financeiros'
-import { acumularCreditoDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
+import { acumularCreditoDoLivro, type CreditoDeDespesaDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
+import {
+  montarSecaoDeCreditosSobreDespesas,
+  GRUPO_CREDITOS_SOBRE_DESPESAS,
+  LINHAS_DA_SECAO,
+  TRIBUTOS_DA_SECAO,
+  ordemDaLinhaDaSecao,
+  ehDetalheDaSecao,
+  linhaDoGrupoNaSecao,
+} from '@/utils/creditos/creditos-sobre-despesas'
 
 export interface HubMonthData {
   [monthKey: string]: number // ex: '2025-01': 1500.00
@@ -173,6 +182,52 @@ const LR_TAX_CATEGORY_LABELS: Record<string, string> = {
   ...Object.fromEntries(Object.values(LINHAS_DE_APRESENTACAO_DO_CUSTO).map((l) => [l.key, l.label])),
   ...Object.fromEntries(Object.values(DETALHE_DO_CREDITO_POR_TRIBUTO).map((d) => [d.key, d.label])),
   ...Object.fromEntries(Object.values(GRUPOS_DO_CREDITO).map((g) => [g.key, g.label])),
+  // A seção "Créditos sobre despesas" (dono do produto, 28/12/2026): os subtotais, os tributos e uma linha por grupo de despesa.
+  ...Object.fromEntries([...Object.values(LINHAS_DA_SECAO), ...Object.values(TRIBUTOS_DA_SECAO)].map((l) => [l.key, l.label])),
+  ...Object.fromEntries(EXPENSE_GROUP_KEYS.map((g) => { const l = linhaDoGrupoNaSecao(g); return [l.key, l.label] })),
+}
+
+/**
+ * CRÉDITOS SOBRE DESPESAS NO HUB — dono do produto, 28/12/2026, registrado como veio (resumido):
+ *
+ *   > Na precificação, o percentual de despesa fixa, variável e financeira tem de considerar o CUSTO DE VERDADE, e não o que foi pago que gerou
+ *   > crédito. Essa informação vai para o Hub, e o Hub alimenta a margem de contribuição da precificação que já existe.
+ *
+ * Por isso, ao contrário do bloco do custo dos produtos (que é só apresentação), aqui o crédito SAI do total do grupo
+ * (`expenseByGroupByMonth`), de onde `extractStructurePercents` tira os percentuais que vão ao preço, e da categoria. Ele entra no grupo
+ * derivado `CREDITOS_SOBRE_DESPESAS`, que nenhum percentual lê: o "Total Despesas" da tela continua sendo o que saiu do caixa. Só o mês do
+ * crédito que `chaveDoMes` aceita entra (as duas consultas têm janelas diferentes). As DUAS consultas chamam esta função (`copia-divergente.md`).
+ *
+ * O compromisso financeiro é lido no grupo `COMPROMISSOS_FINANCEIROS`, como o laço o lê. A vertente da mão de obra produtiva não recebe o
+ * abatimento: o livro não guarda a vertente da conta (só o grupo), e folha não gera crédito.
+ */
+function aplicaCreditosSobreDespesas(
+  expenseByGroupByMonth: Record<string, HubMonthData>,
+  expenseByCategoryByMonth: Record<string, { group: string; values: HubMonthData }>,
+  despesas: readonly CreditoDeDespesaDoLivro[] | undefined,
+  regime: RegimeDoBloco,
+  chaveDoMes: (mesIso: string) => string | null,
+): void {
+  const secao = montarSecaoDeCreditosSobreDespesas(despesas ?? [], regime, chaveDoMes)
+  const soma = (mapa: HubMonthData, mes: string, v: number) => { mapa[mes] = Math.round(((mapa[mes] || 0) + v) * 100) / 100 }
+  for (const a of secao.abatimentos) {
+    const grupo = ehCompromissoFinanceiro(a.categoria) ? BLOCO_COMPROMISSOS : a.grupo
+    soma(expenseByGroupByMonth[grupo] ?? (expenseByGroupByMonth[grupo] = {}), a.mes, -a.credito)
+    if (a.categoria) {
+      const cat = expenseByCategoryByMonth[a.categoria] ?? (expenseByCategoryByMonth[a.categoria] = { group: grupo, values: {} })
+      soma(cat.values, a.mes, -a.credito)
+    }
+  }
+  for (const [mes, linhas] of Object.entries(secao.linhasPorMes)) {
+    for (const l of linhas) {
+      if (l.total) {
+        soma(expenseByGroupByMonth[GRUPO_CREDITOS_SOBRE_DESPESAS] ?? (expenseByGroupByMonth[GRUPO_CREDITOS_SOBRE_DESPESAS] = {}), mes, l.valor)
+        continue
+      }
+      const cat = expenseByCategoryByMonth[l.key] ?? (expenseByCategoryByMonth[l.key] = { group: GRUPO_CREDITOS_SOBRE_DESPESAS, values: {} })
+      soma(cat.values, mes, l.valor)
+    }
+  }
 }
 
 /**
@@ -259,7 +314,13 @@ const CATEGORY_ORDER_MAP: Record<string, number> = Object.fromEntries(
 // Ordem e labels dos grupos exibidos no Hub — DERIVADOS de `expense-groups.ts`, a fonte única.
 // Esta lista era uma das CINCO cópias divergentes, e era a única que tinha `DEDUCAO_RECEITA` e
 // `OUTROS`. `docs/regras/copia-divergente.md`.
-const HUB_GROUPS = HUB_GROUPS_FONTE
+//
+// O grupo SÓ DA LEITURA "Créditos sobre despesas" (`GRUPOS_SO_DA_LEITURA`, 28/12/2026) entra logo depois do grupo que ele declara: ele não é
+// gravado, e por isso não está na fonte. Nenhum percentual de `extractStructurePercents` o lê.
+const HUB_GROUPS = HUB_GROUPS_FONTE.flatMap((g) => [
+  g,
+  ...Object.entries(GRUPOS_SO_DA_LEITURA).filter(([, d]) => d.depoisDe === g.group).map(([group, d]) => ({ group, label: d.label })),
+])
 
 /**
  * Calcula os dados do Hub incluindo o mês atual (até o fim do mês corrente).
@@ -273,6 +334,7 @@ export async function calculateHubData(
   tenantId: string,
   cliente: ClienteDoHub = supabase,
   livroPorMes?: Record<string, TributosDaCompra>,
+  despesasDoLivro?: readonly CreditoDeDespesaDoLivro[],
 ): Promise<HubData> {
   // O REGIME decide QUAIS tributos da compra são recuperáveis — e sem ele o Híbrido deduziria
   // ICMS, PIS/COFINS e IPI, que ali estão dentro do DAS e COMPÕEM o custo. Ver
@@ -439,6 +501,9 @@ export async function calculateHubData(
     if (mes > endCutoffStr.slice(0, 7)) continue
     acumularCreditoDoLivro(creditoDeCompraPorMes, tributosDaCompraPorMes, mes, tributos, regimeDoTenant)
   }
+  // O CRÉDITO DAS OUTRAS DESPESAS: sai do grupo e da categoria (o percentual da precificação usa o líquido) e vai para a seção.
+  aplicaCreditosSobreDespesas(expenseByGroupByMonth, expenseByCategoryByMonth, despesasDoLivro, regimeDoTenant,
+    (mes) => (mes <= endCutoffStr.slice(0, 7) ? mes : null))
 
   const custoExibidoPorMes = acrescentaBlocoDeCustoDosProdutos(
     expenseByCategoryByMonth, custoProdutosBrutoPorMes, creditoDeCompraPorMes,
@@ -473,8 +538,8 @@ export async function calculateHubData(
         // duas linhas do Custo dos Produtos e as seis dos Compromissos Financeiros. Sem isso
         // elas caem todas no `?? 999` e saem intercaladas com o aluguel e a energia.
         .sort(([a], [b]) => (
-          (ordemDaLinhaDeApresentacao(a) ?? ordemNoBloco(a) ?? CATEGORY_ORDER_MAP[a] ?? 999)
-          - (ordemDaLinhaDeApresentacao(b) ?? ordemNoBloco(b) ?? CATEGORY_ORDER_MAP[b] ?? 999)
+          (ordemDaLinhaDeApresentacao(a) ?? ordemNoBloco(a) ?? ordemDaLinhaDaSecao(a) ?? CATEGORY_ORDER_MAP[a] ?? 999)
+          - (ordemDaLinhaDeApresentacao(b) ?? ordemNoBloco(b) ?? ordemDaLinhaDaSecao(b) ?? CATEGORY_ORDER_MAP[b] ?? 999)
         ))
         .map(([catKey, cd]) => {
           const catValues = cd.values
@@ -494,7 +559,7 @@ export async function calculateHubData(
             // Produtos (dedução e líquido) e o subtotal dos Compromissos Financeiros. Nada
             // soma sub-rows hoje — o total do grupo vem de `expenseByGroupByMonth` —, e o
             // campo existe para que continue assim no próximo consumidor.
-            apenasApresentacao: catKey === LABEL_DO_BLOCO || ehLinhaDeApresentacao(catKey),
+            apenasApresentacao: catKey === LABEL_DO_BLOCO || ehLinhaDeApresentacao(catKey) || ehDetalheDaSecao(catKey),
           }
         })
 
@@ -529,6 +594,7 @@ export async function calculateHubDataPrevMonth(
   tenantId: string,
   cliente: ClienteDoHub = supabase,
   livroPorMes?: Record<string, TributosDaCompra>,
+  despesasDoLivro?: readonly CreditoDeDespesaDoLivro[],
 ): Promise<HubData> {
   // O REGIME decide QUAIS tributos da compra são recuperáveis — e sem ele o Híbrido deduziria
   // ICMS, PIS/COFINS e IPI, que ali estão dentro do DAS e COMPÕEM o custo. Ver
@@ -685,6 +751,8 @@ export async function calculateHubDataPrevMonth(
     if (mes !== prevMonthStr.slice(0, 7)) continue
     acumularCreditoDoLivro(creditoDeCompraPorMes, tributosDaCompraPorMes, mes, tributos, regimeDoTenant)
   }
+  aplicaCreditosSobreDespesas(expenseByGroupByMonth, expenseByCategoryByMonth, despesasDoLivro, regimeDoTenant,
+    (mes) => (mes === prevMonthStr.slice(0, 7) ? mes : null))
 
   const custoExibidoPorMes = acrescentaBlocoDeCustoDosProdutos(
     expenseByCategoryByMonth, custoProdutosBrutoPorMes, creditoDeCompraPorMes,
@@ -715,8 +783,8 @@ export async function calculateHubDataPrevMonth(
         // duas linhas do Custo dos Produtos e as seis dos Compromissos Financeiros. Sem isso
         // elas caem todas no `?? 999` e saem intercaladas com o aluguel e a energia.
         .sort(([a], [b]) => (
-          (ordemDaLinhaDeApresentacao(a) ?? ordemNoBloco(a) ?? CATEGORY_ORDER_MAP[a] ?? 999)
-          - (ordemDaLinhaDeApresentacao(b) ?? ordemNoBloco(b) ?? CATEGORY_ORDER_MAP[b] ?? 999)
+          (ordemDaLinhaDeApresentacao(a) ?? ordemNoBloco(a) ?? ordemDaLinhaDaSecao(a) ?? CATEGORY_ORDER_MAP[a] ?? 999)
+          - (ordemDaLinhaDeApresentacao(b) ?? ordemNoBloco(b) ?? ordemDaLinhaDaSecao(b) ?? CATEGORY_ORDER_MAP[b] ?? 999)
         ))
         .map(([catKey, cd]) => {
           const catValues = cd.values
@@ -736,7 +804,7 @@ export async function calculateHubDataPrevMonth(
             // Produtos (dedução e líquido) e o subtotal dos Compromissos Financeiros. Nada
             // soma sub-rows hoje — o total do grupo vem de `expenseByGroupByMonth` —, e o
             // campo existe para que continue assim no próximo consumidor.
-            apenasApresentacao: catKey === LABEL_DO_BLOCO || ehLinhaDeApresentacao(catKey),
+            apenasApresentacao: catKey === LABEL_DO_BLOCO || ehLinhaDeApresentacao(catKey) || ehDetalheDaSecao(catKey),
           }
         })
 

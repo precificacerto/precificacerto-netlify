@@ -16,7 +16,8 @@
  *  - no mês da COMPETÊNCIA que o livro gravou: a data do pagamento da parcela para CBS e IBS (o gatilho da baixa), a data de entrada para ICMS,
  *    PIS, COFINS e IPI. O livro é a fonte; o vencimento da conta não é relido;
  *  - a conta ATIVA do grupo CUSTO_PRODUTOS, como no caminho antigo: o bloco só existe nesse grupo, e o crédito de outra despesa (a conta de luz,
- *    em DESPESA_FIXA) subtraído do custo dos produtos daria um líquido que não é de compra nenhuma;
+ *    em DESPESA_FIXA) subtraído do custo dos produtos daria um líquido que não é de compra nenhuma. O crédito das OUTRAS despesas vai para a
+ *    seção "Créditos sobre despesas" (`creditosDeDespesaDoLivro`, abaixo, e `creditos-sobre-despesas.ts`), com o mesmo filtro;
  *  - SEM DUPLICAR: a conta com algum `valor_*` diferente de zero segue pelo caminho antigo, e o livro dela não é somado (a função do banco já
  *    recusa essa conta; aqui a leitura não confia só nisso);
  *  - só os seis tributos do livro: o IS nunca credita, e um tributo fora da lista não é lido;
@@ -38,6 +39,12 @@ export type CreditoDoLivroNaDre = {
         ativa: boolean | null
         /** as colunas `valor_*` da conta (o bloco fiscal antigo); algum diferente de zero = a conta segue pelo caminho antigo */
         tributosAntigos: TributosDaCompra
+        /**
+         * `expense_category` e `description` da conta: a linha da DRE e do Hub de onde o crédito de uma despesa que NÃO é custo dos produtos sai
+         * (a conta de luz líquida fica em Energia elétrica). Obrigatórios: sem eles o crédito não acharia a linha (`construtor-empobrecido.md`).
+         */
+        categoria: string | null
+        descricao: string | null
     } | null
 }
 
@@ -49,22 +56,53 @@ export function contaPeloCaminhoAntigo(t: TributosDaCompra): boolean {
     return CAMPOS.some((k) => { const v = Number(t[k]); return Number.isFinite(v) && v !== 0 })
 }
 
+/**
+ * O filtro comum aos dois destinos do crédito (o bloco do custo dos produtos e a seção "Créditos sobre despesas"): o APROPRIADO, com
+ * competência, de um dos seis tributos, de uma conta ATIVA que não segue pelo caminho antigo. Devolve o campo e o valor, ou nulo.
+ */
+function lerLinhaDoLivro(l: CreditoDoLivroNaDre): { campo: keyof TributosDaCompra; valor: number; mes: string; conta: NonNullable<CreditoDoLivroNaDre['conta']> } | null {
+    if (l.status !== 'APROPRIADO' || !l.competencia) return null
+    const campo = DO_LIVRO[l.tributo]
+    if (!campo) return null
+    const c = l.conta
+    if (!c || c.ativa !== true || contaPeloCaminhoAntigo(c.tributosAntigos)) return null
+    const valor = Number(l.valor)
+    if (!Number.isFinite(valor) || valor === 0) return null
+    return { campo, valor, mes: l.competencia.slice(0, 7), conta: c }
+}
+
 /** O livro reduzido ao que a DRE soma: por mês da competência ('AAAA-MM'), os tributos abertos. Os meses sem crédito não aparecem. */
 export function creditosDoLivroPorMes(linhas: readonly CreditoDoLivroNaDre[]): Record<string, TributosDaCompra> {
     const saida: Record<string, TributosDaCompra> = {}
     for (const l of linhas) {
-        if (l.status !== 'APROPRIADO' || !l.competencia) continue
-        const campo = DO_LIVRO[l.tributo]
-        if (!campo) continue
-        const c = l.conta
-        if (!c || c.ativa !== true || c.grupo !== 'CUSTO_PRODUTOS' || contaPeloCaminhoAntigo(c.tributosAntigos)) continue
-        const valor = Number(l.valor)
-        if (!Number.isFinite(valor) || valor === 0) continue
-        const mes = l.competencia.slice(0, 7)
-        const acc = saida[mes] ?? (saida[mes] = {})
-        acc[campo] = Math.round(((acc[campo] ?? 0) + valor) * 100) / 100
+        const x = lerLinhaDoLivro(l)
+        if (!x || x.conta.grupo !== 'CUSTO_PRODUTOS') continue
+        const acc = saida[x.mes] ?? (saida[x.mes] = {})
+        acc[x.campo] = Math.round(((acc[x.campo] ?? 0) + x.valor) * 100) / 100
     }
     return saida
+}
+
+/**
+ * O crédito de uma DESPESA que não é custo dos produtos (a conta de luz, a água, o serviço de terceiro), por mês da competência e pela linha
+ * de onde ele sai: o grupo, a categoria e a descrição da conta (dono do produto, 28/12/2026: "o custo líquido da conta de luz vai para a
+ * energia elétrica; o crédito do imposto fica no crédito recuperável", numa seção "Créditos sobre despesas"). Mesmo filtro do bloco do custo
+ * dos produtos; o CUSTO_PRODUTOS fica de fora aqui (ele tem o bloco próprio, e entrar nos dois o contaria duas vezes). A conta sem grupo
+ * também fica de fora: sem grupo não há linha de onde o crédito saia.
+ */
+export type CreditoDeDespesaDoLivro = { mes: string; grupo: string; categoria: string | null; descricao: string | null; tributos: TributosDaCompra }
+
+export function creditosDeDespesaDoLivro(linhas: readonly CreditoDoLivroNaDre[]): CreditoDeDespesaDoLivro[] {
+    const porChave = new Map<string, CreditoDeDespesaDoLivro>()
+    for (const l of linhas) {
+        const x = lerLinhaDoLivro(l)
+        if (!x || !x.conta.grupo || x.conta.grupo === 'CUSTO_PRODUTOS') continue
+        const chave = JSON.stringify([x.mes, x.conta.grupo, x.conta.categoria ?? null, x.conta.descricao ?? null])
+        const d = porChave.get(chave) ?? { mes: x.mes, grupo: x.conta.grupo, categoria: x.conta.categoria ?? null, descricao: x.conta.descricao ?? null, tributos: {} }
+        porChave.set(chave, d)
+        d.tributos[x.campo] = Math.round(((d.tributos[x.campo] ?? 0) + x.valor) * 100) / 100
+    }
+    return [...porChave.values()].sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0))
 }
 
 /**

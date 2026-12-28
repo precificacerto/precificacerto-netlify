@@ -224,6 +224,19 @@ export const EXPENSE_GROUP_OPTIONS: { value: string; label: string }[] = EXPENSE
     .filter((k) => !EXPENSE_GROUP_META[k].noSeletor)
     .map((k) => ({ value: k, label: EXPENSE_GROUP_META[k].label }))
 
+/**
+ * GRUPOS SÓ DA LEITURA — existem nas telas de resultado (Hub, DRE do ano), mas NUNCA são gravados numa conta, e por isso ficam FORA de
+ * `EXPENSE_GROUP_KEYS`: lá, cada chave tem de estar na CHECK de `cash_entries.expense_group` (o caso 6 do repasse) e somar num `case` da
+ * Análise Financeira, e acrescentar um grupo que ninguém grava exigiria uma migração que redefine a CHECK sem razão.
+ *
+ * `CREDITOS_SOBRE_DESPESAS` — dono do produto, 28/12/2026: o crédito de imposto de toda despesa que o gera (luz, água, serviço de terceiro),
+ * agrupado numa seção, enquanto a linha da despesa fica com o custo líquido. Quem o produz é a leitura do livro de créditos
+ * (`utils/creditos/creditos-sobre-despesas.ts`); nenhum percentual da precificação o lê.
+ */
+export const GRUPOS_SO_DA_LEITURA = {
+    CREDITOS_SOBRE_DESPESAS: { label: 'Créditos sobre despesas', depoisDe: 'DESPESA_FINANCEIRA' as ExpenseGroupKey },
+} as const
+
 /** Rótulos detalhados, para exibir um grupo fora do contexto da tela dele. */
 export const EXPENSE_TYPE_LABELS: Record<string, string> = Object.fromEntries(
     EXPENSE_GROUP_KEYS.map((k) => [k, EXPENSE_GROUP_META[k].labelDetalhado ?? EXPENSE_GROUP_META[k].label]),

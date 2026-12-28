@@ -20,7 +20,8 @@ import { lerDocumentoDoXml } from '@/utils/creditos/documento-do-xml'
 import { possiveisDuplicidades, type CandidatoDeDuplicidade, type PossivelDuplicidade, type ReferenciaDoCandidato } from '@/utils/creditos/duplicidade'
 import type { LinhaComOrigem } from '@/utils/creditos/quadro-de-creditos'
 import { linhasDasNotasAntigas, type ContaDaNotaAntiga } from '@/utils/creditos/creditos-das-notas-antigas'
-import type { CreditoDoLivroNaDre } from '@/utils/creditos/creditos-do-livro-na-dre'
+import { creditosDeDespesaDoLivro, creditosDoLivroPorMes, type CreditoDoLivroNaDre } from '@/utils/creditos/creditos-do-livro-na-dre'
+import type { LivroDoHub } from '@/utils/recalc-expense-config'
 import { ROTULO_DO_TIPO, type TipoDeDocumento } from '@/utils/creditos/credito-da-despesa'
 import type { PedidoDeDocumento, PedidoDeDuplicidade } from '@/utils/creditos/validacao-dos-creditos'
 
@@ -345,7 +346,7 @@ export async function lerCreditosDoLivroParaDre(tenantId: string, de: string, at
     const l = await lerTudo<Record<string, unknown>>('credito_lancamento', (a, b) => db().from('credito_lancamento').select('id, tributo, valor, status, competencia, cash_entry_id')
         .eq('tenant_id', tenantId).eq('status', 'APROPRIADO').gte('competencia', de).lte('competencia', ate).order('id').range(a, b))
     const contas = new Map((await emLotes(l.map((x) => x.cash_entry_id).filter(Boolean) as string[], async (lote) => conferir('cash_entries', await db().from('cash_entries')
-        .select(`id, expense_group, is_active, ${VALORES_DO_BLOCO_ANTIGO.join(', ')}`).eq('tenant_id', tenantId).in('id', lote)) as Array<Record<string, unknown>>))
+        .select(`id, expense_group, expense_category, description, is_active, ${VALORES_DO_BLOCO_ANTIGO.join(', ')}`).eq('tenant_id', tenantId).in('id', lote)) as Array<Record<string, unknown>>))
         .map((c) => [String(c.id), c]))
     return l.map((x) => {
         const c = x.cash_entry_id ? contas.get(String(x.cash_entry_id)) : undefined
@@ -355,7 +356,22 @@ export async function lerCreditosDoLivroParaDre(tenantId: string, de: string, at
                 grupo: (c.expense_group as string | null) ?? null, ativa: (c.is_active as boolean | null) ?? null,
                 tributosAntigos: { icms: c.valor_icms as number | null, pis: c.valor_pis as number | null, cofins: c.valor_cofins as number | null,
                     ipi: c.valor_ipi as number | null, cbs: c.valor_cbs as number | null, ibs: c.valor_ibs as number | null },
+                categoria: (c.expense_category as string | null) ?? null, descricao: (c.description as string | null) ?? null,
             } : null,
         }
     })
+}
+
+/**
+ * O livro para o Hub da precificação, no servidor (o recálculo das despesas do agente orçamentista). Sem a tabela, o livro está vazio e nada
+ * muda; outra falha devolve a falta, e quem recalcula não grava (`recalc-expense-config.ts`).
+ */
+export async function lerLivroDoHubNoServidor(tenantId: string, ate: string): Promise<LivroDoHub | { falta: string }> {
+    try {
+        const linhas = await lerCreditosDoLivroParaDre(tenantId, '2000-01-01', ate)
+        return { porMes: creditosDoLivroPorMes(linhas), despesas: creditosDeDespesaDoLivro(linhas) }
+    } catch (e) {
+        if (e instanceof SemEstrutura) return { porMes: {}, despesas: [] }
+        return { falta: e instanceof Error ? e.message : String(e) }
+    }
 }

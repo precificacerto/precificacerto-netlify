@@ -16,6 +16,7 @@ export {
 import {
   EXPENSE_GROUPS as GRUPOS,
   EXPENSE_TYPE_LABELS as ROTULOS_DE_GRUPO,
+  GRUPOS_SO_DA_LEITURA,
   type ExpenseGroupKey,
   type StandardExpenseGroupKey,
 } from './expense-groups'
@@ -659,6 +660,8 @@ const EXPENSE_TYPE_LABELS = ROTULOS_DE_GRUPO
 export function getExpenseGroupLabel(groupKey: string): string {
   return GRUPOS[groupKey as StandardExpenseGroupKey]?.label
     ?? EXPENSE_TYPE_LABELS[groupKey]
+    // os grupos que só a leitura produz ("Créditos sobre despesas"), fora da fonte de propósito — ver `GRUPOS_SO_DA_LEITURA`
+    ?? GRUPOS_SO_DA_LEITURA[groupKey as keyof typeof GRUPOS_SO_DA_LEITURA]?.label
     ?? groupKey
 }
 
