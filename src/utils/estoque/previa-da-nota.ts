@@ -31,7 +31,7 @@ export type ItemDaPrevia = {
     naoRecuperavel: number
     valorLiquido: number
     semCredito: Partial<Record<keyof Creditos, string>>
-    informativo: { ibs: number | null; cbs: number | null }
+    informativo: { ibs: number | null; cbs: number | null; is: number | null }
     /** A ligação gravada (CNPJ + cProd + uCom) ou a enviada na confirmação; nula = item novo a ligar. */
     ligacao: (LigacaoGravada & { nova?: ItemNovo | null }) | null
     /** Na unidade de estoque, quando ligado. */
@@ -45,12 +45,14 @@ export type PreviaDaNota = {
     status: StatusDaNota
     motivo: string | null
     sha256: string
-    nota: Pick<NotaFiscalLida, 'chave' | 'numero' | 'serie' | 'emitidaEm' | 'emitente' | 'valorTotal' | 'assinada' | 'autorizada'> | null
+    nota: Pick<NotaFiscalLida, 'chave' | 'numero' | 'serie' | 'emitidaEm' | 'emitente' | 'valorTotal' | 'assinada' | 'autorizada' | 'pagamento'> | null
     itens: ItemDaPrevia[]
     aLigar: ItemALigar[]
     avisos: string[]
 }
 
+export const AVISO_IBS_CBS = 'IBS e CBS destacados: não entram no custo; o crédito se apropria parcela a parcela, na baixa de cada conta a pagar (em 2026, ano de teste, sem efeito).'
+export const AVISO_IS = 'IS (Imposto Seletivo) destacado: entra no custo do lote e não gera crédito.'
 export const AVISO_DA_ASSINATURA = 'Assinatura digital não verificada: o sistema lê a nota, mas não confere a assinatura do emitente.'
 export const AVISO_DO_CANCELAMENTO = 'O cancelamento posterior na SEFAZ não é consultado (sem certificado digital): confira a nota no portal se houver dúvida.'
 export const AVISO_SEM_PROTOCOLO = 'O arquivo não traz o protocolo de autorização (é a NF-e sem o nfeProc): confira se a nota foi autorizada.'
@@ -73,7 +75,7 @@ const vazia = (arquivo: string, sha: string, status: StatusDaNota, motivo: strin
 export function montarPrevia(arquivo: string, sha: string, lida: LeituraDaNfe, ctx: ContextoDaPrevia): PreviaDaNota {
     if ('motivo' in lida) return vazia(arquivo, sha, 'INVALIDA', lida.motivo)
     const n = (lida as { nota: NotaFiscalLida }).nota
-    const cabecalho = { chave: n.chave, numero: n.numero, serie: n.serie, emitidaEm: n.emitidaEm, emitente: n.emitente, valorTotal: n.valorTotal, assinada: n.assinada, autorizada: n.autorizada }
+    const cabecalho = { chave: n.chave, numero: n.numero, serie: n.serie, emitidaEm: n.emitidaEm, emitente: n.emitente, valorTotal: n.valorTotal, assinada: n.assinada, autorizada: n.autorizada, pagamento: n.pagamento }
     const base: PreviaDaNota = { ...vazia(arquivo, sha, 'PRONTA', ''), motivo: null, nota: cabecalho }
     if (ctx.chavesImportadas.has(n.chave)) return { ...base, status: 'DUPLICADA', motivo: `a chave ${n.chave} já foi importada` }
     if (ctx.numerosImportados.has(`${n.emitente.cnpj}|${n.serie}|${n.numero}`)) return { ...base, status: 'DUPLICADA', motivo: `a nota ${n.numero}, série ${n.serie}, deste fornecedor já foi lançada` }
@@ -103,8 +105,11 @@ export function montarPrevia(arquivo: string, sha: string, lida: LeituraDaNfe, c
             valorLiquido: c.valorLiquido, semCredito: c.semCredito, informativo: c.informativo, ligacao: lig, estoque,
         })
         if (c.informativo.ibs || c.informativo.cbs) {
-            const msg = 'IBS e CBS destacados (2026): mostrados como informação; não entram no custo nem no crédito nesta versão.'
+            const msg = AVISO_IBS_CBS
             if (!avisos.includes(msg)) avisos.push(msg)
+        }
+        if (c.informativo.is) {
+            if (!avisos.includes(AVISO_IS)) avisos.push(AVISO_IS)
         }
     }
     return { ...base, avisos, itens, aLigar, status: aLigar.length ? 'ITENS_A_LIGAR' : 'PRONTA', motivo: aLigar.length ? `${aLigar.length} item(ns) novo(s) a ligar` : null }
@@ -137,6 +142,18 @@ export function aplicarLigacoes(p: PreviaDaNota, enviadas: readonly LigacaoEnvia
 }
 
 /** O corpo de `estoque_registrar_nota` de uma nota PRONTA. */
+/**
+ * O CBS, o IBS e o IS DESTACADOS na nota: a soma dos itens, em centavos; nulo quando nenhum item destaca (`ausente-vs-falso.md`). É o número
+ * que a função do banco divide pelas parcelas (CBS e IBS, crédito na liquidação) e guarda como informação (IS, que já está no custo do lote).
+ */
+export function tributosDestacados(itens: readonly Pick<ItemDaPrevia, 'informativo'>[]): { cbs: number | null; ibs: number | null; is: number | null } {
+    const soma = (k: 'cbs' | 'ibs' | 'is') => {
+        const v = itens.map((i) => i.informativo[k]).filter((x): x is number => x !== null)
+        return v.length ? Math.round(v.reduce((a, b) => a + b * 100, 0)) / 100 : null
+    }
+    return { cbs: soma('cbs'), ibs: soma('ibs'), is: soma('is') }
+}
+
 export function corpoDaNota(p: PreviaDaNota, fiscal: ContextoFiscal, origem: 'XML' | 'MANUAL', dataEntrada: string): Record<string, unknown> {
     if (p.status !== 'PRONTA' || !p.nota) throw new Error(`a nota ${p.arquivo} não está pronta`)
     // o mesmo item novo em duas linhas da nota: a primeira cria, as outras apontam o item criado (a função resolve pela ligação gravada)
@@ -148,6 +165,7 @@ export function corpoDaNota(p: PreviaDaNota, fiscal: ContextoFiscal, origem: 'XM
         assinatura: origem === 'MANUAL' ? 'SEM_XML' : p.nota.assinada ? 'NAO_VERIFICADA' : 'AUSENTE',
         xml_sha256: origem === 'XML' ? p.sha256 : null,
         regime: (fiscal.regime ?? '').toUpperCase(), segmento: (fiscal.segmento ?? '').toUpperCase(), valor_total: p.nota.valorTotal,
+        destacados: tributosDestacados(p.itens),
         fornecedor: { cnpj: p.nota.emitente.cnpj, razao_social: p.nota.emitente.nome, uf: p.nota.emitente.uf },
         itens: p.itens.map((it) => {
             const l = it.ligacao as NonNullable<ItemDaPrevia['ligacao']>

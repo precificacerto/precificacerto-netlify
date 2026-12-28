@@ -29,6 +29,7 @@ function cliente() {
             estado.rpcs.push({ nome, args })
             if (estado.semFuncoes) return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
             if (nome === 'estoque_registrar_nota') return Promise.resolve(registrarNota(args))
+            if (nome === 'estoque_registrar_nota_com_financeiro') return Promise.resolve(registrarComFinanceiro(args))
             if (nome === 'estoque_finalizar_obra') return Promise.resolve({ data: { baixa_id: 'b', geracao: 1, ja_existia: false, movimentos: (args.p_itens as unknown[]).length, pendencias: (args.p_pendencias as unknown[]).length }, error: null })
             if (nome === 'estoque_reabrir_obra') return Promise.resolve({ data: { baixa_id: 'b', estornos: 1 }, error: null })
             return Promise.resolve({ data: null, error: { code: 'PGRST202', message: nome } })
@@ -75,6 +76,26 @@ function registrarNota(a: Linha) {
     return { data: { nota_id: notaId, lotes: nota.itens.length } as unknown, error: null as unknown }
 }
 
+/**
+ * A `estoque_registrar_nota_com_financeiro` fingida: recusa sem o modo, chama a da nota e grava o aceite, os lançamentos e as ligações. A
+ * atomicidade de verdade (a falha no meio desfaz tudo) é do banco e está provada no harness (scripts/harness/contas-a-pagar-da-nota, caso 5).
+ */
+function registrarComFinanceiro(a: Linha) {
+    const f = a.p_financeiro as Linha & { parcelas?: Array<Linha> }
+    if (!f || (f.modo !== 'CONTAS_A_PAGAR' && f.modo !== 'SEM_FINANCEIRO')) return { data: null as unknown, error: { code: '22023', message: 'a nota precisa da condicao de pagamento' } as unknown }
+    const r = registrarNota(a)
+    if (r.error) return r
+    const notaId = (r.data as Linha).nota_id as string
+    const db = estado.db
+    ;(db.estoque_nota_financeiro ??= []).push({ nota_id: notaId, tenant_id: a.p_tenant, modo: f.modo, valor_a_pagar: f.valor_a_pagar ?? null, motivo: f.motivo ?? null })
+    for (const [i, p] of (f.parcelas ?? []).entries()) {
+        const id = novoId()
+        ;(db.cash_entries ??= []).push({ id, tenant_id: a.p_tenant, type: 'EXPENSE', amount: p.valor, due_date: p.vencimento, description: p.descricao, origin_type: 'ESTOQUE_NOTA', origin_id: notaId, payment_method: f.forma })
+        ;(db.estoque_nota_parcela ??= []).push({ tenant_id: a.p_tenant, nota_id: notaId, cash_entry_id: id, parcela: i + 1, de: f.parcelas!.length, duplicata: p.duplicata ?? null })
+    }
+    return { data: { ...(r.data as Linha), contas: (f.parcelas ?? []).length } as unknown, error: null as unknown }
+}
+
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: cliente() }))
 jest.mock('@/lib/get-caller-tenant', () => ({
     getCallerContext: async (_req: unknown, res: { status: (c: number) => { json: (b: unknown) => void } }) => {
@@ -106,6 +127,8 @@ type Previa = { arquivo: string; status: string; motivo: string | null; aLigar: 
 
 const ITEM_P10 = { codigo: 'P-10', quantidade: 10, valorProduto: 1000, icms: { cst: '00', valor: 120 }, pis: { cst: '01', valor: 16.5 }, cofins: { cst: '01', valor: 76 } }
 const xml = (numero: number, cnpj = '11111111000191', destinatario = CNPJ_EMPRESA) => nfeFicticia({ numero, cnpj, destinatario, itens: [ITEM_P10] })
+/** O aceite da nota fictícia (vNF R$ 1,00): uma parcela de boleto, na matéria-prima. */
+const aceite = (numero: number, cnpj = '11111111000191') => ({ chave: chaveFicticia(cnpj, numero), modo: 'CONTAS_A_PAGAR', forma: 'BOLETO', categoria: 'Matéria Prima - Base dos produtos', parcelas: [{ vencimento: '2026-12-31', valor: 1 }] })
 
 beforeEach(() => {
     ids = 0
@@ -149,9 +172,9 @@ describe('a importação EM LOTE', () => {
         expect([p1.status, p1.motivo]).toEqual(['ITENS_A_LIGAR', '1 item(ns) novo(s) a ligar'])
         expect(p1.aLigar).toEqual([{ cnpj: '11111111000191', fornecedor: 'FORNECEDOR FICTICIO & FILHOS LTDA', codigo: 'P-10', unidadeComercial: 'BR', descricao: 'ITEM FICTICIO P-10', ncm: '76042990', cest: null, ean: null }])
         const ligacao = { cnpj: '11111111000191', codigo: 'P-10', unidadeComercial: 'BR', fator: 6, novo: { descricao: 'PERFIL FICTICIO', ncm: '76042990', unidadeEstoque: 'M', codigoLigado: '9641' } }
-        r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'n1.xml', texto: xml(10) }], ligacoes: [ligacao] })
+        r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'n1.xml', texto: xml(10) }], ligacoes: [ligacao], condicoes: [aceite(10)] })
         expect(r.status).toBe(200)
-        expect(r.corpo.gravadas).toEqual([{ arquivo: 'n1.xml', chave: chaveFicticia('11111111000191', 10), notaId: expect.any(String), lotes: 1 }])
+        expect(r.corpo.gravadas).toEqual([{ arquivo: 'n1.xml', chave: chaveFicticia('11111111000191', 10), notaId: expect.any(String), lotes: 1, financeiro: 'CONTAS_A_PAGAR', contas: 1, vinculadas: 0 }])
         const corpo = estado.rpcs[0].args.p_nota as Linha & { itens: Linha[] }
         expect(estado.rpcs[0].args.p_tenant).toBe(T)
         expect(corpo).toMatchObject({ origem: 'XML', assinatura: 'NAO_VERIFICADA', regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO', data_entrada: '2026-12-01' })
@@ -160,7 +183,7 @@ describe('a importação EM LOTE', () => {
         // a segunda nota: sem ligação nenhuma no corpo, ela já é PRONTA e grava apontando o item criado
         r = await chamar(previa, 'POST', { arquivos: [{ nome: 'n2.xml', texto: xml(11) }] })
         expect((r.corpo.previas as Previa[])[0].status).toBe('PRONTA')
-        r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'n2.xml', texto: xml(11) }] })
+        r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'n2.xml', texto: xml(11) }], condicoes: [aceite(11)] })
         expect((r.corpo.gravadas as unknown[]).length).toBe(1)
         expect((estado.rpcs[1].args.p_nota as { itens: Linha[] }).itens[0].ligacao).toEqual({ item_id: (estado.db.estoque_item[0] as Linha).id })
     })
@@ -192,15 +215,16 @@ describe('a importação EM LOTE', () => {
         estado.semFuncoes = true
         estado.db.estoque_fornecedor = [{ id: 'F', tenant_id: T, cnpj: '11111111000191' }]
         estado.db.estoque_item_fornecedor = [{ tenant_id: T, fornecedor_id: 'F', codigo_fornecedor: 'P-10', unidade_comercial: 'BR', fator_conversao: 1, item: { id: 'I1', descricao: 'P', unidade_estoque: 'BR' } }]
-        const r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'a.xml', texto: xml(1) }] })
-        expect([r.status, r.corpo.error]).toEqual([409, 'O estoque por lotes ainda não está no banco (migração 20261228000001, aplicada depois do merge): as notas não são gravadas e a finalização da obra não baixa o estoque.'])
+        const r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'a.xml', texto: xml(1) }], condicoes: [aceite(1)] })
+        expect([r.status, r.corpo.error]).toEqual([409, 'As contas a pagar da nota ainda não estão no banco (migração 20261228000002, aplicada depois do merge): a nota não é gravada sem elas.'])
     })
 })
 
 describe('a ENTRADA MANUAL (nota em papel ou acerto)', () => {
     const corpo = (i: Linha = {}) => ({ cnpj: '22222222000191', razaoSocial: 'Papel Ficticio Ltda', uf: 'RS', numero: '77', serie: '1', emitidaEm: '2026-12-02', dataEntrada: '2026-12-03',
         itens: [{ itemId: '00000000-0000-4000-8000-0000000000aa', codigoFornecedor: 'V-1', unidadeComercial: 'UN', fator: 1, quantidade: 4, valorProduto: 100,
-            icms: { cst: '00', valor: 12 }, pis: { cst: '01', valor: 1.65 }, cofins: { cst: '01', valor: 7.6 }, ...i }] })
+            icms: { cst: '00', valor: 12 }, pis: { cst: '01', valor: 1.65 }, cofins: { cst: '01', valor: 7.6 }, ...i }],
+        valorTotal: 100, condicao: { modo: 'SEM_FINANCEIRO', motivo: 'acerto de inventário' } })
     it('cria o lote igual ao da nota, com a origem MANUAL, sem chave e sem XML, e o custo pela mesma matriz (Lucro Real)', async () => {
         estado.db.estoque_item = [{ id: '00000000-0000-4000-8000-0000000000aa', tenant_id: T, descricao: 'VEDACAO', unidade_estoque: 'UN' }]
         const r = await chamar(manual, 'POST', corpo())

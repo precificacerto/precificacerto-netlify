@@ -76,22 +76,32 @@ export function gerarParcelas(p: { total: number; quantidade: number; comEntrada
     if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > QUANTIDADE_MAXIMA) {
         throw new Error(`quantidade de parcelas fora de 1 a ${QUANTIDADE_MAXIMA}: ${quantidade}`)
     }
+    const valores = dividirEmCentavos(total, quantidade)
+    return valores.map((valor, i) => ({ data: somarDias(dataBase, (comEntrada ? i : i + 1) * DIAS_ENTRE_PARCELAS), valor }))
+}
+
+/**
+ * Divide o total em `quantidade` valores, em CENTAVOS, com a sobra do arredondamento na ÚLTIMA parcela: a soma fecha o total exato. Uma regra só
+ * para o parcelamento do orçamento e a condição de pagamento da nota de compra (`copia-divergente.md`).
+ */
+export function dividirEmCentavos(total: number, quantidade: number): number[] {
+    if (!Number.isInteger(quantidade) || quantidade < 1) throw new Error(`quantidade de parcelas inválida: ${quantidade}`)
     if (!Number.isFinite(total) || total < 0) throw new Error(`total inválido: ${total}`)
     const centavos = emCentavos(total)
     const base = Math.floor(centavos / quantidade)
     const sobra = centavos - base * quantidade
-    return Array.from({ length: quantidade }, (_, i) => ({
-        data: somarDias(dataBase, (comEntrada ? i : i + 1) * DIAS_ENTRE_PARCELAS),
-        valor: (base + (i === quantidade - 1 ? sobra : 0)) / 100,
-    }))
+    return Array.from({ length: quantidade }, (_, i) => (base + (i === quantidade - 1 ? sobra : 0)) / 100)
 }
+
+/** A data base somada de `dias` (AAAA-MM-DD, em UTC: sem fuso e sem horário de verão). */
+export const somarDiasNaData = (data: string, dias: number): string => somarDias(data, dias)
 
 export type Conferencia = { ok: true; erro?: undefined } | { ok: false; erro: string }
 
 const reais = (centavos: number) => `R$ ${(centavos / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.')}`
 
 /** Confere a tabela (gerada ou editada à mão) contra o total: toda parcela com data e valor positivo, e a soma igual ao total, ao centavo. */
-export function conferirParcelas(parcelas: readonly Parcela[], total: number): Conferencia {
+export function conferirParcelas(parcelas: readonly Parcela[], total: number, doQue = 'do orçamento'): Conferencia {
     if (parcelas.length === 0) return { ok: false, erro: 'Informe ao menos uma parcela (data e valor).' }
     for (let i = 0; i < parcelas.length; i++) {
         const x = parcelas[i]
@@ -101,7 +111,7 @@ export function conferirParcelas(parcelas: readonly Parcela[], total: number): C
     const soma = parcelas.reduce((s, x) => s + emCentavos(x.valor), 0)
     const alvo = emCentavos(total)
     if (soma !== alvo) {
-        return { ok: false, erro: `A soma das parcelas (${reais(soma)}) não fecha o total do orçamento (${reais(alvo)}): diferença de ${reais(Math.abs(soma - alvo))}.` }
+        return { ok: false, erro: `A soma das parcelas (${reais(soma)}) não fecha o total ${doQue} (${reais(alvo)}): diferença de ${reais(Math.abs(soma - alvo))}.` }
     }
     return { ok: true }
 }

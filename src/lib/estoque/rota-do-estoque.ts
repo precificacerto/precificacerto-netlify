@@ -17,8 +17,23 @@ export async function portaDoEstoque(req: NextApiRequest, res: NextApiResponse, 
     return caller
 }
 
+/**
+ * O ACEITE que lança contas a pagar escreve no FLUXO DE CAIXA: além do `stock` (editar), o chamador precisa do `cash_flow` (editar), o mesmo
+ * módulo que a baixa e a edição de lançamento conferem (`/api/cash-entries/*`). "Sem financeiro" não escreve no caixa e dispensa o segundo.
+ * Responde 403 nomeado e devolve false quando falta.
+ */
+export async function portaDoFinanceiro(res: NextApiResponse, caller: CallerContext, lancaContas: boolean): Promise<boolean> {
+    if (!lancaContas) return true
+    if (await podeEditarModulo(caller as ChamadorAutorizado, MODULES.CASH_FLOW)) return true
+    res.status(403).json({ error: 'Sem permissão para lançar no Fluxo de Caixa: as contas a pagar da nota exigem editar o Fluxo de Caixa. Peça a permissão, ou lance sem financeiro com o motivo.' })
+    return false
+}
+
+/** Quem vê o Fluxo de Caixa vê as parcelas da nota; os outros veem só o aceite. */
+export const podeVerFinanceiro = (caller: CallerContext) => podeVerModulo(caller as ChamadorAutorizado, MODULES.CASH_FLOW)
+
 export function responderErro(res: NextApiResponse, e: unknown, oQue: string) {
-    if (e instanceof SemEstrutura) return res.status(409).json({ error: AVISO_ESTOQUE_SEM_ESTRUTURA })
+    if (e instanceof SemEstrutura) return res.status(409).json({ error: e.message || AVISO_ESTOQUE_SEM_ESTRUTURA })
     if (e instanceof FalhaNoEstoque) return res.status(502).json({ error: `Falha ao ler ${e.onde}` })
     return res.status(500).json({ error: `Falha ao ${oQue}` })
 }

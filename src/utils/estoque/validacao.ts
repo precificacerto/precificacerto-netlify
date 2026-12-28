@@ -10,6 +10,8 @@ export const CARACTERES_POR_REQUISICAO = 3_800_000
 export const UNIDADES_DE_ESTOQUE = ['UN', 'PC', 'PAR', 'M', 'M2', 'BR', 'KG', 'CX', 'RL', 'L', 'JG'] as const
 export type UnidadeDeEstoque = (typeof UNIDADES_DE_ESTOQUE)[number]
 
+import { FORMAS_DO_CAIXA, PARCELAS_MAXIMAS, type CondicaoEnviada, type ParcelaEnviada as CondicaoEnviadaParcela } from './condicao-de-pagamento'
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATA = /^\d{4}-\d{2}-\d{2}$/
 type Ok<T> = { ok: true; valor: T }
@@ -98,13 +100,81 @@ export function validarLigacoes(v: unknown): Resultado<LigacaoEnviada[]> {
     return { ok: true, valor: saida }
 }
 
-export function validarImportacao(corpo: unknown, comLigacoes: boolean): Resultado<{ arquivos: ArquivoEnviado[]; ligacoes: LigacaoEnviada[] }> {
-    if (!objeto(corpo)) return { ok: false, erro: 'O corpo tem de ser { arquivos' + (comLigacoes ? ', ligacoes }' : ' }') + '.' }
-    const e = campos(corpo, comLigacoes ? ['arquivos', 'ligacoes'] : ['arquivos'], 'corpo'); if (e) return { ok: false, erro: e }
+/**
+ * A CONDIÇÃO DE PAGAMENTO enviada no aceite (a forma; a conferência contra a nota e o regime é `conferirCondicao`, no servidor): o modo, e
+ * nas contas a pagar a forma, a categoria e as parcelas (vencimento, valor e o número da duplicata, quando houver); em "sem financeiro", o
+ * motivo. Campo a mais é recusado.
+ */
+export function validarCondicao(v: unknown, onde: string, hoje: string | null = null): Resultado<CondicaoEnviada> {
+    if (!objeto(v)) return { ok: false, erro: `${onde}: informe a condição de pagamento.` }
+    if (v.modo === 'SEM_FINANCEIRO') {
+        const e = campos(v, ['modo', 'motivo'], onde); if (e) return { ok: false, erro: e }
+        const motivo = texto(v.motivo, 3, 500)
+        if (!motivo) return { ok: false, erro: `${onde}: lançar sem financeiro exige o motivo (3 a 500 caracteres).` }
+        return { ok: true, valor: { modo: 'SEM_FINANCEIRO', motivo } }
+    }
+    if (v.modo !== 'CONTAS_A_PAGAR') return { ok: false, erro: `${onde}: o modo é CONTAS_A_PAGAR ou SEM_FINANCEIRO.` }
+    const e = campos(v, ['modo', 'forma', 'categoria', 'parcelas'], onde); if (e) return { ok: false, erro: e }
+    if (typeof v.forma !== 'string' || !(FORMAS_DO_CAIXA as readonly string[]).includes(v.forma)) return { ok: false, erro: `${onde}: escolha a forma de pagamento (${FORMAS_DO_CAIXA.join(', ')}).` }
+    const categoria = texto(v.categoria, 1, 200); if (!categoria) return { ok: false, erro: `${onde}: escolha a categoria da despesa.` }
+    if (!Array.isArray(v.parcelas) || v.parcelas.length === 0 || v.parcelas.length > PARCELAS_MAXIMAS) return { ok: false, erro: `${onde}: informe de 1 a ${PARCELAS_MAXIMAS} parcelas.` }
+    const parcelas: CondicaoEnviadaParcela[] = []
+    for (const [i, p] of v.parcelas.entries()) {
+        const ondeP = `${onde}, parcela ${i + 1}`
+        if (!objeto(p)) return { ok: false, erro: `${ondeP} é inválida.` }
+        const e2 = campos(p, ['vencimento', 'valor', 'duplicata', 'pagaEm', 'lancamentoExistente'], ondeP); if (e2) return { ok: false, erro: e2 }
+        const vencimento = dataValidaIso(p.vencimento); if (!vencimento) return { ok: false, erro: `${ondeP}: o vencimento é inválido (AAAA-MM-DD).` }
+        const valor = numero(p.valor); if (valor === null || !(valor > 0)) return { ok: false, erro: `${ondeP}: o valor tem de ser maior que zero.` }
+        let duplicata: string | null = null
+        if (p.duplicata !== null && p.duplicata !== undefined && p.duplicata !== '') {
+            if (typeof p.duplicata !== 'string' || p.duplicata !== p.duplicata.trim() || p.duplicata.length > 60) return { ok: false, erro: `${ondeP}: o número da duplicata é inválido (até 60, sem espaço nas pontas).` }
+            duplicata = p.duplicata
+        }
+        let pagaEm: string | null = null
+        if (p.pagaEm !== null && p.pagaEm !== undefined && p.pagaEm !== '') {
+            pagaEm = dataValidaIso(p.pagaEm)
+            if (!pagaEm) return { ok: false, erro: `${ondeP}: a data do pagamento é inválida (AAAA-MM-DD).` }
+            if (hoje && pagaEm > hoje) return { ok: false, erro: `${ondeP}: a data do pagamento ${pagaEm.split('-').reverse().join('/')} está no futuro.` }
+        }
+        let lancamentoExistente: string | null = null
+        if (p.lancamentoExistente !== null && p.lancamentoExistente !== undefined && p.lancamentoExistente !== '') {
+            if (typeof p.lancamentoExistente !== 'string' || !UUID.test(p.lancamentoExistente)) return { ok: false, erro: `${ondeP}: o lançamento existente é inválido.` }
+            lancamentoExistente = p.lancamentoExistente
+        }
+        if (pagaEm && lancamentoExistente) return { ok: false, erro: `${ondeP}: a parcela vinculada a um lançamento existente herda o pagamento de lá; não informe a data.` }
+        parcelas.push({ vencimento, valor, duplicata, pagaEm, lancamentoExistente })
+    }
+    return { ok: true, valor: { modo: 'CONTAS_A_PAGAR', forma: v.forma, categoria, parcelas } }
+}
+
+export type CondicaoDaNota = CondicaoEnviada & { chave: string }
+export function validarCondicoes(v: unknown, hoje: string | null = null): Resultado<CondicaoDaNota[]> {
+    if (v === undefined || v === null) return { ok: true, valor: [] }
+    if (!Array.isArray(v) || v.length > ARQUIVOS_POR_ENVIO) return { ok: false, erro: `As condições de pagamento têm de ser uma lista (até ${ARQUIVOS_POR_ENVIO}).` }
+    const saida: CondicaoDaNota[] = []
+    for (const [i, c] of v.entries()) {
+        const onde = `condição ${i + 1}`
+        if (!objeto(c)) return { ok: false, erro: `${onde} é inválida.` }
+        if (typeof c.chave !== 'string' || !/^\d{44}$/.test(c.chave)) return { ok: false, erro: `${onde}: a chave da nota tem de ter 44 dígitos.` }
+        if (saida.some((x) => x.chave === c.chave)) return { ok: false, erro: `${onde}: a nota ${c.chave} tem duas condições.` }
+        const { chave, ...resto } = c
+        const r = validarCondicao(resto, `${onde} (nota ${chave})`, hoje); if ('erro' in r) return { ok: false, erro: r.erro }
+        saida.push({ ...r.valor, chave })
+    }
+    return { ok: true, valor: saida }
+}
+
+/** `comCondicoes`: a confirmação (o aceite) traz a condição de pagamento de cada nota; a pré-visualização, não. */
+export function validarImportacao(corpo: unknown, comLigacoes: boolean, comCondicoes = false, hoje: string | null = null): Resultado<{ arquivos: ArquivoEnviado[]; ligacoes: LigacaoEnviada[]; condicoes: CondicaoDaNota[] }> {
+    if (!objeto(corpo)) return { ok: false, erro: 'O corpo tem de ser { arquivos' + (comLigacoes ? ', ligacoes' : '') + (comCondicoes ? ', condicoes' : '') + ' }.' }
+    const aceitos = ['arquivos', ...(comLigacoes ? ['ligacoes'] : []), ...(comCondicoes ? ['condicoes'] : [])]
+    const e = campos(corpo, aceitos, 'corpo'); if (e) return { ok: false, erro: e }
     const a = validarArquivos(corpo.arquivos); if ('erro' in a) return { ok: false, erro: a.erro }
     const l = comLigacoes ? validarLigacoes(corpo.ligacoes) : { ok: true as const, valor: [] }
     if ('erro' in l) return { ok: false, erro: l.erro }
-    return { ok: true, valor: { arquivos: a.valor, ligacoes: l.valor } }
+    const c = comCondicoes ? validarCondicoes(corpo.condicoes, hoje) : { ok: true as const, valor: [] }
+    if ('erro' in c) return { ok: false, erro: c.erro }
+    return { ok: true, valor: { arquivos: a.valor, ligacoes: l.valor, condicoes: c.valor } }
 }
 
 /** A data informada (finalização, ajuste, entrada manual): válida e não no futuro. `hoje` em AAAA-MM-DD. */
@@ -120,7 +190,7 @@ export type ItemManual = {
     valorProduto: number; frete: number | null; seguro: number | null; desconto: number | null; outras: number | null
     icms: ImpostoManual; ipi: ImpostoManual; pis: ImpostoManual; cofins: ImpostoManual; icmsSt: number | null
 }
-export type NotaManual = { cnpj: string; razaoSocial: string; uf: string | null; numero: string; serie: string; emitidaEm: string; dataEntrada: string; itens: ItemManual[] }
+export type NotaManual = { cnpj: string; razaoSocial: string; uf: string | null; numero: string; serie: string; emitidaEm: string; dataEntrada: string; itens: ItemManual[]; valorTotal: number; condicao: CondicaoEnviada }
 
 function imposto(v: unknown, onde: string): Resultado<ImpostoManual> {
     if (v === undefined || v === null) return { ok: true, valor: { cst: null, valor: null } }
@@ -135,7 +205,7 @@ function imposto(v: unknown, onde: string): Resultado<ImpostoManual> {
 
 export function validarNotaManual(corpo: unknown, hoje: string): Resultado<NotaManual> {
     if (!objeto(corpo)) return { ok: false, erro: 'O corpo da nota manual é inválido.' }
-    const e = campos(corpo, ['cnpj', 'razaoSocial', 'uf', 'numero', 'serie', 'emitidaEm', 'dataEntrada', 'itens'], 'nota'); if (e) return { ok: false, erro: e }
+    const e = campos(corpo, ['cnpj', 'razaoSocial', 'uf', 'numero', 'serie', 'emitidaEm', 'dataEntrada', 'itens', 'valorTotal', 'condicao'], 'nota'); if (e) return { ok: false, erro: e }
     if (typeof corpo.cnpj !== 'string' || !/^\d{14}$/.test(corpo.cnpj)) return { ok: false, erro: 'O CNPJ do fornecedor tem de ter 14 dígitos.' }
     const razaoSocial = texto(corpo.razaoSocial, 1, 200); if (!razaoSocial) return { ok: false, erro: 'A razão social do fornecedor é obrigatória (até 200).' }
     const uf = corpo.uf === null || corpo.uf === undefined || corpo.uf === '' ? null : typeof corpo.uf === 'string' && /^[A-Z]{2}$/.test(corpo.uf) ? corpo.uf : undefined
@@ -169,7 +239,11 @@ export function validarNotaManual(corpo: unknown, hoje: string): Resultado<NotaM
         itens.push({ itemId: it.itemId, codigoFornecedor, unidadeComercial, fator, quantidade, valorProduto, frete: acess.frete, seguro: acess.seguro, desconto: acess.desconto,
             outras: acess.outras, icmsSt: acess.icmsSt, icms: imps.icms, ipi: imps.ipi, pis: imps.pis, cofins: imps.cofins })
     }
-    return { ok: true, valor: { cnpj: corpo.cnpj, razaoSocial, uf: uf as string | null, numero: corpo.numero, serie: corpo.serie, emitidaEm: emitidaEm as string, dataEntrada: dataEntrada as string, itens } }
+    // o TOTAL DA NOTA (o que o fornecedor cobra): é o valor que as parcelas fecham; informado, nunca somado dos itens
+    const valorTotal = numero(corpo.valorTotal)
+    if (valorTotal === null || !(valorTotal > 0)) return { ok: false, erro: 'Informe o valor total da nota (maior que zero): é o que as parcelas têm de fechar.' }
+    const condicao = validarCondicao(corpo.condicao, 'Condição de pagamento', hoje); if ('erro' in condicao) return { ok: false, erro: condicao.erro }
+    return { ok: true, valor: { cnpj: corpo.cnpj, razaoSocial, uf: uf as string | null, numero: corpo.numero, serie: corpo.serie, emitidaEm: emitidaEm as string, dataEntrada: dataEntrada as string, itens, valorTotal, condicao: condicao.valor } }
 }
 
 export type AjusteValidado = { itemId: string; data: string; tipo: 'AJUSTE_ENTRADA' | 'AJUSTE_SAIDA'; quantidade: number; custoUnitario: number | null; motivo: string }

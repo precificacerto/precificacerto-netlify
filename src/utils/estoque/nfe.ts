@@ -8,6 +8,11 @@
  * Os valores são lidos como estão na nota (ponto decimal, até 10 casas). Campo ausente é NULO, não zero (`ausente-vs-falso.md`): o cálculo do
  * crédito decide o que a ausência significa, e recusa nomeando quando ela impede a conta (`faltou-dado-recusa-nomeada.md`).
  *
+ * O PAGAMENTO (dono do produto, 28/12/2026: "as condições de pagamento estão atreladas a cada XML [...] os vencimentos são muito importantes para
+ * nutrir o fluxo de caixa"): o grupo `pag/detPag` (indPag, tPag, vPag; no leiaute 3.10, `pag` repetido sem `detPag`) e o grupo `cobr` (a fatura
+ * `fat` e cada duplicata `dup`, com o vencimento). Grupo AUSENTE é nulo, nunca lista vazia nem zero: "a nota não traz duplicatas" é diferente de
+ * "a nota traz zero duplicatas", e a tela pede a condição ao usuário só no primeiro caso.
+ *
  * A ASSINATURA (XML-DSig do emitente) NÃO é verificada: verificá-la exige a canonicalização C14N e a cadeia ICP-Brasil, e o sistema não tem uma
  * biblioteca confiável para isso hoje. A leitura diz se a nota TRAZ a assinatura e a pré-visualização avisa "assinatura não verificada". O
  * cancelamento posterior na SEFAZ também não é consultado (sem certificado).
@@ -32,9 +37,11 @@ export type TributosDoItem = {
     pisValor: number | null
     cofinsCst: string | null
     cofinsValor: number | null
-    /** IBS e CBS destacados (2026: informativos; não entram no custo nem no crédito nesta versão). */
+    /** IBS e CBS destacados: o crédito se apropria na LIQUIDAÇÃO de cada parcela (o livro de créditos); não entram no custo do lote. */
     ibsValor: number | null
     cbsValor: number | null
+    /** O Imposto Seletivo (`IS/vIS`): não gera crédito; é sempre custo do lote (dono do produto, 28/12/2026). */
+    isValor: number | null
 }
 
 export type ItemDaNfe = {
@@ -56,6 +63,21 @@ export type ItemDaNfe = {
     tributos: TributosDoItem
 }
 
+/** Uma forma de pagamento da nota (`detPag`). `indPag`: 0 à vista, 1 a prazo; nulo = não informado. */
+export type FormaDePagamentoDaNota = { indicador: '0' | '1' | null; codigo: string; valor: number | null }
+/** A fatura (`cobr/fat`): número, valor original, desconto e valor líquido. Cada campo é opcional no leiaute. */
+export type FaturaDaNota = { numero: string | null; valorOriginal: number | null; desconto: number | null; valorLiquido: number | null }
+/** Uma duplicata (`cobr/dup`): o vencimento e o valor são obrigatórios no leiaute; o número é opcional. */
+export type DuplicataDaNota = { numero: string | null; vencimento: string; valor: number }
+export type PagamentoDaNota = {
+    /** Nulo = a nota não traz o grupo `pag`. */
+    formas: FormaDePagamentoDaNota[] | null
+    /** Nulo = a nota não traz `cobr/fat`. */
+    fatura: FaturaDaNota | null
+    /** Nulo = a nota não traz nenhuma `cobr/dup`. */
+    duplicatas: DuplicataDaNota[] | null
+}
+
 export type NotaFiscalLida = {
     chave: string
     modelo: '55'
@@ -68,6 +90,7 @@ export type NotaFiscalLida = {
     assinada: boolean
     autorizada: boolean
     itens: ItemDaNfe[]
+    pagamento: PagamentoDaNota
 }
 
 export type LeituraDaNfe = { ok: true; nota: NotaFiscalLida } | { ok: false; motivo: string }
@@ -119,6 +142,8 @@ function lerItem(det: ElementoXml): ItemDaNfe {
     const pis = grupo(imposto, 'PIS')
     const cofins = grupo(imposto, 'COFINS')
     const ibscbs = filho(filho(imposto, 'IBSCBS'), 'gIBSCBS')
+    // o vCBS: no grupo gCBS (leiaute da NT 2025.002, como o assistente o conhece: conferir com a versão vigente) ou direto no gIBSCBS
+    const vCbs = numeroDe(filho(ibscbs, 'gCBS'), 'vCBS', onde) ?? numeroDe(ibscbs, 'vCBS', onde)
     const ean = textoEm(prod, 'cEAN')
     return {
         numero,
@@ -153,9 +178,47 @@ function lerItem(det: ElementoXml): ItemDaNfe {
             cofinsCst: textoEm(cofins, 'CST'),
             cofinsValor: numeroDe(cofins, 'vCOFINS', onde),
             ibsValor: numeroDe(ibscbs, 'vIBS', onde),
-            cbsValor: numeroDe(ibscbs, 'vCBS', onde),
+            cbsValor: vCbs,
+            isValor: numeroDe(filho(imposto, 'IS'), 'vIS', onde),
         },
     }
+}
+
+const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/
+const dataValida = (t: string) => DATA_ISO.test(t) && new Date(`${t}T00:00:00Z`).toISOString().slice(0, 10) === t
+
+/** O pagamento da nota: `pag` e `cobr`. Valor que não é número, ou vencimento que não é data, recusa nomeando o campo. */
+function lerPagamento(inf: ElementoXml): PagamentoDaNota {
+    const pags = filhos(inf, 'pag')
+    // leiaute 4.00: um `pag` com vários `detPag`; leiaute 3.10: `pag` repetido, cada um com tPag e vPag direto
+    const grupos = pags.flatMap((p) => (filhos(p, 'detPag').length ? filhos(p, 'detPag') : filho(p, 'tPag') ? [p] : []))
+    const formas = grupos.length
+        ? grupos.map((g, i): FormaDePagamentoDaNota => {
+            const onde = `pagamento ${i + 1}`
+            const codigo = textoEm(g, 'tPag')
+            if (!codigo || !/^\d{2}$/.test(codigo)) throw new CampoInvalido(`${onde}: o meio de pagamento (tPag) não tem 2 dígitos`)
+            const ind = textoEm(g, 'indPag')
+            if (ind !== null && ind !== '0' && ind !== '1') throw new CampoInvalido(`${onde}: indPag "${ind.slice(0, 5)}" não é 0 nem 1`)
+            return { indicador: ind as '0' | '1' | null, codigo, valor: numeroDe(g, 'vPag', onde) }
+        })
+        : null
+    const cobr = filho(inf, 'cobr')
+    const fat = filho(cobr, 'fat')
+    const fatura = fat
+        ? { numero: textoEm(fat, 'nFat'), valorOriginal: numeroDe(fat, 'vOrig', 'fatura'), desconto: numeroDe(fat, 'vDesc', 'fatura'), valorLiquido: numeroDe(fat, 'vLiq', 'fatura') }
+        : null
+    const dups = filhos(cobr, 'dup')
+    const duplicatas = dups.length
+        ? dups.map((d, i): DuplicataDaNota => {
+            const onde = `duplicata ${i + 1}`
+            const vencimento = textoEm(d, 'dVenc')
+            const valor = numeroDe(d, 'vDup', onde)
+            if (!vencimento || !dataValida(vencimento)) throw new CampoInvalido(`${onde}: o vencimento (dVenc) não é uma data${vencimento ? ` ("${vencimento.slice(0, 12)}")` : ''}`)
+            if (valor === null) throw new CampoInvalido(`${onde}: falta o valor (vDup)`)
+            return { numero: textoEm(d, 'nDup'), vencimento, valor }
+        })
+        : null
+    return { formas, fatura, duplicatas }
 }
 
 /** Lê uma NF-e modelo 55 de um texto XML. Nunca lança: o que não é nota vira `{ ok: false, motivo }`. */
@@ -204,6 +267,7 @@ export function lerNfe(xml: string): LeituraDaNfe {
                 assinada: !!filho(nfe, 'Signature'),
                 autorizada: cStat === '100' || cStat === '150',
                 itens,
+                pagamento: lerPagamento(inf),
             },
         }
     } catch (e) {
