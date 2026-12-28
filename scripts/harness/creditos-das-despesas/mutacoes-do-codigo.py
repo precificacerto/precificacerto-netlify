@@ -12,6 +12,10 @@ DU = 'src/utils/creditos/duplicidade.ts'; QD = 'src/utils/creditos/quadro-de-cre
 PT = 'src/lib/creditos/porta-dos-creditos.ts'; DS = 'src/utils/creditos/documento-da-secao.ts'; SC = 'src/components/creditos/secao-creditos.component.tsx'
 CI = 'src/page-parts/creditos/creditos-de-impostos.component.tsx'; AD = 'src/components/creditos/aviso-de-duplicidade.component.tsx'
 CP = 'src/utils/estoque/condicao-de-pagamento.ts'; NA = 'src/utils/creditos/creditos-das-notas-antigas.ts'; QR = 'src/pages/api/creditos/quadro.ts'
+# o livro novo na DRE, no Hub e na Análise Financeira, e os dois grupos do crédito (28/12/2026)
+T3 = [T+'creditos-do-livro-na-dre.test.ts']
+LD = 'src/utils/creditos/creditos-do-livro-na-dre.ts'; BL = 'src/utils/creditos/buscar-creditos-do-livro.ts'; RD = 'src/pages/api/creditos/dre.ts'
+YE = 'src/utils/dre-ano-entradas.ts'; HE = 'src/utils/hub-engine.ts'; DF = 'src/pages/dfc/index.tsx'; CU = 'src/utils/custo-produtos-no-dre.ts'
 M = [
  ('C1 o CBS na entrada', CD, T1, "COFINS: 'ENTRADA', CBS: 'LIQUIDACAO', IBS: 'LIQUIDACAO',", "COFINS: 'ENTRADA', CBS: 'ENTRADA', IBS: 'LIQUIDACAO',"),
  ('C2 o ICMS de 2026 vira teste', CD, T1+T2, "return (tributo === 'CBS' || tributo === 'IBS') && !!emitidaEm", "return !!emitidaEm"),
@@ -68,6 +72,36 @@ M = [
  ('C50 o aviso de nota antiga some', CI, T2, "{antigas.length > 0 && (", "{false && ("),
  ('C51 a nota antiga sem numero e fornecedor', CI, T2, "    if (l.origem.notaAntiga) {", "    if (false) {"),
  ('C52 o numero da nota de compra se perde', SV, T1, "numero: (n.invoice_number as string | null) ?? null", "numero: null"),
+ ('C53 o livro sem o filtro do status', LD, T3, "if (l.status !== 'APROPRIADO' || !l.competencia) continue", "if (!l.competencia) continue"),
+ ('C54 a conta inativa entra', LD, T3, "c.ativa !== true || ", ""),
+ ('C55 a conta de outro grupo entra', LD, T3, "c.grupo !== 'CUSTO_PRODUTOS' || ", ""),
+ ('C56 a nota antiga duplica pelo livro', LD, T3, " || contaPeloCaminhoAntigo(c.tributosAntigos)) continue", ") continue"),
+ ('C57 o IS vira credito', LD, T3, "IBS: 'ibs' }", "IBS: 'ibs', IS: 'ibs', ICMS_ST: 'icms', DIFAL: 'icms' }"),
+ ('C58 o bloco antigo em zero bloqueia o livro', LD, T3, "return Number.isFinite(v) && v !== 0 })", "return t[k] != null })"),
+ ('C59 o livro ignora o regime', LD, T3, "creditoRecuperavelDaCompra(tributos, regime)", "creditoRecuperavelDaCompra(tributos, 'LUCRO_REAL')"),
+ ('C60 a DRE nao soma o livro', YE, T3, "    acumularCreditoDoLivro(creditoDeCompraPorMes, tributosDaCompraPorMes, monthDef.value, tributos, regime)\n", "\n"),
+ ('C61 a DRE soma o livro de outro ano', YE, T3, "    if (mesIso.slice(0, 4) !== String(_year)) continue\n", "\n"),
+ ('C62 a DRE perde o mes so com credito', YE, T3, "Array.from(new Set([...Object.keys(custoProdutosBrutoPorMes), ...Object.keys(creditoDeCompraPorMes)]))", "Object.keys(custoProdutosBrutoPorMes)"),
+ ('C63 o Hub soma o mes corrente', HE, T3, "    if (mes > endCutoffStr.slice(0, 7)) continue\n", "\n"),
+ ('C64 o Hub do mes anterior soma todos', HE, T3, "    if (mes !== prevMonthStr.slice(0, 7)) continue\n", "\n"),
+ ('C65 o Hub perde o mes so com credito', HE, T3, "Array.from(new Set([...Object.keys(brutoPorMes), ...Object.keys(creditoPorMes)]))", "Object.keys(brutoPorMes)"),
+ ('C66 a DFC nao tira do custo liquido', DF, T3, "    data.custoProduto[monthKey] -= credito\n", "\n"),
+ ('C67 a DFC nao poe nos recuperaveis', DF, T3, "    data.impostosRecuperaveisCusto[monthKey] += credito\n", "\n"),
+ ('C68 a DFC soma outro ano', DF, T3, "    if (mesIso.slice(0, 4) !== String(livro?.ano)) continue\n", "\n"),
+ ('C69 a DFC ignora o regime', DF, T3, "creditoRecuperavelDaCompra(tributos, livro?.regime)", "creditoRecuperavelDaCompra(tributos, 'LUCRO_REAL')"),
+ ('C70 a rota sem permissao', RD, T3, "const pode = await podeVerModulo(caller as ChamadorAutorizado, MODULES.CASH_FLOW) || await podeVerModulo(caller as ChamadorAutorizado, MODULES.DFC)", "const pode = true"),
+ ('C71 a rota recusa a Analise Financeira', RD, T3, " || await podeVerModulo(caller as ChamadorAutorizado, MODULES.DFC)", ""),
+ ('C72 a rota le outra empresa', SV, T3, ".eq('tenant_id', tenantId).eq('status', 'APROPRIADO')", ".eq('status', 'APROPRIADO')"),
+ ('C73 a rota le o estornado', SV, T3, ".eq('status', 'APROPRIADO').gte('competencia', de)", ".gte('competencia', de)"),
+ ('C74 a rota le depois do periodo', SV, T3, ".gte('competencia', de).lte('competencia', ate).order('id')", ".gte('competencia', de).order('id')"),
+ ('C75 a rota le a conta de outra empresa', SV, T3, "`id, expense_group, is_active, ${VALORES_DO_BLOCO_ANTIGO.join(', ')}`).eq('tenant_id', tenantId)", "`id, expense_group, is_active, ${VALORES_DO_BLOCO_ANTIGO.join(', ')}`)"),
+ ('C76 sem a tabela vira aviso', BL, T3, "        if (r.status === 409) return { porMes: {}, aviso: null }\n", "\n"),
+ ('C77 a falha sem aviso', BL, T3, "if (!r.ok) return { porMes: {}, aviso: AVISO_DO_LIVRO_NAO_LIDO }", "if (!r.ok) return { porMes: {}, aviso: null }"),
+ ('C78 o IPI por dentro', CU, T3, "campos: ['icms', 'pis', 'cofins'] }", "campos: ['icms', 'pis', 'cofins', 'ipi'] }"),
+ ('C79 o PIS por fora', CU, T3, "return (GRUPOS_DO_CREDITO.porDentro.campos as readonly string[]).includes(campo) ? 'porDentro' : 'porFora'", "return (['icms'] as readonly string[]).includes(campo) ? 'porDentro' : 'porFora'"),
+ ('C80 o grupo sem subtotal', CU, T3, "    linhas.push({ key: g.key, label: g.label, ordem: g.ordem, valor: doGrupo.reduce((a, d) => a + d.valor, 0), grupo: true })\n", "\n"),
+ ('C81 o grupo depois dos tributos', CU, T3, "ordem: 9_993.5, campos", "ordem: 9_996.5, campos"),
+ ('C82 a tela sem o grupo', CU, T2, "return ROTULO_DO_GRUPO_DO_CREDITO[grupoDoCredito(campo as keyof TributosDaCompra)]", "return null"),
 ]
 vivas = []
 SO = sys.argv[1:]
