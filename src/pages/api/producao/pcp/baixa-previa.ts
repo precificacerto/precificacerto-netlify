@@ -26,7 +26,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({
             estrutura: true,
             itens: b.itens.map((i) => ({ ...i, descricao: b.itensDoEstoque.get(i.itemId)?.descricao ?? null, unidade: b.itensDoEstoque.get(i.itemId)?.unidadeEstoque ?? null })),
-            pendencias: b.pendencias.map(({ plano: _p, ...resto }) => resto),
+            pendencias: b.pendencias.map((p) => ({ codigo: p.codigo, descricao: p.descricao, unidade: p.unidade, quantidade: p.quantidade, motivo: p.motivo, detalhe: p.detalhe })),
             frase: fraseDasPendencias(b.pendencias),
             itensSemCalculo: b.itensSemCalculo,
         })

@@ -42,6 +42,7 @@ async function montar(podeEditar = true) {
     }
     host = document.createElement('div'); document.body.appendChild(host)
     const root = createRoot(host)
+    // eslint-disable-next-line testing-library/no-unnecessary-act -- é createRoot do React, não util da Testing Library
     await act(async () => { root.render(<MovimentacoesDoEstoque podeEditar={podeEditar} />) })
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     return root
@@ -107,6 +108,7 @@ describe('Componentes: a coluna Quantidade lê o saldo do código ligado', () =>
     it('sem ligação, "—"; com ligação, o saldo e a unidade; negativo em vermelho', async () => {
         const h = document.createElement('div'); document.body.appendChild(h)
         const root = createRoot(h)
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- é createRoot do React, não util da Testing Library
         await act(async () => { root.render(<div><span data-a=""><SaldoDoComponente saldo={undefined} /></span><span data-b=""><SaldoDoComponente saldo={{ quantidade: 8.5, unidade: 'BR' }} /></span><span data-c=""><SaldoDoComponente saldo={{ quantidade: -3, unidade: 'UN' }} /></span></div>) })
         expect(h.querySelector('[data-a]')!.textContent).toBe('—')
         expect(h.querySelector('[data-b]')!.textContent).toBe('8,5 BR')
