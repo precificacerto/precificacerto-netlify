@@ -141,7 +141,7 @@ function registrar(a: Linha) {
     const nota = a.p_nota as Linha & { fornecedor: Linha }
     const f = a.p_financeiro as Linha & { parcelas?: Linha[] }
     const db = estado.db
-    if (nota.chave && (db.estoque_nota ?? []).some((n) => n.chave === nota.chave)) return { data: null, error: { code: '23505', message: `nota ja importada: chave ${nota.chave}` } }
+    if (nota.chave && (db.estoque_nota ?? []).some((n) => n.chave === nota.chave)) return { data: null as unknown, error: { code: '23505', message: `nota ja importada: chave ${nota.chave}` } }
     const notaId = novoId()
     ;(db.estoque_nota ??= []).push({ id: notaId, tenant_id: a.p_tenant, chave: nota.chave, numero: nota.numero, serie: nota.serie, fornecedor: { cnpj: (nota.fornecedor as Linha).cnpj } })
     for (const [i, p] of (f.parcelas ?? []).entries()) {
