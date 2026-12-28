@@ -404,6 +404,9 @@ describe('a lista "sem documento" e a seção da conta', () => {
         expect(r.status).toBe(200)
         expect(r.corpo).toMatchObject({ situacao: 'SEM_DOCUMENTO', documento: null, creditos: [] })
         expect((await chamar(conta, 'GET', undefined, { id: '10000000-0000-4000-8000-000000000099' })).status).toBe(404)
+        // a despesa de OUTRA empresa responde 404, como a que não existe
+        estado.db.cash_entries.push(despesa('10000000-0000-4000-8000-000000000098', { tenant_id: OUTRO }))
+        expect((await chamar(conta, 'GET', undefined, { id: '10000000-0000-4000-8000-000000000098' })).status).toBe(404)
     })
 })
 
