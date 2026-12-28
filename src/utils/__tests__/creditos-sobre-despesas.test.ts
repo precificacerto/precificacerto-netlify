@@ -19,11 +19,13 @@ import { getExpenseGroupLabel } from '@/constants/cashier-category'
 
 type Linha = Record<string, unknown>
 
-const desp = (grupo: string, categoria: string, valor: number, due: string, paid: string | null, extra: Linha = {}) => ({
-    type: 'EXPENSE', amount: valor, due_date: due, paid_date: paid, is_active: true, expense_group: grupo, expense_category: categoria, description: null, category: null,
-    payment_method: 'PIX', anticipated_amount: null, valor_icms: null, valor_pis: null, valor_cofins: null, valor_ipi: null, valor_cbs: null, valor_ibs: null, ...extra,
+const N = null as number | null
+const S = null as string | null
+const desp = (grupo: string | null, categoria: string, valor: number, due: string, paid: string | null, extra: Linha = {}) => ({
+    type: 'EXPENSE', amount: valor, due_date: due, paid_date: paid, is_active: true, expense_group: grupo, expense_category: categoria, description: S, category: S,
+    payment_method: 'PIX', anticipated_amount: N, valor_icms: N, valor_pis: N, valor_cofins: N, valor_ipi: N, valor_cbs: N, valor_ibs: N, ...extra,
 })
-const receita = (due: string, valor: number) => ({ ...desp('', '', 0, due, due), type: 'INCOME', amount: valor, expense_group: null, expense_category: 'RECEITA_VENDAS' })
+const receita = (due: string, valor: number) => ({ ...desp(null, 'RECEITA_VENDAS', 0, due, due), type: 'INCOME', amount: valor })
 
 /** O mesmo fluxo de caixa que mediu a `origin/main`: março e abril de 2026, com despesa fixa, variável, financeira, compromisso, RT, custo. */
 const FIXTURE = [
@@ -185,7 +187,7 @@ function clienteFalso(tabelas: Record<string, unknown[]>): ClienteDoHub {
     }
     return { from: consulta } as unknown as ClienteDoHub
 }
-const TABELAS = (regime: string) => ({ tenant_settings: [{ tax_regime: regime, calc_type: 'INDUSTRIALIZACAO' }], cash_entries: FIXTURE, tenant_expense_config: [] })
+const TABELAS = (regime: string) => ({ tenant_settings: [{ tax_regime: regime, calc_type: 'INDUSTRIALIZACAO' }], cash_entries: FIXTURE, tenant_expense_config: [] as unknown[] })
 const grupo = (h: Awaited<ReturnType<typeof calculateHubData>>, g: string) => h.rows.find((r) => r.group === g)
 
 describe('o Hub: o percentual que vai à precificação usa o custo de verdade (o líquido)', () => {

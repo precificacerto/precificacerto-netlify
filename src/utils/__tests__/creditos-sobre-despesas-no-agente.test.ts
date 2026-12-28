@@ -6,6 +6,7 @@
  * recálculo tem de ler o livro pelo leitor do servidor, no tenant da empresa. Sem isso, o leitor padrão (a rota) falharia no servidor e as
  * despesas não seriam refeitas.
  */
+export {}
 const T = '20e08592-0000-4000-8000-0000000000a1'
 const chamadas = { merge: [] as unknown[][], livro: [] as unknown[][] }
 
@@ -13,10 +14,10 @@ jest.mock('@/supabase/admin', () => ({
     supabaseAdmin: { from: () => { throw new Error('banco fingido: só o recálculo interessa aqui') } },
 }))
 jest.mock('@/utils/recalc-expense-config', () => ({
-    mergeExpenseConfig: async (...args: unknown[]) => { chamadas.merge.push(args); return null },
+    mergeExpenseConfig: async (...args: unknown[]): Promise<null> => { chamadas.merge.push(args); return null },
 }))
 jest.mock('@/lib/creditos/creditos-servidor', () => ({
-    lerLivroDoHubNoServidor: async (...args: unknown[]) => { chamadas.livro.push(args); return { porMes: {}, despesas: [] } },
+    lerLivroDoHubNoServidor: async (...args: unknown[]): Promise<object> => { chamadas.livro.push(args); return { porMes: {}, despesas: [] } },
 }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports

@@ -9,7 +9,7 @@ import { calculateHubData, calculateHubDataPrevMonth, type ClienteDoHub } from '
 import { recalcExpenseConfigFromCashflow } from '@/utils/recalc-expense-config'
 
 /** O livro de créditos vazio (sem crédito de despesa): o recálculo lê o livro desde 28/12/2026, e aqui ele não muda nada. */
-const LIVRO_VAZIO = async () => ({ porMes: {}, despesas: [] })
+const LIVRO_VAZIO = async () => ({ porMes: {}, despesas: [] as never[] })
 
 type Linha = Record<string, unknown>
 
