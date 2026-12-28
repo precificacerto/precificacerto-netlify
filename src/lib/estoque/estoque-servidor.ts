@@ -7,6 +7,9 @@
  *  - a CONFIRMAÇÃO: refaz a pré-visualização (nada do cliente vira custo), aplica as ligações enviadas e grava cada nota PRONTA numa transação
  *    (`estoque_registrar_nota`). As outras ficam com o motivo;
  *  - a ENTRADA MANUAL (nota em papel ou acerto): o mesmo caminho, com a origem MANUAL;
+ *  - o ACEITE com a CONDIÇÃO DE PAGAMENTO (28/12/2026): cada nota gravada leva as contas a pagar ao Fluxo de Caixa (ou o "sem financeiro", com o
+ *    motivo), na MESMA transação do estoque (`estoque_registrar_nota_com_financeiro`, migração 20261228000002); a condição é conferida contra
+ *    a nota relida (o total, as duplicatas) e o regime (as categorias) antes de ir ao banco, que confere de novo;
  *  - as MOVIMENTAÇÕES: o panorama e a ficha de cada item, pelo PEPS reproduzido na leitura (`peps.ts`);
  *  - a BAIXA DA PRODUÇÃO: os materiais do cálculo vigente de cada precificação I.A. da venda + o plano de barras → o que baixar e o que fica
  *    pendente (`baixa-da-producao.ts`); a gravação é a da finalização da obra (`gravarFinalizacao`).
@@ -25,7 +28,8 @@ import type { ContextoFiscal } from '@/utils/estoque/custo-da-entrada'
 import { aplicarLigacoes, chaveDaLigacao, corpoDaNota, montarPrevia, type LigacaoGravada, type PreviaDaNota } from '@/utils/estoque/previa-da-nota'
 import { fichaDoItem, panoramaDoItem, type LinhaDaFicha, type LinhaDoPanorama, type MovimentoGravado, type TipoDeMovimento } from '@/utils/estoque/peps'
 import { calcularBaixa, quantidadeNaUnidade, type BaixaCalculada, type ItemLigado, type MaterialDaObra, type PlanoDoCodigo } from '@/utils/estoque/baixa-da-producao'
-import type { AjusteValidado, ArquivoEnviado, ItemNovo, LigacaoEnviada, NotaManual } from '@/utils/estoque/validacao'
+import type { AjusteValidado, ArquivoEnviado, CondicaoDaNota, ItemNovo, LigacaoEnviada, NotaManual } from '@/utils/estoque/validacao'
+import { categoriaPadrao, categoriasDoRegime, conferirCondicao, sugerirCondicao, type CondicaoEnviada, type CondicaoSugerida, type FinanceiroParaGravar } from '@/utils/estoque/condicao-de-pagamento'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -36,7 +40,9 @@ export const AVISO_ESTOQUE_SEM_ESTRUTURA =
 export class FalhaNoEstoque extends Error {
     constructor(public onde: string, mensagem: string) { super(`${onde}: ${mensagem}`); this.name = 'FalhaNoEstoque' }
 }
-export class SemEstrutura extends Error { constructor() { super(AVISO_ESTOQUE_SEM_ESTRUTURA); this.name = 'SemEstrutura' } }
+export const AVISO_CONTAS_SEM_ESTRUTURA =
+    'As contas a pagar da nota ainda não estão no banco (migração 20261228000002, aplicada depois do merge): a nota não é gravada sem elas.'
+export class SemEstrutura extends Error { constructor(aviso: string = AVISO_ESTOQUE_SEM_ESTRUTURA) { super(aviso); this.name = 'SemEstrutura' } }
 
 type Erro = { code?: string; message?: string } | null
 function conferir<T>(onde: string, r: { data: T; error: Erro }): T {
@@ -123,42 +129,73 @@ export async function previaDasNotas(tenantId: string, arquivos: readonly Arquiv
     return { previas, fiscal }
 }
 
-export type ResultadoDaConfirmacao = { gravadas: Array<{ arquivo: string; chave: string | null; notaId: string; lotes: number }>; pendentes: Array<{ arquivo: string; status: string; motivo: string }> }
+/** O que o passo "Condição de pagamento" precisa para abrir: a sugestão de cada nota (pela chave), as categorias do regime e a padrão. */
+export type PassoDaCondicao = { sugestoes: Record<string, CondicaoSugerida>; categorias: ReturnType<typeof categoriasDoRegime>; categoriaPadrao: string | null }
+export function passoDaCondicao(previas: readonly PreviaDaNota[], fiscal: ContextoFiscal): PassoDaCondicao {
+    const sugestoes: Record<string, CondicaoSugerida> = {}
+    for (const p of previas) if (p.nota) sugestoes[p.nota.chave] = sugerirCondicao(p.nota)
+    return { sugestoes, categorias: categoriasDoRegime(fiscal.regime), categoriaPadrao: categoriaPadrao(fiscal.regime) }
+}
 
-/** Grava as notas PRONTAS, uma transação por nota; a que a função recusar (corrida, chave repetida) fica pendente com o motivo. */
-export async function confirmarNotas(tenantId: string, userId: string, arquivos: readonly ArquivoEnviado[], ligacoes: readonly LigacaoEnviada[]): Promise<ResultadoDaConfirmacao> {
+export type ResultadoDaConfirmacao = {
+    gravadas: Array<{ arquivo: string; chave: string | null; notaId: string; lotes: number; financeiro: FinanceiroParaGravar['modo']; contas: number }>
+    pendentes: Array<{ arquivo: string; status: string; motivo: string }>
+}
+
+export const SEM_CONDICAO = 'falta a condição de pagamento desta nota (as parcelas, ou "lançar sem financeiro" com o motivo): a nota não entra sem o aceite'
+
+/** A condição enviada, conferida contra a nota relida (o total, as duplicatas, o fornecedor) e o regime da empresa. */
+function financeiroDaNota(p: PreviaDaNota, c: CondicaoEnviada, regime: string | null, valorAPagar: number | null, duplicatas: readonly string[] | null) {
+    const n = p.nota as NonNullable<PreviaDaNota['nota']>
+    return conferirCondicao(c, { numero: n.numero, serie: n.serie, fornecedor: n.emitente.nome, cnpj: n.emitente.cnpj, valorAPagar, duplicatas }, regime)
+}
+
+/**
+ * Grava as notas PRONTAS, uma transação por nota (o estoque e as contas a pagar juntos); a nota sem condição de pagamento, ou cuja condição
+ * não confere, ou que a função recusar (corrida, chave repetida), fica pendente com o motivo.
+ */
+export async function confirmarNotas(tenantId: string, userId: string, arquivos: readonly ArquivoEnviado[], ligacoes: readonly LigacaoEnviada[], condicoes: readonly CondicaoDaNota[] = []): Promise<ResultadoDaConfirmacao> {
     const resultado: ResultadoDaConfirmacao = { gravadas: [], pendentes: [] }
+    const condicaoDa = new Map(condicoes.map((c) => [c.chave, c]))
     // uma nota por vez, relendo as ligações: o item novo criado por uma nota já é a ligação gravada da seguinte
     for (const arquivo of arquivos) {
         const { previas, fiscal } = await previaDasNotas(tenantId, [arquivo], ligacoes)
         const p = previas[0]
         if (p.status !== 'PRONTA' || !p.nota) { resultado.pendentes.push({ arquivo: p.arquivo, status: p.status, motivo: p.motivo ?? '' }); continue }
-        const r = await gravarNota(tenantId, userId, corpoDaNota(p, fiscal, 'XML', p.nota.emitidaEm))
+        const c = condicaoDa.get(p.nota.chave)
+        if (!c) { resultado.pendentes.push({ arquivo: p.arquivo, status: 'SEM_CONDICAO', motivo: SEM_CONDICAO }); continue }
+        const { chave: _chave, ...condicao } = c
+        const duplicatas = (p.nota.pagamento?.duplicatas ?? []).map((d) => d.numero).filter((x): x is string => x !== null)
+        const f = financeiroDaNota(p, condicao as CondicaoEnviada, fiscal.regime, p.nota.valorTotal, duplicatas)
+        if ('erro' in f) { resultado.pendentes.push({ arquivo: p.arquivo, status: 'CONDICAO_RECUSADA', motivo: f.erro }); continue }
+        const r = await gravarNota(tenantId, userId, corpoDaNota(p, fiscal, 'XML', p.nota.emitidaEm), f.financeiro)
         if ('recusa' in r) resultado.pendentes.push({ arquivo: p.arquivo, status: 'RECUSADA', motivo: r.recusa })
-        else resultado.gravadas.push({ arquivo: p.arquivo, chave: p.nota.chave, notaId: r.notaId, lotes: r.lotes })
+        else resultado.gravadas.push({ arquivo: p.arquivo, chave: p.nota.chave, notaId: r.notaId, lotes: r.lotes, financeiro: f.financeiro.modo, contas: r.contas })
     }
     return resultado
 }
 
-async function gravarNota(tenantId: string, userId: string, corpo: Record<string, unknown>): Promise<{ notaId: string; lotes: number } | { recusa: string }> {
-    const r = await db().rpc('estoque_registrar_nota', { p_tenant: tenantId, p_por: userId, p_nota: corpo })
+/** A gravação do aceite: o estoque e o financeiro numa transação só (a função da 20261228000002, que chama `estoque_registrar_nota`). */
+async function gravarNota(tenantId: string, userId: string, corpo: Record<string, unknown>, financeiro: FinanceiroParaGravar): Promise<{ notaId: string; lotes: number; contas: number } | { recusa: string }> {
+    const r = await db().rpc('estoque_registrar_nota_com_financeiro', { p_tenant: tenantId, p_por: userId, p_nota: corpo, p_financeiro: financeiro })
     if (r.error) {
-        if (ehEstruturaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') throw new SemEstrutura()
+        if (ehEstruturaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') throw new SemEstrutura(AVISO_CONTAS_SEM_ESTRUTURA)
         if (['23505', '22023', '23514', '23503'].includes(r.error.code)) return { recusa: traduzir(r.error.message) }
         throw new FalhaNoEstoque('estoque_registrar_nota', r.error.message)
     }
-    return { notaId: String(r.data.nota_id), lotes: Number(r.data.lotes) }
+    return { notaId: String(r.data.nota_id), lotes: Number(r.data.lotes), contas: Number(r.data.contas) }
 }
 const traduzir = (m: string) => m.replace(/ja importada/, 'já importada').replace(/ja lancada/, 'já lançada').replace(/ligacao/g, 'ligação').replace(/serie/g, 'série').replace(/numero/g, 'número')
+    .replace(/condicao/g, 'condição').replace(/nao /g, 'não ').replace(/lancar/g, 'lançar').replace(/ e o total/, ' é o total').replace(/descricao/g, 'descrição')
 
 /** A ENTRADA MANUAL: a nota vira a mesma pré-visualização (sem XML) e grava pelo mesmo caminho, com a origem MANUAL. */
-export async function registrarNotaManual(tenantId: string, userId: string, m: NotaManual): Promise<{ notaId: string; lotes: number; previa: PreviaDaNota } | { recusa: string; previa?: PreviaDaNota }> {
+export async function registrarNotaManual(tenantId: string, userId: string, m: NotaManual): Promise<{ notaId: string; lotes: number; contas: number; previa: PreviaDaNota } | { recusa: string; previa?: PreviaDaNota }> {
     const { fiscal } = await lerContextoFiscal(tenantId)
     const itens = await lerItensDoEstoque(tenantId)
     const descricaoDoItem = new Map(itens.map((i) => [i.id, { descricao: i.descricao, unidadeEstoque: i.unidadeEstoque }]))
     const nota: NotaFiscalLida = {
         chave: '', modelo: '55', numero: m.numero, serie: m.serie, emitidaEm: m.emitidaEm, emitente: { cnpj: m.cnpj, nome: m.razaoSocial, uf: m.uf },
-        destinatario: { cnpj: null }, valorTotal: null, assinada: false, autorizada: true,
+        destinatario: { cnpj: null }, valorTotal: m.valorTotal, assinada: false, autorizada: true, pagamento: { formas: null, fatura: null, duplicatas: null },
         itens: m.itens.map((it, i): ItemDaNfe => ({
             numero: i + 1, codigo: it.codigoFornecedor, ean: null, descricao: descricaoDoItem.get(it.itemId)?.descricao ?? it.codigoFornecedor, ncm: null, cest: null, cfop: null,
             unidade: it.unidadeComercial, quantidade: it.quantidade, valorUnitario: null, valorProduto: it.valorProduto, frete: it.frete, seguro: it.seguro,
@@ -178,7 +215,10 @@ export async function registrarNotaManual(tenantId: string, userId: string, m: N
         const g = ligacoes.get(chaveDaLigacao(m.cnpj, it.codigoFornecedor, it.unidadeComercial))
         if (g && (g.itemId !== it.itemId || g.fator !== it.fator)) return { recusa: `item ${i + 1}: o código ${it.codigoFornecedor} (${it.unidadeComercial}) deste fornecedor já está ligado a "${g.descricao}" com o fator ${g.fator}` }
     }
-    const r = await gravarNota(tenantId, userId, { ...corpoDaNota(p, fiscal, 'MANUAL', m.dataEntrada), assinatura: 'SEM_XML', xml_sha256: null, chave: null })
+    // a condição de pagamento da manual: as duplicatas são informadas (nulas = livres), o total é o informado
+    const f = financeiroDaNota(p, m.condicao, fiscal.regime, m.valorTotal, null)
+    if ('erro' in f) return { recusa: f.erro, previa: p }
+    const r = await gravarNota(tenantId, userId, { ...corpoDaNota(p, fiscal, 'MANUAL', m.dataEntrada), assinatura: 'SEM_XML', xml_sha256: null, chave: null }, f.financeiro)
     return 'recusa' in r ? { recusa: r.recusa, previa: p } : { ...r, previa: p }
 }
 
@@ -375,4 +415,88 @@ export async function criarItem(tenantId: string, userId: string, n: ItemNovo): 
     }
     const l = r.data as Record<string, unknown>
     return { item: { id: String(l.id), descricao: String(l.descricao), unidadeEstoque: String(l.unidade_estoque), codigoLigado: (l.codigo_ligado as string | null) ?? null, ncm: (l.ncm as string | null) ?? null, cest: (l.cest as string | null) ?? null, ean: (l.ean as string | null) ?? null } }
+}
+
+// ── as contas a pagar das notas (a lista de notas de Movimentações e a origem no Fluxo de Caixa) ─────────────────────────────────────────────
+
+/** A identificação da nota e do fornecedor, LIDA pelo vínculo (estoque_nota + estoque_fornecedor), nunca de uma cópia no lançamento. */
+export type IdentificacaoLida = {
+    notaId: string; numero: string; serie: string; chave: string | null; emitidaEm: string; valorTotal: number | null; origem: string
+    fornecedor: { id: string; cnpj: string; razaoSocial: string; uf: string | null }
+}
+export type ParcelaDaNota = {
+    parcela: number; de: number; duplicata: string | null
+    /** O lançamento do Fluxo de Caixa; nulo = excluído lá (a ligação fica). */
+    lancamento: { id: string; vencimento: string | null; valor: number; pagoEm: string | null; forma: string | null; ativo: boolean } | null
+}
+export type NotaComFinanceiro = IdentificacaoLida & {
+    dataEntrada: string
+    /** Nulo = nota anterior ao aceite (antes da 20261228000002). */
+    financeiro: { modo: 'CONTAS_A_PAGAR' | 'SEM_FINANCEIRO'; valorAPagar: number | null; forma: string | null; categoria: string | null; motivo: string | null } | null
+    /** Nulo = o chamador não tem acesso ao Fluxo de Caixa (as parcelas não são mostradas). */
+    parcelas: ParcelaDaNota[] | null
+}
+
+const SELECT_DA_NOTA = 'id, numero, serie, chave, emitida_em, data_entrada, valor_total, origem, fornecedor:estoque_fornecedor(id, cnpj, razao_social, uf)'
+function identificacao(n: Record<string, unknown>): IdentificacaoLida {
+    const f = n.fornecedor as { id: string; cnpj: string; razao_social: string; uf: string | null }
+    return {
+        notaId: String(n.id), numero: String(n.numero), serie: String(n.serie), chave: (n.chave as string | null) ?? null, emitidaEm: String(n.emitida_em),
+        valorTotal: n.valor_total === null || n.valor_total === undefined ? null : num(n.valor_total), origem: String(n.origem),
+        fornecedor: { id: f.id, cnpj: f.cnpj, razaoSocial: f.razao_social, uf: f.uf ?? null },
+    }
+}
+
+async function lerParcelas(tenantId: string, notaIds: readonly string[]): Promise<Map<string, ParcelaDaNota[]>> {
+    const porNota = new Map<string, ParcelaDaNota[]>()
+    for (let i = 0; i < notaIds.length; i += 200) {
+        const l = conferir('estoque_nota_parcela', await db().from('estoque_nota_parcela')
+            .select('nota_id, parcela, de, duplicata, lancamento:cash_entries(id, due_date, amount, paid_date, payment_method, is_active)')
+            .eq('tenant_id', tenantId).in('nota_id', notaIds.slice(i, i + 200)).order('parcela')) as Array<Record<string, unknown>>
+        for (const x of l) {
+            const c = x.lancamento as { id: string; due_date: string | null; amount: unknown; paid_date: string | null; payment_method: string | null; is_active: boolean | null } | null
+            const p: ParcelaDaNota = {
+                parcela: Number(x.parcela), de: Number(x.de), duplicata: (x.duplicata as string | null) ?? null,
+                lancamento: c ? { id: c.id, vencimento: c.due_date, valor: num(c.amount), pagoEm: c.paid_date, forma: c.payment_method, ativo: c.is_active !== false } : null,
+            }
+            porNota.set(String(x.nota_id), [...(porNota.get(String(x.nota_id)) ?? []), p])
+        }
+    }
+    return porNota
+}
+
+/** As notas que entraram no período (pela data de entrada), com o aceite e, para quem vê o Fluxo de Caixa, as parcelas e o status de cada uma. */
+export async function lerNotasComFinanceiro(tenantId: string, de: string, ate: string, comParcelas: boolean): Promise<NotaComFinanceiro[]> {
+    const notas = await lerTudo<Record<string, unknown>>('estoque_nota', (a, b) => db().from('estoque_nota').select(SELECT_DA_NOTA)
+        .eq('tenant_id', tenantId).gte('data_entrada', de).lte('data_entrada', ate).order('data_entrada', { ascending: false }).range(a, b))
+    const ids = notas.map((n) => String(n.id))
+    const fin = new Map<string, Record<string, unknown>>()
+    for (let i = 0; i < ids.length; i += 200) {
+        const l = conferir('estoque_nota_financeiro', await db().from('estoque_nota_financeiro').select('nota_id, modo, valor_a_pagar, forma, categoria, motivo')
+            .eq('tenant_id', tenantId).in('nota_id', ids.slice(i, i + 200))) as Array<Record<string, unknown>>
+        for (const x of l) fin.set(String(x.nota_id), x)
+    }
+    const parcelas = comParcelas ? await lerParcelas(tenantId, ids) : null
+    return notas.map((n) => {
+        const f = fin.get(String(n.id))
+        return {
+            ...identificacao(n), dataEntrada: String(n.data_entrada),
+            financeiro: f ? { modo: f.modo as 'CONTAS_A_PAGAR' | 'SEM_FINANCEIRO', valorAPagar: f.valor_a_pagar === null ? null : num(f.valor_a_pagar), forma: (f.forma as string | null) ?? null,
+                categoria: (f.categoria as string | null) ?? null, motivo: (f.motivo as string | null) ?? null } : null,
+            parcelas: parcelas ? parcelas.get(String(n.id)) ?? [] : null,
+        }
+    })
+}
+
+export type OrigemDoLancamento = IdentificacaoLida & { parcela: number; de: number; duplicata: string | null }
+
+/** A ORIGEM de cada lançamento do Fluxo de Caixa que veio de uma nota de compra: a nota e o fornecedor pelo vínculo, a parcela e a duplicata. */
+export async function lerOrigemDosLancamentos(tenantId: string, lancamentos: readonly string[]): Promise<Record<string, OrigemDoLancamento>> {
+    const saida: Record<string, OrigemDoLancamento> = {}
+    for (let i = 0; i < lancamentos.length; i += 200) {
+        const l = conferir('estoque_nota_parcela', await db().from('estoque_nota_parcela').select(`cash_entry_id, parcela, de, duplicata, nota:estoque_nota(${SELECT_DA_NOTA})`)
+            .eq('tenant_id', tenantId).in('cash_entry_id', lancamentos.slice(i, i + 200))) as Array<Record<string, unknown>>
+        for (const x of l) saida[String(x.cash_entry_id)] = { ...identificacao(x.nota as Record<string, unknown>), parcela: Number(x.parcela), de: Number(x.de), duplicata: (x.duplicata as string | null) ?? null }
+    }
+    return saida
 }

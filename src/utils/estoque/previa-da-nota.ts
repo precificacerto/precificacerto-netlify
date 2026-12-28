@@ -45,7 +45,7 @@ export type PreviaDaNota = {
     status: StatusDaNota
     motivo: string | null
     sha256: string
-    nota: Pick<NotaFiscalLida, 'chave' | 'numero' | 'serie' | 'emitidaEm' | 'emitente' | 'valorTotal' | 'assinada' | 'autorizada'> | null
+    nota: Pick<NotaFiscalLida, 'chave' | 'numero' | 'serie' | 'emitidaEm' | 'emitente' | 'valorTotal' | 'assinada' | 'autorizada' | 'pagamento'> | null
     itens: ItemDaPrevia[]
     aLigar: ItemALigar[]
     avisos: string[]
@@ -73,7 +73,7 @@ const vazia = (arquivo: string, sha: string, status: StatusDaNota, motivo: strin
 export function montarPrevia(arquivo: string, sha: string, lida: LeituraDaNfe, ctx: ContextoDaPrevia): PreviaDaNota {
     if ('motivo' in lida) return vazia(arquivo, sha, 'INVALIDA', lida.motivo)
     const n = (lida as { nota: NotaFiscalLida }).nota
-    const cabecalho = { chave: n.chave, numero: n.numero, serie: n.serie, emitidaEm: n.emitidaEm, emitente: n.emitente, valorTotal: n.valorTotal, assinada: n.assinada, autorizada: n.autorizada }
+    const cabecalho = { chave: n.chave, numero: n.numero, serie: n.serie, emitidaEm: n.emitidaEm, emitente: n.emitente, valorTotal: n.valorTotal, assinada: n.assinada, autorizada: n.autorizada, pagamento: n.pagamento }
     const base: PreviaDaNota = { ...vazia(arquivo, sha, 'PRONTA', ''), motivo: null, nota: cabecalho }
     if (ctx.chavesImportadas.has(n.chave)) return { ...base, status: 'DUPLICADA', motivo: `a chave ${n.chave} já foi importada` }
     if (ctx.numerosImportados.has(`${n.emitente.cnpj}|${n.serie}|${n.numero}`)) return { ...base, status: 'DUPLICADA', motivo: `a nota ${n.numero}, série ${n.serie}, deste fornecedor já foi lançada` }

@@ -18,7 +18,27 @@ export function chaveFicticia(cnpj: string, numero: number, serie = 1): string {
     return sem + digitoDaChave(sem)
 }
 
-export function nfeFicticia(o: { cnpj?: string; numero?: number; serie?: number; data?: string; destinatario?: string; modelo?: string; protocolo?: boolean; assinada?: boolean; itens: ItemFicticio[]; chave?: string }): string {
+/** O pagamento fictício: `pag` (detPag) e `cobr` (fat e dup); omitido = a nota não traz o grupo. `leiaute310`: `pag` repetido, sem `detPag`. */
+export type PagamentoFicticio = {
+    pag?: Array<{ tPag: string; vPag?: number; indPag?: string }>
+    fatura?: { nFat?: string; vOrig?: number; vDesc?: number; vLiq?: number }
+    duplicatas?: Array<{ nDup?: string; dVenc: string; vDup: number }>
+    leiaute310?: boolean
+}
+
+function grupoDoPagamento(p: PagamentoFicticio | undefined): { cobr: string; pag: string } {
+    if (!p) return { cobr: '', pag: '' }
+    const n = (tag: string, v?: number) => (v !== undefined ? `<${tag}>${v.toFixed(2)}</${tag}>` : '')
+    const t = (tag: string, v?: string) => (v !== undefined ? `<${tag}>${v}</${tag}>` : '')
+    const fat = p.fatura ? `<fat>${t('nFat', p.fatura.nFat)}${n('vOrig', p.fatura.vOrig)}${n('vDesc', p.fatura.vDesc)}${n('vLiq', p.fatura.vLiq)}</fat>` : ''
+    const dups = (p.duplicatas ?? []).map((d) => `<dup>${t('nDup', d.nDup)}<dVenc>${d.dVenc}</dVenc><vDup>${d.vDup.toFixed(2)}</vDup></dup>`).join('')
+    const cobr = fat || dups ? `<cobr>${fat}${dups}</cobr>` : ''
+    const det = (x: { tPag: string; vPag?: number; indPag?: string }) => `${t('indPag', x.indPag)}<tPag>${x.tPag}</tPag>${n('vPag', x.vPag)}`
+    const pag = !p.pag ? '' : p.leiaute310 ? p.pag.map((x) => `<pag>${det(x)}</pag>`).join('') : `<pag>${p.pag.map((x) => `<detPag>${det(x)}</detPag>`).join('')}</pag>`
+    return { cobr, pag }
+}
+
+export function nfeFicticia(o: { cnpj?: string; numero?: number; serie?: number; data?: string; destinatario?: string; modelo?: string; protocolo?: boolean; assinada?: boolean; itens: ItemFicticio[]; chave?: string; valorTotal?: number | null; pagamento?: PagamentoFicticio }): string {
     const cnpj = o.cnpj ?? '11111111000191'
     const numero = o.numero ?? 123
     const chave = o.chave ?? chaveFicticia(cnpj, numero, o.serie ?? 1)
@@ -38,7 +58,8 @@ export function nfeFicticia(o: { cnpj?: string; numero?: number; serie?: number;
     }).join('')
     const nfe = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe${chave}"><ide><cUF>35</cUF><mod>${o.modelo ?? '55'}</mod><serie>${o.serie ?? 1}</serie><nNF>${numero}</nNF>`
         + `<dhEmi>${o.data ?? '2026-12-01'}T10:00:00-03:00</dhEmi></ide><emit><CNPJ>${cnpj}</CNPJ><xNome>FORNECEDOR FICTICIO &amp; FILHOS LTDA</xNome><enderEmit><UF>SP</UF></enderEmit></emit>`
-        + `<dest><CNPJ>${o.destinatario ?? '99999999000191'}</CNPJ></dest>${det}<total><ICMSTot><vNF>1.00</vNF></ICMSTot></total></infNFe>`
+        + `<dest><CNPJ>${o.destinatario ?? '99999999000191'}</CNPJ></dest>${det}<total><ICMSTot>${o.valorTotal === null ? '' : `<vNF>${(o.valorTotal ?? 1).toFixed(2)}</vNF>`}</ICMSTot></total>`
+        + `${grupoDoPagamento(o.pagamento).cobr}${grupoDoPagamento(o.pagamento).pag}</infNFe>`
         + `${o.assinada === false ? '' : '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo/></Signature>'}</NFe>`
     if (o.protocolo === false) return `<?xml version="1.0" encoding="UTF-8"?>${nfe}`
     return `<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">${nfe}<protNFe><infProt><chNFe>${chave}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>`
