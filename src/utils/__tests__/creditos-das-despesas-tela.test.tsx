@@ -61,6 +61,23 @@ describe('a seção "Créditos" da despesa', () => {
         expect(textoDe(document.querySelector('[data-testid="secao-creditos"]'))).not.toContain('ano de teste')
     })
 
+    it('a FATURA de consumo: número e CNPJ opcionais, a explicação do comprovante, e as linhas de crédito abertas', async () => {
+        const doc = { ...(documentoManualVazio('2026-12-05') as Extract<DocumentoDaSecao, { modo: 'MANUAL' }>), tipo: 'FATURA' as const }
+        await montar(<FormularioDoDocumento valor={doc} onChange={() => undefined} parcelas={[180]} matriz={matriz('LUCRO_REAL')} />)
+        const placeholders = Array.from(document.querySelectorAll('input[placeholder]')).map((i) => i.getAttribute('placeholder'))
+        expect(placeholders).toEqual(expect.arrayContaining(['Número (opcional)', 'CNPJ do emitente (opcional)']))
+        expect(textoDe(document.querySelector('[data-testid="comprovante-sem-nota"]'))).toContain('Conta de consumo / fatura: não precisa ser nota fiscal')
+        expect(textoDe(document.querySelector('[data-testid="secao-creditos"]'))).toContain('Conta de consumo / fatura')
+        expect(campos().every((c) => !c.disabled)).toBe(true)
+    })
+
+    it('a NF3e: número e CNPJ sem "(opcional)" e sem a explicação do comprovante', async () => {
+        await montar(<FormularioDoDocumento valor={documentoManualVazio('2026-12-05')} onChange={() => undefined} parcelas={[180]} matriz={matriz('LUCRO_REAL')} />)
+        const placeholders = Array.from(document.querySelectorAll('input[placeholder]')).map((i) => i.getAttribute('placeholder'))
+        expect(placeholders).toEqual(expect.arrayContaining(['Número', 'CNPJ do emitente']))
+        expect(document.querySelector('[data-testid="comprovante-sem-nota"]')).toBeNull()
+    })
+
     it('a conta com nota de compra antiga: a seção inteira dá o motivo e não mostra linha', async () => {
         await montar(<FormularioDoDocumento valor={SEM_DOCUMENTO} onChange={() => undefined} parcelas={[100]} matriz={matriz('LUCRO_REAL')} bloqueio="Os créditos desta despesa ficam na nota de compra do bloco fiscal acima." />)
         expect(campos()).toHaveLength(0)
@@ -88,7 +105,7 @@ describe('a tela "Créditos de impostos"', () => {
     const L = (id: string, tributo: LinhaComOrigem['tributo'], valor: number, momento: LinhaComOrigem['momento'], status: LinhaComOrigem['status'], competencia: string | null, anoTeste = false): LinhaComOrigem =>
         ({ id, tributo, valor, momento, status, competencia, anoTeste, origem: {
             conta: { id: `c-${id}`, descricao: 'Energia — conta de dezembro', vencimento: '2027-01-10', valor: 150, pagoEm: '2027-01-09', parcela: 1, de: 2 },
-            documento: { tipo: 'NF3E', numero: '778899', serie: '1', chave: null, emitenteCnpj: '44444444000191', emitenteNome: 'Energia Ficticia SA' } } })
+            documento: { tipo: 'NF3E', numero: '778899', serie: '1', chave: null, emitenteCnpj: '44444444000191', emitenteNome: 'Energia Ficticia SA' }, notaAntiga: null } })
     const linhas = [L('icms', 'ICMS', 30, 'ENTRADA', 'APROPRIADO', '2026-12-06'), L('cbs', 'CBS', 5, 'LIQUIDACAO', 'APROPRIADO', '2026-12-20', true), L('ibs', 'IBS', 10, 'LIQUIDACAO', 'A_APROPRIAR', null, true)]
 
     it('marca 2026 como teste e, ao clicar no valor, mostra a conta, a parcela, o documento e o fornecedor', async () => {
@@ -99,8 +116,25 @@ describe('a tela "Créditos de impostos"', () => {
         await act(async () => { botao.click() })
         const modal = textoDe(document.querySelector('.ant-modal-body'))
         expect(modal).toContain('Energia — conta de dezembro (parcela 1/2)')
-        expect(modal).toContain('NF3E 778899-1 · Energia Ficticia SA')
+        expect(modal).toContain('NF3e (energia) 778899-1 · Energia Ficticia SA')
+        expect(document.querySelector('[data-nota-antiga]')).toBeNull()
+        expect(document.querySelector('[data-aviso-nota-antiga]')).toBeNull()
         expect(Array.from(document.querySelectorAll('style')).some((s) => (s.textContent ?? '').includes('@page { size: A4 landscape'))).toBe(true)
+    })
+
+    it('a linha de NOTA ANTIGA entra no quadro com o aviso e, ao clicar, aparece marcada "Nota antiga" com o número e o fornecedor da nota de compra', async () => {
+        const antiga: LinhaComOrigem = { id: 'nota-antiga:a1:ICMS', tributo: 'ICMS', valor: 120, momento: 'ENTRADA', status: 'APROPRIADO', competencia: '2026-12-10', anoTeste: false,
+            origem: { conta: { id: 'a1', descricao: 'Perfis — compra antiga', vencimento: '2026-12-10', valor: 1000, pagoEm: '2026-12-10', parcela: null, de: null }, documento: null,
+                notaAntiga: { numero: '4512', fornecedor: 'Perfis Ficticios Ltda', cnpj: '11111111000191' } } }
+        const todas = [antiga, ...linhas]
+        await montar(<QuadroDosCreditos quadro={montarQuadro(todas, '2026-12-01', '2026-12-31')} linhas={todas} titulo="Créditos de impostos · dez/2026" />)
+        expect(textoDe(document.querySelector('[data-aviso-nota-antiga]'))).toContain('Inclui os créditos das notas antigas (1 lançamento(s) de crédito')
+        const botao = document.querySelector('[data-valor-do-quadro]') as HTMLButtonElement
+        expect(textoDe(botao)).toBe('R$ 150,00')
+        await act(async () => { botao.click() })
+        const modal = textoDe(document.querySelector('.ant-modal-body'))
+        expect(modal).toContain('Nota antiga nº 4512 · Perfis Ficticios Ltda')
+        expect(document.querySelectorAll('.ant-modal-body [data-nota-antiga]')).toHaveLength(1)
     })
 
     it('a lista "sem documento" mostra a despesa e "Vincular documento" a entrega', async () => {

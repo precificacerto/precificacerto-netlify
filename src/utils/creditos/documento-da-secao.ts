@@ -6,7 +6,7 @@
  * conferidos pela pessoa); ESTOQUE (a nota de material já importada e aceita sem financeiro: os créditos vêm dela).
  */
 import type { DestinacaoItem } from '@/utils/custo-liquido-do-item'
-import { TRIBUTOS_DA_SECAO, type CreditosInformados, type TipoDeDocumento } from './credito-da-despesa'
+import { TRIBUTOS_DA_SECAO, exigeNumeroECnpj, type CreditosInformados, type TipoDeDocumento } from './credito-da-despesa'
 import type { DocumentoLido } from './documento-do-xml'
 
 export type AnexoNaTela = { nome: string; base64: string }
@@ -44,12 +44,18 @@ export function corpoDoDocumento(contaId: string, d: DocumentoDaSecao): { corpo:
     if (d.modo === 'ESTOQUE') return d.estoqueNotaId ? { corpo: { contaId, estoqueNotaId: d.estoqueNotaId } } : { falta: 'Escolha a nota de material.' }
     if (!d.dataEntrada) return { falta: 'Informe a data de entrada do documento.' }
     if (d.modo === 'XML') return { corpo: { contaId, documento: { origem: 'XML', xml: d.xml, dataEntrada: d.dataEntrada, destinacao: d.destinacao, creditos: soCreditos(d.creditos) } } }
-    const falta = [!d.numero.trim() && 'o número', d.emitenteCnpj.replace(/\D/g, '').length < 11 && 'o CNPJ do emitente', !d.emitidaEm && 'a data de emissão'].filter(Boolean)
+    // a nota fiscal exige o número e o CNPJ; o comprovante que não é nota (fatura, boleto, cupom, recibo, outro) vai sem eles, se não os tiver
+    const nota = exigeNumeroECnpj(d.tipo)
+    const digitos = d.emitenteCnpj.replace(/\D/g, '')
+    const cnpjIncompleto = digitos.length !== 11 && digitos.length !== 14
+    const falta = [nota && !d.numero.trim() && 'o número', (nota || digitos.length > 0) && cnpjIncompleto && (nota ? 'o CNPJ do emitente' : 'o CNPJ do emitente completo (ou deixe-o em branco)'),
+        !d.emitidaEm && 'a data de emissão'].filter(Boolean)
     if (falta.length) return { falta: `Informe ${falta.join(', ')} do documento.` }
     const documento: Record<string, unknown> = {
-        origem: 'MANUAL', tipo: d.tipo, numero: d.numero.trim(), emitenteCnpj: d.emitenteCnpj, emitidaEm: d.emitidaEm, dataEntrada: d.dataEntrada, destinacao: d.destinacao,
-        creditos: soCreditos(d.creditos),
+        origem: 'MANUAL', tipo: d.tipo, emitidaEm: d.emitidaEm, dataEntrada: d.dataEntrada, destinacao: d.destinacao, creditos: soCreditos(d.creditos),
     }
+    if (d.numero.trim()) documento.numero = d.numero.trim()
+    if (digitos) documento.emitenteCnpj = d.emitenteCnpj
     if (d.chave.replace(/\s/g, '')) documento.chave = d.chave.replace(/\s/g, '')
     if (d.serie.trim()) documento.serie = d.serie.trim()
     if (d.emitenteNome.trim()) documento.emitenteNome = d.emitenteNome.trim()

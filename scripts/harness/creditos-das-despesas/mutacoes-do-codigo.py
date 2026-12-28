@@ -11,7 +11,7 @@ CD = 'src/utils/creditos/credito-da-despesa.ts'; VD = 'src/utils/creditos/valida
 DU = 'src/utils/creditos/duplicidade.ts'; QD = 'src/utils/creditos/quadro-de-creditos.ts'; SV = 'src/lib/creditos/creditos-servidor.ts'
 PT = 'src/lib/creditos/porta-dos-creditos.ts'; DS = 'src/utils/creditos/documento-da-secao.ts'; SC = 'src/components/creditos/secao-creditos.component.tsx'
 CI = 'src/page-parts/creditos/creditos-de-impostos.component.tsx'; AD = 'src/components/creditos/aviso-de-duplicidade.component.tsx'
-CP = 'src/utils/estoque/condicao-de-pagamento.ts'
+CP = 'src/utils/estoque/condicao-de-pagamento.ts'; NA = 'src/utils/creditos/creditos-das-notas-antigas.ts'; QR = 'src/pages/api/creditos/quadro.ts'
 M = [
  ('C1 o CBS na entrada', CD, T1, "COFINS: 'ENTRADA', CBS: 'LIQUIDACAO', IBS: 'LIQUIDACAO',", "COFINS: 'ENTRADA', CBS: 'ENTRADA', IBS: 'LIQUIDACAO',"),
  ('C2 o ICMS de 2026 vira teste', CD, T1+T2, "return (tributo === 'CBS' || tributo === 'IBS') && !!emitidaEm", "return !!emitidaEm"),
@@ -32,7 +32,7 @@ M = [
  ('C17 o XML de outra empresa passa', SV, T1, "if (d.destinatarioCnpj && cnpjDaEmpresa && d.destinatarioCnpj !== cnpjDaEmpresa) {", "if (false) {"),
  ('C18 o anexo fica orfao', SV, T1, "        if (anexo) await supabaseAdmin.storage.from(BUCKET_DOS_ANEXOS).remove([anexo])\n", "\n"),
  ('C19 a gravacao so pede ver', PT, T1, "const pode = acesso === 'ver' ?", "const pode = acesso !== 'nada' ?"),
- ('C20 a ligada aparece sem documento', SV, T1, "return l.filter((x) => !comDocumento.has(String(x.id))).map", "return l.filter(() => true).map"),
+ ('C20 a ligada aparece sem documento', SV, T1, "return l.filter((x) => !comDocumento.has(String(x.id)) && ", "return l.filter((x) => true && "),
  ('C21 a nota de compra antiga aparece sem documento', SV, T1, ".is('reversal_of_entry_id', null).is('purchase_invoice_id', null)", ".is('reversal_of_entry_id', null)"),
  ('C22 a conta de outra empresa e lida', SV, T1, ".eq('tenant_id', tenantId).eq('id', contaId).eq('type', 'EXPENSE')", ".eq('id', contaId).eq('type', 'EXPENSE')"),
  ('C23 sem documento abre as linhas', DS, T2, "export const linhasHabilitadas = (d: DocumentoDaSecao) => d.modo === 'MANUAL' || d.modo === 'XML'", "export const linhasHabilitadas = (d: DocumentoDaSecao) => !!d"),
@@ -41,6 +41,31 @@ M = [
  ('C26 2026 sem a marca na tela', CI, T2, "            {tem2026 && (", "            {false && ("),
  ('C27 o clique nao mostra a origem', CI, T2, "linhas={aberto.map((id) => porId.get(id)).filter((l): l is LinhaComOrigem => !!l)}", "linhas={[]}"),
  ('C28 o vinculo esquece que ja tem documento', AD, T2, "jaTemDocumento: !!alvo.referencia })", "jaTemDocumento: false })"),
+ # as notas antigas na tela (o mesmo que a DRE lê) e os comprovantes que não são nota fiscal (dono do produto, 28/12/2026)
+ ('C29 a nota antiga nao paga entra apropriada', NA, T1, "status: paga ? 'APROPRIADO' : 'A_APROPRIAR'", "status: 'APROPRIADO'"),
+ ('C30 a nota antiga inativa entra', NA, T1, "if (c.ativa !== true || c.grupo", "if (c.grupo"),
+ ('C31 a nota antiga ignora o regime', NA, T1, "const tributos = tributosCreditaveisDoRegime(regime)", "const tributos = tributosCreditaveisDoRegime('LUCRO_REAL')"),
+ ('C32 a nota antiga de outro grupo entra', NA, T1, "|| c.grupo !== 'CUSTO_PRODUTOS' ||", "||"),
+ ('C33 o CBS antigo de 2026 nao e teste', NA, T1, "anoTeste: NA_LIQUIDACAO.has(tributo) && c.vencimento.slice(0, 4) === '2026'", "anoTeste: false"),
+ ('C34 a nota antiga no mes do pagamento', NA, T1, "competencia: paga ? c.vencimento : null", "competencia: paga ? c.pagoEm : null"),
+ ('C35 o quadro sem as notas antigas', QR, T1, "const linhas = [...doLivro, ...antigas]", "const linhas = [...doLivro]"),
+ ('C36 o bloco antigo sem nota de compra passa', SV, T1, "|| VALORES_DO_BLOCO_ANTIGO.some(", "|| false && VALORES_DO_BLOCO_ANTIGO.some("),
+ ('C37 o zero do bloco antigo conta como credito', SV, T1, "return Number.isFinite(v) && v !== 0 })", "return Number.isFinite(v) })"),
+ ('C38 o comprovante exige numero', VD, T1, "if (!vazio(d.numero) || exigeNumeroECnpj(tipo)) {", "if (true) {"),
+ ('C39 o comprovante exige CNPJ', VD, T1, "if (!vazio(d.emitenteCnpj) || exigeNumeroECnpj(tipo)) {", "if (true) {"),
+ ('C40 a nota fiscal sem numero passa', VD, T1, "if (!vazio(d.numero) || exigeNumeroECnpj(tipo)) {", "if (!vazio(d.numero)) {"),
+ ('C41 todo tipo exige numero e CNPJ', CD, T1+T2, "NOTAS_FISCAIS.includes(tipo)", "true"),
+ ('C42 a tela pede numero da fatura', DS, T1, "const falta = [nota && !d.numero.trim() && 'o número',", "const falta = [!d.numero.trim() && 'o número',"),
+ ('C43 a tela manda o CNPJ vazio', DS, T1, "if (digitos) documento.emitenteCnpj = d.emitenteCnpj", "documento.emitenteCnpj = d.emitenteCnpj"),
+ ('C44 a frase sem o tipo do comprovante', DU, T1, "d.referencia.rotulo ?? 'documento'", "'documento'"),
+ ('C45 a referencia sem o rotulo', SV, T1, "rotulo: ROTULO_DO_TIPO[d.tipo as TipoDeDocumento] ?? String(d.tipo), ", ""),
+ ('C46 a secao nao ve o bloco antigo', SV, T1, "if (serie.some(temCreditoAntigo))", "if (serie.some((x) => x.purchase_invoice_id))"),
+ ('C47 o numero da fatura parece obrigatorio', SC, T2, "placeholder={exigeNumeroECnpj(valor.tipo) ? 'Número' : 'Número (opcional)'}", "placeholder=\"Número\""),
+ ('C48 a explicacao do comprovante some', SC, T2, "{valor.modo === 'MANUAL' && !exigeNumeroECnpj(valor.tipo) && (", "{false && ("),
+ ('C49 a marca de nota antiga some', CI, T2, "{l.origem.notaAntiga && <Tag", "{false && <Tag"),
+ ('C50 o aviso de nota antiga some', CI, T2, "{antigas.length > 0 && (", "{false && ("),
+ ('C51 a nota antiga sem numero e fornecedor', CI, T2, "    if (l.origem.notaAntiga) {", "    if (false) {"),
+ ('C52 o numero da nota de compra se perde', SV, T1, "numero: (n.invoice_number as string | null) ?? null", "numero: null"),
 ]
 vivas = []
 SO = sys.argv[1:]

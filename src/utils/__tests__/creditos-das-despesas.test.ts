@@ -9,8 +9,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { nfeFicticia } from './fixtures/nfe-ficticia'
 import {
-    AVISO_SEM_DOCUMENTO, MOMENTO_DO_TRIBUTO, RECUSA_DO_IS, conferirPelaMatriz, ehAnoDeTeste, fatiasPorParcela, matrizDaDespesa,
+    AVISO_SEM_DOCUMENTO, MOMENTO_DO_TRIBUTO, RECUSA_DO_IS, ROTULO_DO_TIPO, TIPOS_DE_DOCUMENTO, conferirPelaMatriz, ehAnoDeTeste, exigeNumeroECnpj, fatiasPorParcela, matrizDaDespesa,
+    type TipoDeDocumento,
 } from '@/utils/creditos/credito-da-despesa'
+import { linhasDasNotasAntigas, type ContaDaNotaAntiga } from '@/utils/creditos/creditos-das-notas-antigas'
+import { corpoDoDocumento, documentoManualVazio, type DocumentoDaSecao } from '@/utils/creditos/documento-da-secao'
+import { processYearEntries } from '@/utils/dre-ano-entradas'
+import { LINHAS_DE_APRESENTACAO_DO_CUSTO } from '@/utils/custo-produtos-no-dre'
 import { lerDocumentoDoXml } from '@/utils/creditos/documento-do-xml'
 import { fraseDaDuplicidade, possiveisDuplicidades, type CandidatoDeDuplicidade } from '@/utils/creditos/duplicidade'
 import { montarQuadro, mesesDoPeriodo, type LinhaComOrigem } from '@/utils/creditos/quadro-de-creditos'
@@ -174,7 +179,7 @@ describe('o aviso de duplicidade', () => {
 // ── o quadro da tela ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const L = (id: string, tributo: LinhaComOrigem['tributo'], valor: number, momento: LinhaComOrigem['momento'], status: LinhaComOrigem['status'], competencia: string | null, anoTeste = false): LinhaComOrigem =>
-    ({ id, tributo, valor, momento, status, competencia, anoTeste, origem: { conta: null, documento: null } })
+    ({ id, tributo, valor, momento, status, competencia, anoTeste, origem: { conta: null, documento: null, notaAntiga: null } })
 const LIVRO: LinhaComOrigem[] = [
     L('a', 'ICMS', 100, 'ENTRADA', 'APROPRIADO', '2026-11-03'),
     L('b', 'ICMS', 30, 'ENTRADA', 'APROPRIADO', '2026-12-06'),
@@ -441,5 +446,153 @@ describe('a tela soma igual à rota do livro (as duas rotas sobre o mesmo banco)
             expect(Math.round(((l.entrada as number) + (l.liquidado as number)) * 100) / 100).toBe(r.celula.apropriado)
         }
         expect((q.corpo.linhas as Linha[]).map((l) => l.id).sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'])
+    })
+})
+
+// ── as NOTAS ANTIGAS na tela e a DRE (dono do produto, 28/12/2026: "permanece o que foi identificado já como crédito das notas antigas") ─────
+
+describe('as notas antigas: a tela lê o que a DRE lê, e os totais batem', () => {
+    // o que o bloco fiscal antigo gravou nas contas (valor_* em cash_entries), no formato que a DRE recebe
+    const entrada = (id: string, x: Linha): Linha => ({ id, type: 'EXPENSE', amount: 1000, due_date: '2027-03-10', paid_date: '2027-03-10', is_active: true, expense_group: 'CUSTO_PRODUTOS',
+        expense_category: 'Fornecedores - Produtos para Revenda', valor_icms: null, valor_pis: null, valor_cofins: null, valor_ipi: null, valor_cbs: null, valor_ibs: null, ...x })
+    const ENTRADAS: Linha[] = [
+        entrada('a1', { due_date: '2027-03-10', valor_icms: 120, valor_pis: 16.5, valor_cofins: 76, valor_ipi: 50 }),
+        entrada('a2', { due_date: '2027-03-25', paid_date: '2027-04-05', valor_icms: 30.4, valor_pis: 0, valor_cofins: 0 }), // paga em abril: a DRE a põe em março
+        entrada('a3', { due_date: '2027-04-02', valor_icms: 18, valor_cbs: 9, valor_ibs: 1 }),
+        entrada('a4', { due_date: '2026-12-15', valor_icms: 7, valor_cbs: 0.9, valor_ibs: 0.1 }), // 2026: CBS e IBS do ano de teste
+        entrada('n1', { due_date: '2027-03-12', paid_date: null, valor_icms: 44 }),                // não paga: a DRE não conta
+        entrada('i1', { due_date: '2027-03-12', is_active: false, valor_icms: 55 }),               // inativa: a DRE não conta
+        entrada('g1', { due_date: '2027-03-12', expense_group: 'DESPESA_FIXA', valor_icms: 66 }),   // outro grupo: fora do bloco da DRE
+        entrada('z1', { due_date: '2027-04-20', valor_icms: 0, valor_pis: 0 }),                    // zeros: nada a creditar
+    ]
+    const contas = (es: Linha[]): ContaDaNotaAntiga[] => es.map((e): ContaDaNotaAntiga => ({ id: String(e.id), descricao: null, valor: Number(e.amount), vencimento: e.due_date as string,
+        pagoEm: (e.paid_date as string | null) ?? null, parcela: null, de: null, ativa: e.is_active as boolean, grupo: e.expense_group as string,
+        tributos: { icms: e.valor_icms as number | null, pis: e.valor_pis as number | null, cofins: e.valor_cofins as number | null, ipi: e.valor_ipi as number | null,
+            cbs: e.valor_cbs as number | null, ibs: e.valor_ibs as number | null }, nota: null }))
+    const MES_DA_DRE: Record<string, string> = { '2026-12': 'dec', '2027-03': 'mar', '2027-04': 'apr' }
+    // a linha "(−) Créditos recuperáveis sobre compras" da DRE, por mês (o valor é negativo: é dedução). A página da DRE (`pages/dre/[year].tsx`)
+    // lê só as contas ATIVAS do ano (`.eq('is_active', true)` e o vencimento no ano) e as passa a `processYearEntries`: o mesmo aqui
+    const creditoDaDre = (es: Linha[], regime: string, ano: number) => {
+        const r = processYearEntries(es.filter((e) => e.is_active === true && String(e.due_date).startsWith(String(ano))), ano, regime)
+        return r.expenseData.find((l) => l.category === LINHAS_DE_APRESENTACAO_DO_CUSTO.creditos.label) as unknown as Record<string, number> | undefined
+    }
+    // na tela, por mês: o apropriado (entrada + liquidado) mais o ano de teste, somados os tributos
+    const daTela = (q: ReturnType<typeof montarQuadro>, mes: string) => Math.round((q.linhas.filter((l) => l.mes === mes).reduce((s, l) => s + l.entrada + l.liquidado, 0)
+        + q.anoTesteNoPeriodo.filter((x) => x.mes === mes).reduce((s, x) => s + x.valor, 0)) * 100) / 100
+
+    it.each(['LUCRO_REAL', 'LUCRO_PRESUMIDO', 'SIMPLES_HIBRIDO'])('no %s, cada mês da tela bate com a DRE, centavo a centavo', (regime) => {
+        const q = montarQuadro(linhasDasNotasAntigas(contas(ENTRADAS), regime), '2026-12-01', '2027-04-30')
+        for (const [mes, chave] of Object.entries(MES_DA_DRE)) {
+            const dre = creditoDaDre(ENTRADAS, regime, Number(mes.slice(0, 4)))
+            expect([mes, daTela(q, mes)]).toEqual([mes, Math.round(-(dre?.[chave] ?? 0) * 100) / 100 + 0])
+        }
+        // e os números não são zero por acaso: março no Real é 120 + 16,5 + 76 + 50 + 30,4; no Híbrido, só CBS e IBS (nenhum em março)
+        if (regime === 'LUCRO_REAL') expect(daTela(q, '2027-03')).toBe(292.9)
+        if (regime === 'SIMPLES_HIBRIDO') expect([daTela(q, '2027-03'), daTela(q, '2027-04'), daTela(q, '2026-12')]).toEqual([0, 10, 1])
+    })
+
+    it('a paga é apropriada no mês do vencimento; a não paga fica a apropriar; inativa, outro grupo e zero não viram linha; 2026 é teste', () => {
+        const l = linhasDasNotasAntigas(contas(ENTRADAS), 'LUCRO_REAL')
+        expect(l.map((x) => `${x.id}:${x.valor}:${x.momento}:${x.status}:${x.competencia ?? '-'}:${x.anoTeste}`)).toEqual([
+            'nota-antiga:a1:ICMS:120:ENTRADA:APROPRIADO:2027-03-10:false', 'nota-antiga:a1:PIS:16.5:ENTRADA:APROPRIADO:2027-03-10:false',
+            'nota-antiga:a1:COFINS:76:ENTRADA:APROPRIADO:2027-03-10:false', 'nota-antiga:a1:IPI:50:ENTRADA:APROPRIADO:2027-03-10:false',
+            'nota-antiga:a2:ICMS:30.4:ENTRADA:APROPRIADO:2027-03-25:false',
+            'nota-antiga:a3:ICMS:18:ENTRADA:APROPRIADO:2027-04-02:false', 'nota-antiga:a3:CBS:9:LIQUIDACAO:APROPRIADO:2027-04-02:false', 'nota-antiga:a3:IBS:1:LIQUIDACAO:APROPRIADO:2027-04-02:false',
+            'nota-antiga:a4:ICMS:7:ENTRADA:APROPRIADO:2026-12-15:false', 'nota-antiga:a4:CBS:0.9:LIQUIDACAO:APROPRIADO:2026-12-15:true', 'nota-antiga:a4:IBS:0.1:LIQUIDACAO:APROPRIADO:2026-12-15:true',
+            'nota-antiga:n1:ICMS:44:ENTRADA:A_APROPRIAR:-:false',
+        ])
+        expect(l.every((x) => x.origem.notaAntiga !== null && x.origem.documento === null)).toBe(true)
+        expect(linhasDasNotasAntigas(contas(ENTRADAS), 'SIMPLES_NACIONAL')).toEqual([])
+    })
+})
+
+describe('os comprovantes que não são nota fiscal (fatura, boleto, cupom, recibo)', () => {
+    const fatura = { contaId: LUZ1, documento: { origem: 'MANUAL', tipo: 'FATURA', emitenteNome: 'Saneamento Ficticio', emitidaEm: '2026-12-03', dataEntrada: '2026-12-04',
+        destinacao: 'USO_CONSUMO', creditos: { PIS: 2.97, CBS: 1.8 } } }
+
+    it('a fatura de consumo sem número e sem CNPJ é aceita, com os dois nulos (nunca um default)', () => {
+        const v = validarPedidoDeDocumento(fatura, HOJE)
+        if ('erro' in v) throw new Error(v.erro)
+        expect(v.valor.documento).toMatchObject({ origem: 'MANUAL', tipo: 'FATURA', numero: null, emitenteCnpj: null, emitenteNome: 'Saneamento Ficticio', creditos: { PIS: 2.97, CBS: 1.8 } })
+    })
+
+    it('a nota fiscal continua exigindo número e CNPJ; o comprovante com CNPJ incompleto é recusado', () => {
+        expect(validarPedidoDeDocumento({ ...fatura, documento: { ...fatura.documento, tipo: 'NFSE' } }, HOJE)).toEqual({ ok: false, erro: 'documento.numero: o número do documento (1 a 60 caracteres): a NFS-e (serviço) tem número.' })
+        expect(validarPedidoDeDocumento({ ...fatura, documento: { ...fatura.documento, tipo: 'NF3E', numero: '5' } }, HOJE)).toEqual({ ok: false, erro: 'documento.emitenteCnpj: o CNPJ (14 dígitos) ou o CPF (11) do emitente.' })
+        expect(validarPedidoDeDocumento({ ...fatura, documento: { ...fatura.documento, tipo: 'BOLETO', emitenteCnpj: '123' } }, HOJE)).toEqual({ ok: false, erro: 'documento.emitenteCnpj: o CNPJ (14 dígitos) ou o CPF (11) do emitente.' })
+    })
+
+    it('os quatro tipos têm rótulo em português claro e não exigem número nem CNPJ; as quatro notas exigem', () => {
+        expect(['FATURA', 'BOLETO', 'CUPOM', 'RECIBO'].map((t) => ROTULO_DO_TIPO[t as TipoDeDocumento])).toEqual(['Conta de consumo / fatura', 'Boleto', 'Cupom', 'Recibo'])
+        expect(TIPOS_DE_DOCUMENTO.filter((t) => exigeNumeroECnpj(t))).toEqual(['NFE', 'NFSE', 'NF3E', 'NFCOM'])
+    })
+
+    it('a tela manda a fatura sem número e sem CNPJ; a nota fiscal sem eles diz o que falta', () => {
+        const doc = { ...(documentoManualVazio('2026-12-04') as Extract<DocumentoDaSecao, { modo: 'MANUAL' }>), tipo: 'FATURA' as const, emitenteNome: 'Saneamento Ficticio', creditos: { CBS: 1.8 } }
+        const c = corpoDoDocumento(LUZ1, doc)
+        if (!('corpo' in c) || !c.corpo) throw new Error(JSON.stringify(c))
+        expect(c.corpo.documento).toEqual({ origem: 'MANUAL', tipo: 'FATURA', emitidaEm: '2026-12-04', dataEntrada: '2026-12-04', destinacao: 'USO_CONSUMO', creditos: { CBS: 1.8 }, emitenteNome: 'Saneamento Ficticio' })
+        expect(corpoDoDocumento(LUZ1, { ...doc, tipo: 'NF3E' })).toEqual({ falta: 'Informe o número, o CNPJ do emitente do documento.' })
+        expect(corpoDoDocumento(LUZ1, { ...doc, emitenteCnpj: '12.345' })).toEqual({ falta: 'Informe o CNPJ do emitente completo (ou deixe-o em branco) do documento.' })
+        // e a fatura com o CNPJ completo o leva
+        const comCnpj = corpoDoDocumento(LUZ1, { ...doc, emitenteCnpj: '44.444.444/0001-91' })
+        expect('corpo' in comCnpj && (comCnpj.corpo?.documento as Linha).emitenteCnpj).toBe('44.444.444/0001-91')
+    })
+
+    it('o boleto repetido sem CNPJ não é bloqueado: o aviso de possível duplicidade o acha pelo valor, a data e o fornecedor', () => {
+        const boleto: CandidatoDeDuplicidade = { id: 'b1', valor: 350, vencimento: '2026-12-27', pagoEm: null, descricao: 'Manutenção do ar', categoria: 'Manutenção',
+            referencia: { tipo: 'DOCUMENTO', rotulo: 'Boleto', numero: null, serie: null, emitente: 'Manutencao Ficticia', cnpj: null } }
+        const r = possiveisDuplicidades([{ valor: 350, data: '2026-12-27' }], [boleto], { fornecedor: 'Manutencao Ficticia', numero: null, cnpj: null })
+        expect(r.map((x) => [x.id, x.motivos])).toEqual([['b1', ['o fornecedor está na descrição']]])
+        expect(fraseDaDuplicidade(r[0])).toBe('Possível duplicidade com "Manutenção do ar" (Boleto · Manutencao Ficticia), R$ 350,00 em 27/12/2026 — o fornecedor está na descrição.')
+    })
+})
+
+describe('as rotas com nota antiga e comprovante', () => {
+    it('o quadro traz as notas antigas, marcadas, junto com o livro; a nota de compra dá o número e o fornecedor', async () => {
+        estado.db.cash_entries = [
+            despesa('ant1', { amount: 1000, due_date: '2026-12-10', paid_date: '2026-12-10', expense_group: 'CUSTO_PRODUTOS', purchase_invoice_id: 'pi1', valor_icms: 120, valor_pis: 16.5, valor_cofins: 76 }),
+            despesa('ant2', { amount: 500, due_date: '2026-12-20', paid_date: null, expense_group: 'CUSTO_PRODUTOS', valor_icms: 60 }),
+            despesa('fora', { amount: 500, due_date: '2026-12-20', paid_date: '2026-12-20', expense_group: 'DESPESA_FIXA', valor_icms: 60 }),
+        ]
+        estado.db.purchase_invoices = [{ id: 'pi1', tenant_id: T, invoice_number: '4512', supplier_name: 'Perfis Ficticios Ltda', supplier_document: '11111111000191' }]
+        estado.db.credito_lancamento = [{ id: 'novo', tenant_id: T, tributo: 'ICMS', valor: 30, momento: 'ENTRADA', status: 'APROPRIADO', competencia: '2026-12-06', ano_teste: false,
+            cash_entry_id: null, documento_id: null, estoque_nota_id: null }]
+        const r = await chamar(quadro, 'GET', undefined, { de: '2026-12-01', ate: '2026-12-31' })
+        expect(r.status).toBe(200)
+        const icms = (r.corpo.quadro as { linhas: Linha[] }).linhas.find((l) => l.tributo === 'ICMS') as Linha
+        expect([icms.entrada, icms.ids]).toEqual([150, expect.objectContaining({ entrada: ['novo', 'nota-antiga:ant1:ICMS'] })])
+        const pendentes = (r.corpo.quadro as { pendentes: Linha[] }).pendentes
+        expect(pendentes).toEqual([expect.objectContaining({ tributo: 'ICMS', aApropriar: 60, idsAApropriar: ['nota-antiga:ant2:ICMS'] })])
+        const ant = (r.corpo.linhas as LinhaComOrigem[]).find((l) => l.id === 'nota-antiga:ant1:ICMS')!
+        expect(ant.origem.notaAntiga).toEqual({ numero: '4512', fornecedor: 'Perfis Ficticios Ltda', cnpj: '11111111000191' })
+        expect((r.corpo.linhas as LinhaComOrigem[]).find((l) => l.id === 'novo')!.origem.notaAntiga).toBeNull()
+        expect((r.corpo.linhas as LinhaComOrigem[]).some((l) => String(l.id).includes('fora'))).toBe(false)
+    })
+
+    it('a conta com crédito no bloco antigo (sem nota de compra) não é "sem documento" e a seção diz nota antiga; a de zeros é sem documento', async () => {
+        estado.db.cash_entries = [
+            despesa('bloco', { due_date: '2026-12-10', valor_icms: 72 }),
+            despesa('zeros', { due_date: '2026-12-11', valor_icms: 0, valor_pis: 0 }),
+        ]
+        const r = await chamar(semDocumento, 'GET', undefined, { de: '2026-12-01', ate: '2026-12-31' })
+        expect((r.corpo.despesas as Linha[]).map((d) => d.id)).toEqual(['zeros'])
+        estado.db.cash_entries = [despesa(SEM_DOC, { valor_cofins: 3 })]
+        expect((await chamar(conta, 'GET', undefined, { id: SEM_DOC })).corpo).toMatchObject({ situacao: 'NOTA_DE_COMPRA_ANTIGA' })
+    })
+
+    it('a fatura sem número e sem CNPJ vai à função com os dois nulos', async () => {
+        const r = await chamar(documento, 'POST', { contaId: LUZ1, documento: { origem: 'MANUAL', tipo: 'FATURA', emitenteNome: 'Saneamento Ficticio', emitidaEm: '2026-12-03',
+            dataEntrada: '2026-12-04', destinacao: 'USO_CONSUMO', creditos: { CBS: 1.8 } } })
+        expect(r.status).toBe(200)
+        expect(estado.rpcs[0].args.p_doc).toMatchObject({ tipo: 'FATURA', numero: null, emitente_cnpj: null, emitente_nome: 'Saneamento Ficticio', creditos: { CBS: 1.8 } })
+    })
+
+    it('na duplicidade, o candidato com boleto sem número e sem CNPJ leva o rótulo do tipo e os nulos', async () => {
+        estado.db.cash_entries = [despesa('b1', { amount: 350, due_date: '2026-12-27', description: 'Manutenção do ar' })]
+        estado.db.despesa_documento = [{ tenant_id: T, cash_entry_id: 'b1', documento: { tipo: 'BOLETO', numero: null, serie: null, emitente_cnpj: null, emitente_nome: 'Manutencao Ficticia' }, nota: null }]
+        const r = await chamar(duplicidade, 'POST', { parcelas: [{ valor: 350, data: '2026-12-27' }], fornecedor: 'Manutencao Ficticia' })
+        expect((r.corpo.possiveis as Linha[]).map((x) => [x.id, x.referencia, x.motivos])).toEqual([['b1',
+            { tipo: 'DOCUMENTO', rotulo: 'Boleto', numero: null, serie: null, emitente: 'Manutencao Ficticia', cnpj: null }, ['o fornecedor está na descrição']]])
     })
 })

@@ -9,7 +9,11 @@
  */
 import { sugerirVinculos, type LancamentoCandidato } from '@/utils/estoque/condicao-de-pagamento'
 
-export type ReferenciaDoCandidato = { tipo: 'NOTA_DE_MATERIAL' | 'DOCUMENTO'; numero: string; serie: string | null; emitente: string | null; cnpj: string | null }
+/**
+ * A nota ou o documento do candidato. `numero` e `cnpj` são nulos no comprovante que não é nota (fatura, boleto, cupom, recibo) quando não os tem;
+ * `rotulo` é o tipo do documento por extenso ("Boleto"), para a frase.
+ */
+export type ReferenciaDoCandidato = { tipo: 'NOTA_DE_MATERIAL' | 'DOCUMENTO'; rotulo?: string; numero: string | null; serie: string | null; emitente: string | null; cnpj: string | null }
 export type CandidatoDeDuplicidade = LancamentoCandidato & { referencia: ReferenciaDoCandidato | null }
 export type PossivelDuplicidade = CandidatoDeDuplicidade & { pontos: number; motivos: string[]; parcela: number }
 
@@ -22,7 +26,8 @@ export function possiveisDuplicidades(
     // a referência (a nota ou o documento) entra no texto comparado, para que o fornecedor e o número dela contem como os da descrição
     const comTexto = candidatos.map((c) => ({
         ...c,
-        descricao: [c.descricao, c.referencia && `NF ${c.referencia.numero}${c.referencia.serie ? `-${c.referencia.serie}` : ''} ${c.referencia.emitente ?? ''}`].filter(Boolean).join(' · '),
+        descricao: [c.descricao, c.referencia && [c.referencia.numero !== null && `NF ${c.referencia.numero}${c.referencia.serie ? `-${c.referencia.serie}` : ''}`, c.referencia.emitente]
+            .filter(Boolean).join(' ')].filter(Boolean).join(' · '),
     }))
     const sugestoes = sugerirVinculos(parcelas.map((p) => ({ vencimento: p.data, valor: p.valor })), comTexto, { numero: ident.numero ?? '', fornecedor: ident.fornecedor ?? '' })
     const saida = new Map<string, PossivelDuplicidade>()
@@ -44,6 +49,7 @@ export function fraseDaDuplicidade(d: PossivelDuplicidade): string {
     const data = d.pagoEm ?? d.vencimento
     const brl = `R$ ${d.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     const quando = data ? ` em ${data.split('-').reverse().join('/')}` : ''
-    const ref = d.referencia ? ` (${d.referencia.tipo === 'NOTA_DE_MATERIAL' ? 'parcela da NF' : 'documento'} ${d.referencia.numero}${d.referencia.emitente ? ` · ${d.referencia.emitente}` : ''})` : ''
+    const qual = d.referencia ? (d.referencia.tipo === 'NOTA_DE_MATERIAL' ? 'parcela da NF' : d.referencia.rotulo ?? 'documento') : ''
+    const ref = d.referencia ? ` (${[qual, d.referencia.numero].filter(Boolean).join(' ')}${d.referencia.emitente ? ` · ${d.referencia.emitente}` : ''})` : ''
     return `Possível duplicidade com "${d.descricao ?? 'lançamento sem descrição'}"${ref}, ${brl}${quando}${d.motivos.length ? ` — ${d.motivos.join('; ')}` : ''}.`
 }

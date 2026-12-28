@@ -35,10 +35,20 @@ export function ehAnoDeTeste(tributo: TributoDaSecao, emitidaEm: string | null):
     return (tributo === 'CBS' || tributo === 'IBS') && !!emitidaEm && emitidaEm.slice(0, 4) === '2026'
 }
 
-export const TIPOS_DE_DOCUMENTO = ['NFE', 'NFSE', 'NF3E', 'NFCOM', 'OUTRO'] as const
+/**
+ * Os tipos de documento: as NOTAS FISCAIS (NF-e, NFS-e, NF3e, NFCom), que exigem o número e o CNPJ do emitente, e os COMPROVANTES QUE NÃO SÃO
+ * NOTA (dono do produto, 28/12/2026: "não necessariamente precisa ser uma nota fiscal. Pode ser um valor que estabeleça um custo, tipo uma conta
+ * de luz [...] é como um boleto, um cupom, que vai ser pago, mas dentro dele vai ter o benefício do crédito"): fatura de consumo, boleto, cupom,
+ * recibo e outro, com o número e o CNPJ opcionais. O crédito digitado de qualquer um deles segue a mesma regra (matriz, momento, IS, 2026).
+ */
+export const TIPOS_DE_DOCUMENTO = ['NFE', 'NFSE', 'NF3E', 'NFCOM', 'FATURA', 'BOLETO', 'CUPOM', 'RECIBO', 'OUTRO'] as const
 export type TipoDeDocumento = (typeof TIPOS_DE_DOCUMENTO)[number]
+export const NOTAS_FISCAIS: readonly TipoDeDocumento[] = ['NFE', 'NFSE', 'NF3E', 'NFCOM']
+/** A nota fiscal exige o número e o CNPJ do emitente; o comprovante que não é nota, não (a migração tem a mesma restrição). */
+export const exigeNumeroECnpj = (tipo: TipoDeDocumento): boolean => NOTAS_FISCAIS.includes(tipo)
 export const ROTULO_DO_TIPO: Readonly<Record<TipoDeDocumento, string>> = {
-    NFE: 'NF-e', NFSE: 'NFS-e (serviço)', NF3E: 'NF3e (energia)', NFCOM: 'NFCom (telecom)', OUTRO: 'Outro documento',
+    NFE: 'NF-e', NFSE: 'NFS-e (serviço)', NF3E: 'NF3e (energia)', NFCOM: 'NFCom (telecom)',
+    FATURA: 'Conta de consumo / fatura', BOLETO: 'Boleto', CUPOM: 'Cupom', RECIBO: 'Recibo', OUTRO: 'Outro comprovante',
 }
 export const DESTINACOES: readonly DestinacaoItem[] = ['USO_CONSUMO', 'INSUMO', 'REVENDA', 'ATIVO_IMOBILIZADO']
 export const ROTULO_DA_DESTINACAO: Readonly<Record<DestinacaoItem, string>> = {

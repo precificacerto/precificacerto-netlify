@@ -6,7 +6,7 @@
  */
 import { dataValidaIso } from '@/utils/estoque/validacao'
 import type { DestinacaoItem } from '@/utils/custo-liquido-do-item'
-import { DESTINACOES, RECUSA_DO_IS, TIPOS_DE_DOCUMENTO, TRIBUTOS_DA_SECAO, documentoDoEmitente, type CreditosInformados, type TipoDeDocumento } from './credito-da-despesa'
+import { DESTINACOES, RECUSA_DO_IS, ROTULO_DO_TIPO, TIPOS_DE_DOCUMENTO, TRIBUTOS_DA_SECAO, documentoDoEmitente, exigeNumeroECnpj, type CreditosInformados, type TipoDeDocumento } from './credito-da-despesa'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string }
@@ -40,7 +40,7 @@ export function validarCreditos(v: unknown): Resultado<CreditosInformados> {
 }
 
 export type DocumentoManual = {
-    origem: 'MANUAL'; tipo: TipoDeDocumento; chave: string | null; numero: string; serie: string | null; emitenteCnpj: string; emitenteNome: string | null
+    origem: 'MANUAL'; tipo: TipoDeDocumento; chave: string | null; numero: string | null; serie: string | null; emitenteCnpj: string | null; emitenteNome: string | null
     emitidaEm: string; dataEntrada: string; valorTotal: number | null; destinacao: DestinacaoItem; creditos: CreditosInformados
 }
 export type DocumentoDoXml = { origem: 'XML'; xml: string; dataEntrada: string; destinacao: DestinacaoItem; creditos: CreditosInformados }
@@ -116,12 +116,21 @@ export function validarPedidoDeDocumento(corpo: unknown, hoje: string): Resultad
         chave = typeof d.chave === 'string' ? d.chave.replace(/\s/g, '') : ''
         if (!/^[0-9]{44}$/.test(chave)) return { ok: false, erro: 'documento.chave: os 44 dígitos da chave de acesso.' }
     }
-    const numero = texto(d.numero, 1, 60)
-    if (!numero) return { ok: false, erro: 'documento.numero: o número do documento (1 a 60 caracteres).' }
+    const tipo = d.tipo as TipoDeDocumento
+    // a nota fiscal exige o número e o CNPJ; o comprovante que não é nota (fatura, boleto, cupom, recibo, outro) os aceita ausentes (nulos)
+    const vazio = (v: unknown) => v === undefined || v === null || v === ''
+    let numero: string | null = null
+    if (!vazio(d.numero) || exigeNumeroECnpj(tipo)) {
+        numero = texto(d.numero, 1, 60)
+        if (!numero) return { ok: false, erro: `documento.numero: o número do documento (1 a 60 caracteres)${exigeNumeroECnpj(tipo) ? `: a ${ROTULO_DO_TIPO[tipo]} tem número` : ''}.` }
+    }
     let serie: string | null = null
     if (d.serie !== undefined && d.serie !== null && d.serie !== '') { serie = texto(d.serie, 1, 10); if (!serie) return { ok: false, erro: 'documento.serie: de 1 a 10 caracteres.' } }
-    const emitenteCnpj = typeof d.emitenteCnpj === 'string' ? documentoDoEmitente(d.emitenteCnpj) : null
-    if (!emitenteCnpj) return { ok: false, erro: 'documento.emitenteCnpj: o CNPJ (14 dígitos) ou o CPF (11) do emitente.' }
+    let emitenteCnpj: string | null = null
+    if (!vazio(d.emitenteCnpj) || exigeNumeroECnpj(tipo)) {
+        emitenteCnpj = typeof d.emitenteCnpj === 'string' ? documentoDoEmitente(d.emitenteCnpj) : null
+        if (!emitenteCnpj) return { ok: false, erro: 'documento.emitenteCnpj: o CNPJ (14 dígitos) ou o CPF (11) do emitente.' }
+    }
     let emitenteNome: string | null = null
     if (d.emitenteNome !== undefined && d.emitenteNome !== null && d.emitenteNome !== '') { emitenteNome = texto(d.emitenteNome, 1, 200); if (!emitenteNome) return { ok: false, erro: 'documento.emitenteNome: até 200 caracteres.' } }
     const emitidaEm = dataValidaIso(d.emitidaEm)
@@ -134,7 +143,7 @@ export function validarPedidoDeDocumento(corpo: unknown, hoje: string): Resultad
     if (d.valorTotal !== undefined && d.valorTotal !== null) { valorTotal = centavos(d.valorTotal); if (valorTotal === null) return { ok: false, erro: 'documento.valorTotal: positivo, em centavos.' } }
     return {
         ok: true,
-        valor: { contaId: corpo.contaId, anexo: anexo.valor, documento: { origem: 'MANUAL', tipo: d.tipo as TipoDeDocumento, chave, numero, serie, emitenteCnpj, emitenteNome, emitidaEm, valorTotal, ...dd.valor, creditos: creditos.valor } },
+        valor: { contaId: corpo.contaId, anexo: anexo.valor, documento: { origem: 'MANUAL', tipo, chave, numero, serie, emitenteCnpj, emitenteNome, emitidaEm, valorTotal, ...dd.valor, creditos: creditos.valor } },
     }
 }
 

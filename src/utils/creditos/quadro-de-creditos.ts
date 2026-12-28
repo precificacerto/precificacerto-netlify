@@ -19,7 +19,12 @@ import { resumirLivro, type LinhaDoLivro, type TributoDoLivro } from './livro-de
 
 export type OrigemDoCredito = {
     conta: { id: string; descricao: string | null; vencimento: string | null; valor: number; pagoEm: string | null; parcela: number | null; de: number | null } | null
-    documento: { tipo: string; numero: string; serie: string | null; chave: string | null; emitenteCnpj: string | null; emitenteNome: string | null } | null
+    documento: { tipo: string; numero: string | null; serie: string | null; chave: string | null; emitenteCnpj: string | null; emitenteNome: string | null } | null
+    /**
+     * Não nulo = a linha é de NOTA ANTIGA (o crédito do bloco fiscal antigo, `creditos-das-notas-antigas.ts`), somente leitura; o número, o
+     * fornecedor e o CNPJ da nota de compra, cada um nulo quando a nota não os tem.
+     */
+    notaAntiga: { numero: string | null; fornecedor: string | null; cnpj: string | null } | null
 }
 export type LinhaComOrigem = LinhaDoLivro & { id: string; origem: OrigemDoCredito }
 

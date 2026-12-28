@@ -19,6 +19,8 @@ import { conferirPelaMatriz, matrizDaDespesa } from '@/utils/creditos/credito-da
 import { lerDocumentoDoXml } from '@/utils/creditos/documento-do-xml'
 import { possiveisDuplicidades, type CandidatoDeDuplicidade, type PossivelDuplicidade, type ReferenciaDoCandidato } from '@/utils/creditos/duplicidade'
 import type { LinhaComOrigem } from '@/utils/creditos/quadro-de-creditos'
+import { linhasDasNotasAntigas, type ContaDaNotaAntiga } from '@/utils/creditos/creditos-das-notas-antigas'
+import { ROTULO_DO_TIPO, type TipoDeDocumento } from '@/utils/creditos/credito-da-despesa'
 import type { PedidoDeDocumento, PedidoDeDuplicidade } from '@/utils/creditos/validacao-dos-creditos'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
@@ -111,12 +113,16 @@ export type CreditoDaConta = { id: string; tributo: string; valor: number; momen
 export type SecaoDaConta = {
     situacao: SituacaoDoDocumento
     parcelas: Array<{ id: string; numero: number | null; valor: number; vencimento: string | null; pagoEm: string | null }>
-    documento: { tipo: string; numero: string; serie: string | null; chave: string | null; emitenteCnpj: string | null; emitenteNome: string | null; emitidaEm: string | null
+    documento: { tipo: string; numero: string | null; serie: string | null; chave: string | null; emitenteCnpj: string | null; emitenteNome: string | null; emitidaEm: string | null
         dataEntrada: string | null; valorTotal: number | null; destinacao: string | null; anexoNome: string | null; anexoUrl: string | null } | null
     creditos: CreditoDaConta[]
 }
 
-const COLUNAS_DA_CONTA = 'id, amount, due_date, paid_date, description, installment_group_id, installment_number, installment_total, purchase_invoice_id, is_active, reversed_at, expense_category, expense_group'
+/** As colunas do crédito que o bloco fiscal antigo grava na própria conta (o que a DRE lê). */
+const VALORES_DO_BLOCO_ANTIGO = ['valor_icms', 'valor_pis', 'valor_cofins', 'valor_ipi', 'valor_cbs', 'valor_ibs'] as const
+const COLUNAS_DA_CONTA = `id, amount, due_date, paid_date, description, installment_group_id, installment_number, installment_total, purchase_invoice_id, is_active, reversed_at, expense_category, expense_group, ${VALORES_DO_BLOCO_ANTIGO.join(', ')}`
+/** A conta tem crédito de NOTA ANTIGA: a nota de compra (`purchase_invoices`) ou algum `valor_*` diferente de zero (a mesma regra da função do banco). */
+const temCreditoAntigo = (c: Record<string, unknown>) => !!c.purchase_invoice_id || VALORES_DO_BLOCO_ANTIGO.some((k) => { const v = Number(c[k] ?? 0); return Number.isFinite(v) && v !== 0 })
 const COLUNAS_DO_LIVRO = 'id, tributo, valor, momento, status, competencia, ano_teste, cash_entry_id, documento_tipo, documento_id, estoque_nota_id'
 const credito = (l: Record<string, unknown>): CreditoDaConta => ({ id: String(l.id), tributo: String(l.tributo), valor: num(l.valor), momento: String(l.momento), status: String(l.status),
     competencia: (l.competencia as string | null) ?? null, anoTeste: l.ano_teste === true, lancamento: (l.cash_entry_id as string | null) ?? null })
@@ -157,7 +163,7 @@ export async function lerSecaoDaConta(tenantId: string, contaId: string): Promis
         }
         return {
             situacao: 'DOCUMENTO', parcelas,
-            documento: { tipo: String(d.tipo), numero: String(d.numero), serie: (d.serie as string | null) ?? null, chave: (d.chave as string | null) ?? null, emitenteCnpj: String(d.emitente_cnpj),
+            documento: { tipo: String(d.tipo), numero: (d.numero as string | null) ?? null, serie: (d.serie as string | null) ?? null, chave: (d.chave as string | null) ?? null, emitenteCnpj: (d.emitente_cnpj as string | null) ?? null,
                 emitenteNome: (d.emitente_nome as string | null) ?? null, emitidaEm: String(d.emitida_em), dataEntrada: String(d.data_entrada),
                 valorTotal: d.valor_total === null ? null : num(d.valor_total), destinacao: String(d.destinacao), anexoNome: (d.anexo_nome as string | null) ?? null, anexoUrl },
             creditos: [...daEntrada, ...creditos.filter((c) => !daEntrada.some((e) => e.id === c.id))],
@@ -177,7 +183,7 @@ export async function lerSecaoDaConta(tenantId: string, contaId: string): Promis
             creditos: [...daEntrada, ...creditos],
         }
     }
-    if (serie.some((x) => x.purchase_invoice_id)) return { situacao: 'NOTA_DE_COMPRA_ANTIGA', parcelas, documento: null, creditos }
+    if (serie.some(temCreditoAntigo)) return { situacao: 'NOTA_DE_COMPRA_ANTIGA', parcelas, documento: null, creditos }
     return { situacao: 'SEM_DOCUMENTO', parcelas, documento: null, creditos }
 }
 
@@ -186,7 +192,7 @@ export async function lerSecaoDaConta(tenantId: string, contaId: string): Promis
 export type DespesaSemDocumento = { id: string; descricao: string | null; valor: number; vencimento: string | null; pagoEm: string | null; categoria: string | null; grupo: string | null
     parcela: number | null; de: number | null }
 
-/** As despesas do período (pelo vencimento) sem documento fiscal: nem ligação, nem parcela de nota, nem nota de compra antiga. */
+/** As despesas do período (pelo vencimento) sem documento fiscal: nem ligação, nem parcela de nota, nem nota de compra antiga (nem crédito no bloco antigo). */
 export async function lerSemDocumento(tenantId: string, de: string, ate: string): Promise<DespesaSemDocumento[]> {
     const l = await lerTudo<Record<string, unknown>>('cash_entries', (a, b) => db().from('cash_entries').select(`${COLUNAS_DA_CONTA}, reversal_of_entry_id`).eq('tenant_id', tenantId).eq('type', 'EXPENSE')
         .gte('due_date', de).lte('due_date', ate).not('is_active', 'is', false).is('reversed_at', null).is('reversal_of_entry_id', null).is('purchase_invoice_id', null)
@@ -196,7 +202,7 @@ export async function lerSemDocumento(tenantId: string, de: string, ate: string)
         ...(await emLotes(ids, async (lote) => conferir('despesa_documento', await db().from('despesa_documento').select('cash_entry_id').eq('tenant_id', tenantId).in('cash_entry_id', lote)) as Array<{ cash_entry_id: string }>)).map((x) => x.cash_entry_id),
         ...(await emLotes(ids, async (lote) => conferir('estoque_nota_parcela', await db().from('estoque_nota_parcela').select('cash_entry_id').eq('tenant_id', tenantId).in('cash_entry_id', lote)) as Array<{ cash_entry_id: string }>)).map((x) => x.cash_entry_id),
     ])
-    return l.filter((x) => !comDocumento.has(String(x.id))).map((x) => ({
+    return l.filter((x) => !comDocumento.has(String(x.id)) && !temCreditoAntigo(x)).map((x) => ({
         id: String(x.id), descricao: (x.description as string | null) ?? null, valor: num(x.amount), vencimento: (x.due_date as string | null) ?? null, pagoEm: (x.paid_date as string | null) ?? null,
         categoria: (x.expense_category as string | null) ?? null, grupo: (x.expense_group as string | null) ?? null,
         parcela: (x.installment_number as number | null) ?? null, de: (x.installment_total as number | null) ?? null,
@@ -217,11 +223,12 @@ async function lerReferencias(tenantId: string, ids: readonly string[]): Promise
         .select('cash_entry_id, nota:estoque_nota(numero, serie, fornecedor:estoque_fornecedor(cnpj, razao_social))').eq('tenant_id', tenantId).in('cash_entry_id', lote)) as Array<Record<string, unknown>>)
     for (const p of parcelas) { const r = notaDe(p.nota as Record<string, unknown> | null); if (r) saida.set(String(p.cash_entry_id), r) }
     const ligacoes = await emLotes(ids, async (lote) => conferir('despesa_documento', await db().from('despesa_documento')
-        .select('cash_entry_id, documento:documento_fiscal(numero, serie, emitente_cnpj, emitente_nome), nota:estoque_nota(numero, serie, fornecedor:estoque_fornecedor(cnpj, razao_social))')
+        .select('cash_entry_id, documento:documento_fiscal(tipo, numero, serie, emitente_cnpj, emitente_nome), nota:estoque_nota(numero, serie, fornecedor:estoque_fornecedor(cnpj, razao_social))')
         .eq('tenant_id', tenantId).in('cash_entry_id', lote)) as Array<Record<string, unknown>>)
     for (const l of ligacoes) {
         const d = l.documento as Record<string, unknown> | null
-        const r = d ? { tipo: 'DOCUMENTO' as const, numero: String(d.numero), serie: (d.serie as string | null) ?? null, emitente: (d.emitente_nome as string | null) ?? null, cnpj: String(d.emitente_cnpj) }
+        const r = d ? { tipo: 'DOCUMENTO' as const, rotulo: ROTULO_DO_TIPO[d.tipo as TipoDeDocumento] ?? String(d.tipo), numero: (d.numero as string | null) ?? null,
+            serie: (d.serie as string | null) ?? null, emitente: (d.emitente_nome as string | null) ?? null, cnpj: (d.emitente_cnpj as string | null) ?? null }
             : notaDe(l.nota as Record<string, unknown> | null)
         if (r) saida.set(String(l.cash_entry_id), r)
     }
@@ -293,11 +300,37 @@ export async function lerLinhasDoQuadro(tenantId: string, ate: string): Promise<
             origem: {
                 conta: c ? { id: String(c.id), descricao: (c.description as string | null) ?? null, vencimento: (c.due_date as string | null) ?? null, valor: num(c.amount), pagoEm: (c.paid_date as string | null) ?? null,
                     parcela: (c.installment_number as number | null) ?? null, de: (c.installment_total as number | null) ?? null } : null,
-                documento: d ? { tipo: String(d.tipo), numero: String(d.numero), serie: (d.serie as string | null) ?? null, chave: (d.chave as string | null) ?? null, emitenteCnpj: String(d.emitente_cnpj),
-                    emitenteNome: (d.emitente_nome as string | null) ?? null }
+                documento: d ? { tipo: String(d.tipo), numero: (d.numero as string | null) ?? null, serie: (d.serie as string | null) ?? null, chave: (d.chave as string | null) ?? null,
+                    emitenteCnpj: (d.emitente_cnpj as string | null) ?? null, emitenteNome: (d.emitente_nome as string | null) ?? null }
                     : n ? { tipo: 'NFE', numero: String(n.numero), serie: String(n.serie), chave: (n.chave as string | null) ?? null, emitenteCnpj: f?.cnpj ?? null, emitenteNome: f?.razao_social ?? null } : null,
+                notaAntiga: null as LinhaComOrigem['origem']['notaAntiga'],
             },
         }
     })
 }
 
+/**
+ * As linhas das NOTAS ANTIGAS (o crédito do bloco fiscal antigo, lido de onde a DRE lê: as colunas `valor_*` da conta) até `ate`, somente
+ * leitura. O filtro e as funções são os da DRE (`creditos-das-notas-antigas.ts`); aqui só a leitura, no tenant do chamador, e o regime dele.
+ */
+export async function lerLinhasDasNotasAntigas(tenantId: string, ate: string): Promise<LinhaComOrigem[]> {
+    const { fiscal } = await lerContextoFiscal(tenantId)
+    const l = await lerTudo<Record<string, unknown>>('cash_entries', (a, b) => db().from('cash_entries')
+        .select(`id, amount, due_date, paid_date, description, installment_number, installment_total, is_active, expense_group, purchase_invoice_id, ${VALORES_DO_BLOCO_ANTIGO.join(', ')}`)
+        .eq('tenant_id', tenantId).eq('type', 'EXPENSE').eq('expense_group', 'CUSTO_PRODUTOS').eq('is_active', true).lte('due_date', ate)
+        .or(VALORES_DO_BLOCO_ANTIGO.map((k) => `${k}.not.is.null`).join(',')).order('id').range(a, b))
+    const notas = new Map((await emLotes(l.map((x) => x.purchase_invoice_id).filter(Boolean) as string[], async (lote) => conferir('purchase_invoices', await db().from('purchase_invoices')
+        .select('id, invoice_number, supplier_name, supplier_document').eq('tenant_id', tenantId).in('id', lote)) as Array<Record<string, unknown>>)).map((n) => [String(n.id), n]))
+    const contas: ContaDaNotaAntiga[] = l.map((x) => {
+        const n = x.purchase_invoice_id ? notas.get(String(x.purchase_invoice_id)) : undefined
+        return {
+            id: String(x.id), descricao: (x.description as string | null) ?? null, valor: num(x.amount), vencimento: (x.due_date as string | null) ?? null, pagoEm: (x.paid_date as string | null) ?? null,
+            parcela: (x.installment_number as number | null) ?? null, de: (x.installment_total as number | null) ?? null, ativa: (x.is_active as boolean | null) ?? null,
+            grupo: (x.expense_group as string | null) ?? null,
+            tributos: { icms: x.valor_icms as number | null, pis: x.valor_pis as number | null, cofins: x.valor_cofins as number | null, ipi: x.valor_ipi as number | null,
+                cbs: x.valor_cbs as number | null, ibs: x.valor_ibs as number | null },
+            nota: n ? { id: String(n.id), numero: (n.invoice_number as string | null) ?? null, fornecedor: (n.supplier_name as string | null) ?? null, cnpj: (n.supplier_document as string | null) ?? null } : null,
+        }
+    })
+    return linhasDasNotasAntigas(contas, fiscal.regime)
+}

@@ -14,7 +14,7 @@ import { PaperClipOutlined, UploadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
     AVISO_DEVERIA_HAVER_NOTA, AVISO_SEM_DOCUMENTO, DESTINACOES, MOMENTO_DO_TRIBUTO, ROTULO_ANO_DE_TESTE, ROTULO_DA_DESTINACAO, ROTULO_DO_TIPO, TIPOS_DE_DOCUMENTO,
-    TRIBUTOS_DA_SECAO, ehAnoDeTeste, fatiasPorParcela, type MatrizDaDespesa, type TributoDaSecao,
+    TRIBUTOS_DA_SECAO, ehAnoDeTeste, exigeNumeroECnpj, fatiasPorParcela, type MatrizDaDespesa, type TributoDaSecao,
 } from '@/utils/creditos/credito-da-despesa'
 import { SEM_DOCUMENTO, corpoDoDocumento, documentoManualVazio, emissaoDe, linhasHabilitadas, type DocumentoDaSecao } from '@/utils/creditos/documento-da-secao'
 import type { DocumentoLido } from '@/utils/creditos/documento-do-xml'
@@ -149,14 +149,20 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
 
             {valor.modo === 'MANUAL' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
-                    <Select value={valor.tipo} onChange={(tipo) => onChange({ ...valor, tipo })} options={TIPOS_DE_DOCUMENTO.map((t) => ({ value: t, label: ROTULO_DO_TIPO[t] }))} />
-                    <Input placeholder="Número" value={valor.numero} onChange={(e) => onChange({ ...valor, numero: e.target.value })} maxLength={60} />
+                    <Select aria-label="Tipo do documento" value={valor.tipo} onChange={(tipo) => onChange({ ...valor, tipo })} options={TIPOS_DE_DOCUMENTO.map((t) => ({ value: t, label: ROTULO_DO_TIPO[t] }))} />
+                    <Input placeholder={exigeNumeroECnpj(valor.tipo) ? 'Número' : 'Número (opcional)'} value={valor.numero} onChange={(e) => onChange({ ...valor, numero: e.target.value })} maxLength={60} />
                     <Input placeholder="Série (opcional)" value={valor.serie} onChange={(e) => onChange({ ...valor, serie: e.target.value })} maxLength={10} />
-                    <Input placeholder="CNPJ do emitente" value={valor.emitenteCnpj} onChange={(e) => onChange({ ...valor, emitenteCnpj: e.target.value })} maxLength={18} />
+                    <Input placeholder={exigeNumeroECnpj(valor.tipo) ? 'CNPJ do emitente' : 'CNPJ do emitente (opcional)'} value={valor.emitenteCnpj} onChange={(e) => onChange({ ...valor, emitenteCnpj: e.target.value })} maxLength={18} />
                     <Input placeholder="Emitente (opcional)" value={valor.emitenteNome} onChange={(e) => onChange({ ...valor, emitenteNome: e.target.value })} maxLength={200} />
                     <Input placeholder="Chave de acesso (opcional, 44 dígitos)" value={valor.chave} onChange={(e) => onChange({ ...valor, chave: e.target.value })} maxLength={60} />
                     <DatePicker placeholder="Emissão" format="DD/MM/YYYY" value={valor.emitidaEm ? dayjs(valor.emitidaEm) : null} onChange={(d) => onChange({ ...valor, emitidaEm: d ? d.format('YYYY-MM-DD') : null })} />
                     <InputNumber placeholder="Total do documento" style={{ width: '100%' }} min={0} precision={2} value={valor.valorTotal ?? undefined} onChange={(v) => onChange({ ...valor, valorTotal: typeof v === 'number' && v > 0 ? v : null })} />
+                </div>
+            )}
+            {valor.modo === 'MANUAL' && !exigeNumeroECnpj(valor.tipo) && (
+                <div data-testid="comprovante-sem-nota" style={{ fontSize: 12, color: '#94a3b8' }}>
+                    {ROTULO_DO_TIPO[valor.tipo]}: não precisa ser nota fiscal. O número e o CNPJ do emitente são opcionais; o crédito informado abaixo segue a mesma regra.
+                    Sem CNPJ e número, a repetição não é bloqueada: ao salvar, aparece o aviso de possível duplicidade (mesmo valor, data e fornecedor).
                 </div>
             )}
             {valor.modo === 'MANUAL' && (
@@ -222,7 +228,7 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
 export type SecaoDaContaLida = {
     situacao: 'SEM_DOCUMENTO' | 'DOCUMENTO' | 'NOTA_DE_MATERIAL' | 'PARCELA_DE_NOTA' | 'NOTA_DE_COMPRA_ANTIGA'
     parcelas: Array<{ id: string; numero: number | null; valor: number; vencimento: string | null; pagoEm: string | null }>
-    documento: { tipo: string; numero: string; serie: string | null; emitenteCnpj: string | null; emitenteNome: string | null; emitidaEm: string | null; dataEntrada: string | null
+    documento: { tipo: string; numero: string | null; serie: string | null; emitenteCnpj: string | null; emitenteNome: string | null; emitidaEm: string | null; dataEntrada: string | null
         valorTotal: number | null; anexoNome: string | null; anexoUrl: string | null } | null
     creditos: Array<{ id: string; tributo: string; valor: number; momento: string; status: string; competencia: string | null; anoTeste: boolean; lancamento: string | null }>
 }
@@ -288,11 +294,11 @@ export function SecaoCreditosDaConta({ contaId, podeEditar }: { contaId: string;
                 <Alert type="warning" showIcon message={AVISO_SEM_DOCUMENTO}
                     action={podeEditar ? <Button size="small" onClick={() => setAberto(true)}>Vincular documento</Button> : undefined} />
             )}
-            {s.situacao === 'NOTA_DE_COMPRA_ANTIGA' && <Alert type="info" showIcon message="Os créditos desta conta estão na nota de compra do Fluxo de Caixa (Fiscal › Créditos)." />}
+            {s.situacao === 'NOTA_DE_COMPRA_ANTIGA' && <Alert type="info" showIcon message="Os créditos desta conta são de nota antiga (o bloco fiscal do Fluxo de Caixa, Fiscal › Créditos): ficam como estão e aparecem em Financeiro › Créditos de impostos." />}
             {s.documento && (
                 <div style={{ fontSize: 13 }}>
-                    {s.situacao === 'PARCELA_DE_NOTA' ? 'Parcela da ' : ''}{ROTULO_DO_TIPO[s.documento.tipo as keyof typeof ROTULO_DO_TIPO] ?? s.documento.tipo} {s.documento.numero}{s.documento.serie ? `-${s.documento.serie}` : ''}
-                    {' · '}{s.documento.emitenteNome ?? s.documento.emitenteCnpj} · emissão {dataBr(s.documento.emitidaEm)} · entrada {dataBr(s.documento.dataEntrada)}
+                    {s.situacao === 'PARCELA_DE_NOTA' ? 'Parcela da ' : ''}{ROTULO_DO_TIPO[s.documento.tipo as keyof typeof ROTULO_DO_TIPO] ?? s.documento.tipo}{s.documento.numero ? ` ${s.documento.numero}` : ''}{s.documento.numero && s.documento.serie ? `-${s.documento.serie}` : ''}
+                    {(s.documento.emitenteNome ?? s.documento.emitenteCnpj) ? ` · ${s.documento.emitenteNome ?? s.documento.emitenteCnpj}` : ''} · emissão {dataBr(s.documento.emitidaEm)} · entrada {dataBr(s.documento.dataEntrada)}
                     {s.documento.anexoUrl && <> · <a href={s.documento.anexoUrl} target="_blank" rel="noopener noreferrer">{s.documento.anexoNome}</a></>}
                 </div>
             )}

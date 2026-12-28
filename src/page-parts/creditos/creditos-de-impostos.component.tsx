@@ -5,6 +5,8 @@
  *    disponível; abaixo, o que está a apropriar (CBS e IBS esperando a baixa de cada parcela) e o ANO DE TESTE (CBS e IBS de 2026, sem efeito).
  *    Clicar num valor mostra a origem: a conta a pagar, a parcela, o documento e o fornecedor. O botão "Gerar PDF" imprime a tela numa folha
  *    BRANCA A4 paisagem (a mesma regra do PCP); a tela continua no tema escuro.
+ *    Entram também as NOTAS ANTIGAS (o crédito que o bloco fiscal antigo gravou, o mesmo que a DRE considera), marcadas "Nota antiga" e somente
+ *    leitura (dono do produto, 28/12/2026: "permanece o que foi identificado já como crédito das notas antigas").
  *  - LANÇAMENTOS SEM DOCUMENTO: as despesas do mês sem documento fiscal, com "Vincular documento".
  * A tela não calcula: o quadro vem pronto da rota (`montarQuadro`, sobre `resumirLivro`).
  */
@@ -12,7 +14,8 @@ import React, { useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Alert, Button, Empty, Modal, Table, Tabs, Tag } from 'antd'
 import type { LinhaComOrigem, LinhaDoQuadro, Quadro } from '@/utils/creditos/quadro-de-creditos'
-import { AVISO_SEM_DOCUMENTO, ROTULO_ANO_DE_TESTE } from '@/utils/creditos/credito-da-despesa'
+import { AVISO_SEM_DOCUMENTO, ROTULO_ANO_DE_TESTE, ROTULO_DO_TIPO, type TipoDeDocumento } from '@/utils/creditos/credito-da-despesa'
+import { EXPLICACAO_DA_NOTA_ANTIGA, ROTULO_DA_NOTA_ANTIGA } from '@/utils/creditos/creditos-das-notas-antigas'
 
 export type DespesaSemDocumento = { id: string; descricao: string | null; valor: number; vencimento: string | null; pagoEm: string | null; categoria: string | null; parcela: number | null; de: number | null }
 
@@ -48,6 +51,19 @@ function Valor({ valor, ids, abrir }: { valor: number; ids: string[] | undefined
     return <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} data-valor-do-quadro="" onClick={() => abrir(ids)}>{brl(valor)}</Button>
 }
 
+/** O documento de uma linha, por extenso: o tipo, o número e o emitente que existirem (o que falta é omitido, nunca um default). */
+export function documentoPorExtenso(l: LinhaComOrigem): string {
+    if (l.origem.notaAntiga) {
+        const n = l.origem.notaAntiga
+        return [ROTULO_DA_NOTA_ANTIGA, n.numero && `nº ${n.numero}`].filter(Boolean).join(' ') + ((n.fornecedor ?? n.cnpj) ? ` · ${n.fornecedor ?? n.cnpj}` : '')
+    }
+    const d = l.origem.documento
+    if (!d) return '—'
+    const tipo = ROTULO_DO_TIPO[d.tipo as TipoDeDocumento] ?? d.tipo
+    const quem = d.emitenteNome ?? d.emitenteCnpj
+    return `${[tipo, d.numero && `${d.numero}${d.serie ? `-${d.serie}` : ''}`].filter(Boolean).join(' ')}${quem ? ` · ${quem}` : ''}`
+}
+
 export function OrigemDosCreditos({ linhas }: { linhas: LinhaComOrigem[] }) {
     return (
         <Table size="small" pagination={false} rowKey="id" dataSource={linhas}
@@ -59,10 +75,13 @@ export function OrigemDosCreditos({ linhas }: { linhas: LinhaComOrigem[] }) {
                 { title: 'Conta a pagar', key: 'conta', render: (_: unknown, l: LinhaComOrigem) => (l.origem.conta
                     ? `${l.origem.conta.descricao ?? 'sem descrição'}${l.origem.conta.parcela && l.origem.conta.de ? ` (parcela ${l.origem.conta.parcela}/${l.origem.conta.de})` : ''} · ${brl(l.origem.conta.valor)} · vence ${dataBr(l.origem.conta.vencimento)}${l.origem.conta.pagoEm ? ` · paga ${dataBr(l.origem.conta.pagoEm)}` : ''}`
                     : 'a conta foi excluída') },
-                { title: 'Documento e fornecedor', key: 'doc', render: (_: unknown, l: LinhaComOrigem) => (l.origem.documento
-                    ? `${l.origem.documento.tipo} ${l.origem.documento.numero}${l.origem.documento.serie ? `-${l.origem.documento.serie}` : ''} · ${l.origem.documento.emitenteNome ?? l.origem.documento.emitenteCnpj ?? ''}`
-                    : '—') },
-                { title: '', key: 'teste', render: (_: unknown, l: LinhaComOrigem) => (l.anoTeste ? <Tag color="gold">{ROTULO_ANO_DE_TESTE}</Tag> : null) },
+                { title: 'Documento e fornecedor', key: 'doc', render: (_: unknown, l: LinhaComOrigem) => documentoPorExtenso(l) },
+                { title: '', key: 'teste', render: (_: unknown, l: LinhaComOrigem) => (
+                    <>
+                        {l.origem.notaAntiga && <Tag color="purple" data-nota-antiga="" title={EXPLICACAO_DA_NOTA_ANTIGA}>{ROTULO_DA_NOTA_ANTIGA}</Tag>}
+                        {l.anoTeste && <Tag color="gold">{ROTULO_ANO_DE_TESTE}</Tag>}
+                    </>
+                ) },
             ]} />
     )
 }
@@ -72,6 +91,7 @@ export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; 
     const porId = useMemo(() => new Map(linhas.map((l) => [l.id, l])), [linhas])
     const [imprimindo, setImprimindo] = useState(false)
     const gerarPdf = () => { flushSync(() => setImprimindo(true)); try { window.print() } finally { setImprimindo(false) } }
+    const antigas = linhas.filter((l) => l.origem.notaAntiga)
     const tem2026 = quadro.anoTesteNoPeriodo.length > 0 || quadro.pendentes.some((p) => p.anoTeste > 0) || quadro.linhas.some((l) => l.mes.startsWith('2026'))
     const col = (titulo: string, chave: 'saldoInicial' | 'entrada' | 'liquidado' | 'estornado' | 'saldoDisponivel') => ({
         title: titulo, key: chave, align: 'right' as const,
@@ -88,6 +108,11 @@ export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; 
                 <Alert type="warning" showIcon style={{ marginBottom: 8 }} data-ano-de-teste=""
                     message={`2026 é o ano de teste da CBS e do IBS (LC 214/2025): os créditos aparecem marcados "${ROTULO_ANO_DE_TESTE}" e não entram no saldo.`} />
             )}
+            {antigas.length > 0 && (
+                <Alert type="info" showIcon style={{ marginBottom: 8 }} data-aviso-nota-antiga=""
+                    message={`Inclui os créditos das notas antigas (${antigas.length} lançamento(s) de crédito, marcados "${ROTULO_DA_NOTA_ANTIGA}" ao clicar num valor).`}
+                    description={EXPLICACAO_DA_NOTA_ANTIGA} />
+            )}
             {quadro.linhas.length === 0 ? <Empty description="Nenhum crédito no livro até o fim do período." /> : (
                 <Table size="small" pagination={false} rowKey={(l) => `${l.mes}|${l.tributo}`} dataSource={quadro.linhas}
                     columns={[
@@ -102,7 +127,7 @@ export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; 
             )}
             {quadro.pendentes.length > 0 && (
                 <>
-                    <div style={{ marginTop: 12, fontWeight: 600 }}>A apropriar (CBS e IBS esperando a baixa de cada parcela)</div>
+                    <div style={{ marginTop: 12, fontWeight: 600 }}>A apropriar (esperando a baixa de cada parcela)</div>
                     <Table size="small" pagination={false} rowKey="tributo" dataSource={quadro.pendentes}
                         columns={[
                             { title: 'Tributo', dataIndex: 'tributo' },
