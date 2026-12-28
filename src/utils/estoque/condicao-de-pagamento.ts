@@ -24,6 +24,10 @@
  *    emissão e o total são LIDOS da nota e do fornecedor pelo vínculo, nunca copiados. A descrição em texto ("NF 124-1 · Dup 001 (1/3) ·
  *    Fornecedor X Ltda · CNPJ 12.345.678/0001-90") é a que o Fluxo de Caixa e a exportação já mostram; a tela do fluxo lê a origem do vínculo.
  *    O número da duplicata enviado tem de ser um dos da nota (XML); na entrada manual ele é informado.
+ *  - O PASSADO (dono do produto, 28/12/2026: "sempre vai existir um passado"): a parcela pode vir JÁ PAGA (a conta nasce com a baixa na data
+ *    informada) ou VINCULADA a uma conta que já existe no Fluxo de Caixa (nenhuma conta nova; a existente não muda; ela entra na soma pelo valor
+ *    que tem). As sugestões de vínculo (`sugerirVinculos`) são despesas de valor igual (± R$ 0,05) e vencimento ou pagamento a até 5 dias; o
+ *    fornecedor ou o número da nota na descrição ordenam as sugestões, nunca as decidem: quem decide é o usuário.
  */
 import { conferirParcelas, dividirEmCentavos, somarDiasNaData, type Parcela } from '@/utils/parcelamento-do-orcamento'
 import { getExpenseCategoryOptionsForRegime, getGroupForCategoryByRegime } from '@/constants/expense-categories-by-regime'
@@ -128,13 +132,19 @@ export function categoriaPadrao(regime: string | null | undefined): string | nul
 /** As categorias de despesa do regime (as do Fluxo de Caixa), em grupos, para o seletor. */
 export const categoriasDoRegime = (regime: string | null | undefined) => getExpenseCategoryOptionsForRegime(regime)
 
+/**
+ * Uma parcela do aceite. `pagaEm`: a parcela JÁ PAGA (a conta nasce com a baixa nessa data); `lancamentoExistente`: a conta que JÁ EXISTE no
+ * Fluxo de Caixa (o passado) e é só vinculada — nenhuma conta nova, e ela herda o status de lá. As duas não andam juntas.
+ */
+export type ParcelaEnviada = { vencimento: string; valor: number; duplicata: string | null; pagaEm: string | null; lancamentoExistente: string | null }
+
 export type CondicaoEnviada =
-    | { modo: 'CONTAS_A_PAGAR'; forma: string; categoria: string; parcelas: Array<{ vencimento: string; valor: number; duplicata: string | null }> }
+    | { modo: 'CONTAS_A_PAGAR'; forma: string; categoria: string; parcelas: ParcelaEnviada[] }
     | { modo: 'SEM_FINANCEIRO'; motivo: string }
 
 /** O que a função do banco recebe (`p_financeiro`), conferido; nenhum número vem do cliente sem passar pela conferência contra a nota. */
 export type FinanceiroParaGravar =
-    | { modo: 'CONTAS_A_PAGAR'; valor_a_pagar: number; forma: FormaDoCaixa; grupo: string; categoria: string; parcelas: Array<{ numero: number; vencimento: string; valor: number; duplicata: string | null; descricao: string }> }
+    | { modo: 'CONTAS_A_PAGAR'; valor_a_pagar: number; forma: FormaDoCaixa; grupo: string; categoria: string; parcelas: Array<{ numero: number; vencimento: string; valor: number; duplicata: string | null; descricao: string; paga_em: string | null; lancamento_existente: string | null }> }
     | { modo: 'SEM_FINANCEIRO'; motivo: string }
 
 /** O CNPJ formatado (12.345.678/0001-90); o que não tem 14 dígitos volta como está. */
@@ -156,6 +166,8 @@ export function conferirCondicao(
     c: CondicaoEnviada,
     nota: IdentificacaoDaNota & { valorAPagar: number | null; duplicatas: readonly string[] | null },
     regime: string | null | undefined,
+    /** As contas existentes que PODEM ser vinculadas (despesa ativa, sem estorno, desta empresa, sem nota), com o valor que têm. */
+    vinculaveis: ReadonlyMap<string, { valor: number }> = new Map(),
 ): { ok: true; financeiro: FinanceiroParaGravar } | { ok: false; erro: string } {
     if (c.modo === 'SEM_FINANCEIRO') {
         const motivo = c.motivo.trim()
@@ -175,14 +187,65 @@ export function conferirCondicao(
         if (nota.duplicatas && !nota.duplicatas.includes(p.duplicata)) return { ok: false, erro: `A parcela ${i + 1} aponta a duplicata ${p.duplicata}, que não está na nota (${nota.duplicatas.join(', ') || 'a nota não traz duplicatas'}).` }
         if (c.parcelas.findIndex((x) => x.duplicata === p.duplicata) !== i) return { ok: false, erro: `A duplicata ${p.duplicata} está em duas parcelas.` }
     }
-    const conf = conferirParcelas(c.parcelas.map((p) => ({ data: p.vencimento, valor: p.valor })), nota.valorAPagar, 'da nota')
+    // a parcela VINCULADA entra na soma com o valor que a conta existente TEM, nunca o enviado
+    const parcelas: ParcelaEnviada[] = []
+    for (const [i, p] of c.parcelas.entries()) {
+        if (!p.lancamentoExistente) { parcelas.push(p); continue }
+        const v = vinculaveis.get(p.lancamentoExistente)
+        if (!v) return { ok: false, erro: `A parcela ${i + 1} aponta um lançamento que não pode ser vinculado (não é despesa ativa desta empresa, foi estornado ou já está ligado a outra nota).` }
+        if (p.pagaEm) return { ok: false, erro: `A parcela ${i + 1} é vinculada a um lançamento existente: ela herda o pagamento de lá, sem data própria.` }
+        if (c.parcelas.findIndex((x) => x.lancamentoExistente === p.lancamentoExistente) !== i) return { ok: false, erro: 'O mesmo lançamento existente está em duas parcelas.' }
+        parcelas.push({ ...p, valor: v.valor })
+    }
+    const conf = conferirParcelas(parcelas.map((p) => ({ data: p.vencimento, valor: p.valor })), nota.valorAPagar, 'da nota')
     if (!conf.ok) return { ok: false, erro: conf.erro }
     const n = c.parcelas.length
     return {
         ok: true,
         financeiro: {
             modo: 'CONTAS_A_PAGAR', valor_a_pagar: nota.valorAPagar, forma: c.forma as FormaDoCaixa, grupo, categoria: c.categoria,
-            parcelas: c.parcelas.map((p, i) => ({ numero: i + 1, vencimento: p.vencimento, valor: centavos(p.valor) / 100, duplicata: p.duplicata, descricao: descricaoDaParcela(nota, p.duplicata, i + 1, n) })),
+            parcelas: parcelas.map((p, i) => ({ numero: i + 1, vencimento: p.vencimento, valor: centavos(p.valor) / 100, duplicata: p.duplicata, descricao: descricaoDaParcela(nota, p.duplicata, i + 1, n),
+                paga_em: p.pagaEm, lancamento_existente: p.lancamentoExistente })),
         },
     }
+}
+
+// ── as sugestões de vínculo a uma conta que já existe ──────────────────────────────────────────────────────────────────────────────────────
+
+export const TOLERANCIA_DO_VALOR = 0.05
+export const TOLERANCIA_EM_DIAS = 5
+export type LancamentoCandidato = { id: string; valor: number; vencimento: string | null; pagoEm: string | null; descricao: string | null; categoria: string | null }
+export type SugestaoDeVinculo = LancamentoCandidato & { pontos: number; motivos: string[] }
+
+const diasEntre = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** As palavras do nome do fornecedor que identificam (sem "ltda", "me", "eireli", "s/a", "comercio"...; 3 letras ou mais). */
+export function palavrasDoFornecedor(nome: string): string[] {
+    const fora = new Set(['ltda', 'eireli', 'epp', 'comercio', 'industria', 'de', 'da', 'do', 'dos', 'das', 'e', 'me', 'sa', 'cia', 'servicos'])
+    return [...new Set(semAcento(nome).split(/[^a-z0-9]+/).filter((p) => p.length >= 3 && !fora.has(p)))]
+}
+
+/**
+ * As contas existentes que podem ser a mesma parcela: valor igual (± R$ 0,05) e vencimento ou pagamento a até 5 dias do vencimento da parcela.
+ * A pontuação ordena (o fornecedor ou o número da nota na descrição, a data mais perto); até 3 por parcela. Uma conta pode aparecer em mais de
+ * uma parcela: a tela e o servidor impedem que ela seja escolhida duas vezes.
+ */
+export function sugerirVinculos(parcelas: ReadonlyArray<{ vencimento: string; valor: number }>, candidatos: readonly LancamentoCandidato[], nota: { numero: string; fornecedor: string }): SugestaoDeVinculo[][] {
+    const palavras = palavrasDoFornecedor(nota.fornecedor)
+    const numero = new RegExp(`(^|[^0-9])0*${nota.numero.replace(/^0+/, '')}([^0-9]|$)`)
+    return parcelas.map((p) => candidatos
+        .filter((c) => Math.abs(c.valor - p.valor) <= TOLERANCIA_DO_VALOR + 1e-9)
+        .map((c) => {
+            const dias = [c.vencimento, c.pagoEm].filter((d): d is string => !!d).map((d) => diasEntre(d, p.vencimento))
+            const perto = dias.length ? Math.min(...dias) : Infinity
+            const texto = semAcento(c.descricao ?? '')
+            const motivos: string[] = []
+            if (palavras.some((w) => texto.includes(w))) motivos.push('o fornecedor está na descrição')
+            if (numero.test(texto)) motivos.push(`o número ${nota.numero} está na descrição`)
+            return { ...c, perto, motivos }
+        })
+        .filter((c) => c.perto <= TOLERANCIA_EM_DIAS)
+        .map(({ perto, ...c }) => ({ ...c, pontos: c.motivos.length * 10 + (TOLERANCIA_EM_DIAS - perto) }))
+        .sort((a, b) => b.pontos - a.pontos || a.id.localeCompare(b.id))
+        .slice(0, 3))
 }

@@ -174,7 +174,7 @@ describe('a importação EM LOTE', () => {
         const ligacao = { cnpj: '11111111000191', codigo: 'P-10', unidadeComercial: 'BR', fator: 6, novo: { descricao: 'PERFIL FICTICIO', ncm: '76042990', unidadeEstoque: 'M', codigoLigado: '9641' } }
         r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'n1.xml', texto: xml(10) }], ligacoes: [ligacao], condicoes: [aceite(10)] })
         expect(r.status).toBe(200)
-        expect(r.corpo.gravadas).toEqual([{ arquivo: 'n1.xml', chave: chaveFicticia('11111111000191', 10), notaId: expect.any(String), lotes: 1, financeiro: 'CONTAS_A_PAGAR', contas: 1 }])
+        expect(r.corpo.gravadas).toEqual([{ arquivo: 'n1.xml', chave: chaveFicticia('11111111000191', 10), notaId: expect.any(String), lotes: 1, financeiro: 'CONTAS_A_PAGAR', contas: 1, vinculadas: 0 }])
         const corpo = estado.rpcs[0].args.p_nota as Linha & { itens: Linha[] }
         expect(estado.rpcs[0].args.p_tenant).toBe(T)
         expect(corpo).toMatchObject({ origem: 'XML', assinatura: 'NAO_VERIFICADA', regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO', data_entrada: '2026-12-01' })

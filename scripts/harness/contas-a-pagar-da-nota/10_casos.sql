@@ -115,7 +115,7 @@ DO $c$ DECLARE v_recusas int := 0; v_f jsonb := (SELECT j FROM public.h_fin WHER
   BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, jsonb_set(v_f, '{forma}', '"LANCAMENTOS_A_RECEBER"'));
   EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM = 'a forma de pagamento LANCAMENTOS_A_RECEBER nao e uma das do caixa' THEN v_recusas := v_recusas + 1; END IF; END;
   BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, jsonb_set(v_f, '{parcelas,0,valor}', '1100.001'));
-  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'toda parcela precisa%' THEN v_recusas := v_recusas + 1; END IF; END;
+  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'toda parcela nova precisa%' THEN v_recusas := v_recusas + 1; END IF; END;
   BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, '{"modo":"SEM_FINANCEIRO","motivo":"  "}');
   EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'lancar sem financeiro exige o motivo%' THEN v_recusas := v_recusas + 1; END IF; END;
   IF v_recusas = 5 AND (SELECT count(*) FROM public.estoque_nota) = 1 AND (SELECT count(*) FROM public.cash_entries) = 3
@@ -336,4 +336,117 @@ DO $c$ DECLARE v_antes int; v_recusas int := 0; v_nota uuid; v_conta uuid; BEGIN
   IF v_recusas = 5 AND (SELECT count(*) FROM public.credito_lancamento) = v_antes
   THEN RAISE NOTICE 'ok: caso 18 — nota repetida, linha repetida (entrada e liquidacao), UPDATE do service_role e CBS na entrada: 5 recusas, o livro igual';
   ELSE RAISE EXCEPTION 'FALHOU caso 18: % recusas', v_recusas; END IF;
+END $c$;
+
+-- ── O PASSADO: a parcela ja paga e a conta que ja existe ───────────────────────────────────────────────────────────────────────────────────
+INSERT INTO public.h_notas VALUES
+ ('D1', '{"origem":"XML","chave":"35261044444444000191550010000004001000004000","numero":"400","serie":"1","emitida_em":"2026-10-01","data_entrada":"2026-10-01",
+   "assinatura":"NAO_VERIFICADA","xml_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","regime":"LUCRO_REAL","segmento":"INDUSTRIALIZACAO","valor_total":3000,
+   "destacados":{"cbs":270,"ibs":null,"is":null},
+   "fornecedor":{"cnpj":"44444444000191","razao_social":"Ferragens Antigas Ltda","uf":"SC"},
+   "itens":[{"nota_item":1,"codigo_fornecedor":"FA-1","unidade_comercial":"UN","fator_conversao":1,"quantidade_comercial":10,"quantidade":10,
+             "custo_unitario":300,"valor_bruto":3000,"credito_icms":0,"credito_pis":0,"credito_cofins":0,"credito_ipi":0,"nao_recuperavel":0,"valor_liquido":3000,
+             "ligacao":{"novo":{"descricao":"FERRAGEM ANTIGA","ncm":null,"unidade_estoque":"UN","codigo_ligado":null}}}]}'),
+ ('D2', '{"origem":"XML","chave":"35261044444444000191550010000004011000004010","numero":"401","serie":"1","emitida_em":"2026-10-05","data_entrada":"2026-10-05",
+   "assinatura":"NAO_VERIFICADA","xml_sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","regime":"LUCRO_REAL","segmento":"INDUSTRIALIZACAO","valor_total":3000,
+   "destacados":{"cbs":270,"ibs":null,"is":null},
+   "fornecedor":{"cnpj":"44444444000191","razao_social":"Ferragens Antigas Ltda","uf":"SC"},
+   "itens":[{"nota_item":1,"codigo_fornecedor":"FA-2","unidade_comercial":"UN","fator_conversao":1,"quantidade_comercial":10,"quantidade":10,
+             "custo_unitario":300,"valor_bruto":3000,"credito_icms":0,"credito_pis":0,"credito_cofins":0,"credito_ipi":0,"nao_recuperavel":0,"valor_liquido":3000,
+             "ligacao":{"novo":{"descricao":"FERRAGEM ANTIGA 2","ncm":null,"unidade_estoque":"UN","codigo_ligado":null}}}]}');
+-- o passado no Fluxo de Caixa: dois boletos do fornecedor lancados a mao, um pago e um em aberto, e uma receita
+INSERT INTO public.cash_entries (id, tenant_id, type, amount, due_date, paid_date, description, origin_type, recurrence_type, payment_method, expense_group, expense_category, is_active) VALUES
+ ('f0000000-0000-0000-0000-000000000001', '20e08592-f957-4e72-b7eb-251387e34eb9', 'EXPENSE', 1000, '2026-11-04', '2026-11-03', 'Boleto Ferragens Antigas 1/3', 'MANUAL', 'ONCE', 'BOLETO', 'CUSTO_PRODUTOS', 'Matéria Prima - Base dos produtos', true),
+ ('f0000000-0000-0000-0000-000000000002', '20e08592-f957-4e72-b7eb-251387e34eb9', 'EXPENSE', 1000, '2026-12-04', NULL, 'Boleto Ferragens Antigas 2/3', 'RECURRING_EXPENSE', 'ONCE', 'BOLETO', 'CUSTO_PRODUTOS', 'Matéria Prima - Base dos produtos', true),
+ ('f0000000-0000-0000-0000-000000000003', '20e08592-f957-4e72-b7eb-251387e34eb9', 'INCOME', 1000, '2026-11-04', NULL, 'Receita qualquer', 'MANUAL', 'ONCE', 'PIX', NULL, NULL, true),
+ ('f0000000-0000-0000-0000-000000000004', '14363adf-857e-48fe-9b18-1bceb7856ee9', 'EXPENSE', 1000, '2026-11-04', NULL, 'Boleto de outra empresa', 'MANUAL', 'ONCE', 'BOLETO', 'CUSTO_PRODUTOS', 'Matéria Prima - Base dos produtos', true);
+CREATE TABLE public.h_antes AS SELECT id, amount, due_date, paid_date, description, origin_type, origin_id, expense_category, installment_group_id, payment_method FROM public.cash_entries WHERE id::text LIKE 'f0000000%';
+GRANT SELECT ON public.h_antes TO service_role;
+
+SET ROLE service_role;
+
+-- CASO 19: a nota antiga de 3 parcelas, 2 ja pagas (datas no passado) e 1 em aberto: 2 contas pagas nas datas, 1 aberta; o CBS das pagas
+-- apropriado nas datas do pagamento, o da aberta a apropriar
+DO $c$ DECLARE r jsonb; BEGIN
+  r := public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, (SELECT j FROM public.h_notas WHERE nome = 'D1'),
+    '{"modo":"CONTAS_A_PAGAR","valor_a_pagar":3000,"forma":"BOLETO","grupo":"CUSTO_PRODUTOS","categoria":"Matéria Prima - Base dos produtos","parcelas":[
+      {"numero":1,"vencimento":"2026-10-31","valor":1000,"duplicata":"1","paga_em":"2026-10-30","descricao":"NF 400-1 · Dup 1 (1/3) · Ferragens Antigas Ltda · CNPJ 44.444.444/0001-91"},
+      {"numero":2,"vencimento":"2026-11-30","valor":1000,"duplicata":"2","paga_em":"2026-11-29","descricao":"NF 400-1 · Dup 2 (2/3) · Ferragens Antigas Ltda · CNPJ 44.444.444/0001-91"},
+      {"numero":3,"vencimento":"2026-12-30","valor":1000,"duplicata":"3","descricao":"NF 400-1 · Dup 3 (3/3) · Ferragens Antigas Ltda · CNPJ 44.444.444/0001-91"}]}');
+  IF (SELECT string_agg(e.installment_number || ':' || coalesce(e.paid_date::text, 'aberta') || ':' || c.status || ':' || coalesce(c.competencia::text, '-'), ',' ORDER BY e.installment_number)
+        FROM public.cash_entries e JOIN public.credito_lancamento c ON c.cash_entry_id = e.id AND c.tributo = 'CBS'
+       WHERE e.origin_id = (r ->> 'nota_id')::uuid) = '1:2026-10-30:APROPRIADO:2026-10-30,2:2026-11-29:APROPRIADO:2026-11-29,3:aberta:A_APROPRIAR:-'
+     AND (r ->> 'contas')::int = 3 AND (r ->> 'vinculadas')::int = 0
+  THEN RAISE NOTICE 'ok: caso 19 — a nota antiga: 2 parcelas ja pagas (30/10 e 29/11) com o CBS apropriado nessas datas, 1 em aberto a apropriar';
+  ELSE RAISE EXCEPTION 'FALHOU caso 19: %', r; END IF;
+END $c$;
+
+-- CASO 20: VINCULAR a 1a parcela ao boleto pago que ja existe e a 2a ao em aberto: nenhuma conta nova para elas; o credito herda o status
+-- (apropriado em 03/11, a data do pagamento existente; a apropriar); a soma usa o valor que a conta TEM (o enviado, 999, e ignorado); a
+-- conta existente continua igual (valor, datas, descricao, categoria, origem, serie, forma)
+DO $c$ DECLARE r jsonb; v_antes int; BEGIN
+  SELECT count(*) INTO v_antes FROM public.cash_entries;
+  r := public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, (SELECT j FROM public.h_notas WHERE nome = 'D2'),
+    '{"modo":"CONTAS_A_PAGAR","valor_a_pagar":3000,"forma":"BOLETO","grupo":"CUSTO_PRODUTOS","categoria":"Matéria Prima - Base dos produtos","parcelas":[
+      {"numero":1,"vencimento":"2026-11-04","valor":999,"duplicata":"1","lancamento_existente":"f0000000-0000-0000-0000-000000000001"},
+      {"numero":2,"vencimento":"2026-12-04","valor":1000,"duplicata":"2","lancamento_existente":"f0000000-0000-0000-0000-000000000002"},
+      {"numero":3,"vencimento":"2027-01-04","valor":1000,"duplicata":"3","descricao":"NF 401-1 · Dup 3 (3/3) · Ferragens Antigas Ltda · CNPJ 44.444.444/0001-91"}]}');
+  IF (SELECT count(*) FROM public.cash_entries) = v_antes + 1 AND (r ->> 'contas')::int = 1 AND (r ->> 'vinculadas')::int = 2
+     AND (SELECT status || '@' || competencia FROM public.credito_lancamento WHERE cash_entry_id = 'f0000000-0000-0000-0000-000000000001' AND tributo = 'CBS') = 'APROPRIADO@2026-11-03'
+     AND (SELECT status FROM public.credito_lancamento WHERE cash_entry_id = 'f0000000-0000-0000-0000-000000000002' AND tributo = 'CBS') = 'A_APROPRIAR'
+     AND (SELECT string_agg(p.parcela || ':' || p.origem, ',' ORDER BY p.parcela) FROM public.estoque_nota_parcela p WHERE p.nota_id = (r ->> 'nota_id')::uuid) = '1:VINCULADA,2:VINCULADA,3:CRIADA'
+     AND NOT EXISTS (SELECT 1 FROM public.h_antes a JOIN public.cash_entries e ON e.id = a.id
+                      WHERE (e.amount, e.due_date, e.paid_date, e.description, e.origin_type, e.origin_id, e.expense_category, e.installment_group_id, e.payment_method)
+                            IS DISTINCT FROM (a.amount, a.due_date, a.paid_date, a.description, a.origin_type, a.origin_id, a.expense_category, a.installment_group_id, a.payment_method))
+  THEN RAISE NOTICE 'ok: caso 20 — 2 parcelas vinculadas ao passado (nenhuma conta nova; credito apropriado em 03/11 e a apropriar), 1 criada; as contas existentes intactas';
+  ELSE RAISE EXCEPTION 'FALHOU caso 20: %', r; END IF;
+END $c$;
+
+-- CASO 21: a conta ja vinculada nao se vincula de novo (recusa nomeada com a nota), nem a receita, nem a de outra empresa; a mesma conta em
+-- duas parcelas, a data de pagamento no futuro e a parcela vinculada com pagamento proprio sao recusadas; nada muda
+DO $c$ DECLARE v_recusas int := 0; v_contas int; v_ligacoes int; v_n jsonb;
+  v_f text := '{"modo":"CONTAS_A_PAGAR","valor_a_pagar":3000,"forma":"BOLETO","grupo":"CUSTO_PRODUTOS","categoria":"Matéria Prima - Base dos produtos","parcelas":[%s,
+    {"numero":2,"vencimento":"2027-01-04","valor":2000,"duplicata":"2","descricao":"x"}]}';
+BEGIN
+  SELECT count(*) INTO v_contas FROM public.cash_entries; SELECT count(*) INTO v_ligacoes FROM public.estoque_nota_parcela;
+  v_n := jsonb_set(jsonb_set((SELECT j FROM public.h_notas WHERE nome = 'D2'), '{numero}', '"402"'), '{chave}', '"35261044444444000191550010000004021000004020"');
+  BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, format(v_f, '{"numero":1,"vencimento":"2026-11-04","valor":1000,"lancamento_existente":"f0000000-0000-0000-0000-000000000001"}')::jsonb);
+  EXCEPTION WHEN unique_violation THEN IF SQLERRM = 'o lancamento f0000000-0000-0000-0000-000000000001 ja esta vinculado a NF 401-1' THEN v_recusas := v_recusas + 1; END IF; END;
+  BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, format(v_f, '{"numero":1,"vencimento":"2026-11-04","valor":1000,"lancamento_existente":"f0000000-0000-0000-0000-000000000003"}')::jsonb);
+  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'o lancamento f0000000-0000-0000-0000-000000000003 nao pode ser vinculado%' THEN v_recusas := v_recusas + 1; END IF; END;
+  BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, format(v_f, '{"numero":1,"vencimento":"2026-11-04","valor":1000,"lancamento_existente":"f0000000-0000-0000-0000-000000000004"}')::jsonb);
+  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'o lancamento f0000000-0000-0000-0000-000000000004 nao pode ser vinculado%' THEN v_recusas := v_recusas + 1; END IF; END;
+  BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n,
+    format(v_f, '{"numero":1,"vencimento":"2026-11-04","valor":500,"lancamento_existente":"f0000000-0000-0000-0000-000000000004"},{"numero":9,"vencimento":"2026-11-04","valor":500,"lancamento_existente":"f0000000-0000-0000-0000-000000000004"}')::jsonb);
+  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM = 'a mesma conta existente aparece em duas parcelas' THEN v_recusas := v_recusas + 1; END IF; END;
+  BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, format(v_f, '{"numero":1,"vencimento":"2026-11-04","valor":1000,"descricao":"x","paga_em":"2999-01-01"}')::jsonb);
+  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'a data de pagamento nao pode estar no futuro%' THEN v_recusas := v_recusas + 1; END IF; END;
+  BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_n, format(v_f, '{"numero":1,"vencimento":"2026-11-04","valor":1000,"paga_em":"2026-11-01","lancamento_existente":"f0000000-0000-0000-0000-000000000002"}')::jsonb);
+  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'a data de pagamento nao pode estar no futuro, e a parcela vinculada%' THEN v_recusas := v_recusas + 1; END IF; END;
+  IF v_recusas = 6 AND (SELECT count(*) FROM public.cash_entries) = v_contas AND (SELECT count(*) FROM public.estoque_nota_parcela) = v_ligacoes
+     AND NOT EXISTS (SELECT 1 FROM public.estoque_nota WHERE numero = '402')
+  THEN RAISE NOTICE 'ok: caso 21 — ja vinculada (nomeando a NF 401-1), receita, outra empresa, a mesma conta duas vezes, pagamento no futuro e vinculada com pagamento: 6 recusas, nada muda';
+  ELSE RAISE EXCEPTION 'FALHOU caso 21: % recusas', v_recusas; END IF;
+END $c$;
+RESET ROLE;
+
+-- CASO 22: o indice unico segura a segunda ligacao da mesma conta mesmo por escrita direta (o dia em que alguem pular a funcao)
+DO $c$ BEGIN
+  BEGIN
+    INSERT INTO public.estoque_nota_parcela (tenant_id, nota_id, cash_entry_id, parcela, de, origem)
+      SELECT tenant_id, nota_id, 'f0000000-0000-0000-0000-000000000001', 9, 9, 'VINCULADA' FROM public.estoque_nota_parcela WHERE origem = 'CRIADA' LIMIT 1;
+    RAISE EXCEPTION 'FALHOU caso 22: entrou';
+  EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'ok: caso 22 — a mesma conta em duas parcelas e recusada pelo indice unico, tambem por escrita direta';
+  END;
+END $c$;
+
+-- CASO 23: pagar a parcela vinculada em aberto PELO FINANCEIRO (a conta existente) apropria o credito dela, pelo mesmo gatilho
+DO $c$ BEGIN
+  PERFORM set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+  SET LOCAL ROLE authenticated;
+  UPDATE public.cash_entries SET paid_date = '2026-12-03' WHERE id = 'f0000000-0000-0000-0000-000000000002';
+  RESET ROLE;
+  IF (SELECT status || '@' || competencia FROM public.credito_lancamento WHERE cash_entry_id = 'f0000000-0000-0000-0000-000000000002' AND tributo = 'CBS') = 'APROPRIADO@2026-12-03'
+  THEN RAISE NOTICE 'ok: caso 23 — a baixa da conta vinculada (o passado) no Financeiro apropria o CBS em 03/12';
+  ELSE RAISE EXCEPTION 'FALHOU caso 23'; END IF;
 END $c$;

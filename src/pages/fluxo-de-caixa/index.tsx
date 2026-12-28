@@ -504,11 +504,14 @@ export default function CashFlow() {
             } else {
                 setSaleCodeMap({})
             }
-            const daNota = ((entries || []) as Array<{ id: string; origin_type: string | null }>).filter((e) => e.origin_type === 'ESTOQUE_NOTA').map((e) => e.id)
-            if (daNota.length) {
-                // sem a rota (ou sem a migração), a tela mostra a descrição gravada, que já traz a identificação
-                fetch('/api/cash-entries/origem-das-notas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lancamentos: daNota.slice(0, 1000) }) })
-                    .then((r) => (r.ok ? r.json() : { origens: {} })).then((j) => setOrigemDaNota(j.origens ?? {})).catch(() => setOrigemDaNota({}))
+            // as despesas: as criadas pela nota (origin_type ESTOQUE_NOTA) e as do PASSADO vinculadas a ela (a ligação está em estoque_nota_parcela;
+            // a conta vinculada não muda, nem a origem). Sem a rota (ou sem a migração), a tela mostra a descrição gravada.
+            const despesas = ((entries || []) as Array<{ id: string; type: string }>).filter((e) => e.type === 'EXPENSE').map((e) => e.id)
+            if (despesas.length) {
+                const lotes = Array.from({ length: Math.ceil(despesas.length / 1000) }, (_, i) => despesas.slice(i * 1000, (i + 1) * 1000))
+                Promise.all(lotes.map((l) => fetch('/api/cash-entries/origem-das-notas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lancamentos: l }) })
+                    .then((r) => (r.ok ? r.json() : { origens: {} })).catch(() => ({ origens: {} }))))
+                    .then((js) => setOrigemDaNota(Object.assign({}, ...js.map((j: { origens?: Record<string, OrigemNaTela> }) => j.origens ?? {}))))
             } else setOrigemDaNota({})
 
             setTenantIdDaTela(tenantId)

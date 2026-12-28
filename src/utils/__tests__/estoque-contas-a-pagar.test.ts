@@ -13,7 +13,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { lerNfe, type NotaFiscalLida } from '@/utils/estoque/nfe'
 import {
-    MEIOS_DA_NFE, categoriaPadrao, cnpjFormatado, conferirCondicao, descricaoDaParcela, nomeDoMeio, parcelasPorPrazos, sugerirCondicao, type CondicaoEnviada,
+    MEIOS_DA_NFE, sugerirVinculos, palavrasDoFornecedor, categoriaPadrao, cnpjFormatado, conferirCondicao, descricaoDaParcela, nomeDoMeio, parcelasPorPrazos, sugerirCondicao, type CondicaoEnviada, type ParcelaEnviada,
 } from '@/utils/estoque/condicao-de-pagamento'
 import { validarCondicao, validarImportacao } from '@/utils/estoque/validacao'
 import { chaveFicticia, nfeFicticia, type PagamentoFicticio } from './fixtures/nfe-ficticia'
@@ -90,20 +90,22 @@ describe('o passo "Condição de pagamento": a sugestão e a conferência', () =
     })
     const nota = { numero: '123', serie: '1', fornecedor: 'Perfis Ficticios Ltda', cnpj: CNPJ, valorAPagar: 1240, duplicatas: ['001', '002', '003'] }
     const tres: CondicaoEnviada = { modo: 'CONTAS_A_PAGAR', forma: 'BOLETO', categoria: MP, parcelas: [
-        { vencimento: '2026-12-31', valor: 413.33, duplicata: '001' }, { vencimento: '2027-01-30', valor: 413.33, duplicata: '002' }, { vencimento: '2027-03-01', valor: 413.34, duplicata: '003' }] }
+        { vencimento: '2026-12-31', valor: 413.33, duplicata: '001', pagaEm: null, lancamentoExistente: null }, { vencimento: '2027-01-30', valor: 413.33, duplicata: '002', pagaEm: null, lancamentoExistente: null },
+        { vencimento: '2027-03-01', valor: 413.34, duplicata: '003', pagaEm: null, lancamentoExistente: null }] }
+    const parcelasDe = (c: CondicaoEnviada) => (c.modo === 'CONTAS_A_PAGAR' ? c.parcelas : [])
     it('a condição que fecha vira as 3 parcelas com a identificação da nota e do fornecedor na descrição', () => {
         const r = conferirCondicao(tres, nota, 'LUCRO_REAL')
         expect(r).toEqual({ ok: true, financeiro: { modo: 'CONTAS_A_PAGAR', valor_a_pagar: 1240, forma: 'BOLETO', grupo: 'CUSTO_PRODUTOS', categoria: MP, parcelas: [
-            { numero: 1, vencimento: '2026-12-31', valor: 413.33, duplicata: '001', descricao: 'NF 123-1 · Dup 001 (1/3) · Perfis Ficticios Ltda · CNPJ 11.111.111/0001-91' },
-            { numero: 2, vencimento: '2027-01-30', valor: 413.33, duplicata: '002', descricao: 'NF 123-1 · Dup 002 (2/3) · Perfis Ficticios Ltda · CNPJ 11.111.111/0001-91' },
-            { numero: 3, vencimento: '2027-03-01', valor: 413.34, duplicata: '003', descricao: 'NF 123-1 · Dup 003 (3/3) · Perfis Ficticios Ltda · CNPJ 11.111.111/0001-91' }] } })
+            { numero: 1, vencimento: '2026-12-31', valor: 413.33, duplicata: '001', paga_em: null, lancamento_existente: null, descricao: 'NF 123-1 · Dup 001 (1/3) · Perfis Ficticios Ltda · CNPJ 11.111.111/0001-91' },
+            { numero: 2, vencimento: '2027-01-30', valor: 413.33, duplicata: '002', paga_em: null, lancamento_existente: null, descricao: 'NF 123-1 · Dup 002 (2/3) · Perfis Ficticios Ltda · CNPJ 11.111.111/0001-91' },
+            { numero: 3, vencimento: '2027-03-01', valor: 413.34, duplicata: '003', paga_em: null, lancamento_existente: null, descricao: 'NF 123-1 · Dup 003 (3/3) · Perfis Ficticios Ltda · CNPJ 11.111.111/0001-91' }] } })
     })
     it('a SOMA que não fecha é recusada com os dois valores; e a forma, a categoria, a duplicata alheia e o total ausente, com o nome', () => {
-        const torta = { ...tres, parcelas: [...tres.parcelas.slice(0, 2), { vencimento: '2027-03-01', valor: 413.33, duplicata: '003' }] }
+        const torta: CondicaoEnviada = { ...tres, parcelas: [...parcelasDe(tres).slice(0, 2), { vencimento: '2027-03-01', valor: 413.33, duplicata: '003', pagaEm: null, lancamentoExistente: null }] }
         expect(conferirCondicao(torta, nota, 'LUCRO_REAL')).toEqual({ ok: false, erro: 'A soma das parcelas (R$ 1.239,99) não fecha o total da nota (R$ 1.240,00): diferença de R$ 0,01.' })
-        expect(conferirCondicao({ ...tres, forma: 'LANCAMENTOS_A_RECEBER' }, nota, 'LUCRO_REAL')).toMatchObject({ ok: false, erro: expect.stringMatching(/^A forma de pagamento "LANCAMENTOS_A_RECEBER" não é uma das do caixa/) })
-        expect(conferirCondicao({ ...tres, categoria: 'Inventada' }, nota, 'LUCRO_REAL')).toEqual({ ok: false, erro: 'A categoria "Inventada" não é uma das categorias de despesa do regime da empresa.' })
-        expect(conferirCondicao({ ...tres, parcelas: [{ ...tres.parcelas[0], duplicata: '999' }, ...tres.parcelas.slice(1)] }, nota, 'LUCRO_REAL'))
+        expect(conferirCondicao({ ...tres, forma: 'LANCAMENTOS_A_RECEBER' } as CondicaoEnviada, nota, 'LUCRO_REAL')).toMatchObject({ ok: false, erro: expect.stringMatching(/^A forma de pagamento "LANCAMENTOS_A_RECEBER" não é uma das do caixa/) })
+        expect(conferirCondicao({ ...tres, categoria: 'Inventada' } as CondicaoEnviada, nota, 'LUCRO_REAL')).toEqual({ ok: false, erro: 'A categoria "Inventada" não é uma das categorias de despesa do regime da empresa.' })
+        expect(conferirCondicao({ ...tres, parcelas: [{ ...parcelasDe(tres)[0], duplicata: '999' }, ...parcelasDe(tres).slice(1)] } as CondicaoEnviada, nota, 'LUCRO_REAL'))
             .toEqual({ ok: false, erro: 'A parcela 1 aponta a duplicata 999, que não está na nota (001, 002, 003).' })
         expect(conferirCondicao(tres, { ...nota, valorAPagar: null }, 'LUCRO_REAL')).toEqual({ ok: false, erro: 'A nota 123-1 não traz o valor total (vNF): as contas a pagar não podem ser lançadas sem ele.' })
         expect(conferirCondicao({ modo: 'SEM_FINANCEIRO', motivo: 'pago pelo sócio' }, nota, 'LUCRO_REAL')).toEqual({ ok: true, financeiro: { modo: 'SEM_FINANCEIRO', motivo: 'pago pelo sócio' } })
@@ -167,7 +169,7 @@ function cliente() {
                 if (estado.releituraCega && tabela === 'estoque_nota') return Promise.resolve({ data: [], error: null })
                 return Promise.resolve({ data: (estado.db[tabela] ?? []).filter(casa), error: null })
             }
-            for (const m of ['select', 'order', 'range', 'not', 'lte', 'gte']) q[m] = () => q
+            for (const m of ['select', 'order', 'range', 'not', 'lte', 'gte', 'or']) q[m] = () => q
             q.eq = (c: string, v: unknown) => { filtros.push(['eq', c, v]); return q }
             q.in = (c: string, v: unknown[]) => { filtros.push(['in', c, v]); return q }
             q.is = (c: string, v: unknown) => { filtros.push(['is', c, v]); return q }
@@ -192,6 +194,7 @@ const previa = require('@/pages/api/estoque/notas/previa').default as Rota
 const confirmar = require('@/pages/api/estoque/notas/confirmar').default as Rota
 const manual = require('@/pages/api/estoque/notas/manual').default as Rota
 const origem = require('@/pages/api/cash-entries/origem-das-notas').default as Rota
+const vinculos = require('@/pages/api/estoque/notas/vinculos').default as Rota
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 async function chamar(r0: Rota, method: string, body?: unknown) {
@@ -228,7 +231,7 @@ describe('o aceite pelas rotas', () => {
     it('o XML com 3 duplicatas, aceito, grava estoque e 3 contas a pagar numa chamada só, com os vencimentos e as duplicatas', async () => {
         const r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'a.xml', texto: xml(1, TRES_DUPLICATAS) }], condicoes: [aceiteDasTres(1)] })
         expect(r.status).toBe(200)
-        expect(r.corpo.gravadas).toEqual([{ arquivo: 'a.xml', chave: chaveFicticia(CNPJ, 1), notaId: expect.any(String), lotes: 1, financeiro: 'CONTAS_A_PAGAR', contas: 3 }])
+        expect(r.corpo.gravadas).toEqual([{ arquivo: 'a.xml', chave: chaveFicticia(CNPJ, 1), notaId: expect.any(String), lotes: 1, financeiro: 'CONTAS_A_PAGAR', contas: 3, vinculadas: 0 }])
         expect(estado.rpcs.map((x) => x.nome)).toEqual(['estoque_registrar_nota_com_financeiro'])
         const f = estado.rpcs[0].args.p_financeiro as Linha & { parcelas: Linha[] }
         expect(f).toMatchObject({ modo: 'CONTAS_A_PAGAR', valor_a_pagar: 1240, forma: 'BOLETO', grupo: 'CUSTO_PRODUTOS', categoria: MP })
@@ -356,5 +359,81 @@ describe('o crédito por momento: o IS no custo, o CBS e o IBS destacados para a
             { periodo: '2027-01', tributo: 'CBS', celula: { apropriado: 90, aApropriar: 0, anoTeste: 0, estornado: 0 } },
             { periodo: 'A_APROPRIAR', tributo: 'CBS', celula: { apropriado: 0, aApropriar: 90, anoTeste: 0, estornado: 90 } },
         ])
+    })
+})
+
+describe('o PASSADO: a parcela já paga e o vínculo a um lançamento que já existe', () => {
+    const P = (o: Partial<ParcelaEnviada> = {}): ParcelaEnviada => ({ vencimento: '2026-11-04', valor: 1000, duplicata: null, pagaEm: null, lancamentoExistente: null, ...o })
+    const E1 = '00000000-0000-4000-8000-0000000000e1'
+    const E2 = '00000000-0000-4000-8000-0000000000e2'
+    const notaAntiga = { numero: '400', serie: '1', fornecedor: 'Ferragens Antigas Ltda', cnpj: CNPJ, valorAPagar: 3000, duplicatas: null as string[] | null }
+    it('a validação: o pagamento no futuro, a data inválida, o id que não é uuid e o vínculo com data própria são recusados', () => {
+        const c = (p: Record<string, unknown>) => validarCondicao({ modo: 'CONTAS_A_PAGAR', forma: 'BOLETO', categoria: MP, parcelas: [p] }, 'c', '2026-12-28')
+        expect(c({ vencimento: '2026-11-04', valor: 1, pagaEm: '2026-12-29' })).toEqual({ ok: false, erro: 'c, parcela 1: a data do pagamento 29/12/2026 está no futuro.' })
+        expect(c({ vencimento: '2026-11-04', valor: 1, pagaEm: '2026-02-30' })).toEqual({ ok: false, erro: 'c, parcela 1: a data do pagamento é inválida (AAAA-MM-DD).' })
+        expect(c({ vencimento: '2026-11-04', valor: 1, lancamentoExistente: 'x' })).toEqual({ ok: false, erro: 'c, parcela 1: o lançamento existente é inválido.' })
+        expect(c({ vencimento: '2026-11-04', valor: 1, pagaEm: '2026-11-03', lancamentoExistente: E1 }))
+            .toEqual({ ok: false, erro: 'c, parcela 1: a parcela vinculada a um lançamento existente herda o pagamento de lá; não informe a data.' })
+        expect(c({ vencimento: '2026-11-04', valor: 1, pagaEm: '2026-11-03' })).toMatchObject({ ok: true, valor: { parcelas: [{ pagaEm: '2026-11-03', lancamentoExistente: null }] } })
+    })
+    it('a conferência: a vinculada entra na soma pelo valor que a conta TEM; a que não é vinculável é recusada; a já paga segue com a data', () => {
+        const c: CondicaoEnviada = { modo: 'CONTAS_A_PAGAR', forma: 'BOLETO', categoria: MP, parcelas: [
+            P({ lancamentoExistente: E1, valor: 999 }), P({ vencimento: '2026-12-04', pagaEm: '2026-12-03' }), P({ vencimento: '2027-01-04' })] }
+        const r = conferirCondicao(c, notaAntiga, 'LUCRO_REAL', new Map([[E1, { valor: 1000 }]]))
+        expect('financeiro' in r && r.financeiro.modo === 'CONTAS_A_PAGAR' ? r.financeiro.parcelas.map((p) => [p.valor, p.lancamento_existente, p.paga_em]) : r)
+            .toEqual([[1000, E1, null], [1000, null, '2026-12-03'], [1000, null, null]])
+        expect(conferirCondicao(c, notaAntiga, 'LUCRO_REAL', new Map())).toEqual({ ok: false,
+            erro: 'A parcela 1 aponta um lançamento que não pode ser vinculado (não é despesa ativa desta empresa, foi estornado ou já está ligado a outra nota).' })
+        const dobrada: CondicaoEnviada = { ...c, parcelas: [P({ lancamentoExistente: E1, valor: 1500 }), P({ lancamentoExistente: E1, valor: 1500 })] } as CondicaoEnviada
+        expect(conferirCondicao(dobrada, notaAntiga, 'LUCRO_REAL', new Map([[E1, { valor: 1500 }]]))).toEqual({ ok: false, erro: 'O mesmo lançamento existente está em duas parcelas.' })
+    })
+    it('as sugestões: valor igual (± R$ 0,05) e vencimento ou pagamento a até 5 dias; o fornecedor e o número na descrição ordenam; até 3', () => {
+        const c = (id: string, valor: number, vencimento: string | null, pagoEm: string | null, descricao: string) => ({ id, valor, vencimento, pagoEm, descricao, categoria: null as string | null })
+        const s = sugerirVinculos([{ vencimento: '2026-11-04', valor: 1000 }], [
+            c('a', 1000.05, '2026-11-09', null, 'Boleto qualquer'),
+            c('b', 1000, '2026-10-20', '2026-11-03', 'Boleto Ferragens Antigas NF 400'),
+            c('c', 1000.06, '2026-11-04', null, 'Boleto Ferragens'),
+            c('d', 1000, '2026-11-10', null, 'Boleto Ferragens'),
+            c('e', 999.98, '2026-11-01', null, 'FERRAGENS ANTIGAS'),
+            c('f', 1000, '2026-11-04', null, 'outra coisa'),
+        ], { numero: '400', fornecedor: 'Ferragens Antigas Ltda' })[0]
+        expect(s.map((x) => [x.id, x.motivos])).toEqual([
+            ['b', ['o fornecedor está na descrição', 'o número 400 está na descrição']], ['e', ['o fornecedor está na descrição']], ['f', []]])
+        expect(palavrasDoFornecedor('Comércio de Ferragens Antigas LTDA - ME')).toEqual(['ferragens', 'antigas'])
+    })
+    const nota401 = () => xml(401, { duplicatas: [{ nDup: '1', dVenc: '2026-11-04', vDup: 1000 }, { nDup: '2', dVenc: '2026-12-04', vDup: 240 }] })
+    const aceite401 = (parcela1: Record<string, unknown>) => ({ chave: chaveFicticia(CNPJ, 401), modo: 'CONTAS_A_PAGAR', forma: 'BOLETO', categoria: MP, parcelas: [
+        { vencimento: '2026-11-04', valor: 1000, duplicata: '1', ...parcela1 }, { vencimento: '2026-12-04', valor: 240, duplicata: '2', pagaEm: '2026-12-03' }] })
+    it('a confirmação com uma parcela vinculada ao lançamento pago e outra já paga: o banco recebe o vínculo (com o valor da conta) e a data', async () => {
+        estado.db.cash_entries = [{ id: E1, tenant_id: T, type: 'EXPENSE', amount: 1000, due_date: '2026-11-04', paid_date: '2026-11-03', description: 'Boleto Fornecedor', is_active: true }]
+        const r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'v.xml', texto: nota401() }], condicoes: [aceite401({ lancamentoExistente: E1, valor: 999.97 })] })
+        expect(r.status).toBe(200)
+        const f = estado.rpcs[0].args.p_financeiro as { parcelas: Linha[] }
+        expect(f.parcelas.map((p) => [p.valor, p.lancamento_existente, p.paga_em])).toEqual([[1000, E1, null], [240, null, '2026-12-03']])
+    })
+    it('o lançamento de outra empresa, a receita e o já vinculado não são vinculáveis: a nota fica pendente com o motivo, sem gravar', async () => {
+        for (const linha of [{ tenant_id: 'outra', type: 'EXPENSE' }, { tenant_id: T, type: 'INCOME' }, { tenant_id: T, type: 'EXPENSE', ligada: true }]) {
+            estado.rpcs = []
+            estado.db.cash_entries = [{ id: E2, amount: 1000, due_date: '2026-11-04', paid_date: null, description: 'x', is_active: true, ...linha }]
+            estado.db.estoque_nota_parcela = linha.ligada ? [{ tenant_id: T, cash_entry_id: E2 }] : []
+            const r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'v.xml', texto: nota401() }], condicoes: [aceite401({ lancamentoExistente: E2 })] })
+            expect(r.corpo.pendentes).toEqual([{ arquivo: 'v.xml', status: 'CONDICAO_RECUSADA',
+                motivo: 'A parcela 1 aponta um lançamento que não pode ser vinculado (não é despesa ativa desta empresa, foi estornado ou já está ligado a outra nota).' }])
+            expect(estado.rpcs).toEqual([])
+        }
+    })
+    it('a rota das sugestões: as despesas parecidas, sem as já vinculadas; exige ver o Fluxo de Caixa; campo a mais é recusado', async () => {
+        estado.db.cash_entries = [
+            { id: E1, tenant_id: T, type: 'EXPENSE', amount: 1000, due_date: '2026-11-04', paid_date: '2026-11-03', description: 'Boleto Ferragens', is_active: true },
+            { id: E2, tenant_id: T, type: 'EXPENSE', amount: 1000, due_date: '2026-11-05', paid_date: null, description: 'outra', is_active: true },
+        ]
+        estado.db.estoque_nota_parcela = [{ tenant_id: T, cash_entry_id: E2 }]
+        const r = await chamar(vinculos, 'POST', { numero: '401', fornecedor: 'Ferragens Antigas', parcelas: [{ vencimento: '2026-11-04', valor: 1000 }] })
+        expect(r.status).toBe(200)
+        expect((r.corpo.sugestoes as Linha[][])[0].map((x) => x.id)).toEqual([E1])
+        expect((await chamar(vinculos, 'POST', { numero: '401', fornecedor: 'F', parcelas: [{ vencimento: '2026-11-04', valor: 1000 }], tenant: T })).corpo.error).toBe('corpo: campo não aceito: tenant.')
+        estado.chamador = { user_id: 'u', tenant_id: T, role: 'vendedor', is_super_admin: false }
+        estado.db.user_module_permissions = [{ user_id: 'u', tenant_id: T, module: 'stock', can_edit: true }]
+        expect((await chamar(vinculos, 'POST', { numero: '401', fornecedor: 'F', parcelas: [{ vencimento: '2026-11-04', valor: 1000 }] })).status).toBe(403)
     })
 })

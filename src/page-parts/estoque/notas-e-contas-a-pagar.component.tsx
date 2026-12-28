@@ -56,7 +56,7 @@ export function NotasEContasAPagar({ de, ate, destaque }: { de: string; ate: str
                             : (
                                 <Table<ParcelaDaNota> rowKey="parcela" size="small" pagination={false} dataSource={n.parcelas} className="no-mobile-stack" data-parcelas-da-nota={n.notaId}
                                     columns={[
-                                        { title: 'Parcela', key: 'p', width: 80, render: (_, p) => `${p.parcela}/${p.de}` },
+                                        { title: 'Parcela', key: 'p', width: 110, render: (_, p) => <span>{p.parcela}/{p.de}{p.origem === 'VINCULADA' ? <Tag style={{ marginLeft: 4 }} data-vinculada="">vinculada</Tag> : null}</span> },
                                         { title: 'Duplicata', key: 'd', width: 100, render: (_, p) => p.duplicata ?? '—' },
                                         { title: 'Vencimento', key: 'v', width: 110, render: (_, p) => dataBR(p.lancamento?.vencimento ?? null) },
                                         { title: 'Valor', key: 'r', width: 120, align: 'right', render: (_, p) => (p.lancamento ? formatBRL(p.lancamento.valor) : '—') },

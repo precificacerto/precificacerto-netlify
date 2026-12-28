@@ -8,7 +8,7 @@
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { portaDoEstoque, portaDoFinanceiro, responderErro } from '@/lib/estoque/rota-do-estoque'
-import { confirmarNotas } from '@/lib/estoque/estoque-servidor'
+import { confirmarNotas, hojeEmSaoPaulo } from '@/lib/estoque/estoque-servidor'
 import { validarImportacao } from '@/utils/estoque/validacao'
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } }
@@ -16,7 +16,7 @@ export const config = { api: { bodyParser: { sizeLimit: '4mb' } } }
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
     const caller = await portaDoEstoque(req, res, 'POST', 'editar')
     if (!caller) return
-    const v = validarImportacao(req.body, true, true)
+    const v = validarImportacao(req.body, true, true, hojeEmSaoPaulo())
     if ('erro' in v) return res.status(400).json({ error: v.erro })
     if (!(await portaDoFinanceiro(res, caller, v.valor.condicoes.some((c) => c.modo === 'CONTAS_A_PAGAR')))) return
     try {

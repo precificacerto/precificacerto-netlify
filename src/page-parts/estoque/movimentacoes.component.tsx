@@ -21,7 +21,15 @@ import { dividirEmEnvios, lerArquivosDoLote, type ArquivoRecusado, type XmlDoLot
 import { CARACTERES_POR_REQUISICAO, UNIDADES_DE_ESTOQUE, type LigacaoEnviada } from '@/utils/estoque/validacao'
 import { ROTULO_DO_STATUS, type PreviaDaNota } from '@/utils/estoque/previa-da-nota'
 import type { Movimentacoes, LinhaDaFichaExibida, ItemDoEstoque, PendenciaAberta, PassoDaCondicao } from '@/lib/estoque/estoque-servidor'
-import type { CondicaoEnviada } from '@/utils/estoque/condicao-de-pagamento'
+import type { CondicaoEnviada, SugestaoDeVinculo } from '@/utils/estoque/condicao-de-pagamento'
+
+/** As contas que já existem no Fluxo de Caixa e podem ser as parcelas da nota (o passado); a rota não grava nada. */
+export const buscadorDeVinculos = (numero: string, fornecedor: string) => async (parcelas: Array<{ vencimento: string; valor: number }>): Promise<SugestaoDeVinculo[][]> => {
+    const r = await fetch('/api/estoque/notas/vinculos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero, fornecedor, parcelas }) })
+    const j = await r.json()
+    if (!r.ok) throw new Error(j.error ?? 'Falha ao procurar os lançamentos existentes')
+    return j.sugestoes as SugestaoDeVinculo[][]
+}
 import { CondicaoDePagamento, resumoDaCondicao } from './condicao-de-pagamento.component'
 import { NotasEContasAPagar } from './notas-e-contas-a-pagar.component'
 
@@ -250,7 +258,7 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
     const [ligacoes, setLigacoes] = useState<Record<string, LigacaoNaTela>>({})
     const [erro, setErro] = useState<string | null>(null)
     const [ocupado, setOcupado] = useState(false)
-    const [resultado, setResultado] = useState<{ gravadas: Array<{ arquivo: string; contas?: number }>; pendentes: Array<{ arquivo: string; motivo: string }> } | null>(null)
+    const [resultado, setResultado] = useState<{ gravadas: Array<{ arquivo: string; contas?: number; vinculadas?: number }>; pendentes: Array<{ arquivo: string; motivo: string }> } | null>(null)
     const [passo, setPasso] = useState<PassoDaCondicao | null>(null)
     const [condicoes, setCondicoes] = useState<Record<string, CondicaoEnviada>>({})
     const [editando, setEditando] = useState<string | null>(null)
@@ -310,7 +318,7 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                 if (!r.ok) throw new Error(j.error ?? 'Falha no envio')
                 rs.push(j)
             }
-            setResultado({ gravadas: rs.flatMap((r) => r.gravadas as Array<{ arquivo: string; contas?: number }>), pendentes: rs.flatMap((r) => r.pendentes as Array<{ arquivo: string; motivo: string }>) })
+            setResultado({ gravadas: rs.flatMap((r) => r.gravadas as Array<{ arquivo: string; contas?: number; vinculadas?: number }>), pendentes: rs.flatMap((r) => r.pendentes as Array<{ arquivo: string; motivo: string }>) })
         } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
     }
     const mudar = (k: string, l: Partial<LigacaoNaTela>, base: LigacaoNaTela) => setLigacoes((x) => ({ ...x, [k]: { ...base, ...x[k], ...l } }))
@@ -348,7 +356,7 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                     return (
                         <CondicaoDePagamento aberto nota={{ numero: p.nota.numero, serie: p.nota.serie, fornecedor: p.nota.emitente.nome, cnpj: p.nota.emitente.cnpj, emitidaEm: p.nota.emitidaEm, chave: p.nota.chave }}
                             valorAPagar={p.nota.valorTotal} sugestao={passo.sugestoes[editando] ?? null} duplicataLivre={false} categorias={passo.categorias} categoriaPadrao={passo.categoriaPadrao}
-                            inicial={condicoes[editando]} aoCancelar={() => setEditando(null)}
+                            inicial={condicoes[editando]} aoCancelar={() => setEditando(null)} buscarVinculos={buscadorDeVinculos(p.nota.numero, p.nota.emitente.nome)}
                             aoConfirmar={(c) => { setCondicoes((x) => ({ ...x, [editando]: c })); setEditando(null) }} />
                     )
                 })() : null}
@@ -389,7 +397,7 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                 ) : null}
                 {resultado ? (
                     <Alert type={resultado.pendentes.length ? 'warning' : 'success'} showIcon style={{ marginTop: 12 }} data-resultado-da-importacao=""
-                        message={`${resultado.gravadas.length} nota(s) gravada(s), ${resultado.gravadas.reduce((s, g) => s + (g.contas ?? 0), 0)} conta(s) a pagar lançada(s) no Fluxo de Caixa${resultado.pendentes.length ? `; ${resultado.pendentes.length} pendente(s)` : ''}.`}
+                        message={`${resultado.gravadas.length} nota(s) gravada(s), ${resultado.gravadas.reduce((s, g) => s + (g.contas ?? 0), 0)} conta(s) a pagar lançada(s) no Fluxo de Caixa, ${resultado.gravadas.reduce((s, g) => s + (g.vinculadas ?? 0), 0)} vinculada(s) a lançamento(s) existente(s)${resultado.pendentes.length ? `; ${resultado.pendentes.length} pendente(s)` : ''}.`}
                         description={resultado.pendentes.length ? <ul style={{ margin: 0 }}>{resultado.pendentes.map((p) => <li key={p.arquivo}>{p.arquivo}: {p.motivo}</li>)}</ul> : null} />
                 ) : null}
                 <Space style={{ marginTop: 12, width: '100%', justifyContent: 'flex-end' }}>
@@ -517,7 +525,7 @@ function EntradaManual({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                 {abrirCondicao && valores ? (
                     <CondicaoDePagamento aberto duplicataLivre sugestao={null} categorias={categorias.categorias} categoriaPadrao={categorias.categoriaPadrao} inicial={condicao}
                         nota={{ numero: String(valores.numero ?? ''), serie: String(valores.serie ?? '1'), fornecedor: String(valores.razaoSocial ?? ''), cnpj: String(valores.cnpj ?? '').replace(/\D/g, ''), emitidaEm: String(valores.emitidaEm ?? hoje()), chave: null }}
-                        valorAPagar={Number(valores.valorTotal) || null} aoCancelar={() => setAbrirCondicao(false)} aoConfirmar={(c) => { setCondicao(c); setAbrirCondicao(false) }} />
+                        valorAPagar={Number(valores.valorTotal) || null} aoCancelar={() => setAbrirCondicao(false)} buscarVinculos={buscadorDeVinculos(String(valores.numero ?? ''), String(valores.razaoSocial ?? ''))} aoConfirmar={(c) => { setCondicao(c); setAbrirCondicao(false) }} />
                 ) : null}
                 <Form.List name="itens">
                     {(campos, { add, remove }) => (

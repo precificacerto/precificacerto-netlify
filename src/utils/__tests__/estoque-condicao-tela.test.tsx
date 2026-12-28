@@ -46,7 +46,7 @@ describe('o passo "Condição de pagamento"', () => {
         expect(botaoDeAceite().disabled).toBe(false)
         await act(async () => { botaoDeAceite().click() })
         expect(aceitas).toEqual([{ modo: 'CONTAS_A_PAGAR', forma: 'BOLETO', categoria: MP, parcelas: [
-            { vencimento: '2026-12-31', valor: 413.33, duplicata: '001' }, { vencimento: '2027-01-30', valor: 413.33, duplicata: '002' }, { vencimento: '2027-03-01', valor: 413.34, duplicata: '003' }] }])
+            { vencimento: '2026-12-31', valor: 413.33, duplicata: '001', pagaEm: null, lancamentoExistente: null }, { vencimento: '2027-01-30', valor: 413.33, duplicata: '002', pagaEm: null, lancamentoExistente: null }, { vencimento: '2027-03-01', valor: 413.34, duplicata: '003', pagaEm: null, lancamentoExistente: null }] }])
     })
     it('SEM duplicatas: a tabela começa vazia e o aceite fica travado; o atalho 30/60/90 monta as parcelas a partir da emissão', async () => {
         await montar(<CondicaoDePagamento aberto nota={NOTA} valorAPagar={1000} sugestao={SEM_DUPLICATAS} duplicataLivre={false} categorias={categoriasDoRegime('LUCRO_REAL')}
@@ -86,5 +86,52 @@ describe('as notas do período com as parcelas', () => {
         expect([...document.querySelectorAll('[data-status-da-parcela]')].map((x) => x.getAttribute('data-status-da-parcela'))).toEqual(['paga em 30/12/2026', 'em aberto', 'excluída no Financeiro'])
         expect(texto('[data-parcelas-da-nota="N1"]')).toMatch(/1\/3001.*31\/12\/2026.*R\$ 413,33.*Boleto/)
         expect(document.querySelector('a[href="/fluxo-de-caixa"]')).not.toBeNull()
+    })
+})
+
+describe('o passado no passo: "já paga", "Todas pagas" e o vínculo a um lançamento que já existe', () => {
+    const SUGESTAO = { id: '00000000-0000-4000-8000-0000000000e1', valor: 413.3, vencimento: '2026-12-30', pagoEm: '2026-12-29', descricao: 'Boleto Perfis Ficticios', categoria: null as string | null, pontos: 14, motivos: ['o fornecedor está na descrição'] }
+    const montarComPassado = (aceitas: CondicaoEnviada[], buscas: unknown[] = []) => montar(<CondicaoDePagamento aberto nota={NOTA} valorAPagar={1240} sugestao={COM_DUPLICATAS} duplicataLivre={false}
+        categorias={categoriasDoRegime('LUCRO_REAL')} categoriaPadrao={MP} hoje="2027-01-31" aoConfirmar={(c) => aceitas.push(c)} aoCancelar={() => undefined}
+        buscarVinculos={async (p) => { buscas.push(p); return [[SUGESTAO], [], []] }} />)
+    const parcelasAceitas = (c: CondicaoEnviada) => (c.modo === 'CONTAS_A_PAGAR' ? c.parcelas.map((p) => [p.valor, p.pagaEm, p.lancamentoExistente]) : [])
+    it('"Todas pagas" marca cada parcela paga no vencimento, e o que já venceu depois de hoje fica com a data de hoje', async () => {
+        const aceitas: CondicaoEnviada[] = []
+        await montarComPassado(aceitas)
+        await act(async () => { (document.querySelector('[data-todas-pagas]') as HTMLButtonElement).click() })
+        expect([...document.querySelectorAll('[data-paga-em]')].map((i) => (i as HTMLInputElement).value)).toEqual(['2026-12-31', '2027-01-30', '2027-01-31'])
+        await act(async () => { botaoDeAceite().click() })
+        expect(parcelasAceitas(aceitas[0])).toEqual([[413.33, '2026-12-31', null], [413.33, '2027-01-30', null], [413.34, '2027-01-31', null]])
+    })
+    it('"Já paga" numa parcela só: as outras seguem em aberto', async () => {
+        const aceitas: CondicaoEnviada[] = []
+        await montarComPassado(aceitas)
+        await act(async () => { (document.querySelectorAll('[data-pagamento-da-parcela] input[type=checkbox]')[1] as HTMLInputElement).click() })
+        await act(async () => { botaoDeAceite().click() })
+        expect(parcelasAceitas(aceitas[0])).toEqual([[413.33, null, null], [413.33, '2027-01-30', null], [413.34, null, null]])
+    })
+    it('procurar mostra "Possível lançamento existente" na parcela; escolher vincula, troca o valor pelo da conta, e a soma passa a não fechar', async () => {
+        const aceitas: CondicaoEnviada[] = []
+        const buscas: unknown[] = []
+        await montarComPassado(aceitas, buscas)
+        await act(async () => { (document.querySelector('[data-procurar-vinculos]') as HTMLButtonElement).click() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(buscas).toEqual([[{ vencimento: '2026-12-31', valor: 413.33 }, { vencimento: '2027-01-30', valor: 413.33 }, { vencimento: '2027-03-01', valor: 413.34 }]])
+        const seletor = document.querySelector('[data-vinculo-da-parcela] .ant-select-selector') as HTMLElement
+        await act(async () => { seletor.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+        const opcao = [...document.querySelectorAll('.ant-select-item-option')].find((o) => (o.textContent ?? '').startsWith('Possível lançamento existente')) as HTMLElement
+        expect(opcao.textContent!.replace(/\u00a0/g, ' ')).toBe("Possível lançamento existente: 29/12/2026 · R$ 413,30 · 'Boleto Perfis Ficticios' (pago)")
+        await act(async () => { opcao.click() })
+        expect(texto('[data-herda]')).toBe('herda: pago em 29/12/2026')
+        expect(texto('[data-conferencia-da-condicao]')).toBe('A soma das parcelas (R$ 1.239,97) não fecha o total da nota (R$ 1.240,00): diferença de R$ 0,03.')
+        // ajustar a última parcela fecha a soma; o aceite leva o vínculo e o valor da conta
+        const valores = [...document.querySelectorAll('[data-valor-da-parcela]')].map((e) => (e.tagName === 'INPUT' ? e : e.querySelector('input')))
+        await act(async () => {
+            const input = valores[2] as HTMLInputElement
+            const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+            set.call(input, '413,37'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('blur', { bubbles: true }))
+        })
+        await act(async () => { botaoDeAceite().click() })
+        expect(parcelasAceitas(aceitas[0])).toEqual([[413.3, null, SUGESTAO.id], [413.33, null, null], [413.37, null, null]])
     })
 })
