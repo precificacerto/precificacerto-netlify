@@ -50,7 +50,7 @@ M = [
  ('R3 a origem sem permissao', OR, CA, "if (!(await podeVerModulo(caller as ChamadorAutorizado, MODULES.CASH_FLOW))) return res.status(403)", "if (false) return res.status(403)"),
  ('R4 a origem aceita campo a mais', OR, CA, "const fora = Object.keys(corpo).filter((k) => k !== 'lancamentos')", "const fora: string[] = []"),
  ('T1 o aceite sem conferir', TC, CT, "disabled={!!conferencia} onClick={confirmar}", "disabled={false} onClick={confirmar}"),
- ('T2 a tela nao preenche as duplicatas', TC, CT, "        return (sugestao?.parcelas ?? []).map((p, i) => ({ chave: i, vencimento: p.data ?? '', valor: p.valor, duplicata: p.duplicata }))", "        return []"),
+ ('T2 a tela nao preenche as duplicatas', TC, CT, "        return (sugestao?.parcelas ?? []).map((p, i): LinhaDaTabela => ({ chave: i, vencimento: p.data ?? '', valor: p.valor, duplicata: p.duplicata, pagaEm: null, vinculo: null }))", "        return []"),
  ('T3 a parcela excluida aparece em aberto', TN, CT, "    if (!p.lancamento) return { rotulo: 'excluída no Financeiro', cor: 'default' }", "    if (!p.lancamento) return { rotulo: 'em aberto', cor: 'gold' }"),
  ('K6 a ja vinculada e vinculavel', SV, CA, "return new Map(l.filter((x) => !ligadas.has(String(x.id))).map(", "return new Map(l.map("),
  ('K7 a vinculada soma pelo valor enviado', CP, CA, "        parcelas.push({ ...p, valor: v.valor })", "        parcelas.push(p)"),
