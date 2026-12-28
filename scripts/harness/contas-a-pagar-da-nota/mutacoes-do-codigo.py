@@ -52,6 +52,16 @@ M = [
  ('T1 o aceite sem conferir', TC, CT, "disabled={!!conferencia} onClick={confirmar}", "disabled={false} onClick={confirmar}"),
  ('T2 a tela nao preenche as duplicatas', TC, CT, "        return (sugestao?.parcelas ?? []).map((p, i) => ({ chave: i, vencimento: p.data ?? '', valor: p.valor, duplicata: p.duplicata }))", "        return []"),
  ('T3 a parcela excluida aparece em aberto', TN, CT, "    if (!p.lancamento) return { rotulo: 'excluída no Financeiro', cor: 'default' }", "    if (!p.lancamento) return { rotulo: 'em aberto', cor: 'gold' }"),
+ ('K6 a ja vinculada e vinculavel', SV, CA, "return new Map(l.filter((x) => !ligadas.has(String(x.id))).map(", "return new Map(l.map("),
+ ('K7 a vinculada soma pelo valor enviado', CP, CA, "        parcelas.push({ ...p, valor: v.valor })", "        parcelas.push(p)"),
+ ('K8 a sugestao sem limite de dias', CP, CA, ".filter((c) => c.perto <= TOLERANCIA_EM_DIAS)", ".filter(() => true)"),
+ ('K9 a sugestao ignora o fornecedor', CP, CA, "pontos: c.motivos.length * 10 +", "pontos: 0 +"),
+ ('K10 o pagamento no futuro passa', VA, CA, "if (hoje && pagaEm > hoje) return", "if (false) return"),
+ ('K11 a vinculada com data propria passa', VA, CA, "        if (pagaEm && lancamentoExistente) return", "        if (false) return"),
+ ('K12 as sugestoes sem o modulo do caixa', 'src/pages/api/estoque/notas/vinculos.ts', CA, "if (!(await podeVerFinanceiro(caller))) return res.status(403)", "if (false) return res.status(403)"),
+ ('T4 todas pagas no futuro', TC, CT, "{ ...l, pagaEm: l.vencimento && l.vencimento <= hoje ? l.vencimento : hoje }", "{ ...l, pagaEm: l.vencimento }"),
+ ('T5 o vinculo nao troca o valor', TC, CT, "valor: s0.valor, pagaEm: null }", "pagaEm: null }"),
+ ('T6 o aceite sem o vinculo', TC, CT, "lancamentoExistente: l.vinculo?.id ?? null", "lancamentoExistente: null"),
 ]
 vivas = []
 SO = sys.argv[1:]

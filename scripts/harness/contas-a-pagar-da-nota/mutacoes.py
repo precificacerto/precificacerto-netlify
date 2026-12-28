@@ -13,8 +13,8 @@ M = [
  ('G4 a forma fora do caixa passa', "'CARTAO_DEBITO', 'CHEQUE', 'CHEQUE_PRE_DATADO') THEN\n      RAISE EXCEPTION 'a forma", "'CARTAO_DEBITO', 'CHEQUE', 'CHEQUE_PRE_DATADO', 'LANCAMENTOS_A_RECEBER') THEN\n      RAISE EXCEPTION 'a forma"),
  ('G5 o centavo partido passa', "OR round((x ->> 'valor')::numeric, 2) <> (x ->> 'valor')::numeric ", ""),
  ('G6 a conta sem a origem da nota', "v_p.p ->> 'descricao', 'ESTOQUE_NOTA', v_nota, 'ONCE',", "v_p.p ->> 'descricao', 'MANUAL', NULL, 'ONCE',"),
- ('G7 a parcela sem a duplicata', "nullif(v_p.p ->> 'duplicata', ''))", "NULL)"),
- ('G8 a conta a pagar vira receita', "VALUES (p_tenant, 'EXPENSE', (v_p.p ->> 'valor')::numeric,", "VALUES (p_tenant, 'INCOME', (v_p.p ->> 'valor')::numeric,"),
+ ('G7 a parcela sem a duplicata', "nullif(v_p.p ->> 'duplicata', ''), 'CRIADA');", "NULL, 'CRIADA');"),
+ ('G8 a conta a pagar vira receita', "VALUES (p_tenant, 'EXPENSE', v_valor_parcela,", "VALUES (p_tenant, 'INCOME', v_valor_parcela,"),
  ('G9 a exclusao apaga a ligacao', "REFERENCES public.cash_entries(id) ON DELETE SET NULL,\n  parcela integer", "REFERENCES public.cash_entries(id) ON DELETE CASCADE,\n  parcela integer"),
  ('G10 o service_role altera a ligacao', "    EXECUTE format('GRANT SELECT, INSERT ON public.%I TO service_role', v_t);", "    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO service_role', v_t);"),
  ('G11 a fatia sem a sobra na ultima', "IF v_p.ordem = v_n THEN v_valor := v_destacado", "IF false THEN v_valor := v_destacado"),
@@ -27,6 +27,15 @@ M = [
  ('G18 o livro sem o indice da liquidacao', "CREATE UNIQUE INDEX IF NOT EXISTS credito_lancamento_um_por_conta ON", "CREATE INDEX IF NOT EXISTS credito_lancamento_um_por_conta ON"),
  ('G19 CBS na entrada passa', "  CONSTRAINT credito_lancamento_cbs_ibs_na_liquidacao CHECK (tributo NOT IN ('CBS', 'IBS') OR momento = 'LIQUIDACAO'),\n", ""),
  ('G20 a funcao aberta a authenticated', "REVOKE ALL ON FUNCTION public.estoque_registrar_nota_com_financeiro(uuid, uuid, jsonb, jsonb) FROM PUBLIC, anon, authenticated;", "REVOKE ALL ON FUNCTION public.estoque_registrar_nota_com_financeiro(uuid, uuid, jsonb, jsonb) FROM anon;"),
+ ('G21 a vinculada vira conta nova', "    IF (v_p.p ->> 'lancamento_existente') IS NOT NULL THEN\n      -- VINCULADA", "    IF false THEN\n      -- VINCULADA"),
+ ('G22 a soma pelo valor enviado da vinculada', "ELSE (SELECT c.amount FROM cash_entries c WHERE c.id = (x ->> 'lancamento_existente')::uuid AND c.tenant_id = p_tenant) END", "ELSE (x ->> 'valor')::numeric END"),
+ ('G23 a ja vinculada sem a recusa nomeada', "      IF v_ja IS NOT NULL THEN", "      IF false THEN"),
+ ('G24 a conta de outra empresa ou receita vinculavel', "PERFORM 1 FROM cash_entries WHERE id = v_p.id AND tenant_id = p_tenant AND type = 'EXPENSE' AND", "PERFORM 1 FROM cash_entries WHERE id = v_p.id AND"),
+ ('G25 a ja paga nasce em aberto', "    IF (v_p.p ->> 'lancamento_existente') IS NULL AND (v_p.p ->> 'paga_em') IS NOT NULL THEN", "    IF false THEN"),
+ ('G26 a vinculada paga fica a apropriar', "v_status := CASE WHEN v_existente.paid_date IS NOT NULL THEN 'APROPRIADO' ELSE 'A_APROPRIAR' END; v_competencia := v_existente.paid_date;", "v_status := 'A_APROPRIAR'; v_competencia := NULL;"),
+ ('G27 o pagamento no futuro passa', "                   OR (x ->> 'paga_em')::date > (now() AT TIME ZONE 'America/Sao_Paulo')::date)) THEN", ")) THEN"),
+ ('G28 sem o indice da conta unica', "  CONSTRAINT estoque_nota_parcela_uma_por_lancamento UNIQUE (cash_entry_id),\n", ""),
+ ('G29 a vinculada altera a conta existente', "        VALUES (p_tenant, v_nota, v_lancamento, v_p.ordem::int, v_n, nullif(v_p.p ->> 'duplicata', ''), 'VINCULADA');", "        VALUES (p_tenant, v_nota, v_lancamento, v_p.ordem::int, v_n, nullif(v_p.p ->> 'duplicata', ''), 'VINCULADA');\n      UPDATE cash_entries SET description = 'NF ' || v_nota WHERE id = v_lancamento;"),
 ]
 SO = sys.argv[1:]
 lista = [m for m in M if not SO or m[0].split(' ')[0] in SO]
