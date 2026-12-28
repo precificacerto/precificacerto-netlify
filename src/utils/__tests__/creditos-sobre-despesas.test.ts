@@ -237,6 +237,14 @@ describe('o Hub: o percentual que vai à precificação usa o custo de verdade (
         expect(grupo(prev, GRUPO_CREDITOS_SOBRE_DESPESAS)?.values).toEqual({ '2026-04': 50 })
     })
 
+    it('o compromisso financeiro com crédito sai do grupo Compromissos Financeiros, e não da despesa fixa', async () => {
+        const livro = [credito('CBS', 40, '2026-03-25', conta('DESPESA_FIXA', 'Empréstimos'))]
+        const com = await calculateHubData('t', clienteFalso(TABELAS('LUCRO_REAL')), {}, creditosDeDespesaDoLivro(livro))
+        // medido na origin/main: Compromissos Financeiros R$ 500,00, Despesas Fixas R$ 650,00
+        expect([grupo(com, 'COMPROMISSOS_FINANCEIROS')?.totalSum, grupo(com, 'DESPESA_FIXA')?.totalSum]).toEqual([460, 650])
+        expect(grupo(com, 'COMPROMISSOS_FINANCEIROS')?.subRows.find((r) => r.categoryKey === 'Empréstimos')?.values['2026-03']).toBe(460)
+    })
+
     it('o Simples não credita: o percentual é o de antes', async () => {
         const sem = await calculateHubData('t', clienteFalso(TABELAS('SIMPLES_NACIONAL')))
         const com = await calculateHubData('t', clienteFalso(TABELAS('SIMPLES_NACIONAL')), {}, creditosDeDespesaDoLivro(LIVRO_DA_AGUA))
