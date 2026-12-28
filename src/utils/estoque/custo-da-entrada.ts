@@ -10,16 +10,18 @@
  * OS VALORES são os da NOTA, em R$ (vICMS, vPIS, vCOFINS, vIPI, vICMSST, vFCPST), nunca recalculados por alíquota: a nota já traz o apurado
  * (o mesmo princípio de `difalValor` em `custo-liquido-do-item.ts`, "quem tem o número na mão não deve ser obrigado a reproduzi-lo").
  *
- *   valor bruto      = vProd − vDesc + vFrete + vSeg + vOutro + vIPI + vICMSST + vFCPST        (o que o item custou na nota)
+ *   valor bruto      = vProd − vDesc + vFrete + vSeg + vOutro + vIPI + vICMSST + vFCPST + vIS  (o que o item custou na nota)
  *   crédito          = ICMS + PIS + COFINS + IPI, cada um só quando a matriz diz que credita
- *   não recuperável  = IPI que não credita + ST + FCP-ST + frete + seguro + outras − desconto    (o que entra no custo além do produto)
+ *   não recuperável  = IPI que não credita + ST + FCP-ST + IS + frete + seguro + outras − desconto (o que entra no custo além do produto)
  *   valor líquido    = bruto − crédito
  *
  * O ICMS de emitente do Simples (CSOSN) credita o `vCredICMSSN` que a nota declara (LC 123/2006 art. 23 §1º), quando a matriz deixa o ICMS
  * creditar; sem o campo, nada.
  *
- * IBS e CBS (2026, ano de teste, LC 214/2025): lidos e mostrados como INFORMATIVOS — nem custo nem crédito nesta versão. Decisão a confirmar com o
- * dono do produto; está no PR.
+ * IBS e CBS (LC 214/2025): NÃO entram no custo do lote. O crédito deles é condicionado à LIQUIDAÇÃO e se apropria parcela a parcela no livro de
+ * créditos (`credito_lancamento`, migração 20261228000002); em 2026, ano de teste, sem efeito.
+ *
+ * O IS (Imposto Seletivo, `vIS`) NÃO gera crédito: é sempre custo, não recuperável (dono do produto, 28/12/2026).
  *
  * O DIFAL de quem compra de outro estado é pago em guia própria, fora da nota: o XML não o traz, e esta conta não o inventa. A entrada manual
  * (nota em papel ou acerto) aceita o valor em `outras`.
@@ -50,7 +52,7 @@ export type CustoDaEntrada =
         valorLiquido: number
         /** Por que cada tributo não creditou (o motivo da matriz), para a pré-visualização. */
         semCredito: Partial<Record<keyof Creditos, string>>
-        informativo: { ibs: number | null; cbs: number | null }
+        informativo: { ibs: number | null; cbs: number | null; is: number | null }
     }
     | { ok: false; recusa: string }
 
@@ -110,14 +112,14 @@ export function custoDaEntrada(item: ValoresDaEntrada, ctx: ContextoFiscal): Cus
         ipi: centavos(credito(flagsPis.IPI.ativo, ipiNota as number, 'ipi', flagsPis.IPI.motivo)),
     }
     const ipi = ipiNota as number
-    const st = (t.icmsStValor ?? 0) + (t.fcpStValor ?? 0)
+    const st = (t.icmsStValor ?? 0) + (t.fcpStValor ?? 0) + (t.isValor ?? 0)
     const acessorios = (item.frete ?? 0) + (item.seguro ?? 0) + (item.outras ?? 0) - (item.desconto ?? 0)
     const valorBruto = centavos(item.valorProduto + acessorios + ipi + st)
     const creditoTotal = centavos(creditos.icms + creditos.pis + creditos.cofins + creditos.ipi)
     const naoRecuperavel = centavos((ipi - creditos.ipi) + st + acessorios)
     const valorLiquido = centavos(valorBruto - creditoTotal)
     if (valorLiquido < 0) return { ok: false, recusa: `${onde}: o crédito (R$ ${creditoTotal.toFixed(2)}) passa do valor do item (R$ ${valorBruto.toFixed(2)})` }
-    return { ok: true, valorBruto, creditos, creditoTotal, naoRecuperavel, valorLiquido, semCredito, informativo: { ibs: t.ibsValor, cbs: t.cbsValor } }
+    return { ok: true, valorBruto, creditos, creditoTotal, naoRecuperavel, valorLiquido, semCredito, informativo: { ibs: t.ibsValor, cbs: t.cbsValor, is: t.isValor } }
 }
 
 /**

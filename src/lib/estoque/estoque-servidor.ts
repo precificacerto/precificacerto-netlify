@@ -29,6 +29,7 @@ import { aplicarLigacoes, chaveDaLigacao, corpoDaNota, montarPrevia, type Ligaca
 import { fichaDoItem, panoramaDoItem, type LinhaDaFicha, type LinhaDoPanorama, type MovimentoGravado, type TipoDeMovimento } from '@/utils/estoque/peps'
 import { calcularBaixa, quantidadeNaUnidade, type BaixaCalculada, type ItemLigado, type MaterialDaObra, type PlanoDoCodigo } from '@/utils/estoque/baixa-da-producao'
 import type { AjusteValidado, ArquivoEnviado, CondicaoDaNota, ItemNovo, LigacaoEnviada, NotaManual } from '@/utils/estoque/validacao'
+import type { LinhaDoLivro } from '@/utils/creditos/livro-de-creditos'
 import { categoriaPadrao, categoriasDoRegime, conferirCondicao, sugerirCondicao, type CondicaoEnviada, type CondicaoSugerida, type FinanceiroParaGravar } from '@/utils/estoque/condicao-de-pagamento'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
@@ -202,7 +203,7 @@ export async function registrarNotaManual(tenantId: string, userId: string, m: N
             desconto: it.desconto, outras: it.outras,
             tributos: { icmsCst: it.icms.cst, icmsCsosn: null, icmsBase: null, icmsAliquota: null, icmsValor: it.icms.valor, icmsCreditoSimples: null, icmsStBase: null,
                 icmsStValor: it.icmsSt, fcpStValor: null, ipiCst: it.ipi.cst, ipiValor: it.ipi.valor, pisCst: it.pis.cst, pisValor: it.pis.valor,
-                cofinsCst: it.cofins.cst, cofinsValor: it.cofins.valor, ibsValor: null, cbsValor: null },
+                cofinsCst: it.cofins.cst, cofinsValor: it.cofins.valor, ibsValor: null, cbsValor: null, isValor: null },
         })),
     }
     const [ja, ligacoes] = await Promise.all([lerJaLancadas(tenantId, [], [m.cnpj]), lerLigacoes(tenantId, [m.cnpj])])
@@ -499,4 +500,17 @@ export async function lerOrigemDosLancamentos(tenantId: string, lancamentos: rea
         for (const x of l) saida[String(x.cash_entry_id)] = { ...identificacao(x.nota as Record<string, unknown>), parcela: Number(x.parcela), de: Number(x.de), duplicata: (x.duplicata as string | null) ?? null }
     }
     return saida
+}
+
+// ── o livro de créditos (a leitura pronta para a tela "Créditos de impostos" do PR seguinte) ────────────────────────────────────────────────
+
+/** As linhas do livro com competência no período, mais todas as "a apropriar" (sem competência até a baixa). */
+export async function lerLivroDeCreditos(tenantId: string, de: string, ate: string): Promise<LinhaDoLivro[]> {
+    const cols = 'tributo, valor, momento, status, competencia, ano_teste'
+    const [noPeriodo, pendentes] = await Promise.all([
+        lerTudo<Record<string, unknown>>('credito_lancamento', (a, b) => db().from('credito_lancamento').select(cols).eq('tenant_id', tenantId).gte('competencia', de).lte('competencia', ate).order('competencia').range(a, b)),
+        lerTudo<Record<string, unknown>>('credito_lancamento', (a, b) => db().from('credito_lancamento').select(cols).eq('tenant_id', tenantId).eq('status', 'A_APROPRIAR').range(a, b)),
+    ])
+    return [...noPeriodo, ...pendentes].map((l) => ({ tributo: l.tributo as LinhaDoLivro['tributo'], valor: num(l.valor), momento: l.momento as LinhaDoLivro['momento'],
+        status: l.status as LinhaDoLivro['status'], competencia: (l.competencia as string | null) ?? null, anoTeste: l.ano_teste === true }))
 }

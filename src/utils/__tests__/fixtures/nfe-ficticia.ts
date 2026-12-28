@@ -11,6 +11,10 @@ export type ItemFicticio = {
     ipi?: { cst: string; valor?: number }
     pis?: { cst: string; valor?: number }
     cofins?: { cst: string; valor?: number }
+    /** O IBS e o CBS destacados (grupo IBSCBS/gIBSCBS; o vCBS dentro de gCBS). */
+    ibscbs?: { ibs: number; cbs: number }
+    /** O Imposto Seletivo (grupo IS/vIS). */
+    impostoSeletivo?: number
 }
 
 export function chaveFicticia(cnpj: string, numero: number, serie = 1): string {
@@ -54,7 +58,10 @@ export function nfeFicticia(o: { cnpj?: string; numero?: number; serie?: number;
         return `<det nItem="${i + 1}"><prod><cProd>${it.codigo}</cProd><cEAN>SEM GTIN</cEAN><xProd>${it.descricao ?? `ITEM FICTICIO ${it.codigo}`}</xProd><NCM>${it.ncm ?? '76042990'}</NCM><CFOP>6101</CFOP>`
             + `<uCom>${it.unidade ?? 'BR'}</uCom><qCom>${it.quantidade.toFixed(4)}</qCom><vUnCom>${(it.valorProduto / it.quantidade).toFixed(10)}</vUnCom><vProd>${it.valorProduto.toFixed(2)}</vProd>`
             + `${opc('vFrete', it.frete)}${opc('vSeg', it.seguro)}${opc('vDesc', it.desconto)}${opc('vOutro', it.outras)}</prod>`
-            + `<imposto><ICMS>${grupoIcms}</ICMS>${ipi}${pis}${cofins}</imposto></det>`
+            + `<imposto><ICMS>${grupoIcms}</ICMS>${ipi}${pis}${cofins}`
+            + `${it.impostoSeletivo !== undefined ? `<IS><CSTIS>000</CSTIS><vIS>${it.impostoSeletivo.toFixed(2)}</vIS></IS>` : ''}`
+            + `${it.ibscbs ? `<IBSCBS><CST>000</CST><gIBSCBS><vBC>${it.valorProduto.toFixed(2)}</vBC><vIBS>${it.ibscbs.ibs.toFixed(2)}</vIBS><gCBS><pCBS>0.90</pCBS><vCBS>${it.ibscbs.cbs.toFixed(2)}</vCBS></gCBS></gIBSCBS></IBSCBS>` : ''}`
+            + `</imposto></det>`
     }).join('')
     const nfe = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe${chave}"><ide><cUF>35</cUF><mod>${o.modelo ?? '55'}</mod><serie>${o.serie ?? 1}</serie><nNF>${numero}</nNF>`
         + `<dhEmi>${o.data ?? '2026-12-01'}T10:00:00-03:00</dhEmi></ide><emit><CNPJ>${cnpj}</CNPJ><xNome>FORNECEDOR FICTICIO &amp; FILHOS LTDA</xNome><enderEmit><UF>SP</UF></enderEmit></emit>`

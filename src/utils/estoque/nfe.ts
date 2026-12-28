@@ -37,9 +37,11 @@ export type TributosDoItem = {
     pisValor: number | null
     cofinsCst: string | null
     cofinsValor: number | null
-    /** IBS e CBS destacados (2026: informativos; não entram no custo nem no crédito nesta versão). */
+    /** IBS e CBS destacados: o crédito se apropria na LIQUIDAÇÃO de cada parcela (o livro de créditos); não entram no custo do lote. */
     ibsValor: number | null
     cbsValor: number | null
+    /** O Imposto Seletivo (`IS/vIS`): não gera crédito; é sempre custo do lote (dono do produto, 28/12/2026). */
+    isValor: number | null
 }
 
 export type ItemDaNfe = {
@@ -140,6 +142,8 @@ function lerItem(det: ElementoXml): ItemDaNfe {
     const pis = grupo(imposto, 'PIS')
     const cofins = grupo(imposto, 'COFINS')
     const ibscbs = filho(filho(imposto, 'IBSCBS'), 'gIBSCBS')
+    // o vCBS: no grupo gCBS (leiaute da NT 2025.002, como o assistente o conhece: conferir com a versão vigente) ou direto no gIBSCBS
+    const vCbs = numeroDe(filho(ibscbs, 'gCBS'), 'vCBS', onde) ?? numeroDe(ibscbs, 'vCBS', onde)
     const ean = textoEm(prod, 'cEAN')
     return {
         numero,
@@ -174,7 +178,8 @@ function lerItem(det: ElementoXml): ItemDaNfe {
             cofinsCst: textoEm(cofins, 'CST'),
             cofinsValor: numeroDe(cofins, 'vCOFINS', onde),
             ibsValor: numeroDe(ibscbs, 'vIBS', onde),
-            cbsValor: numeroDe(ibscbs, 'vCBS', onde),
+            cbsValor: vCbs,
+            isValor: numeroDe(filho(imposto, 'IS'), 'vIS', onde),
         },
     }
 }

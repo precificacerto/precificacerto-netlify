@@ -315,3 +315,46 @@ describe('a ORIGEM no Fluxo de Caixa, lida do vínculo', () => {
         expect((await chamar(origem, 'GET')).status).toBe(405)
     })
 })
+
+describe('o crédito por momento: o IS no custo, o CBS e o IBS destacados para a liquidação, o livro', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { custoDaEntrada } = require('@/utils/estoque/custo-da-entrada') as typeof import('@/utils/estoque/custo-da-entrada')
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { resumirLivro } = require('@/utils/creditos/livro-de-creditos') as typeof import('@/utils/creditos/livro-de-creditos')
+    const NOTA_3000 = nfeFicticia({ numero: 300, cnpj: CNPJ, destinatario: CNPJ_EMPRESA, valorTotal: 3005, itens: [
+        { codigo: 'V-1', quantidade: 10, valorProduto: 3000, icms: { cst: '00', valor: 360 }, ibscbs: { ibs: 10, cbs: 270 }, impostoSeletivo: 5 }] })
+    it('o IS vai ao custo do lote (bruto e não recuperável), sem crédito; o CBS e o IBS não entram no custo', () => {
+        const it0 = lida(NOTA_3000).itens[0]
+        expect(it0.tributos).toMatchObject({ cbsValor: 270, ibsValor: 10, isValor: 5 })
+        const c = custoDaEntrada(it0, { regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO' })
+        if ('recusa' in c) throw new Error(c.recusa)
+        expect([c.valorBruto, c.creditoTotal, c.naoRecuperavel, c.valorLiquido]).toEqual([3005, 360, 5, 2645])
+        expect(c.informativo).toEqual({ ibs: 10, cbs: 270, is: 5 })
+        const semIs = custoDaEntrada({ ...it0, tributos: { ...it0.tributos, isValor: null } }, { regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO' })
+        expect('recusa' in semIs ? null : [semIs.valorBruto, semIs.naoRecuperavel]).toEqual([3000, 0])
+    })
+    it('a confirmação manda ao banco o CBS, o IBS e o IS destacados (a soma dos itens), que a função divide pelas parcelas', async () => {
+        estado.db.estoque_item_fornecedor.push({ tenant_id: T, fornecedor_id: 'F', codigo_fornecedor: 'V-1', unidade_comercial: 'BR', fator_conversao: 1, item: { id: 'I2', descricao: 'VIDRO', unidade_estoque: 'BR' } })
+        const c = { chave: chaveFicticia(CNPJ, 300), modo: 'CONTAS_A_PAGAR', forma: 'BOLETO', categoria: MP, parcelas: [
+            { vencimento: '2027-01-19', valor: 1001.67 }, { vencimento: '2027-02-18', valor: 1001.67 }, { vencimento: '2027-03-20', valor: 1001.66 }] }
+        const r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'c.xml', texto: NOTA_3000 }], condicoes: [c] })
+        expect(r.status).toBe(200)
+        expect((estado.rpcs[0].args.p_nota as Linha).destacados).toEqual({ cbs: 270, ibs: 10, is: 5 })
+        // a nota sem IBS/CBS manda nulo, nunca zero
+        estado.rpcs = []
+        await chamar(confirmar, 'POST', { arquivos: [{ nome: 'a.xml', texto: xml(1, TRES_DUPLICATAS) }], condicoes: [aceiteDasTres(1)] })
+        expect((estado.rpcs[0].args.p_nota as Linha).destacados).toEqual({ cbs: null, ibs: null, is: null })
+    })
+    it('o resumo do livro: CBS 90/90/90 a apropriar; a baixa da 1ª põe 90 no mês do pagamento; 2026 é ano de teste à parte; o estornado não soma', () => {
+        const cbs = (status: 'A_APROPRIAR' | 'APROPRIADO' | 'ESTORNADO', competencia: string | null, anoTeste = false) => ({ tributo: 'CBS' as const, valor: 90, momento: 'LIQUIDACAO' as const, status, competencia, anoTeste })
+        expect(resumirLivro([cbs('A_APROPRIAR', null), cbs('A_APROPRIAR', null), cbs('A_APROPRIAR', null)]))
+            .toEqual([{ periodo: 'A_APROPRIAR', tributo: 'CBS', celula: { apropriado: 0, aApropriar: 270, anoTeste: 0, estornado: 0 } }])
+        expect(resumirLivro([cbs('APROPRIADO', '2027-01-18'), cbs('A_APROPRIAR', null), cbs('ESTORNADO', null),
+            { tributo: 'ICMS', valor: 360, momento: 'ENTRADA', status: 'APROPRIADO', competencia: '2026-12-20', anoTeste: false }, cbs('APROPRIADO', '2026-12-28', true)])).toEqual([
+            { periodo: '2026-12', tributo: 'ICMS', celula: { apropriado: 360, aApropriar: 0, anoTeste: 0, estornado: 0 } },
+            { periodo: '2026-12', tributo: 'CBS', celula: { apropriado: 0, aApropriar: 0, anoTeste: 90, estornado: 0 } },
+            { periodo: '2027-01', tributo: 'CBS', celula: { apropriado: 90, aApropriar: 0, anoTeste: 0, estornado: 0 } },
+            { periodo: 'A_APROPRIAR', tributo: 'CBS', celula: { apropriado: 0, aApropriar: 90, anoTeste: 0, estornado: 90 } },
+        ])
+    })
+})
