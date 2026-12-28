@@ -18,7 +18,7 @@ import type { PossivelDuplicidade } from '@/utils/creditos/duplicidade'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 Object.defineProperty(window, 'matchMedia', { writable: true, value: (q: string) => ({ matches: false, media: q, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }) })
 // a seção pede a lista das notas de material quando o modo é "nota já importada"; aqui ninguém escolhe esse modo
-;(globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({ ok: true, json: async () => ({ notas: [] }) }))
+;(globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({ ok: true, json: async (): Promise<{ notas: unknown[] }> => ({ notas: [] }) }))
 
 async function montar(el: React.ReactElement) {
     const host = document.createElement('div'); document.body.appendChild(host)
