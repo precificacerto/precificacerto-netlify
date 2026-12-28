@@ -246,6 +246,16 @@ describe('a BAIXA na finalização da obra', () => {
         expect(c.p_pendencias).toEqual([{ codigo: '8432', descricao: 'CALCO', unidade: 'un', unidade_compra: 'UN', quantidade: 8, motivo: 'SEM_ITEM', detalhe: 'sem item de estoque ligado', plano: null }])
         expect(r.corpo.baixa).toEqual({ movimentos: 2, pendencias: 1, jaExistia: false })
     })
+    it('o plano de barras é UM para a obra inteira (as peças de todas as precificações juntas): duas peças de 2,9 m de duas precificações cabem numa barra', async () => {
+        estado.db.sale_items = [{ sale_id: VENDA, description: null, products: { code: 'IA-7', name: 'Janela' } }, { sale_id: VENDA, description: null, products: { code: 'IA-8', name: 'Porta' } }]
+        estado.db.orcamentista_orcamento = [{ id: 'O7', tenant_id: T, numero: 7, deleted_at: null }, { id: 'O8', tenant_id: T, numero: 8, deleted_at: null }]
+        materiais.mockResolvedValue({ itens: [], itensSemCalculo: [], linhas: [], materiais: [
+            { codigo: '9641', codigo_na_tabela: '9641', descricao: 'MARCO', unidade_compra: 'MT', consumo_item: 2.9, caminho: 'perfil', custo_bruto_material: 1, custo_liquido_material: 1 }] })
+        const peca = { codigo: '9641', perfil: 'HF88/WOLFF', descricao: 'MARCO', corte: '90/90', posicao: null as string | null, comprimento_barra_mm: 6000, serra_mm: 5, item: 1, tipologia: 'DP-02', cor: 'BRANCO', comprimento_mm: 2900, quantidade: 1 }
+        barras.mockResolvedValue({ calculados: [], itensSemCalculo: [], itensSemPecas: [], pecas: [peca] })
+        await chamar(finalizar, 'PUT', { vendaId: VENDA, finalizada: true })
+        expect(estado.rpcs.find((x) => x.nome === 'estoque_finalizar_obra')!.args.p_itens).toEqual([{ item_id: 'IP', codigo: '9641', quantidade: 1 }])
+    })
     it('a prévia da confirmação lista "N materiais sem cadastro: códigos…"; a data no futuro é recusada; reabrir estorna pela função', async () => {
         const p = await chamar(baixaPrevia, 'GET', undefined, { vendaId: VENDA })
         expect(p.corpo.frase).toBe('1 material sem cadastro no estoque: 8432. A obra finaliza assim mesmo; ele vira pendência em Movimentações, para ligar depois.')

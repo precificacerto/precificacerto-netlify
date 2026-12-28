@@ -69,13 +69,15 @@ END $c$;
 
 -- CASO 5: o lote cujas contas nao fecham e recusado pela CHECK (o liquido e o unitario)
 DO $c$ DECLARE v_recusas int := 0; v_nota jsonb; v_par text[]; BEGIN
-  FOREACH v_par SLICE 1 IN ARRAY ARRAY[ARRAY['valor_liquido', '999'], ARRAY['custo_unitario', '99']] LOOP
-    v_nota := jsonb_set(jsonb_set(jsonb_set((SELECT j FROM public.h_notas WHERE nome = 'A1'), ARRAY['itens', '0', v_par[1]], v_par[2]::jsonb),
-              '{numero}', '"900"'), '{chave}', '"35261211111111000191550010000009001000009000"');
-    v_nota := jsonb_set(v_nota, '{itens,0,ligacao}', jsonb_build_object('novo', jsonb_build_object('descricao', 'X', 'unidade_estoque', 'UN')));
+  -- cada par estraga UMA conta: o liquido que nao e bruto - creditos (com o unitario coerente com ele), e o unitario que nao fecha com o liquido
+  FOREACH v_par SLICE 1 IN ARRAY ARRAY[ARRAY['valor_liquido', '999', 'custo_unitario', '99.9'], ARRAY['custo_unitario', '99', 'valor_liquido', '1000']] LOOP
+    v_nota := jsonb_set(jsonb_set(jsonb_set(jsonb_set((SELECT j FROM public.h_notas WHERE nome = 'A1'), ARRAY['itens', '0', v_par[1]], v_par[2]::jsonb),
+              ARRAY['itens', '0', v_par[3]], v_par[4]::jsonb), '{numero}', '"900"'), '{chave}', '"35261211111111000191550010000009001000009000"');
+    -- um codigo sem ligacao gravada (o item novo nasce aqui): quem recusa e a CHECK do lote, nao a ligacao
+    v_nota := jsonb_set(jsonb_set(v_nota, '{itens,0,ligacao}', jsonb_build_object('novo', jsonb_build_object('descricao', 'X', 'unidade_estoque', 'UN'))), '{itens,0,codigo_fornecedor}', '"X-5"');
     BEGIN
       PERFORM public.estoque_registrar_nota('20e08592-f957-4e72-b7eb-251387e34eb9', 'a0000000-0000-0000-0000-000000000001', v_nota);
-    EXCEPTION WHEN check_violation OR invalid_parameter_value THEN v_recusas := v_recusas + 1; END;
+    EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
   END LOOP;
   IF v_recusas = 2 AND (SELECT count(*) FROM public.estoque_lote) = 2 THEN RAISE NOTICE 'ok: caso 5 — o liquido e o unitario que nao fecham sao recusados (2 de 2)';
   ELSE RAISE EXCEPTION 'FALHOU caso 5: % recusas', v_recusas; END IF;
@@ -216,9 +218,74 @@ DO $c$ DECLARE v_n int; v_outra int; v_recusas int := 0; BEGIN
   SET LOCAL ROLE anon;
   BEGIN SELECT count(*) INTO v_outra FROM public.estoque_movimento; EXCEPTION WHEN insufficient_privilege THEN v_recusas := v_recusas + 1; END;
   RESET ROLE;
-  IF v_recusas = 4 THEN RAISE NOTICE 'ok: caso 15 — authenticated e anon nao leem as tabelas por grant (o leitor e a rota), nao escrevem e nao executam (4 de 4)';
+  -- e nenhuma das cinco funcoes e executavel por authenticated ou anon (o INVOKER sozinho nao basta como prova: a tabela fechada tambem recusa)
+  IF (SELECT count(*) FROM pg_proc p, unnest(ARRAY['authenticated', 'anon']) r(papel)
+       WHERE p.proname LIKE 'estoque\_%' AND p.pronamespace = 'public'::regnamespace AND has_function_privilege(r.papel, p.oid, 'EXECUTE')) = 0
+     AND (SELECT count(*) FROM pg_proc WHERE proname LIKE 'estoque\_%' AND pronamespace = 'public'::regnamespace) = 5 THEN v_recusas := v_recusas + 1; END IF;
+  IF v_recusas = 5 THEN RAISE NOTICE 'ok: caso 15 — authenticated e anon nao leem as tabelas por grant (o leitor e a rota), nao escrevem e nao executam (4 de 4); nenhuma das 5 funcoes e executavel por eles';
   ELSE RAISE EXCEPTION 'FALHOU caso 15: % recusas', v_recusas; END IF;
 END $c$;
+
+-- CASO 17: as FKs compostas com o tenant, por escrita direta: o lote, o movimento e a pendencia de uma empresa nao apontam o item ou a baixa de outra
+SET ROLE service_role;
+DO $c$ DECLARE v_item uuid; v_baixa uuid; v_recusas int := 0; BEGIN
+  SELECT id INTO v_item FROM public.estoque_item WHERE codigo_ligado = 'P-10';
+  SELECT id INTO v_baixa FROM public.estoque_baixa WHERE estornada_em IS NULL;
+  BEGIN INSERT INTO public.estoque_lote (tenant_id, item_id, origem, data, quantidade, custo_unitario, valor_bruto, credito_icms, credito_pis, credito_cofins, credito_ipi, nao_recuperavel, valor_liquido)
+    VALUES ('14363adf-857e-48fe-9b18-1bceb7856ee9', v_item, 'AJUSTE', current_date, 1, 1, 1, 0, 0, 0, 0, 0, 1);
+  EXCEPTION WHEN foreign_key_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade, motivo)
+    VALUES ('14363adf-857e-48fe-9b18-1bceb7856ee9', v_item, current_date, 'AJUSTE_SAIDA', 'INVENTARIO', 1, 'teste de tenant');
+  EXCEPTION WHEN foreign_key_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.estoque_pendencia (tenant_id, baixa_id, codigo, unidade, quantidade, motivo, detalhe)
+    VALUES ('14363adf-857e-48fe-9b18-1bceb7856ee9', v_baixa, 'Q', 'un', 1, 'SEM_ITEM', 'x');
+  EXCEPTION WHEN foreign_key_violation THEN v_recusas := v_recusas + 1; END;
+  -- a ligacao de um fornecedor da outra empresa ao item da De Paula (so a FK do item a recusa)
+  INSERT INTO public.estoque_fornecedor (tenant_id, cnpj, razao_social) VALUES ('14363adf-857e-48fe-9b18-1bceb7856ee9', '44444444000191', 'Outro Fornecedor');
+  BEGIN INSERT INTO public.estoque_item_fornecedor (tenant_id, fornecedor_id, codigo_fornecedor, unidade_comercial, item_id, fator_conversao)
+    SELECT '14363adf-857e-48fe-9b18-1bceb7856ee9', id, 'Z', 'UN', v_item, 1 FROM public.estoque_fornecedor WHERE cnpj = '44444444000191';
+  EXCEPTION WHEN foreign_key_violation THEN v_recusas := v_recusas + 1; END;
+  IF v_recusas = 4 THEN RAISE NOTICE 'ok: caso 17 — o lote, o movimento, a pendencia e a ligacao de outra empresa nao apontam o item nem a baixa da De Paula (4 de 4)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 17: % recusas', v_recusas; END IF;
+END $c$;
+
+-- CASO 18: a forma de cada movimento (a CHECK do tipo), o estorno unico e a baixa ativa unica, por escrita direta
+DO $c$ DECLARE v_item uuid; v_baixa uuid; v_baixa_mov uuid; v_recusas int := 0; BEGIN
+  SELECT id INTO v_item FROM public.estoque_item WHERE codigo_ligado = 'P-10';
+  SELECT id INTO v_baixa FROM public.estoque_baixa WHERE estornada_em IS NULL;
+  SELECT id INTO v_baixa_mov FROM public.estoque_movimento WHERE baixa_id = v_baixa AND tipo = 'BAIXA' AND item_id = v_item;
+  BEGIN INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', v_item, current_date, 'ENTRADA', 'XML', 1);
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade, baixa_id) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', v_item, current_date, 'ESTORNO', 'PRODUCAO', 1, v_baixa);
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', v_item, current_date, 'BAIXA', 'PRODUCAO', 1);
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', v_item, current_date, 'AJUSTE_SAIDA', 'INVENTARIO', 1);
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade, motivo) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', v_item, current_date, 'AJUSTE_SAIDA', 'MANUAL', 1, 'origem errada');
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade, baixa_id, estorno_de) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', v_item, current_date, 'ESTORNO', 'PRODUCAO', 5, v_baixa, v_baixa_mov);
+  BEGIN INSERT INTO public.estoque_movimento (tenant_id, item_id, data, tipo, origem, quantidade, baixa_id, estorno_de) VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', v_item, current_date, 'ESTORNO', 'PRODUCAO', 5, v_baixa, v_baixa_mov);
+  EXCEPTION WHEN unique_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.estoque_baixa (tenant_id, sale_id, geracao, data, calculos) SELECT tenant_id, sale_id, 9, current_date, '[]' FROM public.estoque_baixa WHERE id = v_baixa;
+  EXCEPTION WHEN unique_violation THEN v_recusas := v_recusas + 1; END;
+  IF v_recusas = 7 THEN RAISE NOTICE 'ok: caso 18 — entrada sem lote, estorno sem a saida, baixa sem a baixa, ajuste sem motivo ou com outra origem, o segundo estorno e a segunda baixa ativa sao recusados (7 de 7)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 18: % recusas', v_recusas; END IF;
+END $c$;
+RESET ROLE;
+
+-- CASO 19: a POLITICA (o dia em que alguem der SELECT a authenticated, a RLS ainda separa as empresas): cada usuario so ve o da propria empresa
+GRANT SELECT ON public.estoque_lote TO authenticated;
+DO $c$ DECLARE v_minha int; v_outra int; v_total int; BEGIN
+  SELECT count(*) INTO v_total FROM public.estoque_lote;
+  PERFORM set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+  SET LOCAL ROLE authenticated; SELECT count(*) INTO v_minha FROM public.estoque_lote; RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', 'b0000000-0000-0000-0000-000000000001', true);
+  SET LOCAL ROLE authenticated; SELECT count(*) INTO v_outra FROM public.estoque_lote; RESET ROLE;
+  IF v_total > 0 AND v_minha = v_total AND v_outra = 0 THEN RAISE NOTICE 'ok: caso 19 — com SELECT dado a authenticated, a De Paula ve os seus % lotes e a outra empresa, nenhum (a RLS e a politica do tenant)', v_minha;
+  ELSE RAISE EXCEPTION 'FALHOU caso 19: total % minha % outra %', v_total, v_minha, v_outra; END IF;
+END $c$;
+REVOKE SELECT ON public.estoque_lote FROM authenticated;
 
 -- CASO 16: apagar a venda nao apaga o historico do estoque (a baixa fica, sem a venda)
 DO $c$ DECLARE v_baixas int; BEGIN
