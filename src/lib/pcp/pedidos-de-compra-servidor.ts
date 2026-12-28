@@ -17,6 +17,7 @@ import type { MaterialDoRelatorio } from '@/lib/atendimentos-ia/relatorio-de-mat
 import { AVISO_ESTRUTURA_AUSENTE, dataValida, ehEstruturaAusente, recusaDoFimManual, type FimManualValidado, type ItemAdicional, type ObraDoPcp, type PrazoDaCategoria } from '@/utils/pcp/datas-do-pcp'
 import { categoriasDoCatalogo, colunaDeExibicao, parteDaColunaDePorta } from '@/utils/pcp/colunas-de-portas'
 import { AVISO_PEDIDOS_SEM_ESTRUTURA, CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, separarFinalizadas, type ObraFinalizada, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
+import { AVISO_ESTOQUE_SEM_ESTRUTURA, SemEstrutura, hojeEmSaoPaulo, prepararBaixa } from '@/lib/estoque/estoque-servidor'
 import { AVISO_COTACAO_SEM_ESTRUTURA, AVISO_INSTALACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
@@ -50,7 +51,7 @@ export async function lerRegistrosDosPedidos(tenantId: string): Promise<{ estrut
 }
 
 /** A venda é uma obra do PCP deste tenant: efetivada, ativa, de orçamento. */
-async function ehObraDoTenant(tenantId: string, vendaId: string): Promise<boolean> {
+export async function ehObraDoTenant(tenantId: string, vendaId: string): Promise<boolean> {
     const { data, error } = await db().from('sales').select('id').eq('tenant_id', tenantId).eq('id', vendaId)
         .eq('status', 'COMPLETED').eq('is_active', true).not('budget_id', 'is', null).maybeSingle()
     if (error) throw new FalhaNaLeituraDoPcp('sales', error.message)
@@ -129,14 +130,39 @@ async function nomesDosUsuarios(tenantId: string, ids: readonly string[]): Promi
  * FINALIZA (ou REABRE) a produção de uma obra (dono do produto, 27/12/2026): grava o instante e quem finalizou na `pcp_obra`, por (empresa,
  * venda); reabrir grava nulo nas duas (não apaga a linha, e o fim manual fica como está). A venda tem de ser obra efetivada deste tenant.
  *
- * O PONTO DE EXTENSÃO DO ESTOQUE (o próximo passo, registrado e NÃO feito aqui — "automaticamente nós vamos construir no futuro que os
- * finalizados já reduzem do estoque"): a baixa entra AQUI, depois da gravação da finalização, e o reabrir a estorna. Esta função não toca em
- * estoque nenhum hoje.
+ * A BAIXA DO ESTOQUE (dono do produto, 28/12/2026: "BAIXA na FINALIZAÇÃO da obra [...] Tudo numa função SQL transacional chamada por
+ * gravarFinalizacao"): finalizar prepara a baixa (os materiais do cálculo vigente de cada precificação I.A. da venda, o plano de barras e as
+ * ligações; `prepararBaixa`) e chama `estoque_finalizar_obra`, que grava a `pcp_obra` E a baixa na MESMA transação — idempotente por venda +
+ * geração. Reabrir chama `estoque_reabrir_obra`, que reabre a obra e estorna a baixa ativa (movimentos opostos; nada é apagado). `data` é o dia
+ * da baixa (o pop-up: hoje, ou um dia passado). Sem a migração do estoque (20261228000001), a finalização segue como antes, sem baixa, com o
+ * aviso nomeado em `avisoDoEstoque`.
  */
-export async function gravarFinalizacao(tenantId: string, userId: string, vendaId: string, finalizada: boolean, agora: Date = new Date()):
-    Promise<{ estrutura: false; recusa?: undefined } | { estrutura: true; recusa: string } | { estrutura: true; recusa?: undefined; em: string | null }> {
+export async function gravarFinalizacao(tenantId: string, userId: string, vendaId: string, finalizada: boolean, agora: Date = new Date(), data: string | null = null):
+    Promise<{ estrutura: false; recusa?: undefined } | { estrutura: true; recusa: string } | { estrutura: true; recusa?: undefined; em: string | null; baixa?: { movimentos: number; pendencias: number; jaExistia: boolean } | null; avisoDoEstoque?: string | null }> {
     if (!(await ehObraDoTenant(tenantId, vendaId))) return { estrutura: true, recusa: 'A venda não é uma obra efetivada desta empresa.' }
     const em = finalizada ? agora.toISOString() : null
+    const dia = data ?? hojeEmSaoPaulo(agora)
+    let preparada: Awaited<ReturnType<typeof prepararBaixa>> | null = null
+    let semEstoque = false
+    if (finalizada) {
+        try { preparada = await prepararBaixa(tenantId, vendaId) } catch (e) { if (e instanceof SemEstrutura) semEstoque = true; else throw e }
+    }
+    const r = semEstoque ? { error: { code: 'PGRST202', message: 'sem o estoque' }, data: null }
+        : finalizada && preparada
+        ? await db().rpc('estoque_finalizar_obra', {
+            p_tenant: tenantId, p_por: userId, p_venda: vendaId, p_em: em, p_data: dia,
+            p_calculos: preparada.calculos.map((c) => ({ orcamento_id: c.orcamentoId, numero: c.numero, orcamento_item_id: c.orcamentoItemId, calculo_id: c.calculoId })),
+            p_itens: preparada.itens.map((i) => ({ item_id: i.itemId, codigo: i.codigo, quantidade: i.quantidade })),
+            p_pendencias: preparada.pendencias.map((p) => ({ codigo: p.codigo, descricao: p.descricao, unidade: p.unidade, unidade_compra: p.unidadeCompra, quantidade: p.quantidade, motivo: p.motivo, detalhe: p.detalhe, plano: p.plano })),
+        })
+        : await db().rpc('estoque_reabrir_obra', { p_tenant: tenantId, p_por: userId, p_venda: vendaId, p_em: agora.toISOString(), p_data: dia })
+    if (!r.error) {
+        const d = (r.data ?? {}) as { movimentos?: number; pendencias?: number; ja_existia?: boolean }
+        return { estrutura: true, em, baixa: finalizada ? { movimentos: Number(d.movimentos ?? 0), pendencias: Number(d.pendencias ?? 0), jaExistia: !!d.ja_existia } : null, avisoDoEstoque: null }
+    }
+    if (ehEstruturaAusente(r.error) && r.error.code !== 'PGRST202' && r.error.code !== '42883') return { estrutura: false }
+    if (r.error.code !== 'PGRST202' && r.error.code !== '42883') throw new FalhaNaLeituraDoPcp(finalizada ? 'estoque_finalizar_obra' : 'estoque_reabrir_obra', r.error.message)
+    // sem as funções do estoque: a finalização de antes, sem baixa, e o aviso
     const { error } = await db().from('pcp_obra').upsert({
         tenant_id: tenantId, sale_id: vendaId, producao_finalizada_em: em, producao_finalizada_por: finalizada ? userId : null,
         atualizado_por: userId, updated_at: agora.toISOString(),
@@ -145,7 +171,7 @@ export async function gravarFinalizacao(tenantId: string, userId: string, vendaI
         if (ehEstruturaAusente(error)) return { estrutura: false }
         throw new FalhaNaLeituraDoPcp('pcp_obra', error.message)
     }
-    return { estrutura: true, em }
+    return { estrutura: true, em, baixa: null, avisoDoEstoque: AVISO_ESTOQUE_SEM_ESTRUTURA }
 }
 
 /**

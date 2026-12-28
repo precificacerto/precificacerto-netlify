@@ -65,7 +65,7 @@ DECLARE v_falta text; v_t text; v_forma text;
     "estoque_lote": "created_at timestamp with time zone, credito_cofins numeric, credito_icms numeric, credito_ipi numeric, credito_pis numeric, custo_unitario numeric, data date, fator_conversao numeric, id uuid, item_id uuid, nao_recuperavel numeric, nota_id uuid, nota_item integer, origem text, quantidade numeric, quantidade_comercial numeric, tenant_id uuid, unidade_comercial text, valor_bruto numeric, valor_liquido numeric",
     "estoque_movimento": "baixa_id uuid, created_at timestamp with time zone, criado_por uuid, data date, estorno_de uuid, id uuid, item_id uuid, lote_id uuid, motivo text, origem text, quantidade numeric, tenant_id uuid, tipo text",
     "estoque_baixa": "calculos jsonb, created_at timestamp with time zone, criado_por uuid, data date, estornada_em timestamp with time zone, estornada_por uuid, geracao integer, id uuid, sale_id uuid, tenant_id uuid",
-    "estoque_pendencia": "baixa_id uuid, codigo text, created_at timestamp with time zone, descricao text, detalhe text, id uuid, motivo text, movimento_id uuid, plano jsonb, quantidade numeric, resolvida_em timestamp with time zone, resolvida_por uuid, tenant_id uuid, unidade text"
+    "estoque_pendencia": "baixa_id uuid, codigo text, created_at timestamp with time zone, descricao text, detalhe text, id uuid, motivo text, movimento_id uuid, plano jsonb, quantidade numeric, resolvida_em timestamp with time zone, resolvida_por uuid, tenant_id uuid, unidade text, unidade_compra text"
   }';
 BEGIN
   SELECT string_agg(t, ', ') INTO v_falta
@@ -253,6 +253,7 @@ CREATE TABLE IF NOT EXISTS public.estoque_pendencia (
   codigo text NOT NULL CONSTRAINT estoque_pendencia_codigo_forma CHECK (char_length(codigo) BETWEEN 1 AND 60),
   descricao text,
   unidade text NOT NULL CONSTRAINT estoque_pendencia_unidade_lista CHECK (unidade IN ('m', 'un', 'm²')),
+  unidade_compra text,
   quantidade numeric NOT NULL CONSTRAINT estoque_pendencia_quantidade_positiva CHECK (quantidade > 0),
   motivo text NOT NULL CONSTRAINT estoque_pendencia_motivo_lista CHECK (motivo IN ('SEM_ITEM', 'SEM_CODIGO', 'UNIDADE', 'SEM_PLANO')),
   detalhe text NOT NULL,
@@ -332,7 +333,9 @@ BEGIN
     SELECT item_id, fator_conversao INTO v_existente FROM estoque_item_fornecedor
      WHERE tenant_id = p_tenant AND fornecedor_id = v_fornecedor AND codigo_fornecedor = v_i ->> 'codigo_fornecedor' AND unidade_comercial = v_i ->> 'unidade_comercial';
     IF FOUND THEN
-      IF (v_lig ->> 'item_id') IS DISTINCT FROM v_existente.item_id::text OR (v_i ->> 'fator_conversao')::numeric <> v_existente.fator_conversao THEN
+      -- (a segunda linha do mesmo item novo, na mesma nota, chega sem item e sem novo: vale a ligacao que a primeira acabou de gravar)
+      IF v_novo IS NOT NULL OR ((v_lig ->> 'item_id') IS NOT NULL AND (v_lig ->> 'item_id') <> v_existente.item_id::text)
+         OR (v_i ->> 'fator_conversao')::numeric <> v_existente.fator_conversao THEN
         RAISE EXCEPTION 'item % da nota: a ligacao enviada difere da gravada (item %, fator %)', v_i ->> 'nota_item', v_existente.item_id, v_existente.fator_conversao USING ERRCODE = '22023';
       END IF;
       v_item := v_existente.item_id;
@@ -389,9 +392,9 @@ BEGIN
     v_m := v_m + 1;
   END LOOP;
   FOR v_i IN SELECT * FROM jsonb_array_elements(coalesce(p_pendencias, '[]'::jsonb)) LOOP
-    INSERT INTO estoque_pendencia (tenant_id, baixa_id, codigo, descricao, unidade, quantidade, motivo, detalhe, plano)
-      VALUES (p_tenant, v_baixa, v_i ->> 'codigo', v_i ->> 'descricao', v_i ->> 'unidade', (v_i ->> 'quantidade')::numeric, v_i ->> 'motivo',
-              v_i ->> 'detalhe', v_i -> 'plano');
+    INSERT INTO estoque_pendencia (tenant_id, baixa_id, codigo, descricao, unidade, unidade_compra, quantidade, motivo, detalhe, plano)
+      VALUES (p_tenant, v_baixa, v_i ->> 'codigo', v_i ->> 'descricao', v_i ->> 'unidade', v_i ->> 'unidade_compra', (v_i ->> 'quantidade')::numeric,
+              v_i ->> 'motivo', v_i ->> 'detalhe', CASE WHEN jsonb_typeof(v_i -> 'plano') = 'array' THEN v_i -> 'plano' END);
     v_p := v_p + 1;
   END LOOP;
   RETURN jsonb_build_object('baixa_id', v_baixa, 'geracao', v_geracao, 'ja_existia', false, 'movimentos', v_m, 'pendencias', v_p);
@@ -494,7 +497,7 @@ DECLARE v_t text; v_txt text; v_f text;
     "estoque_lote": "created_at timestamp with time zone, credito_cofins numeric, credito_icms numeric, credito_ipi numeric, credito_pis numeric, custo_unitario numeric, data date, fator_conversao numeric, id uuid, item_id uuid, nao_recuperavel numeric, nota_id uuid, nota_item integer, origem text, quantidade numeric, quantidade_comercial numeric, tenant_id uuid, unidade_comercial text, valor_bruto numeric, valor_liquido numeric",
     "estoque_movimento": "baixa_id uuid, created_at timestamp with time zone, criado_por uuid, data date, estorno_de uuid, id uuid, item_id uuid, lote_id uuid, motivo text, origem text, quantidade numeric, tenant_id uuid, tipo text",
     "estoque_baixa": "calculos jsonb, created_at timestamp with time zone, criado_por uuid, data date, estornada_em timestamp with time zone, estornada_por uuid, geracao integer, id uuid, sale_id uuid, tenant_id uuid",
-    "estoque_pendencia": "baixa_id uuid, codigo text, created_at timestamp with time zone, descricao text, detalhe text, id uuid, motivo text, movimento_id uuid, plano jsonb, quantidade numeric, resolvida_em timestamp with time zone, resolvida_por uuid, tenant_id uuid, unidade text"
+    "estoque_pendencia": "baixa_id uuid, codigo text, created_at timestamp with time zone, descricao text, detalhe text, id uuid, motivo text, movimento_id uuid, plano jsonb, quantidade numeric, resolvida_em timestamp with time zone, resolvida_por uuid, tenant_id uuid, unidade text, unidade_compra text"
   }';
   v_privilegios jsonb := '{"estoque_item": "INSERT, SELECT, UPDATE", "estoque_baixa": "INSERT, SELECT, UPDATE", "estoque_pendencia": "INSERT, SELECT, UPDATE"}';
 BEGIN

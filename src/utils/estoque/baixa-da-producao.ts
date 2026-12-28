@@ -98,7 +98,7 @@ export function calcularBaixa(materiais: readonly MaterialDaObra[], planos: read
             continue
         }
         const r = quantidadeNaUnidade(m, ligado.unidadeEstoque, plano)
-        if (!r.ok) {
+        if ('detalhe' in r) {
             pendencias.push({ codigo: m.codigoTabela, descricao: m.descricao, unidade, quantidade: m.quantidade, motivo: 'UNIDADE', detalhe: r.detalhe })
             continue
         }

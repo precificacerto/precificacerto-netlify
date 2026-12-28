@@ -1,0 +1,375 @@
+/**
+ * O ESTOQUE NO SERVIDOR (dono do produto, 28/12/2026). A regra é pura e mora em `src/utils/estoque/`; aqui se lê e se grava, sempre no tenant do
+ * chamador, pelo service_role (a migração 20261228000001 fecha as tabelas a anon/authenticated e a escrita é só pelas funções).
+ *
+ *  - a PRÉ-VISUALIZAÇÃO das notas (XML): relê cada arquivo com o leitor seguro, confere duplicidade (chave; fornecedor + série + número), o
+ *    destinatário, calcula o custo pela matriz e diz o status de cada uma;
+ *  - a CONFIRMAÇÃO: refaz a pré-visualização (nada do cliente vira custo), aplica as ligações enviadas e grava cada nota PRONTA numa transação
+ *    (`estoque_registrar_nota`). As outras ficam com o motivo;
+ *  - a ENTRADA MANUAL (nota em papel ou acerto): o mesmo caminho, com a origem MANUAL;
+ *  - as MOVIMENTAÇÕES: o panorama e a ficha de cada item, pelo PEPS reproduzido na leitura (`peps.ts`);
+ *  - a BAIXA DA PRODUÇÃO: os materiais do cálculo vigente de cada precificação I.A. da venda + o plano de barras → o que baixar e o que fica
+ *    pendente (`baixa-da-producao.ts`); a gravação é a da finalização da obra (`gravarFinalizacao`).
+ * Sem a migração (as tabelas ou as funções não existem), cada leitura diz `estrutura: false` com o aviso nomeado — nunca 500.
+ */
+import { createHash } from 'crypto'
+import { supabaseAdmin } from '@/supabase/admin'
+import { ehEstruturaAusente } from '@/utils/pcp/datas-do-pcp'
+import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
+import { coletarMateriais } from '@/lib/atendimentos-ia/relatorio-de-materiais-servidor'
+import { coletarBarras } from '@/lib/atendimentos-ia/barras-do-pedido-servidor'
+import { montarBarrasDoPedido } from '@/lib/atendimentos-ia/barras-do-pedido'
+import { unidadeDoConsumo } from '@/lib/atendimentos-ia/relatorio-de-materiais'
+import { lerNfe, type ItemDaNfe, type NotaFiscalLida } from '@/utils/estoque/nfe'
+import type { ContextoFiscal } from '@/utils/estoque/custo-da-entrada'
+import { aplicarLigacoes, chaveDaLigacao, corpoDaNota, montarPrevia, type LigacaoGravada, type PreviaDaNota } from '@/utils/estoque/previa-da-nota'
+import { fichaDoItem, panoramaDoItem, type LinhaDaFicha, type LinhaDoPanorama, type MovimentoGravado, type TipoDeMovimento } from '@/utils/estoque/peps'
+import { calcularBaixa, quantidadeNaUnidade, type BaixaCalculada, type ItemLigado, type MaterialDaObra, type PlanoDoCodigo } from '@/utils/estoque/baixa-da-producao'
+import type { AjusteValidado, ArquivoEnviado, ItemNovo, LigacaoEnviada, NotaManual } from '@/utils/estoque/validacao'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
+const db = () => supabaseAdmin as any
+
+export const AVISO_ESTOQUE_SEM_ESTRUTURA =
+    'O estoque por lotes ainda não está no banco (migração 20261228000001, aplicada depois do merge): as notas não são gravadas e a finalização da obra não baixa o estoque.'
+
+export class FalhaNoEstoque extends Error {
+    constructor(public onde: string, mensagem: string) { super(`${onde}: ${mensagem}`); this.name = 'FalhaNoEstoque' }
+}
+export class SemEstrutura extends Error { constructor() { super(AVISO_ESTOQUE_SEM_ESTRUTURA); this.name = 'SemEstrutura' } }
+
+type Erro = { code?: string; message?: string } | null
+function conferir<T>(onde: string, r: { data: T; error: Erro }): T {
+    if (r.error) {
+        if (ehEstruturaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') throw new SemEstrutura()
+        throw new FalhaNoEstoque(onde, r.error.message ?? 'erro')
+    }
+    return r.data
+}
+const PAGINA = 1000
+async function lerTudo<T>(onde: string, consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: Erro }>): Promise<T[]> {
+    const todas: T[] = []
+    for (let de = 0; ; de += PAGINA) {
+        const pagina = conferir(onde, await consulta(de, de + PAGINA - 1)) ?? []
+        todas.push(...pagina)
+        if (pagina.length < PAGINA) return todas
+    }
+}
+const num = (v: unknown): number => Number(v)
+export const hojeEmSaoPaulo = (agora: Date = new Date()) => agora.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+
+// ── o contexto fiscal ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function lerContextoFiscal(tenantId: string): Promise<{ fiscal: ContextoFiscal; cnpjDaEmpresa: string | null }> {
+    const [s, t] = await Promise.all([
+        db().from('tenant_settings').select('tax_regime, calc_type').eq('tenant_id', tenantId).maybeSingle(),
+        db().from('tenants').select('cnpj_cpf').eq('id', tenantId).maybeSingle(),
+    ])
+    const ajustes = conferir('tenant_settings', s) as { tax_regime: string | null; calc_type: string | null } | null
+    const empresa = conferir('tenants', t) as { cnpj_cpf: string | null } | null
+    const digitos = (empresa?.cnpj_cpf ?? '').replace(/\D/g, '')
+    return { fiscal: { regime: ajustes?.tax_regime ?? null, segmento: ajustes?.calc_type ?? null }, cnpjDaEmpresa: digitos.length === 14 ? digitos : null }
+}
+
+// ── as ligações, as notas já lançadas, os itens ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export type ItemDoEstoque = { id: string; descricao: string; unidadeEstoque: string; codigoLigado: string | null; ncm: string | null; cest: string | null; ean: string | null }
+
+export async function lerItensDoEstoque(tenantId: string): Promise<ItemDoEstoque[]> {
+    const linhas = await lerTudo<Record<string, unknown>>('estoque_item', (de, ate) => db().from('estoque_item').select('id, descricao, unidade_estoque, codigo_ligado, ncm, cest, ean').eq('tenant_id', tenantId).order('descricao').range(de, ate))
+    return linhas.map((l) => ({ id: String(l.id), descricao: String(l.descricao), unidadeEstoque: String(l.unidade_estoque), codigoLigado: (l.codigo_ligado as string | null) ?? null, ncm: (l.ncm as string | null) ?? null, cest: (l.cest as string | null) ?? null, ean: (l.ean as string | null) ?? null }))
+}
+
+async function lerLigacoes(tenantId: string, cnpjs: readonly string[]): Promise<Map<string, LigacaoGravada>> {
+    if (!cnpjs.length) return new Map()
+    const forn = conferir('estoque_fornecedor', await db().from('estoque_fornecedor').select('id, cnpj').eq('tenant_id', tenantId).in('cnpj', [...new Set(cnpjs)])) as Array<{ id: string; cnpj: string }>
+    if (!forn.length) return new Map()
+    const cnpjDe = new Map(forn.map((f) => [f.id, f.cnpj]))
+    const l = conferir('estoque_item_fornecedor', await db().from('estoque_item_fornecedor').select('fornecedor_id, codigo_fornecedor, unidade_comercial, fator_conversao, item:estoque_item(id, descricao, unidade_estoque)')
+        .eq('tenant_id', tenantId).in('fornecedor_id', forn.map((f) => f.id))) as Array<{ fornecedor_id: string; codigo_fornecedor: string; unidade_comercial: string; fator_conversao: unknown; item: { id: string; descricao: string; unidade_estoque: string } }>
+    return new Map(l.map((x) => [chaveDaLigacao(cnpjDe.get(x.fornecedor_id) as string, x.codigo_fornecedor, x.unidade_comercial),
+        { itemId: x.item.id, fator: num(x.fator_conversao), descricao: x.item.descricao, unidadeEstoque: x.item.unidade_estoque }]))
+}
+
+async function lerJaLancadas(tenantId: string, chaves: readonly string[], cnpjs: readonly string[]): Promise<{ chaves: Set<string>; numeros: Set<string> }> {
+    const c = chaves.length ? conferir('estoque_nota', await db().from('estoque_nota').select('chave').eq('tenant_id', tenantId).in('chave', [...new Set(chaves)])) as Array<{ chave: string }> : []
+    const numeros = new Set<string>()
+    if (cnpjs.length) {
+        const n = conferir('estoque_nota', await db().from('estoque_nota').select('numero, serie, fornecedor:estoque_fornecedor(cnpj)').eq('tenant_id', tenantId)) as Array<{ numero: string; serie: string; fornecedor: { cnpj: string } }>
+        for (const x of n) numeros.add(`${x.fornecedor.cnpj}|${x.serie}|${x.numero}`)
+    }
+    return { chaves: new Set(c.map((x) => x.chave)), numeros }
+}
+
+// ── a pré-visualização e a confirmação ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const sha256 = (texto: string) => createHash('sha256').update(texto, 'utf8').digest('hex')
+
+export async function previaDasNotas(tenantId: string, arquivos: readonly ArquivoEnviado[], ligacoesEnviadas: readonly LigacaoEnviada[] = []): Promise<{ previas: PreviaDaNota[]; fiscal: ContextoFiscal }> {
+    const { fiscal, cnpjDaEmpresa } = await lerContextoFiscal(tenantId)
+    const lidas = arquivos.map((a) => ({ a, lida: lerNfe(a.texto) }))
+    const notas = lidas.flatMap((x) => (x.lida.ok ? [x.lida.nota] : []))
+    const cnpjs = [...notas.map((n) => n.emitente.cnpj), ...ligacoesEnviadas.map((l) => l.cnpj)]
+    const [ja, ligacoes, itens] = await Promise.all([lerJaLancadas(tenantId, notas.map((n) => n.chave), cnpjs), lerLigacoes(tenantId, cnpjs), lerItensDoEstoque(tenantId)])
+    const descricaoDoItem = new Map(itens.map((i) => [i.id, { descricao: i.descricao, unidadeEstoque: i.unidadeEstoque }]))
+    const chaves = new Set(ja.chaves)
+    const previas: PreviaDaNota[] = []
+    for (const { a, lida } of lidas) {
+        // a mesma chave duas vezes no MESMO lote: a segunda é duplicada
+        const p = montarPrevia(a.nome, sha256(a.texto), lida, { fiscal, cnpjDaEmpresa, chavesImportadas: chaves, numerosImportados: ja.numeros, ligacoes })
+        if (lida.ok) chaves.add(lida.nota.chave)
+        previas.push(aplicarLigacoes(p, ligacoesEnviadas, descricaoDoItem))
+    }
+    return { previas, fiscal }
+}
+
+export type ResultadoDaConfirmacao = { gravadas: Array<{ arquivo: string; chave: string | null; notaId: string; lotes: number }>; pendentes: Array<{ arquivo: string; status: string; motivo: string }> }
+
+/** Grava as notas PRONTAS, uma transação por nota; a que a função recusar (corrida, chave repetida) fica pendente com o motivo. */
+export async function confirmarNotas(tenantId: string, userId: string, arquivos: readonly ArquivoEnviado[], ligacoes: readonly LigacaoEnviada[]): Promise<ResultadoDaConfirmacao> {
+    const resultado: ResultadoDaConfirmacao = { gravadas: [], pendentes: [] }
+    // uma nota por vez, relendo as ligações: o item novo criado por uma nota já é a ligação gravada da seguinte
+    for (const arquivo of arquivos) {
+        const { previas, fiscal } = await previaDasNotas(tenantId, [arquivo], ligacoes)
+        const p = previas[0]
+        if (p.status !== 'PRONTA' || !p.nota) { resultado.pendentes.push({ arquivo: p.arquivo, status: p.status, motivo: p.motivo ?? '' }); continue }
+        const r = await gravarNota(tenantId, userId, corpoDaNota(p, fiscal, 'XML', p.nota.emitidaEm))
+        if ('recusa' in r) resultado.pendentes.push({ arquivo: p.arquivo, status: 'RECUSADA', motivo: r.recusa })
+        else resultado.gravadas.push({ arquivo: p.arquivo, chave: p.nota.chave, notaId: r.notaId, lotes: r.lotes })
+    }
+    return resultado
+}
+
+async function gravarNota(tenantId: string, userId: string, corpo: Record<string, unknown>): Promise<{ notaId: string; lotes: number } | { recusa: string }> {
+    const r = await db().rpc('estoque_registrar_nota', { p_tenant: tenantId, p_por: userId, p_nota: corpo })
+    if (r.error) {
+        if (ehEstruturaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') throw new SemEstrutura()
+        if (['23505', '22023', '23514', '23503'].includes(r.error.code)) return { recusa: traduzir(r.error.message) }
+        throw new FalhaNoEstoque('estoque_registrar_nota', r.error.message)
+    }
+    return { notaId: String(r.data.nota_id), lotes: Number(r.data.lotes) }
+}
+const traduzir = (m: string) => m.replace(/ja importada/, 'já importada').replace(/ja lancada/, 'já lançada').replace(/ligacao/g, 'ligação').replace(/serie/g, 'série').replace(/numero/g, 'número')
+
+/** A ENTRADA MANUAL: a nota vira a mesma pré-visualização (sem XML) e grava pelo mesmo caminho, com a origem MANUAL. */
+export async function registrarNotaManual(tenantId: string, userId: string, m: NotaManual): Promise<{ notaId: string; lotes: number; previa: PreviaDaNota } | { recusa: string; previa?: PreviaDaNota }> {
+    const { fiscal } = await lerContextoFiscal(tenantId)
+    const itens = await lerItensDoEstoque(tenantId)
+    const descricaoDoItem = new Map(itens.map((i) => [i.id, { descricao: i.descricao, unidadeEstoque: i.unidadeEstoque }]))
+    const nota: NotaFiscalLida = {
+        chave: '', modelo: '55', numero: m.numero, serie: m.serie, emitidaEm: m.emitidaEm, emitente: { cnpj: m.cnpj, nome: m.razaoSocial, uf: m.uf },
+        destinatario: { cnpj: null }, valorTotal: null, assinada: false, autorizada: true,
+        itens: m.itens.map((it, i): ItemDaNfe => ({
+            numero: i + 1, codigo: it.codigoFornecedor, ean: null, descricao: descricaoDoItem.get(it.itemId)?.descricao ?? it.codigoFornecedor, ncm: null, cest: null, cfop: null,
+            unidade: it.unidadeComercial, quantidade: it.quantidade, valorUnitario: null, valorProduto: it.valorProduto, frete: it.frete, seguro: it.seguro,
+            desconto: it.desconto, outras: it.outras,
+            tributos: { icmsCst: it.icms.cst, icmsCsosn: null, icmsBase: null, icmsAliquota: null, icmsValor: it.icms.valor, icmsCreditoSimples: null, icmsStBase: null,
+                icmsStValor: it.icmsSt, fcpStValor: null, ipiCst: it.ipi.cst, ipiValor: it.ipi.valor, pisCst: it.pis.cst, pisValor: it.pis.valor,
+                cofinsCst: it.cofins.cst, cofinsValor: it.cofins.valor, ibsValor: null, cbsValor: null },
+        })),
+    }
+    const [ja, ligacoes] = await Promise.all([lerJaLancadas(tenantId, [], [m.cnpj]), lerLigacoes(tenantId, [m.cnpj])])
+    const base = montarPrevia('nota manual', '', { ok: true, nota }, { fiscal, cnpjDaEmpresa: null, chavesImportadas: new Set(), numerosImportados: ja.numeros, ligacoes })
+    const enviadas: LigacaoEnviada[] = m.itens.map((it): LigacaoEnviada => ({ cnpj: m.cnpj, codigo: it.codigoFornecedor, unidadeComercial: it.unidadeComercial, fator: it.fator, itemId: it.itemId, novo: null }))
+    const p = aplicarLigacoes(base, enviadas, descricaoDoItem)
+    if (p.status !== 'PRONTA') return { recusa: p.motivo ?? 'a nota não está pronta', previa: p }
+    // a ligação gravada que difere do item escolhido: recusa nomeada (a função também recusa)
+    for (const [i, it] of m.itens.entries()) {
+        const g = ligacoes.get(chaveDaLigacao(m.cnpj, it.codigoFornecedor, it.unidadeComercial))
+        if (g && (g.itemId !== it.itemId || g.fator !== it.fator)) return { recusa: `item ${i + 1}: o código ${it.codigoFornecedor} (${it.unidadeComercial}) deste fornecedor já está ligado a "${g.descricao}" com o fator ${g.fator}` }
+    }
+    const r = await gravarNota(tenantId, userId, { ...corpoDaNota(p, fiscal, 'MANUAL', m.dataEntrada), assinatura: 'SEM_XML', xml_sha256: null, chave: null })
+    return 'recusa' in r ? { recusa: r.recusa, previa: p } : { ...r, previa: p }
+}
+
+// ── as movimentações (o panorama e a ficha) ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type LinhaDaFichaExibida = Omit<LinhaDaFicha, 'movimento'> & {
+    id: string; data: string; tipo: TipoDeMovimento; origem: string; motivo: string | null
+    nota: { numero: string; serie: string; fornecedor: string; cnpj: string } | null
+    venda: string | null
+}
+export type Movimentacoes = {
+    de: string; ate: string
+    itens: ItemDoEstoque[]
+    panorama: Array<LinhaDoPanorama & { descricao: string; unidade: string; codigoLigado: string | null }>
+    fichas: Record<string, { inicial: { quantidade: number; valor: number }; linhas: LinhaDaFichaExibida[] }>
+    total: { inicial: number; entradas: number; saidas: number; final: number }
+}
+
+export async function lerMovimentacoes(tenantId: string, de: string, ate: string): Promise<Movimentacoes> {
+    const itens = await lerItensDoEstoque(tenantId)
+    const movs = await lerTudo<Record<string, unknown>>('estoque_movimento', (a, b) => db().from('estoque_movimento')
+        .select('id, item_id, data, tipo, origem, quantidade, lote_id, baixa_id, estorno_de, motivo, created_at').eq('tenant_id', tenantId).lte('data', ate).order('data').order('created_at').range(a, b))
+    const loteIds = movs.map((m) => m.lote_id).filter((x): x is string => typeof x === 'string')
+    const lotes = new Map<string, Record<string, unknown>>()
+    for (let i = 0; i < loteIds.length; i += 200) {
+        const parte = conferir('estoque_lote', await db().from('estoque_lote').select('id, custo_unitario, data, nota:estoque_nota(numero, serie, fornecedor:estoque_fornecedor(razao_social, cnpj))')
+            .eq('tenant_id', tenantId).in('id', loteIds.slice(i, i + 200))) as Array<Record<string, unknown>>
+        for (const l of parte) lotes.set(String(l.id), l)
+    }
+    const baixaIds = [...new Set(movs.map((m) => m.baixa_id).filter((x): x is string => typeof x === 'string'))]
+    const vendaDaBaixa = new Map<string, string | null>()
+    if (baixaIds.length) {
+        const b = conferir('estoque_baixa', await db().from('estoque_baixa').select('id, geracao, sale:sales(sale_code)').eq('tenant_id', tenantId).in('id', baixaIds)) as Array<{ id: string; geracao: number; sale: { sale_code: string | null } | null }>
+        for (const x of b) vendaDaBaixa.set(x.id, `${x.sale?.sale_code ?? 'venda apagada'}${x.geracao > 1 ? ` (geração ${x.geracao})` : ''}`)
+    }
+    const rotuloDoLote = (l: Record<string, unknown>) => {
+        const nota = l.nota as { numero: string; serie: string } | null
+        return nota ? `NF ${nota.numero}-${nota.serie} de ${String(l.data).split('-').reverse().join('/')}` : `ajuste de ${String(l.data).split('-').reverse().join('/')}`
+    }
+    const porItem = new Map<string, MovimentoGravado[]>()
+    const extra = new Map<string, Record<string, unknown>>()
+    for (const m of movs) {
+        const lote = m.lote_id ? lotes.get(String(m.lote_id)) : undefined
+        const g: MovimentoGravado = {
+            id: String(m.id), itemId: String(m.item_id), data: String(m.data), tipo: m.tipo as TipoDeMovimento, quantidade: num(m.quantidade),
+            lote: lote ? { id: String(lote.id), custoUnitario: num(lote.custo_unitario), rotulo: rotuloDoLote(lote) } : null,
+            estornoDe: (m.estorno_de as string | null) ?? null, criadoEm: String(m.created_at),
+        }
+        porItem.set(g.itemId, [...(porItem.get(g.itemId) ?? []), g])
+        extra.set(g.id, m)
+    }
+    const panorama: Movimentacoes['panorama'] = []
+    const fichas: Movimentacoes['fichas'] = {}
+    const total = { inicial: 0, entradas: 0, saidas: 0, final: 0 }
+    for (const item of itens) {
+        const lista = porItem.get(item.id) ?? []
+        if (!lista.length) continue
+        const p = panoramaDoItem(item.id, lista, de, ate)
+        panorama.push({ ...p, descricao: item.descricao, unidade: item.unidadeEstoque, codigoLigado: item.codigoLigado })
+        total.inicial += p.inicial.valor; total.entradas += p.entradas.valor; total.saidas += p.saidas.valor; total.final += p.final.valor
+        fichas[item.id] = {
+            inicial: p.inicial,
+            linhas: fichaDoItem(lista, ate).filter((l) => l.movimento.data >= de).map(({ movimento, ...resto }) => {
+                const m = extra.get(movimento.id) as Record<string, unknown>
+                const lote = movimento.lote ? lotes.get(movimento.lote.id) : undefined
+                const nota = lote?.nota as { numero: string; serie: string; fornecedor: { razao_social: string; cnpj: string } } | null | undefined
+                return {
+                    ...resto, id: movimento.id, data: movimento.data, tipo: movimento.tipo, origem: String(m.origem), motivo: (m.motivo as string | null) ?? null,
+                    nota: nota ? { numero: nota.numero, serie: nota.serie, fornecedor: nota.fornecedor.razao_social, cnpj: nota.fornecedor.cnpj } : null,
+                    venda: m.baixa_id ? vendaDaBaixa.get(String(m.baixa_id)) ?? null : null,
+                }
+            }),
+        }
+    }
+    const c2 = (v: number) => Math.round(v * 100) / 100
+    return { de, ate, itens, panorama, fichas, total: { inicial: c2(total.inicial), entradas: c2(total.entradas), saidas: c2(total.saidas), final: c2(total.final) } }
+}
+
+/** O saldo de hoje de cada CÓDIGO ligado (a coluna Quantidade dos Componentes). */
+export async function lerSaldosPorCodigo(tenantId: string): Promise<Record<string, { quantidade: number; unidade: string }>> {
+    const hoje = hojeEmSaoPaulo()
+    const m = await lerMovimentacoes(tenantId, hoje, hoje)
+    const saida: Record<string, { quantidade: number; unidade: string }> = {}
+    for (const item of m.itens) {
+        if (!item.codigoLigado) continue
+        const p = m.panorama.find((x) => x.itemId === item.id)
+        saida[item.codigoLigado] = { quantidade: p?.final.quantidade ?? 0, unidade: item.unidadeEstoque }
+    }
+    return saida
+}
+
+// ── o ajuste e as pendências ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function ajustar(tenantId: string, userId: string, a: AjusteValidado): Promise<{ movimentoId: string } | { recusa: string }> {
+    const r = await db().rpc('estoque_ajustar', { p_tenant: tenantId, p_por: userId, p_item: a.itemId, p_data: a.data, p_tipo: a.tipo, p_quantidade: a.quantidade, p_custo_unitario: a.custoUnitario, p_motivo: a.motivo })
+    if (r.error) {
+        if (ehEstruturaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') throw new SemEstrutura()
+        if (r.error.code === '23503') return { recusa: 'O item não é desta empresa.' }
+        if (['22023', '23514'].includes(r.error.code)) return { recusa: r.error.message }
+        throw new FalhaNoEstoque('estoque_ajustar', r.error.message)
+    }
+    return { movimentoId: String(r.data.movimento_id) }
+}
+
+export type PendenciaAberta = { id: string; codigo: string; descricao: string | null; unidade: string; quantidade: number; motivo: string; detalhe: string; data: string; venda: string | null }
+
+export async function lerPendencias(tenantId: string): Promise<PendenciaAberta[]> {
+    const l = conferir('estoque_pendencia', await db().from('estoque_pendencia').select('id, codigo, descricao, unidade, quantidade, motivo, detalhe, baixa:estoque_baixa(data, estornada_em, sale:sales(sale_code))')
+        .eq('tenant_id', tenantId).is('resolvida_em', null).order('codigo')) as Array<Record<string, unknown> & { baixa: { data: string; estornada_em: string | null; sale: { sale_code: string | null } | null } }>
+    return l.filter((p) => p.baixa && p.baixa.estornada_em === null).map((p) => ({
+        id: String(p.id), codigo: String(p.codigo), descricao: (p.descricao as string | null) ?? null, unidade: String(p.unidade), quantidade: num(p.quantidade),
+        motivo: String(p.motivo), detalhe: String(p.detalhe), data: p.baixa.data, venda: p.baixa.sale?.sale_code ?? null,
+    }))
+}
+
+/** Liga a pendência a um item (e o código ao item) e baixa, convertida na unidade do item; a unidade que não converte é recusa nomeada. */
+export async function resolverPendencia(tenantId: string, userId: string, pendenciaId: string, itemId: string): Promise<{ movimentoId: string } | { recusa: string }> {
+    const p = conferir('estoque_pendencia', await db().from('estoque_pendencia').select('id, codigo, descricao, unidade, unidade_compra, quantidade, plano, resolvida_em').eq('tenant_id', tenantId).eq('id', pendenciaId).maybeSingle()) as Record<string, unknown> | null
+    if (!p) return { recusa: 'A pendência não é desta empresa.' }
+    const it = conferir('estoque_item', await db().from('estoque_item').select('id, unidade_estoque').eq('tenant_id', tenantId).eq('id', itemId).maybeSingle()) as { id: string; unidade_estoque: string } | null
+    if (!it) return { recusa: 'O item não é desta empresa.' }
+    const plano = Array.isArray(p.plano) && p.plano.length ? (p.plano as PlanoDoCodigo[]) : null
+    const material: MaterialDaObra = { codigoTabela: String(p.codigo), codigoMotor: String(p.codigo), descricao: (p.descricao as string | null) ?? null, caminho: plano ? 'perfil' : 'insumo',
+        unidade: p.unidade as MaterialDaObra['unidade'], unidadeCompra: (p.unidade_compra as string | null) ?? null, quantidade: num(p.quantidade) }
+    const q = quantidadeNaUnidade(material, it.unidade_estoque, plano)
+    if ('detalhe' in q) return { recusa: `O código ${String(p.codigo)} não baixa no item escolhido: ${q.detalhe}.` }
+    const r = await db().rpc('estoque_resolver_pendencia', { p_tenant: tenantId, p_por: userId, p_pendencia: pendenciaId, p_item: itemId, p_quantidade: q.quantidade })
+    if (r.error) {
+        if (['23505', '22023', '42501'].includes(r.error.code)) return { recusa: r.error.message }
+        if (r.error.code === '23505') return { recusa: r.error.message }
+        throw new FalhaNoEstoque('estoque_resolver_pendencia', r.error.message)
+    }
+    return { movimentoId: String(r.data.movimento_id) }
+}
+
+// ── a baixa da produção ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type PendenciaPreparada = BaixaCalculada['pendencias'][number] & { plano: PlanoDoCodigo[] | null; unidadeCompra: string | null }
+export type BaixaPreparada = Omit<BaixaCalculada, 'pendencias'> & {
+    pendencias: PendenciaPreparada[]
+    /** O cálculo vigente de cada item de cada precificação, CONGELADO na baixa (fato). */
+    calculos: Array<{ orcamentoId: string; numero: number; orcamentoItemId: string; calculoId: string | null }>
+    itensSemCalculo: string[]
+    itensDoEstoque: Map<string, ItemDoEstoque>
+}
+
+/** Os materiais da venda (todas as precificações I.A., o cálculo vigente) e o plano de barras, convertidos em baixa e pendências. */
+export async function prepararBaixa(tenantId: string, vendaId: string): Promise<BaixaPreparada> {
+    const v = await db().from('sale_items').select('description, products(code, name)').eq('sale_id', vendaId)
+    if (v.error) throw new FalhaNoEstoque('sale_items', v.error.message)
+    const linhas = (v.data ?? []) as Array<{ description: string | null; products: { code: string | null; name: string | null } | null }>
+    const numeros = [...new Set(linhas.map((i) => (i.products?.code ? numeroDoCodigo(i.products.code) : null)).filter((n): n is number => n !== null))]
+    const itensSemCalculo = linhas.filter((i) => !(i.products?.code && numeroDoCodigo(i.products.code) !== null)).map((i) => (i.products?.name ?? '').trim() || (i.description ?? '').trim() || 'item sem descrição')
+    const materiais: MaterialDaObra[] = []
+    const planos: PlanoDoCodigo[] = []
+    const semPlano: Array<{ codigo: string; motivo: string }> = []
+    const calculos: BaixaPreparada['calculos'] = []
+    if (numeros.length) {
+        const o = await db().from('orcamentista_orcamento').select('id, numero').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)
+        if (o.error) throw new FalhaNoEstoque('orcamentista_orcamento', o.error.message)
+        for (const orc of ((o.data ?? []) as Array<{ id: string; numero: number }>).sort((a, b) => a.numero - b.numero)) {
+            const col = await coletarMateriais(tenantId, orc.id)
+            for (const i of col.itens) calculos.push({ orcamentoId: orc.id, numero: orc.numero, orcamentoItemId: i.id, calculoId: i.calculo_id })
+            for (const m of col.materiais) {
+                materiais.push({ codigoTabela: m.codigo_na_tabela ?? null, codigoMotor: m.codigo, descricao: m.descricao, caminho: m.caminho, unidade: unidadeDoConsumo(m), unidadeCompra: m.unidade_compra, quantidade: m.consumo_item })
+            }
+            const b = await coletarBarras(tenantId, orc.id)
+            if ('semMigracao' in b) { for (const m of col.materiais.filter((x) => x.caminho === 'perfil')) semPlano.push({ codigo: m.codigo_na_tabela ?? m.codigo, motivo: b.semMigracao }); continue }
+            const plano = montarBarrasDoPedido(b.pecas, new Map())
+            for (const p of plano.perfis) planos.push({ codigo: p.codigo, barras: p.n_barras, barraMm: p.barra_mm })
+            for (const s of plano.semPlano) semPlano.push({ codigo: s.codigo, motivo: s.motivo })
+        }
+    }
+    const itens = await lerItensDoEstoque(tenantId)
+    const ligados = new Map<string, ItemLigado>(itens.filter((i) => i.codigoLigado).map((i) => [i.codigoLigado as string, { itemId: i.id, unidadeEstoque: i.unidadeEstoque }]))
+    const b = calcularBaixa(materiais, planos, semPlano, ligados)
+    // a pendência leva o plano (para baixar em barras quando for ligada depois) e a unidade de compra
+    const pendencias = b.pendencias.map((p) => ({ ...p, plano: materiais.some((m) => m.caminho === 'perfil' && m.codigoTabela === p.codigo) ? planos.filter((x) => x.codigo === p.codigo) : null, unidadeCompra: materiais.find((m) => (m.codigoTabela ?? m.codigoMotor) === p.codigo)?.unidadeCompra ?? null }))
+    return { itens: b.itens, pendencias, calculos, itensSemCalculo, itensDoEstoque: new Map(itens.map((i) => [i.id, i])) }
+}
+
+/** Cria um item do estoque (o código ligado repetido é recusa nomeada: um código, um item). */
+export async function criarItem(tenantId: string, userId: string, n: ItemNovo): Promise<{ item: ItemDoEstoque } | { recusa: string }> {
+    const r = await db().from('estoque_item').insert({
+        tenant_id: tenantId, descricao: n.descricao, ncm: n.ncm, cest: n.cest, ean: n.ean, unidade_estoque: n.unidadeEstoque, codigo_ligado: n.codigoLigado, criado_por: userId,
+    }).select('id, descricao, unidade_estoque, codigo_ligado, ncm, cest, ean').single()
+    if (r.error) {
+        if (r.error.code === '23505') return { recusa: `O código ${n.codigoLigado} já está ligado a outro item do estoque.` }
+        if (r.error.code === '23514') return { recusa: 'O item não passou na conferência do banco (descrição, NCM, CEST, EAN ou unidade).' }
+        conferir('estoque_item', r)
+    }
+    const l = r.data as Record<string, unknown>
+    return { item: { id: String(l.id), descricao: String(l.descricao), unidadeEstoque: String(l.unidade_estoque), codigoLigado: (l.codigo_ligado as string | null) ?? null, ncm: (l.ncm as string | null) ?? null, cest: (l.cest as string | null) ?? null, ean: (l.ean as string | null) ?? null } }
+}
