@@ -271,7 +271,7 @@ function cliente() {
                 if (m) filtros.push((l) => l.competencia === null || String(l.competencia) <= m[1])
                 return q
             }
-            q.maybeSingle = () => rodar().then((r) => ({ data: (r.data as Linha[])[0] ?? null, error: null }))
+            q.maybeSingle = () => rodar().then((r) => ({ data: (r.data as Linha[])[0] ?? null, error: null as Linha | null }))
             q.single = q.maybeSingle
             q.then = (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => rodar().then(ok, erro)
             return q
@@ -421,7 +421,7 @@ describe('o aviso de duplicidade (rota)', () => {
 describe('a tela soma igual à rota do livro (as duas rotas sobre o mesmo banco)', () => {
     it('apropriado, a apropriar, ano de teste e estornado batem por mês × tributo', async () => {
         estado.db.credito_lancamento = LIVRO.map((l) => ({ id: l.id, tenant_id: T, tributo: l.tributo, valor: l.valor, momento: l.momento, status: l.status, competencia: l.competencia,
-            ano_teste: l.anoTeste, cash_entry_id: null, documento_id: null, estoque_nota_id: null }))
+            ano_teste: l.anoTeste, cash_entry_id: null as string | null, documento_id: null as string | null, estoque_nota_id: null as string | null }))
         const q = await chamar(quadro, 'GET', undefined, { de: '2026-12-01', ate: '2027-01-31' })
         const v = await chamar(livro, 'GET', undefined, { de: '2026-12-01', ate: '2027-01-31' })
         expect([q.status, v.status]).toEqual([200, 200])

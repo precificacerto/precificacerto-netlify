@@ -11,7 +11,7 @@ import {
   CalculatorOutlined, CalendarOutlined, ClockCircleOutlined, ContainerOutlined, ControlOutlined, DatabaseOutlined, DollarOutlined,
   ExperimentOutlined, FileTextOutlined, FileZipOutlined, FormOutlined, FundOutlined, HomeOutlined, IdcardOutlined, LineChartOutlined, LinkOutlined,
   MailOutlined, PercentageOutlined, ProfileOutlined, ProjectOutlined, QuestionCircleOutlined, ReconciliationOutlined, RobotOutlined, SafetyCertificateOutlined,
-  ScheduleOutlined, SettingOutlined, ShoppingCartOutlined, ShoppingOutlined, SolutionOutlined, StockOutlined, SwapOutlined,
+  ScheduleOutlined, SettingOutlined, SafetyOutlined, ShoppingCartOutlined, ShoppingOutlined, SolutionOutlined, StockOutlined, SwapOutlined,
   SyncOutlined, TeamOutlined, ToolOutlined, UnorderedListOutlined, UserOutlined, UserSwitchOutlined, UsergroupAddOutlined, WalletOutlined,
 } from '@ant-design/icons'
 
@@ -49,6 +49,7 @@ export const ICONE_DO_MENU: Record<string, React.ComponentType> = {
   cashflow: AccountBookOutlined,
   financial: AccountBookOutlined,
   dfc: StockOutlined,
+  'creditos-impostos': SafetyOutlined,
   commission: SolutionOutlined,
   'rt-commission': AuditOutlined,
   // Fiscal

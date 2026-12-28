@@ -45,6 +45,7 @@ export enum ROUTES {
   FISCAL_SPED = '/fiscal/sped',
   FISCAL_CONFIGURACAO = '/fiscal/configuracao',
   FISCAL_CREDITOS = '/fiscal/creditos',
+  CREDITOS_DE_IMPOSTOS = '/financeiro/creditos-de-impostos',
   PRODUCTION = '/producao',
   PCP = '/producao/pcp',
 

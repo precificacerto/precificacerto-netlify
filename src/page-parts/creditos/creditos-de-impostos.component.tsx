@@ -1,0 +1,161 @@
+/**
+ * A TELA "CRÉDITOS DE IMPOSTOS" (dono do produto, 28/12/2026), no Financeiro. Duas abas:
+ *
+ *  - LIVRO POR MÊS: mês × tributo — saldo inicial, créditos na entrada, créditos liquidados (apropriados na baixa), estornados e saldo
+ *    disponível; abaixo, o que está a apropriar (CBS e IBS esperando a baixa de cada parcela) e o ANO DE TESTE (CBS e IBS de 2026, sem efeito).
+ *    Clicar num valor mostra a origem: a conta a pagar, a parcela, o documento e o fornecedor. O botão "Gerar PDF" imprime a tela numa folha
+ *    BRANCA A4 paisagem (a mesma regra do PCP); a tela continua no tema escuro.
+ *  - LANÇAMENTOS SEM DOCUMENTO: as despesas do mês sem documento fiscal, com "Vincular documento".
+ * A tela não calcula: o quadro vem pronto da rota (`montarQuadro`, sobre `resumirLivro`).
+ */
+import React, { useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { Alert, Button, Empty, Modal, Table, Tabs, Tag } from 'antd'
+import type { LinhaComOrigem, LinhaDoQuadro, Quadro } from '@/utils/creditos/quadro-de-creditos'
+import { AVISO_SEM_DOCUMENTO, ROTULO_ANO_DE_TESTE } from '@/utils/creditos/credito-da-despesa'
+
+export type DespesaSemDocumento = { id: string; descricao: string | null; valor: number; vencimento: string | null; pagoEm: string | null; categoria: string | null; parcela: number | null; de: number | null }
+
+const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const dataBr = (d: string | null | undefined) => (d ? d.split('-').reverse().join('/') : '—')
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+export const rotuloDoMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`
+export const ROTULO_GERAR_PDF = 'Gerar PDF'
+
+export const REGRA_DE_IMPRESSAO_DOS_CREDITOS = `
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  body * { visibility: hidden !important; }
+  .creditos-folha, .creditos-folha * { visibility: visible !important; }
+  body *:has(.creditos-folha) { position: static !important; transform: none !important; overflow: visible !important; }
+  html, body { background: #fff !important; }
+  .creditos-folha { position: absolute; left: 0; top: 0; width: 100%; }
+  .ant-tabs-nav, .creditos-folha .creditos-nao-imprime { display: none !important; }
+  .creditos-folha .ant-table-content, .creditos-folha .ant-table-body { overflow: visible !important; max-height: none !important; }
+  .creditos-folha table { width: 100% !important; font-size: 9px !important; }
+  .creditos-folha th, .creditos-folha td { padding: 2px 4px !important; }
+  .creditos-folha, .creditos-folha table, .creditos-folha th, .creditos-folha td, .creditos-folha .ant-table,
+  .creditos-folha .ant-table-thead > tr > th, .creditos-folha .ant-table-tbody > tr > td, .creditos-folha * { background: #fff !important; color: #111827 !important; border-color: #d1d5db !important; }
+  .creditos-folha .ant-table-thead > tr > th { background: #f3f4f6 !important; }
+  .creditos-folha thead { display: table-header-group !important; }
+  .creditos-folha tr { break-inside: avoid; }
+}
+`
+
+function Valor({ valor, ids, abrir }: { valor: number; ids: string[] | undefined; abrir: (ids: string[]) => void }) {
+    if (!valor) return <span style={{ color: '#64748b' }}>—</span>
+    if (!ids?.length) return <span>{brl(valor)}</span>
+    return <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} data-valor-do-quadro="" onClick={() => abrir(ids)}>{brl(valor)}</Button>
+}
+
+export function OrigemDosCreditos({ linhas }: { linhas: LinhaComOrigem[] }) {
+    return (
+        <Table size="small" pagination={false} rowKey="id" dataSource={linhas}
+            columns={[
+                { title: 'Tributo', dataIndex: 'tributo' },
+                { title: 'Valor', dataIndex: 'valor', render: (v: number) => brl(v) },
+                { title: 'Momento', dataIndex: 'momento', render: (m: string) => (m === 'ENTRADA' ? 'Entrada' : 'Liquidação') },
+                { title: 'Competência', dataIndex: 'competencia', render: (d: string | null) => dataBr(d) },
+                { title: 'Conta a pagar', key: 'conta', render: (_: unknown, l: LinhaComOrigem) => (l.origem.conta
+                    ? `${l.origem.conta.descricao ?? 'sem descrição'}${l.origem.conta.parcela && l.origem.conta.de ? ` (parcela ${l.origem.conta.parcela}/${l.origem.conta.de})` : ''} · ${brl(l.origem.conta.valor)} · vence ${dataBr(l.origem.conta.vencimento)}${l.origem.conta.pagoEm ? ` · paga ${dataBr(l.origem.conta.pagoEm)}` : ''}`
+                    : 'a conta foi excluída') },
+                { title: 'Documento e fornecedor', key: 'doc', render: (_: unknown, l: LinhaComOrigem) => (l.origem.documento
+                    ? `${l.origem.documento.tipo} ${l.origem.documento.numero}${l.origem.documento.serie ? `-${l.origem.documento.serie}` : ''} · ${l.origem.documento.emitenteNome ?? l.origem.documento.emitenteCnpj ?? ''}`
+                    : '—') },
+                { title: '', key: 'teste', render: (_: unknown, l: LinhaComOrigem) => (l.anoTeste ? <Tag color="gold">{ROTULO_ANO_DE_TESTE}</Tag> : null) },
+            ]} />
+    )
+}
+
+export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; linhas: LinhaComOrigem[]; titulo: string }) {
+    const [aberto, setAberto] = useState<string[] | null>(null)
+    const porId = useMemo(() => new Map(linhas.map((l) => [l.id, l])), [linhas])
+    const [imprimindo, setImprimindo] = useState(false)
+    const gerarPdf = () => { flushSync(() => setImprimindo(true)); try { window.print() } finally { setImprimindo(false) } }
+    const tem2026 = quadro.anoTesteNoPeriodo.length > 0 || quadro.pendentes.some((p) => p.anoTeste > 0) || quadro.linhas.some((l) => l.mes.startsWith('2026'))
+    const col = (titulo: string, chave: 'saldoInicial' | 'entrada' | 'liquidado' | 'estornado' | 'saldoDisponivel') => ({
+        title: titulo, key: chave, align: 'right' as const,
+        render: (_: unknown, l: LinhaDoQuadro) => <Valor valor={l[chave]} ids={l.ids[chave]} abrir={setAberto} />,
+    })
+    return (
+        <div className="creditos-folha" data-imprimindo={imprimindo ? '' : undefined}>
+            <style>{REGRA_DE_IMPRESSAO_DOS_CREDITOS}</style>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <strong>{titulo}</strong>
+                <Button className="creditos-nao-imprime" size="small" style={{ marginLeft: 'auto' }} onClick={gerarPdf}>{ROTULO_GERAR_PDF}</Button>
+            </div>
+            {tem2026 && (
+                <Alert type="warning" showIcon style={{ marginBottom: 8 }} data-ano-de-teste=""
+                    message={`2026 é o ano de teste da CBS e do IBS (LC 214/2025): os créditos aparecem marcados "${ROTULO_ANO_DE_TESTE}" e não entram no saldo.`} />
+            )}
+            {quadro.linhas.length === 0 ? <Empty description="Nenhum crédito no livro até o fim do período." /> : (
+                <Table size="small" pagination={false} rowKey={(l) => `${l.mes}|${l.tributo}`} dataSource={quadro.linhas}
+                    columns={[
+                        { title: 'Mês', dataIndex: 'mes', render: (m: string) => rotuloDoMes(m) },
+                        { title: 'Tributo', dataIndex: 'tributo' },
+                        col('Saldo inicial', 'saldoInicial'),
+                        col('Créditos na entrada', 'entrada'),
+                        col('Créditos liquidados', 'liquidado'),
+                        col('Estornados', 'estornado'),
+                        col('Saldo disponível', 'saldoDisponivel'),
+                    ]} />
+            )}
+            {quadro.pendentes.length > 0 && (
+                <>
+                    <div style={{ marginTop: 12, fontWeight: 600 }}>A apropriar (CBS e IBS esperando a baixa de cada parcela)</div>
+                    <Table size="small" pagination={false} rowKey="tributo" dataSource={quadro.pendentes}
+                        columns={[
+                            { title: 'Tributo', dataIndex: 'tributo' },
+                            { title: 'A apropriar', key: 'a', align: 'right' as const, render: (_: unknown, p: Quadro['pendentes'][number]) => <Valor valor={p.aApropriar} ids={p.idsAApropriar} abrir={setAberto} /> },
+                            { title: `Ano de teste (${ROTULO_ANO_DE_TESTE})`, key: 't', align: 'right' as const, render: (_: unknown, p: Quadro['pendentes'][number]) => <Valor valor={p.anoTeste} ids={p.idsAnoTeste} abrir={setAberto} /> },
+                        ]} />
+                </>
+            )}
+            {quadro.anoTesteNoPeriodo.length > 0 && (
+                <>
+                    <div style={{ marginTop: 12, fontWeight: 600 }}>Apropriados no ano de teste ({ROTULO_ANO_DE_TESTE})</div>
+                    <Table size="small" pagination={false} rowKey={(x) => `${x.mes}|${x.tributo}`} dataSource={quadro.anoTesteNoPeriodo}
+                        columns={[
+                            { title: 'Mês', dataIndex: 'mes', render: (m: string) => rotuloDoMes(m) },
+                            { title: 'Tributo', dataIndex: 'tributo' },
+                            { title: 'Valor', key: 'v', align: 'right' as const, render: (_: unknown, x: Quadro['anoTesteNoPeriodo'][number]) => <Valor valor={x.valor} ids={x.ids} abrir={setAberto} /> },
+                        ]} />
+                </>
+            )}
+            <Modal title="De onde vem este valor" open={!!aberto} onCancel={() => setAberto(null)} footer={null} width={1000}>
+                {aberto && <OrigemDosCreditos linhas={aberto.map((id) => porId.get(id)).filter((l): l is LinhaComOrigem => !!l)} />}
+            </Modal>
+        </div>
+    )
+}
+
+export function ListaSemDocumento({ despesas, onVincular, podeEditar }: { despesas: DespesaSemDocumento[]; onVincular: (d: DespesaSemDocumento) => void; podeEditar: boolean }) {
+    const total = despesas.reduce((s, d) => s + d.valor, 0)
+    return (
+        <div>
+            <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={AVISO_SEM_DOCUMENTO}
+                description={`${despesas.length} despesa(s) no mês sem documento fiscal, somando ${brl(total)}. Vincular o documento passa a gerar o crédito.`} />
+            <Table size="small" rowKey="id" dataSource={despesas} pagination={{ pageSize: 50 }}
+                columns={[
+                    { title: 'Vencimento', dataIndex: 'vencimento', render: (d: string | null) => dataBr(d) },
+                    { title: 'Descrição (fornecedor)', dataIndex: 'descricao', render: (d: string | null, x: DespesaSemDocumento) => `${d ?? '—'}${x.parcela && x.de ? ` (${x.parcela}/${x.de})` : ''}` },
+                    { title: 'Categoria', dataIndex: 'categoria', render: (c: string | null) => c ?? '—' },
+                    { title: 'Valor', dataIndex: 'valor', align: 'right' as const, render: (v: number) => brl(v) },
+                    { title: 'Paga em', dataIndex: 'pagoEm', render: (d: string | null) => dataBr(d) },
+                    { title: '', key: 'acao', render: (_: unknown, d: DespesaSemDocumento) => (podeEditar ? <Button size="small" onClick={() => onVincular(d)}>Vincular documento</Button> : null) },
+                ]} />
+        </div>
+    )
+}
+
+export function PainelDosCreditos({ quadro, linhas, semDocumento, titulo, onVincular, podeEditar }: {
+    quadro: Quadro | null; linhas: LinhaComOrigem[]; semDocumento: DespesaSemDocumento[] | null; titulo: string; onVincular: (d: DespesaSemDocumento) => void; podeEditar: boolean
+}) {
+    return (
+        <Tabs items={[
+            { key: 'livro', label: 'Livro por mês', children: quadro ? <QuadroDosCreditos quadro={quadro} linhas={linhas} titulo={titulo} /> : <div style={{ padding: 24, color: '#94a3b8' }}>Carregando…</div> },
+            { key: 'sem-documento', label: `Lançamentos sem documento${semDocumento ? ` (${semDocumento.length})` : ''}`,
+                children: semDocumento ? <ListaSemDocumento despesas={semDocumento} onVincular={onVincular} podeEditar={podeEditar} /> : <div style={{ padding: 24, color: '#94a3b8' }}>Carregando…</div> },
+        ]} />
+    )
+}
