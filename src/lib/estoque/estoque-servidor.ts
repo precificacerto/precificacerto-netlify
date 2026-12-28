@@ -336,6 +336,7 @@ export async function prepararBaixa(tenantId: string, vendaId: string): Promise<
     const planos: PlanoDoCodigo[] = []
     const semPlano: Array<{ codigo: string; motivo: string }> = []
     const calculos: BaixaPreparada['calculos'] = []
+    const pecas: Parameters<typeof montarBarrasDoPedido>[0][number][] = []
     if (numeros.length) {
         const o = await db().from('orcamentista_orcamento').select('id, numero').eq('tenant_id', tenantId).in('numero', numeros).is('deleted_at', null)
         if (o.error) throw new FalhaNoEstoque('orcamentista_orcamento', o.error.message)
@@ -345,12 +346,14 @@ export async function prepararBaixa(tenantId: string, vendaId: string): Promise<
             for (const m of col.materiais) {
                 materiais.push({ codigoTabela: m.codigo_na_tabela ?? null, codigoMotor: m.codigo, descricao: m.descricao, caminho: m.caminho, unidade: unidadeDoConsumo(m), unidadeCompra: m.unidade_compra, quantidade: m.consumo_item })
             }
-            const b = await coletarBarras(tenantId, orc.id)
+            const b = await coletarBarras(tenantId, orc.id, `IA-${orc.numero}`)
             if ('semMigracao' in b) { for (const m of col.materiais.filter((x) => x.caminho === 'perfil')) semPlano.push({ codigo: m.codigo_na_tabela ?? m.codigo, motivo: b.semMigracao }); continue }
-            const plano = montarBarrasDoPedido(b.pecas, new Map())
-            for (const p of plano.perfis) planos.push({ codigo: p.codigo, barras: p.n_barras, barraMm: p.barra_mm })
-            for (const s of plano.semPlano) semPlano.push({ codigo: s.codigo, motivo: s.motivo })
+            pecas.push(...b.pecas)
         }
+        // UM plano para a obra inteira (as peças de todas as precificações juntas, como no relatório agrupado): é o que sai da prateleira
+        const plano = montarBarrasDoPedido(pecas, new Map())
+        for (const p of plano.perfis) planos.push({ codigo: p.codigo, barras: p.n_barras, barraMm: p.barra_mm })
+        for (const s of plano.semPlano) semPlano.push({ codigo: s.codigo, motivo: s.motivo })
     }
     const itens = await lerItensDoEstoque(tenantId)
     const ligados = new Map<string, ItemLigado>(itens.filter((i) => i.codigoLigado).map((i) => [i.codigoLigado as string, { itemId: i.id, unidadeEstoque: i.unidadeEstoque }]))

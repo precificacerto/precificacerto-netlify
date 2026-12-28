@@ -73,7 +73,9 @@ export async function lerArquivosDoLote(arquivos: readonly ArquivoDoLote[]): Pro
         for (const entrada of Object.values(zip.files)) {
             const nome = `${a.nome} › ${entrada.name}`
             if (entrada.dir) { recusados.push({ nome, motivo: 'pasta dentro do ZIP (só arquivos .xml na raiz)' }); continue }
-            if (/[\\/]/.test(entrada.name) || entrada.name.includes('..')) { recusados.push({ nome, motivo: 'arquivo com caminho dentro do ZIP (só .xml na raiz)' }); continue }
+            // o nome ORIGINAL (o JSZip normaliza "../" no `name`; `unsafeOriginalName` guarda o que veio no arquivo)
+            const original = (entrada as unknown as { unsafeOriginalName?: string }).unsafeOriginalName ?? entrada.name
+            if (/[\\/]/.test(original) || original.includes('..')) { recusados.push({ nome, motivo: 'arquivo com caminho dentro do ZIP (só .xml na raiz)' }); continue }
             if (!/\.xml$/i.test(entrada.name)) { recusados.push({ nome, motivo: 'dentro do ZIP só entram arquivos .xml' }); continue }
             const lido = await lerEntrada(entrada, Math.min(LIMITE_POR_XML_BYTES, LIMITE_DESCOMPACTADO_BYTES - descompactado))
             if ('excedeu' in lido) {
