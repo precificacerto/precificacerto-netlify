@@ -263,14 +263,20 @@ describe('buscarCreditosDoLivroPorMes', () => {
 
 // ── a rota, sobre um banco fingido ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const estado = { db: {} as Record<string, Linha[]>, chamador: { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false } as Linha | null, modulos: ['cash_flow'] as string[] }
+const estado = {
+    db: {} as Record<string, Linha[]>, chamador: { user_id: 'u', tenant_id: T, role: 'admin', is_super_admin: false } as Linha | null, modulos: ['cash_flow'] as string[],
+    /** o erro que a leitura de uma tabela devolve (a tabela que falta, o banco fora do ar) */
+    erros: {} as Record<string, { code?: string; message: string } | undefined>,
+}
 
 function admin() {
     return {
         from: (tabela: string) => {
             const filtros: Array<(l: Linha) => boolean> = []
             const q: Record<string, unknown> = {}
-            const rodar = () => Promise.resolve({ data: (estado.db[tabela] ?? []).filter((l) => filtros.every((f) => f(l))), error: null })
+            const rodar = () => estado.erros[tabela]
+                ? Promise.resolve({ data: null, error: estado.erros[tabela] })
+                : Promise.resolve({ data: (estado.db[tabela] ?? []).filter((l) => filtros.every((f) => f(l))), error: null })
             for (const m of ['select', 'order', 'range']) q[m] = () => q
             q.eq = (c: string, v: unknown) => { filtros.push((l) => l[c] === v); return q }
             q.in = (c: string, v: unknown[]) => { filtros.push((l) => v.includes(l[c])); return q }
@@ -340,5 +346,40 @@ describe('GET /api/creditos/dre', () => {
         estado.modulos = ['cash_flow']
         expect((await chamar({ de: '2026-12-31', ate: '2026-01-01' })).status).toBe(400)
         expect((await chamar({ de: '2026-01-01', ate: '2026-12-31' }, 'POST')).status).toBe(405)
+    })
+})
+
+// ── o livro para o Hub da precificação, no servidor (o agente orçamentista) ───────────────────────────────────────────────────────────────
+
+describe('lerLivroDoHubNoServidor', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { lerLivroDoHubNoServidor } = require('@/lib/creditos/creditos-servidor') as typeof import('@/lib/creditos/creditos-servidor')
+    beforeEach(() => {
+        estado.erros = {}
+        estado.db = {
+            credito_lancamento: [
+                { id: 'a', tenant_id: T, tributo: 'ICMS', valor: 30, status: 'APROPRIADO', competencia: '2026-03-10', cash_entry_id: 'agua' },
+                { id: 'b', tenant_id: T, tributo: 'ICMS', valor: 170, status: 'APROPRIADO', competencia: '2026-03-05', cash_entry_id: 'c1' },
+                { id: 'c', tenant_id: OUTRO, tributo: 'ICMS', valor: 999, status: 'APROPRIADO', competencia: '2026-03-05', cash_entry_id: 'agua' },
+            ],
+            cash_entries: [
+                { id: 'agua', tenant_id: T, expense_group: 'DESPESA_FIXA', expense_category: 'AGUA', description: 'Conta de água', is_active: true },
+                { id: 'c1', tenant_id: T, expense_group: 'CUSTO_PRODUTOS', expense_category: 'FORNECEDORES', description: null, is_active: true },
+            ],
+        }
+    })
+
+    it('o crédito do custo dos produtos e o das outras despesas, do tenant', async () => {
+        expect(await lerLivroDoHubNoServidor(T, '2026-11-30')).toEqual({
+            porMes: { '2026-03': { icms: 170 } },
+            despesas: [{ mes: '2026-03', grupo: 'DESPESA_FIXA', categoria: 'AGUA', descricao: 'Conta de água', tributos: { icms: 30 } }],
+        })
+    })
+
+    it('sem a tabela, o livro está vazio; outra falha é falta (e quem recalcula não grava)', async () => {
+        estado.erros = { credito_lancamento: { code: '42P01', message: 'relation does not exist' } }
+        expect(await lerLivroDoHubNoServidor(T, '2026-11-30')).toEqual({ porMes: {}, despesas: [] })
+        estado.erros = { credito_lancamento: { code: '08006', message: 'fora do ar' } }
+        expect(await lerLivroDoHubNoServidor(T, '2026-11-30')).toHaveProperty('falta')
     })
 })
