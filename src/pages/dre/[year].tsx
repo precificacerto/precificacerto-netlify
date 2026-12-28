@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/router'
-import { Spin, Tabs, TabsProps, Table } from 'antd'
+import { Alert, Spin, Tabs, TabsProps, Table } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import { ColumnsType } from 'antd/es/table'
 import { Layout } from '@/components/layout/layout.component'
@@ -27,6 +27,7 @@ import {
   averageWithoutCurrentMonth,
   CHAVES_QUE_NAO_SAO_MES,
 } from '@/utils/dre-ano-entradas'
+import { buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
 
 type TotalYearBaseType = {
   jan: number; feb: number; mar: number; apr: number; may: number; jun: number
@@ -51,6 +52,7 @@ function Dre() {
   const [loading, setLoading] = useState(true)
   const [dreData, setDreData] = useState<ResultData>({ incomeData: [], expenseData: [] })
   const [totalResult, setTotalResult] = useState<ResultData>({ incomeData: [], expenseData: [] })
+  const [avisoDoLivro, setAvisoDoLivro] = useState<string | null>(null)
 
   useEffect(() => {
     if (!yearParam) return
@@ -88,11 +90,16 @@ function Dre() {
         if (entries) allEntries.push(...entries.map((e: any) => ({ ...e, _year: y })))
       }
 
+      // O crédito do LIVRO NOVO (dono do produto, 28/12/2026): na liquidação de cada parcela, o pago se divide em custo líquido e crédito.
+      // Entra no bloco do custo dos produtos no mês da competência; as notas antigas seguem pelas colunas `valor_*` acima.
+      const livro = await buscarCreditosDoLivroPorMes(`${yearList[0]}-01-01`, `${yearList[yearList.length - 1]}-12-31`)
+      setAvisoDoLivro(livro.aviso)
+
       const yearDataPairs = yearList.map((y) => {
         const yearEntries = allEntries.filter((e) => e._year === y)
         return {
           year: y,
-          data: processYearEntries(yearEntries, y, regimeDoTenant),
+          data: processYearEntries(yearEntries, y, regimeDoTenant, livro.porMes),
         }
       })
 
@@ -163,6 +170,7 @@ function Dre() {
           </Select>
         </div>
       </header>
+      {avisoDoLivro && <Alert type="warning" showIcon message={avisoDoLivro} style={{ margin: '12px 0' }} />}
       <Tabs
         className="w-full"
         defaultActiveKey="resumo-caixa"

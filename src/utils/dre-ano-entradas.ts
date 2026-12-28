@@ -28,6 +28,7 @@ import {
   LABEL_DO_BLOCO,
   ordemNoBloco,
 } from '@/utils/compromissos-financeiros'
+import { acumularCreditoDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
 
 /**
  * As chaves que NÃO são mês. `apenasApresentacao` e `ordem` PRECISAM estar aqui: quem soma os
@@ -94,7 +95,12 @@ export type ProcessItem = {
   ordem?: number
 }
 
-export function processYearEntries(entries: any[], _year: number, regime: RegimeDoBloco): ResultData {
+/**
+ * `livroPorMes`: o crédito APROPRIADO do livro novo (`credito_lancamento`), por mês da competência 'AAAA-MM', já filtrado por
+ * `creditosDoLivroPorMes` (`creditos/creditos-do-livro-na-dre.ts`). Entra na dedução do bloco Custo dos Produtos do mês da competência, ao lado
+ * do crédito das notas antigas; o resultado do mês não muda (as linhas do bloco são apresentação). Ausente = só o caminho antigo, como antes.
+ */
+export function processYearEntries(entries: any[], _year: number, regime: RegimeDoBloco, livroPorMes?: Record<string, TributosDaCompra>): ResultData {
   const incomeItems: ProcessItem[] = []
   const expenseItems: ProcessItem[] = []
   const custoProdutosBrutoPorMes: Record<string, number> = {}
@@ -187,9 +193,19 @@ export function processYearEntries(entries: any[], _year: number, regime: Regime
     })
   }
 
-  for (const month of Object.keys(custoProdutosBrutoPorMes)) {
+  // O CRÉDITO DO LIVRO NOVO, no mês da competência (o pagamento da parcela para CBS e IBS; a entrada para ICMS, PIS, COFINS e IPI). O custo
+  // bruto continua sendo o que foi pago no mês; o líquido do bloco é bruto − crédito, e os dois somados dão o custo de aquisição.
+  for (const [mesIso, tributos] of Object.entries(livroPorMes ?? {})) {
+    if (mesIso.slice(0, 4) !== String(_year)) continue
+    const monthDef = months[parseInt(mesIso.slice(5, 7), 10) - 1]
+    if (!monthDef) continue
+    acumularCreditoDoLivro(creditoDeCompraPorMes, tributosDaCompraPorMes, monthDef.value, tributos, regime)
+  }
+
+  // Os meses do bloco: os com custo pago E os com crédito do livro (o ICMS da entrada pode cair num mês sem parcela paga).
+  for (const month of Array.from(new Set([...Object.keys(custoProdutosBrutoPorMes), ...Object.keys(creditoDeCompraPorMes)]))) {
     const bloco = montarBlocoDeCustoDosProdutos({
-      valorBrutoPago: custoProdutosBrutoPorMes[month],
+      valorBrutoPago: custoProdutosBrutoPorMes[month] || 0,
       creditoRecuperavel: creditoDeCompraPorMes[month] || 0,
       regime,
     })

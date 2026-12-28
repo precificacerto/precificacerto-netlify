@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { Table, Spin, Empty, message } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import { calculateHubData, GRUPO_MO_PRODUTIVA } from '@/utils/hub-engine'
+import { buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
 import type { HubData } from '@/utils/hub-engine'
 import { getExpenseGroupColor } from '@/constants/cashier-category'
 import { ehDetalheDeCreditoPorTributo } from '@/utils/custo-produtos-no-dre'
@@ -108,7 +109,14 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
     useEffect(() => {
         if (!tenantId) return
         setLoadingData(true)
-        calculateHubData(tenantId)
+        // O crédito do LIVRO NOVO, apropriado, até o fim do mês anterior (o corte do Hub): a mesma soma da DRE do ano. Só apresentação.
+        const fimDoMesAnterior = new Date(new Date().getFullYear(), new Date().getMonth(), 0)
+        const ate = `${fimDoMesAnterior.getFullYear()}-${String(fimDoMesAnterior.getMonth() + 1).padStart(2, '0')}-${String(fimDoMesAnterior.getDate()).padStart(2, '0')}`
+        buscarCreditosDoLivroPorMes('2000-01-01', ate)
+            .then((livro) => {
+                if (livro.aviso) messageApi.warning(livro.aviso)
+                return calculateHubData(tenantId, undefined, livro.porMes)
+            })
             .then((data) => setHubData(data))
             .catch(() => messageApi.error('Erro ao carregar dados do Hub'))
             .finally(() => setLoadingData(false))

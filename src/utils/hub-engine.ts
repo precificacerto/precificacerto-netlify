@@ -24,6 +24,7 @@ import {
   classificarLancamentoDeDespesa,
   ordemNoBloco,
 } from '@/utils/compromissos-financeiros'
+import { acumularCreditoDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
 
 export interface HubMonthData {
   [monthKey: string]: number // ex: '2025-01': 1500.00
@@ -194,7 +195,8 @@ function acrescentaBlocoDeCustoDosProdutos(
   /** O que o CABEÇALHO do grupo passa a exibir: o LÍQUIDO. §2 do comando de 21/09/2026. */
   const exibidoPorMes: HubMonthData = {}
 
-  for (const monthKey of Object.keys(brutoPorMes)) {
+  // Os meses do bloco: os com custo pago E os com crédito do livro novo (o ICMS da entrada pode cair num mês sem parcela paga).
+  for (const monthKey of Array.from(new Set([...Object.keys(brutoPorMes), ...Object.keys(creditoPorMes)]))) {
     const bloco = montarBlocoDeCustoDosProdutos({
       valorBrutoPago: brutoPorMes[monthKey] || 0,
       creditoRecuperavel: creditoPorMes[monthKey] || 0,
@@ -264,7 +266,11 @@ const HUB_GROUPS = HUB_GROUPS_FONTE
  * Fórmula do percentual:
  *   averagePct = (soma_grupo / soma_INCOME) × 100
  */
-export async function calculateHubData(tenantId: string, cliente: ClienteDoHub = supabase): Promise<HubData> {
+export async function calculateHubData(
+  tenantId: string,
+  cliente: ClienteDoHub = supabase,
+  livroPorMes?: Record<string, TributosDaCompra>,
+): Promise<HubData> {
   // O REGIME decide QUAIS tributos da compra são recuperáveis — e sem ele o Híbrido deduziria
   // ICMS, PIS/COFINS e IPI, que ali estão dentro do DAS e COMPÕEM o custo. Ver
   // `custo-produtos-no-dre.ts`. Ausente = trata como regime discriminado, o comportamento
@@ -424,6 +430,13 @@ export async function calculateHubData(tenantId: string, cliente: ClienteDoHub =
   // Os DOIS blocos de apresentação, e eles não se cruzam: um vive em Custo dos Produtos, o
   // outro em Despesa Fixa. Nenhum dos dois toca `expenseByGroupByMonth`, que é de onde saem o
   // total do grupo e o "Total Despesas" — é essa separação que mantém o resultado do mês.
+  // O CRÉDITO DO LIVRO NOVO (`credito_lancamento`), APROPRIADO, no mês da competência, até o fim do mês anterior — a mesma soma da DRE do ano
+  // (`creditos-do-livro-na-dre.ts`). Só apresentação: `expenseByGroupByMonth`, de onde saem os percentuais da precificação, não é tocado.
+  for (const [mes, tributos] of Object.entries(livroPorMes ?? {})) {
+    if (mes > endCutoffStr.slice(0, 7)) continue
+    acumularCreditoDoLivro(creditoDeCompraPorMes, tributosDaCompraPorMes, mes, tributos, regimeDoTenant)
+  }
+
   const custoExibidoPorMes = acrescentaBlocoDeCustoDosProdutos(
     expenseByCategoryByMonth, custoProdutosBrutoPorMes, creditoDeCompraPorMes,
     tributosDaCompraPorMes, regimeDoTenant,
@@ -509,7 +522,11 @@ export async function calculateHubData(tenantId: string, cliente: ClienteDoHub =
  * Use esta função para recalcular percentuais automáticos de estrutura,
  * mantendo a base sempre no mês mais recente e completo.
  */
-export async function calculateHubDataPrevMonth(tenantId: string, cliente: ClienteDoHub = supabase): Promise<HubData> {
+export async function calculateHubDataPrevMonth(
+  tenantId: string,
+  cliente: ClienteDoHub = supabase,
+  livroPorMes?: Record<string, TributosDaCompra>,
+): Promise<HubData> {
   // O REGIME decide QUAIS tributos da compra são recuperáveis — e sem ele o Híbrido deduziria
   // ICMS, PIS/COFINS e IPI, que ali estão dentro do DAS e COMPÕEM o custo. Ver
   // `custo-produtos-no-dre.ts`. Ausente = trata como regime discriminado, o comportamento
@@ -660,6 +677,12 @@ export async function calculateHubDataPrevMonth(tenantId: string, cliente: Clien
   // Os DOIS blocos de apresentação, e eles não se cruzam: um vive em Custo dos Produtos, o
   // outro em Despesa Fixa. Nenhum dos dois toca `expenseByGroupByMonth`, que é de onde saem o
   // total do grupo e o "Total Despesas" — é essa separação que mantém o resultado do mês.
+  // O CRÉDITO DO LIVRO NOVO, só o do mês anterior — a mesma soma de `calculateHubData` (`copia-divergente.md`).
+  for (const [mes, tributos] of Object.entries(livroPorMes ?? {})) {
+    if (mes !== prevMonthStr.slice(0, 7)) continue
+    acumularCreditoDoLivro(creditoDeCompraPorMes, tributosDaCompraPorMes, mes, tributos, regimeDoTenant)
+  }
+
   const custoExibidoPorMes = acrescentaBlocoDeCustoDosProdutos(
     expenseByCategoryByMonth, custoProdutosBrutoPorMes, creditoDeCompraPorMes,
     tributosDaCompraPorMes, regimeDoTenant,

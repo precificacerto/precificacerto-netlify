@@ -38,6 +38,8 @@ import {
  * `copia-divergente.md`: o remédio é apagar a cópia, não conferir as duas.
  */
 import type { TaxRegime } from '@/supabase/types'
+import { creditoRecuperavelDaCompra, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'
+import { buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
 
 type CalcType = 'INDUSTRIALIZATION' | 'RESALE' | 'SERVICE' | string
 
@@ -355,7 +357,14 @@ export type AggregatedData = {
 // EXPORTADA para que o teste afirme EFEITO (o lançamento cai no balde certo) em vez de
 // passagem (o `case` existe no arquivo). `docs/regras/teste-que-nao-exercita.md`: "quando a
 // pergunta 3 não tem resposta boa porque a função não é exportada, exporte a função".
-export function aggregateEntries(entries: CashEntry[]): AggregatedData {
+/**
+ * O crédito do LIVRO NOVO (`credito_lancamento`) para a Análise Financeira: APROPRIADO, por mês da competência 'AAAA-MM', já filtrado por
+ * `creditosDoLivroPorMes` (`creditos/creditos-do-livro-na-dre.ts`, a mesma soma da DRE do ano e do Hub). `ano` escolhe os meses; `regime`
+ * decide o que credita (nada no Simples e no MEI; CBS e IBS no Híbrido).
+ */
+export type CreditoDoLivroNoDfc = { porMes: Record<string, TributosDaCompra>; ano: number; regime: RegimeDoBloco }
+
+export function aggregateEntries(entries: CashEntry[], livro?: CreditoDoLivroNoDfc): AggregatedData {
   const data: AggregatedData = {
     receitaBruta: { ...EMPTY_MONTHS },
     maoDeObraProdutiva: { ...EMPTY_MONTHS },
@@ -558,6 +567,18 @@ export function aggregateEntries(entries: CashEntry[]): AggregatedData {
         // não soma em lugar nenhum, em vez de o dinheiro sumir da demonstração em silêncio.
         break
     }
+  }
+
+  // O CRÉDITO DO LIVRO NOVO, no mês da competência: sai do custo líquido e entra nos impostos recuperáveis, como o crédito das notas antigas
+  // acima. A soma dos dois (o custo de aquisição) não muda no mês; o que muda é a separação entre custo líquido e crédito.
+  for (const [mesIso, tributos] of Object.entries(livro?.porMes ?? {})) {
+    if (mesIso.slice(0, 4) !== String(livro?.ano)) continue
+    const monthKey = MONTH_INDEX_TO_KEY[parseInt(mesIso.slice(5, 7), 10) - 1]
+    if (!monthKey) continue
+    const credito = creditoRecuperavelDaCompra(tributos, livro?.regime)
+    if (credito === 0) continue
+    data.custoProduto[monthKey] -= credito
+    data.impostosRecuperaveisCusto[monthKey] += credito
   }
 
   return data
@@ -1105,6 +1126,7 @@ export default function DfcPage() {
   const [taxRegime, setTaxRegime] = useState<TaxRegime | null>(null)
   const [calcType, setCalcType] = useState<CalcType>('')
   const [error, setError] = useState<string | null>(null)
+  const [avisoDoLivro, setAvisoDoLivro] = useState<string | null>(null)
   const [dfcExportModalOpen, setDfcExportModalOpen] = useState(false)
   const [periodType, setPeriodType] = useState<PeriodType>('trimestral')
   const [selectedMonth, setSelectedMonth] = useState(0)
@@ -1178,9 +1200,10 @@ export default function DfcPage() {
       const tenantId = await getTenantId()
       if (!tenantId) { setError('Não foi possível identificar o tenant.'); return }
 
-      const [entries, settings] = await Promise.all([
+      const [entries, settings, livro] = await Promise.all([
         fetchYearEntries(tenantId, year),
         fetchTenantSettings(tenantId),
+        buscarCreditosDoLivroPorMes(`${year}-01-01`, `${year}-12-31`),
       ])
 
       const regime = (settings?.tax_regime || 'SIMPLES_NACIONAL') as TaxRegime
@@ -1188,7 +1211,8 @@ export default function DfcPage() {
       setTaxRegime(regime)
       setCalcType(ct)
 
-      const agg = aggregateEntries(entries)
+      setAvisoDoLivro(livro.aviso)
+      const agg = aggregateEntries(entries, { porMes: livro.porMes, ano: year, regime: settings?.tax_regime ?? null })
       const rows = buildDre(agg, regime, ct)
       setDreRows(rows)
     } catch (err: any) {
@@ -1224,6 +1248,7 @@ export default function DfcPage() {
   return (
     <Layout tabTitle={PAGE_TITLES.DFC}>
       {error && <Alert type="error" showIcon message={error} closable style={{ marginBottom: 16 }} />}
+      {avisoDoLivro && <Alert type="warning" showIcon message={avisoDoLivro} style={{ marginBottom: 16 }} />}
       <header style={{ marginBottom: isMobile ? 14 : 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12 }}>
           <div style={{ flex: '1 1 auto', minWidth: 0 }}>
