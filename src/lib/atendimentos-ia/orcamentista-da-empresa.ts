@@ -83,6 +83,16 @@ export async function chamadorDoOrcamentista(
 ): Promise<ChamadorAutorizado | null> {
     const caller = await getCallerContext(req, res)
     if (!caller) return null
+    return autorizarNoOrcamentista(caller as ChamadorAutorizado, res, acesso, modulo)
+}
+
+/** A conferência de `chamadorDoOrcamentista` para um chamador já lido: a seção ligada e a permissão no módulo (a mesma resposta nomeada). */
+export async function autorizarNoOrcamentista(
+    caller: ChamadorAutorizado,
+    res: NextApiResponse,
+    acesso: 'ver' | 'editar',
+    modulo: string = MODULO_DA_TELA,
+): Promise<ChamadorAutorizado | null> {
     const { data: cfg, error } = await supabaseAdmin
         .from('orcamentista_config').select('ativo').eq('tenant_id', caller.tenant_id).maybeSingle()
     if (error) { res.status(500).json({ error: 'Não foi possível ler a configuração do Atendimentos I.A.' }); return null }

@@ -42,7 +42,7 @@ const DECLARADAS: { titulo: string; itens: Declarado[] }[] = [
     {
         titulo: 'Compras',
         itens: [
-            { item: 'orders', rotulo: 'Pedidos', modulo: 'orders' },
+            // 24/12/2026: Pedidos foi para Produção, ao lado do PCP; Compras (demonstração) fica aqui.
             { item: 'compras-registro', rotulo: 'Compras', modulo: 'stock' },
         ],
     },
@@ -83,8 +83,11 @@ const DECLARADAS: { titulo: string; itens: Declarado[] }[] = [
             { item: 'services', rotulo: 'Serviços', modulo: 'services' },
             { item: 'movimentacoes', rotulo: 'Movimentações', modulo: 'stock' },
             { item: 'relatorios-ia', rotulo: 'Relatórios', modulo: 'orcamentista' },
-            // 24/12/2026 (dono do produto): "dentro da seção Menu Produção, PCP" — módulo próprio.
+            // 24/12/2026 (dono do produto): "dentro da seção Menu Produção, PCP" — módulo próprio. 27/12/2026: o PCP saiu do MENU, mas a
+            // permissão fica: a rota /producao/pcp continua acessível pelo endereço, e o módulo `pcp` ainda abre os relatórios e os materiais.
             { item: 'pcp', rotulo: 'PCP', modulo: 'pcp' },
+            // 24/12/2026 (dono do produto): "vamos jogar as seções do menu compras (pedidos) dentro do menu produção".
+            { item: 'orders', rotulo: 'Pedidos', modulo: 'orders' },
         ],
     },
 ]

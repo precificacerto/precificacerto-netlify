@@ -31,8 +31,12 @@ export enum ROUTES {
   STOCK = '/estoque',
   /** Estoque › Movimentações (03/12/2026, DEMONSTRAÇÃO de tela: nada é gravado). */
   STOCK_MOVIMENTACOES = '/estoque/movimentacoes',
-  /** Compras (03/12/2026, DEMONSTRAÇÃO de tela): o relatório de material das vendas efetivadas. */
-  COMPRAS = '/compras/pedidos',
+  /**
+   * Os PEDIDOS DE COMPRA (24/12/2026): um por venda efetivada, as categorias em colunas. O nome da chave ficou (os links da demonstração de
+   * Compras apontam para ela); a rota foi para Produção, ao lado do PCP (dono do produto, 24/12/2026: "vamos jogar as seções do menu compras
+   * (pedidos) dentro do menu produção"). O endereço antigo, /compras/pedidos, redireciona (next.config.js).
+   */
+  COMPRAS = '/producao/pedidos',
   /** Compras › Compras (03/12/2026, DEMONSTRAÇÃO de tela): o que foi comprado e o que está em aberto; compra avulsa. */
   COMPRAS_REGISTRO = '/compras/registro',
   /** Agentes I.A. › Setores dos agentes (03/12/2026, DEMONSTRAÇÃO de tela). */

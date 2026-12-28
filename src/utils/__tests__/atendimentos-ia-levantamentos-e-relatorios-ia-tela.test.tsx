@@ -128,7 +128,7 @@ describe('os Relatórios I.A.', () => {
         // o nome do arquivo leva o número exibido (pelo botão que sobra quando o visor não aparece, mais abaixo)
         expect(nomeDoRelatorio('materiais', '27-PVC', 'Geraldo Huck')).toBe('Relatorio_de_materiais_27-PVC_-_Geraldo_Huck.pdf')
     })
-    it('todos os clientes listados na página (número, cliente, data, itens); clicar num abre as abas dele, direto na folha', async () => {
+    it('todos os clientes listados na página (número, cliente, data, itens); clicar num abre as abas dele, direto na tela', async () => {
         servidor.corpo = { orcamentos: [
             { id: 'o-2', numero: 2, nome: 'Maria Souza', criado_em: '2026-11-17T12:00:00Z', itens: 1 },
             { id: 'o-1', numero: 1, nome: 'Geraldo Huck', criado_em: '2026-11-16T12:00:00Z', itens: 3 },
@@ -161,9 +161,9 @@ describe('os Relatórios I.A.', () => {
     })
 })
 
-describe('SÓ A FOLHA (dono do produto, 02/12/2026, pedido 0111): o relatório abre direto na folha, sem seletor e sem botão duplicado', () => {
-    const original = { criar: URL.createObjectURL, revogar: URL.revokeObjectURL }
-    afterEach(() => { URL.createObjectURL = original.criar; URL.revokeObjectURL = original.revogar })
+// 26/12/2026 (dono do produto): "Os relatórios abrem como se já fossem um arquivo numa folha, quando deveriam abrir no DISPLAY, na tela. Se a
+// pessoa quiser, clica em GERAR PDF." O visor de PDF (a "folha", de 02/12/2026) saiu: o relatório abre NA TELA, e o "Gerar PDF" imprime a tela.
+describe('NA TELA (dono do produto, 26/12/2026): o relatório abre no display, com "Gerar PDF"; o visor de PDF saiu', () => {
     const corpos: Record<string, Record<string, unknown>> = {
         materiais: { relatorio: { categorias: [], semCategoria: [], ambiguos: [], itensSemCalculo: [], totalGeral: { custo_bruto: 0, custo_liquido: 0, codigosSemCusto: [] as string[] } } },
         corte: { relatorio: { categorias: [], semCategoria: [], ambiguos: [], itensSemCalculo: [], itensSemPecas: [] } },
@@ -176,57 +176,62 @@ describe('SÓ A FOLHA (dono do produto, 02/12/2026, pedido 0111): o relatório a
         ['barras', <BarrasDoPedidoDoOrcamento key="b" orcamentoId="o-1" numero={1} cliente="Geraldo Huck" />, 'barras-do-pedido', 'Não foi possível ler as barras do pedido.'],
         ['orientativo', <OrientativoDeMontagem key="o" orcamentoId="o-1" numero={1} cliente="Geraldo Huck" />, 'orientativo-de-montagem', 'Não foi possível ler o orientativo de montagem.'],
     ]
-    it('A: nas quatro abas, a folha aparece sozinha — sem o seletor Folha A4 | Tabela, sem vista Tabela e sem o botão "Baixar PDF"', async () => {
+    it('A: nas quatro abas, o relatório na tela, sem visor de PDF, sem seletor nem "Baixar PDF" — e UM botão, "Gerar PDF"', async () => {
+        const titulos: Record<string, string> = { materiais: 'Relatório de materiais', corte: 'Relatório de corte', barras: 'Barras do pedido', orientativo: 'Orientativo de montagem' }
         for (const [k, el, rota] of telas()) {
             servidor.corpo = corpos[k]; servidor.chamadas = []
             const host = await montar(el)
+            // eslint-disable-next-line testing-library/no-unnecessary-act -- o montador vem por import dinâmico
+            await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
             expect(servidor.chamadas).toEqual([`/api/atendimentos-ia/orcamentos/o-1/${rota}`])
-            expect(host.querySelector('[data-folha-a4]')).not.toBeNull()
-            expect(host.querySelector('[data-vista-do-relatorio]')).toBeNull()
-            expect(host.querySelector('[data-baixar-pdf]')).toBeNull()
-            expect(host.textContent).not.toMatch(/Folha A4|Tabela|Baixar PDF|Exportar PDF/)
+            expect(host.querySelector('[data-relatorio-na-tela]')?.getAttribute('data-relatorio-na-tela')).toBe(titulos[k])
+            expect(host.querySelector('[data-folha-a4]')).toBeNull()
+            expect(host.querySelector('iframe')).toBeNull()
+            expect(host.querySelector('[data-cabecalho-na-tela]')?.textContent).toBe('Orçamento 1 — Geraldo Huck')
+            expect(Array.from(host.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Gerar PDF'])
+            expect(host.textContent).not.toMatch(/Folha A4|Baixar PDF|Exportar PDF/)
+            // "Gerar PDF" imprime a tela com o nome de arquivo do TIPO (o de sempre)
+            const impressos: string[] = []
+            ;(window as unknown as { print: () => void }).print = () => { impressos.push(document.title) }
+            // eslint-disable-next-line testing-library/no-unnecessary-act
+            await act(async () => { (host.querySelector('[data-gerar-pdf]') as HTMLElement).click() })
+            const tipo: Record<string, string> = { materiais: 'materiais', corte: 'corte', barras: 'barras_do_pedido', orientativo: 'orientativo_de_montagem' }
+            expect(impressos).toEqual([`Relatorio_de_${tipo[k]}_1_-_Geraldo_Huck`])
         }
     })
-    it('o visor ocupa a largura toda da seção e recebe um PDF de verdade, gerado pela função do relatório, que é liberado ao sair', async () => {
-        const blobs: Blob[] = []
-        const revogados: string[] = []
-        URL.createObjectURL = ((b: Blob) => { blobs.push(b); return `blob:folha-${blobs.length}` }) as typeof URL.createObjectURL
-        URL.revokeObjectURL = ((u: string) => { revogados.push(u) }) as typeof URL.revokeObjectURL
+    it('o AGRUPADO na tela: o cabeçalho do pedido agrupado, a nota do agrupado em primeiro, e o nome de arquivo do agrupado', async () => {
+        servidor.corpo = {
+            relatorio: { categorias: [], semCategoria: [], ambiguos: [], itensSemCalculo: [], totalGeral: { custo_bruto: 0, custo_liquido: 0, codigosSemCusto: [] as string[] } },
+            agrupado: { familia: 'PVC', familia_rotulo: 'PVC Wolff', orcamentos: [{ numero_exibido: '41-PVC', cliente: 'Ana' }, { numero_exibido: '44-PVC', cliente: 'Ana' }] },
+        }
+        const host = await montar(<RelatorioDeMateriais orcamentoId="o-1" numero="" cliente="" agrupado={{ ids: ['o-1', 'o-2'] }} />)
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- o montador vem por import dinâmico
+        await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+        expect(host.querySelector('[data-cabecalho-na-tela]')?.textContent).toBe('Pedido agrupado — PVC Wolff — 2 orçamentos: 41-PVC/Ana, 44-PVC/Ana')
+        expect(host.querySelector('[data-paragrafo-na-tela]')?.textContent).toContain('Relatório de compra e produção: soma os itens dos orçamentos escolhidos')
+        const titulos: string[] = []
+        ;(window as unknown as { print: () => void }).print = () => { titulos.push(document.title) }
+        // eslint-disable-next-line testing-library/no-unnecessary-act
+        await act(async () => { (host.querySelector('[data-gerar-pdf]') as HTMLElement).click() })
+        expect(titulos).toEqual(['Relatorio_de_materiais_agrupado_PVC_Wolff_2_orcamentos'])
+    })
+    it('a tela traz o conteúdo do relatório (o código, a quantidade e o total), e "Gerar PDF" imprime a tela com o nome do arquivo de sempre', async () => {
         servidor.corpo = { relatorio: {
             categorias: [{ chave: 'PERFIL', rotulo: 'Perfil', materiais: [{ codigo: '9681', descricao: 'MARCO', unidade: 'm', quantidade: 2, custo_bruto: 1, custo_liquido: 1 }],
                 total: { custo_bruto: 1, custo_liquido: 1, codigosSemCusto: [] as string[] } }],
             semCategoria: [], ambiguos: [], itensSemCalculo: [], totalGeral: { custo_bruto: 1, custo_liquido: 1, codigosSemCusto: [] as string[] },
         } }
-        const host = await montar(<RelatorioDeMateriais orcamentoId="o-1" numero={1} cliente="Geraldo Huck" />)
-        // eslint-disable-next-line testing-library/no-unnecessary-act -- a geração do PDF é assíncrona (import dinâmico)
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
-        const iframe = host.querySelector('[data-folha-a4="pronta"] iframe') as HTMLIFrameElement
-        expect(iframe.getAttribute('src')).toBe('blob:folha-1#view=FitH')
-        expect(iframe.style.width).toBe('100%')
-        expect((host.querySelector('[data-folha-a4="pronta"]') as HTMLElement).style.maxWidth).toBe('')
-        expect(blobs[0].type).toBe('application/pdf')
-        const bytes = await new Promise<Uint8Array>((ok) => { const f = new FileReader(); f.onload = () => ok(new Uint8Array(f.result as ArrayBuffer)); f.readAsArrayBuffer(blobs[0]) })
-        expect(Buffer.from(bytes.slice(0, 5)).toString('latin1')).toBe('%PDF-')
-        expect(Buffer.from(bytes).toString('latin1')).toContain('9681')
-        act(() => { montadas.pop()!.root.unmount() })
-        expect(revogados).toEqual(['blob:folha-1'])
-    })
-    it('B: o visor do navegador já traz baixar e imprimir, então nenhum botão — só onde a folha NÃO aparece fica UM botão, "Imprimir / salvar PDF", que baixa o arquivo', async () => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const P = require('@/lib/atendimentos-ia/relatorios-em-pdf') as typeof import('@/lib/atendimentos-ia/relatorios-em-pdf')
-        const baixar = P.baixarPdf as jest.Mock
-        baixar.mockClear()
-        URL.createObjectURL = undefined as unknown as typeof URL.createObjectURL
-        servidor.corpo = corpos.materiais
         const host = await montar(<RelatorioDeMateriais orcamentoId="o-1" numero="27-PVC" cliente="Geraldo Huck" />)
-        expect(host.querySelector('[data-folha-a4="falhou"]')).not.toBeNull()
-        const botoes = Array.from(host.querySelectorAll('button'))
-        expect(botoes.map((b) => b.textContent)).toEqual(['Imprimir / salvar PDF'])
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- o montador vem por import dinâmico
+        await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+        const linha = host.querySelector('[data-tabela-na-tela] tbody tr') as HTMLElement
+        expect(Array.from(linha.querySelectorAll('td')).map((t) => t.textContent?.replace(/\s/g, ' '))).toEqual(['—', 'MARCO', '9681', '2,00 m', 'R$ 1,00', 'R$ 1,00'])
+        expect(host.textContent?.replace(/\s/g, ' ')).toContain('Total geral do pedido: custo bruto R$ 1,00 · custo líquido R$ 1,00')
+        const titulos: string[] = []
+        ;(window as unknown as { print: () => void }).print = () => { titulos.push(document.title) }
         // eslint-disable-next-line testing-library/no-unnecessary-act
-        await act(async () => { botoes[0].click() })
-        // eslint-disable-next-line testing-library/no-unnecessary-act
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
-        expect(baixar.mock.calls.map((c) => c[1])).toEqual(['Relatorio_de_materiais_27-PVC_-_Geraldo_Huck.pdf'])
+        await act(async () => { (host.querySelector('[data-gerar-pdf]') as HTMLElement).click() })
+        expect(titulos).toEqual(['Relatorio_de_materiais_27-PVC_-_Geraldo_Huck'])
     })
     it('a recusa da rota e a migração pendente (503) aparecem com a frase da rota, nas quatro abas', async () => {
         for (const [, el, , padrao] of telas()) {

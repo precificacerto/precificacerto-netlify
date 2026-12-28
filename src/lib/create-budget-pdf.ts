@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf'
+import { validadeParaExibir } from '@/utils/validade-do-orcamento'
 import autoTable from 'jspdf-autotable'
 import { getMonetaryValue } from '@/utils/get-monetary-value'
 import {
@@ -45,13 +46,8 @@ export function createBudgetPdf(data: BudgetPdfData): Uint8Array {
     month: '2-digit',
     year: 'numeric',
   })
-  const validity = data.expiration_date
-    ? new Date(data.expiration_date).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      })
-    : 'Não informada'
+  // 24/12/2026 (dono do produto): sem validade gravada, a linha some — `validade-do-orcamento.ts`
+  const validity = validadeParaExibir(data.expiration_date)
 
   const pageWidth = doc.internal.pageSize.getWidth()
   const margin = 14
@@ -83,8 +79,10 @@ export function createBudgetPdf(data: BudgetPdfData): Uint8Array {
   cursorY += 6
   doc.text(`Data: ${dataAtual}`, margin, cursorY)
   cursorY += 6
-  doc.text(`Validade: ${validity}`, margin, cursorY)
-  cursorY += 6
+  if (validity) {
+    doc.text(`Validade: ${validity}`, margin, cursorY)
+    cursorY += 6
+  }
   if (data.employee?.name?.trim()) {
     doc.text(`Vendedor: ${data.employee.name.trim()}`, margin, cursorY)
     cursorY += 6

@@ -166,7 +166,7 @@ describe('a fiação no Novo Orçamento', () => {
         const vendedor = pos('label="Vendedor"')
         const produtos = pos('Produtos e Serviços</Divider>')
         const cliente = pos('<Form.Item label="Cliente"')
-        const pagamento = pos('name="payment_method" label="Método de Pagamento"')
+        const pagamento = pos('name="payment_method" label="Formato de pagamento"') // 24/12/2026: o "método" virou o FORMATO, e o parcelamento vem dentro dele
         expect(vendedor).toBeLessThan(produtos)
         expect(produtos).toBeLessThan(cliente)
         expect(cliente).toBeLessThan(pagamento)
