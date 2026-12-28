@@ -232,7 +232,9 @@ export function palavrasDoFornecedor(nome: string): string[] {
  */
 export function sugerirVinculos(parcelas: ReadonlyArray<{ vencimento: string; valor: number }>, candidatos: readonly LancamentoCandidato[], nota: { numero: string; fornecedor: string }): SugestaoDeVinculo[][] {
     const palavras = palavrasDoFornecedor(nota.fornecedor)
-    const numero = new RegExp(`(^|[^0-9])0*${nota.numero.replace(/^0+/, '')}([^0-9]|$)`)
+    // sem número (a despesa digitada sem documento), nenhum número é procurado: o padrão vazio casaria qualquer descrição
+    const semZeros = nota.numero.replace(/\D/g, '').replace(/^0+/, '')
+    const numero = semZeros ? new RegExp(`(^|[^0-9])0*${semZeros}([^0-9]|$)`) : null
     return parcelas.map((p) => candidatos
         .filter((c) => Math.abs(c.valor - p.valor) <= TOLERANCIA_DO_VALOR + 1e-9)
         .map((c) => {
@@ -241,7 +243,7 @@ export function sugerirVinculos(parcelas: ReadonlyArray<{ vencimento: string; va
             const texto = semAcento(c.descricao ?? '')
             const motivos: string[] = []
             if (palavras.some((w) => texto.includes(w))) motivos.push('o fornecedor está na descrição')
-            if (numero.test(texto)) motivos.push(`o número ${nota.numero} está na descrição`)
+            if (numero && numero.test(texto)) motivos.push(`o número ${nota.numero} está na descrição`)
             return { ...c, perto, motivos }
         })
         .filter((c) => c.perto <= TOLERANCIA_EM_DIAS)

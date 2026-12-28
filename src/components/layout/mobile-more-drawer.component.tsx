@@ -107,6 +107,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Financeiro
     { key: 'financial', label: 'Controle Financeiro', href: ROUTES.FINANCIAL_CONTROL, icon: iconeDoMenu('financial'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.CASH_FLOW },
     { key: 'dfc', label: 'Análise Financeira', href: ROUTES.DFC, icon: iconeDoMenu('dfc'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.DFC },
+    { key: 'creditos-impostos', label: 'Créditos de impostos', href: ROUTES.CREDITOS_DE_IMPOSTOS, icon: iconeDoMenu('creditos-impostos'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.CASH_FLOW },
     { key: 'commission', label: 'Comissão de Vendedor', href: ROUTES.COMMISSION, icon: iconeDoMenu('commission'), section: 'Financeiro', sectionKey: 'financeiro', module: MODULES.COMMISSION },
     // Correções de Menu V9 (item 6): "RT Comissões" pertence ao FINANCEIRO (alinhado ao desktop),
     // com módulo próprio (item 2).

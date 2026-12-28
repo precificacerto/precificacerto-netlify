@@ -163,6 +163,8 @@ const Nav = () => {
     },
     { key: 'cashflow', label: 'Controle Financeiro', icon: 'shopping', href: ROUTES.FINANCIAL_CONTROL, section: 'financeiro', module: MODULES.CASH_FLOW },
     { key: 'dfc', label: 'Análise Financeira', icon: 'fund', href: ROUTES.DFC, section: 'financeiro', module: MODULES.DFC },
+    // 28/12/2026 (dono do produto): a tela "Créditos de impostos" (o livro de créditos por mês × tributo), no Financeiro, com o módulo do Fluxo de Caixa
+    { key: 'creditos-impostos', label: 'Créditos de impostos', icon: 'bar-chart', href: ROUTES.CREDITOS_DE_IMPOSTOS, section: 'financeiro', module: MODULES.CASH_FLOW },
     { key: 'commission', label: 'Comissão de Vendedor', icon: 'idcard', href: ROUTES.COMMISSION, section: 'financeiro', module: MODULES.COMMISSION },
     // Doc PO 31/07 (item 12): "RT Comissões" pertence à seção FINANCEIRO (movido do COMERCIAL).
     // Correções de Menu V9 (item 2): usa módulo próprio para ser restringível por funcionário.

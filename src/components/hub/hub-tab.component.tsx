@@ -2,9 +2,10 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { Table, Spin, Empty, message } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import { calculateHubData, GRUPO_MO_PRODUTIVA } from '@/utils/hub-engine'
+import { buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
 import type { HubData } from '@/utils/hub-engine'
 import { getExpenseGroupColor } from '@/constants/cashier-category'
-import { ehDetalheDeCreditoPorTributo } from '@/utils/custo-produtos-no-dre'
+import { ehDetalheDeCreditoPorTributo, ehGrupoDoCredito } from '@/utils/custo-produtos-no-dre'
 import { formatBRL } from '@/utils/formatters'
 import { lerMaosDeObra } from '@/page-parts/configuracoes/maos-de-obra-produtivas.component'
 import { vertentesNoHub, type MaoDeObraProdutiva } from '@/utils/maos-de-obra-produtivas'
@@ -108,7 +109,14 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
     useEffect(() => {
         if (!tenantId) return
         setLoadingData(true)
-        calculateHubData(tenantId)
+        // O crédito do LIVRO NOVO, apropriado, até o fim do mês anterior (o corte do Hub): a mesma soma da DRE do ano. Só apresentação.
+        const fimDoMesAnterior = new Date(new Date().getFullYear(), new Date().getMonth(), 0)
+        const ate = `${fimDoMesAnterior.getFullYear()}-${String(fimDoMesAnterior.getMonth() + 1).padStart(2, '0')}-${String(fimDoMesAnterior.getDate()).padStart(2, '0')}`
+        buscarCreditosDoLivroPorMes('2000-01-01', ate)
+            .then((livro) => {
+                if (livro.aviso) messageApi.warning(livro.aviso)
+                return calculateHubData(tenantId, undefined, livro.porMes)
+            })
             .then((data) => setHubData(data))
             .catch(() => messageApi.error('Erro ao carregar dados do Hub'))
             .finally(() => setLoadingData(false))
@@ -214,9 +222,12 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                 // §4: os cinco detalhes por tributo são FILHOS da linha de créditos. A regra
                 // de quem é detalhe vive em `custo-produtos-no-dre.ts`, não aqui — a chave
                 // escrita duas vezes divergiria.
-                nivel: ehDetalheDeCreditoPorTributo(sub.categoryKey) || ehDetalheDeCreditoPorTributo(sub.label)
+                // Os dois grupos do crédito (por dentro, por fora) são filhos da linha de créditos (2), e os tributos, filhos do grupo (3).
+                nivel: ehGrupoDoCredito(sub.categoryKey) || ehGrupoDoCredito(sub.label)
                     ? 2
-                    : 1,
+                    : ehDetalheDeCreditoPorTributo(sub.categoryKey) || ehDetalheDeCreditoPorTributo(sub.label)
+                        ? 3
+                        : 1,
             })
         }
     }
@@ -285,9 +296,10 @@ export function HubTab({ tenantId, refreshToken }: HubTabProps) {
                             <span style={{
                                 fontSize: 12,
                                 color: '#94a3b8',
-                                paddingLeft: (record.nivel ?? 1) === 2 ? 40 : 18,
+                                // nível 3: o tributo dentro do grupo do crédito (por dentro, por fora)
+                                paddingLeft: (record.nivel ?? 1) === 3 ? 62 : (record.nivel ?? 1) === 2 ? 40 : 18,
                             }}>
-                                {(record.nivel ?? 1) === 2 ? '· ' : '— '}{text}
+                                {(record.nivel ?? 1) >= 2 ? '· ' : '— '}{text}
                             </span>
                         )
 

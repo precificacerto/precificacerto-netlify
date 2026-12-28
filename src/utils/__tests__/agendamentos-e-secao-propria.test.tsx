@@ -443,7 +443,8 @@ describe('4. PERMISSÕES — Agenda e Relatório Agenda sob "Agendamentos", ante
     for (const k of chaves) expect(modulos).toContain(k)
     // As chaves de item, por extenso: só os itens que DIVIDEM o módulo com outro item do menu.
     expect([...CHAVES_DE_ITEM].sort()).toEqual([
-      'menu:cashflow', 'menu:cashflow-overview', 'menu:compras-registro', 'menu:fiscal-configuracao', 'menu:fiscal-creditos',
+      // 28/12/2026: entrou `menu:creditos-impostos` (Financeiro › Créditos de impostos, o terceiro item do módulo `cash_flow`).
+      'menu:cashflow', 'menu:cashflow-overview', 'menu:compras-registro', 'menu:creditos-impostos', 'menu:fiscal-configuracao', 'menu:fiscal-creditos',
       'menu:fiscal-notas', 'menu:fiscal-sped', 'menu:levantamentos-ia', 'menu:movimentacoes', 'menu:orcamentista',
       'menu:orcamentos-ia', 'menu:relatorios-ia', 'menu:stock',
     ])

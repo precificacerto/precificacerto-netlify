@@ -25,7 +25,7 @@ import {
 } from '@/pages/dfc'
 import { LABEL_DO_BLOCO, CATEGORIAS_OFERECIDAS_DO_BLOCO, CATEGORIAS_DO_BLOCO, CATEGORIAS_DE_INVESTIMENTO, ordemNoBloco } from '@/utils/compromissos-financeiros'
 import { CASHIER_CATEGORY } from '@/constants/cashier-category'
-import { LINHAS_DE_APRESENTACAO_DO_CUSTO, DETALHE_DO_CREDITO_POR_TRIBUTO, ordemDaLinhaDeApresentacao } from '@/utils/custo-produtos-no-dre'
+import { LINHAS_DE_APRESENTACAO_DO_CUSTO, DETALHE_DO_CREDITO_POR_TRIBUTO, GRUPOS_DO_CREDITO, ordemDaLinhaDeApresentacao } from '@/utils/custo-produtos-no-dre'
 import {
   getExpenseCategoryOptionsForRegime,
   getGroupForCategoryByRegime,
@@ -414,6 +414,8 @@ describe('>>> OS DOIS BLOCOS NA MESMA TELA — é aqui que o rebase do #68 com o
     expect(apresentacao.sort()).toEqual([
       ...Object.values(LINHAS_DE_APRESENTACAO_DO_CUSTO).map((l) => l.label),
       ...Object.values(DETALHE_DO_CREDITO_POR_TRIBUTO).map((d) => d.label),
+      // 28/12/2026: os dois grupos do crédito (por dentro, por fora) entre a linha de créditos e os tributos
+      ...Object.values(GRUPOS_DO_CREDITO).map((g) => g.label),
       LABEL_DO_BLOCO,
     ].sort())
   })

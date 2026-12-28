@@ -203,6 +203,67 @@ export function detalheDoCreditoPorTributo(
   return linhas
 }
 
+/**
+ * OS DOIS GRUPOS DO CRÉDITO — dono do produto, 28/12/2026, registrado como veio (resumido):
+ *
+ *   > São dois tipos de crédito: o da OPERAÇÃO INTERNA (por dentro), representado por ICMS, PIS e COFINS, e o da OPERAÇÃO POR FORA: IPI
+ *   > (quando o regime e o segmento creditam, pela matriz que já existe), CBS e IBS. IS, ICMS-ST, DIFAL e afins não geram crédito: são custo.
+ *   > Custo de aquisição = custo líquido + crédito por dentro + crédito por fora.
+ *
+ * Cada grupo é um SUBTOTAL de apresentação entre a linha de créditos e o detalhe por tributo: decompõe a linha de créditos e é decomposto
+ * pelos tributos dele. Nenhum entra em soma (`apenasApresentacao`), como o resto do bloco. A `ordem` fracionária o põe antes dos seus
+ * tributos sem renumerar as constantes que outras telas já leem.
+ *
+ * Só os seis tributos daqui creditam. ICMS-ST, DIFAL, FCP, IPI que compõe o custo e IS não são lidos como crédito em lugar nenhum: ficam no
+ * valor pago da conta (o custo bruto), e por isso no custo líquido. `TRIBUTOS_QUE_NAO_CREDITAM` os nomeia para o teste que o afirma.
+ */
+export const GRUPOS_DO_CREDITO = {
+  porDentro: { key: 'CUSTO_PRODUTOS_CRED_POR_DENTRO', label: 'Crédito da operação por dentro (ICMS, PIS/COFINS)', ordem: 9_991.5, campos: ['icms', 'pis', 'cofins'] },
+  porFora:   { key: 'CUSTO_PRODUTOS_CRED_POR_FORA',   label: 'Crédito da operação por fora (IPI, CBS, IBS)',      ordem: 9_993.5, campos: ['ipi', 'cbs', 'ibs'] },
+} as const
+
+export const TRIBUTOS_QUE_NAO_CREDITAM = ['IS', 'ICMS_ST', 'DIFAL', 'FCP', 'IPI_CUSTO'] as const
+
+/** O grupo de crédito de cada um dos seis tributos. */
+export function grupoDoCredito(campo: keyof TributosDaCompra): keyof typeof GRUPOS_DO_CREDITO {
+  return (GRUPOS_DO_CREDITO.porDentro.campos as readonly string[]).includes(campo) ? 'porDentro' : 'porFora'
+}
+
+/** O rótulo curto do grupo de um tributo do livro ('ICMS', 'PIS'…), para as telas que listam por tributo (a "Créditos de impostos"). */
+export const ROTULO_DO_GRUPO_DO_CREDITO = { porDentro: 'Por dentro (operação interna)', porFora: 'Por fora' } as const
+export function rotuloDoGrupoDoTributo(tributo: string): string | null {
+  const campo = tributo.toLowerCase()
+  if (!['icms', 'pis', 'cofins', 'ipi', 'cbs', 'ibs'].includes(campo)) return null
+  return ROTULO_DO_GRUPO_DO_CREDITO[grupoDoCredito(campo as keyof TributosDaCompra)]
+}
+
+/**
+ * O detalhe do crédito AGRUPADO: para cada grupo com crédito, o subtotal (`grupo: true`) e, logo abaixo, os tributos dele — os mesmos de
+ * `detalheDoCreditoPorTributo`, que obedece ao regime. Grupo sem crédito não devolve linha (`ausente-vs-falso.md`).
+ */
+export function detalheDoCreditoPorGrupo(
+  tributos: TributosDaCompra | null | undefined,
+  regime: RegimeDoBloco,
+): { key: string; label: string; ordem: number; valor: number; grupo: boolean }[] {
+  const porTributo = detalheDoCreditoPorTributo(tributos, regime)
+  const linhas: { key: string; label: string; ordem: number; valor: number; grupo: boolean }[] = []
+  for (const [nome, g] of Object.entries(GRUPOS_DO_CREDITO) as [keyof typeof GRUPOS_DO_CREDITO, (typeof GRUPOS_DO_CREDITO)[keyof typeof GRUPOS_DO_CREDITO]][]) {
+    const doGrupo = porTributo.filter((d) => {
+      const def = Object.values(DETALHE_DO_CREDITO_POR_TRIBUTO).find((x) => x.key === d.key)!
+      return grupoDoCredito(def.campos[0] as keyof TributosDaCompra) === nome
+    })
+    if (doGrupo.length === 0) continue
+    linhas.push({ key: g.key, label: g.label, ordem: g.ordem, valor: doGrupo.reduce((a, d) => a + d.valor, 0), grupo: true })
+    for (const d of doGrupo) linhas.push({ ...d, grupo: false })
+  }
+  return linhas
+}
+
+/** A categoria é o SUBTOTAL de um dos dois grupos do crédito (por dentro, por fora)? */
+export function ehGrupoDoCredito(categoryKey: string): boolean {
+  return Object.values(GRUPOS_DO_CREDITO).some((g) => g.key === categoryKey || g.label === categoryKey)
+}
+
 /** A ordem de exibição de uma categoria do bloco, ou `null` quando ela não é do bloco. */
 export function ordemDaLinhaDeApresentacao(categoryKey: string): number | null {
   for (const l of Object.values(LINHAS_DE_APRESENTACAO_DO_CUSTO)) {
@@ -210,6 +271,9 @@ export function ordemDaLinhaDeApresentacao(categoryKey: string): number | null {
   }
   for (const d of Object.values(DETALHE_DO_CREDITO_POR_TRIBUTO)) {
     if (d.key === categoryKey) return d.ordem
+  }
+  for (const g of Object.values(GRUPOS_DO_CREDITO)) {
+    if (g.key === categoryKey) return g.ordem
   }
   return null
 }

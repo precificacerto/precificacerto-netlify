@@ -53,6 +53,7 @@ const DECLARADAS: { titulo: string; itens: Declarado[] }[] = [
             { item: 'cashier', rotulo: 'Caixa', modulo: 'cashier' },
             { item: 'cashflow', rotulo: 'Controle Financeiro', modulo: 'cash_flow' },
             { item: 'dfc', rotulo: 'Análise Financeira', modulo: 'dfc' },
+            { item: 'creditos-impostos', rotulo: 'Créditos de impostos', modulo: 'cash_flow' },
             { item: 'commission', rotulo: 'Comissão de Vendedor', modulo: 'commission' },
             { item: 'rt-commission', rotulo: 'RT Comissões', modulo: 'rt_commission' },
         ],

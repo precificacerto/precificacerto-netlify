@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
     Button, DatePicker, Space, message, Alert,
     Form, Input, InputNumber, Drawer, Modal, Table, Tag, Radio, Popconfirm, Tooltip, Checkbox, Collapse,
@@ -71,6 +71,10 @@ import {
     type MaoDeObraProdutiva,
 } from '@/utils/maos-de-obra-produtivas'
 import { PAGE_SIZE } from '@/constants/pagination'
+import { FormularioDoDocumento, SecaoCreditosDaConta, useMatrizDeCreditos } from '@/components/creditos/secao-creditos.component'
+import { AvisoDeDuplicidade, type EscolhaDaDuplicidade } from '@/components/creditos/aviso-de-duplicidade.component'
+import { SEM_DOCUMENTO, corpoDoDocumento, identificacaoParaDuplicidade, type DocumentoDaSecao } from '@/utils/creditos/documento-da-secao'
+import type { PossivelDuplicidade } from '@/utils/creditos/duplicidade'
 
 const formatCurrency = formatBRL
 
@@ -566,6 +570,32 @@ export default function CashFlow() {
     // quadro existe para impedir.
     const ehGuia = !!selectedExpenseCategory && ehGuiaDeImposto(grupoDaCategoria)
     const tributoDaGuia = Form.useWatch('tax_kind', form)
+    /**
+     * A SEÇÃO "CRÉDITOS" (dono do produto, 28/12/2026): o documento fiscal opcional e os créditos por tributo, gravados no livro
+     * (`credito_lancamento`) depois que as parcelas existem. Sem documento, a despesa é lançada assim mesmo, com o aviso.
+     */
+    const [docDaDespesa, setDocDaDespesa] = useState<DocumentoDaSecao>(SEM_DOCUMENTO)
+    const matrizDeCreditos = useMatrizDeCreditos()
+    const parcelasDoForm = Form.useWatch('parcelas', form)
+    const [duplicidades, setDuplicidades] = useState<PossivelDuplicidade[] | null>(null)
+    const respostaDaDuplicidade = useRef<((e: EscolhaDaDuplicidade) => void) | null>(null)
+    /** Pergunta à pessoa quando há despesa parecida: nunca bloqueia; "Cancelar" volta ao formulário. */
+    const perguntarDuplicidade = async (parcelas: Array<{ valor: number; data: string }>): Promise<EscolhaDaDuplicidade> => {
+        try {
+            const r = await fetch('/api/creditos/duplicidade', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ parcelas, ...identificacaoParaDuplicidade(docDaDespesa) }) })
+            if (!r.ok) return { tipo: 'LANCAR' }
+            const j = await r.json() as { possiveis?: PossivelDuplicidade[] }
+            if (!j.possiveis?.length) return { tipo: 'LANCAR' }
+            setDuplicidades(j.possiveis)
+            return await new Promise<EscolhaDaDuplicidade>((resolve) => { respostaDaDuplicidade.current = resolve })
+        } catch { return { tipo: 'LANCAR' } }
+    }
+    const responderDuplicidade = (e: EscolhaDaDuplicidade) => {
+        setDuplicidades(null)
+        respostaDaDuplicidade.current?.(e)
+        respostaDaDuplicidade.current = null
+    }
     const tipoDaGuia = Form.useWatch('guide_type', form)
 
     const taxaIcms = Form.useWatch('icms_rate', form)
@@ -811,6 +841,16 @@ export default function CashFlow() {
 
     // §6 — os dois campos só aparecem nas categorias do bloco Compromissos Financeiros.
     const isCompromissoFinanceiro = ehCompromissoFinanceiro(selectedExpenseCategory)
+    /** A prévia das parcelas para a seção Créditos (a fatia do CBS e do IBS de cada uma): o mesmo rateio que o salvar usa. */
+    const parcelasDaPrevia = useMemo(() => {
+        const total = parseCurrencyFn(expenseAmount)
+        if (!(total > 0)) return [] as number[]
+        const manuais = expInstallments.filter((r) => r.date && r.amount > 0)
+        // os vencimentos digitados (boleto, cheque pré-datado ou "personalizar") são os pesos; sem eles, as parcelas iguais
+        if (manuais.length) return ratearParcelas(total, manuais.map((r) => r.amount))
+        const n = typeof parcelasDoForm === 'number' && parcelasDoForm >= 1 ? Math.floor(parcelasDoForm) : 1
+        return ratearParcelas(total, Array.from({ length: n }, () => 1))
+    }, [expenseAmount, expInstallments, parcelasDoForm])
     const compSeparacao = separarJurosEPrincipal({
         total: parseCurrencyFn(expenseAmount),
         juros: compJuros === '' ? null : parseCurrencyFn(compJuros),
@@ -1618,6 +1658,27 @@ export default function CashFlow() {
                  * por isso que `purchase_invoices` existe separada — uma nota em 6x produz
                  * seis lançamentos e um crédito só.
                  */
+                /*
+                  O AVISO DE POSSÍVEL DUPLICIDADE (dono do produto, 28/12/2026): antes de gravar, as despesas parecidas (mesmo valor ± R$ 0,05,
+                  data a até 5 dias, inclusive as parcelas de nota). Não bloqueia: vincular a uma delas, lançar mesmo assim ou cancelar.
+                */
+                const creditosNaNotaDeCompra = temBlocoDeImposto && descascamentoDaNota.creditoTotal > 0
+                const escolha = await perguntarDuplicidade(entries.map((e) => ({ valor: Number(e.amount), data: String(e.due_date) })))
+                if (escolha.tipo === 'CANCELAR') return
+                if (escolha.tipo === 'VINCULAR') {
+                    // nenhuma despesa nova: o documento informado (se houver) vai para a que já existe
+                    const corpo = !creditosNaNotaDeCompra && !escolha.jaTemDocumento ? corpoDoDocumento(escolha.id, docDaDespesa) : { corpo: null }
+                    if ('corpo' in corpo && corpo.corpo) {
+                        const r = await fetch('/api/creditos/documento', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo.corpo) })
+                        const j = await r.json().catch(() => ({}))
+                        if (!r.ok) { messageApi.error(`Nada foi lançado. O documento não foi vinculado ao lançamento existente: ${j.error ?? 'erro'}`); return }
+                    }
+                    messageApi.success('Nada foi lançado de novo: o lançamento que já existia foi mantido.')
+                    setDrawerOpen(false); form.resetFields(); setExpenseAmount(''); setDocDaDespesa(SEM_DOCUMENTO)
+                    await fetchData()
+                    return
+                }
+
                 let notaId: string | null = null
                 if (temBlocoDeImposto && descascamentoDaNota.creditoTotal > 0) {
                     const entrada = values.entry_date
@@ -1712,8 +1773,17 @@ export default function CashFlow() {
                     const comNota = notaId
                         ? entries.map((e) => ({ ...e, purchase_invoice_id: notaId }))
                         : entries
-                    const { error } = await supabase.from('cash_entries').insert(comNota)
+                    const { data: criados, error } = await supabase.from('cash_entries').insert(comNota).select('id')
                     if (error) throw error
+                    // a seção Créditos: o documento e os créditos vão ao livro pela rota, com a primeira parcela (a função liga a série inteira)
+                    const primeiro = (criados as Array<{ id: string }> | null)?.[0]?.id
+                    const c = primeiro && !creditosNaNotaDeCompra ? corpoDoDocumento(primeiro, docDaDespesa) : { corpo: null }
+                    if ('falta' in c) messageApi.warning(`Despesa lançada SEM documento: ${c.falta} Vincule o documento pela lista "Lançamentos sem documento".`)
+                    else if (c.corpo) {
+                        const r = await fetch('/api/creditos/documento', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c.corpo) })
+                        const j = await r.json().catch(() => ({}))
+                        if (!r.ok) messageApi.error(`Despesa lançada, mas o documento não foi gravado: ${j.error ?? 'erro'}. Ela fica em "Lançamentos sem documento" para vincular depois.`)
+                    }
                 }
                 messageApi.success(`${entries.length} lançamento(s) de despesa criado(s)!`)
                 // §9 — mudar a base do rateio muda o preço sugerido de TODO produto. O
@@ -1750,6 +1820,7 @@ export default function CashFlow() {
             setDrawerOpen(false)
             form.resetFields()
             setExpenseAmount('')
+            setDocDaDespesa(SEM_DOCUMENTO)
             setExpPaymentMethod('')
             setExpInstallments([{ date: null, amount: 0 }])
             setExpInstallmentPreset('customizado')
@@ -1798,7 +1869,7 @@ export default function CashFlow() {
                     <CalendarOutlined style={{ fontSize: 18, color: '#94a3b8' }} />
                     <DatePicker picker="month" value={month} onChange={(d) => d && setMonth(d)} allowClear={false} format="MMMM YYYY" />
                     {canEdit(MODULES.CASH_FLOW) && (
-                        <Button type="primary" onClick={() => { form.resetFields(); setExpenseAmount(''); setExpPaymentMethod(''); setExpInstallments([{ date: null, amount: 0 }]); setExpInstallmentPreset('customizado'); setExpManualDates(false); setSelectedExpenseCategory(''); setFormatoDeEntrada({}); setRevelarEscadaCompleta(false);      setDrawerOpen(true) }}>
+                        <Button type="primary" onClick={() => { form.resetFields(); setExpenseAmount(''); setExpPaymentMethod(''); setExpInstallments([{ date: null, amount: 0 }]); setExpInstallmentPreset('customizado'); setExpManualDates(false); setSelectedExpenseCategory(''); setFormatoDeEntrada({}); setRevelarEscadaCompleta(false); setDocDaDespesa(SEM_DOCUMENTO); setDrawerOpen(true) }}>
                             + Novo Lançamento
                         </Button>
                     )}
@@ -2493,7 +2564,7 @@ export default function CashFlow() {
               perdidas numa tela larga. A regra mora em `largura-de-modal.ts`, e o CSS
               global cuida de tablet (92vw) e mobile (tela cheia).
             */}
-            <Drawer title="Novo Lançamento de Despesa" width={LARGURA_MODAL_50.width} className="drawer-50" open={drawerOpen} destroyOnClose onClose={() => { setDrawerOpen(false); setExpPaymentMethod(''); setExpInstallments([{ date: null, amount: 0 }]); setExpInstallmentPreset('customizado'); setExpManualDates(false); setSelectedExpenseCategory(''); setFormatoDeEntrada({}); setRevelarEscadaCompleta(false);      setCompJuros(''); setCompPrincipal('') }}
+            <Drawer title="Novo Lançamento de Despesa" width={LARGURA_MODAL_50.width} className="drawer-50" open={drawerOpen} destroyOnClose onClose={() => { setDrawerOpen(false); setExpPaymentMethod(''); setExpInstallments([{ date: null, amount: 0 }]); setExpInstallmentPreset('customizado'); setExpManualDates(false); setSelectedExpenseCategory(''); setFormatoDeEntrada({}); setRevelarEscadaCompleta(false);      setCompJuros(''); setCompPrincipal(''); setDocDaDespesa(SEM_DOCUMENTO) }}
                 extra={<Button type="primary" onClick={handleSaveEntry}>Salvar</Button>}>
                 <Form form={form} layout="vertical">
                     <Form.Item name="expense_category" label="Categoria da Despesa" rules={[{ required: true, message: 'Selecione a categoria' }]}>
@@ -3196,8 +3267,16 @@ export default function CashFlow() {
                             </div>
                         </>
                     )}
+                    <div style={{ marginTop: 16 }}>
+                        <FormularioDoDocumento valor={docDaDespesa} onChange={setDocDaDespesa} matriz={matrizDeCreditos}
+                            parcelas={parcelasDaPrevia}
+                            bloqueio={temBlocoDeImposto && descascamentoDaNota.creditoTotal > 0
+                                ? 'Os créditos desta despesa ficam na nota de compra do bloco fiscal acima (Fiscal › Créditos): o livro de créditos não os grava de novo.'
+                                : null} />
+                    </div>
                 </Form>
             </Drawer>
+            <AvisoDeDuplicidade possiveis={duplicidades} temDocumento={docDaDespesa.modo !== 'SEM_DOCUMENTO'} onEscolher={responderDuplicidade} />
 
             {/* Modal: Registrar / Confirmar Pagamento ou Recebimento */}
             <Modal
@@ -3315,6 +3394,12 @@ export default function CashFlow() {
                                 style={{ width: '100%' }}
                             />
                         </div>
+                        {/* A seção Créditos da conta (dono do produto, 28/12/2026): o documento, os créditos de cada parcela, e "Vincular documento" */}
+                        {paymentEntry.type === 'EXPENSE' && paymentEntry.id && (
+                            <div style={{ marginBottom: 16 }}>
+                                <SecaoCreditosDaConta contaId={paymentEntry.id} podeEditar={canEdit(MODULES.CASH_FLOW)} />
+                            </div>
+                        )}
                         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                             {/* O botão "Excluir" saiu daqui. Excluir um lançamento de venda pelo
                                 Fluxo de Caixa desfazia o efeito financeiro e deixava a VENDA
