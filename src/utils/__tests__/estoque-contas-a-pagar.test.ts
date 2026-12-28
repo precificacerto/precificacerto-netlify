@@ -279,7 +279,7 @@ describe('o aceite pelas rotas', () => {
         expect((estado.rpcs[0].args.p_nota as Linha).valor_total).toBe(100)
         expect((estado.rpcs[0].args.p_financeiro as { parcelas: Linha[] }).parcelas.map((p) => p.descricao)).toEqual([
             'NF 77-1 · Dup BOL-1 (1/2) · Papel Ficticio Ltda · CNPJ 22.222.222/0001-91', 'NF 77-1 (2/2) · Papel Ficticio Ltda · CNPJ 22.222.222/0001-91'])
-        const { condicao: _c, ...semCondicao } = corpo
+        const semCondicao = Object.fromEntries(Object.entries(corpo).filter(([k]) => k !== 'condicao'))
         expect((await chamar(manual, 'POST', { ...semCondicao, numero: '78' })).corpo.error).toBe('Condição de pagamento: informe a condição de pagamento.')
         expect((await chamar(manual, 'POST', { ...corpo, numero: '79', valorTotal: 90 })).corpo.error).toBe('A soma das parcelas (R$ 100,00) não fecha o total da nota (R$ 90,00): diferença de R$ 10,00.')
         expect(estado.rpcs.length).toBe(1)

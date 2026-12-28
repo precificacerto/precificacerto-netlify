@@ -20,7 +20,10 @@ import { larguraDoPainel } from '@/utils/largura-do-painel'
 import { dividirEmEnvios, lerArquivosDoLote, type ArquivoRecusado, type XmlDoLote } from '@/utils/estoque/arquivos-do-lote'
 import { CARACTERES_POR_REQUISICAO, UNIDADES_DE_ESTOQUE, type LigacaoEnviada } from '@/utils/estoque/validacao'
 import { ROTULO_DO_STATUS, type PreviaDaNota } from '@/utils/estoque/previa-da-nota'
-import type { Movimentacoes, LinhaDaFichaExibida, ItemDoEstoque, PendenciaAberta } from '@/lib/estoque/estoque-servidor'
+import type { Movimentacoes, LinhaDaFichaExibida, ItemDoEstoque, PendenciaAberta, PassoDaCondicao } from '@/lib/estoque/estoque-servidor'
+import type { CondicaoEnviada } from '@/utils/estoque/condicao-de-pagamento'
+import { CondicaoDePagamento, resumoDaCondicao } from './condicao-de-pagamento.component'
+import { NotasEContasAPagar } from './notas-e-contas-a-pagar.component'
 
 const NADA = '—'
 const brl = (v: number | null | undefined) => (v === null || v === undefined ? NADA : formatBRL(v))
@@ -91,6 +94,8 @@ export function MovimentacoesDoEstoque({ podeEditar }: { podeEditar: boolean }) 
     const [modal, setModal] = useState<null | 'xml' | 'manual' | 'ajuste' | 'pendencias' | 'item'>(null)
     const [pendencias, setPendencias] = useState<PendenciaAberta[]>([])
     const [imprimindo, setImprimindo] = useState(false)
+    /** O painel das notas do período: 'todas', ou o id de uma nota (aberto pela ficha do item). */
+    const [notaAberta, setNotaAberta] = useState<string | null>(null)
 
     const carregar = useCallback(async () => {
         setCarregando(true); setErro(null)
@@ -145,6 +150,7 @@ export function MovimentacoesDoEstoque({ podeEditar }: { podeEditar: boolean }) 
                     {podeEditar ? <Button onClick={() => setModal('manual')} data-entrada-manual="">Entrada manual</Button> : null}
                     {podeEditar ? <Button onClick={() => setModal('ajuste')} data-ajuste="">Ajuste de inventário</Button> : null}
                     {podeEditar ? <Button onClick={() => setModal('item')} data-novo-item="">Novo item</Button> : null}
+                    <Button onClick={() => setNotaAberta('todas')} data-notas-e-contas="">Notas e contas a pagar</Button>
                     <Badge count={pendencias.length} size="small"><Button onClick={() => setModal('pendencias')} data-pendencias="">Pendências</Button></Badge>
                     <Button onClick={gerarPdf} data-gerar-pdf="">Gerar PDF</Button>
                 </Space>
@@ -166,7 +172,10 @@ export function MovimentacoesDoEstoque({ podeEditar }: { podeEditar: boolean }) 
                     ) : null} />
             </Spin>
             <Drawer open={ficha !== null} width={larguraDoPainel()} onClose={() => setFicha(null)} title={ficha ? `Ficha do item — ${ficha.descricao}` : ''} destroyOnClose>
-                {ficha && dados ? <FichaDoItem linha={ficha} ficha={dados.fichas[ficha.itemId]} /> : null}
+                {ficha && dados ? <FichaDoItem linha={ficha} ficha={dados.fichas[ficha.itemId]} aoVerNota={(id) => setNotaAberta(id)} /> : null}
+            </Drawer>
+            <Drawer open={notaAberta !== null} width={larguraDoPainel()} onClose={() => setNotaAberta(null)} title="Notas e contas a pagar" destroyOnClose>
+                {notaAberta !== null ? <NotasEContasAPagar de={periodo.de} ate={periodo.ate} destaque={notaAberta === 'todas' ? null : notaAberta} /> : null}
             </Drawer>
             {modal === 'xml' ? <ImportarXml aoFechar={fechar} /> : null}
             {modal === 'manual' ? <EntradaManual aoFechar={fechar} /> : null}
@@ -177,13 +186,16 @@ export function MovimentacoesDoEstoque({ podeEditar }: { podeEditar: boolean }) 
     )
 }
 
-function documento(l: LinhaDaFichaExibida): string {
-    if (l.nota) return `NF ${l.nota.numero}-${l.nota.serie} · ${l.nota.fornecedor}${l.origem === 'MANUAL' ? ' (manual)' : ''}`
+function documento(l: LinhaDaFichaExibida, aoVerNota?: (id: string) => void): React.ReactNode {
+    if (l.nota) {
+        const texto = `NF ${l.nota.numero}-${l.nota.serie} · ${l.nota.fornecedor}${l.origem === 'MANUAL' ? ' (manual)' : ''}`
+        return aoVerNota ? <Button type="link" size="small" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }} onClick={() => aoVerNota(l.nota!.id)} data-ver-nota={l.nota.id}>{texto} · contas a pagar</Button> : texto
+    }
     if (l.venda) return `Venda ${l.venda}`
     return l.motivo ?? NADA
 }
 
-export function FichaDoItem({ linha, ficha }: { linha: LinhaDoPanoramaExibida; ficha: Movimentacoes['fichas'][string] | undefined }) {
+export function FichaDoItem({ linha, ficha, aoVerNota }: { linha: LinhaDoPanoramaExibida; ficha: Movimentacoes['fichas'][string] | undefined; aoVerNota?: (notaId: string) => void }) {
     if (!ficha) return <Empty description="Sem movimentos no período." />
     return (
         <div data-ficha={linha.itemId}>
@@ -192,7 +204,7 @@ export function FichaDoItem({ linha, ficha }: { linha: LinhaDoPanoramaExibida; f
                 columns={[
                     { title: 'Data', key: 'd', width: 104, render: (_, l) => dataBR(l.data) },
                     { title: 'Tipo', key: 't', width: 130, render: (_, l) => <Tag color={ROTULO_DO_TIPO[l.tipo]?.cor}>{ROTULO_DO_TIPO[l.tipo]?.rotulo ?? l.tipo}</Tag> },
-                    { title: 'Documento', key: 'doc', render: (_, l) => documento(l) },
+                    { title: 'Documento', key: 'doc', render: (_, l) => documento(l, aoVerNota) },
                     { title: 'Quantidade', key: 'q', width: 100, align: 'right', render: (_, l) => <span style={{ color: l.quantidade < 0 ? VERMELHO : VERDE }}>{l.quantidade > 0 ? '+' : ''}{qtd(l.quantidade)}</span> },
                     { title: 'Custo unit.', key: 'c', width: 100, align: 'right', render: (_, l) => brl(l.custoUnitario) },
                     { title: 'Valor', key: 'v', width: 110, align: 'right', render: (_, l) => brl(l.valor) },
@@ -238,7 +250,10 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
     const [ligacoes, setLigacoes] = useState<Record<string, LigacaoNaTela>>({})
     const [erro, setErro] = useState<string | null>(null)
     const [ocupado, setOcupado] = useState(false)
-    const [resultado, setResultado] = useState<{ gravadas: Array<{ arquivo: string }>; pendentes: Array<{ arquivo: string; motivo: string }> } | null>(null)
+    const [resultado, setResultado] = useState<{ gravadas: Array<{ arquivo: string; contas?: number }>; pendentes: Array<{ arquivo: string; motivo: string }> } | null>(null)
+    const [passo, setPasso] = useState<PassoDaCondicao | null>(null)
+    const [condicoes, setCondicoes] = useState<Record<string, CondicaoEnviada>>({})
+    const [editando, setEditando] = useState<string | null>(null)
 
     const aLigar = useMemo(() => {
         const vistos = new Map<string, PreviaDaNota['aLigar'][number]>()
@@ -260,6 +275,8 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
         const rs = await enviar('/api/estoque/notas/previa', lista, { ligacoes: lig })
         setPrevias(rs.flatMap((r) => r.previas as PreviaDaNota[]))
         setItens((rs[0]?.itens as ItemDoEstoque[]) ?? [])
+        const passos = rs.map((r) => r.passo as PassoDaCondicao | undefined).filter((x): x is PassoDaCondicao => !!x)
+        setPasso(passos.length ? { ...passos[0], sugestoes: Object.assign({}, ...passos.map((x) => x.sugestoes)) } : null)
     }
     const prever = async () => {
         setOcupado(true); setErro(null); setResultado(null)
@@ -276,12 +293,24 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
         try { await lerEPrever(xmls, ligacoesParaEnviar(ligacoes, aLigar)) } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
     }
     const prontas = previas.filter((p) => p.status === 'PRONTA')
+    const semCondicao = prontas.filter((p) => p.nota && !condicoes[p.nota.chave])
     const confirmar = async () => {
         setOcupado(true); setErro(null)
         try {
             const nomes = new Set(prontas.map((p) => p.arquivo))
-            const rs = await enviar('/api/estoque/notas/confirmar', xmls.filter((x) => nomes.has(x.nome)), { ligacoes: ligacoesParaEnviar(ligacoes, aLigar) })
-            setResultado({ gravadas: rs.flatMap((r) => r.gravadas as Array<{ arquivo: string }>), pendentes: rs.flatMap((r) => r.pendentes as Array<{ arquivo: string; motivo: string }>) })
+            const lista = xmls.filter((x) => nomes.has(x.nome))
+            const chaveDoArquivo = new Map(prontas.map((p) => [p.arquivo, p.nota?.chave ?? '']))
+            const rs: Array<Record<string, unknown>> = []
+            // cada envio leva as condições das SUAS notas (o servidor recusa a condição de nota que não veio)
+            for (const envio of dividirEmEnvios(lista, CARACTERES_POR_REQUISICAO)) {
+                const doEnvio = envio.map((x) => chaveDoArquivo.get(x.nome)).filter((c): c is string => !!c && !!condicoes[c])
+                const r = await fetch('/api/estoque/notas/confirmar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ arquivos: envio, ligacoes: ligacoesParaEnviar(ligacoes, aLigar), condicoes: doEnvio.map((chave) => ({ chave, ...condicoes[chave] })) }) })
+                const j = await r.json()
+                if (!r.ok) throw new Error(j.error ?? 'Falha no envio')
+                rs.push(j)
+            }
+            setResultado({ gravadas: rs.flatMap((r) => r.gravadas as Array<{ arquivo: string; contas?: number }>), pendentes: rs.flatMap((r) => r.pendentes as Array<{ arquivo: string; motivo: string }>) })
         } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
     }
     const mudar = (k: string, l: Partial<LigacaoNaTela>, base: LigacaoNaTela) => setLigacoes((x) => ({ ...x, [k]: { ...base, ...x[k], ...l } }))
@@ -305,7 +334,26 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                 {erro ? <Alert type="error" showIcon message={erro} style={{ margin: '8px 0' }} data-erro-do-xml="" /> : null}
                 {recusados.length ? <Alert type="warning" showIcon style={{ margin: '8px 0' }} message="Arquivos recusados" description={<ul style={{ margin: 0 }}>{recusados.map((r) => <li key={r.nome}>{r.nome}: {r.motivo}</li>)}</ul>} /> : null}
                 {avisos.length ? <Alert type="info" showIcon style={{ margin: '8px 0' }} message={<ul style={{ margin: 0, paddingLeft: 18 }}>{avisos.map((a) => <li key={a}>{a}</li>)}</ul>} data-avisos-do-xml="" /> : null}
-                {previas.length ? <TabelaDasPrevias previas={previas} /> : null}
+                {previas.length ? (
+                    <TabelaDasPrevias previas={previas} colunaDaCondicao={(p) => (p.status === 'PRONTA' && p.nota ? (
+                        <Space size={4} data-condicao-da-nota={p.nota.chave}>
+                            {resumoDaCondicao(condicoes[p.nota.chave])}
+                            <Button size="small" onClick={() => setEditando(p.nota!.chave)} disabled={!!resultado} data-informar-condicao="">{condicoes[p.nota.chave] ? 'Editar' : 'Informar'}</Button>
+                        </Space>
+                    ) : null)} />
+                ) : null}
+                {editando && passo ? (() => {
+                    const p = previas.find((x) => x.nota?.chave === editando)
+                    if (!p?.nota) return null
+                    return (
+                        <CondicaoDePagamento aberto nota={{ numero: p.nota.numero, serie: p.nota.serie, fornecedor: p.nota.emitente.nome, cnpj: p.nota.emitente.cnpj, emitidaEm: p.nota.emitidaEm, chave: p.nota.chave }}
+                            valorAPagar={p.nota.valorTotal} sugestao={passo.sugestoes[editando] ?? null} duplicataLivre={false} categorias={passo.categorias} categoriaPadrao={passo.categoriaPadrao}
+                            inicial={condicoes[editando]} aoCancelar={() => setEditando(null)}
+                            aoConfirmar={(c) => { setCondicoes((x) => ({ ...x, [editando]: c })); setEditando(null) }} />
+                    )
+                })() : null}
+                {prontas.length && semCondicao.length && !resultado ? <Alert type="warning" showIcon style={{ marginTop: 8 }} data-falta-condicao=""
+                    message={`Falta a condição de pagamento de ${semCondicao.length} nota(s) pronta(s): o aceite de cada nota leva as parcelas ao Fluxo de Caixa (ou "lançar sem financeiro", com o motivo).`} /> : null}
                 {aLigar.length ? (
                     <div style={{ marginTop: 12 }} data-itens-a-ligar="">
                         <Typography.Title level={5}>Itens novos a ligar ({aLigar.length})</Typography.Title>
@@ -341,12 +389,12 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                 ) : null}
                 {resultado ? (
                     <Alert type={resultado.pendentes.length ? 'warning' : 'success'} showIcon style={{ marginTop: 12 }} data-resultado-da-importacao=""
-                        message={`${resultado.gravadas.length} nota(s) gravada(s)${resultado.pendentes.length ? `; ${resultado.pendentes.length} pendente(s)` : ''}.`}
+                        message={`${resultado.gravadas.length} nota(s) gravada(s), ${resultado.gravadas.reduce((s, g) => s + (g.contas ?? 0), 0)} conta(s) a pagar lançada(s) no Fluxo de Caixa${resultado.pendentes.length ? `; ${resultado.pendentes.length} pendente(s)` : ''}.`}
                         description={resultado.pendentes.length ? <ul style={{ margin: 0 }}>{resultado.pendentes.map((p) => <li key={p.arquivo}>{p.arquivo}: {p.motivo}</li>)}</ul> : null} />
                 ) : null}
                 <Space style={{ marginTop: 12, width: '100%', justifyContent: 'flex-end' }}>
                     <Button onClick={() => aoFechar(!!resultado?.gravadas.length)}>Fechar</Button>
-                    <Button type="primary" disabled={!prontas.length || !!resultado} loading={ocupado} onClick={confirmar} data-confirmar-prontas="">Confirmar {prontas.length} nota(s) pronta(s)</Button>
+                    <Button type="primary" disabled={!prontas.length || !!resultado || semCondicao.length > 0} loading={ocupado} onClick={confirmar} data-confirmar-prontas="">Aceitar {prontas.length} nota(s) pronta(s)</Button>
                 </Space>
             </div>
         </Modal>
@@ -356,7 +404,7 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
 const COR_DO_STATUS: Record<string, string> = { PRONTA: 'green', ITENS_A_LIGAR: 'gold', DUPLICADA: 'default', INVALIDA: 'red' }
 
 /** A lista das notas do lote, com o status e o motivo de cada uma; a linha da nota abre os itens com o custo (bruto, crédito, não recuperável, líquido). */
-export function TabelaDasPrevias({ previas }: { previas: PreviaDaNota[] }) {
+export function TabelaDasPrevias({ previas, colunaDaCondicao }: { previas: PreviaDaNota[]; colunaDaCondicao?: (p: PreviaDaNota) => React.ReactNode }) {
     return (
         <Table<PreviaDaNota> rowKey="arquivo" size="small" pagination={false} dataSource={previas} style={{ marginTop: 8 }} data-previa-das-notas="" className="no-mobile-stack"
             expandable={{ rowExpandable: (p) => p.itens.length > 0, expandedRowRender: (p) => <ItensDaNota previa={p} /> }}
@@ -366,7 +414,9 @@ export function TabelaDasPrevias({ previas }: { previas: PreviaDaNota[] }) {
                 { title: 'Emissão', key: 'e', width: 100, render: (_, p) => (p.nota ? dataBR(p.nota.emitidaEm) : NADA) },
                 { title: 'Fornecedor', key: 'f', ellipsis: true, render: (_, p) => p.nota?.emitente.nome ?? NADA },
                 { title: 'Líquido', key: 'l', width: 120, align: 'right', render: (_, p) => (p.itens.length ? brl(p.itens.reduce((s, i) => s + i.valorLiquido, 0)) : NADA) },
+                { title: 'Total', key: 't', width: 110, align: 'right', render: (_, p) => brl(p.nota?.valorTotal) },
                 { title: 'Status', key: 's', width: 260, render: (_, p) => <span data-status-da-nota={p.status}><Tag color={COR_DO_STATUS[p.status]}>{ROTULO_DO_STATUS[p.status]}</Tag>{p.motivo ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{p.motivo}</Typography.Text> : null}</span> },
+                ...(colunaDaCondicao ? [{ title: 'Condição de pagamento', key: 'cp', width: 200, render: (_: unknown, p: PreviaDaNota) => colunaDaCondicao(p) }] : []),
             ]} />
     )
 }
@@ -409,16 +459,33 @@ async function postar(url: string, corpo: unknown): Promise<string | null> {
 }
 const imp = (cst: unknown, valor: unknown) => (cst || (valor !== undefined && valor !== null) ? { cst: cst ? String(cst) : null, valor: valor === undefined || valor === null ? null : Number(valor) } : null)
 
+/** As categorias de despesa do regime e a padrão (o passo da condição de pagamento da entrada manual). */
+function useCategorias() {
+    const [c, setC] = useState<Pick<PassoDaCondicao, 'categorias' | 'categoriaPadrao'>>({ categorias: [], categoriaPadrao: null })
+    useEffect(() => {
+        fetch(`/api/estoque/notas?de=${hoje()}&ate=${hoje()}`).then((r) => (r.ok ? r.json() : null))
+            .then((j: { categorias?: PassoDaCondicao['categorias']; categoriaPadrao?: string | null } | null): void => { if (j) setC({ categorias: j.categorias ?? [], categoriaPadrao: j.categoriaPadrao ?? null }) })
+            .catch((): void => undefined)
+    }, [])
+    return c
+}
+
 function EntradaManual({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
     const itens = useItens()
+    const categorias = useCategorias()
     const [form] = Form.useForm()
     const [erro, setErro] = useState<string | null>(null)
     const [gravando, setGravando] = useState(false)
+    const [condicao, setCondicao] = useState<CondicaoEnviada | undefined>(undefined)
+    const [abrirCondicao, setAbrirCondicao] = useState(false)
+    const valores = Form.useWatch([], form) as Record<string, unknown> | undefined
     const gravar = async () => {
         const v = await form.validateFields()
+        if (!condicao) { setErro('Informe a condição de pagamento (as parcelas, ou "lançar sem financeiro" com o motivo): a nota não entra sem o aceite.'); return }
         setGravando(true)
         const corpo = {
             cnpj: String(v.cnpj).replace(/\D/g, ''), razaoSocial: v.razaoSocial, uf: v.uf || null, numero: String(v.numero), serie: String(v.serie ?? '1'), emitidaEm: v.emitidaEm, dataEntrada: v.dataEntrada,
+            valorTotal: Number(v.valorTotal), condicao,
             itens: (v.itens ?? []).map((i: Record<string, unknown>) => ({
                 itemId: i.itemId, codigoFornecedor: i.codigoFornecedor, unidadeComercial: i.unidadeComercial, fator: Number(i.fator), quantidade: Number(i.quantidade), valorProduto: Number(i.valorProduto),
                 frete: i.frete ?? null, seguro: null as number | null, desconto: i.desconto ?? null, outras: i.outras ?? null, icmsSt: i.icmsSt ?? null,
@@ -442,7 +509,16 @@ function EntradaManual({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                     <Form.Item name="serie" label="Série"><Input style={{ width: 60 }} /></Form.Item>
                     <Form.Item name="emitidaEm" label="Emissão" rules={[{ required: true }]}><Input type="date" /></Form.Item>
                     <Form.Item name="dataEntrada" label="Entrada" rules={[{ required: true }]}><Input type="date" /></Form.Item>
+                    <Form.Item name="valorTotal" label="Total da nota (R$)" rules={[{ required: true }]} tooltip="O que o fornecedor cobra: é o valor que as parcelas fecham."><InputNumber min={0.01} decimalSeparator="," style={{ width: 140 }} data-total-da-manual="" /></Form.Item>
+                    <Form.Item label="Condição de pagamento">
+                        <Space>{resumoDaCondicao(condicao)}<Button onClick={() => setAbrirCondicao(true)} disabled={!valores?.valorTotal || !valores?.cnpj || !valores?.numero} data-condicao-da-manual="">{condicao ? 'Editar' : 'Informar'}</Button></Space>
+                    </Form.Item>
                 </Space>
+                {abrirCondicao && valores ? (
+                    <CondicaoDePagamento aberto duplicataLivre sugestao={null} categorias={categorias.categorias} categoriaPadrao={categorias.categoriaPadrao} inicial={condicao}
+                        nota={{ numero: String(valores.numero ?? ''), serie: String(valores.serie ?? '1'), fornecedor: String(valores.razaoSocial ?? ''), cnpj: String(valores.cnpj ?? '').replace(/\D/g, ''), emitidaEm: String(valores.emitidaEm ?? hoje()), chave: null }}
+                        valorAPagar={Number(valores.valorTotal) || null} aoCancelar={() => setAbrirCondicao(false)} aoConfirmar={(c) => { setCondicao(c); setAbrirCondicao(false) }} />
+                ) : null}
                 <Form.List name="itens">
                     {(campos, { add, remove }) => (
                         <>

@@ -165,9 +165,9 @@ export async function confirmarNotas(tenantId: string, userId: string, arquivos:
         if (p.status !== 'PRONTA' || !p.nota) { resultado.pendentes.push({ arquivo: p.arquivo, status: p.status, motivo: p.motivo ?? '' }); continue }
         const c = condicaoDa.get(p.nota.chave)
         if (!c) { resultado.pendentes.push({ arquivo: p.arquivo, status: 'SEM_CONDICAO', motivo: SEM_CONDICAO }); continue }
-        const { chave: _chave, ...condicao } = c
+        const condicao = Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'chave')) as CondicaoEnviada
         const duplicatas = (p.nota.pagamento?.duplicatas ?? []).map((d) => d.numero).filter((x): x is string => x !== null)
-        const f = financeiroDaNota(p, condicao as CondicaoEnviada, fiscal.regime, p.nota.valorTotal, duplicatas)
+        const f = financeiroDaNota(p, condicao, fiscal.regime, p.nota.valorTotal, duplicatas)
         if ('erro' in f) { resultado.pendentes.push({ arquivo: p.arquivo, status: 'CONDICAO_RECUSADA', motivo: f.erro }); continue }
         const r = await gravarNota(tenantId, userId, corpoDaNota(p, fiscal, 'XML', p.nota.emitidaEm), f.financeiro)
         if ('recusa' in r) resultado.pendentes.push({ arquivo: p.arquivo, status: 'RECUSADA', motivo: r.recusa })
@@ -227,7 +227,7 @@ export async function registrarNotaManual(tenantId: string, userId: string, m: N
 
 export type LinhaDaFichaExibida = Omit<LinhaDaFicha, 'movimento'> & {
     id: string; data: string; tipo: TipoDeMovimento; origem: string; motivo: string | null
-    nota: { numero: string; serie: string; fornecedor: string; cnpj: string } | null
+    nota: { id: string; numero: string; serie: string; fornecedor: string; cnpj: string } | null
     venda: string | null
 }
 export type Movimentacoes = {
@@ -245,7 +245,7 @@ export async function lerMovimentacoes(tenantId: string, de: string, ate: string
     const loteIds = movs.map((m) => m.lote_id).filter((x): x is string => typeof x === 'string')
     const lotes = new Map<string, Record<string, unknown>>()
     for (let i = 0; i < loteIds.length; i += 200) {
-        const parte = conferir('estoque_lote', await db().from('estoque_lote').select('id, custo_unitario, data, nota:estoque_nota(numero, serie, fornecedor:estoque_fornecedor(razao_social, cnpj))')
+        const parte = conferir('estoque_lote', await db().from('estoque_lote').select('id, custo_unitario, data, nota:estoque_nota(id, numero, serie, fornecedor:estoque_fornecedor(razao_social, cnpj))')
             .eq('tenant_id', tenantId).in('id', loteIds.slice(i, i + 200))) as Array<Record<string, unknown>>
         for (const l of parte) lotes.set(String(l.id), l)
     }
@@ -285,10 +285,10 @@ export async function lerMovimentacoes(tenantId: string, de: string, ate: string
             linhas: fichaDoItem(lista, ate).filter((l) => l.movimento.data >= de).map(({ movimento, ...resto }) => {
                 const m = extra.get(movimento.id) as Record<string, unknown>
                 const lote = movimento.lote ? lotes.get(movimento.lote.id) : undefined
-                const nota = lote?.nota as { numero: string; serie: string; fornecedor: { razao_social: string; cnpj: string } } | null | undefined
+                const nota = lote?.nota as { id: string; numero: string; serie: string; fornecedor: { razao_social: string; cnpj: string } } | null | undefined
                 return {
                     ...resto, id: movimento.id, data: movimento.data, tipo: movimento.tipo, origem: String(m.origem), motivo: (m.motivo as string | null) ?? null,
-                    nota: nota ? { numero: nota.numero, serie: nota.serie, fornecedor: nota.fornecedor.razao_social, cnpj: nota.fornecedor.cnpj } : null,
+                    nota: nota ? { id: nota.id, numero: nota.numero, serie: nota.serie, fornecedor: nota.fornecedor.razao_social, cnpj: nota.fornecedor.cnpj } : null,
                     venda: m.baixa_id ? vendaDaBaixa.get(String(m.baixa_id)) ?? null : null,
                 }
             }),

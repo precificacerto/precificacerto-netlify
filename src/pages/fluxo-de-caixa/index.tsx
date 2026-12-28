@@ -61,6 +61,7 @@ import {
     getGroupForCategoryByRegime,
 } from '@/constants/expense-categories-by-regime'
 import { formatBRL } from '@/utils/formatters'
+import { detalheDaOrigem, rotuloDaOrigem, type OrigemNaTela } from '@/utils/estoque/origem-no-fluxo'
 import { lerMaosDeObra } from '@/page-parts/configuracoes/maos-de-obra-produtivas.component'
 import {
     ESCOLHA_DA_PRINCIPAL,
@@ -354,6 +355,8 @@ export default function CashFlow() {
     const [employees, setEmployees] = useState<any[]>([])
     const [customerMap, setCustomerMap] = useState<Record<string, string>>({})
     const [saleCodeMap, setSaleCodeMap] = useState<Record<string, string>>({})
+    /** A origem das contas a pagar que vieram de uma nota de compra (o estoque), LIDA do vínculo pela rota: a nota e o fornecedor. */
+    const [origemDaNota, setOrigemDaNota] = useState<Record<string, OrigemNaTela>>({})
     const [taxRegime, setTaxRegime] = useState<string | null>(null)
     /** A segmentação do tenant — é ela que decide o padrão do IPI no crédito da compra. */
     const [calcType, setCalcType] = useState<string | null>(null)
@@ -501,6 +504,12 @@ export default function CashFlow() {
             } else {
                 setSaleCodeMap({})
             }
+            const daNota = ((entries || []) as Array<{ id: string; origin_type: string | null }>).filter((e) => e.origin_type === 'ESTOQUE_NOTA').map((e) => e.id)
+            if (daNota.length) {
+                // sem a rota (ou sem a migração), a tela mostra a descrição gravada, que já traz a identificação
+                fetch('/api/cash-entries/origem-das-notas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lancamentos: daNota.slice(0, 1000) }) })
+                    .then((r) => (r.ok ? r.json() : { origens: {} })).then((j) => setOrigemDaNota(j.origens ?? {})).catch(() => setOrigemDaNota({}))
+            } else setOrigemDaNota({})
 
             setTenantIdDaTela(tenantId)
             if (tenantSettings?.tax_regime) setTaxRegime(tenantSettings.tax_regime)
@@ -2220,6 +2229,7 @@ export default function CashFlow() {
                             const dateLabel = r.due_date ? `${r.due_date.substring(8, 10)}/${r.due_date.substring(5, 7)}` : '—'
                             const description = (r.description?.split(' — ')[0] || r.description || '—') as string
                             const saleCode = r.origin_type === 'SALE' && r.origin_id ? saleCodeMap[r.origin_id] : null
+                            const daNota = origemDaNota[r.id] ? rotuloDaOrigem(origemDaNota[r.id]) : null
                             const isIncome = r.type === 'INCOME'
                             const needsConfirmation = r.payment_method === 'BOLETO' || r.payment_method === 'CHEQUE_PRE_DATADO'
                             const paidIncome = isIncome && needsConfirmation && r.paid_date
@@ -2244,7 +2254,7 @@ export default function CashFlow() {
                                 >
                                     <div className="pc-mobile-card-header">
                                         <div style={{ minWidth: 0, flex: 1 }}>
-                                            <h3 className="pc-mobile-card-title">{description}</h3>
+                                            <h3 className="pc-mobile-card-title">{daNota ?? description}</h3>
                                             <p className="pc-mobile-card-subtitle">
                                                 {dateLabel}
                                                 {saleCode && <Tag color="blue" style={{ marginLeft: 6, fontSize: 10 }}>{saleCode}</Tag>}
@@ -2305,6 +2315,15 @@ export default function CashFlow() {
                                 render: (t: string, r: any) => {
                                     const head = t?.split(' — ')[0] || t || '—'
                                     const saleCode = r?.origin_type === 'SALE' && r?.origin_id ? saleCodeMap[r.origin_id] : null
+                                    const origem = origemDaNota[r?.id]
+                                    if (origem) return (
+                                        <Tooltip title={<div>{detalheDaOrigem(origem, formatBRL).map((l) => <div key={l}>{l}</div>)}</div>}>
+                                            <span style={{ fontSize: 13 }} data-origem-da-nota={r.id}>
+                                                {rotuloDaOrigem(origem)}
+                                                <Tag color="purple" style={{ marginLeft: 8, fontSize: 10 }}>Estoque</Tag>
+                                            </span>
+                                        </Tooltip>
+                                    )
                                     return (
                                         <span style={{ fontSize: 13 }}>
                                             {head}
