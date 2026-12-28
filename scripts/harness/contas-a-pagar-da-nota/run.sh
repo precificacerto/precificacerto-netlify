@@ -41,7 +41,7 @@ espera $C2 "guarda: a estoque_nota_parcela ja existe com outra forma" "contraste
 local SO; SO=$(mktemp --suffix=.sql)
 sed "s/EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated', v_t);/EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC', v_t);/" "$MIG" > "$SO"
 if cmp -s "$MIG" "$SO"; then echo "ERROR:  FALHOU contraste 3: a linha do REVOKE nao foi achada"; rm -f "$SO"; return; fi
-espera $C3 "verificacao 4: a estoque_nota_" "contraste 3 — o REVOKE so de PUBLIC aborta na verificacao 4 (o privilegio padrao), e nada muda" 0 "$SO"
+espera $C3 "verificacao 4: a " "contraste 3 — o REVOKE so de PUBLIC aborta na verificacao 4 (o privilegio padrao), e nada muda" 0 "$SO"
 rm -f "$SO"
 }
 SAIDA=$( (cd $S && $P -d $D -f 10_casos.sql 2>&1; contrastes) \

@@ -26,7 +26,8 @@ CREATE TABLE public.cash_entries (
   is_active boolean DEFAULT true,
   expense_category text,
   installment_group_id uuid,
-  purchase_invoice_id uuid);
+  purchase_invoice_id uuid,
+  reversed_at date, reversal_entry_id uuid);
 ALTER TABLE public.cash_entries ENABLE ROW LEVEL SECURITY;
 CREATE POLICY cash_entries_tenant_isolation ON public.cash_entries FOR ALL USING (tenant_id = public.get_my_tenant_id());
 GRANT ALL ON public.cash_entries TO authenticated, service_role;

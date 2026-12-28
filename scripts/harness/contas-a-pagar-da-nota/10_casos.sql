@@ -204,3 +204,136 @@ DO $c$ DECLARE v_dp int; v_outra int; BEGIN
   IF v_dp = 5 AND v_outra = 0 THEN RAISE NOTICE 'ok: caso 12 — com SELECT dado, a politica mostra as 5 parcelas a De Paula e 0 a outra empresa';
   ELSE RAISE EXCEPTION 'FALHOU caso 12: % e %', v_dp, v_outra; END IF;
 END $c$;
+
+-- ── O LIVRO DE CREDITOS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+INSERT INTO public.h_notas VALUES
+ ('C1', '{"origem":"XML","chave":"35261233333333000191550010000003001000003000","numero":"300","serie":"1","emitida_em":"2026-12-20","data_entrada":"2026-12-20",
+   "assinatura":"NAO_VERIFICADA","xml_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","regime":"LUCRO_REAL","segmento":"INDUSTRIALIZACAO","valor_total":3000,
+   "destacados":{"cbs":270,"ibs":10,"is":5},
+   "fornecedor":{"cnpj":"33333333000191","razao_social":"Vidros Ficticios Ltda","uf":"PR"},
+   "itens":[{"nota_item":1,"codigo_fornecedor":"V-1","unidade_comercial":"M2","fator_conversao":1,"quantidade_comercial":10,"quantidade":10,
+             "custo_unitario":264,"valor_bruto":3000,"credito_icms":360,"credito_pis":0,"credito_cofins":0,"credito_ipi":0,"nao_recuperavel":5,"valor_liquido":2640,
+             "ligacao":{"novo":{"descricao":"VIDRO FICTICIO","ncm":null,"unidade_estoque":"M2","codigo_ligado":null}}}]}'),
+ ('C2', '{"origem":"XML","chave":"35270133333333000191550010000003011000003010","numero":"301","serie":"1","emitida_em":"2027-01-10","data_entrada":"2027-01-10",
+   "assinatura":"NAO_VERIFICADA","xml_sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","regime":"LUCRO_REAL","segmento":"INDUSTRIALIZACAO","valor_total":100,
+   "destacados":{"cbs":9,"ibs":null,"is":null},
+   "fornecedor":{"cnpj":"33333333000191","razao_social":"Vidros Ficticios Ltda","uf":"PR"},
+   "itens":[{"nota_item":1,"codigo_fornecedor":"V-2","unidade_comercial":"M2","fator_conversao":1,"quantidade_comercial":1,"quantidade":1,
+             "custo_unitario":100,"valor_bruto":100,"credito_icms":0,"credito_pis":0,"credito_cofins":0,"credito_ipi":0,"nao_recuperavel":0,"valor_liquido":100,
+             "ligacao":{"novo":{"descricao":"VIDRO FICTICIO 2","ncm":null,"unidade_estoque":"M2","codigo_ligado":null}}}]}');
+INSERT INTO public.h_fin VALUES
+ ('C1_TRES', '{"modo":"CONTAS_A_PAGAR","valor_a_pagar":3000,"forma":"BOLETO","grupo":"CUSTO_PRODUTOS","categoria":"Matéria Prima - Base dos produtos","parcelas":[
+   {"numero":1,"vencimento":"2027-01-19","valor":1000,"duplicata":"1","descricao":"NF 300-1 · Dup 1 (1/3) · Vidros Ficticios Ltda · CNPJ 33.333.333/0001-91"},
+   {"numero":2,"vencimento":"2027-02-18","valor":1000,"duplicata":"2","descricao":"NF 300-1 · Dup 2 (2/3) · Vidros Ficticios Ltda · CNPJ 33.333.333/0001-91"},
+   {"numero":3,"vencimento":"2027-03-20","valor":1000,"duplicata":"3","descricao":"NF 300-1 · Dup 3 (3/3) · Vidros Ficticios Ltda · CNPJ 33.333.333/0001-91"}]}'),
+ ('C2_UMA', '{"modo":"CONTAS_A_PAGAR","valor_a_pagar":100,"forma":"PIX","grupo":"CUSTO_PRODUTOS","categoria":"Matéria Prima - Base dos produtos","parcelas":[
+   {"numero":1,"vencimento":"2027-02-10","valor":100,"duplicata":null,"descricao":"NF 301-1 (1/1) · Vidros Ficticios Ltda · CNPJ 33.333.333/0001-91"}]}');
+
+SET ROLE service_role;
+
+-- CASO 13: a nota de R$ 3.000 com CBS de R$ 270 em 3 parcelas: 90/90/90 "a apropriar", uma por conta a pagar, marcadas ano de teste (2026);
+-- o IBS de R$ 10 vira 3,33 + 3,33 + 3,34 (o centavo na ultima); o IS nao vira credito (fica so no destacado da nota)
+DO $c$ DECLARE r jsonb; BEGIN
+  r := public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, (SELECT j FROM public.h_notas WHERE nome = 'C1'), (SELECT j FROM public.h_fin WHERE nome = 'C1_TRES'));
+  IF (SELECT string_agg(c.valor || ':' || c.status || ':' || c.ano_teste || ':' || coalesce(c.competencia::text, '-'), ',' ORDER BY e.installment_number)
+        FROM public.credito_lancamento c JOIN public.cash_entries e ON e.id = c.cash_entry_id WHERE c.tributo = 'CBS' AND c.estoque_nota_id = (r ->> 'nota_id')::uuid) = '90.00:A_APROPRIAR:true:-,90.00:A_APROPRIAR:true:-,90.00:A_APROPRIAR:true:-'
+     AND (SELECT string_agg(c.valor::text, ',' ORDER BY e.installment_number) FROM public.credito_lancamento c JOIN public.cash_entries e ON e.id = c.cash_entry_id
+           WHERE c.tributo = 'IBS' AND c.momento = 'LIQUIDACAO' AND c.documento_tipo = 'NFE') = '3.33,3.33,3.34'
+     AND (SELECT count(*) FROM public.credito_lancamento WHERE tributo NOT IN ('ICMS', 'PIS', 'COFINS', 'IPI', 'CBS', 'IBS')) = 0
+     AND (SELECT is_destacado FROM public.estoque_nota_financeiro WHERE nota_id = (r ->> 'nota_id')::uuid) = 5
+  THEN RAISE NOTICE 'ok: caso 13 — CBS 270 em 3 parcelas: 90/90/90 a apropriar (ano de teste); IBS 10 = 3,33 + 3,33 + 3,34; o IS nao credita';
+  ELSE RAISE EXCEPTION 'FALHOU caso 13: %', r; END IF;
+END $c$;
+
+-- CASO 14: o ICMS (e PIS, COFINS, IPI) se apropria na DATA DE ENTRADA, integral, pela soma dos lotes, com o documento da nota
+DO $c$ BEGIN
+  IF (SELECT string_agg(c.tributo || '=' || c.valor || '@' || c.competencia, ',' ORDER BY c.tributo) FROM public.credito_lancamento c JOIN public.estoque_nota n ON n.id = c.estoque_nota_id
+        WHERE n.numero = '300' AND c.momento = 'ENTRADA' AND c.status = 'APROPRIADO' AND c.cash_entry_id IS NULL AND NOT c.ano_teste) = 'ICMS=360@2026-12-20'
+     AND (SELECT string_agg(c.tributo || '=' || c.valor || '@' || c.competencia, ',' ORDER BY c.tributo) FROM public.credito_lancamento c JOIN public.estoque_nota n ON n.id = c.estoque_nota_id
+        WHERE n.numero = '123' AND c.momento = 'ENTRADA') = 'COFINS=76@2026-12-01,ICMS=144@2026-12-01,IPI=3.5@2026-12-01,PIS=16.5@2026-12-01'
+  THEN RAISE NOTICE 'ok: caso 14 — ICMS 360 apropriado na entrada (20/12/2026); a nota 123 leva ICMS, PIS, COFINS e IPI na data de entrada';
+  ELSE RAISE EXCEPTION 'FALHOU caso 14'; END IF;
+END $c$;
+
+RESET ROLE;
+
+-- CASO 15: a BAIXA da 1a parcela pelo Financeiro (o usuario da empresa grava paid_date) deixa os 90 da 1a "apropriado" na data do pagamento,
+-- e as outras duas continuam "a apropriar"
+DO $c$ DECLARE v_e uuid; BEGIN
+  SELECT e.id INTO v_e FROM public.cash_entries e JOIN public.estoque_nota n ON n.id = e.origin_id WHERE n.numero = '300' AND e.installment_number = 1;
+  PERFORM set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+  SET LOCAL ROLE authenticated;
+  UPDATE public.cash_entries SET paid_date = '2027-01-18', payment_method = 'BOLETO' WHERE id = v_e;
+  RESET ROLE;
+  IF (SELECT status || '@' || competencia FROM public.credito_lancamento WHERE cash_entry_id = v_e AND tributo = 'CBS') = 'APROPRIADO@2027-01-18'
+     AND (SELECT status || '@' || competencia FROM public.credito_lancamento WHERE cash_entry_id = v_e AND tributo = 'IBS') = 'APROPRIADO@2027-01-18'
+     AND (SELECT count(*) FROM public.credito_lancamento c JOIN public.cash_entries e ON e.id = c.cash_entry_id JOIN public.estoque_nota n ON n.id = e.origin_id
+           WHERE n.numero = '300' AND c.status = 'A_APROPRIAR') = 4
+  THEN RAISE NOTICE 'ok: caso 15 — a baixa da 1a parcela apropria os 90 de CBS (e os 3,33 de IBS) em 18/01/2027; as outras seguem a apropriar';
+  ELSE RAISE EXCEPTION 'FALHOU caso 15'; END IF;
+END $c$;
+
+-- CASO 16: o ESTORNO da baixa (reversed_at, como a tela grava) volta a "a apropriar"; pagar de novo apropria; CANCELAR o pagamento
+-- (paid_date nulo) volta a "a apropriar"; EXCLUIR a conta deixa o credito ESTORNADO, com a origem nula
+DO $c$ DECLARE v_e uuid; v_e2 uuid; v1 text; v2 text; v3 text; v4 text; BEGIN
+  SELECT e.id INTO v_e FROM public.cash_entries e JOIN public.estoque_nota n ON n.id = e.origin_id WHERE n.numero = '300' AND e.installment_number = 1;
+  SELECT e.id INTO v_e2 FROM public.cash_entries e JOIN public.estoque_nota n ON n.id = e.origin_id WHERE n.numero = '300' AND e.installment_number = 2;
+  PERFORM set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
+  SET LOCAL ROLE authenticated;
+  UPDATE public.cash_entries SET reversed_at = '2027-01-20' WHERE id = v_e;
+  RESET ROLE;
+  SELECT status || '@' || coalesce(competencia::text, '-') INTO v1 FROM public.credito_lancamento WHERE cash_entry_id = v_e AND tributo = 'CBS';
+  SET LOCAL ROLE authenticated;
+  UPDATE public.cash_entries SET paid_date = '2027-02-17' WHERE id = v_e2;
+  RESET ROLE;
+  IF (SELECT status FROM public.credito_lancamento WHERE cash_entry_id = v_e2 AND tributo = 'CBS') <> 'APROPRIADO' THEN RAISE EXCEPTION 'FALHOU caso 16: pagar nao apropriou'; END IF;
+  SET LOCAL ROLE authenticated;
+  UPDATE public.cash_entries SET paid_date = NULL WHERE id = v_e2;
+  RESET ROLE;
+  SELECT status || '@' || coalesce(competencia::text, '-') INTO v2 FROM public.credito_lancamento WHERE cash_entry_id = v_e2 AND tributo = 'CBS';
+  SET LOCAL ROLE authenticated;
+  DELETE FROM public.cash_entries WHERE id = v_e2;
+  RESET ROLE;
+  SELECT string_agg(status || ':' || coalesce(cash_entry_id::text, 'nula'), ',') INTO v3 FROM public.credito_lancamento c JOIN public.estoque_nota n ON n.id = c.estoque_nota_id
+   WHERE n.numero = '300' AND c.momento = 'LIQUIDACAO' AND c.tributo = 'CBS' AND c.status = 'ESTORNADO';
+  SELECT count(*)::text INTO v4 FROM public.credito_lancamento c JOIN public.estoque_nota n ON n.id = c.estoque_nota_id WHERE n.numero = '300' AND c.momento = 'LIQUIDACAO';
+  IF v1 = 'A_APROPRIAR@-' AND v2 = 'A_APROPRIAR@-' AND v3 = 'ESTORNADO:nula' AND v4 = '6'
+  THEN RAISE NOTICE 'ok: caso 16 — estornar a baixa e cancelar o pagamento voltam a "a apropriar"; excluir a conta estorna o credito (a linha fica, sem a origem)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 16: % | % | % | %', v1, v2, v3, v4; END IF;
+END $c$;
+
+-- CASO 17: a nota de 2027 nao e ano de teste; os lancamentos sem credito (os da nota 123, sem CBS/IBS) nao sao tocados pelo gatilho
+SET ROLE service_role;
+DO $c$ DECLARE r jsonb; BEGIN
+  r := public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, (SELECT j FROM public.h_notas WHERE nome = 'C2'), (SELECT j FROM public.h_fin WHERE nome = 'C2_UMA'));
+  IF (SELECT valor || ':' || ano_teste FROM public.credito_lancamento WHERE estoque_nota_id = (r ->> 'nota_id')::uuid AND tributo = 'CBS') = '9:false'
+     AND NOT EXISTS (SELECT 1 FROM public.credito_lancamento WHERE estoque_nota_id = (r ->> 'nota_id')::uuid AND tributo = 'IBS')
+  THEN RAISE NOTICE 'ok: caso 17 — a nota de 2027 grava o CBS sem a marca de ano de teste; sem IBS destacado, nenhuma linha de IBS';
+  ELSE RAISE EXCEPTION 'FALHOU caso 17: %', r; END IF;
+END $c$;
+
+-- CASO 18: a idempotencia do livro: a nota repetida nao cria credito; a linha repetida (mesmo documento e tributo na entrada; mesma conta e
+-- tributo na liquidacao) e recusada pelos indices unicos; o service_role nao altera o livro
+RESET ROLE;
+DO $c$ DECLARE v_antes int; v_recusas int := 0; v_nota uuid; v_conta uuid; BEGIN
+  SELECT count(*) INTO v_antes FROM public.credito_lancamento;
+  SELECT id INTO v_nota FROM public.estoque_nota WHERE numero = '300';
+  SELECT cash_entry_id INTO v_conta FROM public.credito_lancamento WHERE tributo = 'CBS' AND status = 'A_APROPRIAR' LIMIT 1;
+  SET LOCAL ROLE service_role;
+  BEGIN PERFORM public.estoque_registrar_nota_com_financeiro('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, (SELECT j FROM public.h_notas WHERE nome = 'C1'), (SELECT j FROM public.h_fin WHERE nome = 'C1_TRES'));
+  EXCEPTION WHEN unique_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.credito_lancamento (tenant_id, tributo, valor, momento, status, competencia, ano_teste, documento_tipo, estoque_nota_id)
+    VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'ICMS', 1, 'ENTRADA', 'APROPRIADO', '2026-12-20', false, 'NFE', v_nota);
+  EXCEPTION WHEN unique_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.credito_lancamento (tenant_id, tributo, valor, momento, status, ano_teste, cash_entry_id)
+    VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'CBS', 1, 'LIQUIDACAO', 'A_APROPRIAR', true, v_conta);
+  EXCEPTION WHEN unique_violation THEN v_recusas := v_recusas + 1; END;
+  BEGIN UPDATE public.credito_lancamento SET status = 'APROPRIADO', competencia = current_date; EXCEPTION WHEN insufficient_privilege THEN v_recusas := v_recusas + 1; END;
+  BEGIN INSERT INTO public.credito_lancamento (tenant_id, tributo, valor, momento, status, competencia, ano_teste, documento_tipo, estoque_nota_id)
+    VALUES ('20e08592-f957-4e72-b7eb-251387e34eb9', 'CBS', 1, 'ENTRADA', 'APROPRIADO', current_date, false, 'NFE', v_nota);
+  EXCEPTION WHEN check_violation THEN v_recusas := v_recusas + 1; END;
+  RESET ROLE;
+  IF v_recusas = 5 AND (SELECT count(*) FROM public.credito_lancamento) = v_antes
+  THEN RAISE NOTICE 'ok: caso 18 — nota repetida, linha repetida (entrada e liquidacao), UPDATE do service_role e CBS na entrada: 5 recusas, o livro igual';
+  ELSE RAISE EXCEPTION 'FALHOU caso 18: % recusas', v_recusas; END IF;
+END $c$;
