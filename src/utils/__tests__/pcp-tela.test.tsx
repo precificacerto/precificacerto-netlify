@@ -68,14 +68,16 @@ const mat = (codigo: string, familia: string | null, origem: string) => ({ refer
 let respostaDosMateriais: unknown = { materiais: [], itensSemCalculo: [], semCategoria: [], familias: [] }
 let resposta: { status: number; corpo: unknown } = { status: 200, corpo: DADOS }
 let respostaDoPut: { status: number; corpo: unknown } = { status: 200, corpo: { prazos: [] } }
+let respostaDaBaixa: unknown = null
 const montadas: Array<{ root: ReturnType<typeof createRoot>; host: HTMLElement }> = []
 afterEach(() => { while (montadas.length) { const m = montadas.pop()!; act(() => m.root.unmount()); m.host.remove() } })
-beforeEach(() => { PODE_VER = true; chamadas.length = 0; resposta = { status: 200, corpo: DADOS }; respostaDoPut = { status: 200, corpo: { prazos: [] } } })
+beforeEach(() => { PODE_VER = true; chamadas.length = 0; resposta = { status: 200, corpo: DADOS }; respostaDoPut = { status: 200, corpo: { prazos: [] } }; respostaDaBaixa = null })
 
 async function montar() {
     ;(global as unknown as { fetch: unknown }).fetch = async (url: string, init?: { method?: string; body?: string }) => {
         chamadas.push({ url, init })
         if (url.startsWith('/api/compras/pedidos/materiais')) return { ok: true, status: 200, json: async () => respostaDosMateriais }
+        if (url.startsWith('/api/producao/pcp/baixa-previa')) return { ok: respostaDaBaixa !== null, status: respostaDaBaixa ? 200 : 500, json: async () => respostaDaBaixa }
         // as rotas dos Relatórios I.A. (o relatório que o "Ver relatório" abre na tela): o relatório vazio, na forma delas
         if (url.startsWith('/api/atendimentos-ia/')) return { ok: true, status: 200, json: async () => ({ relatorio: { categorias: [] as unknown[], semCategoria: [] as unknown[], ambiguos: [] as unknown[], itensSemCalculo: [] as number[], itensSemPecas: [] as number[], perfis: [] as unknown[], semPlano: [] as unknown[], esquadrias: [] as unknown[], avisosDoRodape: [] as string[] } }) }
         const r = init?.method === 'PUT' ? respostaDoPut : resposta
@@ -937,8 +939,34 @@ describe('FINALIZAR PRODUÇÃO: a caixa na última coluna, a confirmação com o
         await act(async () => { (document.querySelector('[data-confirma-finalizar="v1"]') as HTMLElement).click() })
         await esperar()
         const put = chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!
-        expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/finalizar-producao', { vendaId: 'v1', finalizada: true }])
+        // a DATA da finalização (28/12/2026): o padrão é hoje, e vai no corpo (é o dia da baixa do estoque)
+        const hojeSP = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+        expect([put.url, JSON.parse(put.init!.body!)]).toEqual(['/api/producao/pcp/finalizar-producao', { vendaId: 'v1', finalizada: true, data: hojeSP }])
         expect(chamadas.filter((c) => c.url === '/api/producao/pcp' && !c.init?.method).length).toBeGreaterThan(1)
+    })
+    it('a confirmação mostra a BAIXA do estoque ("N materiais sem cadastro: códigos…") e a data é editável para o passado; o futuro é recusado sem gravar', async () => {
+        resposta = { status: 200, corpo: FINALIZADOS }
+        respostaDaBaixa = { estrutura: true, frase: '2 materiais sem cadastro no estoque: 8432, 9681. A obra finaliza assim mesmo; eles viram pendência em Movimentações, para ligar depois.',
+            itens: [{ itemId: 'i', codigo: '9641', quantidade: 6, descricao: 'PERFIL', unidade: 'BR' }], itensSemCalculo: [] }
+        const host = await montar()
+        await act(async () => { caixa(host, 'v1').click() })
+        await esperar()
+        expect(chamadas.some((c) => c.url === '/api/producao/pcp/baixa-previa?vendaId=v1')).toBe(true)
+        const confirma = document.querySelector('[data-confirmar-finalizar="v1"]') as HTMLElement
+        expect(confirma.querySelector('[data-materiais-sem-cadastro]')?.textContent).toBe('2 materiais sem cadastro no estoque: 8432, 9681. A obra finaliza assim mesmo; eles viram pendência em Movimentações, para ligar depois.')
+        expect(confirma.querySelector('[data-baixa-prevista]')?.textContent).toContain('Baixa do estoque: 1 item(ns).')
+        const campo = confirma.querySelector('[data-data-da-finalizacao]') as HTMLInputElement
+        const mudar = async (v: string) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(campo, v); campo.dispatchEvent(new Event('input', { bubbles: true })) }) }
+        await mudar('2999-01-01')
+        respostaDoPut = { status: 200, corpo: { vendaId: 'v1' } }
+        await act(async () => { (document.querySelector('[data-confirma-finalizar="v1"]') as HTMLElement).click() })
+        await esperar()
+        expect(confirma.querySelector('[data-erro-de-finalizar]')?.textContent).toBe('A data da finalização não pode estar no futuro.')
+        expect(chamadas.filter((c) => c.init?.method === 'PUT')).toEqual([])
+        await mudar('2026-12-10')
+        await act(async () => { (document.querySelector('[data-confirma-finalizar="v1"]') as HTMLElement).click() })
+        await esperar()
+        expect(JSON.parse(chamadas.filter((c) => c.init?.method === 'PUT').at(-1)!.init!.body!)).toEqual({ vendaId: 'v1', finalizada: true, data: '2026-12-10' })
     })
     it('CANCELAR desmarca a caixa e não grava; a recusa da rota aparece no pop-up, e fechá-lo desmarca', async () => {
         resposta = { status: 200, corpo: FINALIZADOS }

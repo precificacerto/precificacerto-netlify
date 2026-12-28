@@ -488,12 +488,18 @@ export const perguntaDeFinalizar = (cliente: string | null) => `Finalizar a prod
 export const ROTULO_FINALIZAR = 'Finalizar produção'
 
 /** O corpo da rota que finaliza ou reabre: `{ vendaId, finalizada }`. Campo a mais, venda fora da forma ou finalizada não booleana: recusa. */
-export function validarFinalizacao(corpo: unknown): { ok: true; vendaId: string; finalizada: boolean; erro?: undefined } | { ok: false; erro: string } {
-    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return { ok: false, erro: 'O corpo tem de ser { vendaId, finalizada }.' }
+export function validarFinalizacao(corpo: unknown, hoje?: string): { ok: true; vendaId: string; finalizada: boolean; data: string | null; erro?: undefined } | { ok: false; erro: string } {
+    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return { ok: false, erro: 'O corpo tem de ser { vendaId, finalizada, data? }.' }
     const o = corpo as Record<string, unknown>
-    const fora = Object.keys(o).filter((k) => k !== 'vendaId' && k !== 'finalizada')
+    const fora = Object.keys(o).filter((k) => k !== 'vendaId' && k !== 'finalizada' && k !== 'data')
     if (fora.length) return { ok: false, erro: `Campo não aceito: ${fora.join(', ')}.` }
     if (typeof o.vendaId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.vendaId)) return { ok: false, erro: 'A venda do pedido é inválida.' }
     if (typeof o.finalizada !== 'boolean') return { ok: false, erro: 'Diga se a produção fica finalizada (true) ou reaberta (false).' }
-    return { ok: true, vendaId: o.vendaId, finalizada: o.finalizada }
+    // a DATA da finalização (dono do produto, 28/12/2026: "o pop-up de finalizar ganha um campo de DATA (padrão hoje, editável para o passado)"):
+    // é o dia da baixa do estoque; ausente = hoje; no futuro, recusa
+    if (o.data === undefined || o.data === null) return { ok: true, vendaId: o.vendaId, finalizada: o.finalizada, data: null }
+    const data = typeof o.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.data) && !Number.isNaN(Date.parse(`${o.data}T00:00:00Z`)) && new Date(`${o.data}T00:00:00Z`).toISOString().slice(0, 10) === o.data ? o.data : null
+    if (data === null) return { ok: false, erro: 'A data da finalização é inválida (AAAA-MM-DD).' }
+    if (hoje && data > hoje) return { ok: false, erro: `A data da finalização (${data.split('-').reverse().join('/')}) está no futuro.` }
+    return { ok: true, vendaId: o.vendaId, finalizada: o.finalizada, data }
 }
