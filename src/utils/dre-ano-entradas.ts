@@ -17,7 +17,7 @@ import { ResultData, TableDataType } from '@/shared/enums/dre-year-base'
 import {
   creditoRecuperavelDaCompra,
   montarBlocoDeCustoDosProdutos,
-  detalheDoCreditoPorTributo,
+  detalheDoCreditoPorGrupo,
   temBreakdownDeCompra,
   LINHAS_DE_APRESENTACAO_DO_CUSTO,
   type TributosDaCompra,
@@ -256,7 +256,8 @@ export function processYearEntries(entries: any[], _year: number, regime: Regime
     apresentar(LINHAS_DE_APRESENTACAO_DO_CUSTO.bruto.label, bloco.linhas[0].valor, LINHAS_DE_APRESENTACAO_DO_CUSTO.bruto.ordem)
     apresentar(LINHAS_DE_APRESENTACAO_DO_CUSTO.creditos.label, bloco.linhas[1].valor, LINHAS_DE_APRESENTACAO_DO_CUSTO.creditos.ordem)
 
-    for (const d of detalheDoCreditoPorTributo(tributosDaCompraPorMes[month], regime)) {
+    // Os dois grupos do crédito (por dentro: ICMS, PIS/COFINS; por fora: IPI, CBS, IBS), cada um com o subtotal e os seus tributos.
+    for (const d of detalheDoCreditoPorGrupo(tributosDaCompraPorMes[month], regime)) {
       apresentar(d.label, -d.valor, d.ordem)
     }
 

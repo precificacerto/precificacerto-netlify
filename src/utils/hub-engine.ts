@@ -5,7 +5,8 @@ export type ClienteDoHub = typeof supabase
 import {
   creditoRecuperavelDaCompra,
   montarBlocoDeCustoDosProdutos,
-  detalheDoCreditoPorTributo,
+  detalheDoCreditoPorGrupo,
+  GRUPOS_DO_CREDITO,
   ordemDaLinhaDeApresentacao,
   ehLinhaDeApresentacao,
   LINHAS_DE_APRESENTACAO_DO_CUSTO,
@@ -171,6 +172,7 @@ const GRUPO_CUSTO_PRODUTOS = 'CUSTO_PRODUTOS'
 const LR_TAX_CATEGORY_LABELS: Record<string, string> = {
   ...Object.fromEntries(Object.values(LINHAS_DE_APRESENTACAO_DO_CUSTO).map((l) => [l.key, l.label])),
   ...Object.fromEntries(Object.values(DETALHE_DO_CREDITO_POR_TRIBUTO).map((d) => [d.key, d.label])),
+  ...Object.fromEntries(Object.values(GRUPOS_DO_CREDITO).map((g) => [g.key, g.label])),
 }
 
 /**
@@ -221,7 +223,8 @@ function acrescentaBlocoDeCustoDosProdutos(
     // O DETALHE POR TRIBUTO, negativo como a linha-mãe. Ele decompõe um número que já está
     // na linha acima, que decompõe um que já está no cabeçalho — somar qualquer um conta o
     // mesmo crédito três vezes, e é por isso que todos são `apenasApresentacao`.
-    for (const d of detalheDoCreditoPorTributo(tributosPorMes[monthKey], regime)) {
+    // Os dois grupos do crédito (por dentro, por fora), cada um com o subtotal e os seus tributos.
+    for (const d of detalheDoCreditoPorGrupo(tributosPorMes[monthKey], regime)) {
       add(d.key, -d.valor)
     }
   }

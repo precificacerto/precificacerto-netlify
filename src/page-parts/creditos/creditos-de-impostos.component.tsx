@@ -16,6 +16,7 @@ import { Alert, Button, Empty, Modal, Table, Tabs, Tag } from 'antd'
 import type { LinhaComOrigem, LinhaDoQuadro, Quadro } from '@/utils/creditos/quadro-de-creditos'
 import { AVISO_SEM_DOCUMENTO, ROTULO_ANO_DE_TESTE, ROTULO_DO_TIPO, type TipoDeDocumento } from '@/utils/creditos/credito-da-despesa'
 import { EXPLICACAO_DA_NOTA_ANTIGA, ROTULO_DA_NOTA_ANTIGA } from '@/utils/creditos/creditos-das-notas-antigas'
+import { rotuloDoGrupoDoTributo } from '@/utils/custo-produtos-no-dre'
 
 export type DespesaSemDocumento = { id: string; descricao: string | null; valor: number; vencimento: string | null; pagoEm: string | null; categoria: string | null; parcela: number | null; de: number | null }
 
@@ -117,6 +118,8 @@ export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; 
                 <Table size="small" pagination={false} rowKey={(l) => `${l.mes}|${l.tributo}`} dataSource={quadro.linhas}
                     columns={[
                         { title: 'Mês', dataIndex: 'mes', render: (m: string) => rotuloDoMes(m) },
+                        // os dois grupos do crédito (dono do produto, 28/12/2026): por dentro (ICMS, PIS, COFINS) e por fora (IPI, CBS, IBS)
+                        { title: 'Operação', key: 'grupo', render: (_: unknown, l: LinhaDoQuadro) => <span data-grupo-do-credito={l.tributo}>{rotuloDoGrupoDoTributo(l.tributo)}</span> },
                         { title: 'Tributo', dataIndex: 'tributo' },
                         col('Saldo inicial', 'saldoInicial'),
                         col('Créditos na entrada', 'entrada'),

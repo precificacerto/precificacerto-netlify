@@ -8,7 +8,7 @@
  */
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { processYearEntries, somaMensalDasLinhas } from '@/utils/dre-ano-entradas'
-import { LINHAS_DE_APRESENTACAO_DO_CUSTO } from '@/utils/custo-produtos-no-dre'
+import { GRUPOS_DO_CREDITO, LINHAS_DE_APRESENTACAO_DO_CUSTO, TRIBUTOS_QUE_NAO_CREDITAM, grupoDoCredito } from '@/utils/custo-produtos-no-dre'
 import { creditosDoLivroPorMes, type CreditoDoLivroNaDre } from '@/utils/creditos/creditos-do-livro-na-dre'
 import { AVISO_DO_LIVRO_NAO_LIDO, buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
 import { calculateHubData, calculateHubDataPrevMonth, type ClienteDoHub } from '@/utils/hub-engine'
@@ -29,7 +29,7 @@ const contaNova = { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: {} }
 const credito = (tributo: string, valor: number, competencia: string | null, status = 'APROPRIADO', conta: CreditoDoLivroNaDre['conta'] = contaNova): CreditoDoLivroNaDre =>
     ({ tributo, valor, status, competencia, conta })
 
-const linha = (dre: ReturnType<typeof processYearEntries>, rotulo: string) => dre.expenseData.find((l) => l.category === rotulo) as Record<string, number> | undefined
+const linha = (dre: ReturnType<typeof processYearEntries>, rotulo: string) => dre.expenseData.find((l) => l.category === rotulo) as unknown as Record<string, number> | undefined
 
 /*
  * A despesa de material com o livro novo, em 2 parcelas de R$ 1.000,00 (Lucro Real):
@@ -128,6 +128,57 @@ describe('a DRE do ano soma o crédito apropriado do livro novo', () => {
     })
 })
 
+// ── os dois grupos do crédito (dono do produto, 28/12/2026): por dentro (ICMS, PIS, COFINS) e por fora (IPI, CBS, IBS) ─────────────────────
+
+const { porDentro: POR_DENTRO, porFora: POR_FORA } = GRUPOS_DO_CREDITO
+
+describe('a DRE separa o crédito da operação por dentro e o da operação por fora', () => {
+    it('cada tributo no seu grupo: ICMS, PIS e COFINS por dentro; IPI, CBS e IBS por fora', () => {
+        expect((['icms', 'pis', 'cofins', 'ipi', 'cbs', 'ibs'] as const).map(grupoDoCredito))
+            .toEqual(['porDentro', 'porDentro', 'porDentro', 'porFora', 'porFora', 'porFora'])
+        expect([...POR_DENTRO.campos]).toEqual(['icms', 'pis', 'cofins'])
+        expect([...POR_FORA.campos]).toEqual(['ipi', 'cbs', 'ibs'])
+    })
+
+    it('os subtotais dos dois grupos, e custo de aquisição = custo líquido + por dentro + por fora', () => {
+        const livro = [...LIVRO, credito('PIS', 16.5, '2026-03-05'), credito('COFINS', 76, '2026-03-05'), credito('IPI', 50, '2026-03-05')]
+        const dre = processYearEntries(PARCELAS, 2026, 'LUCRO_REAL', creditosDoLivroPorMes(livro))
+        expect(linha(dre, POR_DENTRO.label)?.mar).toBe(-262.5) // ICMS 170 + PIS 16,50 + COFINS 76
+        expect(linha(dre, POR_FORA.label)?.mar).toBe(-60) // IPI 50 + CBS 9 + IBS 1
+        expect(linha(dre, POR_DENTRO.label)?.may).toBe(0)
+        expect(linha(dre, POR_FORA.label)?.may).toBe(-10)
+        const mar = (r: string) => linha(dre, r)?.mar ?? 0
+        expect(Math.round((mar(LIQUIDO.label) - mar(POR_DENTRO.label) - mar(POR_FORA.label)) * 100) / 100).toBe(mar(BRUTO.label))
+        // os dois grupos somam a linha de créditos
+        expect(mar(POR_DENTRO.label) + mar(POR_FORA.label)).toBe(mar(CREDITOS.label))
+    })
+
+    it('a ordem: créditos, por dentro e os seus tributos, por fora e os seus tributos, líquido', () => {
+        const livro = [...LIVRO, credito('PIS', 16.5, '2026-03-05'), credito('IPI', 50, '2026-03-05')]
+        const dre = processYearEntries(PARCELAS, 2026, 'LUCRO_REAL', creditosDoLivroPorMes(livro))
+        const doBloco = dre.expenseData.filter((l) => l.apenasApresentacao).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)).map((l) => l.category)
+        expect(doBloco).toEqual([BRUTO.label, CREDITOS.label, POR_DENTRO.label, 'ICMS', 'PIS/COFINS', POR_FORA.label, 'IPI', 'CBS', 'IBS', LIQUIDO.label])
+    })
+
+    it('no Híbrido só há o grupo por fora, e só com CBS e IBS (o IPI segue no DAS, é custo)', () => {
+        const livro = [...LIVRO, credito('IPI', 50, '2026-03-05')]
+        const dre = processYearEntries(PARCELAS, 2026, 'SIMPLES_HIBRIDO', creditosDoLivroPorMes(livro))
+        expect(linha(dre, POR_DENTRO.label)).toBeUndefined()
+        expect(linha(dre, POR_FORA.label)?.mar).toBe(-10)
+        expect(linha(dre, 'IPI')).toBeUndefined()
+    })
+
+    it('ICMS-ST, DIFAL, FCP, IPI de custo e IS não viram crédito: ficam no custo pago', () => {
+        expect([...TRIBUTOS_QUE_NAO_CREDITAM]).toEqual(['IS', 'ICMS_ST', 'DIFAL', 'FCP', 'IPI_CUSTO'])
+        expect(creditosDoLivroPorMes(TRIBUTOS_QUE_NAO_CREDITAM.map((t) => credito(t, 40, '2026-03-12')))).toEqual({})
+        // a conta antiga com o bloco de custo preenchido (as colunas da nota) e o ICMS creditado: só o ICMS deduz; o resto fica no bruto
+        const comSt = compra('2026-03-10', '2026-03-10', 1300, { valor_icms: 100, valor_icms_st: 150, valor_difal: 30, valor_fcp: 10, valor_is: 20, valor_ipi_custo: 40 })
+        const dre = processYearEntries([comSt], 2026, 'LUCRO_REAL')
+        expect([linha(dre, BRUTO.label)?.mar, linha(dre, CREDITOS.label)?.mar, linha(dre, LIQUIDO.label)?.mar]).toEqual([1300, -100, 1200])
+        expect(linha(dre, POR_FORA.label)).toBeUndefined()
+    })
+})
+
 // ── o Hub: as duas consultas somam o mesmo; o total do grupo (que vai à precificação) não muda ──────────────────────────────────────────────
 
 function clienteFalso(tabelas: Record<string, Linha[]>): ClienteDoHub {
@@ -149,10 +200,13 @@ describe('o Hub soma o crédito do livro como a DRE', () => {
 
     it('a dedução e o líquido do Custo dos Produtos levam o crédito no mês da competência; o total do grupo segue o pago', async () => {
         const sem = await calculateHubData(T, clienteFalso(tabelas))
-        const com = await calculateHubData(T, clienteFalso(tabelas), creditosDoLivroPorMes(LIVRO))
+        // o crédito de junho (o mês corrente) fica fora: o Hub corta no fim do mês anterior
+        const com = await calculateHubData(T, clienteFalso(tabelas), creditosDoLivroPorMes([...LIVRO, credito('ICMS', 33, '2026-06-02')]))
         const grupo = (h: typeof com) => h.rows.find((r) => r.group === 'CUSTO_PRODUTOS')!
         const sub = (h: typeof com, k: string) => grupo(h).subRows.find((s) => s.categoryKey === k)?.values
         expect(sub(com, CREDITOS.key)).toEqual({ '2026-03': -180, '2026-05': -10 })
+        expect(sub(com, POR_DENTRO.key)).toEqual({ '2026-03': -170 })
+        expect(sub(com, POR_FORA.key)).toEqual({ '2026-03': -10, '2026-05': -10 })
         expect(sub(com, LIQUIDO.key)?.['2026-03']).toBe(820)
         expect(grupo(com).valuesExibidas?.['2026-03']).toBe(820)
         expect(sub(sem, CREDITOS.key)).toBeUndefined()
@@ -172,7 +226,7 @@ describe('o Hub soma o crédito do livro como a DRE', () => {
 // ── a Análise Financeira ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('a Análise Financeira separa custo líquido e crédito do livro', () => {
-    const entradas = PARCELAS.map((p) => ({ ...p, description: null, category: null, payment_method: 'PIX', anticipated_amount: null })) as unknown as Parameters<typeof aggregateEntries>[0]
+    const entradas = PARCELAS.map((p) => ({ ...p, description: null as string | null, category: null as string | null, payment_method: 'PIX', anticipated_amount: null as number | null })) as unknown as Parameters<typeof aggregateEntries>[0]
     it('o crédito sai do custo líquido e entra nos impostos recuperáveis, no mês da competência; a soma dos dois não muda', () => {
         const sem = aggregateEntries(entradas)
         const com = aggregateEntries(entradas, { porMes: creditosDoLivroPorMes(LIVRO), ano: 2026, regime: 'LUCRO_REAL' })
@@ -254,6 +308,8 @@ describe('GET /api/creditos/dre', () => {
                 { id: 'a', tenant_id: T, tributo: 'CBS', valor: 9, status: 'APROPRIADO', competencia: '2026-03-12', cash_entry_id: 'c1' },
                 { id: 'b', tenant_id: T, tributo: 'IBS', valor: 1, status: 'A_APROPRIAR', competencia: null, cash_entry_id: 'c2' },
                 { id: 'c', tenant_id: T, tributo: 'ICMS', valor: 170, status: 'APROPRIADO', competencia: '2027-01-05', cash_entry_id: 'c1' },
+                { id: 'e', tenant_id: T, tributo: 'CBS', valor: 5, status: 'ESTORNADO', competencia: '2026-04-01', cash_entry_id: 'c1' },
+                { id: 'f', tenant_id: T, tributo: 'IBS', valor: 2, status: 'APROPRIADO', competencia: '2026-05-01', cash_entry_id: 'x1' },
                 { id: 'd', tenant_id: OUTRO, tributo: 'ICMS', valor: 999, status: 'APROPRIADO', competencia: '2026-03-05', cash_entry_id: 'x1' },
             ],
             cash_entries: [
@@ -267,7 +323,9 @@ describe('GET /api/creditos/dre', () => {
         const r = await chamar({ de: '2026-01-01', ate: '2026-12-31' })
         expect(r.status).toBe(200)
         expect(r.corpo.linhas).toEqual([{ tributo: 'CBS', valor: 9, status: 'APROPRIADO', competencia: '2026-03-12',
-            conta: { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: { icms: null, pis: null, cofins: null, ipi: null, cbs: null, ibs: null } } }])
+            conta: { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: { icms: null, pis: null, cofins: null, ipi: null, cbs: null, ibs: null } } },
+            // a conta de outra empresa não é lida, mesmo que a linha do livro aponte para ela
+            { tributo: 'IBS', valor: 2, status: 'APROPRIADO', competencia: '2026-05-01', conta: null }])
     })
 
     it('a Análise Financeira também lê; sem nenhum dos dois módulos, 403; sem login, 401; período inválido, 400; POST, 405', async () => {

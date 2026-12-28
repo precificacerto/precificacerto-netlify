@@ -122,6 +122,12 @@ describe('a tela "Créditos de impostos"', () => {
         expect(Array.from(document.querySelectorAll('style')).some((s) => (s.textContent ?? '').includes('@page { size: A4 landscape'))).toBe(true)
     })
 
+    it('cada tributo do livro diz o seu grupo: ICMS por dentro; CBS e IBS por fora (dono do produto, 28/12/2026)', async () => {
+        await montar(<QuadroDosCreditos quadro={montarQuadro(linhas, '2026-12-01', '2026-12-31')} linhas={linhas} titulo="Créditos de impostos · dez/2026" />)
+        expect(textoDe(document.querySelector('[data-grupo-do-credito="ICMS"]'))).toBe('Por dentro (operação interna)')
+        expect(textoDe(document.querySelector('[data-grupo-do-credito="CBS"]'))).toBe('Por fora')
+    })
+
     it('a linha de NOTA ANTIGA entra no quadro com o aviso e, ao clicar, aparece marcada "Nota antiga" com o número e o fornecedor da nota de compra', async () => {
         const antiga: LinhaComOrigem = { id: 'nota-antiga:a1:ICMS', tributo: 'ICMS', valor: 120, momento: 'ENTRADA', status: 'APROPRIADO', competencia: '2026-12-10', anoTeste: false,
             origem: { conta: { id: 'a1', descricao: 'Perfis — compra antiga', vencimento: '2026-12-10', valor: 1000, pagoEm: '2026-12-10', parcela: null, de: null }, documento: null,

@@ -134,9 +134,10 @@ describe('>>> O RESULTADO DO MÊS — é aqui que a implementação errada fica 
     const r = processYearEntries([COMPRA, VENDA], 2026, 'LUCRO_REAL')
     const somaCega = r.expenseData.reduce((a, l) => a + (l.mar || 0), 0)
     // Fornecedores 1.000 + líquido 588,50 + bruto 1.000 − créditos 411,50 − os cinco
-    // detalhes (411,50) = 1.765,50. Nem o bruto, nem o líquido — e quanto MAIS linhas de
+    // detalhes (411,50) − os dois grupos do crédito (por dentro 272,50 + por fora 139,00,
+    // 28/12/2026) = 1.354,00. Nem o bruto, nem o líquido — e quanto MAIS linhas de
     // apresentação o bloco ganha, mais longe a soma cega fica do número certo.
-    expect(somaCega).toBeCloseTo(1765.5, 2)
+    expect(somaCega).toBeCloseTo(1354, 2)
     expect(somaCega).not.toBeCloseTo(1000, 2)
   })
 })
