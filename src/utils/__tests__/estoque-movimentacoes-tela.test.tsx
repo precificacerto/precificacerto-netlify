@@ -6,7 +6,8 @@
 import React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MovimentacoesDoEstoque, periodoDoMes } from '@/page-parts/estoque/movimentacoes.component'
+import { MovimentacoesDoEstoque, TabelaDasPrevias, periodoDoMes } from '@/page-parts/estoque/movimentacoes.component'
+import type { PreviaDaNota } from '@/utils/estoque/previa-da-nota'
 import { SaldoDoComponente } from '@/page-parts/estoque/catalogo-da-conta.component'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -113,5 +114,17 @@ describe('Componentes: a coluna Quantidade lê o saldo do código ligado', () =>
         expect(h.querySelector('[data-a]')!.textContent).toBe('—')
         expect(h.querySelector('[data-b]')!.textContent).toBe('8,5 BR')
         expect((h.querySelector('[data-c] [data-saldo-do-componente]') as HTMLElement).style.color).toBe('rgb(255, 120, 117)')
+    })
+})
+
+describe('a prévia do lote de XMLs', () => {
+    it('cada nota com o status e o motivo (pronta, itens a ligar, duplicada, inválida)', async () => {
+        const p = (arquivo: string, status: PreviaDaNota['status'], motivo: string | null): PreviaDaNota => ({ arquivo, status, motivo, sha256: 'x', nota: null, itens: [], aLigar: [], avisos: [] })
+        const h = document.createElement('div'); document.body.appendChild(h)
+        const root = createRoot(h)
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- é createRoot do React, não util da Testing Library
+        await act(async () => { root.render(<TabelaDasPrevias previas={[p('a.xml', 'PRONTA', null), p('b.xml', 'ITENS_A_LIGAR', '1 item(ns) novo(s) a ligar'), p('c.xml', 'DUPLICADA', 'a chave 1 já foi importada'), p('d.xml', 'INVALIDA', 'não é uma NF-e')]} />) })
+        expect(Array.from(h.querySelectorAll('[data-status-da-nota]')).map((e) => [e.getAttribute('data-status-da-nota'), e.textContent])).toEqual([
+            ['PRONTA', 'Pronta'], ['ITENS_A_LIGAR', 'Itens a ligar1 item(ns) novo(s) a ligar'], ['DUPLICADA', 'Duplicadaa chave 1 já foi importada'], ['INVALIDA', 'Inválidanão é uma NF-e']])
     })
 })

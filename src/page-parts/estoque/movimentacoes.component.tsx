@@ -190,7 +190,7 @@ export function FichaDoItem({ linha, ficha }: { linha: LinhaDoPanoramaExibida; f
             <Typography.Paragraph type="secondary">Saldo no início do período: <strong>{qtd(ficha.inicial.quantidade)} {linha.unidade}</strong> · {brl(ficha.inicial.valor)}. O custo é por lotes (PEPS): cada saída consome os lotes mais antigos primeiro.</Typography.Paragraph>
             <Table<LinhaDaFichaExibida> rowKey="id" size="small" pagination={false} dataSource={ficha.linhas} tableLayout="fixed" className="no-mobile-stack"
                 columns={[
-                    { title: 'Data', key: 'd', width: 92, render: (_, l) => dataBR(l.data) },
+                    { title: 'Data', key: 'd', width: 104, render: (_, l) => dataBR(l.data) },
                     { title: 'Tipo', key: 't', width: 130, render: (_, l) => <Tag color={ROTULO_DO_TIPO[l.tipo]?.cor}>{ROTULO_DO_TIPO[l.tipo]?.rotulo ?? l.tipo}</Tag> },
                     { title: 'Documento', key: 'doc', render: (_, l) => documento(l) },
                     { title: 'Quantidade', key: 'q', width: 100, align: 'right', render: (_, l) => <span style={{ color: l.quantidade < 0 ? VERMELHO : VERDE }}>{l.quantidade > 0 ? '+' : ''}{qtd(l.quantidade)}</span> },
@@ -285,7 +285,6 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
         } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
     }
     const mudar = (k: string, l: Partial<LigacaoNaTela>, base: LigacaoNaTela) => setLigacoes((x) => ({ ...x, [k]: { ...base, ...x[k], ...l } }))
-    const corDoStatus: Record<string, string> = { PRONTA: 'green', ITENS_A_LIGAR: 'gold', DUPLICADA: 'default', INVALIDA: 'red' }
     const avisos = [...new Set(previas.flatMap((p) => p.avisos))]
 
     return (
@@ -306,18 +305,7 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
                 {erro ? <Alert type="error" showIcon message={erro} style={{ margin: '8px 0' }} data-erro-do-xml="" /> : null}
                 {recusados.length ? <Alert type="warning" showIcon style={{ margin: '8px 0' }} message="Arquivos recusados" description={<ul style={{ margin: 0 }}>{recusados.map((r) => <li key={r.nome}>{r.nome}: {r.motivo}</li>)}</ul>} /> : null}
                 {avisos.length ? <Alert type="info" showIcon style={{ margin: '8px 0' }} message={<ul style={{ margin: 0, paddingLeft: 18 }}>{avisos.map((a) => <li key={a}>{a}</li>)}</ul>} data-avisos-do-xml="" /> : null}
-                {previas.length ? (
-                    <Table<PreviaDaNota> rowKey="arquivo" size="small" pagination={false} dataSource={previas} style={{ marginTop: 8 }} data-previa-das-notas="" className="no-mobile-stack"
-                        expandable={{ rowExpandable: (p) => p.itens.length > 0, expandedRowRender: (p) => <ItensDaNota previa={p} /> }}
-                        columns={[
-                            { title: 'Arquivo', dataIndex: 'arquivo', key: 'a', ellipsis: true },
-                            { title: 'Nota', key: 'n', width: 120, render: (_, p) => (p.nota ? `${p.nota.numero}-${p.nota.serie}` : NADA) },
-                            { title: 'Emissão', key: 'e', width: 100, render: (_, p) => (p.nota ? dataBR(p.nota.emitidaEm) : NADA) },
-                            { title: 'Fornecedor', key: 'f', ellipsis: true, render: (_, p) => p.nota?.emitente.nome ?? NADA },
-                            { title: 'Líquido', key: 'l', width: 120, align: 'right', render: (_, p) => (p.itens.length ? brl(p.itens.reduce((s, i) => s + i.valorLiquido, 0)) : NADA) },
-                            { title: 'Status', key: 's', width: 260, render: (_, p) => <span data-status-da-nota={p.status}><Tag color={corDoStatus[p.status]}>{ROTULO_DO_STATUS[p.status]}</Tag>{p.motivo ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{p.motivo}</Typography.Text> : null}</span> },
-                        ]} />
-                ) : null}
+                {previas.length ? <TabelaDasPrevias previas={previas} /> : null}
                 {aLigar.length ? (
                     <div style={{ marginTop: 12 }} data-itens-a-ligar="">
                         <Typography.Title level={5}>Itens novos a ligar ({aLigar.length})</Typography.Title>
@@ -365,7 +353,25 @@ function ImportarXml({ aoFechar }: { aoFechar: (mudou: boolean) => void }) {
     )
 }
 
-function ItensDaNota({ previa }: { previa: PreviaDaNota }) {
+const COR_DO_STATUS: Record<string, string> = { PRONTA: 'green', ITENS_A_LIGAR: 'gold', DUPLICADA: 'default', INVALIDA: 'red' }
+
+/** A lista das notas do lote, com o status e o motivo de cada uma; a linha da nota abre os itens com o custo (bruto, crédito, não recuperável, líquido). */
+export function TabelaDasPrevias({ previas }: { previas: PreviaDaNota[] }) {
+    return (
+        <Table<PreviaDaNota> rowKey="arquivo" size="small" pagination={false} dataSource={previas} style={{ marginTop: 8 }} data-previa-das-notas="" className="no-mobile-stack"
+            expandable={{ rowExpandable: (p) => p.itens.length > 0, expandedRowRender: (p) => <ItensDaNota previa={p} /> }}
+            columns={[
+                { title: 'Arquivo', dataIndex: 'arquivo', key: 'a', ellipsis: true },
+                { title: 'Nota', key: 'n', width: 120, render: (_, p) => (p.nota ? `${p.nota.numero}-${p.nota.serie}` : NADA) },
+                { title: 'Emissão', key: 'e', width: 100, render: (_, p) => (p.nota ? dataBR(p.nota.emitidaEm) : NADA) },
+                { title: 'Fornecedor', key: 'f', ellipsis: true, render: (_, p) => p.nota?.emitente.nome ?? NADA },
+                { title: 'Líquido', key: 'l', width: 120, align: 'right', render: (_, p) => (p.itens.length ? brl(p.itens.reduce((s, i) => s + i.valorLiquido, 0)) : NADA) },
+                { title: 'Status', key: 's', width: 260, render: (_, p) => <span data-status-da-nota={p.status}><Tag color={COR_DO_STATUS[p.status]}>{ROTULO_DO_STATUS[p.status]}</Tag>{p.motivo ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{p.motivo}</Typography.Text> : null}</span> },
+            ]} />
+    )
+}
+
+export function ItensDaNota({ previa }: { previa: PreviaDaNota }) {
     return (
         <Table rowKey="numero" size="small" pagination={false} dataSource={previa.itens} className="no-mobile-stack" data-itens-da-nota={previa.arquivo}
             columns={[
