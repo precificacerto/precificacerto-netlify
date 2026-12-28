@@ -33,7 +33,9 @@ M = [
  ('C18 o anexo fica orfao', SV, T1, "        if (anexo) await supabaseAdmin.storage.from(BUCKET_DOS_ANEXOS).remove([anexo])\n", "\n"),
  ('C19 a gravacao so pede ver', PT, T1, "const pode = acesso === 'ver' ?", "const pode = acesso !== 'nada' ?"),
  ('C20 a ligada aparece sem documento', SV, T1, "return l.filter((x) => !comDocumento.has(String(x.id)) && ", "return l.filter((x) => true && "),
- ('C21 a nota de compra antiga aparece sem documento', SV, T1, ".is('reversal_of_entry_id', null).is('purchase_invoice_id', null)", ".is('reversal_of_entry_id', null)"),
+ # C21 era tirar o `.is('purchase_invoice_id', null)` da consulta da lista "sem documento": desde 28/12/2026 (as notas antigas) a mesma conta sai
+ # também pelo `temCreditoAntigo`, e o filtro da consulta virou só economia de leitura (mutação equivalente). A troca agora é no critério.
+ ('C21 a nota de compra antiga nao conta como nota antiga', SV, T1, "const temCreditoAntigo = (c: Record<string, unknown>) => !!c.purchase_invoice_id ||", "const temCreditoAntigo = (c: Record<string, unknown>) => false ||"),
  ('C22 a conta de outra empresa e lida', SV, T1, ".eq('tenant_id', tenantId).eq('id', contaId).eq('type', 'EXPENSE')", ".eq('id', contaId).eq('type', 'EXPENSE')"),
  ('C23 sem documento abre as linhas', DS, T2, "export const linhasHabilitadas = (d: DocumentoDaSecao) => d.modo === 'MANUAL' || d.modo === 'XML'", "export const linhasHabilitadas = (d: DocumentoDaSecao) => !!d"),
  ('C24 o vedado fica aberto', SC, T2, "const desabilitada = !habilitadas || l.vedado", "const desabilitada = !habilitadas"),

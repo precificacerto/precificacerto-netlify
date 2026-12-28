@@ -579,6 +579,9 @@ describe('as rotas com nota antiga e comprovante', () => {
         expect((r.corpo.despesas as Linha[]).map((d) => d.id)).toEqual(['zeros'])
         estado.db.cash_entries = [despesa(SEM_DOC, { valor_cofins: 3 })]
         expect((await chamar(conta, 'GET', undefined, { id: SEM_DOC })).corpo).toMatchObject({ situacao: 'NOTA_DE_COMPRA_ANTIGA' })
+        // e a conta com a nota de compra antiga (purchase_invoices), mesmo sem valor_*
+        estado.db.cash_entries = [despesa(SEM_DOC, { purchase_invoice_id: 'pi9' })]
+        expect((await chamar(conta, 'GET', undefined, { id: SEM_DOC })).corpo).toMatchObject({ situacao: 'NOTA_DE_COMPRA_ANTIGA' })
     })
 
     it('a fatura sem número e sem CNPJ vai à função com os dois nulos', async () => {
