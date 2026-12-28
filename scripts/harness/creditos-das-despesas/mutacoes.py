@@ -33,6 +33,13 @@ M = [
  ('D24 o credito maior que a conta passa', " OR v::numeric > v_soma;", ";"),
  ('D25 a nota ja vinculada se vincula de novo', "    IF EXISTS (SELECT 1 FROM despesa_documento WHERE estoque_nota_id = v_nota.id) THEN", "    IF false THEN"),
  ('D26 a liquidacao do gatilho some', "  ELSIF NEW.paid_date IS NOT NULL AND NEW.reversed_at IS NULL THEN", "  ELSIF false THEN"),
+ ('D27 a nota fiscal sem numero ou sem CNPJ passa', "CHECK (tipo NOT IN ('NFE', 'NFSE', 'NF3E', 'NFCOM') OR (numero IS NOT NULL AND emitente_cnpj IS NOT NULL))", "CHECK (true OR (numero IS NOT NULL AND emitente_cnpj IS NOT NULL))"),
+ ('D28 o credito do bloco fiscal antigo passa', "     AND (coalesce(valor_icms, 0) <> 0 OR", "     AND false AND (coalesce(valor_icms, 0) <> 0 OR"),
+ ('D29 o livro recebe o tipo do comprovante', "v_tipo_livro := CASE WHEN v_tipo IN ('NFE', 'NFSE', 'NF3E', 'NFCOM') THEN v_tipo ELSE 'OUTRO' END;", "v_tipo_livro := v_tipo;"),
+ ('D30 o numero volta a ser obrigatorio', "  numero text CONSTRAINT documento_fiscal_numero_forma", "  numero text NOT NULL CONSTRAINT documento_fiscal_numero_forma"),
+ ('D31 o boleto fora da lista', "'FATURA', 'BOLETO', 'CUPOM', 'RECIBO', 'OUTRO')),", "'FATURA', 'CUPOM', 'RECIBO', 'OUTRO')),"),
+ ('D32 o CNPJ volta a ser obrigatorio', "  emitente_cnpj text CONSTRAINT documento_fiscal_cnpj_forma", "  emitente_cnpj text NOT NULL CONSTRAINT documento_fiscal_cnpj_forma"),
+ ('D33 o zero do bloco antigo conta como credito', "     AND (coalesce(valor_icms, 0) <> 0 OR coalesce(valor_pis, 0) <> 0 OR", "     AND (valor_icms IS NOT NULL OR coalesce(valor_pis, 0) <> 0 OR"),
 ]
 SO = sys.argv[1:]
 lista = [m for m in M if not SO or m[0].split(' ')[0] in SO]

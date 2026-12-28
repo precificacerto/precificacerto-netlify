@@ -18,6 +18,16 @@ INSERT INTO public.cash_entries (id, tenant_id, type, amount, due_date, paid_dat
  ('10000000-0000-0000-0000-000000000012', :DP, 'INCOME', 40, '2026-12-23', NULL, 'Uma receita', 'MANUAL', NULL, NULL, NULL, true, NULL),
  ('10000000-0000-0000-0000-000000000013', '14363adf-857e-48fe-9b18-1bceb7856ee9', 'EXPENSE', 80, '2027-01-05', NULL, 'Internet da outra empresa', 'MANUAL', NULL, NULL, NULL, true, NULL);
 
+-- os comprovantes que nao sao nota fiscal (dono do produto, 28/12/2026): a conta de agua, dois boletos iguais de manutencao, um servico sem
+-- numero; e a compra com o credito no BLOCO FISCAL ANTIGO (valor_icms na propria conta, sem purchase_invoices: o que a DRE le)
+INSERT INTO public.cash_entries (id, tenant_id, type, amount, due_date, paid_date, description, origin_type, is_active, expense_group, valor_icms, valor_pis) VALUES
+ ('10000000-0000-0000-0000-000000000014', :DP, 'EXPENSE', 180, '2026-12-28', NULL, 'Agua — dezembro', 'MANUAL', true, 'DESPESA_FIXA', NULL, NULL),
+ ('10000000-0000-0000-0000-000000000015', :DP, 'EXPENSE', 350, '2026-12-27', NULL, 'Manutencao do ar — boleto', 'MANUAL', true, 'DESPESA_FIXA', NULL, NULL),
+ ('10000000-0000-0000-0000-000000000016', :DP, 'EXPENSE', 350, '2026-12-27', NULL, 'Manutencao do ar — boleto (de novo)', 'MANUAL', true, 'DESPESA_FIXA', NULL, NULL),
+ ('10000000-0000-0000-0000-000000000017', :DP, 'EXPENSE', 90, '2026-12-26', NULL, 'Servico sem numero', 'MANUAL', true, 'DESPESA_FIXA', NULL, NULL),
+ ('10000000-0000-0000-0000-000000000018', :DP, 'EXPENSE', 600, '2026-12-10', '2026-12-10', 'Perfis — bloco fiscal antigo', 'MANUAL', true, 'CUSTO_PRODUTOS', 72, 0),
+ ('10000000-0000-0000-0000-000000000019', :DP, 'EXPENSE', 610, '2026-12-11', '2026-12-11', 'Perfis — bloco antigo com zeros', 'MANUAL', true, 'CUSTO_PRODUTOS', 0, 0);
+
 CREATE TABLE public.h_doc (nome text PRIMARY KEY, j jsonb NOT NULL);
 GRANT SELECT ON public.h_doc TO service_role, authenticated;
 INSERT INTO public.h_doc VALUES
@@ -41,6 +51,14 @@ INSERT INTO public.h_doc VALUES
    "data_entrada":"2026-12-10","valor_total":99.9,"destinacao":"USO_CONSUMO","origem":"MANUAL","creditos":{"CBS":1.5}}'),
  ('NFE_DO_ESTOQUE', '{"tipo":"NFE","chave":"35261277777777000191550010000007001000007000","numero":"700","serie":"1","emitente_cnpj":"77777777000191","emitida_em":"2026-12-01",
    "data_entrada":"2026-12-01","valor_total":100,"destinacao":"INSUMO","origem":"XML","creditos":{"ICMS":12}}'),
+ ('AGUA_FATURA', '{"tipo":"FATURA","chave":null,"numero":null,"serie":null,"emitente_cnpj":null,"emitente_nome":"Saneamento Ficticio","emitida_em":"2026-12-03",
+   "data_entrada":"2026-12-04","valor_total":180,"destinacao":"USO_CONSUMO","origem":"MANUAL","creditos":{"PIS":2.97,"CBS":1.8}}'),
+ ('BOLETO_SEM_CNPJ', '{"tipo":"BOLETO","chave":null,"numero":null,"serie":null,"emitente_cnpj":null,"emitente_nome":"Manutencao Ficticia","emitida_em":"2026-12-20",
+   "data_entrada":"2026-12-20","valor_total":350,"destinacao":"USO_CONSUMO","origem":"MANUAL","creditos":{"COFINS":5.25}}'),
+ ('NFSE_SEM_NUMERO', '{"tipo":"NFSE","chave":null,"numero":null,"serie":null,"emitente_cnpj":"66666666000191","emitida_em":"2026-12-20","data_entrada":"2026-12-20",
+   "valor_total":90,"destinacao":"USO_CONSUMO","origem":"MANUAL","creditos":{"CBS":1}}'),
+ ('NF3E_SEM_CNPJ', '{"tipo":"NF3E","chave":null,"numero":"5","serie":null,"emitente_cnpj":null,"emitida_em":"2026-12-20","data_entrada":"2026-12-20",
+   "valor_total":90,"destinacao":"USO_CONSUMO","origem":"MANUAL","creditos":{"CBS":1}}'),
  ('QUALQUER', '{"tipo":"OUTRO","chave":null,"numero":"55","serie":null,"emitente_cnpj":"66666666000191","emitida_em":"2026-12-01","data_entrada":"2026-12-01",
    "valor_total":null,"destinacao":"USO_CONSUMO","origem":"MANUAL","creditos":{}}');
 
@@ -301,3 +319,51 @@ DO $c$ DECLARE a int; b int; c int; le text := 'leu'; ins text := 'gravou'; fn t
   THEN RAISE NOTICE 'ok: caso 21 — fechadas ao authenticated (ler, gravar, a funcao); a politica prende cada empresa aos seus (3 documentos e 5 ligacoes; a outra, 1)';
   ELSE RAISE EXCEPTION 'FALHOU caso 21: a=% b=% c=% le=% ins=% fn=%', a, b, c, le, ins, fn; END IF;
 END $c$;
+
+SET ROLE service_role;
+
+-- CASO 22: a CONTA DE CONSUMO (fatura) sem numero e sem CNPJ credita pela mesma regra: o PIS na entrada, o CBS na liquidacao (2026, ano de
+-- teste); o documento guarda o tipo FATURA sem numero e sem CNPJ (nulos, nunca um default), e o livro o chama OUTRO
+DO $c$ DECLARE r jsonb; BEGIN
+  r := pg_temp.reg('10000000-0000-0000-0000-000000000014', pg_temp.doc('AGUA_FATURA'));
+  IF (r ->> 'creditos')::int = 2
+     AND pg_temp.livro('10000000-0000-0000-0000-000000000014') = 'CBS:1.8:LIQUIDACAO:A_APROPRIAR:-:true,PIS:2.97:ENTRADA:APROPRIADO:2026-12-04:false'
+     AND (SELECT tipo || ':' || coalesce(numero, 'nulo') || ':' || coalesce(emitente_cnpj, 'nulo') || ':' || emitente_nome FROM public.documento_fiscal WHERE id = (r ->> 'documento_id')::uuid)
+         = 'FATURA:nulo:nulo:Saneamento Ficticio'
+     AND (SELECT string_agg(DISTINCT documento_tipo, ',') FROM public.credito_lancamento WHERE documento_id = (r ->> 'documento_id')::uuid) = 'OUTRO'
+  THEN RAISE NOTICE 'ok: caso 22 — a fatura de agua sem numero e sem CNPJ credita: PIS 2,97 na entrada (04/12), CBS 1,80 a apropriar (ano de teste)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 22: % | %', r, pg_temp.livro('10000000-0000-0000-0000-000000000014'); END IF;
+END $c$;
+
+-- CASO 23: o BOLETO repetido sem CNPJ e sem numero NAO e bloqueado (o aviso de possivel duplicidade e da tela, pelo valor, data e fornecedor):
+-- as duas contas iguais ganham cada uma o seu documento e o seu credito
+DO $c$ DECLARE r1 jsonb; r2 jsonb; BEGIN
+  r1 := pg_temp.reg('10000000-0000-0000-0000-000000000015', pg_temp.doc('BOLETO_SEM_CNPJ'));
+  r2 := pg_temp.reg('10000000-0000-0000-0000-000000000016', pg_temp.doc('BOLETO_SEM_CNPJ'));
+  IF (r1 ->> 'creditos')::int = 1 AND (r2 ->> 'creditos')::int = 1 AND r1 ->> 'documento_id' <> r2 ->> 'documento_id'
+     AND pg_temp.livro('10000000-0000-0000-0000-000000000016') = 'COFINS:5.25:ENTRADA:APROPRIADO:2026-12-20:false'
+     AND (SELECT count(*) FROM public.documento_fiscal WHERE tipo = 'BOLETO' AND numero IS NULL AND emitente_cnpj IS NULL) = 2
+  THEN RAISE NOTICE 'ok: caso 23 — o boleto repetido sem CNPJ nao e bloqueado: as duas contas gravam (o aviso e da tela)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 23: % | %', r1, r2; END IF;
+END $c$;
+
+-- CASO 24: a NOTA FISCAL continua exigindo numero e CNPJ: a NFS-e sem numero e a NF3e sem CNPJ sao recusadas pela restricao, e nada e gravado
+DO $c$ DECLARE v text; w text; BEGIN
+  v := pg_temp.recusa('10000000-0000-0000-0000-000000000017', pg_temp.doc('NFSE_SEM_NUMERO'), '23514', 'new row for relation "documento_fiscal" violates check constraint "documento_fiscal_nota_identificada"');
+  w := pg_temp.recusa('10000000-0000-0000-0000-000000000017', pg_temp.doc('NF3E_SEM_CNPJ'), '23514', 'new row for relation "documento_fiscal" violates check constraint "documento_fiscal_nota_identificada"');
+  IF v = 'ok' AND w = 'ok' THEN RAISE NOTICE 'ok: caso 24 — a NFS-e sem numero e a NF3e sem CNPJ sao recusadas (a nota fiscal exige os dois), e nada muda';
+  ELSE RAISE EXCEPTION 'FALHOU caso 24: % | %', v, w; END IF;
+END $c$;
+
+-- CASO 25: a NOTA ANTIGA nao duplica: a conta com credito no bloco fiscal antigo (valor_icms 72 na propria conta) e recusada, nomeada; a conta
+-- do bloco antigo com os tributos em ZERO nao tem credito antigo, e recebe o documento
+DO $c$ DECLARE v text; r jsonb; BEGIN
+  v := pg_temp.recusa('10000000-0000-0000-0000-000000000018', pg_temp.doc('QUALQUER'), '23505',
+    'a conta ja tem os creditos do bloco fiscal antigo do Fluxo de Caixa, no lancamento 10000000-0000-0000-0000-000000000018');
+  r := pg_temp.reg('10000000-0000-0000-0000-000000000019', pg_temp.doc('BOLETO_SEM_CNPJ'));
+  IF v = 'ok' AND (r ->> 'creditos')::int = 1 AND (SELECT valor_icms FROM public.cash_entries WHERE id = '10000000-0000-0000-0000-000000000018') = 72
+  THEN RAISE NOTICE 'ok: caso 25 — a conta com credito no bloco fiscal antigo e recusada (o credito fica onde esta); a de zeros recebe o documento';
+  ELSE RAISE EXCEPTION 'FALHOU caso 25: % | %', v, r; END IF;
+END $c$;
+
+RESET ROLE;

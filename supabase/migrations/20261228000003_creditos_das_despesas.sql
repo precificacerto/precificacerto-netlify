@@ -12,6 +12,13 @@
 --     (emissao e entrada), o total, a destinacao (que decide, pela matriz, quem credita) e o anexo opcional (PDF ou imagem no bucket privado
 --     comprovantes, no diretorio do tenant). O MESMO DOCUMENTO NAO ENTRA DUAS VEZES: dois indices unicos (chave; tipo + CNPJ + serie +
 --     numero) e a recusa nomeada antes deles; e a NF-e que ja entrou pelo estoque e recusada aqui, nomeando a nota.
+--   * OS COMPROVANTES QUE NAO SAO NOTA FISCAL (dono do produto, 28/12/2026: "Nao necessariamente precisa ser uma nota fiscal. Pode ser um valor
+--     que estabeleca um custo, tipo uma conta de luz [...] e como um boleto, um cupom, que vai ser pago, mas dentro dele vai ter o beneficio do
+--     credito."): os tipos FATURA (conta de consumo: luz, agua, telefone), BOLETO, CUPOM e RECIBO, alem de OUTRO, aceitam o documento SEM numero
+--     e SEM CNPJ do emitente; a NF-e, a NFS-e, a NF3e e a NFCom continuam exigindo os dois. O credito digitado gera credito pela mesma regra. A
+--     duplicidade: com CNPJ e numero, o indice unico e a recusa nomeada valem; sem eles, nada bloqueia (o aviso de possivel duplicidade, na tela,
+--     pelo valor, pela data e pelo fornecedor). No livro, o documento_tipo desses comprovantes e OUTRO (a lista da 20261228000002, que esta nao
+--     altera); o tipo exato fica no documento_fiscal.
 --   * despesa_documento: a ligacao de cada lancamento (cash_entries) da conta ao seu documento: um documento_fiscal OU uma nota de material
 --     ja importada (estoque_nota, so a aceita "sem financeiro": a que gerou as contas a pagar ja tem as parcelas dela). Um lancamento, um
 --     documento; um documento, uma conta (a serie de parcelas inteira). O lancamento SEM linha aqui (e sem parcela de nota e sem nota de
@@ -33,18 +40,20 @@
 --
 -- ==> NAO GRAVA DADO DE CONTA. So estrutura: duas tabelas vazias, uma coluna nula no livro, um indice, uma funcao nova e a troca do corpo da
 --     funcao do gatilho. Nenhum lancamento existente e tocado (o gatilho so age em contas com linha no livro ou ligacao a documento, e nenhuma
---     tem ainda). purchase_invoices (as 327 notas de compra antigas, todas LEGADO, medidas em 28/12/2026) NAO e alterada: o historico fica
---     (dono do produto); a conta que tem nota de compra antiga e recusada aqui, nomeada, para que o credito nao exista nos dois lugares.
+--     tem ainda). purchase_invoices (as 327 notas de compra antigas, todas LEGADO, medidas em 28/12/2026) NAO e alterada, nem as colunas valor_*
+--     da cash_entries (o credito que o bloco fiscal antigo gravou, e que a DRE le): "permanece o que foi identificado ja como credito das notas
+--     antigas" (dono do produto, 28/12/2026). A conta que tem nota de compra antiga, ou credito no bloco fiscal antigo (algum valor_* diferente de
+--     zero), e recusada aqui, nomeada, para que o credito nao exista nos dois lugares.
 -- ==> PRESSUPOE A 20261228000002 (o livro de creditos, APLICADA em producao: credito_lancamento, estoque_nota_parcela e
 --     estoque_nota_financeiro respondem pela API em 28/12/2026, vazias). A ordem: esta migracao e aplicada ANTES do merge do codigo que a usa
 --     (as rotas /api/creditos/*); sem ela, as rotas respondem 409 com o aviso nomeado, nunca 500.
 --
 -- GUARDA (aborta, nada e alterado): falta a 20261228000002 (o livro, a parcela, o aceite, a funcao do gatilho), a cash_entries sem alguma
--- coluna lida, o bucket comprovantes nao e conferido (o anexo e gravado pela rota com o service_role); uma das tabelas novas ja existe com
+-- coluna lida (inclusive as valor_* do bloco fiscal antigo), o bucket comprovantes nao e conferido (o anexo e gravado pela rota com o service_role); uma das tabelas novas ja existe com
 -- outra forma; o livro ja tem documento_id com outro tipo. Nomeia o banco e o usuario.
 -- VERIFICACAO (aborta): a forma das tabelas novas, RLS ligada, a unica politica (SELECT do tenant), nada a anon/authenticated/PUBLIC,
 -- service_role so SELECT e INSERT, as FKs compostas com o tenant, os indices unicos, a funcao so do service_role e SECURITY INVOKER, a funcao
--- do gatilho SECURITY DEFINER e fechada, e as tabelas novas vazias.
+-- do gatilho SECURITY DEFINER e fechada, as tabelas novas vazias, os tipos de comprovante na lista e o numero e o CNPJ obrigatorios so na nota.
 
 BEGIN;
 
@@ -65,7 +74,7 @@ BEGIN
   END IF;
   IF v_falta IS NULL THEN
     SELECT string_agg(c, ', ') INTO v_falta FROM unnest(ARRAY['tenant_id', 'type', 'amount', 'due_date', 'paid_date', 'installment_group_id', 'installment_number',
-      'is_active', 'reversed_at', 'purchase_invoice_id']) c
+      'is_active', 'reversed_at', 'purchase_invoice_id', 'valor_icms', 'valor_pis', 'valor_cofins', 'valor_ipi', 'valor_cbs', 'valor_ibs']) c
      WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'cash_entries' AND column_name = c);
     IF v_falta IS NOT NULL THEN v_falta := 'public.cash_entries.(' || v_falta || ')'; END IF;
   END IF;
@@ -92,11 +101,13 @@ $guarda$;
 CREATE TABLE IF NOT EXISTS public.documento_fiscal (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-  tipo text NOT NULL CONSTRAINT documento_fiscal_tipo_lista CHECK (tipo IN ('NFE', 'NFSE', 'NF3E', 'NFCOM', 'OUTRO')),
+  -- as notas fiscais (NFE, NFSE, NF3E, NFCOM) e os comprovantes que nao sao nota (FATURA de consumo, BOLETO, CUPOM, RECIBO, OUTRO)
+  tipo text NOT NULL CONSTRAINT documento_fiscal_tipo_lista CHECK (tipo IN ('NFE', 'NFSE', 'NF3E', 'NFCOM', 'FATURA', 'BOLETO', 'CUPOM', 'RECIBO', 'OUTRO')),
   chave text CONSTRAINT documento_fiscal_chave_forma CHECK (chave IS NULL OR chave ~ '^[0-9]{44}$'),
-  numero text NOT NULL CONSTRAINT documento_fiscal_numero_forma CHECK (numero = btrim(numero) AND char_length(numero) BETWEEN 1 AND 60),
+  -- nulo = o comprovante nao tem numero (ausente-vs-falso.md); a nota fiscal sempre tem (documento_fiscal_nota_identificada)
+  numero text CONSTRAINT documento_fiscal_numero_forma CHECK (numero IS NULL OR (numero = btrim(numero) AND char_length(numero) BETWEEN 1 AND 60)),
   serie text CONSTRAINT documento_fiscal_serie_forma CHECK (serie IS NULL OR (serie = btrim(serie) AND char_length(serie) BETWEEN 1 AND 10)),
-  emitente_cnpj text NOT NULL CONSTRAINT documento_fiscal_cnpj_forma CHECK (emitente_cnpj ~ '^([0-9]{11}|[0-9]{14})$'),
+  emitente_cnpj text CONSTRAINT documento_fiscal_cnpj_forma CHECK (emitente_cnpj IS NULL OR emitente_cnpj ~ '^([0-9]{11}|[0-9]{14})$'),
   emitente_nome text CONSTRAINT documento_fiscal_nome_forma CHECK (emitente_nome IS NULL OR char_length(btrim(emitente_nome)) BETWEEN 1 AND 200),
   emitida_em date NOT NULL,
   data_entrada date NOT NULL,
@@ -112,11 +123,14 @@ CREATE TABLE IF NOT EXISTS public.documento_fiscal (
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT documento_fiscal_entrada_depois CHECK (data_entrada >= emitida_em),
   CONSTRAINT documento_fiscal_chave_do_xml CHECK (origem = 'MANUAL' OR chave IS NOT NULL),
+  CONSTRAINT documento_fiscal_nota_identificada CHECK (tipo NOT IN ('NFE', 'NFSE', 'NF3E', 'NFCOM') OR (numero IS NOT NULL AND emitente_cnpj IS NOT NULL)),
   CONSTRAINT documento_fiscal_anexo_com_nome CHECK ((anexo_path IS NULL) = (anexo_nome IS NULL)),
   CONSTRAINT documento_fiscal_id_tenant UNIQUE (id, tenant_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS documento_fiscal_uma_por_chave ON public.documento_fiscal (tenant_id, chave) WHERE chave IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS documento_fiscal_uma_por_numero ON public.documento_fiscal (tenant_id, tipo, emitente_cnpj, coalesce(serie, ''), numero);
+-- o comprovante sem numero ou sem CNPJ nao entra no indice: a duplicidade dele e aviso na tela, nunca bloqueio (dono do produto, 28/12/2026)
+CREATE UNIQUE INDEX IF NOT EXISTS documento_fiscal_uma_por_numero ON public.documento_fiscal (tenant_id, tipo, emitente_cnpj, coalesce(serie, ''), numero)
+  WHERE numero IS NOT NULL AND emitente_cnpj IS NOT NULL;
 
 -- 2. A ligacao de cada lancamento ao documento (um documento_fiscal OU uma nota de material aceita sem financeiro)
 CREATE TABLE IF NOT EXISTS public.despesa_documento (
@@ -148,7 +162,7 @@ $livro$;
 CREATE UNIQUE INDEX IF NOT EXISTS credito_lancamento_um_por_documento ON public.credito_lancamento (documento_id, tributo) WHERE momento = 'ENTRADA' AND documento_id IS NOT NULL;
 
 COMMENT ON TABLE public.documento_fiscal IS
-  'O documento fiscal de uma despesa do Fluxo de Caixa que não é nota de material do estoque (dono do produto, 28/12/2026): NF-e, NFS-e, NF3e, NFCom ou outro. Único por chave e por tipo + CNPJ + série + número. Os créditos dele estão no livro (credito_lancamento.documento_id).';
+  'O documento de uma despesa do Fluxo de Caixa que não é nota de material do estoque (dono do produto, 28/12/2026): NF-e, NFS-e, NF3e, NFCom, ou um comprovante que não é nota (fatura de consumo, boleto, cupom, recibo, outro), este sem número e sem CNPJ se não os tiver. Único por chave e por tipo + CNPJ + série + número, quando os há. Os créditos dele estão no livro (credito_lancamento.documento_id).';
 COMMENT ON TABLE public.despesa_documento IS
   'Cada lançamento (cash_entries) ligado ao seu documento fiscal: documento_fiscal ou uma nota de material aceita sem financeiro (estoque_nota). Sem linha aqui, sem parcela de nota e sem nota de compra antiga, o lançamento é "sem documento" e não gera crédito.';
 COMMENT ON COLUMN public.credito_lancamento.documento_id IS
@@ -175,7 +189,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_tem
 DECLARE
   v_conta record; v_ids uuid[]; v_valores numeric[]; v_pagas date[]; v_soma numeric; v_n int; v_i int; v_ja text; v_doc uuid; v_nota record;
   v_fin record; v_tipo text; v_entrada date; v_teste boolean; v_tributo text; v_valor numeric; v_destacado numeric; v_acum numeric; v_fatia numeric;
-  v_status text; v_creditos jsonb := coalesce(p_doc -> 'creditos', '{}'::jsonb); v_gravados int := 0; v_cnpj text; v_serie text; v_numero text;
+  v_status text; v_creditos jsonb := coalesce(p_doc -> 'creditos', '{}'::jsonb); v_gravados int := 0; v_cnpj text; v_serie text; v_numero text; v_tipo_livro text;
 BEGIN
   -- a conta: despesa ativa, sem estorno, desta empresa; a serie inteira (as parcelas ativas do mesmo grupo), travada ate o fim
   SELECT id, installment_group_id INTO v_conta FROM cash_entries
@@ -195,6 +209,13 @@ BEGIN
   SELECT string_agg(DISTINCT id::text, ', ') INTO v_ja FROM cash_entries WHERE id = ANY (v_ids) AND purchase_invoice_id IS NOT NULL;
   IF v_ja IS NOT NULL THEN
     RAISE EXCEPTION 'a conta ja tem os creditos na nota de compra do Fluxo de Caixa (Fiscal > Creditos), no lancamento %: o credito nao e gravado duas vezes', v_ja USING ERRCODE = '23505';
+  END IF;
+  -- o credito que o bloco fiscal antigo gravou na propria conta (valor_*, o que a DRE le) tambem e nota antiga: fica onde esta
+  SELECT string_agg(DISTINCT id::text, ', ') INTO v_ja FROM cash_entries WHERE id = ANY (v_ids)
+     AND (coalesce(valor_icms, 0) <> 0 OR coalesce(valor_pis, 0) <> 0 OR coalesce(valor_cofins, 0) <> 0 OR coalesce(valor_ipi, 0) <> 0
+          OR coalesce(valor_cbs, 0) <> 0 OR coalesce(valor_ibs, 0) <> 0);
+  IF v_ja IS NOT NULL THEN
+    RAISE EXCEPTION 'a conta ja tem os creditos do bloco fiscal antigo do Fluxo de Caixa, no lancamento %: o credito nao e gravado duas vezes', v_ja USING ERRCODE = '23505';
   END IF;
   SELECT 'NF ' || n.numero || '-' || n.serie INTO v_ja FROM estoque_nota_parcela p JOIN estoque_nota n ON n.id = p.nota_id WHERE p.cash_entry_id = ANY (v_ids) LIMIT 1;
   IF v_ja IS NOT NULL THEN
@@ -243,7 +264,9 @@ BEGIN
   END IF;
 
   -- O DOCUMENTO NOVO
-  v_tipo := p_doc ->> 'tipo'; v_cnpj := p_doc ->> 'emitente_cnpj'; v_serie := nullif(p_doc ->> 'serie', ''); v_numero := p_doc ->> 'numero';
+  v_tipo := p_doc ->> 'tipo'; v_cnpj := nullif(p_doc ->> 'emitente_cnpj', ''); v_serie := nullif(p_doc ->> 'serie', ''); v_numero := nullif(p_doc ->> 'numero', '');
+  -- no livro, o comprovante que nao e nota fiscal e OUTRO (a lista de documento_tipo e a da 20261228000002); o tipo exato fica no documento
+  v_tipo_livro := CASE WHEN v_tipo IN ('NFE', 'NFSE', 'NF3E', 'NFCOM') THEN v_tipo ELSE 'OUTRO' END;
   v_entrada := (p_doc ->> 'data_entrada')::date;
   IF v_creditos ? 'IS' THEN
     RAISE EXCEPTION 'o IS (Imposto Seletivo) nao gera credito: e custo da despesa' USING ERRCODE = '22023';
@@ -262,10 +285,12 @@ BEGIN
   IF v_ja IS NOT NULL THEN
     RAISE EXCEPTION 'o documento ja entrou pelo estoque como a %: vincule a conta a essa nota', v_ja USING ERRCODE = '23505';
   END IF;
-  -- o MESMO documento nao gera credito duas vezes: a recusa nomeada antes dos indices unicos
+  -- o MESMO documento nao gera credito duas vezes: a recusa nomeada antes dos indices unicos (pela chave; ou por tipo + CNPJ + serie + numero,
+  -- quando ha CNPJ e numero: o comprovante sem eles nao e recusado aqui, e o aviso de possivel duplicidade e da tela)
   SELECT d.tipo || ' ' || d.numero || coalesce('-' || d.serie, '') || ' do emitente ' || d.emitente_cnpj INTO v_ja FROM documento_fiscal d
    WHERE d.tenant_id = p_tenant AND (((p_doc ->> 'chave') IS NOT NULL AND d.chave = p_doc ->> 'chave')
-      OR (d.tipo = v_tipo AND d.emitente_cnpj = v_cnpj AND coalesce(d.serie, '') = coalesce(v_serie, '') AND d.numero = v_numero)) LIMIT 1;
+      OR (v_numero IS NOT NULL AND v_cnpj IS NOT NULL AND d.tipo = v_tipo AND d.emitente_cnpj = v_cnpj AND coalesce(d.serie, '') = coalesce(v_serie, '')
+          AND d.numero = v_numero)) LIMIT 1;
   IF v_ja IS NOT NULL THEN
     RAISE EXCEPTION 'documento ja registrado: % (os creditos dele ja estao no livro; o mesmo documento nao gera credito duas vezes)', v_ja USING ERRCODE = '23505';
   END IF;
@@ -278,7 +303,7 @@ BEGIN
 
   -- ICMS, PIS e COFINS: na ENTRADA, apropriados na data de entrada do documento (o credito e do documento; a primeira parcela o carrega)
   INSERT INTO credito_lancamento (tenant_id, tributo, valor, momento, status, competencia, ano_teste, cash_entry_id, documento_tipo, documento_id)
-    SELECT p_tenant, t, (v_creditos ->> t)::numeric, 'ENTRADA', 'APROPRIADO', v_entrada, false, v_ids[1], v_tipo, v_doc
+    SELECT p_tenant, t, (v_creditos ->> t)::numeric, 'ENTRADA', 'APROPRIADO', v_entrada, false, v_ids[1], v_tipo_livro, v_doc
       FROM unnest(ARRAY['ICMS', 'PIS', 'COFINS']) t WHERE v_creditos ? t;
   GET DIAGNOSTICS v_i = ROW_COUNT; v_gravados := v_i;
   -- CBS e IBS: na LIQUIDACAO de cada parcela, a fatia proporcional ao valor dela (a ultima leva a sobra); 2026 e ano de teste
@@ -291,7 +316,7 @@ BEGIN
         IF v_fatia > 0 THEN
           v_status := CASE WHEN v_pagas[v_i] IS NULL THEN 'A_APROPRIAR' ELSE 'APROPRIADO' END;
           INSERT INTO credito_lancamento (tenant_id, tributo, valor, momento, status, competencia, ano_teste, cash_entry_id, documento_tipo, documento_id)
-            VALUES (p_tenant, v_tributo, v_fatia, 'LIQUIDACAO', v_status, v_pagas[v_i], v_teste, v_ids[v_i], v_tipo, v_doc);
+            VALUES (p_tenant, v_tributo, v_fatia, 'LIQUIDACAO', v_status, v_pagas[v_i], v_teste, v_ids[v_i], v_tipo_livro, v_doc);
           v_gravados := v_gravados + 1;
         END IF;
       END LOOP;
@@ -304,7 +329,7 @@ $fn$;
 REVOKE ALL ON FUNCTION public.credito_registrar_documento(uuid, uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.credito_registrar_documento(uuid, uuid, uuid, jsonb) TO service_role;
 COMMENT ON FUNCTION public.credito_registrar_documento(uuid, uuid, uuid, jsonb) IS
-  'A seção Créditos da conta a pagar: liga a conta (a série inteira) ao documento fiscal (novo, ou a nota de material aceita sem financeiro) e grava os créditos no livro pelo momento de cada tributo. Recusa nomeada: conta que já tem documento, documento repetido, IS.';
+  'A seção Créditos da conta a pagar: liga a conta (a série inteira) ao documento (nota fiscal ou comprovante, novo, ou a nota de material aceita sem financeiro) e grava os créditos no livro pelo momento de cada tributo. Recusa nomeada: conta que já tem documento ou crédito de nota antiga, documento repetido (com CNPJ e número, ou a chave), IS.';
 
 -- 5. O gatilho da baixa (20261228000002) passa a cuidar tambem do credito da ENTRADA de um documento_fiscal
 CREATE OR REPLACE FUNCTION public.credito_acompanha_a_baixa()
@@ -402,6 +427,15 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.documento_fiscal) + (SELECT count(*) FROM public.despesa_documento) <> 0 THEN
     RAISE EXCEPTION 'verificacao 14: as tabelas novas deveriam nascer vazias.';
+  END IF;
+  -- os comprovantes que nao sao nota: os quatro tipos na lista, e numero e CNPJ obrigatorios so para a nota fiscal
+  SELECT pg_get_constraintdef(oid) INTO v_txt FROM pg_constraint WHERE conname = 'documento_fiscal_tipo_lista' AND conrelid = 'public.documento_fiscal'::regclass;
+  IF v_txt IS NULL OR v_txt NOT LIKE '%''FATURA''%' OR v_txt NOT LIKE '%''BOLETO''%' OR v_txt NOT LIKE '%''CUPOM''%' OR v_txt NOT LIKE '%''RECIBO''%' THEN
+    RAISE EXCEPTION 'verificacao 15: a lista de tipos do documento nao tem os comprovantes (FATURA, BOLETO, CUPOM, RECIBO): %.', coalesce(v_txt, 'sem a restricao');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'documento_fiscal_nota_identificada' AND conrelid = 'public.documento_fiscal'::regclass)
+     OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'documento_fiscal' AND column_name IN ('numero', 'emitente_cnpj') AND is_nullable = 'NO') THEN
+    RAISE EXCEPTION 'verificacao 16: o numero e o CNPJ do emitente tem de ser opcionais no comprovante e obrigatorios na nota fiscal (documento_fiscal_nota_identificada).';
   END IF;
 END
 $verifica$;
