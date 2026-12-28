@@ -74,7 +74,7 @@ describe('as notas do período com as parcelas', () => {
         ;(global as unknown as { fetch: unknown }).fetch = async () => ({ ok: true, json: async () => ({ podeVerFinanceiro: true, notas: [{
             notaId: 'N1', numero: '123', serie: '1', chave: '3'.repeat(44), emitidaEm: '2026-12-01', dataEntrada: '2026-12-01', valorTotal: 1240, origem: 'XML',
             fornecedor: { id: 'F', cnpj: '11111111000191', razaoSocial: 'Perfis Ficticios Ltda', uf: 'SP' },
-            financeiro: { modo: 'CONTAS_A_PAGAR', valorAPagar: 1240, forma: 'BOLETO', categoria: MP, motivo: null },
+            financeiro: { modo: 'CONTAS_A_PAGAR', valorAPagar: 1240, forma: 'BOLETO', categoria: MP, motivo: null as string | null },
             parcelas: [
                 { parcela: 1, de: 3, duplicata: '001', lancamento: { id: 'L1', vencimento: '2026-12-31', valor: 413.33, pagoEm: '2026-12-30', forma: 'BOLETO', ativo: true } },
                 { parcela: 2, de: 3, duplicata: '002', lancamento: { id: 'L2', vencimento: '2027-01-30', valor: 413.33, pagoEm: null, forma: 'BOLETO', ativo: true } },
