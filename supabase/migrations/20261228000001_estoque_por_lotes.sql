@@ -273,7 +273,7 @@ COMMENT ON TABLE public.estoque_lote IS
 COMMENT ON TABLE public.estoque_movimento IS
   'Os fatos do estoque: ENTRADA (nota XML ou manual), BAIXA (finalização da obra), ESTORNO (reabrir: devolve aos mesmos lotes), AJUSTE_ENTRADA e AJUSTE_SAIDA (inventário, com motivo). Imutável; saldo negativo permitido.';
 COMMENT ON COLUMN public.estoque_item.codigo_ligado IS
-  'O código da tabela de preço que o cálculo fotografa (orcamentista_orcamento_item_material.codigo_na_tabela), comparado cru: a ponte da baixa da produção. Nulo = sem ligação.';
+  'O código da tabela de preço que o cálculo fotografa (o codigo_na_tabela da linha de material do cálculo), comparado cru: a ponte da baixa da produção. Nulo = sem ligação.';
 COMMENT ON COLUMN public.estoque_nota.regime IS 'O regime tributário da empresa no dia da entrada (o crédito é fato histórico).';
 
 -- RLS e privilegios das oito tabelas

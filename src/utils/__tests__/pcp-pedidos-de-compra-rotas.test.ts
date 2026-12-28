@@ -67,8 +67,8 @@ jest.mock('@/lib/get-caller-tenant', () => ({
 }))
 const relatorio = jest.fn()
 jest.mock('@/lib/atendimentos-ia/relatorio-de-materiais-servidor', () => ({ lerRelatorioDeMateriais: (...a: unknown[]) => relatorio(...a),
-    coletarMateriais: async () => ({ itens: [], itensSemCalculo: [], materiais: [], linhas: [] }) }))
-jest.mock('@/lib/atendimentos-ia/barras-do-pedido-servidor', () => ({ coletarBarras: async () => ({ calculados: [], itensSemCalculo: [], itensSemPecas: [], pecas: [] }) }))
+    coletarMateriais: async (): Promise<unknown> => ({ itens: [], itensSemCalculo: [], materiais: [], linhas: [] }) }))
+jest.mock('@/lib/atendimentos-ia/barras-do-pedido-servidor', () => ({ coletarBarras: async (): Promise<unknown> => ({ calculados: [], itensSemCalculo: [], itensSemPecas: [], pecas: [] }) }))
 jest.mock('@/utils/pcp/datas-do-pcp', () => ({ ...jest.requireActual('@/utils/pcp/datas-do-pcp'), hojeEmSaoPaulo: () => '2026-12-24' }))
 
 /* eslint-disable @typescript-eslint/no-require-imports */

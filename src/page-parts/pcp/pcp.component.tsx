@@ -318,7 +318,7 @@ function EditarFim({ venda, aoGravarFim, aoFechar }: { venda: PedidoDaVenda; aoG
 
 /** Gravar o item adicional de um pedido (a descrição e as datas): devolve nulo quando gravou, ou a recusa nomeada. */
 /** Finalizar (true) ou reabrir (false) a produção de uma obra; devolve a recusa, ou nulo. */
-export type AoFinalizar = (vendaId: string, finalizada: boolean) => Promise<string | null>
+export type AoFinalizar = (vendaId: string, finalizada: boolean, data?: string | null) => Promise<string | null>
 export type AoGravarAdicional = (vendaId: string, item: { descricao: string; limiteCompra: string; limiteRecebimento: string | null }) => Promise<string | null>
 
 /**
@@ -357,15 +357,30 @@ function EditarAdicional({ vendaId, atual, aoGravar, aoFechar }: { vendaId: stri
  * e aí vai para finalizados"). Marcar abre a confirmação, que diz o que ainda não está na empresa ("Faltam: Vidro, Ferragens.") e deixa
  * finalizar: confirmar grava (a caixa fica marcada e o pedido vai para Finalizados); cancelar, ou a recusa da rota, desmarca.
  */
-function CaixaDeFinalizar({ venda, faltam, aoFinalizar }: { venda: PedidoDaVenda; faltam: string[]; aoFinalizar: AoFinalizar }) {
+type BaixaPrevista = { estrutura: boolean; aviso?: string; frase: string | null; itens: Array<{ itemId: string; codigo: string; quantidade: number; descricao: string | null; unidade: string | null }>; itensSemCalculo: string[] }
+const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+
+/**
+ * A DATA e a BAIXA DO ESTOQUE na confirmação (dono do produto, 28/12/2026): "O pop-up de finalizar ganha um campo de DATA (padrão hoje, editável
+ * para o passado)" e "a confirmação lista 'N materiais sem cadastro: códigos…' e deixa finalizar". `real` falso (o modo exemplo): nada é lido.
+ */
+function CaixaDeFinalizar({ venda, faltam, aoFinalizar, real = true }: { venda: PedidoDaVenda; faltam: string[]; aoFinalizar: AoFinalizar; real?: boolean }) {
     const [marcada, setMarcada] = useState(false)
     const [confirmando, setConfirmando] = useState(false)
     const [gravando, setGravando] = useState(false)
     const [erro, setErro] = useState<string | null>(null)
+    const [data, setData] = useState(hojeSP())
+    const [baixa, setBaixa] = useState<BaixaPrevista | null>(null)
     const cancelar = () => { setConfirmando(false); setMarcada(false); setErro(null) }
+    const abrir = () => {
+        setMarcada(true); setConfirmando(true); setData(hojeSP()); setBaixa(null)
+        if (!real || typeof fetch !== 'function') return
+        fetch(`/api/producao/pcp/baixa-previa?vendaId=${venda.vendaId}`).then((r) => (r.ok ? r.json() : null)).then((j: BaixaPrevista | null) => setBaixa(j && Array.isArray(j.itens) && Array.isArray(j.itensSemCalculo) ? j : null)).catch(() => setBaixa(null))
+    }
     const confirmar = async () => {
+        if (data > hojeSP()) { setErro('A data da finalização não pode estar no futuro.'); return }
         setGravando(true)
-        const r = await aoFinalizar(venda.vendaId, true)
+        const r = await aoFinalizar(venda.vendaId, true, data)
         setGravando(false)
         if (r) { setErro(r); return }
         setErro(null)
@@ -374,12 +389,23 @@ function CaixaDeFinalizar({ venda, faltam, aoFinalizar }: { venda: PedidoDaVenda
     return (
         <>
             <Checkbox checked={marcada} aria-label={`${ROTULO_FINALIZAR}: ${venda.cliente ?? 'cliente não informado'}`} data-caixa-finalizar={venda.vendaId}
-                onChange={(e) => { if (e.target.checked && !marcada) { setMarcada(true); setConfirmando(true) } }} />
-            <Modal open={confirmando} onCancel={cancelar} onOk={confirmar} okText="Finalizar" cancelText="Cancelar" confirmLoading={gravando} width={420} destroyOnClose
+                onChange={(e) => { if (e.target.checked && !marcada) abrir() }} />
+            <Modal open={confirmando} onCancel={cancelar} onOk={confirmar} okText="Finalizar" cancelText="Cancelar" confirmLoading={gravando} width={460} destroyOnClose
                 okButtonProps={{ 'data-confirma-finalizar': venda.vendaId } as Record<string, string>} cancelButtonProps={{ 'data-cancela-finalizar': venda.vendaId } as Record<string, string>}
                 title={perguntaDeFinalizar(venda.cliente)}>
                 <div data-confirmar-finalizar={venda.vendaId}>
                     <span data-faltam="">{fraseDasQueFaltam(faltam)}</span>
+                    <label style={{ display: 'block', marginTop: 10 }}>Data da finalização (a baixa do estoque){' '}
+                        <Input type="date" value={data} max={hojeSP()} onChange={(e) => setData(e.target.value)} data-data-da-finalizacao="" style={{ width: 170 }} />
+                    </label>
+                    {baixa && !baixa.estrutura && baixa.aviso ? <span data-aviso-do-estoque="" style={{ display: 'block', marginTop: 6, color: '#faad14' }}>{baixa.aviso}</span> : null}
+                    {baixa && baixa.estrutura ? (
+                        <span data-baixa-prevista="" style={{ display: 'block', marginTop: 6 }}>
+                            {baixa.itens.length ? `Baixa do estoque: ${baixa.itens.length} item(ns).` : 'Nenhum item do estoque ligado aos materiais desta obra.'}
+                            {baixa.frase ? <span data-materiais-sem-cadastro="" style={{ display: 'block', marginTop: 4, color: '#faad14' }}>{baixa.frase}</span> : null}
+                            {baixa.itensSemCalculo.length ? <span style={{ display: 'block', marginTop: 4 }}>Sem cálculo de materiais (não baixam): {baixa.itensSemCalculo.join(', ')}.</span> : null}
+                        </span>
+                    ) : null}
                     {erro && <span data-erro-de-finalizar="" style={{ display: 'block', marginTop: 6, color: '#f87171' }}>{erro}</span>}
                 </div>
             </Modal>
@@ -519,7 +545,7 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
             title: <Tooltip title={ROTULO_FINALIZAR}><span data-cabecalho-finalizar="" aria-label={ROTULO_FINALIZAR} style={{ fontSize: 11, color: '#16a34a' }}>✓</span></Tooltip>,
             key: 'finalizar', width: LARGURA_DA_CAIXA_DE_FINALIZAR, fixed: 'right' as const, align: 'center' as const, className: 'pcp-coluna-finalizar',
             onCell: () => ({ style: { padding: 0 } }),
-            render: (_: unknown, v: PedidoDaVenda) => podeFinalizar ? <CaixaDeFinalizar venda={v} faltam={categoriasQueFaltam(v.celulas, (c) => rotuloDe.get(c) ?? c)} aoFinalizar={aoFinalizar} /> : null,
+            render: (_: unknown, v: PedidoDaVenda) => podeFinalizar ? <CaixaDeFinalizar venda={v} faltam={categoriasQueFaltam(v.celulas, (c) => rotuloDe.get(c) ?? c)} aoFinalizar={aoFinalizar} real={pdfReal} /> : null,
         }]),
     ]
     return (

@@ -45,7 +45,7 @@ function cliente() {
             q.in = (c: string, v: unknown[]) => { filtros.push(['in', c, v]); return q }
             q.is = (c: string, v: unknown) => { filtros.push(['is', c, v]); return q }
             q.lte = (c: string, v: unknown) => { filtros.push(['lte', c, v]); return q }
-            q.single = () => rodar().then((r) => ({ data: (r.data as Linha[])[0] ?? null, error: null }))
+            q.single = () => rodar().then((r) => ({ data: (r.data as Linha[])[0] ?? null, error: null as unknown }))
             q.maybeSingle = q.single
             q.upsert = () => Promise.resolve({ error: null })
             q.then = (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => rodar().then(ok, erro)
@@ -59,7 +59,7 @@ function registrarNota(a: Linha) {
     const nota = a.p_nota as Linha & { fornecedor: Linha; itens: Array<Linha & { ligacao: Linha & { novo?: Linha } }> }
     const tenant = a.p_tenant
     const db = estado.db
-    if (nota.chave && (db.estoque_nota ?? []).some((n) => n.tenant_id === tenant && n.chave === nota.chave)) return { data: null, error: { code: '23505', message: `nota ja importada: chave ${nota.chave}` } }
+    if (nota.chave && (db.estoque_nota ?? []).some((n) => n.tenant_id === tenant && n.chave === nota.chave)) return { data: null as unknown, error: { code: '23505', message: `nota ja importada: chave ${nota.chave}` } as unknown }
     let f = (db.estoque_fornecedor ??= []).find((x) => x.tenant_id === tenant && x.cnpj === nota.fornecedor.cnpj)
     if (!f) { f = { id: novoId(), tenant_id: tenant, cnpj: nota.fornecedor.cnpj }; db.estoque_fornecedor.push(f) }
     const notaId = novoId()
@@ -72,7 +72,7 @@ function registrarNota(a: Linha) {
                 item: { id: item!.id, descricao: item!.descricao, unidade_estoque: item!.unidade_estoque } })
         }
     }
-    return { data: { nota_id: notaId, lotes: nota.itens.length }, error: null }
+    return { data: { nota_id: notaId, lotes: nota.itens.length } as unknown, error: null as unknown }
 }
 
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: cliente() }))
@@ -232,7 +232,7 @@ describe('a BAIXA na finalização da obra', () => {
             { codigo: 'VIN04', codigo_na_tabela: 'VIN04', descricao: 'VIDRO 4', unidade_compra: 'M2', consumo_item: 2.5, caminho: 'vidro', custo_bruto_material: 1, custo_liquido_material: 1 },
             { codigo: '8432/WOLFF', codigo_na_tabela: '8432', descricao: 'CALCO', unidade_compra: 'UN', consumo_item: 8, caminho: 'insumo', custo_bruto_material: 1, custo_liquido_material: 1 },
         ] })
-        const peca = { codigo: '9641', perfil: 'HF88/WOLFF', descricao: 'MARCO', corte: '45/45', posicao: null, comprimento_barra_mm: 6000, serra_mm: 5, item: 1, tipologia: 'DP-02', cor: 'BRANCO' }
+        const peca = { codigo: '9641', perfil: 'HF88/WOLFF', descricao: 'MARCO', corte: '45/45', posicao: null as string | null, comprimento_barra_mm: 6000, serra_mm: 5, item: 1, tipologia: 'DP-02', cor: 'BRANCO' }
         barras.mockResolvedValue({ calculados: [], itensSemCalculo: [], itensSemPecas: [], pecas: [{ ...peca, comprimento_mm: 2400, quantidade: 2 }, { ...peca, comprimento_mm: 1200, quantidade: 2 }] })
     })
     it('finalizar chama a função da obra + baixa com a DATA escolhida, o perfil em BARRAS inteiras, o vidro em m², o cálculo congelado e a pendência', async () => {

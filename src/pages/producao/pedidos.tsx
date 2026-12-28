@@ -79,9 +79,9 @@ export default function Pedidos() {
         }
     }, [carregar])
     // FINALIZAR / REABRIR a produção (27/12/2026): a obra sai do quadro para a aba Finalizados (e volta)
-    const aoFinalizar = useCallback(async (vendaId: string, finalizada: boolean): Promise<string | null> => {
+    const aoFinalizar = useCallback(async (vendaId: string, finalizada: boolean, data?: string | null): Promise<string | null> => {
         try {
-            const r = await fetch('/api/producao/pcp/finalizar-producao', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vendaId, finalizada }) })
+            const r = await fetch('/api/producao/pcp/finalizar-producao', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ? { vendaId, finalizada, data } : { vendaId, finalizada }) })
             const c = await r.json().catch(() => ({}))
             if (!r.ok) return c.error ?? `Falha ao gravar a finalização (${r.status}).`
             await carregar()

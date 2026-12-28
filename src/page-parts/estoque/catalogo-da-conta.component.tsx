@@ -31,7 +31,7 @@ const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 /** A chave que liga o código do motor ao material: sem o sufixo "/FORNECEDOR", sem espaços, em caixa alta. */
 export const chaveDaReferencia = (codigo: string) => codigo.replace(/\/[A-Z0-9 ]+$/i, '').replace(/\s+/g, '').toUpperCase()
 
-const SALDO_NAO_LANCADO = 'Saldo não lançado para este componente.'
+const SALDO_NAO_LANCADO = 'Sem item do estoque ligado a este código (ligue em Movimentações).'
 const HISTORICO_POR_VIR = 'Ainda não existe: entra com a entrada de nota (pelo código do fornecedor) e a baixa da produção (pela relação de materiais da tipologia).'
 const AVISO_SO_LEITURA = 'Pré-visualização: a edição (preço, créditos, código do fornecedor e tempo) entra na próxima etapa, com histórico de alteração.'
 
@@ -97,12 +97,32 @@ function ValorDoCredito({ m, campo }: { m: MaterialDaConta; campo: 'pct' | 'liqu
  * código do sistema, descrição, código do fornecedor, fornecedor; depois bruto, créditos, não creditáveis, custo líquido e, por
  * último, a quantidade em estoque. A tabela cabe na largura (sem rolagem horizontal); a linha, ou o botão no fim, abre o componente.
  */
+/**
+ * O SALDO DO ESTOQUE na coluna Quantidade (dono do produto, 28/12/2026: "a coluna Quantidade passa a ler o saldo do item ligado ao código. Sem
+ * ligação, continua '—'"). A ligação é o código da tabela de preço gravado no item do estoque (`codigo_ligado`), comparado CRU com o código do
+ * fornecedor da linha. O saldo negativo aparece em vermelho.
+ */
+export type SaldoDoCodigo = { quantidade: number; unidade: string }
+export function useSaldosDoEstoque(): Record<string, SaldoDoCodigo> {
+    const [saldos, setSaldos] = useState<Record<string, SaldoDoCodigo>>({})
+    useEffect(() => {
+        if (typeof fetch !== 'function') return
+        fetch('/api/estoque/saldos').then((r) => (r.ok ? r.json() : { saldos: {} })).then((j: { saldos?: Record<string, SaldoDoCodigo> }) => setSaldos(j.saldos ?? {})).catch(() => setSaldos({}))
+    }, [])
+    return saldos
+}
+export function SaldoDoComponente({ saldo }: { saldo: SaldoDoCodigo | undefined }) {
+    if (!saldo) return <Tooltip title={SALDO_NAO_LANCADO}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip>
+    return <span data-saldo-do-componente="" style={{ color: saldo.quantidade < 0 ? '#ff7875' : undefined }}>{saldo.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {saldo.unidade}</span>
+}
+
 export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: MateriaisDaConta | null; carregando: boolean; erro: string | null }) {
     const [fornecedor, setFornecedor] = useState<string | undefined>()
     const [categoria, setCategoria] = useState<string | undefined>()
     const [familia, setFamilia] = useState<string | undefined>()
     const [busca, setBusca] = useState('')
     const [detalhe, setDetalhe] = useState<MaterialDaConta | null>(null)
+    const saldos = useSaldosDoEstoque()
 
     const materiais = useMemo(() => dados?.materiais ?? [], [dados])
     const filtrados = useMemo(() => {
@@ -143,7 +163,7 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
         { title: 'Créditos', key: 'creditoPct', width: 95, align: 'right', render: (_, m) => <ValorDoCredito m={m} campo="pct" /> },
         { title: 'Não creditáveis', key: 'nc', width: 95, align: 'right', render: (_, m) => pct(naoCreditaveisPct(m)) },
         { title: 'Custo líquido', key: 'custoLiquido', width: 125, align: 'right', render: (_, m) => <ValorDoCredito m={m} campo="liquido" /> },
-        { title: 'Quantidade', key: 'estoque', width: 90, align: 'right', render: () => <Tooltip title={SALDO_NAO_LANCADO}><Typography.Text type="secondary">{NADA}</Typography.Text></Tooltip> },
+        { title: 'Quantidade', key: 'estoque', width: 90, align: 'right', render: (_, m) => <SaldoDoComponente saldo={saldos[m.codigoFornecedor]} /> },
         {
             title: '', key: 'acoes', width: 48,
             render: (_, m) => (
@@ -198,13 +218,13 @@ export function MateriaisDaContaTab({ dados, carregando, erro }: { dados: Materi
             ) : null}
             </div>
             <Drawer open={detalhe !== null} onClose={() => setDetalhe(null)} width={larguraDoPainel()} title={detalhe ? `${detalhe.referencia ?? detalhe.codigoFornecedor} — ${detalhe.descricao ?? ''}` : ''}>
-                {detalhe ? <FichaDoMaterial m={detalhe} /> : null}
+                {detalhe ? <FichaDoMaterial m={detalhe} saldo={saldos[detalhe.codigoFornecedor]} /> : null}
             </Drawer>
         </div>
     )
 }
 
-function FichaDoMaterial({ m }: { m: MaterialDaConta }) {
+function FichaDoMaterial({ m, saldo }: { m: MaterialDaConta; saldo?: SaldoDoCodigo }) {
     return (
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
             <Alert type="info" showIcon message={AVISO_SO_LEITURA} />
@@ -240,7 +260,7 @@ function FichaDoMaterial({ m }: { m: MaterialDaConta }) {
                 <Descriptions.Item label="Custo líquido"><ValorDoCredito m={m} campo="liquido" /></Descriptions.Item>
             </Descriptions>
             <Descriptions size="small" column={1} bordered title="Estoque">
-                <Descriptions.Item label="Quantidade atual">{SALDO_NAO_LANCADO}</Descriptions.Item>
+                <Descriptions.Item label="Quantidade atual"><SaldoDoComponente saldo={saldo} /></Descriptions.Item>
                 <Descriptions.Item label="Histórico (entradas e saídas)">{HISTORICO_POR_VIR}</Descriptions.Item>
             </Descriptions>
         </Space>
