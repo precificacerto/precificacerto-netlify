@@ -13,7 +13,7 @@ PT = 'src/lib/creditos/porta-dos-creditos.ts'; DS = 'src/utils/creditos/document
 CI = 'src/page-parts/creditos/creditos-de-impostos.component.tsx'; AD = 'src/components/creditos/aviso-de-duplicidade.component.tsx'
 CP = 'src/utils/estoque/condicao-de-pagamento.ts'
 M = [
- ('C1 o CBS na entrada', CD, T1, "COFINS: 'ENTRADA', CBS: 'LIQUIDACAO', IBS: 'LIQUIDACAO' }", "COFINS: 'ENTRADA', CBS: 'ENTRADA', IBS: 'LIQUIDACAO' }"),
+ ('C1 o CBS na entrada', CD, T1, "COFINS: 'ENTRADA', CBS: 'LIQUIDACAO', IBS: 'LIQUIDACAO',", "COFINS: 'ENTRADA', CBS: 'ENTRADA', IBS: 'LIQUIDACAO',"),
  ('C2 o ICMS de 2026 vira teste', CD, T1+T2, "return (tributo === 'CBS' || tributo === 'IBS') && !!emitidaEm", "return !!emitidaEm"),
  ('C3 o PIS lido na bandeira do ICMS', CD, T1, "PIS: 'PIS_COFINS', COFINS: 'PIS_COFINS'", "PIS: 'ICMS', COFINS: 'PIS_COFINS'"),
  ('C4 o vedado nao e recusado', CD, T1, "    if (vedados.length) return", "    if (false) return"),
@@ -38,7 +38,7 @@ M = [
  ('C23 sem documento abre as linhas', DS, T2, "export const linhasHabilitadas = (d: DocumentoDaSecao) => d.modo === 'MANUAL' || d.modo === 'XML'", "export const linhasHabilitadas = (d: DocumentoDaSecao) => !!d"),
  ('C24 o vedado fica aberto', SC, T2, "const desabilitada = !habilitadas || l.vedado", "const desabilitada = !habilitadas"),
  ('C25 o aviso some', SC, T2, "type=\"warning\" showIcon message={AVISO_SEM_DOCUMENTO} description={AVISO_DEVERIA_HAVER_NOTA}", "type=\"warning\" showIcon message=\"\" description={AVISO_DEVERIA_HAVER_NOTA}"),
- ('C26 2026 sem a marca na tela', CI, T2, "const tem2026 = quadro.anoTesteNoPeriodo.length > 0", "const tem2026 = false && quadro.anoTesteNoPeriodo.length > 0"),
+ ('C26 2026 sem a marca na tela', CI, T2, "            {tem2026 && (", "            {false && ("),
  ('C27 o clique nao mostra a origem', CI, T2, "linhas={aberto.map((id) => porId.get(id)).filter((l): l is LinhaComOrigem => !!l)}", "linhas={[]}"),
  ('C28 o vinculo esquece que ja tem documento', AD, T2, "jaTemDocumento: !!alvo.referencia })", "jaTemDocumento: false })"),
 ]

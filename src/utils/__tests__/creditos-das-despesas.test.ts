@@ -63,6 +63,12 @@ describe('o momento, a matriz, o rateio e o ano de teste', () => {
         expect(conferirPelaMatriz({ ICMS: 30, CBS: 10 }, m)).toEqual({ ok: true })
     })
 
+    it('Lucro Presumido, revenda: o ICMS credita por padrão e o PIS/COFINS não (cumulativo); PIS e COFINS seguem a mesma bandeira', () => {
+        const m = matrizDaDespesa('LUCRO_PRESUMIDO', 'REVENDA', 'REVENDA')
+        if ('recusa' in m) throw new Error(m.recusa)
+        expect(m.linhas.map((l) => `${l.tributo}:${l.padrao}:${l.vedado}`)).toEqual(['ICMS:true:false', 'PIS:false:false', 'COFINS:false:false', 'CBS:true:false', 'IBS:true:false'])
+    })
+
     it('o Simples Híbrido veda ICMS e PIS/COFINS e deixa CBS e IBS', () => {
         const m = matrizDaDespesa('SIMPLES_HIBRIDO', 'REVENDA', 'USO_CONSUMO')
         if ('recusa' in m) throw new Error(m.recusa)
