@@ -456,6 +456,7 @@ const rotaSemSaidas = require('@/pages/api/sped/sem-saidas').default as Rota
 const rotaSaidasNoEstoque = require('@/pages/api/sped/saidas-no-estoque').default as Rota
 const rotaMovimentacoes = require('@/pages/api/estoque/movimentacoes').default as Rota
 const { estornarNotaDeSaida } = require('@/lib/estoque/saidas-no-estoque') as typeof import('@/lib/estoque/saidas-no-estoque')
+const { movimentosPorItem } = require('@/lib/estoque/estoque-servidor') as typeof import('@/lib/estoque/estoque-servidor')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 describe('as saídas do mês (importar o XML, declarar sem saídas) e a apuração', () => {
@@ -611,6 +612,8 @@ describe('as saídas no estoque: a NF-e de saída baixa só a mercadoria classif
         await classificar('MERC-9', 'ESTOQUE', MERC)
         expect((estado.db.estoque_saida as Linha[]).map((x) => [x.codigo, x.classe, x.item_id, x.quantidade])).toEqual([['J-1', 'OBRA', null, null], ['FRETE', 'SEM_ESTOQUE', null, null], ['MERC-9', 'ESTOQUE', MERC, 12]])
         expect(estado.db.estoque_movimento.filter((m) => m.tipo === 'BAIXA').map((m) => m.id)).toEqual(['m3', 'm4'])
+        // só a mercadoria vira movimento do estoque (a obra e o frete não são fatos de nenhum item)
+        expect([...(await movimentosPorItem(T, '2026-11-30')).keys()].sort()).toEqual([MERC, PERFIL, VIDRO].sort())
         // "Aplicar de novo" não manda de novo ao banco o que já está aplicado
         const de = await chamar(rotaSaidasNoEstoque, 'POST', { acao: 'aplicar', competencia: '2026-11' })
         expect(de.corpo).toEqual({ resultado: [] })

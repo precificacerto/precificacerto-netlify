@@ -162,7 +162,7 @@ DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; UA uuid := 'a00
   ELSE RAISE EXCEPTION 'FALHOU caso 8: recusa %, %', v_ok, r; END IF;
 END $c$;
 
--- CASO 9: o mes fechado recusa a baixa retroativa (o gatilho da 20261229000100, a mesma mensagem), e nada entra
+-- CASO 9: o mes fechado recusa a baixa retroativa (o gatilho da 20261229000100, a mesma mensagem), e nada entra; o produto da obra entra
 DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; UA uuid := 'a0000000-0000-0000-0000-000000000001'; v_n int; BEGIN
   PERFORM public.estoque_classificar_saida(A, UA, 'OUT-1', 'ESTOQUE', pg_temp.item(A, 'ITEM OUT FICTICIO'), 'OUT');
   PERFORM public.estoque_fechar_mes(A, UA, '2026-10-01', pg_temp.contagem(A, '2026-10-31', true), pg_temp.saldos(A, '2026-10-31', true));
@@ -171,9 +171,11 @@ DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; UA uuid := 'a00
     PERFORM public.estoque_registrar_saida(A, UA, (SELECT id FROM public.sped_nota_saida WHERE tenant_id = A AND numero = '190'), pg_temp.it(1, 'OUT-1', '2026-10-28', 1, 'UN', 1));
     RAISE EXCEPTION 'FALHOU caso 9: a saida entrou em outubro fechado';
   EXCEPTION WHEN invalid_parameter_value THEN
+    -- o produto da obra nao move o saldo: a classificacao dele entra mesmo no mes fechado
+    PERFORM public.estoque_registrar_saida(A, UA, (SELECT id FROM public.sped_nota_saida WHERE tenant_id = A AND numero = '190'), pg_temp.it(2, 'ESQ-JANELA', '2026-10-28', 1, 'UN', NULL));
     IF SQLERRM = 'mes fechado: o movimento de 28/10/2026 cai no estoque fechado ate 31/10/2026; reabra o mes (administrador, com o motivo) antes de lancar'
-       AND (SELECT count(*) FROM public.estoque_saida) = v_n
-    THEN RAISE NOTICE 'ok: caso 9 — o mes fechado recusa a saida retroativa com a mensagem existente, e nada entra';
+       AND (SELECT count(*) FROM public.estoque_saida) = v_n + 1 AND (SELECT classe FROM public.estoque_saida WHERE data = '2026-10-28') = 'OBRA'
+    THEN RAISE NOTICE 'ok: caso 9 — o mes fechado recusa a saida retroativa com a mensagem existente (e a da obra, que nao move saldo, entra)';
     ELSE RAISE EXCEPTION 'FALHOU caso 9: %', SQLERRM; END IF;
   END;
 END $c$;
@@ -217,26 +219,29 @@ DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; UA uuid := 'a00
   BEGIN PERFORM public.estoque_estornar_saida(A, UA, v_obra, '2026-11-28', 'nota cancelada'); EXCEPTION WHEN invalid_parameter_value THEN v_ok := v_ok + 1; END;
   BEGIN PERFORM public.estoque_estornar_saida('14363adf-857e-48fe-9b18-1bceb7856ee9', 'b0000000-0000-0000-0000-000000000001', v_s, '2026-11-28', 'nota cancelada');
   EXCEPTION WHEN insufficient_privilege THEN v_ok := v_ok + 1; END;
-  r := public.estoque_estornar_saida(A, UA, v_s, '2026-11-28', 'nota cancelada na SEFAZ');
+  r := public.estoque_estornar_saida(A, UA, v_s, '2026-11-26', 'nota cancelada na SEFAZ');
   BEGIN PERFORM public.estoque_estornar_saida(A, UA, v_s, '2026-11-29', 'de novo'); EXCEPTION WHEN unique_violation THEN v_ok := v_ok + 1; END;
+  -- o estorno volta ao saldo: 6 + 12 = 18 disponiveis em 27/11, e a saida de 16 cabe
+  PERFORM public.estoque_registrar_saida(A, UA, (SELECT id FROM public.sped_nota_saida WHERE tenant_id = A AND numero = '202'), pg_temp.it(2, 'MX-001', '2026-11-27', 16, 'UN', 1));
   IF v_ok = 5 AND (r ->> 'quantidade')::numeric = 12 AND (SELECT count(*) FROM public.estoque_saida_estorno WHERE tenant_id = A) = 1
      AND (SELECT item_id FROM public.estoque_saida_estorno WHERE tenant_id = A) = pg_temp.item(A, 'MERCADORIA MX FICTICIA')
-  THEN RAISE NOTICE 'ok: caso 12 — o estorno devolve os 12 UN (uma vez, com motivo, nunca antes da saida, so da empresa); a classe OBRA nao tem estorno';
+     AND (SELECT count(*) FROM public.estoque_saida WHERE tenant_id = A AND data = '2026-11-27' AND quantidade = 16) = 1
+  THEN RAISE NOTICE 'ok: caso 12 — o estorno devolve os 12 UN ao saldo (uma vez, com motivo, nunca antes da saida, so da empresa): a saida de 16 em 27/11 cabe; a classe OBRA nao tem estorno';
   ELSE RAISE EXCEPTION 'FALHOU caso 12: recusas % de 5, %', v_ok, r; END IF;
 END $c$;
 
--- CASO 13: o fechamento de novembro conta e soma as saidas: sem elas na contagem (40001) ou no saldo (22023) e recusado; com elas, MX = 18
--- (20 de entrada - 12 da NF 201 + 12 do estorno - 2 da NF 204): a base do K200/H010 reflete a saida
+-- CASO 13: o fechamento de novembro conta e soma as saidas: sem elas na contagem (40001) ou no saldo (22023) e recusado; com elas, MX = 2
+-- (20 de entrada - 12 da NF 201 - 2 da NF 204 + 12 do estorno - 16 da NF 202): a base do K200/H010 reflete a saida
 DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; UA uuid := 'a0000000-0000-0000-0000-000000000001'; v_ok int := 0; r jsonb; BEGIN
   BEGIN PERFORM public.estoque_fechar_mes(A, UA, '2026-11-01', pg_temp.contagem(A, '2026-11-30', false), pg_temp.saldos(A, '2026-11-30', true));
   EXCEPTION WHEN serialization_failure THEN v_ok := v_ok + 1; END;
   BEGIN PERFORM public.estoque_fechar_mes(A, UA, '2026-11-01', pg_temp.contagem(A, '2026-11-30', true), pg_temp.saldos(A, '2026-11-30', false));
   EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM LIKE 'o saldo enviado difere da soma dos movimentos: %' THEN v_ok := v_ok + 1; END IF; END;
   r := public.estoque_fechar_mes(A, UA, '2026-11-01', pg_temp.contagem(A, '2026-11-30', true), pg_temp.saldos(A, '2026-11-30', true));
-  IF v_ok = 2 AND (r ->> 'movimentos')::int = pg_temp.contagem(A, '2026-11-30', false) + 3
+  IF v_ok = 2 AND (r ->> 'movimentos')::int = pg_temp.contagem(A, '2026-11-30', false) + 4
      AND (SELECT s.quantidade FROM public.estoque_fechamento_saldo s JOIN public.estoque_fechamento f ON f.id = s.fechamento_id
-           WHERE f.tenant_id = A AND f.competencia = '2026-11-01' AND s.item_id = pg_temp.item(A, 'MERCADORIA MX FICTICIA')) = 18
-  THEN RAISE NOTICE 'ok: caso 13 — o fechamento de novembro conta (3 fatos de saida) e soma as saidas: MX congelado em 18 (o K200/H010 reflete a NF de saida)';
+           WHERE f.tenant_id = A AND f.competencia = '2026-11-01' AND s.item_id = pg_temp.item(A, 'MERCADORIA MX FICTICIA')) = 2
+  THEN RAISE NOTICE 'ok: caso 13 — o fechamento de novembro conta (4 fatos de saida) e soma as saidas: MX congelado em 2 (o K200/H010 reflete a NF de saida)';
   ELSE RAISE EXCEPTION 'FALHOU caso 13: % de 2, %', v_ok, r; END IF;
 END $c$;
 
