@@ -17,7 +17,8 @@ RA = 'src/utils/nfe/rascunho-da-nfe.ts'; X = 'src/utils/nfe/xml-da-nfe.ts'; VA =
 API = 'src/pages/api/fiscal/'; BL = 'src/page-parts/clientes/bloco-fiscal-do-cliente.component.tsx'; CFG = 'src/page-parts/fiscal/configuracao-fiscal.component.tsx'
 M = [
  ('I1 o SP sem o 2º verificador', IE, RG, "?? confere((soma(d, [3, 2, 10, 9, 8, 7, 6, 5, 4, 3, 2]) % 11) % 10, d, 11, 'o 2º dígito verificador'),", ","),
- ('I2 o RS com o resto trocado', IE, RG, "    RS: (d) => tamanho(d, 10) ?? confere(onzeMenos(", "    RS: (d) => tamanho(d, 10) ?? confere(mod11("),
+ # (a 1ª bateria trocava onzeMenos por mod11 no RS: as duas dão 0 no resto 0 e no resto 1 — mutante EQUIVALENTE, trocado por este)
+ ('I2 o RS com o 1º peso trocado', IE, RG, "    RS: (d) => tamanho(d, 10) ?? confere(onzeMenos(soma(d, [2, 9, 8, 7, 6, 5, 4, 3, 2])), d, 9),", "    RS: (d) => tamanho(d, 10) ?? confere(onzeMenos(soma(d, [3, 9, 8, 7, 6, 5, 4, 3, 2])), d, 9),"),
  ('I3 o MG sem somar os algarismos', IE, RG, "return t + Math.floor(p / 10) + (p % 10) }, 0)", "return t + p }, 0)"),
  ('I4 a BA com o módulo trocado', IE, RG, "const modulo10 = ['0', '1', '2', '3', '4', '5', '8'].includes(chave)", "const modulo10 = true"),
  ('I5 a IE sem conferir o tamanho', IE, RG, "const tamanho = (d: string, ...t: number[]) => (t.includes(d.length) ? null :", "const tamanho = (d: string, ...t: number[]) => (true ? null :"),
@@ -45,13 +46,13 @@ M = [
  ('N1 o CFOP escolhido ignorado', RA, TL, "        if (escolhido) {\n            cfop = escolhido", "        if (false) {\n            cfop = escolhido"),
  ('N2 o CFOP escolhido sem conferir o destino', RA, TL, "if (idDest && escolhido[0] !== (idDest === 1 ? '5' : '6')) add(", "if (false) add("),
  ('N3 o CRT 2 sem CST', RA, XS, "        } else if (crt === 2 || crt === 3) {", "        } else if (crt === 3) {"),
- ('N4 a IM longa vai ao XML', RA, NR+XS, "if ((e.inscricaoMunicipal ?? '').trim().length > 15) add(", "if (false) add("),
+ ('N4 a IM longa vai ao XML', RA, NR+XS+RG, "if ((e.inscricaoMunicipal ?? '').trim().length > 15) add(", "if (false) add("),
  ('N5 o gRed não acusado', RA, NR+RO+TL+XS+RG, "if (['011', '200', '515'].includes(cst)) add(", "if (false) add("),
  ('X1 o XML sem a IM e o CNAE', X, XS, "${so(e.inscricaoMunicipal) ? `${tag('IM', (e.inscricaoMunicipal ?? '').trim())}${so(e.cnae).length === 7 ? tag('CNAE', so(e.cnae)) : ''}` : ''}", ""),
- ('V1 o cfopPorItem sem conferir', VA, NR, "            const c = validarCfopEscolhido(v)\n            if ('erro' in c) return", "            const c = { cfop: String(v) }\n            if (false) return"),
+ ('V1 o cfopPorItem sem conferir', VA, NR+RG, "            const c = validarCfopEscolhido(v)\n            if ('erro' in c) return", "            const c = { cfop: String(v) }\n            if (false) return"),
  ('P1 o painel conta o cliente incompleto', PA, RO+RG, ".filter((c) => c.faltas.length > 0)\n", ".filter((c) => c.faltas.length > 99)\n"),
- ('P2 o painel com 0% no total zero', PA, TL+RO, "const pct = (completos: number, total: number) => (total === 0 ? null :", "const pct = (completos: number, total: number) => (total === 0 ? 0 :"),
- ('P3 pronto sem a empresa completa', PA, RO, "pronto: faltasEmpresa.length === 0 && clientesCompletos > 0 && produtosCompletos > 0,", "pronto: clientesCompletos > 0 && produtosCompletos > 0,"),
+ ('P2 o painel com 0% no total zero', PA, TL+RO+RG, "const pct = (completos: number, total: number) => (total === 0 ? null :", "const pct = (completos: number, total: number) => (total === 0 ? 0 :"),
+ ('P3 pronto sem a empresa completa', PA, RO+RG, "pronto: faltasEmpresa.length === 0 && clientesCompletos > 0 && produtosCompletos > 0,", "pronto: clientesCompletos > 0 && produtosCompletos > 0,"),
  ('A1 a empresa aceita CNPJ inválido', VC, RO, "        else if (!cnpjValido(b.cnpj)) erros.push(", "        else if (false) erros.push("),
  ('A2 a empresa aceita IE de outra UF', VC, RO, "else { const v = validarInscricaoEstadual(b.ie, uf); if ('motivo' in v) erros.push(", "else { const v = validarInscricaoEstadual(b.ie, uf); if (false) erros.push("),
  ('A3 a empresa aceita campo desconhecido', VC, RO, "const erros: string[] = Object.keys(b).filter((k) => !(CAMPOS as readonly string[]).includes(k))", "const erros: string[] = Object.keys(b).filter(() => false)"),

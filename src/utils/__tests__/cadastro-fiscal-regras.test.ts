@@ -8,6 +8,10 @@ import { validarInscricaoEstadual } from '@/utils/fiscal/inscricao-estadual'
 import { crtDoEmitente, faltasDoCliente, faltasDoEmitente, type ClienteParaConferir, type EmitenteParaConferir } from '@/utils/fiscal/emitente-e-destinatario'
 import { classificacaoEfetiva, faltasFiscaisDoProduto, normalizarCampoFiscal, validarValoresFiscais, CAMPOS_FISCAIS_DO_PRODUTO_NA_TELA_FISCAL } from '@/utils/fiscal/classificacao-do-produto'
 import { cfopPorRegra, validarCfopEscolhido, REGRAS_DE_CFOP } from '@/utils/fiscal/cfop'
+import { montarPainel } from '@/utils/fiscal/pronto-para-emitir'
+import { montarRascunho } from '@/utils/nfe/rascunho-da-nfe'
+import { validarEscolhas } from '@/utils/nfe/validacao-da-nfe'
+import { dados, ITEM_ESQUADRIA } from './fixtures/nfe-rascunho-ficticio'
 
 /** Os exemplos das páginas de conferência do SINTEGRA, uma por UF (AM e MS ficam fora: o exemplo não foi conferido na fonte). */
 const EXEMPLOS_DO_SINTEGRA: Array<[string, string]> = [
@@ -135,5 +139,49 @@ describe('o CFOP pela tabela de regras', () => {
         expect(REGRAS_DE_CFOP.map((x) => x.cfop)).toEqual(['5101', '5102', '6101', '6102', '6107', '6108'])
         expect(validarCfopEscolhido('6.108')).toEqual({ cfop: '6108' })
         expect(validarCfopEscolhido('1101')).toMatchObject({ erro: expect.stringMatching(/começa por 5/) })
+    })
+})
+
+describe('as bordas que as mutações acharam sem caso', () => {
+    it('BA com o 1º dígito 6 confere pelo módulo 11 (612345-57, calculado à mão pela regra do SINTEGRA; pelo módulo 10 seria 612345-18)', () => {
+        expect(validarInscricaoEstadual('612345-57', 'BA')).toEqual({ ok: true, digitos: '61234557' })
+        expect(validarInscricaoEstadual('612345-18', 'BA').ok).toBe(false)
+    })
+    it('RS: o resto 1 dá o dígito 0 (0000000060: 6 × 2 = 12, resto 1), e o resto 8 dá 3 (0010000003: 1 × 8 = 8)', () => {
+        expect(validarInscricaoEstadual('0000000060', 'RS')).toEqual({ ok: true, digitos: '0000000060' })
+        expect(validarInscricaoEstadual('0010000003', 'RS')).toEqual({ ok: true, digitos: '0010000003' })
+        expect(validarInscricaoEstadual('0010000004', 'RS').ok).toBe(false)
+    })
+})
+
+
+describe('o painel, pela regra', () => {
+    const emitente = { ...EMITENTE_COMPLETO, segmento: 'INDUSTRIALIZACAO' }
+    const produto = { id: 'p', nome: 'Janela', codigo: null, tipo: 'PRODUZIDO', categoria: null, daCategoria: null,
+        proprio: { ncm_code: '39252000', origem_mercadoria: 0, unidade_fiscal: 'UN', cst_icms: '00', cst_pis_cofins: '01', cst_ipi: '50', ipi_enquadramento: '999', cst_ibs_cbs_code: '000', cclass_trib: '000001' } }
+    it('sem clientes nem produtos, o percentual é ausente (—), não 0% nem 100%', () => {
+        const p = montarPainel({ emitente, clientes: [], produtos: [] })
+        expect([p.clientes.percentual, p.produtos.percentual, p.pronto]).toEqual([null, null, false])
+    })
+    it('pronto exige a empresa completa, além de um cliente e um produto completos', () => {
+        const cliente = { ...CLIENTE_COMPLETO, id: 'c' }
+        expect(montarPainel({ emitente, clientes: [cliente], produtos: [produto] }).pronto).toBe(true)
+        expect(montarPainel({ emitente: { ...emitente, ie: null }, clientes: [cliente], produtos: [produto] }).pronto).toBe(false)
+    })
+})
+
+describe('a nota, nas bordas do cadastro', () => {
+    it('a inscrição municipal com mais de 15 caracteres é pendência (o leiaute aceita 15)', () => {
+        const r = montarRascunho(dados({ emitente: { inscricaoMunicipal: '1234567890123456' } }), { indPres: 9 }, '2026-12-29')
+        expect(r.pendencias.map((x) => x.campo)).toEqual(['IM'])
+    })
+    it('o CST do IBS/CBS que pede redução (gRed: 011, 200, 515) é pendência', () => {
+        const item = { ...ITEM_ESQUADRIA, produto: { ...ITEM_ESQUADRIA.produto!, cstIbsCbs: '200', cclassTrib: '200001' } }
+        const r = montarRascunho(dados({ venda: { itens: [item, dados().venda.itens[1]] } }), { indPres: 9 }, '2026-12-29')
+        expect(r.pendencias.map((x) => x.oQue)).toContain('o CST 200 do IBS/CBS pede o grupo de redução (gRed), que o rascunho não monta')
+    })
+    it('o CFOP escolhido na nota é conferido na entrada (só de saída)', () => {
+        expect(validarEscolhas({ cfopPorItem: { 'si-1': '1101' } })).toEqual({ erro: 'cfopPorItem.si-1: CFOP de saída tem 4 dígitos e começa por 5 (interna) ou 6 (interestadual): "1101"' })
+        expect(validarEscolhas({ cfopPorItem: { 'si-1': '6.107' } })).toMatchObject({ valor: { cfopPorItem: { 'si-1': '6107' } } })
     })
 })
