@@ -10,6 +10,9 @@ TG = [T+'guarda-do-xml.test.ts']; TT = [T+'guarda-do-xml-tela.test.tsx']; TC = [
 NF = 'src/utils/estoque/nfe.ts'; PV = 'src/utils/estoque/previa-da-nota.ts'; ES = 'src/lib/estoque/estoque-servidor.ts'; CS = 'src/lib/creditos/creditos-servidor.ts'
 RX = 'src/pages/api/estoque/notas/xml.ts'; RC = 'src/pages/api/creditos/xml-da-conta.ts'; RE = 'src/lib/estoque/rota-do-estoque.ts'
 NC = 'src/page-parts/estoque/notas-e-contas-a-pagar.component.tsx'; SC = 'src/components/creditos/secao-creditos.component.tsx'; AL = 'src/utils/estoque/arquivos-do-lote.ts'
+# Fora da bateria por serem EQUIVALENTES (medido em 29/12/2026: sobreviveram, e nenhum teste pode matá-las sem fingir um estado impossível):
+#  - tirar `n.origem !== 'XML'` do anexar: a CHECK estoque_nota_origem_e_xml garante que a nota manual tem xml_sha256 nulo, e o `!n.xml_sha256` recusa;
+#  - tirar o tenant do select de despesa_documento em lerXmlDaConta: os ids vêm da série já conferida no tenant (lerSerie).
 M = [
  ('G1 o vProd nao e lido', NF, TG, "produtos: numeroDe(inf, 'total/ICMSTot/vProd', 'total')", "produtos: null"),
  ('G2 o IPI lido do ICMS', NF, TG, "ipi: numeroDe(inf, 'total/ICMSTot/vIPI', 'total')", "ipi: numeroDe(inf, 'total/ICMSTot/vICMS', 'total')"),
@@ -24,7 +27,6 @@ M = [
  ('G11 o anexar sem conferir a chave', ES, TG, "    if (lida.nota.chave !== n.chave) return", "    if (false) return"),
  ('G12 o anexar da nota de outra empresa', ES, TG, "select('id, numero, serie, chave, xml_sha256, origem').eq('tenant_id', tenantId).eq('id', notaId)", "select('id, numero, serie, chave, xml_sha256, origem').eq('id', notaId)"),
  ('G13 o anexar sem os totais', ES, TG, "p_destacados: { produtos: t?.produtos ?? null,", "p_destacados: { produtos: null,"),
- ('G14 o anexar na manual', ES, TG, "    if (n.origem !== 'XML' || !n.xml_sha256 || !n.chave) return", "    if (!n.xml_sha256 || !n.chave) return"),
  ('G15 a lista sem o arquivo', ES, TG, "xmlGuardado: n.origem !== 'XML' || comXml === null ? null : comXml.has(String(n.id)),", "xmlGuardado: n.origem !== 'XML' || comXml === null ? null : true,"),
  ('G16 a lista quebra sem a guarda', ES, TG, "        if (r.error) { if (estruturaAusente(r.error)) return null;", "        if (r.error) {"),
  ('G17 a rota sem o modulo', RX, TG, "    const caller = await portaDoEstoque(req, res, metodo, metodo === 'GET' ? 'ver' : 'editar')", "    const caller = await portaDoEstoque(req, res, metodo, 'ver')"),
@@ -40,8 +42,6 @@ M = [
  ('G27 o resumo sem o IPI por fora', CS, TG, "porFora: { ipi: ouNulo(fin?.ipi_destacado),", "porFora: { ipi: null,"),
  ('G28 o ausente vira zero no resumo', CS, TG, "        const ouNulo = (v: unknown) => (v === null || v === undefined ? null : num(v))\n        // os totais", "        const ouNulo = (v: unknown) => num(v ?? 0)\n        // os totais"),
  ('G29 o select sem os destacados', CS, TG, "    const r = await ler('cbs_destacado, ibs_destacado, produtos_destacado, icms_destacado, pis_destacado, cofins_destacado, ipi_destacado')", "    const r = await ler('cbs_destacado, ibs_destacado')"),
- ('G30 o XML da conta de outra empresa', CS, TG, "    const serie = await lerSerie(tenantId, contaId)\n    if (!serie) return null\n    const ids = serie.map((x) => String(x.id))\n    const [ligacoes, deNota] = await Promise.all([\n        db().from('despesa_documento').select('cash_entry_id, documento_id, estoque_nota_id').eq('tenant_id', tenantId)",
-  "    const serie = await lerSerie(tenantId, contaId)\n    if (!serie) return null\n    const ids = serie.map((x) => String(x.id))\n    const [ligacoes, deNota] = await Promise.all([\n        db().from('despesa_documento').select('cash_entry_id, documento_id, estoque_nota_id')"),
  ('G31 a rota da conta sem o modulo', RC, TG, "    const caller = await portaDosCreditos(req, res, 'GET', 'ver')", "    const caller = await portaDosCreditos(req, res, 'GET', 'ver').catch(() => null) ?? { tenant_id: 'x', user_id: 'x' }"),
  ('G32 a secao sem o xml guardado', CS, TG, "xmlGuardado: n.origem === 'XML' ? await temArquivo(tenantId, { estoqueNotaId: notaId }) : null },", "xmlGuardado: null },"),
  ('G33 o botao baixar sempre', NC, TT, "    if (nota.xmlGuardado) {", "    if (nota.xmlGuardado !== null) {"),

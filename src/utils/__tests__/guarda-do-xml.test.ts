@@ -306,6 +306,8 @@ describe('o "Baixar XML" da conta e o Resumo da parcela com os destacados da not
         const rs = await resumos()
         for (const [i, l] of rs.entries()) {
             expect(l.map((x) => x.chave).slice(0, 6)).toEqual(['por_dentro', 'contido_icms', 'contido_pis', 'contido_cofins', 'fora_ipi', 'parcela'])
+            // o valor dos produtos é o vProd gravado, não "a parcela menos os impostos por fora" (o rótulo diz de onde vem)
+            expect(l[0].rotulo).toBe('Valor dos produtos (operação por dentro)')
             const v = (c: string) => l.find((x) => x.chave === c)!.valor
             expect(Math.round((v('por_dentro') + v('fora_ipi')) * 100) / 100).toBe(VALORES[i])
         }
