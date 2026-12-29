@@ -218,11 +218,15 @@ DO $c$ DECLARE v_n int; v_outra int; v_recusas int := 0; BEGIN
   SET LOCAL ROLE anon;
   BEGIN SELECT count(*) INTO v_outra FROM public.estoque_movimento; EXCEPTION WHEN insufficient_privilege THEN v_recusas := v_recusas + 1; END;
   RESET ROLE;
-  -- e nenhuma das cinco funcoes e executavel por authenticated ou anon (o INVOKER sozinho nao basta como prova: a tabela fechada tambem recusa)
+  -- e nenhuma funcao public.estoque_% e executavel por authenticated ou anon (o INVOKER sozinho nao basta como prova: a tabela fechada tambem
+  -- recusa). As cinco desta migracao sao conferidas PELO NOME dentro da varredura (o LIKE as enxerga); outras estoque_% de migracoes
+  -- posteriores (a 20261229000100 soma tres) entram na varredura sem mudar o caso, que antes contava todas e dava 4 recusas.
   IF (SELECT count(*) FROM pg_proc p, unnest(ARRAY['authenticated', 'anon']) r(papel)
        WHERE p.proname LIKE 'estoque\_%' AND p.pronamespace = 'public'::regnamespace AND has_function_privilege(r.papel, p.oid, 'EXECUTE')) = 0
-     AND (SELECT count(*) FROM pg_proc WHERE proname LIKE 'estoque\_%' AND pronamespace = 'public'::regnamespace) = 5 THEN v_recusas := v_recusas + 1; END IF;
-  IF v_recusas = 5 THEN RAISE NOTICE 'ok: caso 15 — authenticated e anon nao leem as tabelas por grant (o leitor e a rota), nao escrevem e nao executam (4 de 4); nenhuma das 5 funcoes e executavel por eles';
+     AND (SELECT count(DISTINCT proname) FROM pg_proc WHERE proname LIKE 'estoque\_%' AND pronamespace = 'public'::regnamespace
+            AND proname = ANY (ARRAY['estoque_ajustar', 'estoque_finalizar_obra', 'estoque_reabrir_obra', 'estoque_registrar_nota', 'estoque_resolver_pendencia'])) = 5
+     THEN v_recusas := v_recusas + 1; END IF;
+  IF v_recusas = 5 THEN RAISE NOTICE 'ok: caso 15 — authenticated e anon nao leem as tabelas por grant (o leitor e a rota), nao escrevem e nao executam (4 de 4); nenhuma estoque_%% e executavel por eles, e as 5 desta migracao estao entre elas pelo nome';
   ELSE RAISE EXCEPTION 'FALHOU caso 15: % recusas', v_recusas; END IF;
 END $c$;
 

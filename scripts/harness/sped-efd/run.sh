@@ -57,14 +57,13 @@ rm -f "$SO"
 # CONTRASTE 4: a regressão na pilha inteira
 local N1 N2 E1 E2
 E1=$(grep -c '^-- CASO ' $R/scripts/harness/estoque-por-lotes/10_casos.sql); E2=$(grep -c '^-- CASO ' $R/scripts/harness/guarda-do-xml/10_casos.sql)
-# o caso 15 do estoque conta TODAS as funcoes public.estoque_% (5 na 20261228000001); esta acrescenta tres (estoque_fechar_mes,
-# estoque_reabrir_mes, estoque_recusar_mes_fechado), e o caso passa a dar "4 recusas" so por essa contagem. O que ele prova (nenhuma funcao
-# executavel por authenticated/anon) esta no caso 22 daqui para as tres novas. Entao: 18 de 19, e a UNICA falha e essa, com essa frase.
+# o caso 15 do estoque confere as cinco funcoes da 20261228000001 pelo nome e que nenhuma public.estoque_% e executavel por authenticated
+# ou anon; as tres desta (estoque_fechar_mes, estoque_reabrir_mes, estoque_recusar_mes_fechado) entram na varredura. Todos passam.
 local SAI1; SAI1=$(cd $R/scripts/harness/estoque-por-lotes && $P -d $R4 -f 10_casos.sql 2>&1)
 N1=$(echo "$SAI1" | grep -c 'NOTICE:  ok: '); local F1; F1=$(echo "$SAI1" | grep -oE 'FALHOU caso [0-9]+: .*' | tr '\n' ';')
 N2=$(cd $R/scripts/harness/guarda-do-xml && $P -d $R5 -f 10_casos.sql 2>&1 | grep -c 'NOTICE:  ok: ')
-if [ "$N1" = "$((E1 - 1))" ] && [ "$F1" = "FALHOU caso 15: 4 recusas;" ] && [ "$N2" = "$E2" ]; then N1="$N1 (o caso 15 so pela contagem das funcoes estoque_%)"; echo "NOTICE:  ok: contraste 4 — regressao na pilha da main: $N1 casos da 20261228000001 e $N2 da 20261229000002 passam com esta por cima"
-else echo "ERROR:  FALHOU contraste 4: $N1 de $E1 (estoque) e $N2 de $E2 (guarda do XML)"; fi
+if [ "$N1" = "$E1" ] && [ -z "$F1" ] && [ "$N2" = "$E2" ]; then echo "NOTICE:  ok: contraste 4 — regressao na pilha da main: $N1 casos da 20261228000001 e $N2 da 20261229000002 passam com esta por cima"
+else echo "ERROR:  FALHOU contraste 4: $N1 de $E1 (estoque) e $N2 de $E2 (guarda do XML) ${F1}"; fi
 }
 SAIDA=$( (cd $S && $P -d $D -f 10_casos.sql 2>&1; contrastes) \
   | sed -nE 's/^.*NOTICE:  (ok: .*)$/\1/p; s/^.*ERROR:  (FALHOU.*)$/\1/p; s/^.*ERROR:  (.*)$/ERRO NAO PREVISTO: \1/p')
