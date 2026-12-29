@@ -211,9 +211,16 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
             <Card size="small" title="4. Itens (produto acabado da venda) — o que vai nesta nota" style={{ marginBottom: 12 }}>
                 <PendenciasDaSecao lista={aberto.lista} secao="Itens" />
                 <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>A nota leva o que for colocado aqui: todos os itens, ou só alguns (exclua os que não vão), com a quantidade de cada um (fração aceita, até 4 casas). O valor de cada item é o unitário efetivado na venda × a quantidade da nota; os impostos vêm da venda, proporcionais à quantidade. Tudo pode ser alterado à mão, com motivo; Salvar recalcula. O saldo é informativo.</Text>
-                <Table size="small" rowKey="saleItemId" pagination={false} scroll={{ x: 1200 }} dataSource={r.faturamento ?? []} rowClassName={(l) => (l.excluido ? 'nfe-item-excluido' : '')} columns={[
+                <Table size="small" rowKey="saleItemId" pagination={false} scroll={{ x: 1450 }} dataSource={r.faturamento ?? []} rowClassName={(l) => (l.excluido ? 'nfe-item-excluido' : '')} columns={[
                     { title: 'Item', render: (_, l) => <span data-item-excluido={l.excluido ? '' : undefined} style={l.excluido ? { textDecoration: 'line-through', color: 'var(--color-text-tertiary)' } : undefined}>{l.descricao}</span> },
                     { title: 'Un.', width: 50, render: (_, l) => l.unidade ?? '—' },
+                    { title: 'NCM', width: 90, render: (_, l) => { const i = porItem.get(l.saleItemId); return !i ? '—' : i.ncm ?? <Tag color="red">falta</Tag> } },
+                    { title: 'CFOP', width: 150, render: (_, l) => { const i = porItem.get(l.saleItemId); return !i ? '—' : (
+                        <Space direction="vertical" size={2}>
+                            <Input aria-label={`CFOP do item ${i.nItem}`} disabled={!editavel} size="small" maxLength={4} style={{ width: 70 }} placeholder={i.cfopOrigem?.tipo === 'ESCOLHA' ? (i.cfopOrigem.regra ?? '—') : (i.cfop ?? '—')}
+                                value={escolhas.cfopPorItem?.[i.saleItemId] ?? ''} onChange={(e) => setEscolhas((x) => { const m = { ...(x.cfopPorItem ?? {}) }; const v = e.target.value.replace(/\D/g, ''); if (v) m[i.saleItemId] = v; else delete m[i.saleItemId]; return { ...x, cfopPorItem: m } })} />
+                            {i.cfop ? <Text type="secondary" style={{ fontSize: 11 }}>{i.cfop} · {i.cfopOrigem?.tipo === 'ESCOLHA' ? `escolhido na nota${i.cfopOrigem.regra ? ` (a regra daria ${i.cfopOrigem.regra})` : ''}` : `pela regra: ${i.cfopOrigem?.tipo === 'REGRA' ? i.cfopOrigem.descricao : '—'}`}</Text> : <Tag color="red">falta</Tag>}
+                        </Space>) } },
                     { title: 'Vendido', width: 80, align: 'right', render: (_, l) => qtd(l.vendido) },
                     { title: 'Já em outras notas', width: 100, align: 'right', render: (_, l) => qtd(l.jaEmOutras) },
                     { title: 'Nesta nota', width: 130, render: (_, l) => l.excluido ? <Tag>excluído desta nota</Tag>

@@ -4,6 +4,7 @@
  */
 import type { EscolhasDoRascunho } from './rascunho-da-nfe'
 import { TRIBUTOS_EDITAVEIS, type AjusteDeTributo, type EscolhaDoItem } from './faturamento-da-nota'
+import { validarCfopEscolhido } from '@/utils/fiscal/cfop'
 
 export type MudancaDoRascunhoEntrada = { escolhas?: EscolhasDoRascunho; reler?: boolean; descartar?: boolean }
 
@@ -121,6 +122,20 @@ export function validarEscolhas(e: unknown): Ok<EscolhasDoRascunho> {
         const email = textoCurto(d.email, 60, 'destinatario.email'); if ('erro' in email) return email
         if (email.valor && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.valor)) return { erro: 'destinatario.email: e-mail inválido' }
         out.destinatario = { codigoMunicipio: cMun.valor, indIEDest: ind.valor, ie: ie.valor, email: email.valor }
+    }
+    if (o.cfopPorItem !== undefined && o.cfopPorItem !== null) {
+        if (typeof o.cfopPorItem !== 'object' || Array.isArray(o.cfopPorItem)) return { erro: 'cfopPorItem: objeto { item: CFOP }' }
+        const m: Record<string, string> = {}
+        const pares = Object.entries(o.cfopPorItem as Record<string, unknown>)
+        if (pares.length > 990) return { erro: 'cfopPorItem: no máximo 990 itens' }
+        for (const [item, v] of pares) {
+            if (item.length > 64) return { erro: 'cfopPorItem: o item tem até 64 caracteres' }
+            if (v === null || v === '') continue
+            const c = validarCfopEscolhido(v)
+            if ('erro' in c) return { erro: `cfopPorItem.${item}: ${c.erro}` }
+            m[item] = c.cfop
+        }
+        out.cfopPorItem = m
     }
     return { valor: out }
 }
