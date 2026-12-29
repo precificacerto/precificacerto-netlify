@@ -63,7 +63,7 @@ const DECLARADAS: { titulo: string; itens: Declarado[] }[] = [
         itens: [
             { item: 'fiscal-notas', rotulo: 'Notas fiscais', modulo: 'fiscal' },
             { item: 'fiscal-creditos', rotulo: 'Créditos', modulo: 'fiscal' },
-            { item: 'fiscal-sped', rotulo: 'SPED e arquivos', modulo: 'fiscal' },
+            { item: 'fiscal-sped', rotulo: 'SPED', modulo: 'fiscal' },
             { item: 'fiscal-configuracao', rotulo: 'Configuração fiscal', modulo: 'fiscal' },
         ],
     },

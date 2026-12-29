@@ -32,11 +32,12 @@ Seções em ordem alfabética, sem a seção Cadastros. Só a Conectividade I.A.
 | Comercial | Levantamentos · Precificação · Orçamentos · Vendas · Relatório de Vendas · Comissões | Profile · Calculator · FileText · Dollar · LineChart · Percentage |
 | Compras | Pedidos · Compras | ShoppingCart · Shopping |
 | Financeiro | Fluxo de Caixa · Caixa · Controle Financeiro · Análise Financeira · Comissão de Vendedor · RT Comissões | Fund · Wallet · AccountBook · Stock · Solution · Audit |
-| Fiscal | Notas fiscais · Créditos · SPED e arquivos · Configuração fiscal | Container · Reconciliation · FileZip · Control |
+| Fiscal | Notas fiscais · Créditos · SPED · Configuração fiscal | Container · Reconciliation · FileZip · Control |
 | Operacional | Conectividade I.A. · Funcionários | Robot · Idcard |
 | Produção (chave `estoque`) | Componentes · Produtos · Serviços · Movimentações · Relatórios | Database · Appstore · Tool · Swap · AreaChart |
 
 - Serviços só aparece em Prestação de Serviços (segmentação).
+- O item "SPED" (antes "SPED e arquivos") foi renomeado pelo dono do produto em 29/12/2026; a tela tem abas por bloco (Resumo do mês, Blocos 0, C, E, H, K, 1 e Configuração).
 - Ocultos (rota e permissão mantidas): Recorrência, Custos Itens (é aba de Produtos), Produção (tela antiga), Agenda, Relatório Agenda,
   Conectividade antiga, Agentes I.A., Usuários.
 - Um ícone por item, sem repetição; o celular usa o mesmo do desktop. Fonte única: `src/constants/icones-do-menu.tsx`.
