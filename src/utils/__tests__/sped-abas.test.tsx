@@ -10,6 +10,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TelaDoSped, type AbaDoSped, type EstadoDoSped } from '@/page-parts/fiscal/sped.component'
 import { gerarEfd, type ArquivoEfd, type DadosDoSped, type Falta } from '@/utils/sped/gerador'
+import { lerRegistro, somaDoCampo, valorDoCampo } from '@/utils/sped/leitura-do-arquivo'
+import { quantidadeDoCampo, reaisDoCampo } from '@/page-parts/fiscal/sped-abas.component'
 import { dadosFicticios, dadosFicticiosComEntradaESaida, PERFIL, VIDRO, PRODUTO } from './fixtures/sped-ficticio'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -227,5 +229,26 @@ describe('a pendência aparece na aba do bloco dela, e sem arquivo nenhum númer
             expect(t).not.toContain('R$')
             expect(folha(host, chave).querySelector('[data-campo], [data-k200], [data-1010], [data-total]')).toBeNull()
         }
+    })
+})
+
+describe('a leitura do arquivo: campo vazio é ausente, nunca zero', () => {
+    it('valorDoCampo("") e a soma de campos todos vazios são nulos; a tela mostra "—"', () => {
+        expect(valorDoCampo('')).toBeNull()
+        expect(valorDoCampo('0,00')).toBe(0)
+        expect(valorDoCampo('1550,5')).toBe(1550.5)
+        const vazio = lerRegistro('|C190|000|1101|18|||||||||', 1)
+        expect(somaDoCampo([vazio, vazio], 'VL_ICMS')).toBeNull()
+        expect(somaDoCampo([vazio, lerRegistro('|C190|000|1101|18|10,10||0,20||||||', 2), lerRegistro('|C190|000|1101|18|10,10||0,10||||||', 3)], 'VL_ICMS')).toBe(0.3)
+        expect(reaisDoCampo('')).toBe('—')
+        expect(quantidadeDoCampo('')).toBe('—')
+    })
+
+    it('o nome de cada campo vem do leiaute, na posição do arquivo', () => {
+        const r = lerRegistro(NOVEMBRO.linhas.find((l) => l.startsWith('|E110|')) as string, 7)
+        expect(r.reg).toBe('E110')
+        expect(r.campos.VL_TOT_DEBITOS).toBe('660,00')
+        expect(r.campos.VL_ICMS_RECOLHER).toBe('390,00')
+        expect(r.numeroDaLinha).toBe(7)
     })
 })
