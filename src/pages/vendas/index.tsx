@@ -21,6 +21,7 @@ import {
     DownloadOutlined, ToolOutlined, MoreOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import { useRouter } from 'next/router'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { useDevice } from '@/contexts/device.context'
 import { CurrencyInput } from '@/components/currency-input.component'
@@ -550,6 +551,7 @@ function Sales() {
     )
 
     const { canView, canEdit } = usePermissions()
+    const router = useRouter()
     const { isMobile } = useDevice()
     if (!canView(MODULES.SALES)) {
         return <Layout title={PAGE_TITLES.SALES}><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
@@ -2944,6 +2946,8 @@ function Sales() {
                         onCancelar: confirmCancelSale,
                         onExcluir: confirmDeleteSale,
                     }}
+                    // 29/12/2026 (dono do produto): "Emitir NF-e" abre o rascunho em Fiscal › Notas fiscais; exige o módulo fiscal (editar)
+                    emissao={{ podeEmitir: canEdit(MODULES.FISCAL), aoEmitir: (v) => { void router.push(`/fiscal/notas?venda=${v.id}`) } }}
                 />
             </div>
 

@@ -87,9 +87,19 @@ export type AcoesDaListaDeVendas = {
     onExcluir: (venda: SaleRow) => void
 }
 
+/**
+ * "Emitir NF-e" (dono do produto, 29/12/2026): abre Fiscal › Notas fiscais com o rascunho já preenchido a partir da venda. Emitir exige o
+ * módulo `fiscal` (editar); quem só tem `sales` vê o botão desabilitado, com a explicação. Só para a venda efetivada (COMPLETED). Opcional: a
+ * ficha do cliente não o passa.
+ */
+export type EmissaoDaNotaNaLista = { podeEmitir: boolean; aoEmitir: (venda: SaleRow) => void }
+export const EXPLICACAO_SEM_FISCAL = 'Emitir NF-e exige permissão de edição no módulo Fiscal. Peça ao administrador.'
+export const vendaEmiteNota = (status: string) => status === 'COMPLETED'
+
 export type ListaDeVendasProps = {
     rows: SaleRow[]
     actions: AcoesDaListaDeVendas
+    emissao?: EmissaoDaNotaNaLista
     /** MODO, não filtro: presente = a lista é de UM cliente, e o vazio diz isso. */
     customerId?: string
     estado?: { carregando?: boolean }
@@ -102,7 +112,7 @@ export function vazioDaListaDeVendas(customerId?: string): string {
         : 'Nenhuma venda registrada. Vendas de orçamentos finalizados e vendas no balcão aparecem aqui.'
 }
 
-export function ListaDeVendas({ rows, actions, customerId, estado }: ListaDeVendasProps) {
+export function ListaDeVendas({ rows, actions, customerId, estado, emissao }: ListaDeVendasProps) {
     const { isMobile } = useDevice()
     const carregando = estado?.carregando === true
     const [openKebabId, setOpenKebabId] = useState<string | null>(null)
@@ -195,6 +205,11 @@ export function ListaDeVendas({ rows, actions, customerId, estado }: ListaDeVend
             render: (_, record) => (
                 <Space direction="vertical" size={2}>
                     <Button type="link" size="small" onClick={() => actions.onVer(record)}>Ver</Button>
+                    {emissao && vendaEmiteNota(record.status) && (
+                        <Tooltip title={emissao.podeEmitir ? 'Abre o rascunho da NF-e preenchido a partir desta venda' : EXPLICACAO_SEM_FISCAL}>
+                            <span><Button type="link" size="small" data-emitir-nfe disabled={!emissao.podeEmitir} onClick={() => emissao.aoEmitir(record)}>Emitir NF-e</Button></span>
+                        </Tooltip>
+                    )}
                     {record.status === 'AWAITING_PAYMENT' && record.saleType === 'FROM_ORDER' && (
                         <Button
                             type="link"
@@ -255,6 +270,7 @@ export function ListaDeVendas({ rows, actions, customerId, estado }: ListaDeVend
                     // "Cancelar" solto no card foi removido — a ação vive só no kebab.
                     const kebabItems: any[] = [
                         { key: 'view', label: 'Ver', onClick: () => actions.onVer(r) },
+                        ...(emissao && vendaEmiteNota(r.status) ? [{ key: 'nfe', label: emissao.podeEmitir ? 'Emitir NF-e' : 'Emitir NF-e (sem permissão no Fiscal)', disabled: !emissao.podeEmitir, onClick: () => emissao.aoEmitir(r) }] : []),
                         { key: 'cancel', label: 'Cancelar venda', danger: true, onClick: () => actions.onCancelar(r) },
                     ]
                     const podeExcluir = canDeleteSale({ status: r.status })
