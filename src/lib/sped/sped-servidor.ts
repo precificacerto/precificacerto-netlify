@@ -447,10 +447,11 @@ export async function importarSaidas(tenantId: string, userId: string, arquivos:
         if (ja) { resultado.push({ nome: a.nome, status: 'DUPLICADA', motivo: `a NF-e ${n.numero}-${n.serie} (chave ${n.chave}) já foi importada`, chave: n.chave, competencia }); continue }
         // o mês declarado sem saídas recusa aqui, com a frase; o gatilho do banco recusa de novo, sob a trava (a corrida entre as duas abas)
         if (await declaracaoDoMes(tenantId, competencia)) { resultado.push({ nome: a.nome, status: 'RECUSADA', motivo: `${competencia.split('-').reverse().join('/')} está declarado "Não houve saídas neste mês": desfaça a declaração antes de importar a NF-e ${n.numero}-${n.serie}`, chave: n.chave, competencia }); continue }
-        const bytes = Buffer.from(a.texto, 'utf8')
+        // o sha256 do TEXTO em UTF-8, o mesmo que a CHECK sped_nota_saida_hash_confere recalcula (convert_to(conteudo, 'UTF8'))
+        const utf8 = Buffer.from(a.texto, 'utf8')
         const ins = await db().from('sped_nota_saida').insert({
             tenant_id: tenantId, chave: n.chave, numero: n.numero, serie: n.serie, emitida_em: n.emitidaEm, competencia: `${competencia}-01`, valor_total: n.valorTotal,
-            sha256: createHash('sha256').update(bytes).digest('hex'), conteudo: a.texto, bytes: bytes.length, criado_por: userId,
+            sha256: createHash('sha256').update(utf8).digest('hex'), conteudo: a.texto, bytes: utf8.length, criado_por: userId,
         })
         if (ins.error) {
             if (ins.error.code === '23505') { resultado.push({ nome: a.nome, status: 'DUPLICADA', motivo: `a NF-e ${n.numero}-${n.serie} (chave ${n.chave}) já foi importada`, chave: n.chave, competencia }); continue }
