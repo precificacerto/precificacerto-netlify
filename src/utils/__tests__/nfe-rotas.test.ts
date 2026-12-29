@@ -43,6 +43,7 @@ function cliente() {
             q.limit = (n: number) => { limite = n; return q }
             q.eq = (c: string, v: unknown) => { filtros.push((l) => l[c] === v); return q }
             q.neq = (c: string, v: unknown) => { filtros.push((l) => l[c] !== v); return q }
+            q.is = (c: string, v: unknown) => { filtros.push((l) => (l[c] ?? null) === v); return q }
             q.in = (c: string, v: unknown[]) => { filtros.push((l) => v.includes(l[c])); return q }
             q.single = () => rodar().then((r) => ({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error }))
             q.maybeSingle = q.single
@@ -224,6 +225,39 @@ describe('criar o rascunho a partir da venda', () => {
         const r = await chamar(rotaRascunho, 'PUT', { escolhas: { itens: { 'si-1': { valorUnitario: { valor: 1400 } } } } }, { id })
         expect([r.status, r.corpo.error]).toEqual([400, 'itens.si-1.valorUnitario.motivo: cada alteração manual de valor ou de imposto exige o motivo (de 3 a 200 caracteres)'])
         expect(estado.escritas).toEqual([])
+    })
+})
+
+describe('a linha da precificação (IA-<n>) na nota: os itens gravados da Precificação', () => {
+    const ORC = '77777777-7777-4777-8777-777777777777'
+    function comPrecificacao(valor: number) {
+        estado.db.sale_items[0] = { ...estado.db.sale_items[0], quantity: 1, unit_price: valor,
+            tax_breakdown: { regime: 'LUCRO_REAL', taxes_inside: [{ type: 'ICMS', base: 1000, rate_pct: 0.17, amount: 170 }, { type: 'PIS', base: 1000, rate_pct: 0.0165, amount: 16.5 }, { type: 'COFINS', base: 1000, rate_pct: 0.076, amount: 76 }], taxes_outside: [{ type: 'IBS', base: 1000, rate_pct: 0.001, amount: 1 }, { type: 'CBS', base: 1000, rate_pct: 0.009, amount: 9 }] },
+            products: { ...(estado.db.sale_items[0].products as Linha), code: 'IA-7', cst_ipi: '53' } }
+        estado.db.sales[0].final_value = valor
+        estado.db.cash_entries[0].amount = valor
+        estado.db.orcamentista_orcamento = [{ id: ORC, tenant_id: T, numero: 7, deleted_at: null }, { id: 'outra', tenant_id: OUTRO, numero: 7, deleted_at: null }]
+        estado.db.orcamentista_orcamento_item = [
+            { orcamento_id: ORC, tenant_id: T, ordem: 1, quantidade: 2, tipologia: 'JANELA', largura_mm: 1200, altura_mm: 1000, valor_por_dentro: 600, valor_por_fora: 6, removido_em: null },
+            { orcamento_id: ORC, tenant_id: T, ordem: 2, quantidade: 1, tipologia: 'PORTA', largura_mm: 800, altura_mm: 2100, valor_por_dentro: 400, valor_por_fora: 4, removido_em: null },
+            { orcamento_id: ORC, tenant_id: T, ordem: 3, quantidade: 1, tipologia: 'REMOVIDO', largura_mm: 1, altura_mm: 1, valor_por_dentro: 99, valor_por_fora: 0, removido_em: '2026-12-01' },
+        ]
+    }
+
+    it('a linha IA-7 vira os itens gravados (o unitário da Precificação), congelados nos dados; a nota soma a venda', async () => {
+        comPrecificacao(1010)
+        const r = await chamar(rotaRascunhos, 'POST', { saleId: VENDA })
+        const itens = (r.corpo.rascunho as { itens: Linha[] }).itens
+        expect(itens.map((i) => [i.cProd, i.qCom, i.vUnCom, i.vProd])).toEqual([['IA-7-1', 2, 303, 606], ['IA-7-2', 1, 404, 404]])
+        expect((r.corpo.rascunho as { total: Linha }).total.vNF).toBe(1010)
+        expect((((estado.db.fiscal_nfe_rascunho[0].dados as Linha).venda as Linha).itens as Linha[]).map((i) => i.saleItemId)).toEqual(['si-1-i1', 'si-1-i2'])
+    })
+
+    it('a venda com outro preço na linha (o desconto do orçamento): a linha vai inteira, com o aviso nomeado', async () => {
+        comPrecificacao(909)
+        const r = await chamar(rotaRascunhos, 'POST', { saleId: VENDA })
+        expect((r.corpo.rascunho as { itens: Linha[] }).itens.map((i) => [i.cProd, i.vProd])).toEqual([['IA-7', 909]])
+        expect((r.corpo.avisos as Linha[]).map((a) => a.oQue)).toContain('a venda leva a precificação IA-7 por R$\u00a0909,00 a unidade, e os itens gravados na Precificação somam R$\u00a01.010,00: os itens não se desdobram (seria inventar a repartição) — a linha vai inteira, editável à mão')
     })
 })
 
