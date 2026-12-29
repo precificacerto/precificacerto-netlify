@@ -196,6 +196,11 @@ describe('o XML do rascunho (NF-e 4.00 com o IBSCBS da NT 2025.002)', () => {
     it('o DV da chave pelo módulo 11 (exemplo do MOC: 5206043300991100250655012000000780026730161 → 5)', () => {
         expect(digitoDaChave('5206043300991100250655012000000780026730161')).toBe(5)
     })
+
+    it('o DV é 0 quando o resto da divisão por 11 é 0 ou 1 (somas conferidas à mão: resto 0 e resto 1)', () => {
+        expect(digitoDaChave('4326121122233300018155001000000501000000000')).toBe(0)
+        expect(digitoDaChave('4326121122233300018155001000000501000000006')).toBe(0)
+    })
 })
 
 describe('o emissor e a validação da entrada', () => {
