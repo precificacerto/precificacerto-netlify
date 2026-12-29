@@ -26,7 +26,7 @@ M = [
  ('R10 a série com padrão', RA, PU, "if (n.serie === null) add(", "if (false) add("),
  ('R11 o IPI na revenda (a matriz ignorada)', RA, PU, "if (existe('IPI') || linhaIpi) {", "if (true) {"),
  ('R12 o IBS/CBS ausente sem pendência', RA, PU, "if (!linhaIbs && it.tributos !== null) add(", "if (false) add("),
- ('R13 a conferência base × alíquota desligada', RA, PU, "if (!a.fecha) add(", "if (false) add("),
+ ('R13 a conferência base × alíquota desligada', RA, PU, "if (!a.fecha && !manuais.has(rotulo)) add(", "if (false) add("),
  ('R14 o total da nota sem o IPI', RA, PU, "const vNF = r2(vProd - vDesc + vFrete + vOutro + vIPI)", "const vNF = r2(vProd - vDesc + vFrete + vOutro)"),
  ('R15 a soma das parcelas não conferida', RA, PU, "else if (itens.length && !parcial && somaParcelas !== vNF) {", "else if (false) {"),
  ('R16 PRONTA com pendência', RA, PU, "(pendencias.length === 0 ? 'PRONTA' : 'RASCUNHO')", "('PRONTA')"),

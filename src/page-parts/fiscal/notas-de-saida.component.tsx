@@ -153,7 +153,7 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
                     {podeEditar && aoNovaDaVenda && aberto.saleId && <Tooltip title={`Outra nota da mesma venda, com todos os itens e as quantidades cheias (a confecção ajusta)${semSaldo ? '. Atenção: todos os itens já estão em notas — a nova passa do saldo (aviso, não bloqueio)' : ''}`}><span><Button data-nova-da-venda icon={<FileAddOutlined />} onClick={() => aoNovaDaVenda(aberto.saleId as string)}>Nova NF-e desta venda</Button></span></Tooltip>}
                 </Space>}>
                 <Alert type="info" showIcon style={{ marginBottom: 8 }} message="Rascunho: nada é assinado nem enviado à SEFAZ nesta etapa"
-                    description="Os impostos são os que a venda gravou na formação de preço (não são recalculados). A nota não move o estoque: a baixa é a finalização da produção em Pedidos. Quando a API de emissão for contratada, a nota autorizada alimenta o SPED." />
+                    description="Os valores e os impostos vêm do que a venda gravou na formação de preço (proporcionais à quantidade da nota) e podem ser alterados à mão, com motivo. A nota não altera a venda nem os boletos do caixa, e não move o estoque: a baixa é a finalização da produção em Pedidos. Quando a API de emissão for contratada, a nota autorizada alimenta o SPED." />
                 {aviso && <Alert type={aviso.tipo} showIcon closable onClose={() => setAviso(null)} message={aviso.texto} style={{ marginBottom: 8 }} />}
                 {(aberto.avisos ?? []).length > 0 && <Alert type="info" showIcon style={{ marginBottom: 8 }} message={`${aberto.avisos.length} aviso(s) — não impedem a emissão`} description={
                     <ul data-avisos style={{ margin: 0, paddingLeft: 18 }}>{aberto.avisos.map((a, i) => <li key={i}><b>{a.secao} · {a.campo}</b>: {a.oQue}</li>)}</ul>} />}
@@ -283,7 +283,7 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
                 <Col xs={24} lg={12}>
                     <Card size="small" title="8. Cobrança e pagamento (parcelas da venda)" style={{ marginBottom: 12 }}>
                         <PendenciasDaSecao lista={aberto.lista} secao="Pagamento" />
-                        <Table size="small" rowKey="nDup" pagination={false} dataSource={r.cobr?.dup ?? []} locale={{ emptyText: 'Sem parcelas lançadas na venda' }} columns={[
+                        <Table size="small" rowKey="nDup" pagination={false} dataSource={r.cobr?.dup ?? []} locale={{ emptyText: r.parcial ? 'Nota parcial: sem duplicatas (as parcelas são da venda inteira e não se repartem por nota)' : 'Sem parcelas lançadas na venda' }} columns={[
                             { title: 'Duplicata', dataIndex: 'nDup', width: 90 }, { title: 'Vencimento', render: (_, x) => dataBr(x.dVenc) }, { title: 'Valor', align: 'right', render: (_, x) => brl(x.vDup) },
                         ]} />
                         <div style={{ marginTop: 8 }}>{r.pag.detPag.map((p, i) => <Tag key={i}>detPag: {p.indPag === 1 ? 'a prazo' : 'à vista'} · tPag {p.tPag ?? '—'}{p.xPag ? ` (${p.xPag})` : ''} · {brl(p.vPag)}</Tag>)}</div>
