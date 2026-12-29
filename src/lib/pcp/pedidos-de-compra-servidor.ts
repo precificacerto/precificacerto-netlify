@@ -19,6 +19,7 @@ import { categoriasDoCatalogo, colunaDeExibicao, parteDaColunaDePorta } from '@/
 import { AVISO_PEDIDOS_SEM_ESTRUTURA, CATEGORIA_ADICIONAL, RECUSA_DO_ADICIONAL_SEM_ITEM, montarPedidos, separarFinalizadas, type ObraFinalizada, proximoEstado, type AcaoValidada, type EstadoGravado, type PedidoDeCompra, type RegistroDoPedido, type StatusDoPedido } from '@/utils/pcp/pedidos-de-compra'
 import { AVISO_ESTOQUE_SEM_ESTRUTURA, SemEstrutura, hojeEmSaoPaulo, prepararBaixa } from '@/lib/estoque/estoque-servidor'
 import { AVISO_COTACAO_SEM_ESTRUTURA, AVISO_INSTALACAO_SEM_ESTRUTURA, FalhaNaLeituraDoPcp, colunasDoCalendario, lerCategoriasDoPcp, lerObrasDoPcp, lerPrazosDoPcp, type CategoriaDoPcp } from './pcp-servidor'
+import { ehMesFechado, traduzirMesFechado } from '@/utils/sped/mes-fechado'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -161,6 +162,8 @@ export async function gravarFinalizacao(tenantId: string, userId: string, vendaI
         return { estrutura: true, em, baixa: finalizada ? { movimentos: Number(d.movimentos ?? 0), pendencias: Number(d.pendencias ?? 0), jaExistia: !!d.ja_existia } : null, avisoDoEstoque: null }
     }
     if (ehEstruturaAusente(r.error) && r.error.code !== 'PGRST202' && r.error.code !== '42883') return { estrutura: false }
+    // o mês do estoque fechado (migração 20261229000100): a finalização ou a reabertura com data nele é recusa nomeada, e nada muda
+    if (r.error.code === '22023' && ehMesFechado(r.error.message)) return { estrutura: true, recusa: traduzirMesFechado(r.error.message) }
     if (r.error.code !== 'PGRST202' && r.error.code !== '42883') throw new FalhaNaLeituraDoPcp(finalizada ? 'estoque_finalizar_obra' : 'estoque_reabrir_obra', r.error.message)
     // sem as funções do estoque: a finalização de antes, sem baixa, e o aviso
     const { error } = await db().from('pcp_obra').upsert({
