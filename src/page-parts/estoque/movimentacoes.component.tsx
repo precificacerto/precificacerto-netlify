@@ -3,7 +3,7 @@
  * desenho era o desejado):
  *  - o PERÍODO (o mês, ou datas livres) e o PANORAMA: uma linha por item — saldo inicial, entradas, saídas e saldo final, em quantidade e R$ —
  *    e o total do estoque; o saldo negativo aparece em vermelho, nunca cortado em zero;
- *  - a FICHA do item (o kardex): cada movimento com a data, o tipo, a nota e o fornecedor (ou a venda, ou o motivo do ajuste), a quantidade, o
+ *  - a FICHA do item (o kardex): cada movimento com a data, o tipo, a nota e o fornecedor (ou a venda, a NF-e de saída, ou o motivo do ajuste), a quantidade, o
  *    custo unitário, o valor, os lotes consumidos (PEPS) e o saldo depois, em quantidade e R$;
  *  - os botões: Importar XML (vários arquivos ou um .ZIP; a prévia de cada nota; os itens novos a ligar; confirmar as prontas), Entrada manual,
  *    Ajuste de inventário (com motivo), Pendências (os materiais das baixas sem item ligado) e Gerar PDF (folha branca, A4 paisagem).
@@ -46,7 +46,11 @@ export const ROTULO_DO_TIPO: Record<string, { rotulo: string; cor: string }> = {
     ESTORNO: { rotulo: 'Estorno da baixa', cor: 'blue' },
     AJUSTE_ENTRADA: { rotulo: 'Ajuste (entrada)', cor: 'gold' },
     AJUSTE_SAIDA: { rotulo: 'Ajuste (saída)', cor: 'orange' },
+    SAIDA_NFE: { rotulo: 'NF-e de saída', cor: 'volcano' },
 }
+/** O rótulo do tipo na ficha: o estorno da NF-e de saída (a nota cancelada) não é o estorno da baixa da obra. */
+export const rotuloDoTipo = (l: { tipo: string; origem: string }) =>
+    l.tipo === 'ESTORNO' && l.origem === 'NFE_SAIDA' ? { rotulo: 'Estorno da NF-e de saída', cor: 'blue' } : ROTULO_DO_TIPO[l.tipo] ?? { rotulo: l.tipo, cor: 'default' }
 
 /** O primeiro e o último dia do mês (AAAA-MM). */
 export function periodoDoMes(mes: string): { de: string; ate: string } {
@@ -200,6 +204,10 @@ function documento(l: LinhaDaFichaExibida, aoVerNota?: (id: string) => void): Re
         return aoVerNota ? <Button type="link" size="small" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }} onClick={() => aoVerNota(l.nota!.id)} data-ver-nota={l.nota.id}>{texto} · contas a pagar</Button> : texto
     }
     if (l.venda) return `Venda ${l.venda}`
+    if (l.saida) {
+        const texto = `NF-e de saída ${l.saida.numero}-${l.saida.serie}, item ${l.saida.item} (código ${l.saida.codigo})`
+        return <Tooltip title={`Chave ${l.saida.chave}`}><span data-nfe-de-saida={l.saida.chave}>{texto}{l.tipo === 'ESTORNO' && l.motivo ? ` · ${l.motivo}` : ''}</span></Tooltip>
+    }
     return l.motivo ?? NADA
 }
 
@@ -211,7 +219,7 @@ export function FichaDoItem({ linha, ficha, aoVerNota }: { linha: LinhaDoPanoram
             <Table<LinhaDaFichaExibida> rowKey="id" size="small" pagination={false} dataSource={ficha.linhas} tableLayout="fixed" className="no-mobile-stack"
                 columns={[
                     { title: 'Data', key: 'd', width: 104, render: (_, l) => dataBR(l.data) },
-                    { title: 'Tipo', key: 't', width: 130, render: (_, l) => <Tag color={ROTULO_DO_TIPO[l.tipo]?.cor}>{ROTULO_DO_TIPO[l.tipo]?.rotulo ?? l.tipo}</Tag> },
+                    { title: 'Tipo', key: 't', width: 130, render: (_, l) => <Tag color={rotuloDoTipo(l).cor}>{rotuloDoTipo(l).rotulo}</Tag> },
                     { title: 'Documento', key: 'doc', render: (_, l) => documento(l, aoVerNota) },
                     { title: 'Quantidade', key: 'q', width: 100, align: 'right', render: (_, l) => <span style={{ color: l.quantidade < 0 ? VERMELHO : VERDE }}>{l.quantidade > 0 ? '+' : ''}{qtd(l.quantidade)}</span> },
                     { title: 'Custo unit.', key: 'c', width: 100, align: 'right', render: (_, l) => brl(l.custoUnitario) },

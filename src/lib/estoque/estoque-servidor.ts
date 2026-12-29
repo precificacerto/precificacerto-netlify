@@ -297,6 +297,8 @@ export type LinhaDaFichaExibida = Omit<LinhaDaFicha, 'movimento'> & {
     id: string; data: string; tipo: TipoDeMovimento; origem: string; motivo: string | null
     nota: { id: string; numero: string; serie: string; fornecedor: string; cnpj: string } | null
     venda: string | null
+    /** A NF-e de saída (origem NFE_SAIDA: a saída da mercadoria e o estorno dela), com o item da nota. */
+    saida?: { numero: string; serie: string; chave: string; item: number; codigo: string } | null
 }
 export type Movimentacoes = {
     de: string; ate: string
@@ -306,10 +308,72 @@ export type Movimentacoes = {
     total: { inicial: number; entradas: number; saidas: number; final: number }
 }
 
-export async function lerMovimentacoes(tenantId: string, de: string, ate: string): Promise<Movimentacoes> {
-    const itens = await lerItensDoEstoque(tenantId)
-    const movs = await lerTudo<Record<string, unknown>>('estoque_movimento', (a, b) => db().from('estoque_movimento')
+/**
+ * AS SAÍDAS POR NF-e (migração 20261231000100): a saída da mercadoria classificada como do estoque (`estoque_saida`, classe ESTOQUE) e o estorno
+ * dela (`estoque_saida_estorno`), até a data, como movimentos da leitura (origem NFE_SAIDA). Moram fora da `estoque_movimento` porque as CHECKs
+ * de lá fixam os tipos e as origens; quem lê os movimentos lê também estas (aqui, o fechamento e a contagem do fechamento). Sem a migração, não
+ * há saída nenhuma: a leitura do estoque continua como antes.
+ */
+export async function lerFatosDeSaida(tenantId: string, ate: string): Promise<{ estrutura: boolean; movimentos: Array<Record<string, unknown>> }> {
+    const ler = async (tabela: string, consulta: (de: number, ate: number) => PromiseLike<{ data: Array<Record<string, unknown>> | null; error: Erro }>) => {
+        const todas: Array<Record<string, unknown>> = []
+        for (let de = 0; ; de += PAGINA) {
+            const r = await consulta(de, de + PAGINA - 1)
+            if (r.error) {
+                if (estruturaAusente(r.error)) return null
+                throw new FalhaNoEstoque(tabela, r.error.message ?? 'erro')
+            }
+            todas.push(...(r.data ?? []))
+            if ((r.data ?? []).length < PAGINA) return todas
+        }
+    }
+    const saidas = await ler('estoque_saida', (a, b) => db().from('estoque_saida').select('id, item_id, data, quantidade, created_at, nota_saida_id, n_item, codigo')
+        .eq('tenant_id', tenantId).eq('classe', 'ESTOQUE').lte('data', ate).order('data').order('created_at').range(a, b))
+    if (saidas === null) return { estrutura: false, movimentos: [] }
+    const estornos = (await ler('estoque_saida_estorno', (a, b) => db().from('estoque_saida_estorno').select('id, saida_id, item_id, data, quantidade, motivo, created_at')
+        .eq('tenant_id', tenantId).lte('data', ate).order('data').order('created_at').range(a, b))) ?? []
+    // o estorno aponta uma saída: a nota vem dela (a saída é sempre anterior ou do mesmo dia, e já está na lista)
+    const notaIds = [...new Set(saidas.map((x) => String(x.nota_saida_id)))]
+    const notas = new Map<string, { numero: string; serie: string; chave: string }>()
+    for (let i = 0; i < notaIds.length; i += 200) {
+        const parte = conferir('sped_nota_saida', await db().from('sped_nota_saida').select('id, numero, serie, chave').eq('tenant_id', tenantId).in('id', notaIds.slice(i, i + 200))) as Array<{ id: string; numero: string; serie: string; chave: string }>
+        for (const n of parte) notas.set(n.id, { numero: n.numero, serie: n.serie, chave: n.chave })
+    }
+    const saidaDe = new Map(saidas.map((x) => [String(x.id), x]))
+    const doc = (x: Record<string, unknown>) => {
+        const n = notas.get(String(x.nota_saida_id))
+        return n ? { ...n, item: num(x.n_item), codigo: String(x.codigo) } : null
+    }
+    return {
+        estrutura: true,
+        movimentos: [
+            ...saidas.map((x): Record<string, unknown> => ({ id: x.id, item_id: x.item_id, data: x.data, tipo: 'SAIDA_NFE', origem: 'NFE_SAIDA', quantidade: x.quantidade, lote_id: null, baixa_id: null, estorno_de: null, motivo: null, created_at: x.created_at, saida: doc(x) })),
+            ...estornos.map((x): Record<string, unknown> => {
+                const s = saidaDe.get(String(x.saida_id))
+                return { id: x.id, item_id: x.item_id, data: x.data, tipo: 'ESTORNO', origem: 'NFE_SAIDA', quantidade: x.quantidade, lote_id: null, baixa_id: null, estorno_de: x.saida_id, motivo: x.motivo, created_at: x.created_at, saida: s ? doc(s) : null }
+            }),
+        ],
+    }
+}
+
+/** A contagem dos fatos de saída por NF-e até a data (a que o fechamento confere, somada à da `estoque_movimento`); 0 sem a migração. */
+export async function contarFatosDeSaida(tenantId: string, ate: string): Promise<number> {
+    const s = await db().from('estoque_saida').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('classe', 'ESTOQUE').lte('data', ate)
+    if (s.error) { if (estruturaAusente(s.error)) return 0; throw new FalhaNoEstoque('estoque_saida', s.error.message ?? 'erro') }
+    const e = await db().from('estoque_saida_estorno').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).lte('data', ate)
+    if (e.error) { if (estruturaAusente(e.error)) return 0; throw new FalhaNoEstoque('estoque_saida_estorno', e.error.message ?? 'erro') }
+    return Number(s.count ?? 0) + Number(e.count ?? 0)
+}
+
+/** Os movimentos gravados de cada item até a data (os da `estoque_movimento` e as saídas por NF-e), como o PEPS os lê. */
+export async function movimentosPorItem(tenantId: string, ate: string): Promise<Map<string, MovimentoGravado[]>> {
+    return (await lerGravados(tenantId, ate)).porItem
+}
+
+async function lerGravados(tenantId: string, ate: string) {
+    const movsDoEstoque = await lerTudo<Record<string, unknown>>('estoque_movimento', (a, b) => db().from('estoque_movimento')
         .select('id, item_id, data, tipo, origem, quantidade, lote_id, baixa_id, estorno_de, motivo, created_at').eq('tenant_id', tenantId).lte('data', ate).order('data').order('created_at').range(a, b))
+    const movs = [...movsDoEstoque, ...(await lerFatosDeSaida(tenantId, ate)).movimentos]
     const loteIds = movs.map((m) => m.lote_id).filter((x): x is string => typeof x === 'string')
     const lotes = new Map<string, Record<string, unknown>>()
     for (let i = 0; i < loteIds.length; i += 200) {
@@ -339,6 +403,12 @@ export async function lerMovimentacoes(tenantId: string, de: string, ate: string
         porItem.set(g.itemId, [...(porItem.get(g.itemId) ?? []), g])
         extra.set(g.id, m)
     }
+    return { porItem, extra, lotes, vendaDaBaixa }
+}
+
+export async function lerMovimentacoes(tenantId: string, de: string, ate: string): Promise<Movimentacoes> {
+    const itens = await lerItensDoEstoque(tenantId)
+    const { porItem, extra, lotes, vendaDaBaixa } = await lerGravados(tenantId, ate)
     const panorama: Movimentacoes['panorama'] = []
     const fichas: Movimentacoes['fichas'] = {}
     const total = { inicial: 0, entradas: 0, saidas: 0, final: 0 }
@@ -358,6 +428,7 @@ export async function lerMovimentacoes(tenantId: string, de: string, ate: string
                     ...resto, id: movimento.id, data: movimento.data, tipo: movimento.tipo, origem: String(m.origem), motivo: (m.motivo as string | null) ?? null,
                     nota: nota ? { id: nota.id, numero: nota.numero, serie: nota.serie, fornecedor: nota.fornecedor.razao_social, cnpj: nota.fornecedor.cnpj } : null,
                     venda: m.baixa_id ? vendaDaBaixa.get(String(m.baixa_id)) ?? null : null,
+                    saida: (m.saida as LinhaDaFichaExibida['saida']) ?? null,
                 }
             }),
         }

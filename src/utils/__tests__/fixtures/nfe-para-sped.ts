@@ -44,14 +44,15 @@ export function notaParaSped(o: { cnpj: string; nome: string; ie: string; uf: st
  */
 export function notaDeSaidaXml(o: {
     emitente?: string; numero: number; data: string; saida?: string; destCnpj: string; destNome: string; destIe: string; destUf: string; destMun: string; modFrete: string; aPrazo: boolean
-    itens: Array<{ descricao: string; cfop: string; quantidade: number; valorProduto: number; cst: string; bc: number; aliq: number; icms: number; ipi?: { cst: string; bc: number; valor: number }; st?: number }>
+    /** `codigo` (cProd) e `unidade` (uCom): sem eles, J-<n> e UN. */
+    itens: Array<{ descricao: string; cfop: string; quantidade: number; valorProduto: number; cst: string; bc: number; aliq: number; icms: number; ipi?: { cst: string; bc: number; valor: number }; st?: number; codigo?: string; unidade?: string }>
     vNF: number; tpNF?: string; finNFe?: string; difal?: number; autorizada?: boolean
 }): string {
     const cnpj = o.emitente ?? '11222333000181'
     const chave = chaveDaNota(cnpj, o.numero, 1, '35', `${o.data.slice(2, 4)}${o.data.slice(5, 7)}`)
     const f = (v: number) => v.toFixed(2)
-    const det = o.itens.map((it, i) => `<det nItem="${i + 1}"><prod><cProd>J-${i + 1}</cProd><cEAN>SEM GTIN</cEAN><xProd>${it.descricao}</xProd><NCM>76101000</NCM><CFOP>${it.cfop}</CFOP>`
-        + `<uCom>UN</uCom><qCom>${it.quantidade.toFixed(4)}</qCom><vUnCom>${(it.valorProduto / it.quantidade).toFixed(10)}</vUnCom><vProd>${f(it.valorProduto)}</vProd></prod>`
+    const det = o.itens.map((it, i) => `<det nItem="${i + 1}"><prod><cProd>${it.codigo ?? `J-${i + 1}`}</cProd><cEAN>SEM GTIN</cEAN><xProd>${it.descricao}</xProd><NCM>76101000</NCM><CFOP>${it.cfop}</CFOP>`
+        + `<uCom>${it.unidade ?? 'UN'}</uCom><qCom>${it.quantidade.toFixed(4)}</qCom><vUnCom>${(it.valorProduto / it.quantidade).toFixed(10)}</vUnCom><vProd>${f(it.valorProduto)}</vProd></prod>`
         + `<imposto><ICMS><ICMS${it.cst}><orig>0</orig><CST>${it.cst}</CST><modBC>3</modBC><vBC>${f(it.bc)}</vBC><pICMS>${f(it.aliq)}</pICMS><vICMS>${f(it.icms)}</vICMS>`
         + `${it.st !== undefined ? `<vBCST>${f(it.bc)}</vBCST><vICMSST>${f(it.st)}</vICMSST>` : ''}</ICMS${it.cst}></ICMS>`
         + `${it.ipi ? `<IPI><cEnq>999</cEnq><IPITrib><CST>${it.ipi.cst}</CST><vBC>${f(it.ipi.bc)}</vBC><pIPI>5.00</pIPI><vIPI>${f(it.ipi.valor)}</vIPI></IPITrib></IPI>` : ''}</imposto></det>`).join('')
