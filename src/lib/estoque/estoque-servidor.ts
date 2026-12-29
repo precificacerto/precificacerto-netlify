@@ -30,6 +30,7 @@ import { fichaDoItem, panoramaDoItem, type LinhaDaFicha, type LinhaDoPanorama, t
 import { calcularBaixa, quantidadeNaUnidade, type BaixaCalculada, type ItemLigado, type MaterialDaObra, type PlanoDoCodigo } from '@/utils/estoque/baixa-da-producao'
 import type { AjusteValidado, ArquivoEnviado, CondicaoDaNota, ItemNovo, LigacaoEnviada, NotaManual } from '@/utils/estoque/validacao'
 import type { LinhaDoLivro } from '@/utils/creditos/livro-de-creditos'
+import { traduzirMesFechado } from '@/utils/sped/mes-fechado'
 import {
     TOLERANCIA_DO_VALOR, TOLERANCIA_EM_DIAS, categoriaPadrao, categoriasDoRegime, conferirCondicao, sugerirCondicao, sugerirVinculos,
     type CondicaoEnviada, type CondicaoSugerida, type FinanceiroParaGravar, type LancamentoCandidato, type SugestaoDeVinculo,
@@ -250,7 +251,7 @@ async function gravarNota(tenantId: string, userId: string, corpo: Record<string
     }
     return { notaId: String(r.data.nota_id), lotes: Number(r.data.lotes), contas: Number(r.data.contas), vinculadas: Number(r.data.vinculadas ?? 0) }
 }
-const traduzir = (m: string) => m.replace(/ja importada/, 'já importada').replace(/ja lancada/, 'já lançada').replace(/ligacao/g, 'ligação').replace(/serie/g, 'série').replace(/numero/g, 'número')
+const traduzir = (m: string) => traduzirMesFechado(m).replace(/ja importada/, 'já importada').replace(/ja lancada/, 'já lançada').replace(/ligacao/g, 'ligação').replace(/serie/g, 'série').replace(/numero/g, 'número')
     .replace(/lancamento/g, 'lançamento').replace(/ ja esta vinculado/, ' já está vinculado').replace(/ e uma despesa/, ' é uma despesa')
     .replace(/arquivo XML nao confere/, 'arquivo XML não confere').replace(/nao traz a chave/, 'não traz a chave').replace(/nao e o desta nota/, 'não é o desta nota')
     .replace(/ ja tem o arquivo XML/, ' já tem o arquivo XML').replace(/lancada a mao/, 'lançada à mão').replace(/nao ha arquivo/, 'não há arquivo').replace(/nao e desta empresa/, 'não é desta empresa')
@@ -385,7 +386,7 @@ export async function ajustar(tenantId: string, userId: string, a: AjusteValidad
     if (r.error) {
         if (ehEstruturaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') throw new SemEstrutura()
         if (r.error.code === '23503') return { recusa: 'O item não é desta empresa.' }
-        if (['22023', '23514'].includes(r.error.code)) return { recusa: r.error.message }
+        if (['22023', '23514'].includes(r.error.code)) return { recusa: traduzirMesFechado(r.error.message) }
         throw new FalhaNoEstoque('estoque_ajustar', r.error.message)
     }
     return { movimentoId: String(r.data.movimento_id) }
@@ -415,7 +416,7 @@ export async function resolverPendencia(tenantId: string, userId: string, penden
     if ('detalhe' in q) return { recusa: `O código ${String(p.codigo)} não baixa no item escolhido: ${q.detalhe}.` }
     const r = await db().rpc('estoque_resolver_pendencia', { p_tenant: tenantId, p_por: userId, p_pendencia: pendenciaId, p_item: itemId, p_quantidade: q.quantidade })
     if (r.error) {
-        if (['23505', '22023', '42501'].includes(r.error.code)) return { recusa: r.error.message }
+        if (['23505', '22023', '42501'].includes(r.error.code)) return { recusa: traduzirMesFechado(r.error.message) }
         if (r.error.code === '23505') return { recusa: r.error.message }
         throw new FalhaNoEstoque('estoque_resolver_pendencia', r.error.message)
     }
