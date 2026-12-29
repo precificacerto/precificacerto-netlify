@@ -8,12 +8,17 @@
  *    custo; o VL_OPR do C190 soma mercadoria, despesas, ST, FCP-ST e o IPI destacado, menos o desconto;
  *  - CST_ICMS = origem + CST da nota; o CFOP é o de ENTRADA (1xxx dentro do estado, 2xxx de fora) pela destinação do item.
  *  - PIS e COFINS ficam vazios: o Guia dispensa quem entrega a EFD-Contribuições (C100, campos 26 a 29), que é da contabilidade.
- *  - CST_IPI, com o crédito apropriado, é o de entrada 00 (o 50 do fornecedor é de saída e o PVA o recusa na entrada).
+ *  - CST_IPI, com o crédito apropriado, é o de entrada 00 (o 50 do fornecedor é de saída e o PVA o recusa na entrada). Para o CONTRIBUINTE do
+ *    IPI (IND_ATIV 0) o campo é sempre preenchido (Guia, C170 campo 20: "deverá ser preenchido somente se o declarante for contribuinte do
+ *    IPI"), pelo espelho do CST do fornecedor (`cstIpiDeEntrada`); para o não contribuinte, só o 00 do crédito, como antes;
+ *  - cada item dá a sua parcela do E510 (CFOP + CST_IPI: valor contábil, base e IPI creditado), para o contribuinte do IPI.
  * O QUE É RECUSA NOMEADA (nunca adivinhado): emitente do Simples (CSOSN: o CST "sob o enfoque do declarante" pelo Convênio s/n de 1970 é
  * decisão da contabilidade), CFOP que não é de compra (remessa, bonificação, devolução…), destinação que o segmento não diz, item sem lote.
  */
 import { numero, dinheiro, digitos, texto } from './formato'
+import { cstIpiDeEntrada } from './leiaute'
 import type { Falta } from './gerador'
+import type { ParcelaDoIpi } from './bloco-c-saidas'
 
 export type ItemDaEntrada = {
     numero: number
@@ -38,6 +43,8 @@ export type ItemDaEntrada = {
     vIcms: number | null
     vSt: number | null
     cstIpi: string | null
+    /** A base do IPI no XML (vBC do IPITrib): o VL_BC_IPI do E510 quando o crédito do IPI é apropriado. */
+    bcIpi: number | null
     vIpi: number | null
     /** O crédito que o lote apropriou (o direito do adquirente). */
     creditoIcms: number
@@ -56,7 +63,7 @@ export type NotaDeEntrada = {
     participante: { cnpj: string; nome: string; ie: string | null; codMun: string | null; logradouro: string | null; numero: string | null; complemento: string | null; bairro: string | null }
     itens: ItemDaEntrada[]
 }
-export type BlocoC = { c: string[][]; participantes: string[][]; unidades: Array<{ codigo: string; unidade: string }>; itens: string[] }
+export type BlocoC = { c: string[][]; participantes: Array<{ documento: string; linha: string[] }>; unidades: Array<{ codigo: string; unidade: string }>; itens: string[]; ipi: ParcelaDoIpi[] }
 
 const ONDE_NOTA = 'Produção › Movimentações › Notas e contas a pagar'
 const ONDE_CONTABILIDADE = 'a contabilidade (escrituração desta entrada)'
@@ -93,10 +100,11 @@ export function cfopDaEntrada(cfopFornecedor: string | null, dest: 'industrializ
     return null
 }
 
-export function montarBlocoC(notas: readonly NotaDeEntrada[], segmento: string | null, faltas: Falta[]): BlocoC {
+export function montarBlocoC(notas: readonly NotaDeEntrada[], segmento: string | null, contribuinteIpi: boolean, faltas: Falta[]): BlocoC {
     const falta = (registro: string, campo: string, oQue: string, onde: string) => faltas.push({ registro, campo, oQue, onde })
     const c: string[][] = []
     const participantes = new Map<string, string[]>()
+    const ipi: ParcelaDoIpi[] = []
     const unidades: BlocoC['unidades'] = []
     const itens = new Set<string>()
     for (const n of [...notas].sort((a, b) => (a.dataEntrada < b.dataEntrada ? -1 : a.dataEntrada > b.dataEntrada ? 1 : a.chave < b.chave ? -1 : 1))) {
@@ -134,13 +142,16 @@ export function montarBlocoC(notas: readonly NotaDeEntrada[], segmento: string |
             if (it.unidade.length > 6) falta('C170', 'UNID', `a unidade ${it.unidade} do ${nome} tem mais de 6 caracteres`, ONDE_NOTA)
             if (it.unidadeDoItem && it.unidade.toUpperCase() !== it.unidadeDoItem) unidades.push({ codigo: it.codigoItem, unidade: it.unidade.toUpperCase() })
             const aliq = creditaIcms ? numero(it.aliqIcms as number, 2) : ''
+            const cstIpi = contribuinteIpi ? cstIpiDeEntrada(it.cstIpi, creditaIpi) : creditaIpi ? CST_IPI_ENTRADA_COM_CREDITO : ''
             linhas170.push(['C170', String(it.numero), it.codigoItem, texto(it.descricao, 255).valor, numero(it.quantidade, 5), it.unidade.toUpperCase(), dinheiro(vlItem),
                 it.desconto ? dinheiro(it.desconto) : '', '0', cst, cfop, '',
                 creditaIcms ? dinheiro(it.bcIcms as number) : '', aliq, creditaIcms ? dinheiro(it.vIcms as number) : '', '', '', '',
-                '', creditaIpi ? CST_IPI_ENTRADA_COM_CREDITO : '', '', '', '', creditaIpi ? dinheiro(vIpi) : '',
+                '', cstIpi ?? '', '', '', '', creditaIpi ? dinheiro(vIpi) : '',
                 '', '', '', '', '', '', '', '', '', '', '', '', '', ''])
             if (creditaIpi && !it.cstIpi) falta('C170', 'CST_IPI', `o ${nome} credita IPI e o XML não traz o CST do IPI`, ONDE_NOTA)
             else if (creditaIpi && it.cstIpi !== CST_IPI_SAIDA_TRIBUTADA) falta('C170', 'CST_IPI', `o ${nome} credita IPI e o XML traz o CST ${it.cstIpi}, que não é de saída tributada (50): o CST de entrada é decisão da contabilidade`, ONDE_CONTABILIDADE)
+            else if (cstIpi === null) falta('C170', 'CST_IPI', `o ${nome} traz o CST do IPI ${it.cstIpi}, que não é de saída (50 a 55, 99): o CST de entrada é decisão da contabilidade`, ONDE_CONTABILIDADE)
+            if (contribuinteIpi && creditaIpi && it.bcIpi === null) falta('E510', 'VL_BC_IPI', `o ${nome} credita IPI e o XML não traz a base do IPI (vBC)`, ONDE_NOTA)
             const chave = `${cst}|${cfop}|${aliq}`
             const g = grupos.get(chave) ?? { cst, cfop, aliq, opr: 0, bc: 0, icms: 0, red: 0, ipi: 0 }
             const operacao = it.valorProduto - n0(it.desconto) + n0(it.frete) + n0(it.seguro) + n0(it.outras)
@@ -151,6 +162,7 @@ export function montarBlocoC(notas: readonly NotaDeEntrada[], segmento: string |
             }
             if (creditaIpi) g.ipi += vIpi
             grupos.set(chave, g)
+            if (contribuinteIpi && cstIpi) ipi.push({ cfop, cstIpi, contabil: operacao + vSt + vIpi, base: creditaIpi ? n0(it.bcIpi) : 0, ipi: creditaIpi ? vIpi : 0 })
             merc += vlItem; desc += n0(it.desconto); frt += n0(it.frete); seg += n0(it.seguro); out += n0(it.outras)
         }
         const c190 = [...grupos.values()].sort((a, b) => (a.cst + a.cfop + a.aliq < b.cst + b.cfop + b.aliq ? -1 : 1))
@@ -161,5 +173,5 @@ export function montarBlocoC(notas: readonly NotaDeEntrada[], segmento: string |
             dinheiro(soma(5)), dinheiro(soma(6)), '0,00', '0,00', dinheiro(soma(10)), '', '', '', ''])
         c.push(...linhas170, ...c190)
     }
-    return { c, participantes: [...participantes.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, l]) => l), unidades, itens: [...itens] }
+    return { c, participantes: [...participantes.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, l]) => ({ documento: l[4], linha: l })), unidades, itens: [...itens], ipi }
 }

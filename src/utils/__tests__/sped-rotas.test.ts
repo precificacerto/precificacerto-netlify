@@ -9,7 +9,10 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createHash } from 'crypto'
 import { validarEfd } from '@/utils/sped/validador'
-import { chaveDaNota, notaParaSped } from './fixtures/nfe-para-sped'
+import { chaveDaNota, notaDeSaidaXml, notaParaSped } from './fixtures/nfe-para-sped'
+import { PERGUNTAS_DO_1010 } from '@/utils/sped/leiaute'
+
+const RESPOSTAS_N = Object.fromEntries(PERGUNTAS_DO_1010.map((p) => [p.coluna, 'N']))
 
 type Linha = Record<string, unknown>
 const T = '20e08592-0000-4000-8000-000000000001'
@@ -136,7 +139,8 @@ function popular() {
         tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', calc_type: 'INDUSTRIALIZACAO', inscricao_estadual: '110.042.490.114', state_code: 'SP' }, { tenant_id: OUTRO, tax_regime: 'LUCRO_REAL', inscricao_estadual: '12345678', state_code: 'RJ' }],
         sped_configuracao: [
             { tenant_id: T, perfil: 'A', leiaute_bloco_k: '1', ind_ativ: '0', clas_estab_ind: '00', cod_mun: '3550308', fantasia: 'Esquadrias Ficticias', contador_nome: 'Contadora Ficticia', contador_cpf: '52998224725',
-              contador_crc: 'SP123456O8', contador_email: 'contadora@exemplo.com.br', contador_cod_mun: '3550308', inventario_mes: 2, inventario_motivo: '01', conta_contabil_estoque: '1.1.3.01' },
+              contador_crc: 'SP123456O8', contador_email: 'contadora@exemplo.com.br', contador_cod_mun: '3550308', inventario_mes: 2, inventario_motivo: '01', conta_contabil_estoque: '1.1.3.01',
+              ...RESPOSTAS_N, saldo_inicial_competencia: '2026-11-01', icms_saldo_credor_inicial: 0, ipi_saldo_credor_inicial: 0, icms_cod_receita: '046-2', icms_dia_vencimento: 20 },
             { tenant_id: OUTRO, perfil: 'A', leiaute_bloco_k: '1', ind_ativ: '0', clas_estab_ind: '00', cod_mun: '3304557', fantasia: 'Outra', contador_nome: 'Outro Contador', contador_cpf: '52998224725',
               contador_crc: 'RJ1', contador_email: 'c@exemplo.com.br', contador_cod_mun: '3304557', inventario_mes: 2, inventario_motivo: '01', conta_contabil_estoque: '1.1' },
         ],
@@ -160,6 +164,9 @@ function popular() {
         sales: [{ id: VENDA, tenant_id: T, sale_code: 'VD-0001', status: 'COMPLETED', is_active: true, budget_id: 'orc' }],
         sale_items: [{ sale_id: VENDA, quantity: 2, products: { id: PRODUTO, code: 'IA-12', name: 'JANELA DE CORRER FICTICIA 1200x1000', unit: 'UN', ncm_code: '7610.10.00' } }],
         estoque_nota: [],
+        // novembro declarado sem saídas (o caso das saídas tira a declaração e importa os XMLs)
+        sped_declaracao_sem_saidas: [{ id: 'd1', tenant_id: T, competencia: '2026-11-01', declarado_por: 'u-admin', declarado_em: '2026-12-02T10:00:00Z', desfeito_em: null, desfeito_por: null }],
+        sped_nota_saida: [],
     }
 }
 beforeEach(popular)
@@ -250,10 +257,11 @@ describe('o mês de novembro/2026 com uma baixa por obra', () => {
         expect(c).toEqual([
             `|C100|0|1|F22333444000181|55|00|001|123|${CHAVE1}|05112026|05112026|1550,00|1|0,00||1500,00|0|0,00|0,00|0,00|1500,00|270,00|0,00|0,00|50,00|||||`,
             `|C170|1|${PERFIL}|PERFIL FICTICIO 6M|10|BR|1000,00||0|000|1101||1000,00|18|180,00||||${vazios(0)}|00||||50,00${vazios(14)}|`,
-            `|C170|2|${VIDRO}|VIDRO FICTICIO 6MM|4|M2|500,00||0|000|1101||500,00|18|90,00|||||||||${vazios(14)}|`,
+            // o contribuinte do IPI informa o CST_IPI de toda entrada: sem o grupo do IPI no XML (o vidro) e sem o crédito (a peça do PR), 49
+            `|C170|2|${VIDRO}|VIDRO FICTICIO 6MM|4|M2|500,00||0|000|1101||500,00|18|90,00|||||49||||${vazios(14)}|`,
             '|C190|000|1101|18|1550,00|1500,00|270,00|0,00|0,00|0,00|50,00||',
             `|C100|0|1|F44455566600024|55|00|001|77|${CHAVE2}|12112026|12112026|262,00|0|0,00||252,00|1|10,00|0,00|0,00|240,00|28,80|0,00|0,00|0,00|||||`,
-            `|C170|1|${PERFIL}|PERFIL FICTICIO EM PECA|2|PC|252,00||0|000|2101||240,00|12|28,80|||||||||${vazios(14)}|`,
+            `|C170|1|${PERFIL}|PERFIL FICTICIO EM PECA|2|PC|252,00||0|000|2101||240,00|12|28,80|||||49||||${vazios(14)}|`,
             '|C190|000|2101|12|262,00|240,00|28,80|0,00|0,00|0,00|0,00||',
         ])
         expect(de('K200')).toEqual([`|K200|30112026|${PERFIL}|36|0||`, `|K200|30112026|${VIDRO}|11,5|0||`])
@@ -377,5 +385,90 @@ describe('o outro tenant e a configuração', () => {
         const r = await chamar(rotaConfiguracao, 'POST', { contadorCpf: '529.982.247-24' })
         expect(r.status).toBe(400)
         expect(String(r.corpo.error)).toMatch(/CPF do contador/)
+    })
+})
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const rotaSaidas = require('@/pages/api/sped/saidas').default as Rota
+const rotaSemSaidas = require('@/pages/api/sped/sem-saidas').default as Rota
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+describe('as saídas do mês (importar o XML, declarar sem saídas) e a apuração', () => {
+    const venda = (o: Partial<Parameters<typeof notaDeSaidaXml>[0]> = {}) => notaDeSaidaXml({ numero: 501, data: '2026-11-21', saida: '2026-11-21', destCnpj: '11444777000161',
+        destNome: 'CLIENTE FICTICIO LTDA', destIe: '222333440003', destUf: 'SP', destMun: '3550308', modFrete: '0', aPrazo: true, vNF: 3150,
+        itens: [{ descricao: 'JANELA DE CORRER FICTICIA 1200x1000', cfop: '5101', quantidade: 2, valorProduto: 3000, cst: '00', bc: 3000, aliq: 18, icms: 540, ipi: { cst: '50', bc: 3000, valor: 150 } }], ...o })
+    const resultado = (r: { corpo: Linha }) => (r.corpo.resultado as Array<{ nome: string; status: string; motivo: string | null }>)
+    const semDeclaracao = () => { estado.db.sped_declaracao_sem_saidas = [] }
+
+    it('importar: a NF-e da empresa entra (o sha256 do texto, a competência da emissão); a de OUTRO EMITENTE é recusada com o nome; a mesma chave não entra duas vezes', async () => {
+        semDeclaracao()
+        const r = await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }, { nome: 'compra.xml', texto: venda({ emitente: '22333444000181', numero: 9 }) }] })
+        expect(r.status).toBe(200)
+        expect(resultado(r).map((x) => x.status)).toEqual(['IMPORTADA', 'RECUSADA'])
+        expect(resultado(r)[1].motivo).toMatch(/^a NF-e 9-1 é de outro emitente \(CNPJ 22333444000181/)
+        expect(estado.db.sped_nota_saida).toEqual([expect.objectContaining({ tenant_id: T, numero: '501', competencia: '2026-11-01', emitida_em: '2026-11-21', criado_por: 'u-admin',
+            sha256: createHash('sha256').update(Buffer.from(venda(), 'utf8')).digest('hex') })])
+        const de2 = await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'de-novo.xml', texto: venda() }] })
+        expect(resultado(de2)).toEqual([expect.objectContaining({ status: 'DUPLICADA', motivo: expect.stringContaining('já foi importada') })])
+        expect(estado.db.sped_nota_saida).toHaveLength(1)
+    })
+
+    it('o mês declarado sem saídas recusa a importação com a frase; e a rota lista as do mês para a tela', async () => {
+        const r = await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }] })
+        expect(resultado(r)[0]).toMatchObject({ status: 'RECUSADA', motivo: '11/2026 está declarado "Não houve saídas neste mês": desfaça a declaração antes de importar a NF-e 501-1' })
+        expect(estado.db.sped_nota_saida).toEqual([])
+        semDeclaracao()
+        await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }] })
+        const l = await chamar(rotaSaidas, 'GET', undefined, { competencia: '2026-11' })
+        expect(l.corpo).toMatchObject({ saidas: [expect.objectContaining({ numero: '501', destinatario: 'CLIENTE FICTICIO LTDA', importadaPor: 'Admin Ficticio' })], semSaidas: null })
+    })
+
+    it('sem saídas importadas e sem a declaração, o arquivo não sai: "faltam as notas de saída de 11/2026"', async () => {
+        semDeclaracao()
+        await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
+        const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
+        expect(g.status).toBe(422)
+        expect((g.corpo.faltas as Array<{ oQue: string }>).map((f) => f.oQue)).toContain('faltam as notas de saída de 11/2026: importe os XMLs das NF-e emitidas no mês, ou declare "Não houve saídas neste mês"')
+        expect(estado.db.sped_geracao ?? []).toEqual([])
+    })
+
+    it('declarar e desfazer pela rota: grava quem; o mês com nota não se declara', async () => {
+        semDeclaracao()
+        expect((await chamar(rotaSemSaidas, 'POST', { competencia: '2026-11', declarar: true })).status).toBe(200)
+        expect(estado.db.sped_declaracao_sem_saidas).toEqual([expect.objectContaining({ tenant_id: T, competencia: '2026-11-01', declarado_por: 'u-admin' })])
+        expect((await chamar(rotaSemSaidas, 'POST', { competencia: '2026-11', declarar: false })).status).toBe(200)
+        expect(estado.db.sped_declaracao_sem_saidas[0]).toMatchObject({ desfeito_por: 'u-admin', desfeito_em: expect.any(String) })
+        await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }] })
+        const r = await chamar(rotaSemSaidas, 'POST', { competencia: '2026-11', declarar: true })
+        expect(r.status).toBe(422)
+        expect(r.corpo.error).toBe('11/2026 tem 1 NF-e de saída importada(s): não se declara sem saídas.')
+    })
+
+    it('com as entradas e a venda importada: C100 de saída + C190, E110 (débito 540, créditos 298,80), E116, E520 = E510, o 1010, e o histórico guarda o saldo a transportar', async () => {
+        entradas()
+        semDeclaracao()
+        await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }] })
+        await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
+        const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
+        expect(g.corpo?.faltas).toBeUndefined()
+        expect(g.status).toBe(200)
+        const linhas = linhasDoArquivo(g.enviado)
+        const de = (reg: string) => linhas.filter((l) => l.startsWith(`|${reg}|`))
+        expect(de('C100').map((l) => l.split('|').slice(2, 5).join('|'))).toEqual(['0|1|F22333444000181', '0|1|F44455566600024', '1|0|C11444777000161'])
+        expect(linhas[linhas.indexOf(de('C100')[2]) + 1]).toBe('|C190|000|5101|18|3150,00|3000,00|540,00|0,00|0,00|0,00|150,00||')
+        expect(de('E110')).toEqual(['|E110|540,00|0,00|0,00|0,00|298,80|0,00|0,00|0,00|0,00|241,20|0,00|241,20|0,00|0,00|'])
+        expect(de('E116')).toEqual(['|E116|000|241,20|20122026|046-2|||||112026|'])
+        expect(de('E520')).toEqual(['|E520|0,00|150,00|50,00|0,00|0,00|0,00|100,00|'])
+        expect(de('1010')).toEqual(['|1010|N|N|N|N|N|N|N|N|N|N|N|N|N|'])
+        expect(validarEfd(g.enviado.toString('latin1')).erros).toEqual([])
+        expect(estado.db.sped_geracao).toEqual([expect.objectContaining({ icms_saldo_credor_transportar: 0, ipi_saldo_credor_transportar: 0 })])
+    })
+
+    it('sem as respostas do 1010 na configuração, a pendência nomeia o 1010 e o arquivo não sai', async () => {
+        for (const p of PERGUNTAS_DO_1010) delete estado.db.sped_configuracao[0][p.coluna]
+        await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
+        const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
+        expect(g.status).toBe(422)
+        expect((g.corpo.faltas as Array<{ registro: string }>).filter((f) => f.registro === '1010')).toHaveLength(13)
     })
 })

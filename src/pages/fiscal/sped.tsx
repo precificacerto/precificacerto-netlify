@@ -8,7 +8,9 @@ import { DatePicker, message } from 'antd'
 import dayjs from 'dayjs'
 import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
-import { TelaDoSped, type EstadoDoSped } from '@/page-parts/fiscal/sped.component'
+import { TelaDoSped, type EstadoDoSped, type ImportacaoNaTela } from '@/page-parts/fiscal/sped.component'
+import { dividirEmEnvios, lerArquivosDoLote } from '@/utils/estoque/arquivos-do-lote'
+import { CARACTERES_POR_REQUISICAO } from '@/utils/estoque/validacao'
 
 const mesAnterior = () => dayjs().subtract(1, 'month').format('YYYY-MM')
 
@@ -18,6 +20,7 @@ export default function FiscalSped() {
     const [estado, setEstado] = useState<EstadoDoSped | null>(null)
     const [erro, setErro] = useState<string | null>(null)
     const [ocupado, setOcupado] = useState(false)
+    const [importacao, setImportacao] = useState<ImportacaoNaTela | null>(null)
 
     const ler = useCallback(async () => {
         const r = await fetch(`/api/sped/estado?competencia=${competencia}`)
@@ -56,6 +59,26 @@ export default function FiscalSped() {
         } finally { setOcupado(false) }
     }
 
+    // "Importar XML de saída": o ZIP é aberto aqui (o mesmo leitor do estoque, com os limites), e o lote vai em envios que cabem na requisição
+    const importarSaidas = async (arquivos: File[]) => {
+        setOcupado(true); setImportacao(null)
+        try {
+            const lidos = await lerArquivosDoLote(await Promise.all(arquivos.map(async (f) => ({ nome: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))))
+            if (lidos.recusaDoEnvio) { setErro(lidos.recusaDoEnvio); return }
+            const resultado: ImportacaoNaTela = lidos.recusados.map((r) => ({ nome: r.nome, status: 'RECUSADA', motivo: r.motivo }))
+            for (const envio of dividirEmEnvios(lidos.xmls, CARACTERES_POR_REQUISICAO)) {
+                const r = await fetch('/api/sped/saidas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ arquivos: envio }) })
+                const j = await r.json().catch(() => ({}))
+                if (!r.ok) { setErro(j.error ?? 'As saídas não foram importadas.'); break }
+                resultado.push(...(j.resultado as ImportacaoNaTela))
+            }
+            setImportacao(resultado)
+            const n = resultado.filter((x) => x.status === 'IMPORTADA').length
+            if (n) message.success(`${n} NF-e de saída importada(s).`)
+            await ler()
+        } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
+    }
+
     if (!canView(MODULES.FISCAL)) return <Layout title="SPED e arquivos"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
         <Layout title="SPED e arquivos" subtitle="Fechamento do mês do estoque e o arquivo EFD ICMS/IPI para a contabilidade">
@@ -65,7 +88,9 @@ export default function FiscalSped() {
                 onFechar={() => void postar('fechar', { competencia }, 'Mês fechado.')}
                 onReabrir={(motivo) => void postar('reabrir', { competencia, motivo }, 'Mês reaberto.')}
                 onSalvarConfiguracao={(corpo) => void postar('configuracao', corpo, 'Configuração salva.')}
-                onItem={(itemId, mudanca) => void postar('item', { itemId, ...mudanca }, 'Item atualizado.')} />
+                onItem={(itemId, mudanca) => void postar('item', { itemId, ...mudanca }, 'Item atualizado.')}
+                importacao={importacao} onImportarSaidas={(a) => void importarSaidas(a)}
+                onDeclararSemSaidas={(declarar) => void postar('sem-saidas', { competencia, declarar }, declarar ? 'Declarado: não houve saídas neste mês.' : 'Declaração desfeita.')} />
         </Layout>
     )
 }

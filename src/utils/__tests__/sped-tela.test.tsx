@@ -68,9 +68,40 @@ describe('a tela do SPED', () => {
         expect(onFechar).toHaveBeenCalledTimes(1)
     })
 
-    it('o aviso diz que o sistema não emite NF-e de saída e que a apuração é da contabilidade', async () => {
+    it('o aviso diz que o sistema não emite NF-e e que as saídas entram por "Importar XML de saída"', async () => {
         const { host } = await montar(<TelaDoSped {...props} estado={estado({})} />)
-        expect(host.textContent).toContain('não emite NF-e de saída')
-        expect(host.textContent).toContain('o PVA exige o E100/E110')
+        expect(host.textContent).toContain('O sistema não emite NF-e')
+        expect(host.textContent).toContain('Importar XML de saída')
+    })
+
+    it('as saídas do mês: a lista, "Não houve saídas neste mês" (só sem nota) e o resultado da importação com o motivo', async () => {
+        const onDeclarar = jest.fn()
+        const vazio = await montar(<TelaDoSped {...props} onDeclararSemSaidas={onDeclarar} estado={estado({ saidas: { saidas: [], semSaidas: null } })} />)
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- clique fora da Testing Library
+        await act(async () => { botao(vazio.host, 'Não houve saídas neste mês').click() })
+        expect(onDeclarar).toHaveBeenCalledWith(true)
+        const saida = { id: 's1', chave: '3'.repeat(44), numero: '501', serie: '1', emitidaEm: '2026-11-21', valorTotal: 3150, importadaEm: '2026-12-02T13:00:00Z', importadaPor: 'Admin Ficticio', destinatario: 'CLIENTE FICTICIO LTDA' }
+        const com = await montar(<TelaDoSped {...props} estado={estado({ saidas: { saidas: [saida], semSaidas: null } })}
+            importacao={[{ nome: 'outra.xml', status: 'RECUSADA', motivo: 'a NF-e 9-1 é de outro emitente' }]} />)
+        expect(com.host.textContent).toContain('CLIENTE FICTICIO LTDA')
+        expect(com.host.textContent).toContain('Recusadaoutra.xml: a NF-e 9-1 é de outro emitente')
+        expect(botao(com.host, 'Não houve saídas neste mês')).toBeUndefined()
+        const declarado = await montar(<TelaDoSped {...props} onDeclararSemSaidas={onDeclarar} estado={estado({ saidas: { saidas: [], semSaidas: { por: 'Admin Ficticio', em: '2026-12-02T13:00:00Z' } } })} />)
+        expect(declarado.host.textContent).toContain('Declarado: não houve saídas em 11/2026')
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- clique fora da Testing Library
+        await act(async () => { botao(declarado.host, 'Desfazer a declaração').click() })
+        expect(onDeclarar).toHaveBeenLastCalledWith(false)
+    })
+
+    it('a configuração pergunta cada campo do 1010 com a explicação e marca o que está sem resposta (nenhum padrão)', async () => {
+        const { host } = await montar(<TelaDoSped {...props} estado={estado({ configuracao: { ...configuracao, bloco1: { indExp: 'N' } } })} />)
+        const aba = [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Configuração do arquivo') as HTMLElement
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- clique fora da Testing Library
+        await act(async () => { aba.click() })
+        const bloco = host.querySelector('[data-perguntas-1010]') as HTMLElement
+        expect(bloco.textContent).toContain('Houve averbação (conclusão) de exportação no período?')
+        expect(bloco.textContent).toContain('Só estabelecimentos de Pernambuco')
+        expect(bloco.textContent?.match(/sem resposta/g)).toHaveLength(12)
+        expect(host.querySelector('[data-apuracao-config]')?.textContent).toContain('Saldo credor de ICMS transportado')
     })
 })

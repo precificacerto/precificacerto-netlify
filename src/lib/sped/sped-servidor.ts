@@ -8,7 +8,10 @@
  *  - COLETAR os dados do arquivo: a empresa, a configuração, os itens com o tipo, as conversões, o fechamento do mês e o de dezembro (inventário),
  *    e a produção (as baixas por obra do mês, com os produtos da venda); o que impede o arquivo vira falta nomeada (nota de entrada no mês sem o
  *    Bloco C, estorno de produção de mês anterior);
- *  - GERAR: o gerador puro, o validador estrutural, e o histórico (quem, quando, sha256 dos bytes ISO-8859-1, contagem).
+ *  - GERAR: o gerador puro, o validador estrutural, e o histórico (quem, quando, sha256 dos bytes ISO-8859-1, contagem, e o saldo credor a
+ *    transportar do ICMS e do IPI, que abre o mês seguinte);
+ *  - AS SAÍDAS (dono do produto, 30/12/2026): importar o XML das NF-e emitidas pela empresa (`sped_nota_saida`, migração 20261230000100), listar
+ *    as do mês, e declarar (ou desfazer) "Não houve saídas neste mês", com quem e quando.
  * Sem a migração, cada leitura diz `estrutura: false` com o aviso nomeado — nunca 500.
  */
 import { createHash } from 'crypto'
@@ -22,12 +25,15 @@ import { digitos } from '@/utils/sped/formato'
 import { lerNfe } from '@/utils/estoque/nfe'
 import { lerComplementoDaNfe } from '@/utils/sped/nfe-para-efd'
 import type { NotaDeEntrada } from '@/utils/sped/bloco-c'
+import { lerNotaDeSaida, type NotaDeSaida } from '@/utils/sped/nfe-de-saida'
+import { mesAnterior } from '@/utils/sped/apuracao'
+import { PERGUNTAS_DO_1010 } from '@/utils/sped/leiaute'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
 
 export const AVISO_SPED_SEM_ESTRUTURA =
-    'O fechamento do mês e o SPED ainda não estão no banco (migração 20261229000100, aplicada pelo pipeline depois do merge): nada é fechado nem gerado.'
+    'O fechamento do mês e o SPED ainda não estão inteiros no banco (migrações 20261229000100 e 20261230000100, aplicadas pelo pipeline depois do merge): nada é fechado, importado nem gerado.'
 export class SpedSemEstrutura extends Error { constructor() { super(AVISO_SPED_SEM_ESTRUTURA); this.name = 'SpedSemEstrutura' } }
 export class FalhaNoSped extends Error { constructor(public onde: string, mensagem: string) { super(`${onde}: ${mensagem}`); this.name = 'FalhaNoSped' } }
 
@@ -57,7 +63,9 @@ export const mesPorExtenso = (competencia: string) => competencia.split('-').rev
 
 export type ConfiguracaoGravada = ConfiguracaoDoSped & { inscricaoEstadual: string | null }
 
-const COLUNAS_DA_CONFIGURACAO = 'perfil, leiaute_bloco_k, ind_ativ, clas_estab_ind, cod_mun, fantasia, inscricao_municipal, contador_nome, contador_cpf, contador_crc, contador_cnpj, contador_cep, contador_end, contador_num, contador_compl, contador_bairro, contador_fone, contador_email, contador_cod_mun, inventario_mes, inventario_motivo, conta_contabil_estoque'
+const COLUNAS_DA_CONFIGURACAO = ['perfil, leiaute_bloco_k, ind_ativ, clas_estab_ind, cod_mun, fantasia, inscricao_municipal, contador_nome, contador_cpf, contador_crc, contador_cnpj, contador_cep, contador_end, contador_num, contador_compl, contador_bairro, contador_fone, contador_email, contador_cod_mun, inventario_mes, inventario_motivo, conta_contabil_estoque',
+    'saldo_inicial_competencia, icms_saldo_credor_inicial, ipi_saldo_credor_inicial, icms_cod_receita, icms_dia_vencimento', ...PERGUNTAS_DO_1010.map((p) => p.coluna)].join(', ')
+const numeroOuNulo = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
 
 function configuracaoDaLinha(l: Record<string, unknown> | null): ConfiguracaoDoSped {
     const s = (k: string) => (l && typeof l[k] === 'string' && (l[k] as string).trim() ? (l[k] as string) : null)
@@ -70,6 +78,12 @@ function configuracaoDaLinha(l: Record<string, unknown> | null): ConfiguracaoDoS
         },
         inventarioMes: l && l.inventario_mes !== null && l.inventario_mes !== undefined ? num(l.inventario_mes) : null,
         inventarioMotivo: s('inventario_motivo'), contaContabilEstoque: s('conta_contabil_estoque'),
+        bloco1: Object.fromEntries(PERGUNTAS_DO_1010.map((p) => [p.chave, (s(p.coluna) as 'S' | 'N' | null)])),
+        saldoInicial: {
+            competencia: s('saldo_inicial_competencia')?.slice(0, 7) ?? null,
+            icms: numeroOuNulo(l?.icms_saldo_credor_inicial), ipi: numeroOuNulo(l?.ipi_saldo_credor_inicial),
+        },
+        obrigacaoIcms: { codReceita: s('icms_cod_receita'), diaVencimento: numeroOuNulo(l?.icms_dia_vencimento) },
     }
 }
 
@@ -193,6 +207,9 @@ export async function coletarDados(tenantId: string, competencia: string, finali
     const conversoes = ligacoes.map((l) => ({ codigo: String(l.item_id), unidade: String(l.unidade_comercial).trim().toUpperCase(), fator: num(l.fator_conversao) }))
 
     const entradas = await lerEntradas(tenantId, inicio, fim, itens, impedimentos)
+    const saidas = await saidasDoMes(tenantId, competencia, impedimentos)
+    const semSaidas = await declaracaoDoMes(tenantId, competencia)
+    const apuracaoAnterior = await apuracaoGravada(tenantId, mesAnterior(competencia))
 
     // a produção do mês: as baixas por obra com data no mês (as estornadas no próprio mês não contam); estorno de baixa de mês anterior é recusa
     const producoes: ProducaoDoMes[] = []
@@ -245,6 +262,7 @@ export async function coletarDados(tenantId: string, competencia: string, finali
             fone: tenant.phone ?? null, email: tenant.email ?? null,
         },
         config, itens, conversoes, fechamentoDoMes, fechamentoDoInventario, producoes, entradas, impedimentos,
+        saidas: saidas.map((x) => x.nota), semSaidas: semSaidas ? { por: semSaidas.por, em: semSaidas.em } : null, apuracaoAnterior,
     }
 }
 
@@ -299,7 +317,7 @@ async function lerEntradas(tenantId: string, inicio: string, fim: string, itens:
                     cfop: it.cfop, origem: comp.origemDoItem[it.numero] ?? null, cst: it.tributos.icmsCst, csosn: it.tributos.icmsCsosn, bcIcms: it.tributos.icmsBase,
                     aliqIcms: it.tributos.icmsAliquota, vIcms: it.tributos.icmsValor,
                     vSt: it.tributos.icmsStValor === null && it.tributos.fcpStValor === null ? null : (it.tributos.icmsStValor ?? 0) + (it.tributos.fcpStValor ?? 0),
-                    cstIpi: it.tributos.ipiCst, vIpi: it.tributos.ipiValor, creditoIcms: l?.icms ?? 0, creditoIpi: l?.ipi ?? 0,
+                    cstIpi: it.tributos.ipiCst, bcIpi: comp.baseDoIpiDoItem[it.numero] ?? null, vIpi: it.tributos.ipiValor, creditoIcms: l?.icms ?? 0, creditoIpi: l?.ipi ?? 0,
                 }
             }),
         })
@@ -322,6 +340,7 @@ export async function gerarArquivo(tenantId: string, userId: string, competencia
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     conferir('sped_geracao', await db().from('sped_geracao').insert({
         tenant_id: tenantId, competencia: `${competencia}-01`, cod_ver: r.codVer, sha256, linhas: r.linhas.length, bytes: bytes.length, contagem: r.contagem, gerado_por: userId,
+        icms_saldo_credor_transportar: r.apuracao.icmsTransportar, ipi_saldo_credor_transportar: r.apuracao.ipiTransportar,
     }))
     const cnpj = digitos(dados.empresa.cnpj)
     return { ok: true, nome: `EFD-ICMS-IPI_${cnpj}_${competencia.replace('-', '')}.txt`, bytes, sha256, linhas: r.linhas.length, contagem: r.contagem, avisos: [...r.avisos, ...v.avisos] }
@@ -346,3 +365,124 @@ export async function lerPendencias(tenantId: string, competencia: string): Prom
 }
 
 export { ehCompetencia }
+
+// ── as saídas (as NF-e emitidas pela empresa) ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const cnpjDoTenant = async (tenantId: string): Promise<string | null> => {
+    const t = conferir('tenants', await db().from('tenants').select('cnpj_cpf').eq('id', tenantId).maybeSingle()) as { cnpj_cpf: string | null } | null
+    const d = digitos(t?.cnpj_cpf)
+    return d.length === 14 ? d : null
+}
+
+/** A última geração gravada de um mês, com o saldo credor a transportar (nula = nunca gerado, ou gerado antes da 20261230000100). */
+async function apuracaoGravada(tenantId: string, competencia: string): Promise<{ competencia: string; icms: number | null; ipi: number | null } | null> {
+    const g = conferir('sped_geracao', await db().from('sped_geracao').select('competencia, icms_saldo_credor_transportar, ipi_saldo_credor_transportar, gerado_em')
+        .eq('tenant_id', tenantId).eq('competencia', `${competencia}-01`).order('gerado_em', { ascending: false }).limit(1)) as Array<Record<string, unknown>>
+    if (!g.length) return null
+    return { competencia, icms: numeroOuNulo(g[0].icms_saldo_credor_transportar), ipi: numeroOuNulo(g[0].ipi_saldo_credor_transportar) }
+}
+
+async function declaracaoDoMes(tenantId: string, competencia: string): Promise<{ por: string | null; em: string } | null> {
+    const d = conferir('sped_declaracao_sem_saidas', await db().from('sped_declaracao_sem_saidas').select('declarado_por, declarado_em')
+        .eq('tenant_id', tenantId).eq('competencia', `${competencia}-01`).is('desfeito_em', null).maybeSingle()) as { declarado_por: string | null; declarado_em: string } | null
+    if (!d) return null
+    let por: string | null = null
+    if (d.declarado_por) por = (conferir('users', await db().from('users').select('name').eq('tenant_id', tenantId).eq('id', d.declarado_por).maybeSingle()) as { name: string } | null)?.name ?? null
+    return { por, em: String(d.declarado_em) }
+}
+
+/** As NF-e de saída do mês, relidas do XML guardado pelo leitor seguro; a que não se lê mais vira impedimento nomeado. */
+async function saidasDoMes(tenantId: string, competencia: string, impedimentos: Falta[]): Promise<Array<{ id: string; nota: NotaDeSaida }>> {
+    const linhas = await lerTudo<Record<string, unknown>>('sped_nota_saida', (a, b) => db().from('sped_nota_saida').select('id, chave, numero, serie, conteudo')
+        .eq('tenant_id', tenantId).eq('competencia', `${competencia}-01`).order('emitida_em').range(a, b))
+    if (!linhas.length) return []
+    const cnpj = await cnpjDoTenant(tenantId)
+    const saida: Array<{ id: string; nota: NotaDeSaida }> = []
+    for (const l of linhas) {
+        const r = lerNotaDeSaida(String(l.conteudo), cnpj)
+        if ('nota' in r) saida.push({ id: String(l.id), nota: r.nota })
+        else impedimentos.push({ registro: 'C100', campo: 'CHV_NFE', oQue: `a NF-e de saída ${l.numero}-${l.serie} (chave ${l.chave}) guardada não é lida: ${r.motivo}`, onde: 'Fiscal › SPED › Saídas do mês' })
+    }
+    return saida
+}
+
+export type SaidaListada = { id: string; chave: string; numero: string; serie: string; emitidaEm: string; valorTotal: number | null; importadaEm: string; importadaPor: string | null; destinatario: string | null }
+
+export async function lerSaidas(tenantId: string, competencia: string): Promise<{ saidas: SaidaListada[]; semSaidas: { por: string | null; em: string } | null }> {
+    const linhas = await lerTudo<Record<string, unknown>>('sped_nota_saida', (a, b) => db().from('sped_nota_saida').select('id, chave, numero, serie, emitida_em, valor_total, created_at, criado_por, conteudo')
+        .eq('tenant_id', tenantId).eq('competencia', `${competencia}-01`).order('emitida_em').range(a, b))
+    const ids = [...new Set(linhas.map((x) => x.criado_por).filter((x): x is string => typeof x === 'string'))]
+    const nomes = new Map<string, string>()
+    if (ids.length) for (const u of conferir('users', await db().from('users').select('id, name').eq('tenant_id', tenantId).in('id', ids)) as Array<{ id: string; name: string }>) nomes.set(u.id, u.name)
+    const cnpj = linhas.length ? await cnpjDoTenant(tenantId) : null
+    return {
+        saidas: linhas.map((x) => {
+            const r = lerNotaDeSaida(String(x.conteudo), cnpj)
+            return { id: String(x.id), chave: String(x.chave), numero: String(x.numero), serie: String(x.serie), emitidaEm: String(x.emitida_em), valorTotal: numeroOuNulo(x.valor_total),
+                importadaEm: String(x.created_at), importadaPor: nomes.get(String(x.criado_por)) ?? null, destinatario: 'nota' in r ? r.nota.destinatario.nome : null }
+        }),
+        semSaidas: await declaracaoDoMes(tenantId, competencia),
+    }
+}
+
+export type ResultadoDaImportacao = { nome: string; status: 'IMPORTADA' | 'DUPLICADA' | 'RECUSADA'; motivo: string | null; chave: string | null; competencia: string | null }
+
+/**
+ * Importa os XMLs de saída (o corpo já validado: nome e texto, até 50 por envio): cada um relido pelo leitor seguro, conferido (a empresa é a
+ * emitente, autorizada, de saída), e guardado com o sha256 do texto. A mesma chave não entra duas vezes (a já guardada volta DUPLICADA; o banco
+ * também recusa pelo UNIQUE); o mês declarado sem saídas recusa (o gatilho). Saídas NÃO mexem no estoque.
+ */
+export async function importarSaidas(tenantId: string, userId: string, arquivos: Array<{ nome: string; texto: string }>): Promise<ResultadoDaImportacao[]> {
+    const cnpj = await cnpjDoTenant(tenantId)
+    const resultado: ResultadoDaImportacao[] = []
+    const vistas = new Set<string>()
+    for (const a of arquivos) {
+        const r = lerNotaDeSaida(a.texto, cnpj)
+        if (!('nota' in r)) { resultado.push({ nome: a.nome, status: 'RECUSADA', motivo: r.motivo, chave: null, competencia: null }); continue }
+        const n = r.nota
+        const competencia = n.emitidaEm.slice(0, 7)
+        if (vistas.has(n.chave)) { resultado.push({ nome: a.nome, status: 'DUPLICADA', motivo: `a chave ${n.chave} veio duas vezes neste envio`, chave: n.chave, competencia }); continue }
+        vistas.add(n.chave)
+        const ja = conferir('sped_nota_saida', await db().from('sped_nota_saida').select('id').eq('tenant_id', tenantId).eq('chave', n.chave).maybeSingle())
+        if (ja) { resultado.push({ nome: a.nome, status: 'DUPLICADA', motivo: `a NF-e ${n.numero}-${n.serie} (chave ${n.chave}) já foi importada`, chave: n.chave, competencia }); continue }
+        // o mês declarado sem saídas recusa aqui, com a frase; o gatilho do banco recusa de novo, sob a trava (a corrida entre as duas abas)
+        if (await declaracaoDoMes(tenantId, competencia)) { resultado.push({ nome: a.nome, status: 'RECUSADA', motivo: `${competencia.split('-').reverse().join('/')} está declarado "Não houve saídas neste mês": desfaça a declaração antes de importar a NF-e ${n.numero}-${n.serie}`, chave: n.chave, competencia }); continue }
+        const bytes = Buffer.from(a.texto, 'utf8')
+        const ins = await db().from('sped_nota_saida').insert({
+            tenant_id: tenantId, chave: n.chave, numero: n.numero, serie: n.serie, emitida_em: n.emitidaEm, competencia: `${competencia}-01`, valor_total: n.valorTotal,
+            sha256: createHash('sha256').update(bytes).digest('hex'), conteudo: a.texto, bytes: bytes.length, criado_por: userId,
+        })
+        if (ins.error) {
+            if (ins.error.code === '23505') { resultado.push({ nome: a.nome, status: 'DUPLICADA', motivo: `a NF-e ${n.numero}-${n.serie} (chave ${n.chave}) já foi importada`, chave: n.chave, competencia }); continue }
+            if (ins.error.code === '22023') {
+                const m = String(ins.error.message)
+                const motivo = /declarado sem saidas/.test(m) ? `${competencia.split('-').reverse().join('/')} está declarado "Não houve saídas neste mês": desfaça a declaração antes de importar a NF-e ${n.numero}-${n.serie}` : `a NF-e ${n.numero}-${n.serie} é de outro emitente: só entram as notas emitidas pela empresa`
+                resultado.push({ nome: a.nome, status: 'RECUSADA', motivo, chave: n.chave, competencia }); continue
+            }
+            conferir('sped_nota_saida', ins)
+        }
+        resultado.push({ nome: a.nome, status: 'IMPORTADA', motivo: null, chave: n.chave, competencia })
+    }
+    return resultado
+}
+
+/** Declara (ou desfaz) "Não houve saídas neste mês": quem e quando; desfazer não apaga (grava desfeito_em/por). */
+export async function declararSemSaidas(tenantId: string, userId: string, competencia: string, declarar: boolean): Promise<{ ok: true } | { recusa: string }> {
+    const mes = competencia.split('-').reverse().join('/')
+    if (!declarar) {
+        const atual = conferir('sped_declaracao_sem_saidas', await db().from('sped_declaracao_sem_saidas').select('id').eq('tenant_id', tenantId).eq('competencia', `${competencia}-01`).is('desfeito_em', null).maybeSingle()) as { id: string } | null
+        if (!atual) return { recusa: `${mes} não está declarado sem saídas.` }
+        conferir('sped_declaracao_sem_saidas', await db().from('sped_declaracao_sem_saidas').update({ desfeito_em: new Date().toISOString(), desfeito_por: userId }).eq('tenant_id', tenantId).eq('id', atual.id))
+        return { ok: true }
+    }
+    const contagem = await db().from('sped_nota_saida').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('competencia', `${competencia}-01`)
+    conferir('sped_nota_saida', contagem)
+    if (Number(contagem.count ?? 0) > 0) return { recusa: `${mes} tem ${contagem.count} NF-e de saída importada(s): não se declara sem saídas.` }
+    const r = await db().from('sped_declaracao_sem_saidas').insert({ tenant_id: tenantId, competencia: `${competencia}-01`, declarado_por: userId })
+    if (r.error) {
+        if (r.error.code === '23505') return { recusa: `${mes} já está declarado sem saídas.` }
+        if (r.error.code === '22023') return { recusa: `${mes} tem NF-e de saída importada: não se declara sem saídas.` }
+        conferir('sped_declaracao_sem_saidas', r)
+    }
+    return { ok: true }
+}

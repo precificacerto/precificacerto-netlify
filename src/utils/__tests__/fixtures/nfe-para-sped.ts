@@ -37,3 +37,32 @@ export function notaParaSped(o: { cnpj: string; nome: string; ie: string; uf: st
         + `<total><ICMSTot><vNF>${f(o.vNF)}</vNF></ICMSTot></total><transp><modFrete>${o.modFrete}</modFrete></transp>${pag}</infNFe></NFe>`
     return `<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">${nfe}<protNFe><infProt><chNFe>${chave}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>`
 }
+
+/**
+ * A NF-e de SAÍDA fictícia emitida pela empresa (o XML que o outro emissor guarda depois da SEFAZ): tpNF 1, o destinatário com o endereço e a
+ * IE, cada item com o ICMS e o IPI. `emitente` muda o CNPJ do emitente (o caso da nota de outro emitente).
+ */
+export function notaDeSaidaXml(o: {
+    emitente?: string; numero: number; data: string; saida?: string; destCnpj: string; destNome: string; destIe: string; destUf: string; destMun: string; modFrete: string; aPrazo: boolean
+    itens: Array<{ descricao: string; cfop: string; quantidade: number; valorProduto: number; cst: string; bc: number; aliq: number; icms: number; ipi?: { cst: string; bc: number; valor: number }; st?: number }>
+    vNF: number; tpNF?: string; finNFe?: string; difal?: number; autorizada?: boolean
+}): string {
+    const cnpj = o.emitente ?? '11222333000181'
+    const chave = chaveDaNota(cnpj, o.numero, 1, '35', `${o.data.slice(2, 4)}${o.data.slice(5, 7)}`)
+    const f = (v: number) => v.toFixed(2)
+    const det = o.itens.map((it, i) => `<det nItem="${i + 1}"><prod><cProd>J-${i + 1}</cProd><cEAN>SEM GTIN</cEAN><xProd>${it.descricao}</xProd><NCM>76101000</NCM><CFOP>${it.cfop}</CFOP>`
+        + `<uCom>UN</uCom><qCom>${it.quantidade.toFixed(4)}</qCom><vUnCom>${(it.valorProduto / it.quantidade).toFixed(10)}</vUnCom><vProd>${f(it.valorProduto)}</vProd></prod>`
+        + `<imposto><ICMS><ICMS${it.cst}><orig>0</orig><CST>${it.cst}</CST><modBC>3</modBC><vBC>${f(it.bc)}</vBC><pICMS>${f(it.aliq)}</pICMS><vICMS>${f(it.icms)}</vICMS>`
+        + `${it.st !== undefined ? `<vBCST>${f(it.bc)}</vBCST><vICMSST>${f(it.st)}</vICMSST>` : ''}</ICMS${it.cst}></ICMS>`
+        + `${it.ipi ? `<IPI><cEnq>999</cEnq><IPITrib><CST>${it.ipi.cst}</CST><vBC>${f(it.ipi.bc)}</vBC><pIPI>5.00</pIPI><vIPI>${f(it.ipi.valor)}</vIPI></IPITrib></IPI>` : ''}</imposto></det>`).join('')
+    const pag = o.aPrazo ? `<cobr><dup><nDup>001</nDup><dVenc>2026-12-20</dVenc><vDup>${f(o.vNF)}</vDup></dup></cobr><pag><detPag><indPag>1</indPag><tPag>15</tPag><vPag>${f(o.vNF)}</vPag></detPag></pag>`
+        : `<pag><detPag><indPag>0</indPag><tPag>17</tPag><vPag>${f(o.vNF)}</vPag></detPag></pag>`
+    const vProd = o.itens.reduce((s, i) => s + i.valorProduto, 0)
+    const nfe = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe${chave}"><ide><cUF>35</cUF><natOp>VENDA</natOp><mod>55</mod><serie>1</serie><nNF>${o.numero}</nNF>`
+        + `<dhEmi>${o.data}T10:00:00-03:00</dhEmi>${o.saida ? `<dhSaiEnt>${o.saida}T10:00:00-03:00</dhSaiEnt>` : ''}<tpNF>${o.tpNF ?? '1'}</tpNF><finNFe>${o.finNFe ?? '1'}</finNFe></ide>`
+        + `<emit><CNPJ>${cnpj}</CNPJ><xNome>ESQUADRIAS FICTICIAS LTDA</xNome><enderEmit><xLgr>Avenida Exemplo</xLgr><nro>1000</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><UF>SP</UF></enderEmit><IE>110042490114</IE></emit>`
+        + `<dest><CNPJ>${o.destCnpj}</CNPJ><xNome>${o.destNome}</xNome><enderDest><xLgr>Rua do Cliente</xLgr><nro>50</nro><xBairro>Centro</xBairro><cMun>${o.destMun}</cMun><UF>${o.destUf}</UF><cPais>1058</cPais></enderDest><indIEDest>1</indIEDest><IE>${o.destIe}</IE></dest>`
+        + `${det}<total><ICMSTot><vProd>${f(vProd)}</vProd><vNF>${f(o.vNF)}</vNF>${o.difal ? `<vICMSUFDest>${f(o.difal)}</vICMSUFDest>` : ''}</ICMSTot></total><transp><modFrete>${o.modFrete}</modFrete></transp>${pag}</infNFe></NFe>`
+    const prot = o.autorizada === false ? '' : `<protNFe><infProt><chNFe>${chave}</chNFe><cStat>100</cStat></infProt></protNFe>`
+    return `<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">${nfe}${prot}</nfeProc>`
+}

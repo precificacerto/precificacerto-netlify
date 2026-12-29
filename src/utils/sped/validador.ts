@@ -13,7 +13,11 @@
  *  - os números: sem ponto de milhar, vírgula decimal;
  *  - os totais: H005 = Σ H010; e, no Bloco C, cada C190 = Σ C170 da mesma combinação CST + CFOP + alíquota (base, ICMS, base ST, ICMS ST, IPI)
  *    e o C100 = Σ C190 (VL_BC_ICMS, VL_ICMS, VL_BC_ICMS_ST, VL_ICMS_ST, VL_IPI);
- *  - as referências: COD_ITEM do K200, K230, K235, H010 e C170 existe no 0200; a UNID do 0200 e do 0220 existe no 0190; COD_PART do C100 no 0150.
+ *  - as referências: COD_ITEM do K200, K230, K235, H010 e C170 existe no 0200; a UNID do 0200 e do 0220 existe no 0190; COD_PART do C100 no 0150;
+ *  - a APURAÇÃO (Guia 3.2.5, E001, E110, E116, E520 e 1001): o E001 com E100 e E110; o E500 quando o 0000 diz industrial (IND_ATIV 0); o 1001
+ *    com o 1010; o E100 e o E500 cobrindo o período do 0000; E110 VL_TOT_DEBITOS = Σ VL_ICMS dos C190 das saídas e VL_TOT_CREDITOS = Σ dos C190
+ *    das entradas; o saldo (campos 11, 13 e 14) pela expressão do Guia; Σ VL_OR do E116 = VL_ICMS_RECOLHER + DEB_ESP; E520 VL_DEB_IPI e
+ *    VL_CRED_IPI = Σ VL_IPI dos E510 pelo primeiro dígito do CFOP, e o saldo; Σ VL_IPI dos E510 = Σ VL_IPI dos C190.
  * Puro. Devolve os erros (cada um com a linha) e os avisos (o que o PVA exigiria além da estrutura).
  */
 import { ORDEM_DOS_BLOCOS, REGISTROS, blocoDe } from './leiaute'
@@ -21,10 +25,13 @@ import { ORDEM_DOS_BLOCOS, REGISTROS, blocoDe } from './leiaute'
 export type ErroDoArquivo = { linha: number; registro: string; mensagem: string }
 export type Validacao = { ok: boolean; erros: ErroDoArquivo[]; avisos: string[]; contagem: Record<string, number> }
 
-const CAMPOS_DE_DATA = new Set(['DT_INI', 'DT_FIN', 'DT_DOC', 'DT_E_S', 'DT_INV', 'DT_EST', 'DT_INI_OP', 'DT_FIN_OP', 'DT_SAIDA'])
+const CAMPOS_DE_DATA = new Set(['DT_INI', 'DT_FIN', 'DT_DOC', 'DT_E_S', 'DT_INV', 'DT_EST', 'DT_INI_OP', 'DT_FIN_OP', 'DT_SAIDA', 'DT_VCTO'])
 const CAMPOS_NUMERICOS = new Set(['VL_DOC', 'VL_DESC', 'VL_ABAT_NT', 'VL_MERC', 'VL_FRT', 'VL_SEG', 'VL_OUT_DA', 'VL_BC_ICMS', 'VL_ICMS', 'VL_BC_ICMS_ST', 'VL_ICMS_ST',
     'VL_IPI', 'VL_PIS', 'VL_COFINS', 'VL_PIS_ST', 'VL_COFINS_ST', 'QTD', 'VL_ITEM', 'ALIQ_ICMS', 'ALIQ_ST', 'VL_BC_IPI', 'ALIQ_IPI', 'VL_OPR', 'VL_RED_BC',
-    'VL_INV', 'VL_UNIT', 'VL_ITEM_IR', 'QTD_ENC', 'FAT_CONV', 'QTD_REG_BLC', 'QTD_LIN'])
+    'VL_INV', 'VL_UNIT', 'VL_ITEM_IR', 'QTD_ENC', 'FAT_CONV', 'QTD_REG_BLC', 'QTD_LIN',
+    'VL_TOT_DEBITOS', 'VL_AJ_DEBITOS', 'VL_TOT_AJ_DEBITOS', 'VL_ESTORNOS_CRED', 'VL_TOT_CREDITOS', 'VL_AJ_CREDITOS', 'VL_TOT_AJ_CREDITOS', 'VL_ESTORNOS_DEB',
+    'VL_SLD_CREDOR_ANT', 'VL_SLD_APURADO', 'VL_TOT_DED', 'VL_ICMS_RECOLHER', 'VL_SLD_CREDOR_TRANSPORTAR', 'DEB_ESP', 'VL_OR', 'VL_CONT_IPI',
+    'VL_SD_ANT_IPI', 'VL_DEB_IPI', 'VL_CRED_IPI', 'VL_OD_IPI', 'VL_OC_IPI', 'VL_SC_IPI', 'VL_SD_IPI'])
 
 function dataValida(v: string): string | null {
     const m = /^(\d{2})(\d{2})(\d{4})$/.exec(v)
@@ -126,7 +133,7 @@ export function validarEfd(arquivo: string): Validacao {
             if (CAMPOS_DE_DATA.has(nome)) {
                 const iso = dataValida(v)
                 if (!iso) { erro(l.n, l.reg, `${nome} "${v}" não é uma data ddmmaaaa`); return }
-                if (ini && fim && l.reg !== '0000') {
+                if (ini && fim && l.reg !== '0000' && nome !== 'DT_VCTO') {
                     const dentro = iso >= ini && iso <= fim
                     if (['K100', 'K200', 'K235'].includes(l.reg) || (l.reg === 'K230' && nome === 'DT_FIN_OP') || (l.reg === 'C100' && nome === 'DT_E_S')) {
                         if (!dentro) erro(l.n, l.reg, `${nome} ${v} fora do período do arquivo`)
@@ -190,9 +197,61 @@ export function validarEfd(arquivo: string): Validacao {
         }
     }
 
-    // o que o PVA exigiria além da estrutura
-    const ind = (reg: string) => linhas.find((l) => l.reg === reg)?.campos[1]
-    if (ind('E001') === '1') avisos.push('E001 sem dados: o PVA exige o E100 e o E110 (apuração do ICMS), que são da contabilidade.')
-    if (ind('1001') === '1') avisos.push('1001 sem dados: o PVA exige o 1010, que é da contabilidade.')
+    conferirApuracao(linhas, r0.reg === '0000' ? r0.campos : null, erro)
     return { ok: erros.length === 0, erros, avisos, contagem }
+}
+
+type LinhaLida = { n: number; reg: string; campos: string[] }
+const reais = (c: number) => (c / 100).toFixed(2).replace('.', ',')
+
+/** O Bloco E e o 1010 conferidos contra o próprio arquivo (Guia 3.2.5: E001, E110 campos 02, 06, 11, 13 e 14, E116, E510, E520 e 1001). */
+function conferirApuracao(linhas: readonly LinhaLida[], r0: string[] | null, erro: (linha: number, registro: string, mensagem: string) => void) {
+    const de = (reg: string) => linhas.filter((l) => l.reg === reg)
+    const e001 = de('E001')[0]
+    if (e001 && (!de('E100').length || !de('E110').length)) erro(e001.n, 'E001', 'o Bloco E não traz o E100 e o E110 (apuração do ICMS), que o Guia exige sempre')
+    if (r0 && r0[14] === '0' && !de('E500').length) erro(e001?.n ?? 0, 'E500', 'o 0000 diz industrial (IND_ATIV 0) e falta o E500 (apuração do IPI)')
+    const r1001 = de('1001')[0]
+    if (r1001 && !de('1010').length) erro(r1001.n, '1001', 'o Bloco 1 não traz o 1010, que o Guia exige sempre')
+    for (const p of [...de('E100'), ...de('E500')]) {
+        const [i, f] = p.reg === 'E100' ? [p.campos[1], p.campos[2]] : [p.campos[2], p.campos[3]]
+        if (r0 && (i !== r0[3] || f !== r0[4])) erro(p.n, p.reg, `o período ${i} a ${f} não cobre o do 0000 (${r0[3]} a ${r0[4]})`)
+    }
+    // os C190 por operação, e o IPI total
+    let operacao = ''
+    let debitos = 0, creditos = 0, ipiDosC190 = 0
+    for (const l of linhas) {
+        if (l.reg === 'C100') operacao = l.campos[1]
+        if (l.reg === 'C190') {
+            if (operacao === '1') debitos += centavos(valor(l.campos[6])); else if (operacao === '0') creditos += centavos(valor(l.campos[6]))
+            ipiDosC190 += centavos(valor(l.campos[10]))
+        }
+    }
+    for (const e of de('E110')) {
+        const v = (i: number) => centavos(valor(e.campos[i]))
+        if (v(1) !== debitos) erro(e.n, 'E110', `VL_TOT_DEBITOS ${e.campos[1]}; a soma do VL_ICMS dos C190 das saídas é ${reais(debitos)}`)
+        if (v(5) !== creditos) erro(e.n, 'E110', `VL_TOT_CREDITOS ${e.campos[5]}; a soma do VL_ICMS dos C190 das entradas é ${reais(creditos)}`)
+        const expressao = v(1) + v(2) + v(3) + v(4) - (v(5) + v(6) + v(7) + v(8) + v(9))
+        const apurado = Math.max(0, expressao)
+        if (v(10) !== apurado) erro(e.n, 'E110', `VL_SLD_APURADO ${e.campos[10]}; pela expressão do Guia é ${reais(apurado)}`)
+        const recolher = Math.max(0, v(10) - v(11))
+        if (v(12) !== recolher) erro(e.n, 'E110', `VL_ICMS_RECOLHER ${e.campos[12]}; VL_SLD_APURADO − VL_TOT_DED é ${reais(recolher)}`)
+        const transportar = Math.max(0, -(expressao - v(11)))
+        if (v(13) !== transportar) erro(e.n, 'E110', `VL_SLD_CREDOR_TRANSPORTAR ${e.campos[13]}; pela expressão do Guia é ${reais(transportar)}`)
+        const e116 = de('E116').reduce((s, x) => s + centavos(valor(x.campos[2])), 0)
+        if (e116 !== v(12) + v(14)) erro(e.n, 'E110', `a soma do VL_OR dos E116 é ${reais(e116)}; VL_ICMS_RECOLHER + DEB_ESP é ${reais(v(12) + v(14))}`)
+    }
+    const e510 = de('E510')
+    for (const e of de('E520')) {
+        const v = (i: number) => centavos(valor(e.campos[i]))
+        const soma = (f: (cfop: string) => boolean) => e510.filter((x) => f(x.campos[1])).reduce((s, x) => s + centavos(valor(x.campos[5])), 0)
+        const deb = soma((cfop) => '567'.includes(cfop[0])), cred = soma((cfop) => '123'.includes(cfop[0]))
+        if (v(2) !== deb) erro(e.n, 'E520', `VL_DEB_IPI ${e.campos[2]}; a soma do VL_IPI dos E510 de saída é ${reais(deb)}`)
+        if (v(3) !== cred) erro(e.n, 'E520', `VL_CRED_IPI ${e.campos[3]}; a soma do VL_IPI dos E510 de entrada é ${reais(cred)}`)
+        const exp = v(2) + v(4) - (v(1) + v(3) + v(5))
+        if (v(6) !== Math.max(0, -exp) || v(7) !== Math.max(0, exp)) erro(e.n, 'E520', `VL_SC_IPI ${e.campos[6]} e VL_SD_IPI ${e.campos[7]} não fecham com a expressão do Guia (${reais(exp)})`)
+    }
+    if (e510.length || de('E520').length) {
+        const total = e510.reduce((s, x) => s + centavos(valor(x.campos[5])), 0)
+        if (total !== ipiDosC190) erro(e510[0]?.n ?? 0, 'E510', `a soma do VL_IPI dos E510 é ${reais(total)}; a dos C190 é ${reais(ipiDosC190)}`)
+    }
 }
