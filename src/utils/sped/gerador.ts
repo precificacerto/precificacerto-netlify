@@ -212,7 +212,9 @@ function conferirItens(d: DadosDoSped, c: Contexto, codigos: Set<string>): ItemD
 
 /** As conversões dos itens do arquivo (0220): unidade comercial diferente da de estoque; o mesmo par com dois fatores é recusa (Guia, 0220 campo 03). */
 function conversoesDosItens(d: DadosDoSped, c: Contexto, itens: ItemDoSped[]) {
+    // pelo COD_ITEM (o id do item do estoque ou do produto), num mapa: não é resolução de item de tabela de preço
     const unidadeDe = new Map(itens.map((i) => [i.codigo, i.unidade]))
+    const descricaoDe = new Map(itens.map((i) => [i.codigo, i.descricao]))
     const vistos = new Map<string, number>()
     const saida: DadosDoSped['conversoes'] = []
     for (const x of d.conversoes) {
@@ -222,7 +224,7 @@ function conversoesDosItens(d: DadosDoSped, c: Contexto, itens: ItemDoSped[]) {
         const antes = vistos.get(chave)
         if (antes !== undefined) {
             if (Math.abs(antes - x.fator) > 1e-9) {
-                const nome = itens.find((i) => i.codigo === x.codigo)?.descricao ?? x.codigo
+                const nome = descricaoDe.get(x.codigo) ?? x.codigo
                 falta(c, '0220', 'FAT_CONV', `o item "${nome}" tem a unidade ${x.unidade} com dois fatores (${antes} e ${x.fator}); o Guia não admite dois fatores para a mesma unidade`, 'Produção › Movimentações › Ligações do fornecedor')
             }
             continue

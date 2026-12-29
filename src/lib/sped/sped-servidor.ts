@@ -211,6 +211,8 @@ export async function coletarDados(tenantId: string, competencia: string, finali
         const vendas = [...new Set(ativas.map((b) => b.sale_id).filter((x): x is string => typeof x === 'string'))]
         const codigoDaVenda = new Map<string, string | null>()
         const produtosDaVenda = new Map<string, Array<{ codigo: string; quantidade: number }>>()
+        // o produto entra uma vez no 0200, pelo id (um conjunto, não a busca de item de tabela de preço)
+        const codigosDosItens = new Set(itens.map((i) => i.codigo))
         if (vendas.length) {
             const v = conferir('sales', await db().from('sales').select('id, sale_code').eq('tenant_id', tenantId).in('id', vendas)) as Array<{ id: string; sale_code: string | null }>
             for (const x of v) codigoDaVenda.set(x.id, x.sale_code)
@@ -218,7 +220,7 @@ export async function coletarDados(tenantId: string, competencia: string, finali
             for (const l of si) {
                 const p = l.products
                 if (!p || !p.code || numeroDoCodigo(p.code) === null) continue
-                if (!itens.some((i) => i.codigo === p.id)) itens.push({ codigo: p.id, descricao: p.name, unidade: (p.unit ?? '').toUpperCase(), tipo: '04', ncm: digitos(p.ncm_code) || null, cest: null, ean: null, onde: ONDE_PRODUTO })
+                if (!codigosDosItens.has(p.id)) { codigosDosItens.add(p.id); itens.push({ codigo: p.id, descricao: p.name, unidade: (p.unit ?? '').toUpperCase(), tipo: '04', ncm: digitos(p.ncm_code) || null, cest: null, ean: null, onde: ONDE_PRODUTO }) }
                 const lista = produtosDaVenda.get(l.sale_id) ?? []
                 const ja = lista.find((x) => x.codigo === p.id)
                 if (ja) ja.quantidade += num(l.quantity); else lista.push({ codigo: p.id, quantidade: num(l.quantity) })
