@@ -82,9 +82,9 @@ export default function FiscalSped() {
         } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
     }
 
-    if (!podeVer) return <Layout title="SPED e arquivos"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
+    if (!podeVer) return <Layout title="SPED"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
-        <Layout title="SPED e arquivos" subtitle="Fechamento do mês do estoque e o arquivo EFD ICMS/IPI para a contabilidade">
+        <Layout title="SPED" subtitle="Fechamento do mês do estoque e o arquivo EFD ICMS/IPI para a contabilidade">
             <TelaDoSped estado={estado} erro={erro} podeEditar={canEdit(MODULES.FISCAL)} ocupado={ocupado} competencia={competencia} onCompetencia={setCompetencia}
                 seletorDeMes={<DatePicker picker="month" format="MM/YYYY" allowClear={false} value={dayjs(`${competencia}-01`)} onChange={(d) => { if (d) setCompetencia(d.format('YYYY-MM')) }} />}
                 onGerar={(f) => void gerar(f)}

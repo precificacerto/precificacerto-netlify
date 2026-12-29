@@ -116,7 +116,7 @@ const MobileMoreDrawer = ({ open, onClose }: Props) => {
     // Fiscal (03/12/2026, demonstração de telas), como no desktop
     { key: 'fiscal-notas', label: 'Notas fiscais', href: ROUTES.FISCAL_NOTAS, icon: iconeDoMenu('fiscal-notas'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-creditos', label: 'Créditos', href: ROUTES.FISCAL_CREDITOS, icon: iconeDoMenu('fiscal-creditos'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
-    { key: 'fiscal-sped', label: 'SPED e arquivos', href: ROUTES.FISCAL_SPED, icon: iconeDoMenu('fiscal-sped'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
+    { key: 'fiscal-sped', label: 'SPED', href: ROUTES.FISCAL_SPED, icon: iconeDoMenu('fiscal-sped'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
     { key: 'fiscal-configuracao', label: 'Configuração fiscal', href: ROUTES.FISCAL_CONFIGURACAO, icon: iconeDoMenu('fiscal-configuracao'), section: 'Fiscal', sectionKey: 'fiscal', module: MODULES.FISCAL },
 
     // Agendamentos — seção própria, PO 05/10/2026. Aqui o agrupamento é por RÓTULO, não por
