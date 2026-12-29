@@ -8,6 +8,7 @@
  *    custo; o VL_OPR do C190 soma mercadoria, despesas, ST, FCP-ST e o IPI destacado, menos o desconto;
  *  - CST_ICMS = origem + CST da nota; o CFOP é o de ENTRADA (1xxx dentro do estado, 2xxx de fora) pela destinação do item.
  *  - PIS e COFINS ficam vazios: o Guia dispensa quem entrega a EFD-Contribuições (C100, campos 26 a 29), que é da contabilidade.
+ *  - CST_IPI, com o crédito apropriado, é o de entrada 00 (o 50 do fornecedor é de saída e o PVA o recusa na entrada).
  * O QUE É RECUSA NOMEADA (nunca adivinhado): emitente do Simples (CSOSN: o CST "sob o enfoque do declarante" pelo Convênio s/n de 1970 é
  * decisão da contabilidade), CFOP que não é de compra (remessa, bonificação, devolução…), destinação que o segmento não diz, item sem lote.
  */
@@ -61,6 +62,13 @@ const ONDE_NOTA = 'Produção › Movimentações › Notas e contas a pagar'
 const ONDE_CONTABILIDADE = 'a contabilidade (escrituração desta entrada)'
 const COMPRAS = ['101', '102', '103', '104', '105', '106']
 const COMPRAS_COM_ST = ['401', '403', '405']
+/**
+ * O CST_IPI do C170 é o do DECLARANTE (Tabela 4.3.2): na entrada, 00 a 49. O do XML é o do fornecedor, de saída (50 a 99); o PVA 6.2.1 recusa
+ * o 50 numa entrada ("CFOP iniciando por 1, 2 ou 3, o CST_IPI deve ser menor que 50"). Só se escreve com o crédito apropriado, e então a
+ * entrada é "00 - Entrada com recuperação de crédito", que só corresponde à saída tributada (50); outro CST do fornecedor é recusa nomeada.
+ */
+const CST_IPI_SAIDA_TRIBUTADA = '50'
+const CST_IPI_ENTRADA_COM_CREDITO = '00'
 const r2 = (v: number) => Math.round(v * 100) / 100
 const n0 = (v: number | null) => v ?? 0
 
@@ -129,9 +137,10 @@ export function montarBlocoC(notas: readonly NotaDeEntrada[], segmento: string |
             linhas170.push(['C170', String(it.numero), it.codigoItem, texto(it.descricao, 255).valor, numero(it.quantidade, 5), it.unidade.toUpperCase(), dinheiro(vlItem),
                 it.desconto ? dinheiro(it.desconto) : '', '0', cst, cfop, '',
                 creditaIcms ? dinheiro(it.bcIcms as number) : '', aliq, creditaIcms ? dinheiro(it.vIcms as number) : '', '', '', '',
-                '', creditaIpi ? (it.cstIpi ?? '') : '', '', '', '', creditaIpi ? dinheiro(vIpi) : '',
+                '', creditaIpi ? CST_IPI_ENTRADA_COM_CREDITO : '', '', '', '', creditaIpi ? dinheiro(vIpi) : '',
                 '', '', '', '', '', '', '', '', '', '', '', '', '', ''])
             if (creditaIpi && !it.cstIpi) falta('C170', 'CST_IPI', `o ${nome} credita IPI e o XML não traz o CST do IPI`, ONDE_NOTA)
+            else if (creditaIpi && it.cstIpi !== CST_IPI_SAIDA_TRIBUTADA) falta('C170', 'CST_IPI', `o ${nome} credita IPI e o XML traz o CST ${it.cstIpi}, que não é de saída tributada (50): o CST de entrada é decisão da contabilidade`, ONDE_CONTABILIDADE)
             const chave = `${cst}|${cfop}|${aliq}`
             const g = grupos.get(chave) ?? { cst, cfop, aliq, opr: 0, bc: 0, icms: 0, red: 0, ipi: 0 }
             const operacao = it.valorProduto - n0(it.desconto) + n0(it.frete) + n0(it.seguro) + n0(it.outras)
