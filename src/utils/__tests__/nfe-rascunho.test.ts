@@ -119,6 +119,32 @@ describe('a falta vira pendência nomeada, nunca zero', () => {
     })
 })
 
+describe('as regras da NT 2025.002 v1.62 que o rascunho confere (lidas no original em 29/12/2026)', () => {
+    const comTaxa = (ibs: number, cbs: number): ItemLido => ({ ...ITEM_PORTA, tributos: ITEM_PORTA.tributos!.map((t) => (t.type === 'IBS' ? { ...t, rate_pct: ibs, amount: Math.round(t.base * ibs * 100) / 100 } : t.type === 'CBS' ? { ...t, rate_pct: cbs, amount: Math.round(t.base * cbs * 100) / 100 } : t)) })
+
+    it('UB18-10 e UB56-10: em 2026 o pIBSUF é 0,1% e o pCBS é 0,9% — outra alíquota gravada é pendência (a SEFAZ rejeitaria)', () => {
+        const { pendencias } = montarRascunho(dados({ venda: { itens: [ITEM_ESQUADRIA, comTaxa(0.0006, 0.0054)] } }), ESCOLHAS_COMPLETAS, HOJE)
+        expect(pendencias.map((p) => `${p.campo}: ${p.oQue}`)).toEqual([
+            'Item 2 · pIBSUF: a venda gravou o IBS a 0,06%, e em 2026 a NF-e aceita só 0,1% (NT 2025.002, regra UB18-10; redução de alíquota pede o grupo gRed, que o rascunho não monta)',
+            'Item 2 · pCBS: a venda gravou a CBS a 0,54%, e em 2026 a NF-e aceita só 0,9% (NT 2025.002, regra UB56-10; redução de alíquota pede o grupo gRed, que o rascunho não monta)',
+        ])
+    })
+
+    it('CRT 1 (Simples) com IBS/CBS gravados na venda: pendência — a NT deixa o Simples para NT futura (o IBS/CBS dele começa em 2027)', () => {
+        const comIbs: ItemLido = { ...ITEM_PORTA, produto: { ...ITEM_PORTA.produto!, cstIcms: '102', cstPisCofins: '49' }, regimeDaFormacao: 'SIMPLES_NACIONAL' }
+        const { rascunho, pendencias } = montarRascunho(dados({ emitente: { regime: 'SIMPLES_NACIONAL' }, venda: { itens: [comIbs], valorFinal: 1000.55, parcelas: [{ vencimento: '2027-01-20', valor: 1000.55 }] } }), ESCOLHAS_COMPLETAS, HOJE)
+        expect(pendencias.map((p) => p.campo)).toEqual(['Item 1 · IBS/CBS'])
+        expect(rascunho.itens[0].ibscbs).toBeNull()
+    })
+
+    it('o verProc cabe nos 20 caracteres do leiaute (MOC, campo B27)', () => {
+        const { rascunho, pendencias } = montarRascunho(dados(), ESCOLHAS_COMPLETAS, HOJE)
+        const x = gerarXmlDoRascunho(rascunho, pendencias, ID, AGORA)
+        const v = ('xml' in x ? x.xml : '').match(/<verProc>([^<]*)<\/verProc>/)?.[1] ?? ''
+        expect([v, v.length <= 20]).toEqual(['Precifica Certo', true])
+    })
+})
+
 describe('CFOP e destino', () => {
     it('interna 5101/5102 e interestadual 6101/6102, pela UF do destinatário e pelo tipo do produto', () => {
         expect(montarRascunho(dados(), ESCOLHAS_COMPLETAS, HOJE).rascunho.itens.map((i) => i.cfop)).toEqual(['6101', '6102'])
@@ -193,7 +219,7 @@ describe('o XML do rascunho (NF-e 4.00 com o IBSCBS da NT 2025.002)', () => {
         expect(r).toEqual({ ok: false, motivo: 'O XML do rascunho só sai sem pendência: faltam 1 (Destinatário › cMun).' })
     })
 
-    it('o DV da chave pelo módulo 11 (exemplo do MOC: 5206043300991100250655012000000780026730161 → 5)', () => {
+    it('o DV da chave pelo módulo 11 (chave fictícia; a soma foi conferida à parte: resto 6 → DV 5)', () => {
         expect(digitoDaChave('5206043300991100250655012000000780026730161')).toBe(5)
     })
 

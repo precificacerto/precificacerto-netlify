@@ -1,0 +1,96 @@
+/**
+ * @jest-environment node
+ *
+ * O XML DO RASCUNHO CONTRA O XSD OFICIAL (Pacote de Liberação nº 010i v1.02, NT 2025.002 v1.60; `docs/fiscal/nfe/PL_010i_v1.02/`).
+ * Método (LEIA-ME da pasta): o `TNFe` exige `ds:Signature`, e o rascunho não é assinado. Só a CÓPIA que valida recebe uma assinatura
+ * FICTÍCIA na forma do `xmldsig-core-schema_v1.01.xsd`, e o `xmllint` valida pelo `nfe_v4.00.xsd`. Três rascunhos completos fictícios:
+ * Lucro Real interestadual com IPI e IBS/CBS; Simples para pessoa física (CSOSN 102, PIS/COFINS 49 sem valor); e regime normal interno
+ * com ICMS 41, IPI não tributado, transportadora, volumes e "Lançamentos a receber" (tPag 99 com a descrição). Os hashes dos XSD são
+ * conferidos: um XSD trocado não passa por oficial.
+ */
+import { execFileSync } from 'child_process'
+import { createHash } from 'crypto'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import { montarRascunho, type ItemLido } from '@/utils/nfe/rascunho-da-nfe'
+import { gerarXmlDoRascunho } from '@/utils/nfe/xml-da-nfe'
+import { dados, ESCOLHAS_COMPLETAS, CLIENTE_RS_PESSOA, CLIENTE_SP, ITEM_ESQUADRIA, VENDA } from './fixtures/nfe-rascunho-ficticio'
+
+const PASTA = path.join(process.cwd(), 'docs/fiscal/nfe/PL_010i_v1.02')
+const HASHES: Record<string, string> = {
+    'DFeTiposBasicos_v1.00.xsd': 'e7e675cf0be2842487ed2b50da946f1acc1d9a527d981b6e47bc3f761af3e851',
+    'leiauteNFe_v4.00.xsd': '920eaf722fb4bf1dc807ae23629cc6dca2829a5db46661f635392a1e32cd44ea',
+    'nfe_v4.00.xsd': 'adce3646c13ceb54922ec3142fc1dc45bd4fb839ac35ad583e86c733c07d27df',
+    'tiposBasico_v4.00.xsd': '772619c85723e598840667ca66e7298a250442df47eeb94b397d2a333ce62047',
+    'xmldsig-core-schema_v1.01.xsd': 'f56744a5f51c03f027de13f39f869307091781a9ef1d91b1ebe14719ce28e1ac',
+}
+const ASSINATURA_FICTICIA = '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>'
+    + '<SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/><Reference URI="#NFe"><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>'
+    + '<Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/><DigestValue>AAAA</DigestValue>'
+    + '</Reference></SignedInfo><SignatureValue>AAAA</SignatureValue><KeyInfo><X509Data><X509Certificate>AAAA</X509Certificate></X509Data></KeyInfo></Signature>'
+const ID = '22222222-2222-4222-8222-222222222222'
+const AGORA = '2026-12-29T10:00:00-03:00'
+
+/** Valida pelo xmllint; devolve a saída (vazia = válido). Sem xmllint, o teste FALHA (não pula): o portão tem de rodar. */
+function validar(xml: string): string {
+    const arq = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nfe-xsd-')), 'nfe.xml')
+    fs.writeFileSync(arq, xml.replace('</infNFe></NFe>', `</infNFe>${ASSINATURA_FICTICIA}</NFe>`))
+    try {
+        execFileSync('xmllint', ['--noout', '--schema', path.join(PASTA, 'nfe_v4.00.xsd'), arq], { stdio: 'pipe' })
+        return ''
+    } catch (e) {
+        const err = e as { code?: string; stderr?: Buffer }
+        if (err.code === 'ENOENT') throw new Error('xmllint não encontrado: instale libxml2-utils (o CI instala no passo dos testes)')
+        return String(err.stderr ?? e)
+    }
+}
+function xmlDe(r: ReturnType<typeof montarRascunho>): string {
+    expect(r.pendencias).toEqual([])
+    const x = gerarXmlDoRascunho(r.rascunho, r.pendencias, ID, AGORA)
+    if (!('xml' in x)) throw new Error('sem XML')
+    return x.xml
+}
+
+describe('o XSD oficial (PL 010i v1.02)', () => {
+    it('os cinco XSD são os do pacote oficial (sha256)', () => {
+        for (const [arq, h] of Object.entries(HASHES)) expect([arq, createHash('sha256').update(fs.readFileSync(path.join(PASTA, arq))).digest('hex')]).toEqual([arq, h])
+    })
+
+    it('o contraste: um XML com campo fora do esquema é recusado pelo validador (o portão enxerga)', () => {
+        const xml = xmlDe(montarRascunho(dados(), ESCOLHAS_COMPLETAS, '2026-12-29')).replace('<indTot>1</indTot>', '<indTot>7</indTot>')
+        expect(validar(xml)).toMatch(/indTot.*not an element of the set|fails to validate/s)
+    })
+})
+
+describe('o XML de rascunhos completos fictícios valida no XSD', () => {
+    it('Lucro Real, interestadual, ICMS 00, IPI, PIS/COFINS 01, IBS/CBS, boleto em duas parcelas', () => {
+        expect(validar(xmlDe(montarRascunho(dados(), ESCOLHAS_COMPLETAS, '2026-12-29')))).toBe('')
+    })
+
+    it('Simples Nacional para pessoa física no RS: CSOSN 102, PIS/COFINS 49 sem valor, PIX à vista', () => {
+        const item: ItemLido = {
+            ...ITEM_ESQUADRIA, quantidade: 1, valorUnitario: 890, tributos: [{ type: 'DAS', base: 890, rate_pct: 0.06, amount: 53.4 }], regimeDaFormacao: 'SIMPLES_NACIONAL',
+            produto: { ...ITEM_ESQUADRIA.produto!, cstIcms: '102', cstPisCofins: '49', cstIpi: null, ipiEnquadramento: null, cstIbsCbs: null, cclassTrib: null },
+        }
+        const r = montarRascunho(dados({
+            emitente: { regime: 'SIMPLES_NACIONAL' }, destinatario: CLIENTE_RS_PESSOA,
+            venda: { itens: [item], valorFinal: 890, formaPagamento: 'PIX', parcelas: [{ vencimento: '2026-12-20', valor: 890 }] },
+        }), { indPres: 1, destinatario: { indIEDest: 9 } }, '2026-12-29')
+        expect(validar(xmlDe(r))).toBe('')
+    })
+
+    it('regime normal interno: ICMS 41, IPI 53, transportadora, volumes e lançamentos a receber (tPag 99 com a descrição)', () => {
+        const item: ItemLido = {
+            ...ITEM_ESQUADRIA, quantidade: 3, valorUnitario: 100, tributos: [{ type: 'PIS', base: 300, rate_pct: 0.0165, amount: 4.95 }, { type: 'COFINS', base: 300, rate_pct: 0.076, amount: 22.8 },
+                { type: 'IBS', base: 300, rate_pct: 0.001, amount: 0.3 }, { type: 'CBS', base: 300, rate_pct: 0.009, amount: 2.7 }],
+            produto: { ...ITEM_ESQUADRIA.produto!, cstIcms: '41', cstIpi: '53' },
+        }
+        const r = montarRascunho(dados({
+            destinatario: { ...CLIENTE_SP, uf: 'RS', codigoMunicipio: '4314902', municipio: 'Porto Alegre' },
+            venda: { itens: [item], valorFinal: 300, formaPagamento: 'LANCAMENTOS_A_RECEBER', modoFrete: 'FOB', parcelas: [{ vencimento: '2027-01-10', valor: 300 }] },
+        }), { indPres: 9, transportadora: { nome: 'Transportes Ficticios Ltda', documento: '11.444.777/0001-61', uf: 'RS', municipio: 'Porto Alegre' }, volumes: { quantidade: 3, pesoBruto: 45.5, pesoLiquido: 42 } }, '2026-12-29')
+        expect(validar(xmlDe(r))).toBe('')
+        expect(VENDA.codigo).toBe('VEN-0042')
+    })
+})
