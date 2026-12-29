@@ -42,6 +42,7 @@ const TROCAS: Array<[RegExp, string]> = [[/[\u2013\u2014\u2212]/g, '-'], [/[\u20
 export function texto(v: string, tamanho = 255): { valor: string; foraDoLatin1: string[] } {
     let t = v
     for (const [de, para] of TROCAS) t = t.replace(de, para)
+    // eslint-disable-next-line no-control-regex -- os caracteres de controle (0 a 31) são justamente o que o Guia proíbe no campo
     t = t.replace(/[\u0000-\u001F\u007F|]/g, ' ').replace(/\s+/g, ' ').trim()
     const fora = [...new Set([...t].filter((c) => c.charCodeAt(0) > 0xff))]
     return { valor: [...t].slice(0, tamanho).join('').trim(), foraDoLatin1: fora }

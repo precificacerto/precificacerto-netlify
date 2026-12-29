@@ -339,3 +339,14 @@ describe('a lista do que falta', () => {
         expect(chaves).toEqual(expect.arrayContaining(['0005.FANTASIA', '0005.BAIRRO', '0100.CRC']))
     })
 })
+
+describe('o arquivo de exemplo em docs/sped (dados fictícios)', () => {
+    it('é exatamente o que o gerador escreve para os dados fictícios, em ISO-8859-1, e passa no validador', () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const fs = require('fs') as typeof import('fs')
+        const bytes = fs.readFileSync(require.resolve('../../../docs/sped/exemplo-efd-icms-ipi-2026-11-ficticio.txt'))
+        const a = gerar(dadosFicticios())
+        expect(bytes.equals(Buffer.from(a.texto, 'latin1'))).toBe(true)
+        expect(validarEfd(bytes.toString('latin1')).erros).toEqual([])
+    })
+})

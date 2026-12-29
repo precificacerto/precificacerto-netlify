@@ -54,6 +54,7 @@ export function validarConfiguracao(v: unknown): Resultado<ConfiguracaoEnviada> 
         if (bruto === null || (typeof bruto === 'string' && !bruto.trim())) { colunas[regra.coluna] = null; continue }
         if (typeof bruto !== 'string' && typeof bruto !== 'number') return { ok: false, erro: `${regra.rotulo}: valor inválido.` }
         const t = String(bruto).trim()
+        // eslint-disable-next-line no-control-regex -- os caracteres de controle (0 a 31) são justamente o que o Guia proíbe no campo
         if (/[|\u0000-\u001F]/.test(t)) return { ok: false, erro: `${regra.rotulo}: não use o caractere | nem quebras de linha.` }
         const ok = regra.confere(t)
         if (ok === null) return { ok: false, erro: `${regra.rotulo}: "${t}" não está na forma esperada.` }
