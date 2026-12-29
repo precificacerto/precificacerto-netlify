@@ -276,3 +276,25 @@ DO $c$ BEGIN
   THEN RAISE NOTICE 'ok: caso 22 — fechar, reabrir e o gatilho nao sao chamaveis por authenticated';
   ELSE RAISE EXCEPTION 'FALHOU caso 22'; END IF;
 END $c$;
+
+SET ROLE service_role;
+-- CASO 23: o item que ZEROU no mes (entrou 2 e saiu 2) tambem tem de vir na lista (com 0); sem ele, recusa; com ele, B fecha
+DO $c$ DECLARE v_b uuid; v_b2 uuid; BEGIN
+  SELECT id INTO v_b FROM public.estoque_item WHERE descricao = 'PERFIL FICTICIO B';
+  INSERT INTO public.estoque_item (tenant_id, descricao, unidade_estoque) VALUES ('14363adf-857e-48fe-9b18-1bceb7856ee9', 'VIDRO FICTICIO B', 'M2') RETURNING id INTO v_b2;
+  PERFORM public.estoque_ajustar('14363adf-857e-48fe-9b18-1bceb7856ee9', 'b0000000-0000-0000-0000-000000000001', v_b2, '2026-11-03', 'AJUSTE_ENTRADA', 2, 80, 'inventario inicial');
+  PERFORM public.estoque_ajustar('14363adf-857e-48fe-9b18-1bceb7856ee9', 'b0000000-0000-0000-0000-000000000001', v_b2, '2026-11-04', 'AJUSTE_SAIDA', 2, NULL, 'quebra conferida');
+  BEGIN
+    PERFORM public.estoque_fechar_mes('14363adf-857e-48fe-9b18-1bceb7856ee9', 'b0000000-0000-0000-0000-000000000001', '2026-11-01', 4,
+       jsonb_build_array(jsonb_build_object('item_id', v_b, 'quantidade', 3, 'valor', 150)));
+    RAISE EXCEPTION 'FALHOU caso 23: o item zerado ausente passou';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM NOT LIKE '%banco 0, enviado nada%' THEN RAISE EXCEPTION 'FALHOU caso 23: %', SQLERRM; END IF;
+  END;
+  PERFORM public.estoque_fechar_mes('14363adf-857e-48fe-9b18-1bceb7856ee9', 'b0000000-0000-0000-0000-000000000001', '2026-11-01', 4,
+     jsonb_build_array(jsonb_build_object('item_id', v_b, 'quantidade', 3, 'valor', 150), jsonb_build_object('item_id', v_b2, 'quantidade', 0, 'valor', 0)));
+  IF (SELECT count(*) FROM public.estoque_fechamento WHERE tenant_id = '14363adf-857e-48fe-9b18-1bceb7856ee9') = 1
+  THEN RAISE NOTICE 'ok: caso 23 — o item que zerou no mes e exigido na lista (com 0); com ele, B fecha';
+  ELSE RAISE EXCEPTION 'FALHOU caso 23'; END IF;
+END $c$;
+RESET ROLE;
