@@ -407,6 +407,9 @@ describe('o Bloco C das entradas (montarBlocoC, pelo gerador)', () => {
         const comercio = gerar(comNota([item({ vIpi: 50, cstIpi: '50' })], (d) => { d.config.indAtiv = '1'; d.config.leiauteBlocoK = 'SEM_BLOCO_K'; d.fechamentoDoMes = null }))
         expect(de(comercio, 'C170')[0].split('|')[20]).toBe('')
         expect(de(comercio, 'E500')).toEqual([])
+        // e, com o crédito apropriado, o 00 (nunca o 50 do fornecedor), também para o não contribuinte
+        const comCredito = gerar(comNota([item({ vIpi: 50, cstIpi: '50', bcIpi: 1000, creditoIpi: 50 })], (d) => { d.config.indAtiv = '1'; d.config.leiauteBlocoK = 'SEM_BLOCO_K'; d.fechamentoDoMes = null }))
+        expect(de(comCredito, 'C170')[0].split('|')[20]).toBe('00')
     })
     it('o crédito de IPI com o CST do fornecedor que não é 50 (saída tributada) é recusado com o nome, nenhum CST de entrada adivinhado', () => {
         const r = recusar(comNota([item({ vIpi: 50, cstIpi: '99', creditoIpi: 50 })]))
