@@ -77,7 +77,7 @@ M = [
  ('R2 sem o modulo fiscal', RS, RT, "    if (!pode) { res.status(403)", "    if (false) { res.status(403)"),
  ('M1 a recusa do mes fechado crua', MF, RT, "        'Mês fechado: o lançamento de $1", "        'mes fechado: o lançamento de $1"),
  ('M2 a obra no mes fechado vira 502', PS, RT, "    if (r.error.code === '22023' && ehMesFechado(r.error.message)) return", "    if (false) return"),
- ('T1 gerar com pendencia', TE, TL, "disabled={!p.podeEditar || p.ocupado || faltas.length > 0}", "disabled={!p.podeEditar || p.ocupado}"),
+ ('T1 gerar com pendencia', TE, TL, "disabled={!p.podeEditar || p.ocupado || faltas.length > 0 || errosDoValidador.length > 0}", "disabled={!p.podeEditar || p.ocupado || errosDoValidador.length > 0}"),
  ('T2 reabrir para o comum', TE, TL, "<Button danger disabled={!e?.podeReabrir || p.ocupado}", "<Button danger disabled={p.ocupado}"),
 ]
 vivas = []

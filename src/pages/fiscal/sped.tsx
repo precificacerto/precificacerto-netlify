@@ -1,7 +1,8 @@
 /**
  * Fiscal › SPED (dono do produto, 29/12/2026): o fechamento do mês do estoque e o arquivo EFD ICMS/IPI para a contabilidade (substitui a
  * demonstração de 03/12/2026). Módulo `fiscal`: ver para ler, editar para fechar, configurar e gerar; reabrir, só o administrador. As regras
- * moram no servidor (`/api/sped/*`); esta página só chama as rotas e baixa o arquivo.
+ * moram no servidor (`/api/sped/*`); esta página só chama as rotas e baixa o arquivo. As abas dos blocos (dono do produto, 31/12/2026) leem o
+ * arquivo do mês que vem em `/api/sped/estado` (`src/page-parts/fiscal/sped.component.tsx`).
  */
 import React, { useCallback, useEffect, useState } from 'react'
 import { DatePicker, message } from 'antd'
@@ -16,6 +17,8 @@ const mesAnterior = () => dayjs().subtract(1, 'month').format('YYYY-MM')
 
 export default function FiscalSped() {
     const { canView, canEdit } = usePermissions()
+    // sem o módulo `fiscal`, a página não lê nada (a rota também recusa com 403: `portaDoSped`)
+    const podeVer = canView(MODULES.FISCAL)
     const [competencia, setCompetencia] = useState(mesAnterior())
     const [estado, setEstado] = useState<EstadoDoSped | null>(null)
     const [erro, setErro] = useState<string | null>(null)
@@ -28,7 +31,7 @@ export default function FiscalSped() {
         if (!r.ok) { setErro(j.error ?? 'O SPED não foi lido.'); setEstado(null); return }
         setErro(null); setEstado(j)
     }, [competencia])
-    useEffect(() => { void ler() }, [ler])
+    useEffect(() => { if (podeVer) void ler() }, [ler, podeVer])
 
     const postar = async (rota: string, corpo: unknown, ok: string) => {
         setOcupado(true)
@@ -79,7 +82,7 @@ export default function FiscalSped() {
         } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
     }
 
-    if (!canView(MODULES.FISCAL)) return <Layout title="SPED e arquivos"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
+    if (!podeVer) return <Layout title="SPED e arquivos"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
         <Layout title="SPED e arquivos" subtitle="Fechamento do mês do estoque e o arquivo EFD ICMS/IPI para a contabilidade">
             <TelaDoSped estado={estado} erro={erro} podeEditar={canEdit(MODULES.FISCAL)} ocupado={ocupado} competencia={competencia} onCompetencia={setCompetencia}

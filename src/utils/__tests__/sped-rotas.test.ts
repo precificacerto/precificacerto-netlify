@@ -238,6 +238,21 @@ describe('o mês de novembro/2026 com uma baixa por obra', () => {
         expect(g.cabecalhos['X-Sped-Sha256']).toBe(createHash('sha256').update(g.enviado).digest('hex'))
     })
 
+    it('as abas leem o MESMO arquivo que "Gerar arquivo" baixa (uma fonte só): o estado traz as linhas do gerador, iguais às do download', async () => {
+        entradas()
+        const antes = await chamar(rotaEstado, 'GET', undefined, { competencia: '2026-11' })
+        expect((antes.corpo.pendencias as { arquivo: string[] | null }).arquivo).toBeNull() // o mês não fechado: pendência, sem arquivo
+        await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
+        const e = await chamar(rotaEstado, 'GET', undefined, { competencia: '2026-11' })
+        const pend = e.corpo.pendencias as { faltas: Linha[]; arquivo: string[] | null; errosDoValidador: unknown[] }
+        expect(pend.faltas).toEqual([])
+        expect(pend.errosDoValidador).toEqual([])
+        const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
+        expect(g.status).toBe(200)
+        expect(pend.arquivo).toEqual(linhasDoArquivo(g.enviado))
+        expect((pend.arquivo ?? []).filter((l) => l.startsWith('|C100|'))).toHaveLength(2)
+    })
+
     it('com DUAS NOTAS DE ENTRADA (XML guardado) e a baixa: 0150, 0200, C100, C170, C190, K200, K230, K235 certos, e o 9900 bate', async () => {
         entradas()
         await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
