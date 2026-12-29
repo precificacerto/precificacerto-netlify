@@ -200,6 +200,10 @@ describe('o histórico da edição manual (o servidor põe quem e quando)', () =
             { tipo: 'AJUSTE_DESFEITO', saleItemId: PVC, item: 'Perfil de PVC', campo: 'ICMS · alíquota (%)', de: 12, para: null, motivo: null },
         ])
         expect(mudancasManuais(depois, { [PVC]: { quantidade: 10, valorUnitario: { valor: 40, motivo: 'preço combinado' } } }, {})).toEqual([])
+        // o valor unitário que volta ao da venda também fica no histórico (a 1ª bateria de mutações achou o caso sem cobertura: F11)
+        expect(mudancasManuais(depois, { [PVC]: { quantidade: 20 } }, { [PVC]: 'Perfil de PVC' })).toEqual([
+            { tipo: 'AJUSTE_DESFEITO', saleItemId: PVC, item: 'Perfil de PVC', campo: 'valor unitário', de: 40, para: null, motivo: null },
+        ])
     })
 })
 
