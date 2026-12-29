@@ -9,6 +9,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createHash } from 'crypto'
 import { validarEfd } from '@/utils/sped/validador'
+import { chaveDaNota, notaParaSped } from './fixtures/nfe-para-sped'
 
 type Linha = Record<string, unknown>
 const T = '20e08592-0000-4000-8000-000000000001'
@@ -132,7 +133,7 @@ function popular() {
     estado.db = {
         tenants: [{ id: T, name: 'Esquadrias Ficticias Ltda', cnpj_cpf: '11.222.333/0001-81', cep: '01310-100', street: 'Avenida Exemplo', number: '1000', complement: null, neighborhood: 'Centro', phone: '1133334444', email: 'fiscal@exemplo.com.br', state_code: 'SP' },
             { id: OUTRO, name: 'Outra Ficticia Ltda', cnpj_cpf: '11.444.777/0001-61', cep: '20000-000', street: 'Rua Outra', number: '1', complement: null, neighborhood: 'Centro', phone: null, email: null, state_code: 'RJ' }],
-        tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', inscricao_estadual: '110.042.490.114', state_code: 'SP' }, { tenant_id: OUTRO, tax_regime: 'LUCRO_REAL', inscricao_estadual: '12345678', state_code: 'RJ' }],
+        tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', calc_type: 'INDUSTRIALIZACAO', inscricao_estadual: '110.042.490.114', state_code: 'SP' }, { tenant_id: OUTRO, tax_regime: 'LUCRO_REAL', inscricao_estadual: '12345678', state_code: 'RJ' }],
         sped_configuracao: [
             { tenant_id: T, perfil: 'A', leiaute_bloco_k: '1', ind_ativ: '0', clas_estab_ind: '00', cod_mun: '3550308', fantasia: 'Esquadrias Ficticias', contador_nome: 'Contadora Ficticia', contador_cpf: '52998224725',
               contador_crc: 'SP123456O8', contador_email: 'contadora@exemplo.com.br', contador_cod_mun: '3550308', inventario_mes: 2, inventario_motivo: '01', conta_contabil_estoque: '1.1.3.01' },
@@ -155,12 +156,34 @@ function popular() {
             { id: 'm4', tenant_id: T, item_id: VIDRO, data: '2026-11-20', tipo: 'BAIXA', origem: 'PRODUCAO', quantidade: 2.5, lote_id: null, baixa_id: BAIXA, estorno_de: null, motivo: null, created_at: '2026-11-20T10:00:01Z' },
         ],
         estoque_baixa: [{ id: BAIXA, tenant_id: T, sale_id: VENDA, data: '2026-11-20', geracao: 1, sale: { sale_code: 'VD-0001' } }],
+        nota_fiscal_xml: [],
         sales: [{ id: VENDA, tenant_id: T, sale_code: 'VD-0001', status: 'COMPLETED', is_active: true, budget_id: 'orc' }],
         sale_items: [{ sale_id: VENDA, quantity: 2, products: { id: PRODUTO, code: 'IA-12', name: 'JANELA DE CORRER FICTICIA 1200x1000', unit: 'UN', ncm_code: '7610.10.00' } }],
         estoque_nota: [],
     }
 }
 beforeEach(popular)
+
+const CHAVE1 = chaveDaNota('33000167000101', 123)
+const CHAVE2 = chaveDaNota('44455566600024', 77, 1, '41')
+/** As duas notas de entrada de novembro, com o XML guardado, os lotes (e o crédito que cada um apropriou) e as entradas no estoque. */
+function entradas() {
+    const xml1 = notaParaSped({ cnpj: '33000167000101', nome: 'PERFIS FICTICIOS LTDA', ie: '123456789012', uf: 'SP', cMun: '3550308', numero: 123, data: '2026-11-05', modFrete: '0', aPrazo: true, vNF: 1550, itens: [
+        { codigo: 'P-10', descricao: 'PERFIL FICTICIO 6M', unidade: 'BR', quantidade: 10, valorProduto: 1000, cfop: '5101', icms: { orig: '0', cst: '00', bc: 1000, aliq: 18, valor: 180 }, ipi: { cst: '50', valor: 50 } },
+        { codigo: 'V-6', descricao: 'VIDRO FICTICIO 6MM', unidade: 'M2', quantidade: 4, valorProduto: 500, cfop: '5101', icms: { orig: '0', cst: '00', bc: 500, aliq: 18, valor: 90 } }] })
+    const xml2 = notaParaSped({ cnpj: '44455566600024', nome: 'VIDROS FICTICIOS SA', ie: '9012345678', uf: 'PR', cMun: '4106902', numero: 77, data: '2026-11-12', modFrete: '1', aPrazo: false, vNF: 262, itens: [
+        { codigo: 'X-1', descricao: 'PERFIL FICTICIO EM PECA', unidade: 'PC', quantidade: 2, valorProduto: 240, frete: 10, cfop: '6101', icms: { orig: '0', cst: '00', bc: 240, aliq: 12, valor: 28.8 }, ipi: { cst: '50', valor: 12 } }] })
+    const nota = (id: string, chave: string, numero: string, data: string, total: number, cnpj: string, razao: string) =>
+        ({ id, tenant_id: T, origem: 'XML', chave, numero, serie: '1', emitida_em: data, data_entrada: data, valor_total: total, fornecedor: { cnpj, razao_social: razao } })
+    estado.db.estoque_nota = [nota('n1', CHAVE1, '123', '2026-11-05', 1550, '33000167000101', 'PERFIS FICTICIOS LTDA'), nota('n2', CHAVE2, '77', '2026-11-12', 262, '44455566600024', 'VIDROS FICTICIOS SA')]
+    estado.db.nota_fiscal_xml = [{ tenant_id: T, estoque_nota_id: 'n1', conteudo: xml1 }, { tenant_id: T, estoque_nota_id: 'n2', conteudo: xml2 }]
+    const lote = (id: string, nota_id: string, nota_item: number, item_id: string, custo: number, icms: number, ipi: number, data: string) =>
+        ({ id, tenant_id: T, nota_id, nota_item, item_id, custo_unitario: custo, credito_icms: icms, credito_ipi: ipi, data, nota: null as unknown })
+    estado.db.estoque_lote.push(lote('N1L1', 'n1', 1, PERFIL, 100, 180, 50, '2026-11-05'), lote('N1L2', 'n1', 2, VIDRO, 125, 90, 0, '2026-11-05'), lote('N2L1', 'n2', 1, PERFIL, 20, 28.8, 0, '2026-11-12'))
+    const entrada = (id: string, item: string, data: string, q: number, loteId: string) =>
+        ({ id, tenant_id: T, item_id: item, data, tipo: 'ENTRADA', origem: 'XML', quantidade: q, lote_id: loteId, baixa_id: null as unknown, estorno_de: null as unknown, motivo: null as unknown, created_at: `${data}T09:00:00Z` })
+    estado.db.estoque_movimento.push(entrada('e1', PERFIL, '2026-11-05', 10, 'N1L1'), entrada('e2', VIDRO, '2026-11-05', 4, 'N1L2'), entrada('e3', PERFIL, '2026-11-12', 12, 'N2L1'))
+}
 
 const linhasDoArquivo = (b: Buffer) => b.toString('latin1').split('\r\n').filter(Boolean)
 
@@ -207,13 +230,46 @@ describe('o mês de novembro/2026 com uma baixa por obra', () => {
         expect(g.cabecalhos['X-Sped-Sha256']).toBe(createHash('sha256').update(g.enviado).digest('hex'))
     })
 
-    it('com duas notas de entrada no mês, o arquivo é recusado nomeando as notas (o Bloco C depende do XML guardado)', async () => {
+    it('com DUAS NOTAS DE ENTRADA (XML guardado) e a baixa: 0150, 0200, C100, C170, C190, K200, K230, K235 certos, e o 9900 bate', async () => {
+        entradas()
         await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
-        estado.db.estoque_nota = [{ tenant_id: T, numero: '123', serie: '1', data_entrada: '2026-11-05' }, { tenant_id: T, numero: '124', serie: '1', data_entrada: '2026-11-10' }]
+        const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
+        expect(g.corpo?.faltas).toBeUndefined()
+        expect(g.status).toBe(200)
+        const linhas = linhasDoArquivo(g.enviado)
+        const de = (reg: string) => linhas.filter((l) => l.startsWith(`|${reg}|`))
+        expect(de('0150')).toEqual([
+            '|0150|F33000167000101|PERFIS FICTICIOS LTDA|1058|33000167000101||123456789012|3550308||Rua Ficticia|100||Distrito Industrial|',
+            '|0150|F44455566600024|VIDROS FICTICIOS SA|1058|44455566600024||9012345678|4106902||Rua Ficticia|100||Distrito Industrial|',
+        ])
+        expect(de('0200').map((l) => l.split('|')[2])).toEqual([PERFIL, VIDRO, PRODUTO])
+        expect(de('0001')).toEqual(['|0001|0|'])
+        expect(de('C001')).toEqual(['|C001|0|'])
+        const vazios = (n: number) => '|'.repeat(n)
+        const c = linhas.filter((l) => /^\|C(100|170|190)\|/.test(l))
+        expect(c).toEqual([
+            `|C100|0|1|F33000167000101|55|00|001|123|${CHAVE1}|05112026|05112026|1550,00|1|0,00||1500,00|0|0,00|0,00|0,00|1500,00|270,00|0,00|0,00|50,00|||||`,
+            `|C170|1|${PERFIL}|PERFIL FICTICIO 6M|10|BR|1000,00||0|000|1101||1000,00|18|180,00||||${vazios(0)}|50||||50,00${vazios(14)}|`,
+            `|C170|2|${VIDRO}|VIDRO FICTICIO 6MM|4|M2|500,00||0|000|1101||500,00|18|90,00|||||||||${vazios(14)}|`,
+            '|C190|000|1101|18|1550,00|1500,00|270,00|0,00|0,00|0,00|50,00||',
+            `|C100|0|1|F44455566600024|55|00|001|77|${CHAVE2}|12112026|12112026|262,00|0|0,00||252,00|1|10,00|0,00|0,00|240,00|28,80|0,00|0,00|0,00|||||`,
+            `|C170|1|${PERFIL}|PERFIL FICTICIO EM PECA|2|PC|252,00||0|000|2101||240,00|12|28,80|||||||||${vazios(14)}|`,
+            '|C190|000|2101|12|262,00|240,00|28,80|0,00|0,00|0,00|0,00||',
+        ])
+        expect(de('K200')).toEqual([`|K200|30112026|${PERFIL}|36|0||`, `|K200|30112026|${VIDRO}|11,5|0||`])
+        expect(linhas.filter((l) => /^\|K23[05]\|/.test(l))).toEqual([`|K230|20112026|20112026|VD-0001|${PRODUTO}|2|`, `|K235|20112026|${PERFIL}|6||`, `|K235|20112026|${VIDRO}|2,5||`])
+        const v = validarEfd(g.enviado.toString('latin1'))
+        expect(v.erros).toEqual([])
+        for (const l of de('9900')) { const [, , reg, qtd] = l.split('|'); expect(v.contagem[reg]).toBe(Number(qtd)) }
+        expect(v.contagem.C100).toBe(2)
+    })
+
+    it('a nota lançada à mão (sem XML) no mês é recusada com o nome: o C170 pede o CST e o CFOP que só o XML traz', async () => {
+        await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
+        estado.db.estoque_nota = [{ id: 'nm', tenant_id: T, origem: 'MANUAL', chave: null, numero: '9', serie: '1', emitida_em: '2026-11-03', data_entrada: '2026-11-03', valor_total: 100, fornecedor: { cnpj: '33000167000101', razao_social: 'PERFIS FICTICIOS LTDA' } }]
         const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
         expect(g.status).toBe(422)
-        const faltas = g.corpo.faltas as Array<{ registro: string; oQue: string }>
-        expect(faltas.find((f) => f.registro === 'C100')?.oQue).toBe('o mês tem 2 nota(s) de entrada (NF 123-1, NF 124-1); o Bloco C das entradas (C100/C170/C190 e o 0150) depende do XML guardado da nota, que ainda não está no sistema')
+        expect((g.corpo.faltas as Array<{ oQue: string }>).map((f) => f.oQue)).toContain('a NF 9-1 de PERFIS FICTICIOS LTDA foi lançada à mão, sem XML: o C170 pede o CST e o CFOP de cada item, que só o XML traz')
         expect(estado.db.sped_geracao ?? []).toEqual([])
     })
 

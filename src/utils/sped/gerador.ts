@@ -4,21 +4,23 @@
  * preencher — nunca um campo com padrão (`faltou-dado-recusa-nomeada.md`, `ausente-vs-falso.md`).
  *
  * O QUE O ARQUIVO TRAZ (o leiaute e as fontes estão em `leiaute.ts`):
- *  - Bloco 0: 0000, 0001, 0002 (se industrial), 0005, 0100 (perfil A e B; no C, se o contador foi informado), 0190, 0200, 0220, 0990;
+ *  - Bloco 0: 0000, 0001, 0002 (se industrial), 0005, 0100 (perfil A e B; no C, se o contador foi informado), 0150 (os fornecedores das notas de
+ *    entrada), 0190, 0200, 0220, 0990;
+ *  - Bloco C: as NF-e de ENTRADA do mês (C100, C170, C190), lidas do XML guardado (`bloco-c.ts`, migração 20261229000002);
  *  - Bloco H: o inventário (H005/H010) no mês configurado (dezembro, janeiro ou fevereiro), com o saldo do fechamento de 31/12;
  *  - Bloco K: K010 (o leiaute escolhido), K100, K200 (o saldo do fechamento do mês), K230 e K235 (a produção: a baixa por obra);
- *  - Blocos B, C, D, E, G e 1: abertura e encerramento SEM DADOS, com o aviso de cada um;
+ *  - Blocos B, D, E, G e 1: abertura e encerramento SEM DADOS, com o aviso de cada um;
  *  - Bloco 9: 9001, 9900 (a contagem real de cada registro), 9990, 9999.
  *
  * O QUE FICA COM A CONTABILIDADE (avisos, não silêncio): as SAÍDAS (o sistema não emite NF-e) e a APURAÇÃO (Bloco E: E100/E110, e o E500 do
  * industrial), que depende delas; o Bloco 1 (o 1010 é declaração da empresa). O arquivo é para a contabilidade importar e mesclar — o PVA
- * exige o E100/E110 e o 1010, e este arquivo sozinho não passa nele. As ENTRADAS (C100/C170/C190 e o 0150 dos fornecedores) entram no Bloco C
- * quando o XML da nota estiver guardado (PR da guarda do XML): até lá, mês com nota de entrada é recusado com o nome — nunca um C001 "sem
- * dados" num mês que tem nota.
+ * exige o E100/E110 e o 1010, e este arquivo sozinho não passa nele. A nota de entrada sem o XML guardado (a manual, ou a importada antes da
+ * guarda e ainda não anexada) é recusada com o nome — nunca um C001 "sem dados" num mês que tem nota.
  */
 import { CODIGO_IBGE_DA_UF, DESCRICAO_DA_UNIDADE, ORDEM_DOS_BLOCOS, REGISTROS, TIPOS_DE_ITEM, TIPOS_DO_K200, TIPOS_DO_K235, TIPOS_SEM_NCM, blocoDe, codigoDaVersao } from './leiaute'
 import { FIM_DE_LINHA, data, digitos, dinheiro, linha, numero, texto } from './formato'
 import { cnpjValido, cpfValido } from './documentos'
+import { montarBlocoC, type NotaDeEntrada } from './bloco-c'
 
 export type Falta = { registro: string; campo: string; oQue: string; onde: string }
 
@@ -71,6 +73,8 @@ export type DadosDoSped = {
     /** '0' original, '1' substituto. */
     finalidade: '0' | '1'
     regime: string | null
+    /** O segmento (calc_type): a destinação do item comprado no CFOP de entrada (industrialização ou revenda). */
+    segmento: string | null
     empresa: EmpresaDoSped
     config: ConfiguracaoDoSped
     itens: ItemDoSped[]
@@ -78,6 +82,8 @@ export type DadosDoSped = {
     fechamentoDoMes: FechamentoDoSped | null
     fechamentoDoInventario: FechamentoDoSped | null
     producoes: ProducaoDoMes[]
+    /** As NF-e de entrada do mês com o XML guardado (o Bloco C e o 0150). */
+    entradas: NotaDeEntrada[]
     /** O que a coleta já achou e impede o arquivo (nota de entrada sem o Bloco C, estorno de produção de mês anterior, item de venda sem produto). */
     impedimentos: Falta[]
 }
@@ -155,7 +161,7 @@ function conferirEmpresa(d: DadosDoSped, c: Contexto) {
     }
 }
 
-function blocoZero(d: DadosDoSped, c: Contexto, inicio: string, fim: string, codVer: string, itens: ItemDoSped[], conversoes: DadosDoSped['conversoes']): string[][] {
+function blocoZero(d: DadosDoSped, c: Contexto, inicio: string, fim: string, codVer: string, itens: ItemDoSped[], conversoes: DadosDoSped['conversoes'], participantes: string[][]): string[][] {
     const e = d.empresa
     const cfg = d.config
     const r: string[][] = []
@@ -174,6 +180,7 @@ function blocoZero(d: DadosDoSped, c: Contexto, inicio: string, fim: string, cod
             campoTexto(c, '0100', 'COMPL', k.complemento, 60, CONFIG, false), campoTexto(c, '0100', 'BAIRRO', k.bairro, 60, CONFIG, false), digitos(k.fone), '',
             campoTexto(c, '0100', 'EMAIL', k.email, 255, CONFIG, true), k.codMun ?? ''])
     }
+    r.push(...participantes)
     // 0190: as unidades usadas (a de estoque de cada item e as comerciais do 0220), sem repetir
     const unidades = [...new Set([...itens.map((i) => i.unidade), ...conversoes.map((x) => x.unidade)])].sort()
     for (const u of unidades) r.push(['0190', u, campoTexto(c, '0190', 'DESCR', DESCRICAO_DA_UNIDADE[u] ?? u, 255, CONFIG, true)])
@@ -279,22 +286,32 @@ export function gerarEfd(d: DadosDoSped): ArquivoEfd | RecusaEfd {
         }
     }
 
+    // ── o Bloco C das entradas (e o 0150) ──────────────────────────────────────────────────────────────────────────────────────────────────
+    const blocoC = montarBlocoC(d.entradas, d.segmento, c.faltas)
+    for (const u of blocoC.unidades) {
+        if (!d.conversoes.some((x) => x.codigo === u.codigo && x.unidade === u.unidade)) falta(c, '0220', 'UNID_CONV', `o item ${nomeDe(u.codigo)} entra em ${u.unidade} e não tem o fator para a unidade do estoque`, 'Produção › Movimentações › Ligações do fornecedor')
+    }
+
     // ── os itens referenciados (0200) ──────────────────────────────────────────────────────────────────────────────────────────────────────
-    const codigos = new Set<string>([...k200Validos.map((s) => s.codigo), ...h010.map((s) => s.codigo)])
+    const codigos = new Set<string>([...k200Validos.map((s) => s.codigo), ...h010.map((s) => s.codigo), ...blocoC.itens])
     for (const p of producoes) { for (const x of p.produtos) codigos.add(x.codigo); if (leiauteK === '1') for (const x of p.consumos) codigos.add(x.codigo) }
     const itens = conferirItens(d, c, codigos)
     const conversoes = conversoesDosItens(d, c, itens)
 
-    c.avisos.push('Bloco C sem dados: o sistema não emite NF-e de saída; as saídas e a escrituração delas são da contabilidade, que mescla este arquivo com o dela.')
+    c.avisos.push(d.entradas.length
+        ? `Bloco C com as ${d.entradas.length} NF-e de entrada do mês (C100, C170, C190) e os fornecedores no 0150. O sistema não emite NF-e de saída: as saídas são da contabilidade, que mescla este arquivo com o dela. PIS e COFINS ficam vazios (EFD-Contribuições).`
+        : 'Bloco C sem dados: o mês não tem NF-e de entrada no estoque, e o sistema não emite NF-e de saída; as saídas e a escrituração delas são da contabilidade, que mescla este arquivo com o dela.')
     c.avisos.push('Bloco E sem dados: a apuração do ICMS (E100/E110) e do IPI (E500) depende das saídas e é da contabilidade. O PVA exige o E100/E110: este arquivo não é para transmitir sozinho.')
     c.avisos.push('Bloco 1 sem dados: o 1010 (obrigatoriedade dos registros do Bloco 1) é declaração da empresa e fica com a contabilidade.')
     const codVer = 'codVer' in versao ? versao.codVer : ''
 
     // ── a montagem ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     const registros: string[][] = []
-    registros.push(...blocoZero(d, c, inicio, fim, codVer, itens, conversoes))
+    registros.push(...blocoZero(d, c, inicio, fim, codVer, itens, conversoes, blocoC.participantes))
     registros.push(['0990', '?'])
-    for (const b of ['B', 'C', 'D', 'E', 'G']) { registros.push([`${b}001`, '1']); registros.push([`${b}990`, '?']) }
+    registros.push(['B001', '1'], ['B990', '?'])
+    if (blocoC.c.length) registros.push(['C001', '0'], ...blocoC.c, ['C990', '?']); else registros.push(['C001', '1'], ['C990', '?'])
+    for (const b of ['D', 'E', 'G']) { registros.push([`${b}001`, '1']); registros.push([`${b}990`, '?']) }
     // H
     if (dtInv) {
         const vlInv = h010.reduce((s, x) => s + Math.round(x.valor * 100) / 100, 0)

@@ -19,6 +19,9 @@ import { lerMovimentacoes, hojeEmSaoPaulo } from '@/lib/estoque/estoque-servidor
 import { gerarEfd, ultimoDia, dataDoInventario, type ArquivoEfd, type ConfiguracaoDoSped, type DadosDoSped, type Falta, type ItemDoSped, type ProducaoDoMes, type FechamentoDoSped } from '@/utils/sped/gerador'
 import { validarEfd, type ErroDoArquivo } from '@/utils/sped/validador'
 import { digitos } from '@/utils/sped/formato'
+import { lerNfe } from '@/utils/estoque/nfe'
+import { lerComplementoDaNfe } from '@/utils/sped/nfe-para-efd'
+import type { NotaDeEntrada } from '@/utils/sped/bloco-c'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -167,7 +170,7 @@ export async function coletarDados(tenantId: string, competencia: string, finali
     const fim = ultimoDia(competencia)
     const [t, s, config] = await Promise.all([
         db().from('tenants').select('name, cnpj_cpf, cep, street, number, complement, neighborhood, phone, email, state_code').eq('id', tenantId).maybeSingle(),
-        db().from('tenant_settings').select('tax_regime, inscricao_estadual, state_code').eq('tenant_id', tenantId).maybeSingle(),
+        db().from('tenant_settings').select('tax_regime, calc_type, inscricao_estadual, state_code').eq('tenant_id', tenantId).maybeSingle(),
         lerConfiguracao(tenantId),
     ])
     const tenant = (conferir('tenants', t) ?? {}) as Record<string, string | null>
@@ -177,14 +180,6 @@ export async function coletarDados(tenantId: string, competencia: string, finali
     const fechamentoDoMes = await fechamentoAtivo(tenantId, competencia)
     const dtInv = config.inventarioMes !== null && [12, 1, 2].includes(config.inventarioMes) ? dataDoInventario(competencia, config.inventarioMes) : null
     const fechamentoDoInventario = dtInv ? await fechamentoAtivo(tenantId, dtInv.slice(0, 7)) : null
-
-    // as notas de ENTRADA do mês: o Bloco C delas depende do XML guardado (o PR da guarda do XML); até lá, recusa nomeada
-    const notas = await db().from('estoque_nota').select('numero, serie', { count: 'exact' }).eq('tenant_id', tenantId).gte('data_entrada', inicio).lte('data_entrada', fim).limit(5)
-    conferir('estoque_nota', notas)
-    if (Number(notas.count ?? 0) > 0) {
-        const exemplos = ((notas.data ?? []) as Array<{ numero: string; serie: string }>).map((n) => `NF ${n.numero}-${n.serie}`).join(', ')
-        impedimentos.push({ registro: 'C100', campo: 'CHV_NFE', oQue: `o mês tem ${notas.count} nota(s) de entrada (${exemplos}${Number(notas.count) > 5 ? ', …' : ''}); o Bloco C das entradas (C100/C170/C190 e o 0150) depende do XML guardado da nota, que ainda não está no sistema`, onde: 'próxima entrega (Bloco C das entradas)' })
-    }
 
     // os itens do estoque com o tipo, e as conversões (a ligação do fornecedor)
     const itensDb = await lerTudo<Record<string, unknown>>('estoque_item', (a, b) => db().from('estoque_item').select('id, descricao, unidade_estoque, ncm, cest, ean').eq('tenant_id', tenantId).order('id').range(a, b))
@@ -196,6 +191,8 @@ export async function coletarDados(tenantId: string, competencia: string, finali
     }))
     const ligacoes = await lerTudo<Record<string, unknown>>('estoque_item_fornecedor', (a, b) => db().from('estoque_item_fornecedor').select('item_id, unidade_comercial, fator_conversao').eq('tenant_id', tenantId).range(a, b))
     const conversoes = ligacoes.map((l) => ({ codigo: String(l.item_id), unidade: String(l.unidade_comercial).trim().toUpperCase(), fator: num(l.fator_conversao) }))
+
+    const entradas = await lerEntradas(tenantId, inicio, fim, itens, impedimentos)
 
     // a produção do mês: as baixas por obra com data no mês (as estornadas no próprio mês não contam); estorno de baixa de mês anterior é recusa
     const producoes: ProducaoDoMes[] = []
@@ -239,14 +236,73 @@ export async function coletarDados(tenantId: string, competencia: string, finali
         }
     }
     return {
-        competencia, finalidade, regime: ajustes.tax_regime ?? null,
+        competencia, finalidade, regime: ajustes.tax_regime ?? null, segmento: ajustes.calc_type ?? null,
         empresa: {
             nome: tenant.name ?? null, cnpj: tenant.cnpj_cpf ?? null, uf: (tenant.state_code ?? ajustes.state_code ?? null), ie: ajustes.inscricao_estadual ?? null,
             cep: tenant.cep ?? null, logradouro: tenant.street ?? null, numero: tenant.number ?? null, complemento: tenant.complement ?? null, bairro: tenant.neighborhood ?? null,
             fone: tenant.phone ?? null, email: tenant.email ?? null,
         },
-        config, itens, conversoes, fechamentoDoMes, fechamentoDoInventario, producoes, impedimentos,
+        config, itens, conversoes, fechamentoDoMes, fechamentoDoInventario, producoes, entradas, impedimentos,
     }
+}
+
+/**
+ * As NF-e de ENTRADA do mês (data de entrada no mês) com o XML guardado (`nota_fiscal_xml`, migração 20261229000002), relidas pelo leitor seguro,
+ * e o crédito que cada lote apropriou (o direito do adquirente). A nota manual (sem XML) e a importada antes da guarda e ainda sem o arquivo
+ * anexado são recusa nomeada: o C170 pede o CST e o CFOP de cada item, que só o XML traz.
+ */
+async function lerEntradas(tenantId: string, inicio: string, fim: string, itens: ItemDoSped[], impedimentos: Falta[]): Promise<NotaDeEntrada[]> {
+    const notas = await lerTudo<Record<string, unknown>>('estoque_nota', (a, b) => db().from('estoque_nota')
+        .select('id, origem, chave, numero, serie, emitida_em, data_entrada, valor_total, fornecedor:estoque_fornecedor(cnpj, razao_social)')
+        .eq('tenant_id', tenantId).gte('data_entrada', inicio).lte('data_entrada', fim).order('data_entrada').range(a, b))
+    if (!notas.length) return []
+    const ids = notas.map((n) => String(n.id))
+    const xmls = new Map<string, string>()
+    const lotes = new Map<string, Map<number, { item: string; icms: number; ipi: number }>>()
+    for (let i = 0; i < ids.length; i += 100) {
+        const parte = ids.slice(i, i + 100)
+        for (const x of conferir('nota_fiscal_xml', await db().from('nota_fiscal_xml').select('estoque_nota_id, conteudo').eq('tenant_id', tenantId).in('estoque_nota_id', parte)) as Array<{ estoque_nota_id: string; conteudo: string }>) xmls.set(x.estoque_nota_id, x.conteudo)
+        const l = await lerTudo<Record<string, unknown>>('estoque_lote', (a, b) => db().from('estoque_lote').select('nota_id, nota_item, item_id, credito_icms, credito_ipi').eq('tenant_id', tenantId).in('nota_id', parte).range(a, b))
+        for (const x of l) {
+            const m = lotes.get(String(x.nota_id)) ?? new Map()
+            m.set(num(x.nota_item), { item: String(x.item_id), icms: num(x.credito_icms), ipi: num(x.credito_ipi) })
+            lotes.set(String(x.nota_id), m)
+        }
+    }
+    const itemDe = new Map(itens.map((i) => [i.codigo, i]))
+    const saida: NotaDeEntrada[] = []
+    for (const n of notas) {
+        const f = n.fornecedor as { cnpj: string; razao_social: string } | null
+        const rotulo = `NF ${n.numero}-${n.serie} de ${f?.razao_social ?? 'fornecedor'}`
+        const xml = xmls.get(String(n.id))
+        if (n.origem === 'MANUAL') { impedimentos.push({ registro: 'C170', campo: 'CST_ICMS', oQue: `a ${rotulo} foi lançada à mão, sem XML: o C170 pede o CST e o CFOP de cada item, que só o XML traz`, onde: 'Produção › Movimentações › Notas (troque pela importação do XML)' }); continue }
+        if (!xml) { impedimentos.push({ registro: 'C100', campo: 'CHV_NFE', oQue: `a ${rotulo} (chave ${n.chave}) foi importada antes da guarda do XML e o arquivo não está anexado`, onde: 'Produção › Movimentações › Notas e contas a pagar › Anexar XML' }); continue }
+        const lida = lerNfe(xml)
+        const comp = lerComplementoDaNfe(xml)
+        if (!('nota' in lida) || !comp) { impedimentos.push({ registro: 'C100', campo: 'CHV_NFE', oQue: `o XML guardado da ${rotulo} não foi lido${'motivo' in lida ? `: ${lida.motivo}` : ''}`, onde: 'Produção › Movimentações › Notas e contas a pagar' }); continue }
+        const nota = lida.nota
+        const pg = nota.pagamento
+        const indPgto: '0' | '1' | '2' = (pg.duplicatas?.length || pg.formas?.some((x) => x.indicador === '1')) ? '1' : pg.formas?.length && pg.formas.every((x) => x.indicador === '0') ? '0' : '2'
+        const doLote = lotes.get(String(n.id)) ?? new Map()
+        saida.push({
+            rotulo, chave: String(n.chave), numero: String(n.numero), serie: String(n.serie), emitidaEm: String(n.emitida_em), dataEntrada: String(n.data_entrada),
+            valorTotal: nota.valorTotal, indPgto, modFrete: comp.modFrete,
+            participante: { cnpj: nota.emitente.cnpj, nome: nota.emitente.nome, ...comp.emitente },
+            itens: nota.itens.map((it) => {
+                const l = doLote.get(it.numero)
+                const doItem = l ? itemDe.get(l.item) : undefined
+                return {
+                    numero: it.numero, codigoItem: l?.item ?? null, tipoDoItem: doItem?.tipo ?? null, unidadeDoItem: doItem?.unidade ?? null, descricao: it.descricao,
+                    quantidade: it.quantidade, unidade: it.unidade, valorProduto: it.valorProduto, desconto: it.desconto, frete: it.frete, seguro: it.seguro, outras: it.outras,
+                    cfop: it.cfop, origem: comp.origemDoItem[it.numero] ?? null, cst: it.tributos.icmsCst, csosn: it.tributos.icmsCsosn, bcIcms: it.tributos.icmsBase,
+                    aliqIcms: it.tributos.icmsAliquota, vIcms: it.tributos.icmsValor,
+                    vSt: it.tributos.icmsStValor === null && it.tributos.fcpStValor === null ? null : (it.tributos.icmsStValor ?? 0) + (it.tributos.fcpStValor ?? 0),
+                    cstIpi: it.tributos.ipiCst, vIpi: it.tributos.ipiValor, creditoIcms: l?.icms ?? 0, creditoIpi: l?.ipi ?? 0,
+                }
+            }),
+        })
+    }
+    return saida
 }
 
 // ── a geração e o histórico ────────────────────────────────────────────────────────────────────────────────────────────────────────────────

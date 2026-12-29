@@ -7,7 +7,8 @@ import { validarEfd } from '@/utils/sped/validador'
 import { codigoDaVersao, REGISTROS } from '@/utils/sped/leiaute'
 import { numero, dinheiro, texto } from '@/utils/sped/formato'
 import { cnpjValido, cpfValido } from '@/utils/sped/documentos'
-import { dadosFicticios, PERFIL, VIDRO, PRODUTO } from './fixtures/sped-ficticio'
+import { dadosFicticios, dadosFicticiosComEntrada, PERFIL, VIDRO, PRODUTO } from './fixtures/sped-ficticio'
+import type { ItemDaEntrada, NotaDeEntrada } from '@/utils/sped/bloco-c'
 
 const gerar = (d: DadosDoSped) => gerarEfd(d) as ArquivoEfd
 const recusar = (d: DadosDoSped) => gerarEfd(d) as RecusaEfd
@@ -345,8 +346,66 @@ describe('o arquivo de exemplo em docs/sped (dados fictícios)', () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const fs = require('fs') as typeof import('fs')
         const bytes = fs.readFileSync(require.resolve('../../../docs/sped/exemplo-efd-icms-ipi-2026-11-ficticio.txt'))
-        const a = gerar(dadosFicticios())
+        const a = gerar(dadosFicticiosComEntrada())
+        expect(a.linhas.filter((l) => l.startsWith('|C100|'))).toHaveLength(1)
         expect(bytes.equals(Buffer.from(a.texto, 'latin1'))).toBe(true)
         expect(validarEfd(bytes.toString('latin1')).erros).toEqual([])
+    })
+})
+
+describe('o Bloco C das entradas (montarBlocoC, pelo gerador)', () => {
+    const item = (o: Partial<ItemDaEntrada> = {}): ItemDaEntrada => ({
+        numero: 1, codigoItem: PERFIL, tipoDoItem: '01', unidadeDoItem: 'BR', descricao: 'PERFIL FICTICIO', quantidade: 10, unidade: 'BR', valorProduto: 1000,
+        desconto: null, frete: null, seguro: null, outras: null, cfop: '5101', origem: '0', cst: '00', csosn: null, bcIcms: 1000, aliqIcms: 18, vIcms: 180,
+        vSt: null, cstIpi: null, vIpi: null, creditoIcms: 180, creditoIpi: 0, ...o })
+    const nota = (itens: ItemDaEntrada[]): NotaDeEntrada => ({
+        rotulo: 'NF 1-1 de FORNECEDOR FICTICIO', chave: '35261133000167000101550010000000011000000014', numero: '1', serie: '1', emitidaEm: '2026-11-03', dataEntrada: '2026-11-04',
+        valorTotal: 1000, indPgto: '1', modFrete: '9',
+        participante: { cnpj: '33000167000101', nome: 'FORNECEDOR FICTICIO', ie: 'ISENTO', codMun: '3550308', logradouro: 'Rua X', numero: '1', complemento: null, bairro: 'Centro' }, itens })
+    const comNota = (itens: ItemDaEntrada[], f?: (d: DadosDoSped) => void) => comMudanca((d) => { d.entradas = [nota(itens)]; f?.(d) })
+    const de = (a: ArquivoEfd, reg: string) => a.linhas.filter((l) => l.startsWith(`|${reg}|`))
+
+    it('C001 com dados, o 0150 do fornecedor (IE ISENTO vai vazia) e o arquivo passa no validador', () => {
+        const a = gerar(comNota([item()]))
+        expect(de(a, 'C001')).toEqual(['|C001|0|'])
+        expect(de(a, '0150')).toEqual(['|0150|F33000167000101|FORNECEDOR FICTICIO|1058|33000167000101|||3550308||Rua X|1||Centro|'])
+        expect(validarEfd(a.texto).erros).toEqual([])
+    })
+    it('sem direito ao crédito do ICMS, base, alíquota e valor ficam vazios no C170 e zerados no C190', () => {
+        const a = gerar(comNota([item({ creditoIcms: 0 })]))
+        expect(de(a, 'C170')[0].split('|').slice(13, 16)).toEqual(['', '', ''])
+        expect(de(a, 'C190')).toEqual(['|C190|000|1101||1000,00|0,00|0,00|0,00|0,00|0,00|0,00||'])
+    })
+    it('o ICMS-ST e o IPI sem crédito somam ao VL_ITEM; o IPI com crédito vai ao VL_IPI e fica fora do VL_ITEM', () => {
+        const sem = gerar(comNota([item({ vSt: 30, vIpi: 50, cstIpi: '50' })]))
+        expect(de(sem, 'C170')[0].split('|')[7]).toBe('1080,00')
+        const com = gerar(comNota([item({ vIpi: 50, cstIpi: '50', creditoIpi: 50 })]))
+        const campos = de(com, 'C170')[0].split('|')
+        expect([campos[7], campos[20], campos[24]]).toEqual(['1000,00', '50', '50,00'])
+        expect(de(com, 'C190')[0]).toBe('|C190|000|1101|18|1050,00|1000,00|180,00|0,00|0,00|0,00|50,00||')
+    })
+    it('o CFOP de entrada pela destinação: revenda 1102; com ST 1403; uso e consumo (tipo 07) 1556; de fora do estado 2101', () => {
+        const cfop = (o: Partial<ItemDaEntrada>, f?: (d: DadosDoSped) => void) => de(gerar(comNota([item(o)], f)), 'C170')[0].split('|')[11]
+        expect(cfop({}, (d) => { d.segmento = 'REVENDA' })).toBe('1102')
+        expect(cfop({ cfop: '5405' }, (d) => { d.segmento = 'REVENDA' })).toBe('1403')
+        expect(cfop({ tipoDoItem: '07' }, (d) => { d.config.leiauteBlocoK = 'SEM_BLOCO_K'; d.fechamentoDoMes = null })).toBe('1556')
+        expect(cfop({ cfop: '6101' })).toBe('2101')
+    })
+    it('CST 20 com crédito: o VL_RED_BC é a parte da operação fora da base', () => {
+        const a = gerar(comNota([item({ cst: '20', bcIcms: 600, vIcms: 108, creditoIcms: 108 })]))
+        expect(de(a, 'C190')[0]).toBe('|C190|020|1101|18|1000,00|600,00|108,00|0,00|0,00|400,00|0,00||')
+    })
+    it('recusas nomeadas: emitente do Simples (CSOSN), CFOP que não é de compra, item sem lote, frete sem modalidade, segmento sem destinação', () => {
+        const oQue = (itens: ItemDaEntrada[], f?: (d: DadosDoSped) => void) => (recusar(comNota(itens, f)).faltas.map((x) => x.oQue)).join(' | ')
+        expect(oQue([item({ csosn: '102', cst: null })])).toContain('vem de emitente do Simples (CSOSN 102)')
+        expect(oQue([item({ cfop: '5915' })])).toContain('tem o CFOP 5915, que não é de compra')
+        expect(oQue([item({ codigoItem: null })])).toContain('não tem lote no estoque')
+        expect(oQue([item()], (d) => { d.entradas[0].modFrete = null })).toContain('não tem a modalidade do frete')
+        expect(oQue([item()], (d) => { d.segmento = 'SERVICO' })).toContain('o segmento da empresa não diz a destinação')
+    })
+    it('a unidade comercial diferente da do estoque sem o fator (0220) é recusada', () => {
+        const r = recusar(comNota([item({ unidade: 'CX' })]))
+        expect(r.faltas.map((f) => `${f.registro}.${f.campo}`)).toContain('0220.UNID_CONV')
+        expect(gerar(comNota([item({ unidade: 'PC' })])).ok).toBe(true)
     })
 })

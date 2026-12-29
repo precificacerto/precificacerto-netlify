@@ -4,6 +4,7 @@
  * CNPJ 11.222.333/0001-81 e CPF 529.982.247-25 são números de exemplo com dígito válido.
  */
 import type { DadosDoSped } from '@/utils/sped/gerador'
+import type { ItemDaEntrada } from '@/utils/sped/bloco-c'
 
 export const PERFIL = '0b0b0b0b-0000-4000-8000-000000000001'
 export const VIDRO = '0b0b0b0b-0000-4000-8000-000000000002'
@@ -11,7 +12,7 @@ export const PRODUTO = '0c0c0c0c-0000-4000-8000-000000000001'
 
 export function dadosFicticios(): DadosDoSped {
     return {
-        competencia: '2026-11', finalidade: '0', regime: 'LUCRO_REAL',
+        competencia: '2026-11', finalidade: '0', regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO', entradas: [],
         empresa: { nome: 'Esquadrias Ficticias Ltda', cnpj: '11.222.333/0001-81', uf: 'SP', ie: '110.042.490.114', cep: '01310-100', logradouro: 'Avenida Exemplo', numero: '1000',
             complemento: 'Sala 1', bairro: 'Centro', fone: '(11) 3333-4444', email: 'fiscal@exemplo.com.br' },
         config: {
@@ -32,4 +33,20 @@ export function dadosFicticios(): DadosDoSped {
             consumos: [{ codigo: PERFIL, data: '2026-11-20', quantidade: 6 }, { codigo: VIDRO, data: '2026-11-20', quantidade: 2.4 }] }],
         impedimentos: [],
     }
+}
+
+/** Os mesmos dados com uma NF-e de entrada (perfil e vidro, ICMS e IPI com crédito): o arquivo de exemplo de `docs/sped/`. */
+export function dadosFicticiosComEntrada(): DadosDoSped {
+    const d = dadosFicticios()
+    const base: Pick<ItemDaEntrada, 'desconto' | 'frete' | 'seguro' | 'outras' | 'origem' | 'cst' | 'csosn' | 'vSt' | 'cfop'> = { desconto: null, frete: null, seguro: null, outras: null, origem: '0', cst: '00', csosn: null, vSt: null, cfop: '5101' }
+    d.entradas = [{
+        rotulo: 'NF 123-1 de PERFIS FICTICIOS LTDA', chave: '35261133000167000101550010000001231000001234', numero: '123', serie: '1', emitidaEm: '2026-11-05', dataEntrada: '2026-11-05',
+        valorTotal: 1550, indPgto: '1', modFrete: '0',
+        participante: { cnpj: '33000167000101', nome: 'PERFIS FICTICIOS LTDA', ie: '123456789012', codMun: '3550308', logradouro: 'Rua Ficticia', numero: '100', complemento: null, bairro: 'Distrito Industrial' },
+        itens: [
+            { ...base, numero: 1, codigoItem: PERFIL, tipoDoItem: '01', unidadeDoItem: 'BR', descricao: 'PERFIL FICTICIO 6M', quantidade: 10, unidade: 'BR', valorProduto: 1000, bcIcms: 1000, aliqIcms: 18, vIcms: 180, cstIpi: '50', vIpi: 50, creditoIcms: 180, creditoIpi: 50 },
+            { ...base, numero: 2, codigoItem: VIDRO, tipoDoItem: '01', unidadeDoItem: 'M2', descricao: 'VIDRO FICTICIO 6MM', quantidade: 4, unidade: 'M2', valorProduto: 500, bcIcms: 500, aliqIcms: 18, vIcms: 90, cstIpi: null, vIpi: null, creditoIcms: 90, creditoIpi: 0 },
+        ],
+    }]
+    return d
 }

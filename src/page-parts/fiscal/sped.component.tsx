@@ -62,7 +62,7 @@ export function TelaDoSped(p: Props) {
             <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Arquivo para a contabilidade importar e mesclar"
                 description={<>O sistema <b>não emite NF-e de saída</b>: as saídas, a apuração do ICMS e do IPI (Bloco E) e o Bloco 1 ficam com a contabilidade,
                     e o arquivo não é para transmitir sozinho (o PVA exige o E100/E110). Este arquivo traz a identificação da empresa (Bloco 0), o estoque e a
-                    produção (Bloco K) e o inventário (Bloco H). As entradas (Bloco C) entram quando o XML da nota estiver guardado no sistema.</>} />
+                    produção (Bloco K), o inventário (Bloco H) e as NF-e de entrada importadas com o XML guardado (Bloco C, com os fornecedores no 0150).</>} />
             <Card size="small" style={{ marginBottom: 12 }}>
                 <Space wrap>
                     <span>Mês</span>
