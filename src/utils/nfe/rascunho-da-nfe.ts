@@ -199,7 +199,6 @@ export const ONDE = {
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
 const r4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000
 const so = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
-const tem = (v: string | null | undefined) => !!(v ?? '').trim()
 
 /** CRT pelo regime gravado (a regra mora em `emitente-e-destinatario.ts`); o SIMPLES_HIBRIDO só com a resposta explícita. */
 export function crtDoRegime(regime: string | null, crtDoSimplesHibrido: number | null = null): Crt | null {
