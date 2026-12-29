@@ -381,8 +381,21 @@ describe('o Bloco C das entradas (montarBlocoC, pelo gerador)', () => {
         expect(de(sem, 'C170')[0].split('|')[7]).toBe('1080,00')
         const com = gerar(comNota([item({ vIpi: 50, cstIpi: '50', creditoIpi: 50 })]))
         const campos = de(com, 'C170')[0].split('|')
-        expect([campos[7], campos[20], campos[24]]).toEqual(['1000,00', '50', '50,00'])
+        expect([campos[7], campos[24]]).toEqual(['1000,00', '50,00'])
         expect(de(com, 'C190')[0]).toBe('|C190|000|1101|18|1050,00|1000,00|180,00|0,00|0,00|0,00|50,00||')
+    })
+    it('o CST_IPI da entrada com crédito é 00 (entrada com recuperação de crédito), nunca o 50 de saída do fornecedor (PVA 6.2.1)', () => {
+        // O PVA recusou o 50 copiado do XML: "Para as operações de entrada, CFOP iniciando por 1, 2 ou 3, o CST_IPI deve ser menor que 50".
+        const com = gerar(comNota([item({ vIpi: 50, cstIpi: '50', creditoIpi: 50 })]))
+        expect(de(com, 'C170')[0].split('|')[20]).toBe('00')
+        const sem = gerar(comNota([item({ vIpi: 50, cstIpi: '50' })]))
+        expect(de(sem, 'C170')[0].split('|')[20]).toBe('')
+    })
+    it('o crédito de IPI com o CST do fornecedor que não é 50 (saída tributada) é recusado com o nome, nenhum CST de entrada adivinhado', () => {
+        const r = recusar(comNota([item({ vIpi: 50, cstIpi: '99', creditoIpi: 50 })]))
+        expect(r.faltas).toContainEqual({ registro: 'C170', campo: 'CST_IPI',
+            oQue: 'o item 1 (PERFIL FICTICIO) da NF 1-1 de FORNECEDOR FICTICIO credita IPI e o XML traz o CST 99, que não é de saída tributada (50): o CST de entrada é decisão da contabilidade',
+            onde: 'a contabilidade (escrituração desta entrada)' })
     })
     it('o CFOP de entrada pela destinação: revenda 1102; com ST 1403; uso e consumo (tipo 07) 1556; de fora do estado 2101', () => {
         const cfop = (o: Partial<ItemDaEntrada>, f?: (d: DadosDoSped) => void) => de(gerar(comNota([item(o)], f)), 'C170')[0].split('|')[11]
