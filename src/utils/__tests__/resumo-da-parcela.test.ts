@@ -8,7 +8,7 @@
  */
 import { fatiasPorParcela } from '@/utils/creditos/credito-da-despesa'
 import {
-    MARCA_PROPORCIONAL, ROTULO_CBS_IBS_A_APROPRIAR, fatiaDaParcela, resumoDaParcela, rotuloCbsIbsApropriado, type CreditoDoResumo, type EntradaDoResumo,
+    MARCA_PROPORCIONAL, ROTULO_CBS_IBS_A_APROPRIAR, avisoDoValorAlterado, fatiaDaParcela, resumoDaParcela, rotuloCbsIbsApropriado, type CreditoDoResumo, type EntradaDoResumo,
     type NotaDoResumo, type ParcelaDoResumo, type ResumoDaParcela,
 } from '@/utils/resumo-da-parcela'
 
@@ -145,5 +145,34 @@ describe('o regime e a falta de dado', () => {
         expect(valor(r, 'credito_cbs')).toBeUndefined()
         expect(r?.anoDeTeste).toBe(39.5)
         expect(valor(r, 'custo_liquido')).toBe(c2(517.65 - (7.42 + 34.2) - (22.5 + 5.65)))
+    })
+})
+
+describe('o valor da parcela alterado à mão (dono do produto, 29/12/2026: o crédito acompanha a nota)', () => {
+    const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`
+
+    it('pagou a mais ou a menos numa parcela de nota: o aviso nomeia a parcela original e o caminho; igual ou sem documento, nenhum aviso', () => {
+        expect(avisoDoValorAlterado({ comDocumento: true, valorDaParcela: 517.65, valorDigitado: 540, formatar: brl })).toBe(
+            'O valor difere da parcela da nota (R$ 517,65). Os créditos continuam os da nota. Se pagou a mais por atraso, use o campo Multa por atraso.')
+        expect(avisoDoValorAlterado({ comDocumento: true, valorDaParcela: 517.65, valorDigitado: 500, formatar: brl })).toBe(
+            'O valor difere da parcela da nota (R$ 517,65). Os créditos continuam os da nota. Se houve desconto, ele não gera crédito a menos.')
+        expect(avisoDoValorAlterado({ comDocumento: true, valorDaParcela: 517.65, valorDigitado: 517.65, formatar: brl })).toBeNull()
+        expect(avisoDoValorAlterado({ comDocumento: true, valorDaParcela: 517.65, valorDigitado: 517.650000001, formatar: brl })).toBeNull()
+        expect(avisoDoValorAlterado({ comDocumento: false, valorDaParcela: 517.65, valorDigitado: 540, formatar: brl })).toBeNull()
+        expect(avisoDoValorAlterado({ comDocumento: true, valorDaParcela: 517.65, valorDigitado: null, formatar: brl })).toBeNull()
+    })
+
+    it('o resumo usa a parcela original para por dentro, por fora e créditos; só o total pago usa o digitado (+ multa)', () => {
+        const original = resumoDaParcela(base(P(1)))
+        const alterado = resumoDaParcela(base(P(1), { valorPago: 540, multa: 10 }))
+        for (const chave of ['por_dentro', 'fora_ipi', 'fora_cbs', 'fora_ibs', 'parcela', 'creditos_dentro', 'creditos_fora', 'credito_cbs', 'custo_liquido']) {
+            expect([chave, valor(alterado, chave)]).toEqual([chave, valor(original, chave)])
+        }
+        expect(valor(alterado, 'valor_pago')).toBe(540)
+        expect(valor(alterado, 'total_pago')).toBe(550)
+        // valor igual ao da parcela: sem a linha do digitado
+        expect(valor(resumoDaParcela(base(P(1), { valorPago: 517.65 })), 'valor_pago')).toBeUndefined()
+        // sem documento também: o total pago é o digitado
+        expect(valor(resumoDaParcela(base(P(1), { comDocumento: false, nota: null, creditos: [], valorPago: 520 })), 'total_pago')).toBe(520)
     })
 })

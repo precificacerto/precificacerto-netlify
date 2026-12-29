@@ -3433,7 +3433,8 @@ export default function CashFlow() {
                         )}
                         {/* O resumo da parcela, só leitura: por dentro, por fora, créditos (proporcionais), custo líquido, multa e total pago */}
                         {paymentEntry.type === 'EXPENSE' && paymentEntry.id && !ehMultaPorAtraso(paymentEntry) && (
-                            <ResumoDaParcelaDoModal contaId={paymentEntry.id} multa={(multasDaConta?.length ?? 0) > 0 ? null : paymentMulta} />
+                            <ResumoDaParcelaDoModal contaId={paymentEntry.id} multa={(multasDaConta?.length ?? 0) > 0 ? null : paymentMulta}
+                                valorDigitado={paymentAmount > 0 ? paymentAmount : null} />
                         )}
                         {/* A seção Créditos da conta (dono do produto, 28/12/2026): o documento, os créditos de cada parcela, e "Vincular documento".
                             A conta de multa por atraso não tem a seção: multa não gera crédito. */}

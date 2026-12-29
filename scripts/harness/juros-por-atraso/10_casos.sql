@@ -223,6 +223,23 @@ DO $c$ DECLARE v_cbs text; v_ibs text; v_quarta uuid; BEGIN
   ELSE RAISE EXCEPTION 'FALHOU caso 13: cbs=% ibs=% livro da 4a=%', v_cbs, v_ibs, pg_temp.livro(v_quarta); END IF;
 END $c$;
 
+-- CASO 14: o valor da parcela alterado a mao na baixa (dono do produto, 29/12/2026: "mantem a regra atual, o credito acompanha a nota"): a 5a
+-- parcela da nota de 5 (R$ 100) paga com R$ 120 e multa, e a 3a (R$ 333,34) paga com R$ 300 pelo UPDATE da tela, sem multa: a fatia de CBS/IBS
+-- apropriada e a ORIGINAL de cada uma (7,32 e 0,81; 24,38 e 2,71); nenhuma outra parcela muda; a soma do CBS da nota continua 117
+DO $c$ DECLARE v_quinta uuid; v_terceira uuid; v_soma numeric; BEGIN
+  SELECT id INTO v_quinta FROM public.cash_entries WHERE description LIKE 'NF 555-1 · Dup 005%';
+  SELECT id INTO v_terceira FROM public.cash_entries WHERE description LIKE 'NF 555-1 · Dup 003%';
+  PERFORM public.registrar_pagamento_com_multa('20e08592-f957-4e72-b7eb-251387e34eb9', NULL, v_quinta, '2027-05-20', 'PIX', 120, NULL, 2);
+  UPDATE public.cash_entries SET paid_date = '2027-03-15', amount = 300 WHERE id = v_terceira;
+  SELECT sum(l.valor) INTO v_soma FROM public.credito_lancamento l JOIN public.cash_entries e ON e.id = l.cash_entry_id
+   WHERE l.tributo = 'CBS' AND l.momento = 'LIQUIDACAO' AND e.description LIKE 'NF 555-1%';
+  IF pg_temp.livro(v_quinta) = 'CBS:7.32:LIQUIDACAO:APROPRIADO:2027-05-20,IBS:0.81:LIQUIDACAO:APROPRIADO:2027-05-20'
+     AND pg_temp.livro(v_terceira) = 'CBS:24.38:LIQUIDACAO:APROPRIADO:2027-03-15,IBS:2.71:LIQUIDACAO:APROPRIADO:2027-03-15'
+     AND (SELECT amount FROM public.cash_entries WHERE id = v_quinta) = 120 AND v_soma = 117
+  THEN RAISE NOTICE 'ok: caso 14 — o valor alterado a mao (R$ 120 no lugar de 100; R$ 300 no lugar de 333,34) apropria a fatia ORIGINAL (7,32 e 24,38 de CBS); a soma da nota continua 117';
+  ELSE RAISE EXCEPTION 'FALHOU caso 14: 5a=% 3a=% soma=%', pg_temp.livro(v_quinta), pg_temp.livro(v_terceira), v_soma; END IF;
+END $c$;
+
 RESET ROLE;
 
 -- CASO 11: a funcao e fechada ao authenticated (so pela rota, com o service_role), e o gatilho a ninguem

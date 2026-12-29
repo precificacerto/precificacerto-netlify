@@ -14,7 +14,7 @@ import {
     AJUDA_DO_CAMPO_DE_MULTA, AVISO_MULTA_NAO_GERA_CREDITO, ROTULO_DO_CAMPO_DE_MULTA, aceitaMulta, diasDeAtraso, ehMultaPorAtraso, textoDoAtraso,
 } from '@/utils/multa-por-atraso'
 import {
-    AVISO_RESUMO_SEM_DOCUMENTO, MARCA_PROPORCIONAL, resumoDaParcela, type CreditoDoResumo, type NotaDoResumo, type ParcelaDoResumo, type ResumoDaParcela,
+    AVISO_RESUMO_SEM_DOCUMENTO, MARCA_PROPORCIONAL, avisoDoValorAlterado, resumoDaParcela, type CreditoDoResumo, type NotaDoResumo, type ParcelaDoResumo, type ResumoDaParcela,
 } from '@/utils/resumo-da-parcela'
 
 export interface ContaDoCampo {
@@ -111,8 +111,11 @@ type SecaoLida = {
     resumo?: { regime: string | null; nota: NotaDoResumo | null }
 }
 
-/** O resumo da parcela aberta no modal: lê a seção da conta e recalcula a cada multa digitada. Sem a leitura, não aparece. */
-export function ResumoDaParcelaDoModal({ contaId, multa }: { contaId: string; multa: number | null }) {
+/**
+ * O resumo da parcela aberta no modal: lê a seção da conta e recalcula a cada multa ou valor digitado. Sem a leitura, não aparece. Quando o
+ * valor digitado difere da parcela de uma nota ou documento, o aviso (não bloqueante) diz que os créditos continuam os da nota.
+ */
+export function ResumoDaParcelaDoModal({ contaId, multa, valorDigitado = null }: { contaId: string; multa: number | null; valorDigitado?: number | null }) {
     const [secao, setSecao] = useState<SecaoLida | null>(null)
     useEffect(() => {
         let vivo = true
@@ -124,14 +127,22 @@ export function ResumoDaParcelaDoModal({ contaId, multa }: { contaId: string; mu
         return () => { vivo = false }
     }, [contaId])
     if (!secao) return null
+    const comDocumento = secao.situacao !== 'SEM_DOCUMENTO' && secao.situacao !== 'NOTA_DE_COMPRA_ANTIGA'
     const resumo = resumoDaParcela({
         parcelaId: contaId,
         parcelas: secao.parcelas,
         regime: secao.resumo?.regime ?? null,
-        comDocumento: secao.situacao !== 'SEM_DOCUMENTO' && secao.situacao !== 'NOTA_DE_COMPRA_ANTIGA',
+        comDocumento,
         nota: secao.resumo?.nota ?? null,
         creditos: secao.creditos,
         multa,
+        valorPago: valorDigitado,
     })
-    return resumo ? <QuadroDoResumo resumo={resumo} /> : null
+    const aviso = avisoDoValorAlterado({ comDocumento, valorDaParcela: secao.parcelas.find((p) => p.id === contaId)?.valor ?? null, valorDigitado, formatar: formatBRL })
+    return (
+        <>
+            {aviso && <Alert data-testid="aviso-valor-alterado" type="info" showIcon message={aviso} style={{ marginBottom: 8 }} />}
+            {resumo && <QuadroDoResumo resumo={resumo} />}
+        </>
+    )
 }

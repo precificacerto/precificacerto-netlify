@@ -38,7 +38,7 @@ M = [
  # o resumo da parcela
  ('K25 o rateio em partes iguais', RP, T4, "return fatiasPorParcela(valorDaNota, ordem.map((p) => p.valor))[i] ?? 0", "return fatiasPorParcela(valorDaNota, ordem.map(() => 1))[i] ?? 0"),
  ('K26 o rateio fora da ordem do livro', RP, T4, "    const ordem = ordemDoLivro(parcelas)\n", "    const ordem = [...parcelas]\n"),
- ('K27 o total pago sem a multa', RP, T4+T2, "valor: c2(valorDaParcela + (multa ?? 0)), tipo: 'total' }", "valor: valorDaParcela, tipo: 'total' }"),
+ ('K27 o total pago sem a multa', RP, T4+T2, "valor: c2(pago + (multa ?? 0)), tipo: 'total' }", "valor: pago, tipo: 'total' }"),
  ('K28 o custo liquido sem os creditos', RP, T4+T2, "    const custo = c2(valorDaParcela - creditos)", "    const custo = valorDaParcela"),
  ('K29 o Simples credita', RP, T4, "if (creditaveis.has(t)) porTributo.set(t, c2((porTributo.get(t) ?? 0) + v))", "porTributo.set(t, c2((porTributo.get(t) ?? 0) + v))"),
  ('K30 o estornado abate', RP, T4, "if (c.status === 'ESTORNADO' || !(t in ROTULO)) continue", "if (!(t in ROTULO)) continue"),
@@ -52,6 +52,14 @@ M = [
  ('K38 o servidor nao le o destacado', SV, T5, "porFora: { ipi: null, cbs: ouNulo(fin?.cbs_destacado), ibs: ouNulo(fin?.ibs_destacado) }", "porFora: { ipi: null, cbs: null, ibs: ouNulo(fin?.ibs_destacado) }"),
  ('K39 o destacado ausente vira zero', SV, T5, "const ouNulo = (v: unknown) => (v === null || v === undefined ? null : num(v))", "const ouNulo = (v: unknown) => num(v)"),
  ('K40 o destacado de outra empresa', SV, T5, "select('cbs_destacado, ibs_destacado').eq('tenant_id', tenantId)\n", "select('cbs_destacado, ibs_destacado')\n"),
+ # o valor alterado à mão (dono do produto, 29/12/2026: o crédito acompanha a nota)
+ ('K41 o total pago ignora o digitado', RP, T4+T2, "valor: c2(pago + (multa ?? 0)), tipo: 'total' }", "valor: c2(valorDaParcela + (multa ?? 0)), tipo: 'total' }"),
+ ('K42 o aviso nao aparece', RP, T4+T2, "    if (digitado === original) return null\n", "    return null\n"),
+ ('K43 o aviso na conta sem documento', RP, T4, "    if (!a.comDocumento || a.valorDaParcela === null", "    if (a.valorDaParcela === null"),
+ ('K44 o aviso com o caminho trocado', RP, T4+T2, "    return digitado > original\n", "    return digitado < original\n"),
+ ('K45 o aviso em centavo de arredondamento', RP, T4, "    const digitado = c2(a.valorDigitado)\n", "    const digitado = a.valorDigitado\n"),
+ ('K46 o modal nao passa o digitado ao aviso', CM, T2, "valorDaParcela: secao.parcelas.find((p) => p.id === contaId)?.valor ?? null, valorDigitado, formatar: formatBRL })", "valorDaParcela: secao.parcelas.find((p) => p.id === contaId)?.valor ?? null, valorDigitado: null, formatar: formatBRL })"),
+ ('K47 o resumo usa o digitado como parcela', RP, T4+T2, "    const valorDaParcela = c2(parcela.valor)\n", "    const valorDaParcela = c2(e.valorPago ?? parcela.valor)\n"),
 ]
 SO = sys.argv[1:]
 lista = [m for m in M if not SO or m[0].split(' ')[0] in SO]

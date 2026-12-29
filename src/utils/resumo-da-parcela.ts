@@ -70,6 +70,12 @@ export interface EntradaDoResumo {
     nota: NotaDoResumo | null
     creditos: CreditoDoResumo[]
     multa: number | null
+    /**
+     * O valor digitado no "Registrar pagamento", quando difere da parcela (dono do produto, 29/12/2026): os créditos continuam os da nota (a
+     * fatia da parcela não é recalculada nem redistribuída), e por dentro, por fora e créditos usam o valor ORIGINAL da parcela; só o "Total
+     * pago" usa o digitado. Ausente ou igual = a parcela.
+     */
+    valorPago?: number | null
 }
 
 export interface LinhaDoResumo {
@@ -118,9 +124,11 @@ export function resumoDaParcela(e: EntradaDoResumo): ResumoDaParcela | null {
     const valorDaParcela = c2(parcela.valor)
     const multa = e.multa !== null && e.multa > 0 ? c2(e.multa) : null
     // o total pago é a parcela mais a multa: o crédito abate o custo, não o que sai do caixa
+    const pago = e.valorPago !== null && e.valorPago !== undefined && e.valorPago > 0 ? c2(e.valorPago) : valorDaParcela
     const fechamento = (): LinhaDoResumo[] => [
+        ...(pago !== valorDaParcela ? [{ chave: 'valor_pago', rotulo: 'Valor pago da parcela (digitado)', valor: pago, tipo: 'base' as const }] : []),
         ...(multa !== null ? [{ chave: 'multa', rotulo: '(+) Multa por atraso', valor: multa, tipo: 'soma' as const }] : []),
-        { chave: 'total_pago', rotulo: '= Total pago', valor: c2(valorDaParcela + (multa ?? 0)), tipo: 'total' },
+        { chave: 'total_pago', rotulo: '= Total pago', valor: c2(pago + (multa ?? 0)), tipo: 'total' },
     ]
     if (!e.comDocumento) {
         return {
@@ -198,4 +206,20 @@ export function resumoDaParcela(e: EntradaDoResumo): ResumoDaParcela | null {
     linhas.push({ chave: 'custo_liquido', rotulo: '= Custo líquido', valor: custo, tipo: 'total' })
     linhas.push(...fechamento())
     return { linhas, semDocumento: false, anoDeTeste }
+}
+
+/**
+ * O aviso, não bloqueante, quando o valor digitado no "Registrar pagamento" difere da parcela de uma nota ou de um documento (dono do produto,
+ * 29/12/2026: "mantém a regra atual: o crédito acompanha a nota"). Nulo quando não há documento, quando falta um dos valores ou quando são
+ * iguais ao centavo.
+ */
+export function avisoDoValorAlterado(a: { comDocumento: boolean; valorDaParcela: number | null; valorDigitado: number | null; formatar: (v: number) => string }): string | null {
+    if (!a.comDocumento || a.valorDaParcela === null || a.valorDigitado === null || !(a.valorDigitado > 0)) return null
+    const original = c2(a.valorDaParcela)
+    const digitado = c2(a.valorDigitado)
+    if (digitado === original) return null
+    const comeco = `O valor difere da parcela da nota (${a.formatar(original)}). Os créditos continuam os da nota.`
+    return digitado > original
+        ? `${comeco} Se pagou a mais por atraso, use o campo Multa por atraso.`
+        : `${comeco} Se houve desconto, ele não gera crédito a menos.`
 }

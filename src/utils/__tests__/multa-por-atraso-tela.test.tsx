@@ -97,6 +97,19 @@ describe('o resumo da parcela no modal', () => {
         expect(host.querySelector('input')).toBeNull()
     })
 
+    it('o valor digitado difere da parcela da nota: o aviso não bloqueante, e o resumo com a parcela original; igual, sem aviso', async () => {
+        responder(secaoDaNota)
+        const { host } = await montar(<ResumoDaParcelaDoModal contaId={P1} multa={null} valorDigitado={520} />)
+        expect(host.querySelector('[data-testid="aviso-valor-alterado"]')?.textContent).toBe(
+            `O valor difere da parcela da nota (${formatBRL(500)}). Os créditos continuam os da nota. Se pagou a mais por atraso, use o campo Multa por atraso.`)
+        expect(linhas(host)).toContain(`parcela=${formatBRL(500)}`)
+        expect(linhas(host)).toContain(`total_pago=${formatBRL(520)}`)
+        responder(secaoDaNota)
+        const igual = await montar(<ResumoDaParcelaDoModal contaId={P1} multa={null} valorDigitado={500} />)
+        expect(igual.host.querySelector('[data-testid="aviso-valor-alterado"]')).toBeNull()
+        expect(igual.host.querySelector('[data-testid="resumo-da-parcela"]')).not.toBeNull()
+    })
+
     it('sem documento: só parcela, multa e total pago, com o aviso de sem crédito', async () => {
         responder({ situacao: 'SEM_DOCUMENTO', parcelas: [{ id: P1, numero: null, valor: 200, vencimento: '2027-01-10' }], creditos: [] })
         const { host } = await montar(<ResumoDaParcelaDoModal contaId={P1} multa={10} />)
