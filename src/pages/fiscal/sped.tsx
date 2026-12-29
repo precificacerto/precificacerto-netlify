@@ -1,15 +1,71 @@
-import React from 'react'
+/**
+ * Fiscal › SPED (dono do produto, 29/12/2026): o fechamento do mês do estoque e o arquivo EFD ICMS/IPI para a contabilidade (substitui a
+ * demonstração de 03/12/2026). Módulo `fiscal`: ver para ler, editar para fechar, configurar e gerar; reabrir, só o administrador. As regras
+ * moram no servidor (`/api/sped/*`); esta página só chama as rotas e baixa o arquivo.
+ */
+import React, { useCallback, useEffect, useState } from 'react'
+import { DatePicker, message } from 'antd'
+import dayjs from 'dayjs'
 import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
-import { SpedDemonstracao } from '@/page-parts/fiscal/demonstracao-fiscal.component'
+import { TelaDoSped, type EstadoDoSped } from '@/page-parts/fiscal/sped.component'
 
-/** Fiscal › SPED e arquivos — DEMONSTRAÇÃO DE TELA (03/12/2026): nada é gravado, assinado nem transmitido. */
+const mesAnterior = () => dayjs().subtract(1, 'month').format('YYYY-MM')
+
 export default function FiscalSped() {
-    const { canView } = usePermissions()
+    const { canView, canEdit } = usePermissions()
+    const [competencia, setCompetencia] = useState(mesAnterior())
+    const [estado, setEstado] = useState<EstadoDoSped | null>(null)
+    const [erro, setErro] = useState<string | null>(null)
+    const [ocupado, setOcupado] = useState(false)
+
+    const ler = useCallback(async () => {
+        const r = await fetch(`/api/sped/estado?competencia=${competencia}`)
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok) { setErro(j.error ?? 'O SPED não foi lido.'); setEstado(null); return }
+        setErro(null); setEstado(j)
+    }, [competencia])
+    useEffect(() => { void ler() }, [ler])
+
+    const postar = async (rota: string, corpo: unknown, ok: string) => {
+        setOcupado(true)
+        try {
+            const r = await fetch(`/api/sped/${rota}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
+            const j = await r.json().catch(() => ({}))
+            if (!r.ok) { setErro(j.error ?? 'Não foi possível concluir.'); return }
+            setErro(null); message.success(ok)
+            await ler()
+        } finally { setOcupado(false) }
+    }
+
+    const gerar = async (finalidade: '0' | '1') => {
+        setOcupado(true)
+        try {
+            const r = await fetch('/api/sped/gerar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ competencia, finalidade }) })
+            if (!r.ok) {
+                const j = await r.json().catch(() => ({}))
+                const lista = [...(j.faltas ?? []).map((f: { registro: string; campo: string; oQue: string }) => `${f.registro} ${f.campo}: ${f.oQue}`), ...(j.errosDoValidador ?? []).map((x: { linha: number; mensagem: string }) => `linha ${x.linha}: ${x.mensagem}`)]
+                setErro([j.error ?? 'O arquivo não foi gerado.', ...lista].join(' · '))
+                return
+            }
+            const nome = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') ?? '')?.[1] ?? `EFD-${competencia}.txt`
+            const url = URL.createObjectURL(await r.blob())
+            const a = document.createElement('a'); a.href = url; a.download = nome; a.click(); URL.revokeObjectURL(url)
+            message.success(`Arquivo gerado (${r.headers.get('X-Sped-Linhas')} linhas).`)
+            await ler()
+        } finally { setOcupado(false) }
+    }
+
     if (!canView(MODULES.FISCAL)) return <Layout title="SPED e arquivos"><div style={{ padding: 40, textAlign: 'center' }}>Você não tem acesso a este módulo.</div></Layout>
     return (
-        <Layout title="SPED e arquivos" subtitle="Obrigações, TXT e XML do período">
-            <SpedDemonstracao />
+        <Layout title="SPED e arquivos" subtitle="Fechamento do mês do estoque e o arquivo EFD ICMS/IPI para a contabilidade">
+            <TelaDoSped estado={estado} erro={erro} podeEditar={canEdit(MODULES.FISCAL)} ocupado={ocupado} competencia={competencia} onCompetencia={setCompetencia}
+                seletorDeMes={<DatePicker picker="month" format="MM/YYYY" allowClear={false} value={dayjs(`${competencia}-01`)} onChange={(d) => { if (d) setCompetencia(d.format('YYYY-MM')) }} />}
+                onGerar={(f) => void gerar(f)}
+                onFechar={() => void postar('fechar', { competencia }, 'Mês fechado.')}
+                onReabrir={(motivo) => void postar('reabrir', { competencia, motivo }, 'Mês reaberto.')}
+                onSalvarConfiguracao={(corpo) => void postar('configuracao', corpo, 'Configuração salva.')}
+                onItem={(itemId, mudanca) => void postar('item', { itemId, ...mudanca }, 'Item atualizado.')} />
         </Layout>
     )
 }
