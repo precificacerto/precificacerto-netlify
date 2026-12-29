@@ -27,8 +27,8 @@ async function montar(el: React.ReactElement) {
     await act(async () => { root.render(el) })
     return { host, root }
 }
-const nada = () => undefined
-const props = { erro: null, podeEditar: true, ocupado: false, competencia: '2026-11', onCompetencia: nada, onGerar: jest.fn(), onFechar: jest.fn(), onReabrir: nada, onSalvarConfiguracao: nada, onItem: nada }
+const nada = (): void => undefined
+const props = { erro: null as string | null, podeEditar: true, ocupado: false, competencia: '2026-11', onCompetencia: nada, onGerar: jest.fn(), onFechar: jest.fn(), onReabrir: nada, onSalvarConfiguracao: nada, onItem: nada }
 const botao = (host: HTMLElement, texto: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === texto) as HTMLButtonElement
 
 describe('a tela do SPED', () => {
@@ -51,7 +51,7 @@ describe('a tela do SPED', () => {
     })
 
     it('o mês fechado mostra quem fechou; o "Reabrir" só se habilita para o administrador', async () => {
-        const fechado = { id: 'f1', competencia: '2026-11', fechadoEm: '2026-12-02T13:00:00Z', fechadoPor: 'Admin Ficticio', reabertoEm: null, reabertoPor: null, motivo: null, itens: 2 }
+        const fechado: EstadoDoSped['fechamentos'][number] = { id: 'f1', competencia: '2026-11', fechadoEm: '2026-12-02T13:00:00Z', fechadoPor: 'Admin Ficticio', reabertoEm: null, reabertoPor: null, motivo: null, itens: 2 }
         const comum = await montar(<TelaDoSped {...props} estado={estado({ fechamentos: [fechado], podeReabrir: false })} />)
         expect(comum.host.textContent).toContain('por Admin Ficticio · 2 item(ns) congelado(s)')
         expect(botao(comum.host, 'Reabrir o mês').disabled).toBe(true)
