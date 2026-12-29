@@ -82,6 +82,14 @@ describe('sem desconto: a linha IA-7 da venda vira os itens da Precificação na
         expect(gerarXmlDoRascunho(nota.rascunho, nota.pendencias, '22222222-2222-4222-8222-222222222222', '2026-12-29T10:00:00-03:00').ok).toBe(true)
     })
 
+    it('o desconto e o frete da linha se repartem pelos itens na proporção dos totais gravados, e a soma fecha com a linha', () => {
+        const d = desdobrarPrecificacao({ ...LINHA, desconto: 100, frete: 33.33 }, 7, P7.gravados)
+        if (!('itens' in d)) throw new Error(d.aviso)
+        const totais = P7.faixa.map((r) => r.total)
+        expect(d.itens.map((i) => i.desconto)).toEqual(repartirCentavos(10000, totais).map((c) => c / 100))
+        expect([Math.round(d.itens.reduce((s, i) => s + (i.desconto ?? 0) * 100, 0)), Math.round(d.itens.reduce((s, i) => s + (i.frete ?? 0) * 100, 0))]).toEqual([10000, 3333])
+    })
+
     it('o código e a descrição dizem de que item da Precificação veio cada linha', () => {
         expect(nota.rascunho.itens.map((i) => [i.cProd, i.xProd])).toEqual([
             ['IA-7-1', 'Item 1 — JANELA DE CORRER 2 FOLHAS 1200 x 1000 mm'], ['IA-7-2', 'Item 2 — PORTA DE GIRO 800 x 2100 mm'], ['IA-7-3', 'Item 3 — MAXIM-AR 600 x 400 mm'],

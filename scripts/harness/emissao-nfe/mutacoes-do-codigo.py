@@ -9,11 +9,26 @@ R = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(R / 'scripts/harness'))
 from trecho_unico import exigir_trecho_unico  # noqa: E402
 T = 'src/utils/__tests__/'
-PU = [T+'nfe-rascunho.test.ts']; FP = [T+'nfe-faturamento-parcial.test.ts']; XS = [T+'nfe-xsd.test.ts']; RT = [T+'nfe-rotas.test.ts']; TL = [T+'nfe-tela.test.tsx']
+PU = [T+'nfe-rascunho.test.ts']; FP = [T+'nfe-faturamento-parcial.test.ts']; VI = [T+'nfe-valor-do-item.test.ts']; PD = [T+'nfe-pedidos.test.tsx']; XS = [T+'nfe-xsd.test.ts']; RT = [T+'nfe-rotas.test.ts']; TL = [T+'nfe-tela.test.tsx']
 RA = 'src/utils/nfe/rascunho-da-nfe.ts'; X = 'src/utils/nfe/xml-da-nfe.ts'; EM = 'src/utils/nfe/emissor.ts'; VA = 'src/utils/nfe/validacao-da-nfe.ts'
 SV = 'src/lib/nfe/nfe-servidor.ts'; PO = 'src/lib/nfe/rota-da-nfe.ts'; DA = 'src/page-parts/fiscal/danfe-rascunho.component.tsx'
-FA = 'src/utils/nfe/faturamento-da-nota.ts'; TE = 'src/page-parts/fiscal/notas-de-saida.component.tsx'; LV = 'src/page-parts/shared/lista-de-vendas.component.tsx'
+FA = 'src/utils/nfe/faturamento-da-nota.ts'; IA = 'src/utils/nfe/itens-do-orcamento-ia.ts'; PC = 'src/page-parts/pcp/pcp.component.tsx'; PP = 'src/pages/producao/pedidos.tsx'; TE = 'src/page-parts/fiscal/notas-de-saida.component.tsx'; LV = 'src/page-parts/shared/lista-de-vendas.component.tsx'
 M = [
+ ('F15 o vProd com o erro binário do produto', FA, VI+FP, "const vProdDaVenda = produtoAoCentavo(it.valorUnitario, q)", "const vProdDaVenda = r2(it.valorUnitario * q)"),
+ ('F16 o vProd proporcional ao total da venda', FA, VI, "const vProdDaVenda = produtoAoCentavo(it.valorUnitario, q)", "const vProdDaVenda = parte(r2(it.valorUnitario * Q))"),
+ ('I1 a linha desdobrada sem conferir o preço', IA, VI+RT, "if (Math.abs(linha.valorUnitario * 100 - unitDaLinha) > 1e-6 || unitDaLinha !== soma) {", "if (false) {"),
+ ('I2 o unitário sem dividir pela quantidade do item', IA, VI+RT, "valorUnitario: Math.round((totais[k] / 100 / i.quantidade) * 1e10) / 1e10,", "valorUnitario: totais[k] / 100,"),
+ ('I3 os tributos da linha inteiros em cada item', IA, VI, "amount: valores[k] / 100 }))", "amount: t.amount }))"),
+ ('I4 o código IA-7-1 lido como precificação', IA, VI, "export const CODIGO_DA_PRECIFICACAO = /^IA-(\d+)$/", "export const CODIGO_DA_PRECIFICACAO = /^IA-(\d+)/"),
+ ('I5 o desconto da linha inteiro em cada item', IA, VI, "desconto: desc ? desc[k] : null,", "desconto: linha.desconto,"),
+ ('S11 a venda não desdobra a precificação', SV, RT, "        if (numero === null) { itens.push(it); continue }", "        if (true) { itens.push(it); continue }"),
+ ('S12 o item removido da precificação entra', SV, RT, ".is('removido_em', null).order('ordem')", ".order('ordem')"),
+ ('S13 a precificação de outra empresa', SV, RT, "select('id').eq('tenant_id', tenantId).eq('numero', numero)", "select('id').eq('numero', numero)"),
+ ('P1 o botão do pedido sem a permissão', PC, PD, "disabled={!emissao.podeEmitir} onClick={() => emissao.aoEmitir(vendaId)}", "disabled={false} onClick={() => emissao.aoEmitir(vendaId)}"),
+ ('P2 a página dos Pedidos sem conferir o Fiscal', PP, PD, "podeEmitir: canEdit(MODULES.FISCAL)", "podeEmitir: true"),
+ ('P3 o pop-up sem o botão', PC, PD, "                        {emissao && <div><BotaoDaNfe vendaId={aberta.vendaId} emissao={emissao} onde=\"popup\" /></div>}\n", ""),
+ ('P4 a aba Finalizados sem o botão', PC, PD, "    ...(emissao ? [{ title: '', key: 'nfe'", "    ...(false ? [{ title: '', key: 'nfe'"),
+ ('T10 a cor fixa no item excluído', TE, PD, "color: 'var(--color-text-tertiary)' } : undefined}>{l.descricao}", "color: '#999' } : undefined}>{l.descricao}"),
  ('R1 o ICMS recalculado em vez de lido', RA, PU, "vICMS: r2(linha.amount) } }", "vICMS: r2(linha.base * 0.18) } }"),
  ('R2 a base do ICMS sem o arredondamento ao centavo', RA, PU, "icms = { grupo: 'ICMS00', orig: orig ?? 0, cst: '00', vBC: r2(linha.base),", "icms = { grupo: 'ICMS00', orig: orig ?? 0, cst: '00', vBC: linha.base + 0.004,"),
  ('R3 o ICMS ausente vira zero', RA, PU, "if (!linha) { if (it.tributos !== null) add('Impostos', `${rot} · ICMS`", "if (!linha) { icms = { grupo: 'ICMS00', orig: orig ?? 0, cst: '00', vBC: 0, pICMS: 0, vICMS: 0 }; if (false) add('Impostos', `${rot} · ICMS`"),

@@ -236,7 +236,8 @@ describe('a linha da precificação (IA-<n>) na nota: os itens gravados da Preci
             products: { ...(estado.db.sale_items[0].products as Linha), code: 'IA-7', cst_ipi: '53' } }
         estado.db.sales[0].final_value = valor
         estado.db.cash_entries[0].amount = valor
-        estado.db.orcamentista_orcamento = [{ id: ORC, tenant_id: T, numero: 7, deleted_at: null }, { id: 'outra', tenant_id: OUTRO, numero: 7, deleted_at: null }]
+        // a precificação de MESMO número de outra empresa vem antes: a leitura confere o tenant
+        estado.db.orcamentista_orcamento = [{ id: 'outra', tenant_id: OUTRO, numero: 7, deleted_at: null }, { id: ORC, tenant_id: T, numero: 7, deleted_at: null }]
         estado.db.orcamentista_orcamento_item = [
             { orcamento_id: ORC, tenant_id: T, ordem: 1, quantidade: 2, tipologia: 'JANELA', largura_mm: 1200, altura_mm: 1000, valor_por_dentro: 600, valor_por_fora: 6, removido_em: null },
             { orcamento_id: ORC, tenant_id: T, ordem: 2, quantidade: 1, tipologia: 'PORTA', largura_mm: 800, altura_mm: 2100, valor_por_dentro: 400, valor_por_fora: 4, removido_em: null },
