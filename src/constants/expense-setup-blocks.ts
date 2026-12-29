@@ -245,6 +245,7 @@ export const BLOCK_IMPOSTOS_RECUPERAVEIS_LR: ExpenseSetupItem[] = [
 /** Bloco Despesas financeiras */
 export const BLOCK_DESPESAS_FINANCEIRAS: ExpenseSetupItem[] = [
   { key: 'JUROS', label: 'Juros', expense_group: 'DESPESA_FINANCEIRA' },
+  { key: 'MULTA_POR_ATRASO', label: 'Multa por atraso', expense_group: 'DESPESA_FINANCEIRA' },
   { key: 'TAXAS_CARTAO', label: 'Taxas Cartão', expense_group: 'DESPESA_FINANCEIRA' },
   { key: 'TAXAS_BANCARIAS', label: 'Taxas Bancárias', expense_group: 'DESPESA_FINANCEIRA' },
   { key: 'TROCA_CHEQUE', label: 'Troca Cheque', expense_group: 'DESPESA_FINANCEIRA' },
@@ -300,6 +301,7 @@ export const BLOCK_DESPESAS_VARIAVEIS_SN: ExpenseSetupItem[] = [
 /** Bloco SN: Despesas Financeiras (sem Distribuição de lucros que vai para Lucro) */
 export const BLOCK_DESPESAS_FINANCEIRAS_SN: ExpenseSetupItem[] = [
   { key: 'JUROS', label: 'Juros', expense_group: 'DESPESA_FINANCEIRA' },
+  { key: 'MULTA_POR_ATRASO', label: 'Multa por atraso', expense_group: 'DESPESA_FINANCEIRA' },
   { key: 'TAXAS_CARTAO', label: 'Taxas cartão', expense_group: 'DESPESA_FINANCEIRA' },
   { key: 'TAXAS_BANCARIAS', label: 'Taxas bancárias', expense_group: 'DESPESA_FINANCEIRA' },
   { key: 'TROCA_CHEQUE', label: 'Troca cheque', expense_group: 'DESPESA_FINANCEIRA' },

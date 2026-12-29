@@ -178,16 +178,20 @@ describe('4 — a tela usa o módulo, e não monta mais o payload inline', () =>
     /** Sem comentários: a prosa que EXPLICA o payload não pode derrubar o caso. */
     const semComentarios = fonte.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')
 
-    it('importa `montarPayloadDaBaixa`', () => {
-        expect(semComentarios).toContain("from '@/utils/baixa-de-parcela'")
-        expect(semComentarios).toContain('montarPayloadDaBaixa')
+    // Desde a multa por atraso (29/12/2026) a tela chama `planoDoPagamento`, que monta o payload SEM multa com `montarPayloadDaBaixa`.
+    const PLANO = fs.readFileSync(path.join(process.cwd(), 'src/utils/multa-por-atraso.ts'), 'utf-8')
+    it('importa o plano do pagamento, e o plano monta o payload com `montarPayloadDaBaixa`', () => {
+        expect(semComentarios).toContain("from '@/utils/multa-por-atraso'")
+        expect(PLANO).toContain("import { montarPayloadDaBaixa } from '@/utils/baixa-de-parcela'")
+        expect(PLANO).toContain("return { caminho: 'DIRETO', payload: montarPayloadDaBaixa(baixa) }")
     })
 
     it('o corpo de `handleRegisterPayment` não nomeia mais as colunas', () => {
         const inicio = semComentarios.indexOf('const handleRegisterPayment')
         expect(inicio).toBeGreaterThan(0)
         const corpo = semComentarios.slice(inicio, semComentarios.indexOf('const handleExportMultiMonth'))
-        expect(corpo).toContain('montarPayloadDaBaixa(')
+        expect(corpo).toContain('planoDoPagamento(')
+        expect(corpo).toContain('.update(plano.payload)')
         // MUTAÇÃO: voltar a montar o objeto ali dentro.
         expect(corpo).not.toContain('paid_date:')
         expect(corpo).not.toContain('payment_method:')

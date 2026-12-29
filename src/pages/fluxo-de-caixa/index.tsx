@@ -11,7 +11,8 @@ import { PAGE_TITLES } from '@/constants/page-titles'
 import { supabase } from '@/supabase/client'
 import { getTenantId } from '@/utils/get-tenant-id'
 import { getEffectiveIncomeAmount } from '@/utils/cash-entry-amount'
-import { montarPayloadDaBaixa } from '@/utils/baixa-de-parcela'
+import { planoDoPagamento, ehMultaPorAtraso, ORIGEM_DA_MULTA } from '@/utils/multa-por-atraso'
+import { CampoDaMulta, ResumoDaParcelaDoModal, type MultaLancada } from '@/components/cashflow/campo-da-multa.component'
 import {
     ehRecebimentoPrevisto, entraNaProjecao, efeitoNoSaldo, rotuloDaFaixaDePrevisto,
     saldoAcumuladoPorDia,
@@ -445,6 +446,9 @@ export default function CashFlow() {
     const [paymentDueDate, setPaymentDueDate] = useState<dayjs.Dayjs | null>(null)
     const [paymentMethodModal, setPaymentMethodModal] = useState<string>('')
     const [paymentAmount, setPaymentAmount] = useState<number>(0)
+    // Multa por atraso (dono do produto, 29/12/2026): vazio = sem multa; e as já lançadas para a conta aberta
+    const [paymentMulta, setPaymentMulta] = useState<number | null>(null)
+    const [multasDaConta, setMultasDaConta] = useState<MultaLancada[] | null>(null)
     const [savingPayment, setSavingPayment] = useState(false)
 
     // Selection modal for multiple pending income entries on same day
@@ -883,7 +887,18 @@ export default function CashFlow() {
         setPaymentDueDate(entry.due_date ? dayjs(entry.due_date + 'T00:00:00') : null)
         setPaymentMethodModal(entry.payment_method || '')
         setPaymentAmount(Number(entry.amount) || 0)
+        setPaymentMulta(null)
+        setMultasDaConta(null)
         setPaymentModalOpen(true)
+        if (entry.type === 'EXPENSE' && entry.id) {
+            void (async () => {
+                const tenant_id = await getTenantId()
+                const { data: j } = await (supabase as any).from('cash_entries').select('amount, paid_date')
+                    .eq('tenant_id', tenant_id).eq('origin_type', ORIGEM_DA_MULTA).eq('origin_id', entry.id)
+                    .eq('is_active', true).is('reversed_at', null)
+                setMultasDaConta(((j ?? []) as Array<{ amount: unknown; paid_date: string | null }>).map((x) => ({ amount: Number(x.amount) || 0, paid_date: x.paid_date ?? null })))
+            })()
+        }
     }
 
     /**
@@ -1070,16 +1085,28 @@ export default function CashFlow() {
             // LIGADAS aqui, e só aqui: reagendar e corrigir valor é a função desta tela.
             // A ficha do cliente usa o mesmo módulo sem ligar nenhuma das duas — ver o
             // cabeçalho do módulo para a razão de cada uma estar desligada por padrão.
-            const updatePayload: any = montarPayloadDaBaixa({
+            //
+            // MULTA POR ATRASO (dono do produto, 29/12/2026): sem multa, o UPDATE de sempre; com multa, a baixa e o lançamento dela vão
+            // juntos, numa transação, pela rota (`planoDoPagamento`). A parcela fica com o valor dela; a multa vai à Despesa Financeira.
+            const plano = planoDoPagamento(paymentEntry, {
                 pagoEm: paymentDate ? paymentDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
                 forma: paymentMethodModal || null,
                 corrigirValor: { para: paymentAmount > 0 ? paymentAmount : paymentEntry.amount },
                 reagendar: dueDateChanged ? { para: newDueDate } : undefined,
-            })
-            const { error } = await (supabase as any).from('cash_entries').update(updatePayload)
-                .eq('id', paymentEntry.id).eq('tenant_id', tenant_id)
-            if (error) throw error
-            messageApi.success('Pagamento registrado!')
+            }, (multasDaConta?.length ?? 0) > 0 ? null : paymentMulta)
+            if (plano.caminho === 'COM_MULTA') {
+                const r = await fetch('/api/cash-entries/pagamento-com-multa', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plano.corpo),
+                })
+                const j = await r.json().catch(() => ({}))
+                if (!r.ok) throw new Error(j.error || 'Erro ao registrar o pagamento com multa')
+                messageApi.success('Pagamento registrado, com a multa por atraso na Despesa Financeira.')
+            } else {
+                const { error } = await (supabase as any).from('cash_entries').update(plano.payload)
+                    .eq('id', paymentEntry.id).eq('tenant_id', tenant_id)
+                if (error) throw error
+                messageApi.success('Pagamento registrado!')
+            }
             setPaymentModalOpen(false)
             await fetchData()
         } catch (err: any) {
@@ -3394,8 +3421,24 @@ export default function CashFlow() {
                                 style={{ width: '100%' }}
                             />
                         </div>
-                        {/* A seção Créditos da conta (dono do produto, 28/12/2026): o documento, os créditos de cada parcela, e "Vincular documento" */}
-                        {paymentEntry.type === 'EXPENSE' && paymentEntry.id && (
+                        {/* Multa por atraso (dono do produto, 29/12/2026): opcional; vazio = sem multa */}
+                        {paymentEntry.type === 'EXPENSE' && (
+                            <CampoDaMulta
+                                conta={paymentEntry}
+                                pagoEm={paymentDate ? paymentDate.format('YYYY-MM-DD') : null}
+                                multa={paymentMulta}
+                                onMulta={setPaymentMulta}
+                                jaLancadas={multasDaConta}
+                            />
+                        )}
+                        {/* O resumo da parcela, só leitura: por dentro, por fora, créditos (proporcionais), custo líquido, multa e total pago */}
+                        {paymentEntry.type === 'EXPENSE' && paymentEntry.id && !ehMultaPorAtraso(paymentEntry) && (
+                            <ResumoDaParcelaDoModal contaId={paymentEntry.id} multa={(multasDaConta?.length ?? 0) > 0 ? null : paymentMulta}
+                                valorDigitado={paymentAmount > 0 ? paymentAmount : null} />
+                        )}
+                        {/* A seção Créditos da conta (dono do produto, 28/12/2026): o documento, os créditos de cada parcela, e "Vincular documento".
+                            A conta de multa por atraso não tem a seção: multa não gera crédito. */}
+                        {paymentEntry.type === 'EXPENSE' && paymentEntry.id && !ehMultaPorAtraso(paymentEntry) && (
                             <div style={{ marginBottom: 16 }}>
                                 <SecaoCreditosDaConta contaId={paymentEntry.id} podeEditar={canEdit(MODULES.CASH_FLOW)} />
                             </div>

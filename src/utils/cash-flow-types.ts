@@ -123,6 +123,7 @@ export const EXPENSE_SECTIONS: ExpenseSection[] = [
         header: 'Despesas Financeiras',
         items: [
             { descMatch: ['Juros'], label: 'JUROS' },
+            { descMatch: ['Multa por atraso'], label: 'MULTA POR ATRASO' },
             { descMatch: ['Taxas Cartão', 'Taxas Cartao'], label: 'TAXAS CARTAO' },
             { descMatch: ['Taxas Bancárias', 'Taxas Bancarias'], label: 'TAXAS BANCARIAS' },
             { descMatch: ['Troca Cheque'], label: 'TROCA CHEQUE' },

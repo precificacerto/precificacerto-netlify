@@ -191,6 +191,7 @@ const POR_CATEGORIA: Record<string, NaturezaDaDespesa> = {
 
   // ── Financeiras — não há operação tributada ──
   'Juros': SEM(MOTIVO_FINANCEIRO),
+  'Multa por atraso': SEM(MOTIVO_FINANCEIRO),
   'Taxas Cartão': SEM(MOTIVO_FINANCEIRO),
   'Taxas Bancárias': SEM(MOTIVO_FINANCEIRO),
   'Troca Cheque': SEM(MOTIVO_FINANCEIRO),
