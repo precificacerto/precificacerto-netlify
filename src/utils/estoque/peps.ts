@@ -6,7 +6,7 @@
  *
  * AS REGRAS:
  *  - cada entrada (nota, ajuste de entrada) é um LOTE: data, quantidade e custo unitário líquido;
- *  - a saída (baixa da produção, ajuste de saída) consome os lotes MAIS ANTIGOS primeiro; o valor da saída é a soma do que tirou de cada lote;
+ *  - a saída (baixa da produção, ajuste de saída, NF-e de saída) consome os lotes MAIS ANTIGOS primeiro; o valor da saída é a soma do que tirou de cada lote;
  *  - o valor do estoque é Σ (saldo do lote × custo do lote), nunca um preço único;
  *  - ORDEM: pela data; no mesmo dia, as entradas antes das saídas; depois, a ordem em que foram lançados;
  *  - SALDO NEGATIVO É PERMITIDO (nunca cortado em zero): a parte da saída que não achou lote fica "sem custo" e é coberta pela PRÓXIMA entrada,
@@ -15,9 +15,13 @@
  *  - o ESTORNO devolve aos MESMOS lotes exatamente o que a saída tirou de cada um (e cancela o que ainda estava sem custo).
  */
 
-export type TipoDeMovimento = 'ENTRADA' | 'BAIXA' | 'ESTORNO' | 'AJUSTE_ENTRADA' | 'AJUSTE_SAIDA'
+/**
+ * SAIDA_NFE (dono do produto, 31/12/2026, migração 20261231000100): o item de NF-e de saída classificado como mercadoria do estoque; sai dos
+ * lotes mais antigos como as outras saídas, e o ESTORNO dele (a nota cancelada) devolve aos mesmos lotes.
+ */
+export type TipoDeMovimento = 'ENTRADA' | 'BAIXA' | 'ESTORNO' | 'AJUSTE_ENTRADA' | 'AJUSTE_SAIDA' | 'SAIDA_NFE'
 export const TIPOS_DE_ENTRADA: readonly TipoDeMovimento[] = ['ENTRADA', 'AJUSTE_ENTRADA']
-export const TIPOS_DE_SAIDA: readonly TipoDeMovimento[] = ['BAIXA', 'AJUSTE_SAIDA']
+export const TIPOS_DE_SAIDA: readonly TipoDeMovimento[] = ['BAIXA', 'AJUSTE_SAIDA', 'SAIDA_NFE']
 
 export type MovimentoGravado = {
     id: string
@@ -134,7 +138,7 @@ export function fichaDoItem(movimentos: readonly MovimentoGravado[], ate?: strin
     }
     // o valor e o custo médio da saída (e do estorno) com tudo o que ela consumiu até o fim
     for (const l of linhas) {
-        if (l.movimento.tipo === 'BAIXA' || l.movimento.tipo === 'AJUSTE_SAIDA') {
+        if (TIPOS_DE_SAIDA.includes(l.movimento.tipo)) {
             const valor = c2(l.consumos.reduce((s, c) => s + c.valor, 0))
             const comCusto = q6(l.consumos.reduce((s, c) => s + c.quantidade, 0))
             l.valor = -valor

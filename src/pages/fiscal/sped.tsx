@@ -8,7 +8,9 @@ import { DatePicker, message } from 'antd'
 import dayjs from 'dayjs'
 import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
-import { TelaDoSped, type EstadoDoSped, type ImportacaoNaTela } from '@/page-parts/fiscal/sped.component'
+import { TelaDoSped, type EstadoDoSped, type ImportacaoNaTela, type SaidasNoEstoqueNaTela } from '@/page-parts/fiscal/sped.component'
+import type { ResultadoDaAplicacao } from '@/lib/estoque/saidas-no-estoque'
+import type { ClasseDaSaida } from '@/utils/estoque/saida-da-nfe'
 import { dividirEmEnvios, lerArquivosDoLote } from '@/utils/estoque/arquivos-do-lote'
 import { CARACTERES_POR_REQUISICAO } from '@/utils/estoque/validacao'
 
@@ -21,13 +23,31 @@ export default function FiscalSped() {
     const [erro, setErro] = useState<string | null>(null)
     const [ocupado, setOcupado] = useState(false)
     const [importacao, setImportacao] = useState<ImportacaoNaTela | null>(null)
+    const [noEstoque, setNoEstoque] = useState<SaidasNoEstoqueNaTela | null>(null)
+    const [resultadoDoEstoque, setResultadoDoEstoque] = useState<ResultadoDaAplicacao[] | null>(null)
 
     const ler = useCallback(async () => {
         const r = await fetch(`/api/sped/estado?competencia=${competencia}`)
         const j = await r.json().catch(() => ({}))
         if (!r.ok) { setErro(j.error ?? 'O SPED não foi lido.'); setEstado(null); return }
         setErro(null); setEstado(j)
+        const s = await fetch(`/api/sped/saidas-no-estoque?competencia=${competencia}`)
+        const k = await s.json().catch(() => ({}))
+        setNoEstoque(s.ok ? k : { erro: k.error ?? 'Os itens das saídas no estoque não foram lidos.' })
     }, [competencia])
+
+    // classificar um código da NF-e de saída (ou aplicar de novo os pendentes): o servidor aplica e devolve o que fez com cada item
+    const noEstoquePost = async (corpo: Record<string, unknown>) => {
+        setOcupado(true)
+        try {
+            const r = await fetch('/api/sped/saidas-no-estoque', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
+            const j = await r.json().catch(() => ({}))
+            if (!r.ok) { setErro(j.error ?? 'Não foi possível classificar.'); return }
+            setErro(null); setResultadoDoEstoque(j.resultado ?? [])
+            message.success('Classificação aplicada.')
+            await ler()
+        } finally { setOcupado(false) }
+    }
     useEffect(() => { void ler() }, [ler])
 
     const postar = async (rota: string, corpo: unknown, ok: string) => {
@@ -66,13 +86,17 @@ export default function FiscalSped() {
             const lidos = await lerArquivosDoLote(await Promise.all(arquivos.map(async (f) => ({ nome: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))))
             if (lidos.recusaDoEnvio) { setErro(lidos.recusaDoEnvio); return }
             const resultado: ImportacaoNaTela = lidos.recusados.map((r) => ({ nome: r.nome, status: 'RECUSADA', motivo: r.motivo }))
+            const aplicados: ResultadoDaAplicacao[] = []
             for (const envio of dividirEmEnvios(lidos.xmls, CARACTERES_POR_REQUISICAO)) {
                 const r = await fetch('/api/sped/saidas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ arquivos: envio }) })
                 const j = await r.json().catch(() => ({}))
                 if (!r.ok) { setErro(j.error ?? 'As saídas não foram importadas.'); break }
                 resultado.push(...(j.resultado as ImportacaoNaTela))
+                if (j.estoque?.resultado) aplicados.push(...(j.estoque.resultado as ResultadoDaAplicacao[]))
+                else if (j.estoque?.aviso) setErro(j.estoque.aviso)
             }
             setImportacao(resultado)
+            setResultadoDoEstoque(aplicados)
             const n = resultado.filter((x) => x.status === 'IMPORTADA').length
             if (n) message.success(`${n} NF-e de saída importada(s).`)
             await ler()
@@ -90,6 +114,9 @@ export default function FiscalSped() {
                 onSalvarConfiguracao={(corpo) => void postar('configuracao', corpo, 'Configuração salva.')}
                 onItem={(itemId, mudanca) => void postar('item', { itemId, ...mudanca }, 'Item atualizado.')}
                 importacao={importacao} onImportarSaidas={(a) => void importarSaidas(a)}
+                saidasNoEstoque={noEstoque} resultadoDoEstoque={resultadoDoEstoque}
+                onClassificarSaida={(c: { codigo: string; classe: ClasseDaSaida; itemId: string | null; descricao: string | null }) => void noEstoquePost({ acao: 'classificar', ...c })}
+                onAplicarSaidas={() => void noEstoquePost({ acao: 'aplicar', competencia })}
                 onDeclararSemSaidas={(declarar) => void postar('sem-saidas', { competencia, declarar }, declarar ? 'Declarado: não houve saídas neste mês.' : 'Declaração desfeita.')} />
         </Layout>
     )

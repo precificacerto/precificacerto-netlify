@@ -5,6 +5,7 @@
 import { cnpjValido, cpfValido } from './documentos'
 import { CLASSIFICACAO_DO_IPI, MOTIVOS_DO_INVENTARIO, LEIAUTES_DO_BLOCO_K, PERGUNTAS_DO_1010, TIPOS_DE_ITEM } from './leiaute'
 import { validarArquivos, type ArquivoEnviado } from '@/utils/estoque/validacao'
+import { ehClasseDaSaida, type ClasseDaSaida } from '@/utils/estoque/saida-da-nfe'
 
 type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string }
 const objeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -146,4 +147,32 @@ export function validarDeclaracaoSemSaidas(v: unknown): Resultado<{ competencia:
     const c = validarCompetencia(v.competencia); if ('erro' in c) return { ok: false, erro: c.erro }
     if (typeof v.declarar !== 'boolean') return { ok: false, erro: 'Declarar: true (não houve saídas) ou false (desfazer).' }
     return { ok: true, valor: { competencia: c.valor, declarar: v.declarar } }
+}
+
+/**
+ * As SAÍDAS NO ESTOQUE (31/12/2026): `classificar` um código da NF-e de saída (o cProd como está na nota, sem normalizar; a classe; o item do
+ * estoque só na classe ESTOQUE) ou `aplicar` de novo os pendentes do mês. Campo a mais é recusado.
+ */
+export type AcaoDaSaidaNoEstoque =
+    | { acao: 'classificar'; codigo: string; classe: ClasseDaSaida; itemId: string | null; descricao: string | null }
+    | { acao: 'aplicar'; competencia: string }
+export function validarSaidaNoEstoque(corpo: unknown): Resultado<AcaoDaSaidaNoEstoque> {
+    if (!objeto(corpo)) return { ok: false, erro: 'Corpo inválido.' }
+    if (corpo.acao === 'aplicar') {
+        const fora = foraDaLista(corpo, ['acao', 'competencia'])
+        if (fora) return { ok: false, erro: fora }
+        if (typeof corpo.competencia !== 'string' || !COMPETENCIA.test(corpo.competencia)) return { ok: false, erro: 'Competência inválida (AAAA-MM).' }
+        return { ok: true, valor: { acao: 'aplicar', competencia: corpo.competencia } }
+    }
+    if (corpo.acao !== 'classificar') return { ok: false, erro: 'A ação é "classificar" ou "aplicar".' }
+    const fora = foraDaLista(corpo, ['acao', 'codigo', 'classe', 'itemId', 'descricao'])
+    if (fora) return { ok: false, erro: fora }
+    if (typeof corpo.codigo !== 'string' || corpo.codigo.length < 1 || corpo.codigo.length > 60) return { ok: false, erro: 'O código do produto da nota (cProd) tem de 1 a 60 caracteres.' }
+    if (!ehClasseDaSaida(corpo.classe)) return { ok: false, erro: 'A classe é ESTOQUE, OBRA ou SEM_ESTOQUE.' }
+    const itemId = corpo.itemId === undefined || corpo.itemId === null ? null : corpo.itemId
+    if (itemId !== null && (typeof itemId !== 'string' || !UUID.test(itemId))) return { ok: false, erro: 'O item do estoque é inválido.' }
+    if ((corpo.classe === 'ESTOQUE') !== (itemId !== null)) return { ok: false, erro: corpo.classe === 'ESTOQUE' ? 'Escolha o item do estoque que esta mercadoria baixa.' : 'Só a mercadoria do estoque recebe item.' }
+    const descricao = corpo.descricao === undefined || corpo.descricao === null ? null : corpo.descricao
+    if (descricao !== null && (typeof descricao !== 'string' || descricao.length > 300)) return { ok: false, erro: 'A descrição tem até 300 caracteres.' }
+    return { ok: true, valor: { acao: 'classificar', codigo: corpo.codigo, classe: corpo.classe, itemId: itemId as string | null, descricao: (descricao as string | null) || null } }
 }
