@@ -3,10 +3,11 @@
  * tenant do chamador, pelo service_role (a migração 20261231000300 fecha as tabelas a anon/authenticated).
  *
  * O que é lido, e de onde (as mesmas fontes do SPED para o emitente — `coletarDados` em `sped-servidor.ts`):
- *  - emitente: `tenants` (razão social, CNPJ, endereço, cidade, fone), `tenant_settings` (regime, segmento, IE, UF) e `sped_configuracao.cod_mun`;
+ *  - emitente: `lerEmitenteFiscal` (`src/lib/fiscal/cadastro-fiscal-servidor.ts`), a MESMA leitura do SPED: `tenants`, `tenant_settings` (regime,
+ *    segmento, IE, CNAE, CRT do Simples híbrido) e `sped_configuracao` (IBGE, IM);
  *  - venda: `sales` (código, data, situação, total, forma de pagamento, CIF/FOB) e `sale_items` (quantidade, preço, desconto, frete e
  *    acessórios rateados, `tax_breakdown`); os impostos são os que a formação de preço gravou — nada é recalculado;
- *  - produto: a classificação fiscal do cadastro (NCM, unidade, tipo, origem, CSTs, enquadramento do IPI, cClassTrib, CEST, GTIN);
+ *  - produto: a classificação fiscal efetiva (a do produto, ou a herdada da categoria — `produtoFiscalDaLinha`, a mesma do 0200 do SPED);
  *  - destinatário: `customers` (documento, IE, `ind_ie_dest`, endereço, `codigo_municipio_ibge`, e-mail);
  *  - parcelas: as entradas ativas do caixa da venda (`cash_entries`, origem SALE); sem elas, os lançamentos a receber da venda.
  * NADA aqui lê ou escreve estoque (#649: a nota não move o estoque).
@@ -28,6 +29,7 @@ import { gerarXmlDoRascunho, type XmlDoRascunho } from '@/utils/nfe/xml-da-nfe'
 import { emissorDaEmpresa } from '@/utils/nfe/emissor'
 import { desdobrarPrecificacao, numeroDaPrecificacao, type ItemDaPrecificacao } from '@/utils/nfe/itens-do-orcamento-ia'
 import { escolhaInicialDosItens, mudancasManuais, quantidadesDaNota, type ContextoDaVenda, type EntradaDoHistorico, type OutraNota } from '@/utils/nfe/faturamento-da-nota'
+import { CadastroFiscalSemEstrutura, FalhaNoCadastroFiscal, SELECT_DO_PRODUTO_FISCAL, comCategoriaSePuder, lerEmitenteFiscal, produtoFiscalDaLinha } from '@/lib/fiscal/cadastro-fiscal-servidor'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -52,20 +54,19 @@ const numeroOuNulo = (v: unknown) => (v === null || v === undefined || v === '' 
 
 // ── a leitura dos dados ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** O emitente da nota: a MESMA leitura do SPED (`lerEmitenteFiscal`, `src/lib/fiscal/cadastro-fiscal-servidor.ts`). */
 export async function lerEmitente(tenantId: string): Promise<EmitenteLido> {
-    const [t, s, c] = await Promise.all([
-        db().from('tenants').select('name, cnpj_cpf, cep, street, number, complement, neighborhood, city, state_code, phone').eq('id', tenantId).maybeSingle(),
-        db().from('tenant_settings').select('tax_regime, calc_type, inscricao_estadual, state_code').eq('tenant_id', tenantId).maybeSingle(),
-        db().from('sped_configuracao').select('cod_mun').eq('tenant_id', tenantId).maybeSingle(),
-    ])
-    const tenant = (conferir('tenants', t) ?? {}) as Record<string, unknown>
-    const ajustes = (conferir('tenant_settings', s) ?? {}) as Record<string, unknown>
-    // sem a sped_configuracao (migração do SPED pendente), o IBGE fica ausente e vira pendência nomeada
-    const cod = c.error ? null : ((c.data ?? {}) as Record<string, unknown>).cod_mun
-    return {
-        razaoSocial: texto(tenant.name), cnpj: texto(tenant.cnpj_cpf), ie: texto(ajustes.inscricao_estadual), regime: texto(ajustes.tax_regime), segmento: texto(ajustes.calc_type),
-        logradouro: texto(tenant.street), numero: texto(tenant.number), complemento: texto(tenant.complement), bairro: texto(tenant.neighborhood), municipio: texto(tenant.city),
-        codigoMunicipio: texto(cod), uf: texto(tenant.state_code) ?? texto(ajustes.state_code), cep: texto(tenant.cep), fone: texto(tenant.phone),
+    try {
+        const e = await lerEmitenteFiscal(tenantId)
+        return {
+            razaoSocial: e.razaoSocial, cnpj: e.cnpj, ie: e.ie, regime: e.regime, segmento: e.segmento, logradouro: e.logradouro, numero: e.numero, complemento: e.complemento,
+            bairro: e.bairro, municipio: e.municipio, codigoMunicipio: e.codigoMunicipio, uf: e.uf, cep: e.cep, fone: e.fone,
+            crtDoSimplesHibrido: e.crtDoSimplesHibrido, inscricaoMunicipal: e.inscricaoMunicipal, cnae: e.cnae,
+        }
+    } catch (x) {
+        if (x instanceof FalhaNoCadastroFiscal) throw new FalhaNaNfe(x.onde, x.message)
+        if (x instanceof CadastroFiscalSemEstrutura) throw new NfeSemEstrutura()
+        throw x
     }
 }
 
@@ -106,16 +107,13 @@ export async function lerVenda(tenantId: string, saleId: string): Promise<{ vend
         .eq('tenant_id', tenantId).eq('id', saleId).maybeSingle()) as Record<string, unknown> | null
     // a venda de outra empresa é "não encontrada" (a mesma resposta da que não existe: nada vaza)
     if (!s) throw new RecusaDaNfe(404, 'Venda não encontrada nesta empresa.')
-    const itens = conferir('sale_items', await db().from('sale_items')
-        .select('id, product_id, service_id, description, quantity, unit_price, discount, freight_allocated_value, accessories_allocated_value, tax_breakdown, products(code, name, ncm_code, unit, unidade_fiscal, product_type, origem_mercadoria, cst_icms, cst_pis_cofins, cst_ipi, ipi_enquadramento, cst_ibs_cbs_code, cclass_trib, cest, gtin)')
-        .eq('sale_id', saleId).order('created_at')) as Array<Record<string, unknown>>
+    // o produto com a classificação efetiva (o próprio, ou herdado da categoria): a mesma leitura do 0200 do SPED
+    const itens = conferir('sale_items', await comCategoriaSePuder((comCategoria) => db().from('sale_items')
+        .select(`id, product_id, service_id, description, quantity, unit_price, discount, freight_allocated_value, accessories_allocated_value, tax_breakdown, products(${SELECT_DO_PRODUTO_FISCAL(comCategoria)})`)
+        .eq('sale_id', saleId).order('created_at'))) as Array<Record<string, unknown>>
     const lidos: ItemLido[] = (itens ?? []).map((i) => {
         const p = i.products as Record<string, unknown> | null
-        const produto: ProdutoFiscal | null = p ? {
-            codigo: texto(p.code), nome: String(p.name ?? ''), ncm: texto(p.ncm_code), unidade: texto(p.unidade_fiscal) ?? texto(p.unit), tipo: texto(p.product_type),
-            origem: numeroOuNulo(p.origem_mercadoria), cstIcms: texto(p.cst_icms), cstPisCofins: texto(p.cst_pis_cofins), cstIpi: texto(p.cst_ipi), ipiEnquadramento: texto(p.ipi_enquadramento),
-            cstIbsCbs: texto(p.cst_ibs_cbs_code), cclassTrib: texto(p.cclass_trib), cest: texto(p.cest), gtin: texto(p.gtin),
-        } : null
+        const produto: ProdutoFiscal | null = p ? produtoFiscalDaLinha(p) : null
         const tb = i.tax_breakdown as Record<string, unknown> | null
         return {
             saleItemId: String(i.id), productId: texto(i.product_id), serviceId: texto(i.service_id), descricaoManual: texto(i.description), produto,
