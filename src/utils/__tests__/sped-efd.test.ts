@@ -359,16 +359,16 @@ describe('o Bloco C das entradas (montarBlocoC, pelo gerador)', () => {
         desconto: null, frete: null, seguro: null, outras: null, cfop: '5101', origem: '0', cst: '00', csosn: null, bcIcms: 1000, aliqIcms: 18, vIcms: 180,
         vSt: null, cstIpi: null, vIpi: null, creditoIcms: 180, creditoIpi: 0, ...o })
     const nota = (itens: ItemDaEntrada[]): NotaDeEntrada => ({
-        rotulo: 'NF 1-1 de FORNECEDOR FICTICIO', chave: '35261133000167000101550010000000011000000014', numero: '1', serie: '1', emitidaEm: '2026-11-03', dataEntrada: '2026-11-04',
+        rotulo: 'NF 1-1 de FORNECEDOR FICTICIO', chave: '35261122333444000181550010000000011000000014', numero: '1', serie: '1', emitidaEm: '2026-11-03', dataEntrada: '2026-11-04',
         valorTotal: 1000, indPgto: '1', modFrete: '9',
-        participante: { cnpj: '33000167000101', nome: 'FORNECEDOR FICTICIO', ie: 'ISENTO', codMun: '3550308', logradouro: 'Rua X', numero: '1', complemento: null, bairro: 'Centro' }, itens })
+        participante: { cnpj: '22333444000181', nome: 'FORNECEDOR FICTICIO', ie: 'ISENTO', codMun: '3550308', logradouro: 'Rua X', numero: '1', complemento: null, bairro: 'Centro' }, itens })
     const comNota = (itens: ItemDaEntrada[], f?: (d: DadosDoSped) => void) => comMudanca((d) => { d.entradas = [nota(itens)]; f?.(d) })
     const de = (a: ArquivoEfd, reg: string) => a.linhas.filter((l) => l.startsWith(`|${reg}|`))
 
     it('C001 com dados, o 0150 do fornecedor (IE ISENTO vai vazia) e o arquivo passa no validador', () => {
         const a = gerar(comNota([item()]))
         expect(de(a, 'C001')).toEqual(['|C001|0|'])
-        expect(de(a, '0150')).toEqual(['|0150|F33000167000101|FORNECEDOR FICTICIO|1058|33000167000101|||3550308||Rua X|1||Centro|'])
+        expect(de(a, '0150')).toEqual(['|0150|F22333444000181|FORNECEDOR FICTICIO|1058|22333444000181|||3550308||Rua X|1||Centro|'])
         expect(validarEfd(a.texto).erros).toEqual([])
     })
     it('sem direito ao crédito do ICMS, base, alíquota e valor ficam vazios no C170 e zerados no C190', () => {

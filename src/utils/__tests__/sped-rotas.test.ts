@@ -164,18 +164,18 @@ function popular() {
 }
 beforeEach(popular)
 
-const CHAVE1 = chaveDaNota('33000167000101', 123)
+const CHAVE1 = chaveDaNota('22333444000181', 123)
 const CHAVE2 = chaveDaNota('44455566600024', 77, 1, '41')
 /** As duas notas de entrada de novembro, com o XML guardado, os lotes (e o crédito que cada um apropriou) e as entradas no estoque. */
 function entradas() {
-    const xml1 = notaParaSped({ cnpj: '33000167000101', nome: 'PERFIS FICTICIOS LTDA', ie: '123456789012', uf: 'SP', cMun: '3550308', numero: 123, data: '2026-11-05', modFrete: '0', aPrazo: true, vNF: 1550, itens: [
+    const xml1 = notaParaSped({ cnpj: '22333444000181', nome: 'PERFIS FICTICIOS LTDA', ie: '123456785016', uf: 'SP', cMun: '3550308', numero: 123, data: '2026-11-05', modFrete: '0', aPrazo: true, vNF: 1550, itens: [
         { codigo: 'P-10', descricao: 'PERFIL FICTICIO 6M', unidade: 'BR', quantidade: 10, valorProduto: 1000, cfop: '5101', icms: { orig: '0', cst: '00', bc: 1000, aliq: 18, valor: 180 }, ipi: { cst: '50', valor: 50 } },
         { codigo: 'V-6', descricao: 'VIDRO FICTICIO 6MM', unidade: 'M2', quantidade: 4, valorProduto: 500, cfop: '5101', icms: { orig: '0', cst: '00', bc: 500, aliq: 18, valor: 90 } }] })
-    const xml2 = notaParaSped({ cnpj: '44455566600024', nome: 'VIDROS FICTICIOS SA', ie: '9012345678', uf: 'PR', cMun: '4106902', numero: 77, data: '2026-11-12', modFrete: '1', aPrazo: false, vNF: 262, itens: [
+    const xml2 = notaParaSped({ cnpj: '44455566600024', nome: 'VIDROS FICTICIOS SA', ie: '9012345663', uf: 'PR', cMun: '4106902', numero: 77, data: '2026-11-12', modFrete: '1', aPrazo: false, vNF: 262, itens: [
         { codigo: 'X-1', descricao: 'PERFIL FICTICIO EM PECA', unidade: 'PC', quantidade: 2, valorProduto: 240, frete: 10, cfop: '6101', icms: { orig: '0', cst: '00', bc: 240, aliq: 12, valor: 28.8 }, ipi: { cst: '50', valor: 12 } }] })
     const nota = (id: string, chave: string, numero: string, data: string, total: number, cnpj: string, razao: string) =>
         ({ id, tenant_id: T, origem: 'XML', chave, numero, serie: '1', emitida_em: data, data_entrada: data, valor_total: total, fornecedor: { cnpj, razao_social: razao } })
-    estado.db.estoque_nota = [nota('n1', CHAVE1, '123', '2026-11-05', 1550, '33000167000101', 'PERFIS FICTICIOS LTDA'), nota('n2', CHAVE2, '77', '2026-11-12', 262, '44455566600024', 'VIDROS FICTICIOS SA')]
+    estado.db.estoque_nota = [nota('n1', CHAVE1, '123', '2026-11-05', 1550, '22333444000181', 'PERFIS FICTICIOS LTDA'), nota('n2', CHAVE2, '77', '2026-11-12', 262, '44455566600024', 'VIDROS FICTICIOS SA')]
     estado.db.nota_fiscal_xml = [{ tenant_id: T, estoque_nota_id: 'n1', conteudo: xml1 }, { tenant_id: T, estoque_nota_id: 'n2', conteudo: xml2 }]
     const lote = (id: string, nota_id: string, nota_item: number, item_id: string, custo: number, icms: number, ipi: number, data: string) =>
         ({ id, tenant_id: T, nota_id, nota_item, item_id, custo_unitario: custo, credito_icms: icms, credito_ipi: ipi, data, nota: null as unknown })
@@ -239,8 +239,8 @@ describe('o mês de novembro/2026 com uma baixa por obra', () => {
         const linhas = linhasDoArquivo(g.enviado)
         const de = (reg: string) => linhas.filter((l) => l.startsWith(`|${reg}|`))
         expect(de('0150')).toEqual([
-            '|0150|F33000167000101|PERFIS FICTICIOS LTDA|1058|33000167000101||123456789012|3550308||Rua Ficticia|100||Distrito Industrial|',
-            '|0150|F44455566600024|VIDROS FICTICIOS SA|1058|44455566600024||9012345678|4106902||Rua Ficticia|100||Distrito Industrial|',
+            '|0150|F22333444000181|PERFIS FICTICIOS LTDA|1058|22333444000181||123456785016|3550308||Rua Ficticia|100||Distrito Industrial|',
+            '|0150|F44455566600024|VIDROS FICTICIOS SA|1058|44455566600024||9012345663|4106902||Rua Ficticia|100||Distrito Industrial|',
         ])
         expect(de('0200').map((l) => l.split('|')[2])).toEqual([PERFIL, VIDRO, PRODUTO])
         expect(de('0001')).toEqual(['|0001|0|'])
@@ -248,7 +248,7 @@ describe('o mês de novembro/2026 com uma baixa por obra', () => {
         const vazios = (n: number) => '|'.repeat(n)
         const c = linhas.filter((l) => /^\|C(100|170|190)\|/.test(l))
         expect(c).toEqual([
-            `|C100|0|1|F33000167000101|55|00|001|123|${CHAVE1}|05112026|05112026|1550,00|1|0,00||1500,00|0|0,00|0,00|0,00|1500,00|270,00|0,00|0,00|50,00|||||`,
+            `|C100|0|1|F22333444000181|55|00|001|123|${CHAVE1}|05112026|05112026|1550,00|1|0,00||1500,00|0|0,00|0,00|0,00|1500,00|270,00|0,00|0,00|50,00|||||`,
             `|C170|1|${PERFIL}|PERFIL FICTICIO 6M|10|BR|1000,00||0|000|1101||1000,00|18|180,00||||${vazios(0)}|00||||50,00${vazios(14)}|`,
             `|C170|2|${VIDRO}|VIDRO FICTICIO 6MM|4|M2|500,00||0|000|1101||500,00|18|90,00|||||||||${vazios(14)}|`,
             '|C190|000|1101|18|1550,00|1500,00|270,00|0,00|0,00|0,00|50,00||',
@@ -266,7 +266,7 @@ describe('o mês de novembro/2026 com uma baixa por obra', () => {
 
     it('a nota lançada à mão (sem XML) no mês é recusada com o nome: o C170 pede o CST e o CFOP que só o XML traz', async () => {
         await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
-        estado.db.estoque_nota = [{ id: 'nm', tenant_id: T, origem: 'MANUAL', chave: null, numero: '9', serie: '1', emitida_em: '2026-11-03', data_entrada: '2026-11-03', valor_total: 100, fornecedor: { cnpj: '33000167000101', razao_social: 'PERFIS FICTICIOS LTDA' } }]
+        estado.db.estoque_nota = [{ id: 'nm', tenant_id: T, origem: 'MANUAL', chave: null, numero: '9', serie: '1', emitida_em: '2026-11-03', data_entrada: '2026-11-03', valor_total: 100, fornecedor: { cnpj: '22333444000181', razao_social: 'PERFIS FICTICIOS LTDA' } }]
         const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
         expect(g.status).toBe(422)
         expect((g.corpo.faltas as Array<{ oQue: string }>).map((f) => f.oQue)).toContain('a NF 9-1 de PERFIS FICTICIOS LTDA foi lançada à mão, sem XML: o C170 pede o CST e o CFOP de cada item, que só o XML traz')

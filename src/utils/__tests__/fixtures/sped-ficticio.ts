@@ -2,6 +2,8 @@
  * Os DADOS FICTÍCIOS do arquivo EFD de teste (nada de cliente real): uma indústria de esquadrias no Lucro Real, em São Paulo, com dois
  * materiais (perfil em barras e vidro em m²), o produto de uma precificação, o fechamento de novembro/2026 e uma obra finalizada em 20/11.
  * CNPJ 11.222.333/0001-81 e CPF 529.982.247-25 são números de exemplo com dígito válido.
+ * O fornecedor (CNPJ 22.333.444/0001-81, IE de SP 123456785016) também tem dígitos válidos: o PVA 6.2.1 recusa a IE com dígito errado no
+ * 0150 ("Inscrição Estadual inválida"), e o CNPJ anterior, 33.000.167/0001-01, é de uma empresa real.
  */
 import type { DadosDoSped } from '@/utils/sped/gerador'
 import type { ItemDaEntrada } from '@/utils/sped/bloco-c'
@@ -40,9 +42,9 @@ export function dadosFicticiosComEntrada(): DadosDoSped {
     const d = dadosFicticios()
     const base: Pick<ItemDaEntrada, 'desconto' | 'frete' | 'seguro' | 'outras' | 'origem' | 'cst' | 'csosn' | 'vSt' | 'cfop'> = { desconto: null, frete: null, seguro: null, outras: null, origem: '0', cst: '00', csosn: null, vSt: null, cfop: '5101' }
     d.entradas = [{
-        rotulo: 'NF 123-1 de PERFIS FICTICIOS LTDA', chave: '35261133000167000101550010000001231000001234', numero: '123', serie: '1', emitidaEm: '2026-11-05', dataEntrada: '2026-11-05',
+        rotulo: 'NF 123-1 de PERFIS FICTICIOS LTDA', chave: '35261122333444000181550010000001231000001234', numero: '123', serie: '1', emitidaEm: '2026-11-05', dataEntrada: '2026-11-05',
         valorTotal: 1550, indPgto: '1', modFrete: '0',
-        participante: { cnpj: '33000167000101', nome: 'PERFIS FICTICIOS LTDA', ie: '123456789012', codMun: '3550308', logradouro: 'Rua Ficticia', numero: '100', complemento: null, bairro: 'Distrito Industrial' },
+        participante: { cnpj: '22333444000181', nome: 'PERFIS FICTICIOS LTDA', ie: '123456785016', codMun: '3550308', logradouro: 'Rua Ficticia', numero: '100', complemento: null, bairro: 'Distrito Industrial' },
         itens: [
             { ...base, numero: 1, codigoItem: PERFIL, tipoDoItem: '01', unidadeDoItem: 'BR', descricao: 'PERFIL FICTICIO 6M', quantidade: 10, unidade: 'BR', valorProduto: 1000, bcIcms: 1000, aliqIcms: 18, vIcms: 180, cstIpi: '50', vIpi: 50, creditoIcms: 180, creditoIpi: 50 },
             { ...base, numero: 2, codigoItem: VIDRO, tipoDoItem: '01', unidadeDoItem: 'M2', descricao: 'VIDRO FICTICIO 6MM', quantidade: 4, unidade: 'M2', valorProduto: 500, bcIcms: 500, aliqIcms: 18, vIcms: 90, cstIpi: null, vIpi: null, creditoIcms: 90, creditoIpi: 0 },
