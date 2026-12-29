@@ -611,6 +611,10 @@ describe('as saídas no estoque: a NF-e de saída baixa só a mercadoria classif
         await classificar('MERC-9', 'ESTOQUE', MERC)
         expect((estado.db.estoque_saida as Linha[]).map((x) => [x.codigo, x.classe, x.item_id, x.quantidade])).toEqual([['J-1', 'OBRA', null, null], ['FRETE', 'SEM_ESTOQUE', null, null], ['MERC-9', 'ESTOQUE', MERC, 12]])
         expect(estado.db.estoque_movimento.filter((m) => m.tipo === 'BAIXA').map((m) => m.id)).toEqual(['m3', 'm4'])
+        // "Aplicar de novo" não manda de novo ao banco o que já está aplicado
+        const de = await chamar(rotaSaidasNoEstoque, 'POST', { acao: 'aplicar', competencia: '2026-11' })
+        expect(de.corpo).toEqual({ resultado: [] })
+        expect(registros()).toHaveLength(3)
         // o fechamento conta os fatos de saída (4 + 2 entradas da mercadoria + 1 saída) e o saldo congelado é o de depois da saída
         expect((await chamar(rotaFechar, 'POST', { competencia: '2026-11' })).status).toBe(200)
         const rpc = estado.rpcs.find((r) => r.nome === 'estoque_fechar_mes') as { args: Linha }
@@ -670,6 +674,7 @@ describe('as saídas no estoque: a NF-e de saída baixa só a mercadoria classif
         expect(c.status).toBe(422)
         expect(c.corpo.error).toBe('O item não é desta empresa.')
         expect(estado.db.estoque_saida_vinculo ?? []).toEqual([])
+        expect(estado.rpcs.filter((r) => r.nome === 'estoque_classificar_saida')).toEqual([])
         expect(registros()).toEqual([])
     })
 
