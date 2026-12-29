@@ -342,11 +342,12 @@ describe('o crédito por momento: o IS no custo, o CBS e o IBS destacados para a
             { vencimento: '2027-01-19', valor: 1001.67 }, { vencimento: '2027-02-18', valor: 1001.67 }, { vencimento: '2027-03-20', valor: 1001.66 }] }
         const r = await chamar(confirmar, 'POST', { arquivos: [{ nome: 'c.xml', texto: NOTA_3000 }], condicoes: [c] })
         expect(r.status).toBe(200)
-        expect((estado.rpcs[0].args.p_nota as Linha).destacados).toEqual({ cbs: 270, ibs: 10, is: 5 })
+        // (20261229000002) os totais do ICMSTot vão junto; a nota fictícia não os traz: nulos, nunca zero
+        expect((estado.rpcs[0].args.p_nota as Linha).destacados).toEqual({ cbs: 270, ibs: 10, is: 5, produtos: null, icms: null, pis: null, cofins: null, ipi: null })
         // a nota sem IBS/CBS manda nulo, nunca zero
         estado.rpcs = []
         await chamar(confirmar, 'POST', { arquivos: [{ nome: 'a.xml', texto: xml(1, TRES_DUPLICATAS) }], condicoes: [aceiteDasTres(1)] })
-        expect((estado.rpcs[0].args.p_nota as Linha).destacados).toEqual({ cbs: null, ibs: null, is: null })
+        expect((estado.rpcs[0].args.p_nota as Linha).destacados).toEqual({ cbs: null, ibs: null, is: null, produtos: null, icms: null, pis: null, cofins: null, ipi: null })
     })
     it('o resumo do livro: CBS 90/90/90 a apropriar; a baixa da 1ª põe 90 no mês do pagamento; 2026 é ano de teste à parte; o estornado não soma', () => {
         const cbs = (status: 'A_APROPRIAR' | 'APROPRIADO' | 'ESTORNADO', competencia: string | null, anoTeste = false) => ({ tributo: 'CBS' as const, valor: 90, momento: 'LIQUIDACAO' as const, status, competencia, anoTeste })

@@ -47,6 +47,26 @@ export class FalhaNoEstoque extends Error {
 export const AVISO_CONTAS_SEM_ESTRUTURA =
     'As contas a pagar da nota ainda não estão no banco (migração 20261228000002, aplicada depois do merge): a nota não é gravada sem elas.'
 export class SemEstrutura extends Error { constructor(aviso: string = AVISO_ESTOQUE_SEM_ESTRUTURA) { super(aviso); this.name = 'SemEstrutura' } }
+export const AVISO_XML_SEM_ESTRUTURA =
+    'A guarda do arquivo XML ainda não está no banco (migração 20261229000002, aplicada pelo pipeline depois do merge): a nota XML não é gravada sem o arquivo.'
+/** O arquivo guardado (`nota_fiscal_xml`, CHECK `nota_fiscal_xml_tamanho`): de 1 byte a 1 MB, em UTF-8. */
+export const LIMITE_DO_ARQUIVO_XML = 1_048_576
+/** O que impede guardar o texto do arquivo como ele é (nulo = pode guardar). */
+export function motivoDoArquivo(texto: string): string | null {
+    const bytes = Buffer.byteLength(texto, 'utf8')
+    if (bytes > LIMITE_DO_ARQUIVO_XML) return `o arquivo tem ${bytes} bytes: o limite da guarda do XML é ${LIMITE_DO_ARQUIVO_XML} (1 MB)`
+    if (texto.includes('\u0000')) return 'o arquivo tem um caractere nulo (não é um XML de NF-e)'
+    return null
+}
+const estruturaAusente = (e: Erro) => !!e && (ehEstruturaAusente(e) || e.code === 'PGRST202' || e.code === '42883' || e.code === '42703' || e.code === 'PGRST204')
+/** A guarda do XML existe no banco? (sem ela, a nota XML não é gravada: nada entra sem o arquivo) */
+async function exigirGuardaDoXml(tenantId: string): Promise<void> {
+    const r = await db().from('nota_fiscal_xml').select('id').eq('tenant_id', tenantId).range(0, 0)
+    if (r.error) {
+        if (estruturaAusente(r.error)) throw new SemEstrutura(AVISO_XML_SEM_ESTRUTURA)
+        throw new FalhaNoEstoque('nota_fiscal_xml', r.error.message ?? 'erro')
+    }
+}
 
 type Erro = { code?: string; message?: string } | null
 function conferir<T>(onde: string, r: { data: T; error: Erro }): T {
@@ -198,6 +218,7 @@ export async function buscarVinculos(tenantId: string, parcelas: ReadonlyArray<{
 export async function confirmarNotas(tenantId: string, userId: string, arquivos: readonly ArquivoEnviado[], ligacoes: readonly LigacaoEnviada[], condicoes: readonly CondicaoDaNota[] = []): Promise<ResultadoDaConfirmacao> {
     const resultado: ResultadoDaConfirmacao = { gravadas: [], pendentes: [] }
     const condicaoDa = new Map(condicoes.map((c) => [c.chave, c]))
+    if (arquivos.length) await exigirGuardaDoXml(tenantId)
     // uma nota por vez, relendo as ligações: o item novo criado por uma nota já é a ligação gravada da seguinte
     for (const arquivo of arquivos) {
         const { previas, fiscal } = await previaDasNotas(tenantId, [arquivo], ligacoes)
@@ -209,7 +230,10 @@ export async function confirmarNotas(tenantId: string, userId: string, arquivos:
         const duplicatas = (p.nota.pagamento?.duplicatas ?? []).map((d) => d.numero).filter((x): x is string => x !== null)
         const f = await financeiroDaNota(tenantId, p, condicao, fiscal.regime, p.nota.valorTotal, duplicatas)
         if ('erro' in f) { resultado.pendentes.push({ arquivo: p.arquivo, status: 'CONDICAO_RECUSADA', motivo: f.erro }); continue }
-        const r = await gravarNota(tenantId, userId, corpoDaNota(p, fiscal, 'XML', p.nota.emitidaEm), f.financeiro)
+        const semGuarda = motivoDoArquivo(arquivo.texto)
+        if (semGuarda) { resultado.pendentes.push({ arquivo: p.arquivo, status: 'RECUSADA', motivo: semGuarda }); continue }
+        // o arquivo vai junto: a função guarda o texto na mesma transação e confere o sha256 contra o da nota (migração 20261229000002)
+        const r = await gravarNota(tenantId, userId, { ...corpoDaNota(p, fiscal, 'XML', p.nota.emitidaEm), xml: arquivo.texto }, f.financeiro)
         if ('recusa' in r) resultado.pendentes.push({ arquivo: p.arquivo, status: 'RECUSADA', motivo: r.recusa })
         else resultado.gravadas.push({ arquivo: p.arquivo, chave: p.nota.chave, notaId: r.notaId, lotes: r.lotes, financeiro: f.financeiro.modo, contas: r.contas, vinculadas: r.vinculadas })
     }
@@ -228,6 +252,8 @@ async function gravarNota(tenantId: string, userId: string, corpo: Record<string
 }
 const traduzir = (m: string) => m.replace(/ja importada/, 'já importada').replace(/ja lancada/, 'já lançada').replace(/ligacao/g, 'ligação').replace(/serie/g, 'série').replace(/numero/g, 'número')
     .replace(/lancamento/g, 'lançamento').replace(/ ja esta vinculado/, ' já está vinculado').replace(/ e uma despesa/, ' é uma despesa')
+    .replace(/arquivo XML nao confere/, 'arquivo XML não confere').replace(/nao traz a chave/, 'não traz a chave').replace(/nao e o desta nota/, 'não é o desta nota')
+    .replace(/ ja tem o arquivo XML/, ' já tem o arquivo XML').replace(/lancada a mao/, 'lançada à mão').replace(/nao ha arquivo/, 'não há arquivo').replace(/nao e desta empresa/, 'não é desta empresa')
     .replace(/condicao/g, 'condição').replace(/nao /g, 'não ').replace(/lancar/g, 'lançar').replace(/ e o total/, ' é o total').replace(/descricao/g, 'descrição')
 
 /** A ENTRADA MANUAL: a nota vira a mesma pré-visualização (sem XML) e grava pelo mesmo caminho, com a origem MANUAL. */
@@ -237,7 +263,7 @@ export async function registrarNotaManual(tenantId: string, userId: string, m: N
     const descricaoDoItem = new Map(itens.map((i) => [i.id, { descricao: i.descricao, unidadeEstoque: i.unidadeEstoque }]))
     const nota: NotaFiscalLida = {
         chave: '', modelo: '55', numero: m.numero, serie: m.serie, emitidaEm: m.emitidaEm, emitente: { cnpj: m.cnpj, nome: m.razaoSocial, uf: m.uf },
-        destinatario: { cnpj: null }, valorTotal: m.valorTotal, assinada: false, autorizada: true, pagamento: { formas: null, fatura: null, duplicatas: null },
+        destinatario: { cnpj: null }, valorTotal: m.valorTotal, totais: null, assinada: false, autorizada: true, pagamento: { formas: null, fatura: null, duplicatas: null },
         itens: m.itens.map((it, i): ItemDaNfe => ({
             numero: i + 1, codigo: it.codigoFornecedor, ean: null, descricao: descricaoDoItem.get(it.itemId)?.descricao ?? it.codigoFornecedor, ncm: null, cest: null, cfop: null,
             unidade: it.unidadeComercial, quantidade: it.quantidade, valorUnitario: null, valorProduto: it.valorProduto, frete: it.frete, seguro: it.seguro,
@@ -479,6 +505,11 @@ export type NotaComFinanceiro = IdentificacaoLida & {
     financeiro: { modo: 'CONTAS_A_PAGAR' | 'SEM_FINANCEIRO'; valorAPagar: number | null; forma: string | null; categoria: string | null; motivo: string | null } | null
     /** Nulo = o chamador não tem acesso ao Fluxo de Caixa (as parcelas não são mostradas). */
     parcelas: ParcelaDaNota[] | null
+    /**
+     * O arquivo XML guardado (`nota_fiscal_xml`, 20261229000002): true = guardado (o botão "Baixar XML"); false = a nota entrou pelo XML antes
+     * da guarda, só com o hash (o "Anexar XML"); nulo = a nota é manual (não há arquivo), ou a guarda ainda não está no banco.
+     */
+    xmlGuardado: boolean | null
 }
 
 const SELECT_DA_NOTA = 'id, numero, serie, chave, emitida_em, data_entrada, valor_total, origem, fornecedor:estoque_fornecedor(id, cnpj, razao_social, uf)'
@@ -521,6 +552,7 @@ export async function lerNotasComFinanceiro(tenantId: string, de: string, ate: s
         for (const x of l) fin.set(String(x.nota_id), x)
     }
     const parcelas = comParcelas ? await lerParcelas(tenantId, ids) : null
+    const comXml = await notasComXml(tenantId, ids)
     return notas.map((n) => {
         const f = fin.get(String(n.id))
         return {
@@ -528,8 +560,61 @@ export async function lerNotasComFinanceiro(tenantId: string, de: string, ate: s
             financeiro: f ? { modo: f.modo as 'CONTAS_A_PAGAR' | 'SEM_FINANCEIRO', valorAPagar: f.valor_a_pagar === null ? null : num(f.valor_a_pagar), forma: (f.forma as string | null) ?? null,
                 categoria: (f.categoria as string | null) ?? null, motivo: (f.motivo as string | null) ?? null } : null,
             parcelas: parcelas ? parcelas.get(String(n.id)) ?? [] : null,
+            xmlGuardado: n.origem !== 'XML' || comXml === null ? null : comXml.has(String(n.id)),
         }
     })
+}
+
+// ── o arquivo XML da nota (a guarda de 5 anos: dono do produto, 29/12/2026) ─────────────────────────────────────────────────────────────────
+
+/** Das notas pedidas, as que têm o arquivo guardado; nulo = a guarda ainda não está no banco (a lista continua, sem o botão). */
+export async function notasComXml(tenantId: string, notaIds: readonly string[]): Promise<Set<string> | null> {
+    const saida = new Set<string>()
+    for (let i = 0; i < notaIds.length; i += 200) {
+        const r = await db().from('nota_fiscal_xml').select('estoque_nota_id').eq('tenant_id', tenantId).in('estoque_nota_id', notaIds.slice(i, i + 200))
+        if (r.error) { if (estruturaAusente(r.error)) return null; throw new FalhaNoEstoque('nota_fiscal_xml', r.error.message ?? 'erro') }
+        for (const x of (r.data ?? []) as Array<{ estoque_nota_id: string }>) saida.add(String(x.estoque_nota_id))
+    }
+    return saida
+}
+
+export type ArquivoXmlGuardado = { chave: string; sha256: string; conteudo: string }
+
+/** O arquivo guardado de uma nota ou de um documento DESTA empresa; nulo = não há (ou não é desta empresa: a mesma resposta, sem dizer qual). */
+export async function lerArquivoXml(tenantId: string, dono: { estoqueNotaId: string } | { documentoId: string }): Promise<ArquivoXmlGuardado | null> {
+    const [coluna, id] = 'estoqueNotaId' in dono ? ['estoque_nota_id', dono.estoqueNotaId] : ['documento_id', dono.documentoId]
+    const r = await db().from('nota_fiscal_xml').select('chave, sha256, conteudo').eq('tenant_id', tenantId).eq(coluna, id).maybeSingle()
+    if (r.error) { if (estruturaAusente(r.error)) throw new SemEstrutura(AVISO_XML_SEM_ESTRUTURA); throw new FalhaNoEstoque('nota_fiscal_xml', r.error.message ?? 'erro') }
+    const x = r.data as { chave: string; sha256: string; conteudo: string } | null
+    return x ? { chave: String(x.chave), sha256: String(x.sha256), conteudo: String(x.conteudo) } : null
+}
+
+/**
+ * O "ANEXAR XML" da nota importada antes da guarda (só com o hash): o arquivo só entra se o sha256 dele for o gravado no aceite e a chave for a
+ * da nota. Guarda o arquivo e preenche, dos totais destacados (vProd, ICMS, PIS, COFINS, IPI), SÓ os nulos (o arquivo é o mesmo: fato histórico
+ * do documento). Não toca lote, movimento, parcela, conta nem crédito (`estoque_anexar_xml`).
+ */
+export async function anexarXml(tenantId: string, userId: string, notaId: string, texto: string): Promise<{ ok: true; sha256: string; destacadosPreenchidos: boolean } | { recusa: string }> {
+    const n = conferir('estoque_nota', await db().from('estoque_nota').select('id, numero, serie, chave, xml_sha256, origem').eq('tenant_id', tenantId).eq('id', notaId).maybeSingle()) as
+        { id: string; numero: string; serie: string; chave: string | null; xml_sha256: string | null; origem: string } | null
+    if (!n) return { recusa: 'A nota não é desta empresa.' }
+    if (n.origem !== 'XML' || !n.xml_sha256 || !n.chave) return { recusa: `A NF ${n.numero}-${n.serie} foi lançada à mão, sem XML: não há arquivo a anexar.` }
+    const semGuarda = motivoDoArquivo(texto)
+    if (semGuarda) return { recusa: `O arquivo não pode ser guardado: ${semGuarda}.` }
+    const sha = sha256(texto)
+    if (sha !== n.xml_sha256) return { recusa: `O arquivo não é o desta nota: o sha256 do arquivo (${sha.slice(0, 12)}…) difere do gravado no aceite (${n.xml_sha256.slice(0, 12)}…). Nada foi alterado.` }
+    const lida = lerNfe(texto)
+    if ('motivo' in lida) return { recusa: `O arquivo não é uma NF-e legível: ${lida.motivo}.` }
+    if (lida.nota.chave !== n.chave) return { recusa: `O arquivo é da chave ${lida.nota.chave}, e a nota é da chave ${n.chave}. Nada foi alterado.` }
+    const t = lida.nota.totais
+    const r = await db().rpc('estoque_anexar_xml', { p_tenant: tenantId, p_por: userId, p_nota: notaId, p_xml: texto,
+        p_destacados: { produtos: t?.produtos ?? null, icms: t?.icms ?? null, pis: t?.pis ?? null, cofins: t?.cofins ?? null, ipi: t?.ipi ?? null } })
+    if (r.error) {
+        if (estruturaAusente(r.error)) throw new SemEstrutura(AVISO_XML_SEM_ESTRUTURA)
+        if (['22023', '23505'].includes(r.error.code)) return { recusa: traduzir(String(r.error.message)) }
+        throw new FalhaNoEstoque('estoque_anexar_xml', r.error.message)
+    }
+    return { ok: true, sha256: String(r.data.xml_sha256), destacadosPreenchidos: r.data.destacados_preenchidos === true }
 }
 
 export type OrigemDoLancamento = IdentificacaoLida & { parcela: number; de: number; duplicata: string | null }

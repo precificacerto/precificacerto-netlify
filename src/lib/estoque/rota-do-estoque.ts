@@ -37,3 +37,13 @@ export function responderErro(res: NextApiResponse, e: unknown, oQue: string) {
     if (e instanceof FalhaNoEstoque) return res.status(502).json({ error: `Falha ao ler ${e.onde}` })
     return res.status(500).json({ error: `Falha ao ${oQue}` })
 }
+
+/** Responde o arquivo guardado como download (nunca renderizado: `nosniff` e `attachment`), sem cache. */
+export function enviarArquivoXml(res: NextApiResponse, a: { chave: string; sha256: string; conteudo: string }) {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="NFe${a.chave}.xml"`)
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.setHeader('X-Xml-Sha256', a.sha256)
+    return res.status(200).send(Buffer.from(a.conteudo, 'utf8'))
+}
