@@ -87,7 +87,7 @@ export function montarSaidas(notas: readonly NotaDeSaida[], contribuinteIpi: boo
         const linhas190 = c190.map((g) => ['C190', g.cst, g.cfop, g.aliq, dinheiro(g.opr), dinheiro(g.bc), dinheiro(g.icms), '0,00', '0,00', dinheiro(g.red), dinheiro(g.ipi), ''])
         const soma = (i: number) => linhas190.reduce((s, l) => s + Math.round(Number(l[i].replace(',', '.')) * 100), 0) / 100
         const fim = `${n.emitidaEm.slice(0, 7)}-31`
-        const dtEs = n.saidaEm && n.saidaEm >= n.emitidaEm && n.saidaEm.slice(0, 7) === n.emitidaEm.slice(0, 7) && n.saidaEm <= fim ? n.saidaEm.split('-').reverse().join('') : ''
+        const dtEs = n.saidaEm && n.saidaEm >= n.emitidaEm && n.saidaEm <= fim ? n.saidaEm.split('-').reverse().join('') : ''
         const itensSoma = (f: (i: NotaDeSaida['itens'][number]) => number | null) => n.itens.reduce((s, i) => s + n0(f(i)), 0)
         c.push(['C100', '1', '0', codPart, '55', '00', n.serie.padStart(3, '0'), n.numero, n.chave, n.emitidaEm.split('-').reverse().join(''), dtEs,
             dinheiro(n.valorTotal ?? 0), n.indPgto, dinheiro(itensSoma((i) => i.desconto)), '', dinheiro(itensSoma((i) => i.valorProduto)), n.modFrete ?? '',

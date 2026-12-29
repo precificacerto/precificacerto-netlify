@@ -61,6 +61,11 @@ describe('as saídas do mês', () => {
         expect(de(a, '0150')).toContain('|0150|C11444777000161|CLIENTE FICTICIO LTDA|1058|11444777000161||222333440003|3550308||Rua do Cliente|50||Centro|')
         expect(de(a, 'C170')).toHaveLength(2)
     })
+    it('o destinatário que não é contribuinte do ICMS (indIEDest 2 ou 9) vai ao 0150 sem a IE, mesmo que o XML a traga', () => {
+        const d = dadosFicticiosComEntradaESaida()
+        d.saidas[0].destinatario.indIEDest = '9'
+        expect(de(gerar(d), '0150')).toContain('|0150|C11444777000161|CLIENTE FICTICIO LTDA|1058|11444777000161|||3550308||Rua do Cliente|50||Centro|')
+    })
     it('o cliente que também é fornecedor usa o mesmo COD_PART (um 0150 só)', () => {
         const d = dadosFicticiosComEntradaESaida()
         d.saidas[1].destinatario = { ...d.saidas[1].destinatario, cnpj: '22333444000181', nome: 'PERFIS FICTICIOS LTDA', ie: '123456785016', codMun: '3550308', uf: 'SP' }
@@ -148,6 +153,9 @@ describe('a apuração do IPI (E500, E510, E520)', () => {
         expect(de(a, '0002')).toEqual([])
         expect(a.apuracao.ipiTransportar).toBeNull()
         expect(validarEfd(a.texto).erros).toEqual([])
+    })
+    it('o IPI creditado sem a base no XML é recusa nomeada (o VL_BC_IPI do E510 não é adivinhado)', () => {
+        expect(faltasDe(com((d) => { d.entradas[0].itens[0].bcIpi = null }))).toEqual(['E510.VL_BC_IPI: o item 1 (PERFIL FICTICIO 6M) da NF 123-1 de PERFIS FICTICIOS LTDA credita IPI e o XML não traz a base do IPI (vBC)'])
     })
     it('o CST_IPI de entrada pelo espelho do fornecedor; o 50 só é 00 com o crédito', () => {
         expect([cstIpiDeEntrada('50', true), cstIpiDeEntrada('50', false), cstIpiDeEntrada('52', false), cstIpiDeEntrada(null, false), cstIpiDeEntrada('99', true), cstIpiDeEntrada('60', false)])

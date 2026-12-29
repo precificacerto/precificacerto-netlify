@@ -35,7 +35,7 @@ M = [
  ('S1 a saida com ST passa', CS, AP, "            if (n0(it.vSt) > 0.005 || n0(it.vFcpSt) > 0.005) {", "            if (false) {"),
  ('S2 o DIFAL passa', CS, AP, "        if (n.difal > 0.005) {", "        if (false) {"),
  ('S3 a saida do Simples passa', CS, AP, "            if (it.csosn) { falta('C190', 'CST_ICMS'", "            if (false) { falta('C190', 'CST_ICMS'"),
- ('S4 o DT_E_S do mes seguinte', CS, AP, "n.saidaEm.slice(0, 7) === n.emitidaEm.slice(0, 7) && ", ""),
+ ('S4 o DT_E_S do mes seguinte', CS, AP, "n.saidaEm >= n.emitidaEm && n.saidaEm <= fim ?", "n.saidaEm >= n.emitidaEm ?"),
  ('S5 a saida emite como terceiros', CS, AP+RT, "        c.push(['C100', '1', '0', codPart,", "        c.push(['C100', '1', '1', codPart,"),
  ('S6 o IPI fora do VL_OPR da saida', CS, AP, "            g.opr += operacao + n0(it.vIpi)", "            g.opr += operacao"),
  ('S7 o contribuinte sem CST_IPI passa', CS, AP, "            if (contribuinteIpi && !it.cstIpi) {", "            if (false) {"),
