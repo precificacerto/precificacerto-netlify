@@ -567,6 +567,8 @@ describe('§B e §C — a linha do DRE é da CATEGORIA, e vem ANTES do Lucro Lí
   const agg = (): AggregatedData => ({
     receitaBruta: mes(100_000),
     deducaoReceita: { ...ZERO }, repasse: { ...ZERO },
+    impostosRecuperaveisCustoPorDentro: { ...ZERO }, impostosRecuperaveisCustoPorFora: { ...ZERO },
+    creditosSobreDespesas: { ...ZERO }, creditosSobreDespesasPorDentro: { ...ZERO }, creditosSobreDespesasPorFora: { ...ZERO },
     investimento: mes(INVESTIMENTO_DRE),
     imposto: mes(5_000), impostoPorDentro: mes(3_000),
     maoDeObraProdutiva: mes(1_100), maoDeObraAdministrativa: mes(1_200), maoDeObra: { ...ZERO },

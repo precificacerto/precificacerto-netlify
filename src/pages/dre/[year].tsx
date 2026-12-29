@@ -91,7 +91,8 @@ function Dre() {
       }
 
       // O crédito do LIVRO NOVO (dono do produto, 28/12/2026): na liquidação de cada parcela, o pago se divide em custo líquido e crédito.
-      // Entra no bloco do custo dos produtos no mês da competência; as notas antigas seguem pelas colunas `valor_*` acima.
+      // Entra no bloco do custo dos produtos no mês da competência; as notas antigas seguem pelas colunas `valor_*` acima. O crédito das outras
+      // despesas (luz, água, serviço de terceiro) sai da linha delas, que fica com o custo líquido, e entra na seção "Créditos sobre despesas".
       const livro = await buscarCreditosDoLivroPorMes(`${yearList[0]}-01-01`, `${yearList[yearList.length - 1]}-12-31`)
       setAvisoDoLivro(livro.aviso)
 
@@ -99,7 +100,7 @@ function Dre() {
         const yearEntries = allEntries.filter((e) => e._year === y)
         return {
           year: y,
-          data: processYearEntries(yearEntries, y, regimeDoTenant, livro.porMes),
+          data: processYearEntries(yearEntries, y, regimeDoTenant, livro.porMes, livro.despesas),
         }
       })
 

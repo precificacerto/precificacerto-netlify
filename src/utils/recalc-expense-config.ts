@@ -1,6 +1,39 @@
 import { supabase } from '@/supabase/client'
 import { calculateHubData, calculateHubDataPrevMonth, extractStructurePercents, custoMensalDaMaoDeObraPrincipal, type ClienteDoHub } from '@/utils/hub-engine'
 import type { HubData } from '@/utils/hub-engine'
+import { buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
+import type { CreditoDeDespesaDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
+import type { TributosDaCompra } from '@/utils/custo-produtos-no-dre'
+
+/**
+ * O LIVRO DE CRÉDITOS QUE O HUB DA PRECIFICAÇÃO LÊ — dono do produto, 28/12/2026:
+ *
+ *   > Na precificação, o percentual de despesa fixa, variável e financeira tem de considerar o custo de verdade, e não o que foi pago que gerou
+ *   > crédito. Essa informação vai para o Hub, e o Hub alimenta a margem de contribuição da precificação que já existe.
+ *
+ * O Hub tira o crédito apropriado de cada despesa do total do grupo dela (`hub-engine.ts`, `aplicaCreditosSobreDespesas`). O livro é fechado ao
+ * navegador: lá ele é lido pela rota (`/api/creditos/dre`); no servidor, quem chama passa o leitor do servidor. Sem a tabela, o livro está vazio
+ * e nada muda. Se o livro NÃO PÔDE ser lido, o crédito é desconhecido: gravar o percentual pelo pago seria aproximar (`faltou-dado-recusa-nomeada.md`),
+ * e por isso a configuração gravada não é tocada.
+ */
+export type LivroDoHub = { porMes: Record<string, TributosDaCompra>; despesas: CreditoDeDespesaDoLivro[] }
+export type LeitorDoLivroDoHub = (ate: string) => Promise<LivroDoHub | { falta: string }>
+
+export const RECUSA_DO_LIVRO_NA_PRECIFICACAO =
+  'Os percentuais de despesa não foram recalculados: o livro de créditos não pôde ser lido, e sem ele o custo líquido das despesas não é conhecido. A configuração gravada continua valendo.'
+
+/** O leitor do navegador: a rota, no tenant do chamador. */
+export const lerLivroPelaRota: LeitorDoLivroDoHub = async (ate) => {
+  const livro = await buscarCreditosDoLivroPorMes('2000-01-01', ate)
+  if (!livro.lido) return { falta: livro.aviso ?? RECUSA_DO_LIVRO_NA_PRECIFICACAO }
+  return { porMes: livro.porMes, despesas: livro.despesas }
+}
+
+/** O último dia do mês anterior ('AAAA-MM-DD'), o corte do Hub. */
+function fimDoMesAnterior(): string {
+  const d = new Date(new Date().getFullYear(), new Date().getMonth(), 0)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export interface ExpenseConfigResult {
   production_labor_cost: number
@@ -102,10 +135,16 @@ export function mediaMensalDaDespesaFixa(hubData: HubData): number {
 export async function recalcExpenseConfigFromCashflow(
   tenantId: string,
   cliente: ClienteDoHub = supabase,
+  lerLivro: LeitorDoLivroDoHub = lerLivroPelaRota,
 ): Promise<ExpenseConfigResult | null> {
+  const livro = await lerLivro(fimDoMesAnterior())
+  if ('falta' in livro) {
+    console.error(`[HUB] ${RECUSA_DO_LIVRO_NA_PRECIFICACAO} (${livro.falta})`)
+    return null
+  }
   const [hubDataPrev, hubDataAll, tsResult] = await Promise.all([
-    calculateHubDataPrevMonth(tenantId, cliente),
-    calculateHubData(tenantId, cliente),
+    calculateHubDataPrevMonth(tenantId, cliente, livro.porMes, livro.despesas),
+    calculateHubData(tenantId, cliente, livro.porMes, livro.despesas),
     cliente.from('tenant_settings').select('tax_regime, calc_type').eq('tenant_id', tenantId).maybeSingle(),
   ])
 
@@ -215,8 +254,12 @@ export interface ExpenseConfigMerged extends ExpenseConfigResult {
  * Recalcula e salva os percentuais do Hub em tenant_expense_config.
  * Preserva campos manuais (commission, profit, production_labor_cost).
  */
-export async function mergeExpenseConfig(tenantId: string, cliente: ClienteDoHub = supabase): Promise<ExpenseConfigMerged | null> {
-  const result = await recalcExpenseConfigFromCashflow(tenantId, cliente)
+export async function mergeExpenseConfig(
+  tenantId: string,
+  cliente: ClienteDoHub = supabase,
+  lerLivro: LeitorDoLivroDoHub = lerLivroPelaRota,
+): Promise<ExpenseConfigMerged | null> {
+  const result = await recalcExpenseConfigFromCashflow(tenantId, cliente, lerLivro)
   if (!result) return null
 
   const { data: existing } = await cliente

@@ -145,6 +145,8 @@ const base = (): AggregatedData => ({
   reservaTecnica: { ...ZERO },
   custoProduto: mes(20000),
   impostosRecuperaveisCusto: { ...ZERO },
+  impostosRecuperaveisCustoPorDentro: { ...ZERO }, impostosRecuperaveisCustoPorFora: { ...ZERO },
+  creditosSobreDespesas: { ...ZERO }, creditosSobreDespesasPorDentro: { ...ZERO }, creditosSobreDespesasPorFora: { ...ZERO },
   atividadesTerceirizadas: { ...ZERO },
   // A amortização entra pelo balde do BLOCO: o `case 'AMORTIZACAO'` soma lá desde 02/10/2026,
   // e o balde próprio deixou de existir.

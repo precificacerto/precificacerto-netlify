@@ -38,6 +38,7 @@ import {
     HUB_GROUPS,
     type ExpenseGroupKey,
 } from '@/constants/expense-groups'
+import { baldeDaDespesa } from '@/pages/dfc'
 import {
     CASHIER_CATEGORY,
     getDefaultGroupForCategory,
@@ -62,14 +63,21 @@ describe('o `default` silencioso — o caso que quebra se um grupo novo for esqu
         // (que precisa vir antes do fallback textual de Comissões — BUG-DFC-RTCOMISSOES-001).
         // Não basta listá-los: o caso confere que cada um REALMENTE SOMA, senão a exceção viraria
         // uma porta para o mesmo esquecimento que o teste existe para pegar.
+        //
+        // Desde 28/12/2026 a escolha da linha mora em `baldeDaDespesa` (o crédito do livro de uma despesa sai da mesma linha), e o caso
+        // confere o EFEITO: o balde que a função devolve para o grupo.
         const somamAntesDoSwitch: Record<string, string> = {
-            CUSTO_PRODUTOS: 'data.custoProduto[monthKey] +=',
-            RESERVA_TECNICA: 'data.reservaTecnica[monthKey] +=',
+            CUSTO_PRODUTOS: 'custoProduto',
+            RESERVA_TECNICA: 'reservaTecnica',
         }
-        for (const [grupo, soma] of Object.entries(somamAntesDoSwitch)) {
-            expect(DFC).toContain(soma)
-            expect(DFC).toContain(`'${grupo}'`)
+        for (const [grupo, balde] of Object.entries(somamAntesDoSwitch)) {
+            expect(baldeDaDespesa({ expense_group: grupo, expense_category: null, description: null })).toBe(balde)
         }
+        // e TODO grupo que soma devolve um balde (não cai no `default`, que devolve nulo)
+        for (const g of DFC_GROUPS_QUE_SOMAM) {
+            expect([g, baldeDaDespesa({ expense_group: g, expense_category: null, description: null })]).not.toEqual([g, null])
+        }
+        expect(baldeDaDespesa({ expense_group: 'LUCRO', expense_category: null, description: null })).toBeNull()
         const orfaos = DFC_GROUPS_QUE_SOMAM.filter(
             (g) => !casesDoSwitch.has(g) && !(g in somamAntesDoSwitch),
         )
@@ -88,8 +96,8 @@ describe('o `default` silencioso — o caso que quebra se um grupo novo for esqu
           O CRITÉRIO é o mesmo e é o único que importa aqui: o grupo NÃO cai no `default`, onde
           o valor desapareceria da demonstração sem erro nenhum.
         */
-        expect(DFC).toContain('data.compromissosFinanceiros[monthKey] += entry.amount')
-        expect(DFC).not.toContain('data.amortizacao[monthKey] += entry.amount')
+        expect(baldeDaDespesa({ expense_group: 'AMORTIZACAO', expense_category: 'Outra coisa', description: null })).toBe('compromissosFinanceiros')
+        expect(DFC).not.toContain('amortizacao[monthKey]')
     })
 
     it('LUCRO e OUTROS ficam fora de `DFC_GROUPS_QUE_SOMAM` — decisão, não esquecimento', () => {

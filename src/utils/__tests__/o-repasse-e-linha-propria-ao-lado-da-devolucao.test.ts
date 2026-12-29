@@ -96,6 +96,8 @@ const comRepasse = (): AggregatedData => ({
     reservaTecnica: mes(1_700),
     custoProduto: mes(20_000),
     impostosRecuperaveisCusto: mes(900),
+    impostosRecuperaveisCustoPorDentro: { ...ZERO }, impostosRecuperaveisCustoPorFora: { ...ZERO },
+    creditosSobreDespesas: { ...ZERO }, creditosSobreDespesasPorDentro: { ...ZERO }, creditosSobreDespesasPorFora: { ...ZERO },
     atividadesTerceirizadas: mes(800),
     /*
       >>> O VALOR SAI DA DESPESA FIXA, NÃO SE SOMA A ELA — §0 <<<
