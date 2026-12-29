@@ -19,7 +19,7 @@ import { dados, CLIENTE_RS_PESSOA } from './fixtures/nfe-rascunho-ficticio'
 
 Object.defineProperty(window, 'matchMedia', {
     writable: true,
-    value: (query: string) => ({ matches: /min-width/.test(query), media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
+    value: (query: string) => ({ matches: /min-width/.test(query), media: query, onchange: null as unknown, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
 })
 jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }))
 
