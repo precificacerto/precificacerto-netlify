@@ -16,17 +16,25 @@
 --   fiscal_nfe_configuracao  a serie e o proximo numero da NF-e da empresa (NULOS, sem padrao: o rascunho recusa com o nome enquanto faltam;
 --                            o numero definitivo e confirmado pela API).                                    service_role: SELECT, INSERT, UPDATE
 --   fiscal_nfe_rascunho      o rascunho: o vinculo com a venda, os DADOS congelados na criacao (emitente, destinatario, itens e impostos da
---                            venda, numeracao), as ESCOLHAS da tela, as PENDENCIAS nomeadas e a situacao.  service_role: SELECT, INSERT, UPDATE
+--                            venda, numeracao), as ESCOLHAS da tela (inclusive as quantidades por item e os ajustes manuais com motivo), as
+--                            PENDENCIAS nomeadas, a situacao e o HISTORICO (a auditoria da edicao manual: quem, quando, de, para, motivo; so
+--                            cresce, o gatilho confere).                                                    service_role: SELECT, INSERT, UPDATE
 --
--- A SITUACAO: RASCUNHO (com pendencia), PRONTA (sem pendencia: CHECK), DESCARTADA (descartar nao apaga) e EMITIDA (reservada para a API: exige
--- o vinculo com a fiscal_notas_saida, CHECK). Um rascunho aberto (RASCUNHO ou PRONTA) por venda (indice unico parcial). O gatilho confere que a
--- venda e da mesma empresa (nenhuma empresa monta rascunho com venda de outra) e que DESCARTADA e EMITIDA nao mudam mais.
+-- A CONFECCAO DA NOTA (dono do produto, 29/12/2026: "alterar as quantidades, excluir itens e alterar manualmente o valor de cada item e os
+-- valores dos impostos"; e, no ajuste: "nao necessariamente precisa ter varias notas ... a nota e a ultima instancia"): a nota abre com todos os
+-- itens da venda e as quantidades cheias, e quem a confecciona ajusta. UMA VENDA PODE GERAR VARIAS NOTAS: nao ha indice unico por venda. O saldo
+-- a faturar (vendido menos as notas nao descartadas) e so informativo, calculado pelo servidor; passar dele e aviso, nao bloqueio. O indice por
+-- venda (nao unico) serve a essa leitura. A nota nao altera a venda, os boletos do caixa nem a DRE.
+--
+-- A SITUACAO: RASCUNHO (com pendencia), PRONTA (sem pendencia: CHECK), DESCARTADA (descartar nao apaga e devolve o saldo) e EMITIDA (reservada
+-- para a API: exige o vinculo com a fiscal_notas_saida, CHECK). O gatilho confere que a venda e da mesma empresa (nenhuma empresa monta rascunho
+-- com venda de outra), que DESCARTADA e EMITIDA nao mudam mais e que o historico so cresce (nada e apagado nem reescrito).
 --
 -- GUARDA (aborta, nada e alterado): falta a tenants, a users, a sales, a fiscal_notas_saida (com o UNIQUE (id, tenant_id)) ou as funcoes de
 -- RLS; uma tabela nova ja existe com outra forma.
 -- VERIFICACAO (aborta): a forma das tabelas, RLS, a politica unica, nada a anon/authenticated, os privilegios exatos do service_role, as
--- CHECKs da situacao, o indice do rascunho aberto, o gatilho e a funcao fechada por RPC, as chaves estrangeiras, nenhuma ligacao com o
--- estoque, e as tabelas vazias.
+-- CHECKs da situacao e do historico, o indice por venda e NENHUM indice unico por venda (o faturamento parcial), o gatilho e a funcao fechada
+-- por RPC, as chaves estrangeiras, nenhuma ligacao com o estoque, e as tabelas vazias.
 
 BEGIN;
 
@@ -34,7 +42,7 @@ DO $guarda$
 DECLARE v_falta text; v_t text; v_forma text;
   v_esperado jsonb := '{
     "fiscal_nfe_configuracao": "atualizado_por uuid, proximo_numero integer, serie integer, tenant_id uuid, updated_at timestamp with time zone",
-    "fiscal_nfe_rascunho": "atualizado_em timestamp with time zone, atualizado_por uuid, criado_em timestamp with time zone, criado_por uuid, dados jsonb, destinatario_nome text, escolhas jsonb, id uuid, nota_saida_id uuid, pendencias jsonb, sale_id uuid, situacao text, tenant_id uuid, valor_total numeric"
+    "fiscal_nfe_rascunho": "atualizado_em timestamp with time zone, atualizado_por uuid, criado_em timestamp with time zone, criado_por uuid, dados jsonb, destinatario_nome text, escolhas jsonb, historico jsonb, id uuid, nota_saida_id uuid, pendencias jsonb, sale_id uuid, situacao text, tenant_id uuid, valor_total numeric"
   }';
 BEGIN
   SELECT string_agg(t, ', ') INTO v_falta
@@ -79,6 +87,7 @@ CREATE TABLE IF NOT EXISTS public.fiscal_nfe_rascunho (
   dados jsonb NOT NULL CONSTRAINT fiscal_nfe_rascunho_dados_objeto CHECK (jsonb_typeof(dados) = 'object'),
   escolhas jsonb NOT NULL CONSTRAINT fiscal_nfe_rascunho_escolhas_objeto CHECK (jsonb_typeof(escolhas) = 'object'),
   pendencias jsonb NOT NULL CONSTRAINT fiscal_nfe_rascunho_pendencias_lista CHECK (jsonb_typeof(pendencias) = 'array'),
+  historico jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT fiscal_nfe_rascunho_historico_lista CHECK (jsonb_typeof(historico) = 'array'),
   valor_total numeric,
   destinatario_nome text,
   nota_saida_id uuid,
@@ -90,14 +99,14 @@ CREATE TABLE IF NOT EXISTS public.fiscal_nfe_rascunho (
   CONSTRAINT fiscal_nfe_rascunho_emitida_com_nota CHECK ((situacao = 'EMITIDA') = (nota_saida_id IS NOT NULL)),
   CONSTRAINT fiscal_nfe_rascunho_nota_da_empresa FOREIGN KEY (nota_saida_id, tenant_id) REFERENCES public.fiscal_notas_saida(id, tenant_id) ON DELETE RESTRICT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS fiscal_nfe_rascunho_um_aberto_por_venda ON public.fiscal_nfe_rascunho (tenant_id, sale_id)
-  WHERE sale_id IS NOT NULL AND situacao IN ('RASCUNHO', 'PRONTA');
+-- o faturamento parcial: varias notas por venda; o indice NAO e unico (serve a leitura do saldo a faturar)
+CREATE INDEX IF NOT EXISTS fiscal_nfe_rascunho_por_venda ON public.fiscal_nfe_rascunho (tenant_id, sale_id) WHERE sale_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS fiscal_nfe_rascunho_por_empresa ON public.fiscal_nfe_rascunho (tenant_id, atualizado_em DESC);
 
 COMMENT ON TABLE public.fiscal_nfe_configuracao IS
   'A serie e o proximo numero da NF-e da empresa (dono do produto, 29/12/2026). Nulos = nao informados: o rascunho recusa com o nome. O numero definitivo e confirmado pela API de emissao.';
 COMMENT ON TABLE public.fiscal_nfe_rascunho IS
-  'O rascunho da NF-e de saida (dono do produto, 29/12/2026): dados congelados da venda (itens, impostos gravados na formacao de preco, parcelas), emitente e destinatario, as escolhas da tela e as pendencias nomeadas. Nao move o estoque (#649). Escrita so pelo service_role.';
+  'O rascunho da NF-e de saida (dono do produto, 29/12/2026): dados congelados da venda (itens, impostos gravados na formacao de preco, parcelas), emitente e destinatario, as escolhas da tela (quantidades por item e ajustes manuais com motivo), as pendencias nomeadas e o historico da edicao manual. Uma venda gera varias notas (faturamento parcial). Nao move o estoque (#649) nem altera a venda. Escrita so pelo service_role.';
 
 -- RLS e privilegios
 DO $acesso$
@@ -115,7 +124,7 @@ BEGIN
 END
 $acesso$;
 
--- O gatilho: a venda e da mesma empresa; DESCARTADA e EMITIDA nao mudam mais; a empresa e a venda de um rascunho nao trocam.
+-- O gatilho: a venda e da mesma empresa; DESCARTADA e EMITIDA nao mudam mais; a empresa e a venda de um rascunho nao trocam; o historico so cresce.
 CREATE OR REPLACE FUNCTION public.fiscal_nfe_rascunho_confere()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $fn$
 BEGIN
@@ -130,6 +139,12 @@ BEGIN
     END IF;
     IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id OR NEW.sale_id IS DISTINCT FROM OLD.sale_id THEN
       RAISE EXCEPTION 'o rascunho % nao troca de empresa nem de venda', OLD.id USING ERRCODE = '42501';
+    END IF;
+    -- a auditoria: as entradas antigas ficam como estavam, na mesma ordem; so se acrescenta no fim
+    IF jsonb_array_length(NEW.historico) < jsonb_array_length(OLD.historico)
+       OR coalesce((SELECT jsonb_agg(x.e ORDER BY x.i) FROM jsonb_array_elements(NEW.historico) WITH ORDINALITY x(e, i)
+                     WHERE x.i <= jsonb_array_length(OLD.historico)), '[]'::jsonb) IS DISTINCT FROM OLD.historico THEN
+      RAISE EXCEPTION 'o historico do rascunho % so cresce: nada e apagado nem reescrito', OLD.id USING ERRCODE = '42501';
     END IF;
   END IF;
   IF NEW.sale_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sales WHERE id = NEW.sale_id AND tenant_id = NEW.tenant_id) THEN
@@ -146,7 +161,7 @@ DO $verifica$
 DECLARE v_t text; v_txt text;
   v_esperado jsonb := '{
     "fiscal_nfe_configuracao": "atualizado_por uuid, proximo_numero integer, serie integer, tenant_id uuid, updated_at timestamp with time zone",
-    "fiscal_nfe_rascunho": "atualizado_em timestamp with time zone, atualizado_por uuid, criado_em timestamp with time zone, criado_por uuid, dados jsonb, destinatario_nome text, escolhas jsonb, id uuid, nota_saida_id uuid, pendencias jsonb, sale_id uuid, situacao text, tenant_id uuid, valor_total numeric"
+    "fiscal_nfe_rascunho": "atualizado_em timestamp with time zone, atualizado_por uuid, criado_em timestamp with time zone, criado_por uuid, dados jsonb, destinatario_nome text, escolhas jsonb, historico jsonb, id uuid, nota_saida_id uuid, pendencias jsonb, sale_id uuid, situacao text, tenant_id uuid, valor_total numeric"
   }';
 BEGIN
   FOR v_t IN SELECT jsonb_object_keys(v_esperado) LOOP
@@ -170,12 +185,14 @@ BEGIN
   END LOOP;
   SELECT string_agg(conname, ', ' ORDER BY conname) INTO v_txt FROM pg_constraint
    WHERE conrelid = 'public.fiscal_nfe_rascunho'::regclass AND contype = 'c'
-     AND conname IN ('fiscal_nfe_rascunho_situacao_lista', 'fiscal_nfe_rascunho_pronta_sem_pendencia', 'fiscal_nfe_rascunho_emitida_com_nota');
-  IF v_txt IS DISTINCT FROM 'fiscal_nfe_rascunho_emitida_com_nota, fiscal_nfe_rascunho_pronta_sem_pendencia, fiscal_nfe_rascunho_situacao_lista' THEN
-    RAISE EXCEPTION 'verificacao 6: as CHECKs da situacao sao outras: %', v_txt;
+     AND conname IN ('fiscal_nfe_rascunho_situacao_lista', 'fiscal_nfe_rascunho_pronta_sem_pendencia', 'fiscal_nfe_rascunho_emitida_com_nota', 'fiscal_nfe_rascunho_historico_lista');
+  IF v_txt IS DISTINCT FROM 'fiscal_nfe_rascunho_emitida_com_nota, fiscal_nfe_rascunho_historico_lista, fiscal_nfe_rascunho_pronta_sem_pendencia, fiscal_nfe_rascunho_situacao_lista' THEN
+    RAISE EXCEPTION 'verificacao 6: as CHECKs da situacao e do historico sao outras: %', v_txt;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'fiscal_nfe_rascunho_um_aberto_por_venda' AND indexdef LIKE '%UNIQUE%(tenant_id, sale_id)%') THEN
-    RAISE EXCEPTION 'verificacao 7: falta o indice unico do rascunho aberto por venda.';
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'fiscal_nfe_rascunho_por_venda' AND indexdef LIKE '%(tenant_id, sale_id)%')
+     OR EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = 'public.fiscal_nfe_rascunho'::regclass AND i.indisunique
+                 AND pg_get_indexdef(i.indexrelid) LIKE '%sale_id%') THEN
+    RAISE EXCEPTION 'verificacao 7: o indice da venda e outro (falta o fiscal_nfe_rascunho_por_venda, ou ha indice UNICO com a venda: o faturamento parcial pede varias notas por venda).';
   END IF;
   SELECT count(*) INTO v_txt FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'O' AND tgrelid = 'public.fiscal_nfe_rascunho'::regclass
      AND tgname = 'fiscal_nfe_rascunho_confere' AND tgfoid = 'public.fiscal_nfe_rascunho_confere()'::regprocedure;
@@ -196,7 +213,7 @@ BEGIN
   IF (SELECT count(*) FROM public.fiscal_nfe_rascunho) + (SELECT count(*) FROM public.fiscal_nfe_configuracao) > 0 THEN
     RAISE NOTICE 'rascunho da NF-e: as tabelas ja tinham linhas (reaplicacao); nada foi gravado por esta migracao.';
   END IF;
-  RAISE NOTICE 'rascunho da NF-e: duas tabelas, RLS, privilegios, CHECKs, indice e gatilho conferidos; % rascunho(s), % numeracao(oes).',
+  RAISE NOTICE 'rascunho da NF-e: duas tabelas, RLS, privilegios, CHECKs, indice por venda (nao unico) e gatilho conferidos; % rascunho(s), % numeracao(oes).',
     (SELECT count(*) FROM public.fiscal_nfe_rascunho), (SELECT count(*) FROM public.fiscal_nfe_configuracao);
 END
 $verifica$;

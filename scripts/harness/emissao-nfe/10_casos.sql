@@ -47,17 +47,14 @@ DO $c$ BEGIN
   END;
 END $c$;
 
--- CASO 4: sem pendencia vira PRONTA; um segundo rascunho aberto da mesma venda e recusado (23505)
+-- CASO 4: sem pendencia vira PRONTA; o FATURAMENTO PARCIAL: uma segunda nota aberta da mesma venda entra (o saldo e conferido pelo servidor)
 DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; BEGIN
   UPDATE public.fiscal_nfe_rascunho SET situacao = 'PRONTA', pendencias = '[]' WHERE sale_id = 'f0000000-0000-0000-0000-00000000000a';
-  BEGIN
-    INSERT INTO public.fiscal_nfe_rascunho (tenant_id, sale_id, situacao, dados, escolhas, pendencias) VALUES (A, 'f0000000-0000-0000-0000-00000000000a', 'RASCUNHO', '{}', '{}', '[]');
-    RAISE EXCEPTION 'FALHOU caso 4: o segundo rascunho aberto entrou';
-  EXCEPTION WHEN unique_violation THEN
-    IF (SELECT situacao FROM public.fiscal_nfe_rascunho WHERE sale_id = 'f0000000-0000-0000-0000-00000000000a') = 'PRONTA' THEN
-      RAISE NOTICE 'ok: caso 4 — sem pendencia vira PRONTA, e um segundo rascunho aberto da mesma venda e recusado';
-    ELSE RAISE EXCEPTION 'FALHOU caso 4: %', SQLERRM; END IF;
-  END;
+  INSERT INTO public.fiscal_nfe_rascunho (tenant_id, sale_id, situacao, dados, escolhas, pendencias)
+    VALUES (A, 'f0000000-0000-0000-0000-00000000000a', 'RASCUNHO', '{}', '{"itens": {"si-1": {"quantidade": 23}}}', '[]');
+  IF (SELECT string_agg(situacao, ',' ORDER BY situacao) FROM public.fiscal_nfe_rascunho WHERE sale_id = 'f0000000-0000-0000-0000-00000000000a') = 'PRONTA,RASCUNHO' THEN
+    RAISE NOTICE 'ok: caso 4 — sem pendencia vira PRONTA, e uma segunda nota aberta da mesma venda entra (faturamento parcial)';
+  ELSE RAISE EXCEPTION 'FALHOU caso 4'; END IF;
 END $c$;
 
 -- CASO 5: descartar nao apaga; o descartado nao muda mais (42501); depois dele, um rascunho novo da venda entra
@@ -68,7 +65,7 @@ DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; BEGIN
     RAISE EXCEPTION 'FALHOU caso 5: o descartado mudou';
   EXCEPTION WHEN sqlstate '42501' THEN NULL; END;
   INSERT INTO public.fiscal_nfe_rascunho (tenant_id, sale_id, situacao, dados, escolhas, pendencias) VALUES (A, 'f0000000-0000-0000-0000-00000000000a', 'RASCUNHO', '{}', '{}', '[{"x": 1}]');
-  IF (SELECT count(*) FROM public.fiscal_nfe_rascunho WHERE tenant_id = A) = 2 THEN RAISE NOTICE 'ok: caso 5 — descartar nao apaga, o descartado nao muda, e um rascunho novo da venda entra';
+  IF (SELECT count(*) FROM public.fiscal_nfe_rascunho WHERE tenant_id = A) = 3 THEN RAISE NOTICE 'ok: caso 5 — descartar nao apaga, o descartado nao muda, e um rascunho novo da venda entra';
   ELSE RAISE EXCEPTION 'FALHOU caso 5'; END IF;
 END $c$;
 
@@ -120,7 +117,7 @@ DO $c$ DECLARE nb int; na int; cb int; negado boolean := false; BEGIN
   SELECT count(*) INTO na FROM public.fiscal_nfe_rascunho;
   RESET ROLE;
   REVOKE SELECT ON public.fiscal_nfe_rascunho, public.fiscal_nfe_configuracao FROM authenticated;
-  IF negado AND nb = 0 AND cb = 0 AND na = 2 THEN RAISE NOTICE 'ok: caso 9 — pela API o authenticated nao le; com o SELECT, a RLS da ao usuario de B 0 rascunhos e 0 numeracoes de A, e ao de A os 2 dele';
+  IF negado AND nb = 0 AND cb = 0 AND na = 3 THEN RAISE NOTICE 'ok: caso 9 — pela API o authenticated nao le; com o SELECT, a RLS da ao usuario de B 0 rascunhos e 0 numeracoes de A, e ao de A os 3 dele';
   ELSE RAISE EXCEPTION 'FALHOU caso 9: negado=% B=% (config %), A=%', negado, nb, cb, na; END IF;
 END $c$;
 
@@ -150,7 +147,22 @@ END $c$;
 -- CASO 12: apagar a venda zera o vinculo dos rascunhos (inclusive o descartado) e os rascunhos ficam
 DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; BEGIN
   DELETE FROM public.sales WHERE id = 'f0000000-0000-0000-0000-00000000000a';
-  IF (SELECT count(*) FROM public.fiscal_nfe_rascunho WHERE tenant_id = A AND sale_id IS NULL) = 2 THEN
-    RAISE NOTICE 'ok: caso 12 — apagar a venda zera o vinculo dos 2 rascunhos (o descartado inclusive), e eles ficam';
+  IF (SELECT count(*) FROM public.fiscal_nfe_rascunho WHERE tenant_id = A AND sale_id IS NULL) = 3 THEN
+    RAISE NOTICE 'ok: caso 12 — apagar a venda zera o vinculo dos 3 rascunhos (os descartados inclusive), e eles ficam';
   ELSE RAISE EXCEPTION 'FALHOU caso 12'; END IF;
 END $c$;
+
+-- CASO 13: o historico (a auditoria da edicao manual) so cresce: acrescentar no fim passa; reescrever uma entrada ou apagar e recusado (42501)
+SET ROLE service_role;
+DO $c$ DECLARE A uuid := '20e08592-f957-4e72-b7eb-251387e34eb9'; v uuid; n int := 0; BEGIN
+  INSERT INTO public.fiscal_nfe_rascunho (tenant_id, situacao, dados, escolhas, pendencias, historico)
+    VALUES (A, 'RASCUNHO', '{}', '{}', '[{"x": 1}]', '[{"tipo": "CRIADA"}]') RETURNING id INTO v;
+  UPDATE public.fiscal_nfe_rascunho SET historico = historico || '[{"tipo": "AJUSTE", "campo": "ICMS · valor", "motivo": "acordo com o cliente"}]' WHERE id = v;
+  BEGIN UPDATE public.fiscal_nfe_rascunho SET historico = '[{"tipo": "CRIADA", "por": "outro"}, {"tipo": "AJUSTE"}]' WHERE id = v; EXCEPTION WHEN sqlstate '42501' THEN n := n + 1; END;
+  BEGIN UPDATE public.fiscal_nfe_rascunho SET historico = '[]' WHERE id = v; EXCEPTION WHEN sqlstate '42501' THEN n := n + 1; END;
+  BEGIN UPDATE public.fiscal_nfe_rascunho SET historico = historico - 1 WHERE id = v; EXCEPTION WHEN sqlstate '42501' THEN n := n + 1; END;
+  IF n = 3 AND (SELECT jsonb_array_length(historico) FROM public.fiscal_nfe_rascunho WHERE id = v) = 2 THEN
+    RAISE NOTICE 'ok: caso 13 — o historico so cresce: o acrescimo passa; reescrever, esvaziar e cortar a ultima entrada sao recusados';
+  ELSE RAISE EXCEPTION 'FALHOU caso 13: % recusas, % entradas', n, (SELECT jsonb_array_length(historico) FROM public.fiscal_nfe_rascunho WHERE id = v); END IF;
+END $c$;
+RESET ROLE;
