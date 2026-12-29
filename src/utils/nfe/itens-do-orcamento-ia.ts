@@ -79,7 +79,7 @@ export function desdobrarPrecificacao(linha: ItemLido, numero: number, itens: re
             return {
                 ...linha,
                 saleItemId: `${linha.saleItemId}-i${i.ordem}`,
-                produto: linha.produto ? { ...linha.produto, codigo: `${linha.produto.codigo ?? nome}-${i.ordem}`, nome: `Item ${i.ordem} — ${i.tipologia ?? 'esquadria'}${medidas}` } : null,
+                produto: linha.produto ? { ...linha.produto, codigo: `${linha.produto.codigo ?? nome}-${i.ordem}`, nome: `Item ${i.ordem} — ${i.tipologia ?? 'sem tipologia'}${medidas}` } : null,
                 quantidade: i.quantidade * Q,
                 // o valor unitário da Precificação: o total gravado do item ÷ a quantidade dele (10 casas, a precisão do vUnCom)
                 valorUnitario: Math.round((totais[k] / 100 / i.quantidade) * 1e10) / 1e10,
