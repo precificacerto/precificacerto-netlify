@@ -59,7 +59,7 @@ describe('o XSD oficial (PL 010i v1.02)', () => {
 
     it('o contraste: um XML com campo fora do esquema é recusado pelo validador (o portão enxerga)', () => {
         const xml = xmlDe(montarRascunho(dados(), ESCOLHAS_COMPLETAS, '2026-12-29')).replace('<indTot>1</indTot>', '<indTot>7</indTot>')
-        expect(validar(xml)).toMatch(/element indTot: Schemas validity error/)
+        expect(validar(xml)).toMatch(/indTot': \[facet 'enumeration'\] The value '7' is not an element of the set/)
     })
 })
 
