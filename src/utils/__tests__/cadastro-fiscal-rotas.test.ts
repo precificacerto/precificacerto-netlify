@@ -152,9 +152,9 @@ const ADMIN = { user_id: 'u-admin', tenant_id: T, role: 'admin', is_super_admin:
 const FISCAL_EDITA = { user_id: 'u-fiscal', tenant_id: T, role: 'seller', is_super_admin: false, ve: true, edita: true }
 const fetchFingido = jest.fn()
 
-const PRODUTO_SEM_NCM = { id: PROD, tenant_id: T, code: 'IA-7', name: 'Janela de correr PVC', unit: 'UN', product_type: 'PRODUZIDO', gtin: null, section_id: CAT, deleted_at: null,
+const PRODUTO_SEM_NCM: Linha = { id: PROD, tenant_id: T, code: 'IA-7', name: 'Janela de correr PVC', unit: 'UN', product_type: 'PRODUZIDO', gtin: null, section_id: CAT, deleted_at: null,
     ncm_code: null, cest: null, origem_mercadoria: null, unidade_fiscal: null, cst_icms: null, cst_ipi: null, ipi_enquadramento: null, cst_pis_cofins: null, cst_ibs_cbs_code: '000', cclass_trib: '000001' }
-const CATEGORIA_VAZIA = { id: CAT, tenant_id: T, name: 'Janelas', ncm_code: null, cest: null, origem_mercadoria: null, unidade_fiscal: null, cst_icms: null, cst_ipi: null, ipi_enquadramento: null, cst_pis_cofins: null, cst_ibs_cbs_code: null, cclass_trib: null }
+const CATEGORIA_VAZIA: Linha = { id: CAT, tenant_id: T, name: 'Janelas', ncm_code: null, cest: null, origem_mercadoria: null, unidade_fiscal: null, cst_icms: null, cst_ipi: null, ipi_enquadramento: null, cst_pis_cofins: null, cst_ibs_cbs_code: null, cclass_trib: null }
 const CLASSIFICACAO = { ncm_code: '39252000', origem_mercadoria: 0, unidade_fiscal: 'UN', cst_icms: '00', cst_ipi: '50', ipi_enquadramento: '999', cst_pis_cofins: '01' }
 
 function popular() {
@@ -300,7 +300,7 @@ describe('a categoria e o produto', () => {
         expect([p[0].efetiva.ncm_code, p[0].efetiva.cst_icms]).toEqual([{ valor: '39252000', origem: 'CATEGORIA' }, { valor: '00', origem: 'CATEGORIA' }])
         expect((await chamar(rotaProdutos, 'PUT', { id: PROD, valores: { ncm_code: '7610.10.00' } })).status).toBe(200)
         embutir()
-        p = (await chamar(rotaProdutos, 'GET')).corpo.produtos
+        p = (await chamar(rotaProdutos, 'GET')).corpo.produtos as typeof p
         expect(p[0].efetiva.ncm_code).toEqual({ valor: '76101000', origem: 'PRODUTO' })
         await chamar(rotaProdutos, 'PUT', { id: PROD, valores: { ncm_code: '' } })
         embutir()
@@ -372,7 +372,7 @@ describe('o SPED lê os mesmos campos', () => {
         const chave = /Id="NFe(\d{44})"/.exec(x.xml)![1]
         const autorizada = `<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">${x.xml.replace(/^<\?xml[^>]*>/, '')}<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>${chave}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>`
         const lida = lerNotaDeSaida(autorizada, '11222333000181')
-        if (!lida.ok) throw new Error(lida.motivo)
+        if (!('nota' in lida)) throw new Error('motivo' in lida ? String(lida.motivo) : 'nao lida')
         expect(lida.nota.destinatario).toMatchObject({ cnpj: '11444777000161', ie: CLIENTE_SP.ie, codMun: CLIENTE_SP.codigoMunicipio, uf: CLIENTE_SP.uf, indIEDest: '1' })
     })
 })
