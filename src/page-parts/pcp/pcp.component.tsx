@@ -501,9 +501,12 @@ function QuadroDoPcp({ dados, lerMateriais, aoAgir, aoGravarFim, aoGravarAdicion
                     style={{ fontSize: 11, lineHeight: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     <strong>{v.cliente ?? 'cliente não informado'}</strong>
                     {v.codigoDaVenda && <span style={{ color: 'var(--color-neutral-500)' }}> · {v.codigoDaVenda}</span>}
-                    {emissao && !imprimindo && <> <BotaoDaNfe vendaId={v.vendaId} emissao={emissao} onde="pedido" compacto /></>}
-                    <div data-progresso="" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
-                        {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
+                    {/* na 2ª linha, que é curta, o botão da NF-e ao lado: o nome longo do cliente não o esconde */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <div data-progresso="" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', color: v.situacao === 'COMPLETO' ? COR_NO_PCP.RECEBIDO : 'var(--color-neutral-500)' }}>
+                            {v.situacao === 'COMPLETO' ? 'Tudo na empresa' : `${v.recebidas} de ${v.total} na empresa`}
+                        </div>
+                        {emissao && !imprimindo && <BotaoDaNfe vendaId={v.vendaId} emissao={emissao} onde="pedido" compacto />}
                     </div>
                 </div>
             ),
