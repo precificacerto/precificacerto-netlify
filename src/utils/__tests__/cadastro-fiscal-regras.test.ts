@@ -8,7 +8,7 @@ import { validarInscricaoEstadual } from '@/utils/fiscal/inscricao-estadual'
 import { crtDoEmitente, faltasDoCliente, faltasDoEmitente, type ClienteParaConferir, type EmitenteParaConferir } from '@/utils/fiscal/emitente-e-destinatario'
 import { classificacaoEfetiva, faltasFiscaisDoProduto, normalizarCampoFiscal, validarValoresFiscais, CAMPOS_FISCAIS_DO_PRODUTO_NA_TELA_FISCAL } from '@/utils/fiscal/classificacao-do-produto'
 import { cfopPorRegra, validarCfopEscolhido, REGRAS_DE_CFOP } from '@/utils/fiscal/cfop'
-import { montarPainel } from '@/utils/fiscal/pronto-para-emitir'
+import { montarPainel, type ProdutoDoPainel } from '@/utils/fiscal/pronto-para-emitir'
 import { montarRascunho } from '@/utils/nfe/rascunho-da-nfe'
 import { validarEscolhas } from '@/utils/nfe/validacao-da-nfe'
 import { dados, ITEM_ESQUADRIA } from './fixtures/nfe-rascunho-ficticio'
@@ -157,7 +157,7 @@ describe('as bordas que as mutações acharam sem caso', () => {
 
 describe('o painel, pela regra', () => {
     const emitente = { ...EMITENTE_COMPLETO, segmento: 'INDUSTRIALIZACAO' }
-    const produto = { id: 'p', nome: 'Janela', codigo: null, tipo: 'PRODUZIDO', categoria: null, daCategoria: null,
+    const produto: ProdutoDoPainel = { id: 'p', nome: 'Janela', codigo: null, tipo: 'PRODUZIDO', categoria: null, daCategoria: null,
         proprio: { ncm_code: '39252000', origem_mercadoria: 0, unidade_fiscal: 'UN', cst_icms: '00', cst_pis_cofins: '01', cst_ipi: '50', ipi_enquadramento: '999', cst_ibs_cbs_code: '000', cclass_trib: '000001' } }
     it('sem clientes nem produtos, o percentual é ausente (—), não 0% nem 100%', () => {
         const p = montarPainel({ emitente, clientes: [], produtos: [] })
