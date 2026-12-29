@@ -3,9 +3,8 @@
  * estado vem de `/api/sped/estado` e cada ação chama a rota dela (a página `src/pages/fiscal/sped.tsx` faz as chamadas).
  *  - o mês, a finalidade e "Gerar arquivo" (o TXT da EFD ICMS/IPI, com a apuração do ICMS e do IPI);
  *  - as SAÍDAS do mês (dono do produto, 30/12/2026): "Importar XML de saída" (vários arquivos ou um .ZIP, como no estoque) e "Não houve saídas
- *    neste mês" (quem e quando);
- *  - os ITENS DAS SAÍDAS NO ESTOQUE (dono do produto, 31/12/2026): cada item com a situação e, no pendente, a classificação do código
- *    (mercadoria do estoque, com o item; produto da obra; não controla estoque), lembrada para as próximas notas;
+ *    neste mês" (quem e quando). As notas de saída servem à apuração e NUNCA movem o estoque (dono do produto, 31/12/2026): o estoque só
+ *    baixa na finalização da produção em Pedidos (`src/utils/sped/nota-de-saida-e-estoque.ts`);
  *  - o FECHAMENTO do mês (fechar; reabrir só o administrador, com o motivo) e o histórico dos fechamentos;
  *  - as PENDÊNCIAS do mês (o que falta e onde preencher), os avisos, e os itens do estoque com o tipo e o NCM editáveis;
  *  - a CONFIGURAÇÃO do arquivo (perfil, leiaute do Bloco K, atividade, município, contador, inventário, as declarações do 1010 — uma pergunta
@@ -16,8 +15,7 @@ import React, { useEffect, useState } from 'react'
 import { Alert, Button, Card, Col, Input, Modal, Radio, Row, Select, Space, Table, Tabs, Tag, Typography, Upload } from 'antd'
 import { CLASSIFICACAO_DO_IPI, LEIAUTES_DO_BLOCO_K, MOTIVOS_DO_INVENTARIO, PERGUNTAS_DO_1010, TIPOS_DE_ITEM } from '@/utils/sped/leiaute'
 import type { Falta } from '@/utils/sped/gerador'
-import { CLASSES_DA_SAIDA, type ClasseDaSaida } from '@/utils/estoque/saida-da-nfe'
-import type { ItemDaSaidaNaTela, ResultadoDaAplicacao } from '@/lib/estoque/saidas-no-estoque'
+import { AJUDA_DAS_SAIDAS_NO_ESTOQUE } from '@/utils/sped/nota-de-saida-e-estoque'
 
 export type ConfiguracaoNaTela = {
     perfil: string | null; leiauteBlocoK: string | null; indAtiv: string | null; clasEstabInd: string | null; codMun: string | null; fantasia: string | null
@@ -35,7 +33,6 @@ export type ImportacaoNaTela = Array<{ nome: string; status: 'IMPORTADA' | 'DUPL
 export type FechamentoNaTela = { id: string; competencia: string; fechadoEm: string; fechadoPor: string | null; reabertoEm: string | null; reabertoPor: string | null; motivo: string | null; itens: number }
 export type GeracaoNaTela = { id: string; competencia: string; geradoEm: string; geradoPor: string | null; sha256: string; linhas: number; codVer: string }
 export type ItemNaTela = { id: string; descricao: string; unidade: string; tipo: string | null; ncm: string | null }
-export type SaidasNoEstoqueNaTela = { itens: ItemDaSaidaNaTela[]; estoque: Array<{ id: string; descricao: string; unidadeEstoque: string }> } | { erro: string }
 export type EstadoDoSped = {
     competencia: string
     configuracao: ConfiguracaoNaTela
@@ -66,12 +63,6 @@ type Props = {
     onDeclararSemSaidas?: (declarar: boolean) => void
     /** O resultado da última importação (cada arquivo: importada, duplicada ou recusada, com o motivo). */
     importacao?: ImportacaoNaTela | null
-    /** Os itens das NF-e de saída do mês no estoque (`/api/sped/saidas-no-estoque`), ou o aviso da rota. */
-    saidasNoEstoque?: SaidasNoEstoqueNaTela | null
-    onClassificarSaida?: (c: { codigo: string; classe: ClasseDaSaida; itemId: string | null; descricao: string | null }) => void
-    onAplicarSaidas?: () => void
-    /** O que a última classificação, aplicação ou importação fez com cada item (baixado, não baixa, pendente com o motivo). */
-    resultadoDoEstoque?: ResultadoDaAplicacao[] | null
     seletorDeMes?: React.ReactNode
 }
 
@@ -146,8 +137,6 @@ export function TelaDoSped(p: Props) {
                             </Card>
                             <SaidasDoMes competencia={p.competencia} saidas={e?.saidas ?? null} podeEditar={p.podeEditar} ocupado={p.ocupado} importacao={p.importacao ?? null}
                                 onImportar={p.onImportarSaidas} onDeclarar={p.onDeclararSemSaidas} />
-                            <SaidasNoEstoque competencia={p.competencia} dados={p.saidasNoEstoque ?? null} podeEditar={p.podeEditar} ocupado={p.ocupado}
-                                resultado={p.resultadoDoEstoque ?? null} onClassificar={p.onClassificarSaida} onAplicar={p.onAplicarSaidas} />
                             <ItensDoEstoque itens={e?.pendencias.itens ?? []} podeEditar={p.podeEditar} onItem={p.onItem} />
                         </Col>
                     </Row>
@@ -185,7 +174,8 @@ function SaidasDoMes({ competencia, saidas, podeEditar, ocupado, importacao, onI
     return (
         <Card size="small" title={`Saídas de ${rotuloDaCompetencia(competencia)} (NF-e emitidas pela empresa)`} style={{ marginBottom: 12 }} data-saidas-do-mes="">
             <p style={{ color: '#94a3b8', marginTop: 0 }}>A apuração do ICMS e do IPI só é verdadeira com as notas de saída. Importe o XML autorizado de cada NF-e que a empresa emitiu no mês
-                (vários arquivos ou um .ZIP). Só entram notas em que a emitente é a própria empresa; a mesma chave não entra duas vezes. No estoque, cada item baixa só se o código for classificado como mercadoria do estoque (abaixo).</p>
+                (vários arquivos ou um .ZIP). Só entram notas em que a emitente é a própria empresa; a mesma chave não entra duas vezes.</p>
+            <p style={{ color: '#94a3b8' }} data-saidas-e-estoque="">{AJUDA_DAS_SAIDAS_NO_ESTOQUE}</p>
             {declarado ? (
                 <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={`Declarado: não houve saídas em ${rotuloDaCompetencia(competencia)}`}
                     description={`Por ${declarado.por ?? '—'} em ${quando(declarado.em)}.`}
@@ -215,73 +205,6 @@ function SaidasDoMes({ competencia, saidas, podeEditar, ocupado, importacao, onI
                 { title: 'Total', dataIndex: 'valorTotal', render: reais },
                 { title: 'Importada', render: (_: unknown, x: SaidaNaTela) => `${quando(x.importadaEm)}${x.importadaPor ? ` · ${x.importadaPor}` : ''}` },
             ]} />
-        </Card>
-    )
-}
-
-const COR_DA_SITUACAO: Record<ItemDaSaidaNaTela['situacao'], { cor: string; rotulo: string }> = {
-    BAIXADO: { cor: 'green', rotulo: 'Baixado do estoque' },
-    NAO_BAIXA: { cor: 'default', rotulo: 'Não baixa' },
-    ESTORNADO: { cor: 'blue', rotulo: 'Estornado' },
-    PENDENTE: { cor: 'red', rotulo: 'Pendente' },
-}
-
-/**
- * OS ITENS DAS SAÍDAS NO ESTOQUE: a NF-e da obra lista o produto acabado, cujos componentes já foram baixados na finalização da produção; só a
- * mercadoria do estoque baixa. A classificação é do CÓDIGO (cProd, como está na nota) e vale para as próximas notas.
- */
-export function SaidasNoEstoque({ competencia, dados, podeEditar, ocupado, resultado, onClassificar, onAplicar }: {
-    competencia: string; dados: SaidasNoEstoqueNaTela | null; podeEditar: boolean; ocupado: boolean; resultado: ResultadoDaAplicacao[] | null
-    onClassificar?: Props['onClassificarSaida']; onAplicar?: () => void
-}) {
-    const [escolha, setEscolha] = useState<Record<string, { classe?: ClasseDaSaida; itemId?: string }>>({})
-    if (!dados) return null
-    if ('erro' in dados) return <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Os itens das saídas no estoque" description={dados.erro} />
-    const pendentes = dados.itens.filter((i) => i.situacao === 'PENDENTE')
-    const unidades = new Map(dados.estoque.map((i) => [i.id, i.unidadeEstoque]))
-    return (
-        <Card size="small" title={`Itens das saídas de ${rotuloDaCompetencia(competencia)} no estoque`} style={{ marginBottom: 12 }} data-saidas-no-estoque=""
-            extra={pendentes.length ? <Tag color="red">{pendentes.length} pendente(s): o SPED e o fechamento esperam</Tag> : dados.itens.length ? <Tag color="green">Tudo classificado</Tag> : null}>
-            <p style={{ color: '#94a3b8', marginTop: 0 }}>Os componentes da obra <b>já baixam na finalização da produção</b>: a NF-e da obra lista o produto acabado e não baixa de novo.
-                Classifique cada código uma vez (fica lembrado): <b>Mercadoria do estoque</b> baixa dos lotes mais antigos (PEPS) na data de saída; <b>Produto da obra</b> e
-                {' '}<b>Não controla estoque</b> não baixam. Saldo insuficiente, unidade sem fator e mês fechado ficam pendentes com o motivo — nada é inventado.</p>
-            {resultado && resultado.length > 0 && (
-                <ul style={{ paddingLeft: 18 }} data-resultado-do-estoque="">
-                    {resultado.map((r) => <li key={`${r.nota}.${r.nItem}`}><Tag color={r.status === 'BAIXADO' ? 'green' : r.status === 'NAO_BAIXA' ? 'default' : 'red'}>{r.status === 'BAIXADO' ? 'Baixado' : r.status === 'NAO_BAIXA' ? 'Não baixa' : 'Pendente'}</Tag>NF-e {r.nota}, item {r.nItem} (código {r.codigo}){r.motivo ? `: ${r.motivo}` : ''}</li>)}
-                </ul>
-            )}
-            <Table size="small" pagination={false} rowKey={(i) => `${i.notaId}.${i.nItem}`} dataSource={dados.itens} tableLayout="fixed" locale={{ emptyText: 'Nenhum item de NF-e de saída neste mês' }} columns={[
-                { title: 'NF-e', width: 80, render: (_: unknown, i: ItemDaSaidaNaTela) => `${i.nota.numero}-${i.nota.serie}` },
-                { title: 'Item', width: 48, dataIndex: 'nItem' },
-                { title: 'Código', width: 110, dataIndex: 'codigo', render: (v: string) => <Typography.Text code>{v}</Typography.Text> },
-                { title: 'Descrição', dataIndex: 'descricao' },
-                { title: 'Quantidade', width: 110, render: (_: unknown, i: ItemDaSaidaNaTela) => `${i.quantidade.toLocaleString('pt-BR')} ${i.unidade}` },
-                { title: 'Situação', width: 380, render: (_: unknown, i: ItemDaSaidaNaTela) => {
-                    const k = `${i.notaId}.${i.nItem}`
-                    if (i.situacao !== 'PENDENTE') {
-                        return <span data-situacao={i.situacao}><Tag color={COR_DA_SITUACAO[i.situacao].cor}>{COR_DA_SITUACAO[i.situacao].rotulo}</Tag>{i.classe ? CLASSES_DA_SAIDA[i.classe].rotulo : ''}
-                            {i.item ? ` · ${i.item.descricao}: ${(i.quantidadeNoEstoque ?? 0).toLocaleString('pt-BR')} ${i.item.unidade}` : ''}</span>
-                    }
-                    const e = escolha[k] ?? { classe: i.classe ?? undefined, itemId: i.item?.id }
-                    return (
-                        <div data-situacao="PENDENTE">
-                            <div style={{ color: '#f87171', marginBottom: 4 }}>{i.motivo}</div>
-                            <Space wrap size={4}>
-                                <Select size="small" style={{ width: 190 }} placeholder="Classificar o código" value={e.classe} disabled={!podeEditar || ocupado} data-classe-da-saida={i.codigo}
-                                    options={Object.entries(CLASSES_DA_SAIDA).map(([v, c]) => ({ value: v, label: c.rotulo, title: c.explicacao }))}
-                                    onChange={(v: ClasseDaSaida) => setEscolha({ ...escolha, [k]: { ...e, classe: v } })} />
-                                {e.classe === 'ESTOQUE' && (
-                                    <Select size="small" showSearch optionFilterProp="label" style={{ width: 200 }} placeholder="Item do estoque" value={e.itemId} disabled={!podeEditar || ocupado}
-                                        options={dados.estoque.map((x) => ({ value: x.id, label: `${x.descricao} (${unidades.get(x.id)})` }))} onChange={(v: string) => setEscolha({ ...escolha, [k]: { ...e, itemId: v } })} />
-                                )}
-                                <Button size="small" type="primary" disabled={!podeEditar || ocupado || !onClassificar || !e.classe || (e.classe === 'ESTOQUE' && !e.itemId)}
-                                    onClick={() => onClassificar?.({ codigo: i.codigo, classe: e.classe as ClasseDaSaida, itemId: e.classe === 'ESTOQUE' ? e.itemId ?? null : null, descricao: i.descricao })}>Salvar</Button>
-                            </Space>
-                        </div>
-                    )
-                } },
-            ]} />
-            {pendentes.length > 0 && <Button style={{ marginTop: 8 }} disabled={!podeEditar || ocupado || !onAplicar} onClick={() => onAplicar?.()}>Aplicar de novo os pendentes</Button>}
         </Card>
     )
 }

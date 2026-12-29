@@ -11,16 +11,14 @@
  *  - GERAR: o gerador puro, o validador estrutural, e o histórico (quem, quando, sha256 dos bytes ISO-8859-1, contagem, e o saldo credor a
  *    transportar do ICMS e do IPI, que abre o mês seguinte);
  *  - AS SAÍDAS (dono do produto, 30/12/2026): importar o XML das NF-e emitidas pela empresa (`sped_nota_saida`, migração 20261230000100), listar
- *    as do mês, e declarar (ou desfazer) "Não houve saídas neste mês", com quem e quando. As saídas no estoque (31/12/2026, migração
- *    20261231000100): o item de NF-e de saída ainda não aplicado ao estoque é recusa nomeada no arquivo do mês e no fechamento.
+ *    as do mês, e declarar (ou desfazer) "Não houve saídas neste mês", com quem e quando.
  * Sem a migração, cada leitura diz `estrutura: false` com o aviso nomeado — nunca 500.
  */
 import { createHash } from 'crypto'
 import { supabaseAdmin } from '@/supabase/admin'
 import { ehEstruturaAusente } from '@/utils/pcp/datas-do-pcp'
 import { numeroDoCodigo } from '@/lib/atendimentos-ia/precificacoes-para-o-orcamento-servidor'
-import { lerMovimentacoes, hojeEmSaoPaulo, contarFatosDeSaida } from '@/lib/estoque/estoque-servidor'
-import { pendenciasDeSaida, SaidasSemEstrutura, AVISO_SAIDAS_SEM_ESTRUTURA } from '@/lib/estoque/saidas-no-estoque'
+import { lerMovimentacoes, hojeEmSaoPaulo } from '@/lib/estoque/estoque-servidor'
 import { gerarEfd, ultimoDia, dataDoInventario, type ArquivoEfd, type ConfiguracaoDoSped, type DadosDoSped, type Falta, type ItemDoSped, type ProducaoDoMes, type FechamentoDoSped } from '@/utils/sped/gerador'
 import { validarEfd, type ErroDoArquivo } from '@/utils/sped/validador'
 import { digitos } from '@/utils/sped/formato'
@@ -139,19 +137,11 @@ export async function fecharMes(tenantId: string, userId: string, competencia: s
     if (!ehCompetencia(competencia)) return { recusa: 'Competência inválida (AAAA-MM).' }
     const fim = ultimoDia(competencia)
     if (fim >= hojeEmSaoPaulo()) return { recusa: `O mês ${mesPorExtenso(competencia)} ainda não terminou: o fechamento congela o saldo de ${fim.split('-').reverse().join('/')} e só entra depois desse dia.` }
-    // as NF-e de saída do mês (ou de antes) ainda não aplicadas ao estoque: o saldo congelado ficaria maior que o real (dono do produto, 31/12/2026)
-    let pendentes: Awaited<ReturnType<typeof pendenciasDeSaida>>
-    try { pendentes = await pendenciasDeSaida(tenantId, { ate: fim }) } catch (e) { if (e instanceof SaidasSemEstrutura) return { recusa: AVISO_SAIDAS_SEM_ESTRUTURA }; throw e }
-    if (pendentes.length) {
-        const lista = pendentes.slice(0, 5).map((p) => `NF-e ${p.nota} item ${p.nItem} (código ${p.codigo})`).join('; ')
-        return { recusa: `${pendentes.length} item(ns) de NF-e de saída até ${fim.split('-').reverse().join('/')} ainda não estão no estoque (${lista}${pendentes.length > 5 ? '; …' : ''}): classifique-os em Fiscal › SPED › Saídas do mês antes de fechar, ou o saldo congelado ficaria maior que o real.` }
-    }
     const m = await lerMovimentacoes(tenantId, `${competencia}-01`, fim)
     const contagem = await db().from('estoque_movimento').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).lte('data', fim)
     conferir('estoque_movimento', contagem)
-    const contagemDasSaidas = await contarFatosDeSaida(tenantId, fim)
     const saldos = m.panorama.map((p) => ({ item_id: p.itemId, quantidade: p.final.quantidade, valor: p.final.valor, custo_unitario: p.final.quantidade > 0 ? Math.round((p.final.valor / p.final.quantidade) * 1e6) / 1e6 : null }))
-    const r = await db().rpc('estoque_fechar_mes', { p_tenant: tenantId, p_por: userId, p_competencia: `${competencia}-01`, p_movimentos: Number(contagem.count ?? 0) + contagemDasSaidas, p_saldos: saldos })
+    const r = await db().rpc('estoque_fechar_mes', { p_tenant: tenantId, p_por: userId, p_competencia: `${competencia}-01`, p_movimentos: Number(contagem.count ?? 0), p_saldos: saldos })
     if (r.error) {
         if (ehEstruturaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') throw new SpedSemEstrutura()
         if (r.error.code === '23505') return { recusa: `O mês ${mesPorExtenso(competencia)} já está fechado.` }
@@ -218,19 +208,6 @@ export async function coletarDados(tenantId: string, competencia: string, finali
 
     const entradas = await lerEntradas(tenantId, inicio, fim, itens, impedimentos)
     const saidas = await saidasDoMes(tenantId, competencia, impedimentos)
-    // os itens das NF-e de saída do mês ainda não aplicados ao estoque (sem classificação, sem fator, sem saldo): o K200/H010 ficariam maiores
-    // que o real, e nada é presumido (dono do produto, 31/12/2026)
-    if (saidas.length) {
-        const ONDE_SAIDA = 'Fiscal › SPED › Saídas do mês (os itens no estoque)'
-        try {
-            for (const p of await pendenciasDeSaida(tenantId, { competencia })) {
-                impedimentos.push({ registro: 'K200', campo: 'QTD', oQue: `a NF-e de saída ${p.nota} item ${p.nItem} (código ${p.codigo}, ${p.descricao}) ainda não está no estoque: ${p.motivo}`, onde: ONDE_SAIDA })
-            }
-        } catch (e) {
-            if (!(e instanceof SaidasSemEstrutura)) throw e
-            impedimentos.push({ registro: 'K200', campo: 'QTD', oQue: AVISO_SAIDAS_SEM_ESTRUTURA, onde: ONDE_SAIDA })
-        }
-    }
     const semSaidas = await declaracaoDoMes(tenantId, competencia)
     const apuracaoAnterior = await apuracaoGravada(tenantId, mesAnterior(competencia))
 
@@ -453,7 +430,7 @@ export type ResultadoDaImportacao = { nome: string; status: 'IMPORTADA' | 'DUPLI
 /**
  * Importa os XMLs de saída (o corpo já validado: nome e texto, até 50 por envio): cada um relido pelo leitor seguro, conferido (a empresa é a
  * emitente, autorizada, de saída), e guardado com o sha256 do texto. A mesma chave não entra duas vezes (a já guardada volta DUPLICADA; o banco
- * também recusa pelo UNIQUE); o mês declarado sem saídas recusa (o gatilho). A baixa no estoque é a da rota, depois (`aplicarSaidasImportadas`).
+ * também recusa pelo UNIQUE); o mês declarado sem saídas recusa (o gatilho). Saídas NÃO mexem no estoque.
  */
 export async function importarSaidas(tenantId: string, userId: string, arquivos: Array<{ nome: string; texto: string }>): Promise<ResultadoDaImportacao[]> {
     const cnpj = await cnpjDoTenant(tenantId)
