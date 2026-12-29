@@ -1,5 +1,5 @@
 #!/bin/bash
-# HARNESS da migração 20261229000001 (os juros e a multa por atraso). NÃO TOCA PRODUÇÃO.
+# HARNESS da migração 20261229000001 (a multa por atraso). NÃO TOCA PRODUÇÃO.
 # Base: ../creditos-das-despesas/00_base.sql + as migrações 20261224000001, 20261224000002, 20261228000001, 20261228000002 e 20261228000003.
 #   D  = base + as cinco + esta migração DUAS vezes -> os casos (10_casos.sql);
 #   contraste 1: sem a 20261228000002 e a 20261228000003 (sem o livro) -> a guarda aborta nomeando-o, e nada muda;
@@ -28,7 +28,7 @@ for i in 1 2; do
   OUT=$($P -d $D -v ON_ERROR_STOP=1 -f "$MIG" 2>&1) || { echo "BASE FALHOU: a migracao (vez $i)"; echo "$OUT" | grep -E "ERROR|DETAIL|CONTEXT" | head -4; exit 2; }
 done
 
-intacto() { $P -d $1 -At -c "select count(*) from pg_proc where proname in ('registrar_pagamento_com_acrescimos', 'acrescimos_acompanham_a_conta')"; }
+intacto() { $P -d $1 -At -c "select count(*) from pg_proc where proname in ('registrar_pagamento_com_multa', 'multa_acompanha_a_conta')"; }
 espera() { # $1 banco, $2 frase, $3 nome, $4 o que 'intacto' deve dar, $5 arquivo (opcional)
   local SAI; SAI=$($P -d $1 -v ON_ERROR_STOP=1 -f "${5:-$MIG}" 2>&1)
   if echo "$SAI" | grep -qF "ERROR:  $2" && [ "$(intacto $1)" = "$4" ]; then echo "NOTICE:  ok: $3"
@@ -39,10 +39,10 @@ contrastes() {
 espera $C1 "guarda: falta(m) o livro de creditos (20261228000002)" "contraste 1 — sem o livro de creditos a guarda aborta nomeando-o, e nada muda" 0
 # CONTRASTE 2: lançamento de juros de antes
 $P -d $C2 -c "insert into public.cash_entries (tenant_id, type, amount, origin_type) values ('20e08592-f957-4e72-b7eb-251387e34eb9', 'EXPENSE', 1, 'MULTA_POR_ATRASO')" >/dev/null 2>&1
-espera $C2 "guarda: ja ha lancamento com origin_type JUROS_POR_ATRASO ou MULTA_POR_ATRASO" "contraste 2 — um lancamento de multa de antes aborta na guarda, e nada muda" 0
+espera $C2 "guarda: ja ha lancamento com origin_type MULTA_POR_ATRASO" "contraste 2 — um lancamento de multa de antes aborta na guarda, e nada muda" 0
 # CONTRASTE 3: o REVOKE só de PUBLIC
 local SO; SO=$(mktemp --suffix=.sql)
-sed "s/numeric, date, numeric, numeric) FROM PUBLIC, anon, authenticated;/numeric, date, numeric, numeric) FROM PUBLIC;/" "$MIG" > "$SO"
+sed "s/text, numeric, date, numeric) FROM PUBLIC, anon, authenticated;/text, numeric, date, numeric) FROM PUBLIC;/" "$MIG" > "$SO"
 if cmp -s "$MIG" "$SO"; then echo "ERROR:  FALHOU contraste 3: a linha do REVOKE nao foi achada"; rm -f "$SO"; return; fi
 espera $C3 "verificacao 2: o EXECUTE da funcao" "contraste 3 — o REVOKE so de PUBLIC aborta na verificacao 2 (o privilegio padrao), e nada muda" 0 "$SO"
 rm -f "$SO"

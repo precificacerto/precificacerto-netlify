@@ -419,6 +419,22 @@ describe('a lista "sem documento" e a seção da conta', () => {
         estado.db.cash_entries.push(despesa('10000000-0000-4000-8000-000000000098', { tenant_id: OUTRO }))
         expect((await chamar(conta, 'GET', undefined, { id: '10000000-0000-4000-8000-000000000098' })).status).toBe(404)
     })
+
+    it('o que o "Resumo da parcela" lê da parcela de nota (29/12/2026): o regime e o CBS/IBS destacados da nota inteira; o que a entrada não grava vai nulo', async () => {
+        const NOTA = 'a0000000-0000-4000-8000-0000000000a1'
+        estado.db.cash_entries = [despesa(LUZ1, { amount: 500, installment_number: 1 })]
+        estado.db.estoque_nota_parcela = [{ tenant_id: T, cash_entry_id: LUZ1, nota_id: NOTA }]
+        estado.db.estoque_nota = [{ tenant_id: T, id: NOTA, numero: '555', serie: '1', chave: null, emitida_em: '2027-01-02', data_entrada: '2027-01-02', valor_total: 1000,
+            fornecedor: { cnpj: '77777777000191', razao_social: 'Perfis Ficticios Ltda' } }]
+        estado.db.estoque_nota_financeiro = [{ tenant_id: T, nota_id: NOTA, cbs_destacado: 18, ibs_destacado: 2 }, { tenant_id: OUTRO, nota_id: NOTA, cbs_destacado: 99, ibs_destacado: 99 }]
+        const r = await chamar(conta, 'GET', undefined, { id: LUZ1 })
+        expect(r.status).toBe(200)
+        expect(r.corpo).toMatchObject({ situacao: 'PARCELA_DE_NOTA',
+            resumo: { regime: 'LUCRO_REAL', nota: { valorDosProdutos: null, contidos: {}, porFora: { ipi: null, cbs: 18, ibs: 2 } } } })
+        // a nota sem o CBS destacado: nulo, nunca zero
+        estado.db.estoque_nota_financeiro = [{ tenant_id: T, nota_id: NOTA, cbs_destacado: null, ibs_destacado: 2 }]
+        expect(((await chamar(conta, 'GET', undefined, { id: LUZ1 })).corpo.resumo as { nota: { porFora: unknown } }).nota.porFora).toEqual({ ipi: null, cbs: null, ibs: 2 })
+    })
 })
 
 describe('o aviso de duplicidade (rota)', () => {

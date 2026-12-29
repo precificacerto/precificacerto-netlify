@@ -24,7 +24,8 @@ import { creditosDeDespesaDoLivro, creditosDoLivroPorMes, type CreditoDoLivroNaD
 import type { LivroDoHub } from '@/utils/recalc-expense-config'
 import { ROTULO_DO_TIPO, type TipoDeDocumento } from '@/utils/creditos/credito-da-despesa'
 import type { PedidoDeDocumento, PedidoDeDuplicidade } from '@/utils/creditos/validacao-dos-creditos'
-import { RECUSA_ACRESCIMO_NA_SECAO_CREDITOS, ehAcrescimoPorAtraso } from '@/utils/juros-por-atraso'
+import { RECUSA_MULTA_NA_SECAO_CREDITOS, ehMultaPorAtraso } from '@/utils/multa-por-atraso'
+import type { NotaDoResumo } from '@/utils/resumo-da-parcela'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -65,10 +66,10 @@ export type ResultadoDoRegistro = { ok: true; lancamentos: number; creditos: num
 const TIPO_DO_ANEXO = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png' } as const
 
 export async function registrarDocumento(tenantId: string, userId: string, p: PedidoDeDocumento): Promise<ResultadoDoRegistro> {
-    // os juros e a multa por atraso não geram crédito (dono do produto, 29/12/2026): a conta deles não recebe documento
+    // a multa por atraso não gera crédito (dono do produto, 29/12/2026): a conta dela não recebe documento
     const origem = conferir('cash_entries', await db().from('cash_entries').select('origin_type').eq('tenant_id', tenantId).eq('id', p.contaId).maybeSingle()) as
         { origin_type?: string | null } | null
-    if (ehAcrescimoPorAtraso(origem)) return { ok: false, recusa: RECUSA_ACRESCIMO_NA_SECAO_CREDITOS }
+    if (ehMultaPorAtraso(origem)) return { ok: false, recusa: RECUSA_MULTA_NA_SECAO_CREDITOS }
     let doc: Record<string, unknown>
     if (p.documento.origem === 'ESTOQUE') {
         doc = { estoque_nota_id: p.documento.estoqueNotaId }
@@ -123,6 +124,12 @@ export type SecaoDaConta = {
     documento: { tipo: string; numero: string | null; serie: string | null; chave: string | null; emitenteCnpj: string | null; emitenteNome: string | null; emitidaEm: string | null
         dataEntrada: string | null; valorTotal: number | null; destinacao: string | null; anexoNome: string | null; anexoUrl: string | null } | null
     creditos: CreditoDaConta[]
+    /**
+     * O que o "Resumo da parcela" precisa além do que já está aqui (dono do produto, 29/12/2026): o regime (quem credita o quê) e os valores
+     * da NOTA INTEIRA que a entrada gravou. Hoje a entrada grava, da nota, só o CBS e o IBS destacados (`estoque_nota_financeiro`); o valor dos
+     * produtos (vProd) e o ICMS, PIS, COFINS e IPI destacados não são gravados (só o crédito deles, no livro) e vão nulos: a linha some.
+     */
+    resumo?: { regime: string | null; nota: NotaDoResumo | null }
 }
 
 /** As colunas do crédito que o bloco fiscal antigo grava na própria conta (o que a DRE lê). */
@@ -142,6 +149,10 @@ async function lerSerie(tenantId: string, contaId: string): Promise<Array<Record
     const serie = conferir('cash_entries', await db().from('cash_entries').select(COLUNAS_DA_CONTA).eq('tenant_id', tenantId).eq('type', 'EXPENSE')
         .eq('installment_group_id', conta.installment_group_id).not('is_active', 'is', false).order('installment_number')) as Array<Record<string, unknown>>
     return serie.some((x) => x.id === contaId) ? serie : [conta, ...serie]
+}
+
+async function regimeDo(tenantId: string): Promise<string | null> {
+    return (await lerContextoFiscal(tenantId)).fiscal.regime
 }
 
 export async function lerSecaoDaConta(tenantId: string, contaId: string): Promise<SecaoDaConta | null> {
@@ -169,7 +180,7 @@ export async function lerSecaoDaConta(tenantId: string, contaId: string): Promis
             anexoUrl = s.data?.signedUrl ?? null
         }
         return {
-            situacao: 'DOCUMENTO', parcelas,
+            situacao: 'DOCUMENTO', parcelas, resumo: { regime: await regimeDo(tenantId), nota: null },
             documento: { tipo: String(d.tipo), numero: (d.numero as string | null) ?? null, serie: (d.serie as string | null) ?? null, chave: (d.chave as string | null) ?? null, emitenteCnpj: (d.emitente_cnpj as string | null) ?? null,
                 emitenteNome: (d.emitente_nome as string | null) ?? null, emitidaEm: String(d.emitida_em), dataEntrada: String(d.data_entrada),
                 valorTotal: d.valor_total === null ? null : num(d.valor_total), destinacao: String(d.destinacao), anexoNome: (d.anexo_nome as string | null) ?? null, anexoUrl },
@@ -183,8 +194,12 @@ export async function lerSecaoDaConta(tenantId: string, contaId: string): Promis
         const f = n.fornecedor as { cnpj: string; razao_social: string }
         const daEntrada = (conferir('credito_lancamento', await db().from('credito_lancamento').select(COLUNAS_DO_LIVRO).eq('tenant_id', tenantId).eq('estoque_nota_id', notaId)
             .eq('momento', 'ENTRADA')) as Array<Record<string, unknown>>).map(credito)
+        const fin = conferir('estoque_nota_financeiro', await db().from('estoque_nota_financeiro').select('cbs_destacado, ibs_destacado').eq('tenant_id', tenantId)
+            .eq('nota_id', notaId).maybeSingle()) as { cbs_destacado: unknown; ibs_destacado: unknown } | null
+        const ouNulo = (v: unknown) => (v === null || v === undefined ? null : num(v))
+        const nota: NotaDoResumo = { valorDosProdutos: null, contidos: {}, porFora: { ipi: null, cbs: ouNulo(fin?.cbs_destacado), ibs: ouNulo(fin?.ibs_destacado) } }
         return {
-            situacao: lig ? 'NOTA_DE_MATERIAL' : 'PARCELA_DE_NOTA', parcelas,
+            situacao: lig ? 'NOTA_DE_MATERIAL' : 'PARCELA_DE_NOTA', parcelas, resumo: { regime: await regimeDo(tenantId), nota },
             documento: { tipo: 'NFE', numero: String(n.numero), serie: String(n.serie), chave: (n.chave as string | null) ?? null, emitenteCnpj: f.cnpj, emitenteNome: f.razao_social,
                 emitidaEm: String(n.emitida_em), dataEntrada: String(n.data_entrada), valorTotal: n.valor_total === null ? null : num(n.valor_total), destinacao: null, anexoNome: null, anexoUrl: null },
             creditos: [...daEntrada, ...creditos],

@@ -1,47 +1,57 @@
 #!/usr/bin/env python3
-"""Mutações do CÓDIGO novo dos juros e da multa por atraso (29/12/2026): cada troca tem de derrubar uma das suítes do seu grupo. Restaura o arquivo depois
+"""Mutações do CÓDIGO novo da multa por atraso e do resumo da parcela (29/12/2026): cada troca tem de derrubar uma das suítes do seu grupo. Restaura o arquivo depois
 de cada uma; o trecho que não aparece exatamente uma vez aborta com código 3 antes de rodar suíte (mutacao-que-nao-se-aplica.md). Roda SOZINHO,
 numa worktree própria (mutacao-na-arvore-de-trabalho.md): o caminho do repositório é o da cópia deste arquivo. Uso: python3 mutacoes-do-codigo.py [K1 K2 ...]."""
 import subprocess, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[3]
 T = 'src/utils/__tests__/'
-T1 = [T+'juros-por-atraso.test.ts']; T2 = [T+'juros-por-atraso-tela.test.tsx']; T3 = [T+'o-payload-da-baixa.test.ts']
-JA = 'src/utils/juros-por-atraso.ts'; RT = 'src/pages/api/cash-entries/pagamento-com-acrescimos.ts'; SV = 'src/lib/creditos/creditos-servidor.ts'
-CJ = 'src/components/cashflow/campos-dos-acrescimos.component.tsx'; CC = 'src/constants/cashier-category.ts'; ER = 'src/constants/expense-categories-by-regime.ts'
-SB = 'src/constants/expense-setup-blocks.ts'
+T1 = [T+'multa-por-atraso.test.ts']; T2 = [T+'multa-por-atraso-tela.test.tsx']; T3 = [T+'o-payload-da-baixa.test.ts']; T4 = [T+'resumo-da-parcela.test.ts']
+T5 = [T+'creditos-das-despesas.test.ts']
+MA = 'src/utils/multa-por-atraso.ts'; RT = 'src/pages/api/cash-entries/pagamento-com-multa.ts'; SV = 'src/lib/creditos/creditos-servidor.ts'
+CM = 'src/components/cashflow/campo-da-multa.component.tsx'; CC = 'src/constants/cashier-category.ts'; ER = 'src/constants/expense-categories-by-regime.ts'
+SB = 'src/constants/expense-setup-blocks.ts'; RP = 'src/utils/resumo-da-parcela.ts'
 M = [
- ('K1 os dois vazios vao a rota', JA, T1, "if ((juros === null && multa === null) || !aceitaAcrescimos(conta)) return", "if (!aceitaAcrescimos(conta)) return"),
- ('K2 zero conta como acrescimo', JA, T1, "if (!Number.isFinite(n) || n <= 0) return null", "if (!Number.isFinite(n) || n < 0) return null"),
- ('K3 a conta de acrescimo recebe acrescimos', JA, T1+T2, "return !ehAcrescimoPorAtraso(e) && e.origin_type !== 'ESTORNO'", "return e.origin_type !== 'ESTORNO'"),
- ('K4 a receita recebe acrescimos', JA, T1+T2, "if (!e || e.type !== 'EXPENSE' || e.is_active === false || e.reversed_at) return false", "if (!e || e.is_active === false || e.reversed_at) return false"),
- ('K5 os juros entram no valor da parcela', JA, T1, "valor: baixa.corrigirValor ? baixa.corrigirValor.para : null,", "valor: baixa.corrigirValor ? baixa.corrigirValor.para + (juros ?? 0) : null,"),
- ('K6 o vencimento recebe a data do pagamento', JA, T1, "vencimento: baixa.reagendar ? baixa.reagendar.para : null,", "vencimento: baixa.reagendar ? baixa.reagendar.para : baixa.pagoEm,"),
- ('K7 a data no futuro passa', JA, T1, "    if (c.pagoEm > hoje) return", "    if (false) return"),
- ('K8 o corpo aceita o tenant', JA, T1, "const permitidos = ['contaId', 'pagoEm', 'forma', 'valor', 'vencimento', 'juros', 'multa']", "const permitidos = ['contaId', 'pagoEm', 'forma', 'valor', 'vencimento', 'juros', 'multa', 'tenant_id']"),
- ('K9 meio centavo passa', JA, T1, "v > 0 && centavos(v))", "v > 0)"),
- ('K10 o atraso com o sinal trocado', JA, T1+T2, "return Math.round((b - a) / 86_400_000)", "return Math.round((a - b) / 86_400_000)"),
- ('K11 outra categoria dos juros', JA, T1, "export const CATEGORIA_DOS_JUROS = CATEGORIA_JUROS", "export const CATEGORIA_DOS_JUROS = 'Juros e multas'"),
- ('K12 outro grupo', JA, T1, "export const GRUPO_DOS_ACRESCIMOS = 'DESPESA_FINANCEIRA'", "export const GRUPO_DOS_ACRESCIMOS = 'DESPESA_VARIAVEL'"),
- ('K13 o caminho sem acrescimo perde o payload de sempre', JA, T1+T3, "return { caminho: 'DIRETO', payload: montarPayloadDaBaixa(baixa) }", "return { caminho: 'DIRETO', payload: { paid_date: baixa.pagoEm } }"),
- ('K14 a multa some do corpo', JA, T1, "            juros,\n            multa,\n", "            juros,\n            multa: null,\n"),
- ('K15 os dois vazios passam na rota', JA, T1, "    if ((c.juros ?? null) === null && (c.multa ?? null) === null) return", "    if (false) return"),
- ('K16 a multa invalida passa', JA, T1, "    if (!acrescimoValido(c.multa)) return", "    if (false) return"),
- ('K17 a recusa duplicada vira 500', RT, T1, "if (codigo === '22023' || codigo === '23505') return", "if (codigo === '22023') return"),
- ('K18 sem a migracao vira 500', RT, T1, "if (codigo === 'PGRST202' || codigo === '42883') return", "if (false) return"),
- ('K19 o tenant do corpo', RT, T1, "            p_tenant: caller.tenant_id,", "            p_tenant: 'x',"),
- ('K20 a multa nao vai a funcao', RT, T1, "            p_multa: p.multa,", "            p_multa: null,"),
- ('K21 o acrescimo recebe documento', SV, T1, "    if (ehAcrescimoPorAtraso(origem)) return", "    if (false) return"),
- ('K22 a multa recebe documento', JA, T1+T2, "export const ORIGENS_DOS_ACRESCIMOS = [ORIGEM_DOS_JUROS, ORIGEM_DA_MULTA] as const", "export const ORIGENS_DOS_ACRESCIMOS = [ORIGEM_DOS_JUROS] as const"),
- ('K23 a conta de acrescimo mostra os campos', CJ, T2, "    if (ehAcrescimoPorAtraso(conta)) {", "    if (false) {"),
- ('K24 os acrescimos ja lancados somem', CJ, T2, "    if (jaLancados && jaLancados.length > 0) {", "    if (false) {"),
- ('K25 apagar o campo grava zero', CJ, T2, "onChange={(v) => props.onChange(v === null || v === undefined ? null : Number(v))}", "onChange={(v) => props.onChange(v === null || v === undefined ? 0 : Number(v))}"),
- ('K26 o atraso some da tela', CJ, T2, "            {atraso && <div", "            {false && <div"),
- ('K27 a multa no campo dos juros', CJ, T2, "<CampoEmReais rotulo={ROTULO_DO_CAMPO_DE_MULTA} valor={multa} onChange={onMulta} />", "<CampoEmReais rotulo={ROTULO_DO_CAMPO_DE_MULTA} valor={multa} onChange={onJuros} />"),
- ('K28 a multa no catalogo em outro grupo', CC, T1, "value: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' satisfies ExpenseGroupKey }", "value: 'Multa por atraso', group: 'DESPESA_VARIAVEL' satisfies ExpenseGroupKey }"),
- ('K29 a multa fora da lista do Simples no caixa', CC, T1, "  { category: 'Juros', group: 'DESPESA_FINANCEIRA' },\n  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },\n", "  { category: 'Juros', group: 'DESPESA_FINANCEIRA' },\n"),
- ('K30 a multa fora do bloco de configuracao', SB, T1, "  { key: 'JUROS', label: 'Juros', expense_group: 'DESPESA_FINANCEIRA' },\n  { key: 'MULTA_POR_ATRASO', label: 'Multa por atraso', expense_group: 'DESPESA_FINANCEIRA' },\n  { key: 'TAXAS_CARTAO', label: 'Taxas Cartão'", "  { key: 'JUROS', label: 'Juros', expense_group: 'DESPESA_FINANCEIRA' },\n  { key: 'TAXAS_CARTAO', label: 'Taxas Cartão'"),
- ('K31 a multa fora da lista generica', ER, T1, "  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },\n  { category: 'Taxas Cartão'", "  { category: 'Taxas Cartão'"),
- ('K32 a multa fora da lista do Simples', ER, T1, "  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },\n  { category: 'Taxas cartão'", "  { category: 'Taxas cartão'"),
+ ('K1 multa vazia vai a rota', MA, T1, "if (valorDaMulta === null || !aceitaMulta(conta)) return", "if (!aceitaMulta(conta)) return"),
+ ('K2 zero conta como multa', MA, T1, "if (!Number.isFinite(n) || n <= 0) return null", "if (!Number.isFinite(n) || n < 0) return null"),
+ ('K3 a conta de multa recebe multa', MA, T1+T2, "return !ehMultaPorAtraso(e) && e.origin_type !== 'ESTORNO'", "return e.origin_type !== 'ESTORNO'"),
+ ('K4 a receita recebe multa', MA, T1+T2, "if (!e || e.type !== 'EXPENSE' || e.is_active === false || e.reversed_at) return false", "if (!e || e.is_active === false || e.reversed_at) return false"),
+ ('K5 a multa entra no valor da parcela', MA, T1, "valor: baixa.corrigirValor ? baixa.corrigirValor.para : null,", "valor: baixa.corrigirValor ? baixa.corrigirValor.para + valorDaMulta : null,"),
+ ('K6 o vencimento recebe a data do pagamento', MA, T1, "vencimento: baixa.reagendar ? baixa.reagendar.para : null,", "vencimento: baixa.reagendar ? baixa.reagendar.para : baixa.pagoEm,"),
+ ('K7 a data no futuro passa', MA, T1, "    if (c.pagoEm > hoje) return", "    if (false) return"),
+ ('K8 o corpo aceita os juros', MA, T1, "const permitidos = ['contaId', 'pagoEm', 'forma', 'valor', 'vencimento', 'multa']", "const permitidos = ['contaId', 'pagoEm', 'forma', 'valor', 'vencimento', 'multa', 'juros']"),
+ ('K9 meio centavo passa', MA, T1, "c.multa <= 0 || !centavos(c.multa)) {", "c.multa <= 0) {"),
+ ('K10 o atraso com o sinal trocado', MA, T1+T2, "return Math.round((b - a) / 86_400_000)", "return Math.round((a - b) / 86_400_000)"),
+ ('K11 o caminho sem multa perde o payload de sempre', MA, T1+T3, "return { caminho: 'DIRETO', payload: montarPayloadDaBaixa(baixa) }", "return { caminho: 'DIRETO', payload: { paid_date: baixa.pagoEm } }"),
+ ('K12 a recusa duplicada vira 500', RT, T1, "if (codigo === '22023' || codigo === '23505') return", "if (codigo === '22023') return"),
+ ('K13 sem a migracao vira 500', RT, T1, "if (codigo === 'PGRST202' || codigo === '42883') return", "if (false) return"),
+ ('K14 o tenant do corpo', RT, T1, "            p_tenant: caller.tenant_id,", "            p_tenant: 'x',"),
+ ('K15 a multa recebe documento', SV, T1, "    if (ehMultaPorAtraso(origem)) return", "    if (false) return"),
+ ('K16 a conta de multa mostra o campo', CM, T2, "    if (ehMultaPorAtraso(conta)) {", "    if (false) {"),
+ ('K17 a multa ja lancada some', CM, T2, "    if (jaLancadas && jaLancadas.length > 0) {", "    if (false) {"),
+ ('K18 apagar o campo grava zero', CM, T2, "onChange={(v) => onMulta(v === null || v === undefined ? null : Number(v))}", "onChange={(v) => onMulta(v === null || v === undefined ? 0 : Number(v))}"),
+ ('K19 o atraso some da tela', CM, T2, "            {atraso && <div", "            {false && <div"),
+ ('K20 a multa no catalogo em outro grupo', CC, T1, "value: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' satisfies ExpenseGroupKey }", "value: 'Multa por atraso', group: 'DESPESA_VARIAVEL' satisfies ExpenseGroupKey }"),
+ ('K21 a multa fora da lista do Simples no caixa', CC, T1, "  { category: 'Juros', group: 'DESPESA_FINANCEIRA' },\n  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },\n", "  { category: 'Juros', group: 'DESPESA_FINANCEIRA' },\n"),
+ ('K22 a multa fora do bloco de configuracao', SB, T1, "  { key: 'JUROS', label: 'Juros', expense_group: 'DESPESA_FINANCEIRA' },\n  { key: 'MULTA_POR_ATRASO', label: 'Multa por atraso', expense_group: 'DESPESA_FINANCEIRA' },\n  { key: 'TAXAS_CARTAO', label: 'Taxas Cartão'", "  { key: 'JUROS', label: 'Juros', expense_group: 'DESPESA_FINANCEIRA' },\n  { key: 'TAXAS_CARTAO', label: 'Taxas Cartão'"),
+ ('K23 a multa fora da lista generica', ER, T1, "  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },\n  { category: 'Taxas Cartão'", "  { category: 'Taxas Cartão'"),
+ ('K24 a multa fora da lista do Simples', ER, T1, "  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },\n  { category: 'Taxas cartão'", "  { category: 'Taxas cartão'"),
+ # o resumo da parcela
+ ('K25 o rateio em partes iguais', RP, T4, "return fatiasPorParcela(valorDaNota, ordem.map((p) => p.valor))[i] ?? 0", "return fatiasPorParcela(valorDaNota, ordem.map(() => 1))[i] ?? 0"),
+ ('K26 o rateio fora da ordem do livro', RP, T4, "    const ordem = ordemDoLivro(parcelas)\n", "    const ordem = [...parcelas]\n"),
+ ('K27 o total pago sem a multa', RP, T4+T2, "valor: c2(valorDaParcela + (multa ?? 0)), tipo: 'total' }", "valor: valorDaParcela, tipo: 'total' }"),
+ ('K28 o custo liquido sem os creditos', RP, T4+T2, "    const custo = c2(valorDaParcela - creditos)", "    const custo = valorDaParcela"),
+ ('K29 o Simples credita', RP, T4, "if (creditaveis.has(t)) porTributo.set(t, c2((porTributo.get(t) ?? 0) + v))", "porTributo.set(t, c2((porTributo.get(t) ?? 0) + v))"),
+ ('K30 o estornado abate', RP, T4, "if (c.status === 'ESTORNADO' || !(t in ROTULO)) continue", "if (!(t in ROTULO)) continue"),
+ ('K31 o CBS de outra parcela entra', RP, T4+T2, "            if (c.lancamento !== e.parcelaId) continue\n", "\n"),
+ ('K32 o ano de teste abate', RP, T4, "            if (c.anoTeste) { anoDeTeste = c2(anoDeTeste + c.valor); continue }\n", "\n"),
+ ('K33 a entrada inteira em cada parcela', RP, T4+T2, "        const v = fatia(x.valor)\n", "        const v = x.valor\n"),
+ ('K34 sem documento mostra creditos', RP, T4+T2, "    if (!e.comDocumento) {", "    if (false) {"),
+ ('K35 o rotulo apropriado sem a data', RP, T4, "situacaoDaLiquidacao.set(t, c.status === 'APROPRIADO' && c.competencia ? rotuloCbsIbsApropriado(c.competencia) : ROTULO_CBS_IBS_A_APROPRIAR)", "situacaoDaLiquidacao.set(t, ROTULO_CBS_IBS_A_APROPRIAR)"),
+ ('K36 o centavo do arredondamento vira outros', RP, T4, "        if (Math.abs(sobra) > 0 && Math.abs(sobra) <= CENTAVOS_DO_ARREDONDAMENTO) porDentro = c2(porDentro + sobra)\n", "\n"),
+ ('K37 o por dentro ignora o por fora', RP, T4+T2, ": c2(valorDaParcela - somaFora)\n", ": valorDaParcela\n"),
+ ('K38 o servidor nao le o destacado', SV, T5, "porFora: { ipi: null, cbs: ouNulo(fin?.cbs_destacado), ibs: ouNulo(fin?.ibs_destacado) }", "porFora: { ipi: null, cbs: null, ibs: ouNulo(fin?.ibs_destacado) }"),
+ ('K39 o destacado ausente vira zero', SV, T5, "const ouNulo = (v: unknown) => (v === null || v === undefined ? null : num(v))", "const ouNulo = (v: unknown) => num(v)"),
+ ('K40 o destacado de outra empresa', SV, T5, "select('cbs_destacado, ibs_destacado').eq('tenant_id', tenantId)\n", "select('cbs_destacado, ibs_destacado')\n"),
 ]
 SO = sys.argv[1:]
 lista = [m for m in M if not SO or m[0].split(' ')[0] in SO]
