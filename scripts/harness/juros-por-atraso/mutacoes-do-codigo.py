@@ -49,9 +49,9 @@ M = [
  ('K35 o rotulo apropriado sem a data', RP, T4, "situacaoDaLiquidacao.set(t, c.status === 'APROPRIADO' && c.competencia ? rotuloCbsIbsApropriado(c.competencia) : ROTULO_CBS_IBS_A_APROPRIAR)", "situacaoDaLiquidacao.set(t, ROTULO_CBS_IBS_A_APROPRIAR)"),
  ('K36 o centavo do arredondamento vira outros', RP, T4, "        if (Math.abs(sobra) > 0 && Math.abs(sobra) <= CENTAVOS_DO_ARREDONDAMENTO) porDentro = c2(porDentro + sobra)\n", "\n"),
  ('K37 o por dentro ignora o por fora', RP, T4+T2, ": c2(valorDaParcela - somaFora)\n", ": valorDaParcela\n"),
- ('K38 o servidor nao le o destacado', SV, T5, "porFora: { ipi: null, cbs: ouNulo(fin?.cbs_destacado), ibs: ouNulo(fin?.ibs_destacado) }", "porFora: { ipi: null, cbs: null, ibs: ouNulo(fin?.ibs_destacado) }"),
+ ('K38 o servidor nao le o destacado', SV, T5, "cbs: ouNulo(fin?.cbs_destacado)", "cbs: null"),  # reapontada: o #645 reescreveu a linha (o porFora le o IPI)
  ('K39 o destacado ausente vira zero', SV, T5, "const ouNulo = (v: unknown) => (v === null || v === undefined ? null : num(v))", "const ouNulo = (v: unknown) => num(v)"),
- ('K40 o destacado de outra empresa', SV, T5, "select('cbs_destacado, ibs_destacado').eq('tenant_id', tenantId)\n", "select('cbs_destacado, ibs_destacado')\n"),
+ ('K40 o destacado de outra empresa', SV, T5, "from('estoque_nota_financeiro').select(cols).eq('tenant_id', tenantId)", "from('estoque_nota_financeiro').select(cols)"),  # reapontada: o #645 trouxe o ler(cols)
  # o valor alterado à mão (dono do produto, 29/12/2026: o crédito acompanha a nota)
  ('K41 o total pago ignora o digitado', RP, T4+T2, "valor: c2(pago + (multa ?? 0)), tipo: 'total' }", "valor: c2(valorDaParcela + (multa ?? 0)), tipo: 'total' }"),
  ('K42 o aviso nao aparece', RP, T4+T2, "    if (digitado === original) return null\n", "    return null\n"),

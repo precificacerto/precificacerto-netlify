@@ -54,6 +54,10 @@ M = [
  ('C10 o VL_RED_BC zerado', C, EF, "                if (/^(20|70)$/.test(it.cst)) g.red +=", "                if (false) g.red +="),
  ('C11 a serie sem tres posicoes', C, EF+RT, "n.serie.padStart(3, '0')", "n.serie"),
  ('C12 a IE ISENTO no 0150', C, EF, "(p.ie ?? '').toUpperCase() === 'ISENTO' ? ''", "false ? ''"),
+ # o PVA 6.2.1 (29/12/2026): o CST_IPI da entrada com crédito
+ ('C13 o CST_IPI do fornecedor na entrada', C, EF+RT, "creditaIpi ? CST_IPI_ENTRADA_COM_CREDITO : ''", "creditaIpi ? (it.cstIpi ?? '') : ''"),
+ ('C14 o CST do fornecedor que nao e 50 passa', C, EF, "            else if (creditaIpi && it.cstIpi !== CST_IPI_SAIDA_TRIBUTADA) falta(", "            else if (false) falta("),
+ ('C15 o CST_IPI sem credito escrito', C, EF, "creditaIpi ? CST_IPI_ENTRADA_COM_CREDITO : ''", "CST_IPI_ENTRADA_COM_CREDITO"),
  ('N1 a origem do item nao e lida', NX, RT, "origemDoItem[n] = textoEm(icms?.filhos[0] ?? null, 'orig')", "origemDoItem[n] = null"),
  ('N2 o municipio do emitente nao e lido', NX, RT, "codMun: textoEm(end, 'cMun')", "codMun: null"),
  ('D1 o CPF sem digito', D, EF+RT, "    return dv(9) === Number(d[9]) && dv(10) === Number(d[10])", "    return true"),
