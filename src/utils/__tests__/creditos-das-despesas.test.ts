@@ -426,7 +426,8 @@ describe('a lista "sem documento" e a seção da conta', () => {
         estado.db.estoque_nota_parcela = [{ tenant_id: T, cash_entry_id: LUZ1, nota_id: NOTA }]
         estado.db.estoque_nota = [{ tenant_id: T, id: NOTA, numero: '555', serie: '1', chave: null, emitida_em: '2027-01-02', data_entrada: '2027-01-02', valor_total: 1000,
             fornecedor: { cnpj: '77777777000191', razao_social: 'Perfis Ficticios Ltda' } }]
-        estado.db.estoque_nota_financeiro = [{ tenant_id: T, nota_id: NOTA, cbs_destacado: 18, ibs_destacado: 2 }, { tenant_id: OUTRO, nota_id: NOTA, cbs_destacado: 99, ibs_destacado: 99 }]
+        // a linha de OUTRA empresa vem primeiro: só o filtro do tenant a tira
+        estado.db.estoque_nota_financeiro = [{ tenant_id: OUTRO, nota_id: NOTA, cbs_destacado: 99, ibs_destacado: 99 }, { tenant_id: T, nota_id: NOTA, cbs_destacado: 18, ibs_destacado: 2 }]
         const r = await chamar(conta, 'GET', undefined, { id: LUZ1 })
         expect(r.status).toBe(200)
         expect(r.corpo).toMatchObject({ situacao: 'PARCELA_DE_NOTA',
