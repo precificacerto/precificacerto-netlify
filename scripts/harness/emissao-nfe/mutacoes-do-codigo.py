@@ -9,10 +9,10 @@ R = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(R / 'scripts/harness'))
 from trecho_unico import exigir_trecho_unico  # noqa: E402
 T = 'src/utils/__tests__/'
-PU = [T+'nfe-rascunho.test.ts']; XS = [T+'nfe-xsd.test.ts']; RT = [T+'nfe-rotas.test.ts']; TL = [T+'nfe-tela.test.tsx']
+PU = [T+'nfe-rascunho.test.ts']; FP = [T+'nfe-faturamento-parcial.test.ts']; XS = [T+'nfe-xsd.test.ts']; RT = [T+'nfe-rotas.test.ts']; TL = [T+'nfe-tela.test.tsx']
 RA = 'src/utils/nfe/rascunho-da-nfe.ts'; X = 'src/utils/nfe/xml-da-nfe.ts'; EM = 'src/utils/nfe/emissor.ts'; VA = 'src/utils/nfe/validacao-da-nfe.ts'
 SV = 'src/lib/nfe/nfe-servidor.ts'; PO = 'src/lib/nfe/rota-da-nfe.ts'; DA = 'src/page-parts/fiscal/danfe-rascunho.component.tsx'
-TE = 'src/page-parts/fiscal/notas-de-saida.component.tsx'; LV = 'src/page-parts/shared/lista-de-vendas.component.tsx'
+FA = 'src/utils/nfe/faturamento-da-nota.ts'; TE = 'src/page-parts/fiscal/notas-de-saida.component.tsx'; LV = 'src/page-parts/shared/lista-de-vendas.component.tsx'
 M = [
  ('R1 o ICMS recalculado em vez de lido', RA, PU, "vICMS: r2(linha.amount) } }", "vICMS: r2(linha.base * 0.18) } }"),
  ('R2 a base do ICMS sem o arredondamento ao centavo', RA, PU, "icms = { grupo: 'ICMS00', orig: orig ?? 0, cst: '00', vBC: r2(linha.base),", "icms = { grupo: 'ICMS00', orig: orig ?? 0, cst: '00', vBC: linha.base + 0.004,"),
@@ -28,7 +28,7 @@ M = [
  ('R12 o IBS/CBS ausente sem pendência', RA, PU, "if (!linhaIbs && it.tributos !== null) add(", "if (false) add("),
  ('R13 a conferência base × alíquota desligada', RA, PU, "if (!a.fecha) add(", "if (false) add("),
  ('R14 o total da nota sem o IPI', RA, PU, "const vNF = r2(vProd - vDesc + vFrete + vOutro + vIPI)", "const vNF = r2(vProd - vDesc + vFrete + vOutro)"),
- ('R15 a soma das parcelas não conferida', RA, PU, "else if (itens.length && somaParcelas !== vNF) add(", "else if (false) add("),
+ ('R15 a soma das parcelas não conferida', RA, PU, "else if (itens.length && !parcial && somaParcelas !== vNF) {", "else if (false) {"),
  ('R16 PRONTA com pendência', RA, PU, "(pendencias.length === 0 ? 'PRONTA' : 'RASCUNHO')", "('PRONTA')"),
  ('R17 o boleto como dinheiro', RA, PU, "BOLETO: { tPag: '15', xPag: null }", "BOLETO: { tPag: '01', xPag: null }"),
  ('R18 o FOB/CIF trocados', RA, PU, "v.modoFrete === 'CIF' ? 0 : v.modoFrete === 'FOB' ? 1 : null", "v.modoFrete === 'CIF' ? 1 : v.modoFrete === 'FOB' ? 0 : null"),
@@ -53,15 +53,48 @@ M = [
  ('S1 a venda de outro tenant lida', SV, RT, "        .eq('tenant_id', tenantId).eq('id', saleId).maybeSingle()) as Record<string, unknown> | null\n    // a venda de outra empresa", "        .eq('id', saleId).maybeSingle()) as Record<string, unknown> | null\n    // a venda de outra empresa"),
  ('S2 o rascunho de outro tenant lido', SV, RT, "const l = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').select(COLUNAS).eq('tenant_id', tenantId).eq('id', id).maybeSingle())", "const l = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').select(COLUNAS).eq('id', id).maybeSingle())"),
  ('S3 a parcela estornada entra', SV, RT, "filter((c) => c.is_active !== false && !c.reversal_of_entry_id && c.due_date)", "filter((c) => !!c.due_date)"),
- ('S4 dois rascunhos abertos da mesma venda', SV, RT, "    if (aberto) return lerRascunho(tenantId, aberto.id)\n", "\n"),
+ ('S4 a segunda nota da venda devolve a primeira (o "um rascunho por venda" de volta)', SV, RT, "    const escolhas: EscolhasDoRascunho = { itens: escolhaInicialDosItens(dados.venda.itens) }\n", "    if (notas.length) return lerRascunho(tenantId, notas[0].id)\n    const escolhas: EscolhasDoRascunho = { itens: escolhaInicialDosItens(dados.venda.itens) }\n"),
  ('S5 a estrutura ausente vira 500', SV, RT, "        if (ehEstruturaAusente(r.error)) throw new NfeSemEstrutura()\n", "\n"),
- ('S6 o rascunho escreve no estoque', SV, RT, "    const escolhas: EscolhasDoRascunho = {}\n    const r = conferir(", "    const escolhas: EscolhasDoRascunho = {}\n    await db().from('estoque_movimento').insert({ tenant_id: tenantId })\n    const r = conferir("),
+ ('S6 o rascunho escreve no estoque', SV, RT, "    const escolhas: EscolhasDoRascunho = { itens: escolhaInicialDosItens(dados.venda.itens) }\n", "    const escolhas: EscolhasDoRascunho = { itens: escolhaInicialDosItens(dados.venda.itens) }\n    await db().from('estoque_movimento').insert({ tenant_id: tenantId })\n"),
+ ('S7 a edição manual sem histórico', SV, RT, "...(quem ? { historico } : {})", "...({})"),
+ ('S8 o saldo sem as outras notas', SV, RT, "    return contextoDaVenda(await notasDaVenda(tenantId, String(l.sale_id)), esta)", "    return { esta, outras: [] }"),
+ ('S9 a nota descartada segura o saldo', SV, RT, "const OCUPAM_O_SALDO = ['RASCUNHO', 'PRONTA', 'EMITIDA']", "const OCUPAM_O_SALDO = ['RASCUNHO', 'PRONTA', 'EMITIDA', 'DESCARTADA']"),
+ ('S10 a nota escreve na venda', SV, RT, "    await reconferirAsOutras(tenantId, saleId, id)\n    return abrir(tenantId, r)\n}\n\n/** Emitir", "    await db().from('sales').update({ final_value: 0 }).eq('id', saleId).select('id').single()\n    await reconferirAsOutras(tenantId, saleId, id)\n    return abrir(tenantId, r)\n}\n\n/** Emitir"),
+ ('F1 sem o resíduo na nota que fecha', FA, FP, "    if (fecha) return (c - outras", "    if (false) return (c - outras"),
+ ('F2 a ordem de criação ignorada (todas fecham)', FA, FP, "participantes.every((o) => depois(contexto.esta, o))", "true"),
+ ('F3 o total inteiro em vez do proporcional', FA, FP, "    return Math.round(c * q4(q) / Q) / 100", "    return c / 100"),
+ ('F4 passar do saldo sem aviso', FA, FP+RT, "else if (q4(q) > q4(saldoAntes)) avisos.push(", "else if (false) avisos.push("),
+ ('F5 passar do saldo vira pendência (bloqueio)', FA, FP+RT, "avisos.push({ campo: 'quantidade', oQue: `a nota leva", "pend.push({ campo: 'quantidade', oQue: `a nota leva"),
+ ('F6 o valor manual sem motivo aplicado', FA, FP, "if (!(ajV.motivo ?? '').trim()) pend.push(", "if (false) pend.push("),
+ ('F7 a divergência base × alíquota calada', FA, FP, "if (Math.abs(centavos(calculado) - centavos(valor)) > 1) {", "if (false) {"),
+ ('F8 a alíquota nova não recalcula o valor', FA, FP+RT, "tocouBaseOuAliquota || !atual ? calculado : atual.amount", "atual ? atual.amount : calculado"),
+ ('F9 o item excluído vai na nota', FA, FP+XS, "const excluido = escolha?.excluido === true", "const excluido = false"),
+ ('F10 a nota nova não leva a quantidade cheia', FA, FP+RT, "if (!it.serviceId) out[it.saleItemId] = { quantidade: it.quantidade }", "if (!it.serviceId) out[it.saleItemId] = { quantidade: 1 }"),
+ ('F11 o ajuste desfeito some do histórico', FA, FP, "else if (va && !vd) out.push(", "else if (false) out.push("),
+ ('F12 o desconto inteiro em toda nota', FA, FP, "desconto: it.desconto === null ? null : parte(it.desconto)", "desconto: it.desconto"),
+ ('F13 as outras notas não contam no saldo', FA, FP, ".filter((o) => q4(o.q) > 0)", ".filter(() => false)"),
+ ('F14 o tributo ausente não entra à mão', FA, FP, "        if (atual) tributos[tributos.indexOf(atual)] = novo\n        else tributos.push(novo)", "        if (atual) tributos[tributos.indexOf(atual)] = novo"),
+ ('R24 o tributo manual que não fecha vira pendência', RA, FP, "if (!a.fecha && !manuais.has(rotulo)) add(", "if (!a.fecha) add("),
+ ('R25 a nota parcial comparada ao total da venda', RA, FP, "if (v.valorFinal !== null && itens.length && !parcial && r2(v.valorFinal) !== vNF) {", "if (v.valorFinal !== null && itens.length && r2(v.valorFinal) !== vNF) {"),
+ ('R26 a nota parcial com as duplicatas da venda inteira', RA, FP+XS, "const cobr = parcelas.length && !parcial", "const cobr = parcelas.length"),
+ ('R27 a nota inteira com edição manual: total diferente vira pendência', RA, FP, "if (manualNaNota) avisar('Totais', 'vNF'", "if (false) avisar('Totais', 'vNF'"),
+ ('R28 a soma das notas divergente sem aviso', RA, FP, "if ((dv || di) && outras.some((x) => x.valor || x.impostos)) {", "if (false) {"),
+ ('R29 o vProd recalculado sem a proporção', RA, FP, "        const vProd = prep.vProd\n", "        const vProd = r2(it.valorUnitario * it.quantidade) + 0.01\n"),
+ ('V3 o ajuste sem motivo aceito', VA, FP+RT, "typeof v === 'string' && v.trim().length >= 3 && v.length <= 200 ? { valor: v.trim() }", "true ? { valor: String(v ?? '') }"),
+ ('V4 os itens descartados da entrada', VA, FP+RT, "if (itens.valor) out.itens = itens.valor", "if (false) out.itens = itens.valor"),
+ ('V5 a quantidade com 10 casas aceita', VA, FP, "const q = valorEm(o.quantidade, `itens.${id}.quantidade`, 1e9, 4)", "const q = valorEm(o.quantidade, `itens.${id}.quantidade`, 1e9, 10)"),
  ('P1 criar só com ver', PO, RT, "const pode = acesso === 'ver' ? await podeVerModulo(caller as ChamadorAutorizado, MODULES.FISCAL) : await podeEditarModulo(caller as ChamadorAutorizado, MODULES.FISCAL)", "const pode = await podeVerModulo(caller as ChamadorAutorizado, MODULES.FISCAL) || true"),
  ('D1 o DANFE sem a tarja', DA, TL, "{TARJA_DO_RASCUNHO}</div>\n            <div style={{ border: '2px solid #c00'", "</div>\n            <div style={{ border: '2px solid #c00'"),
  ('D2 o DANFE com o total dos produtos no lugar do total da nota', DA, TL, "v={<b>{brl(t.vNF)}</b>}", "v={<b>{brl(t.vProd)}</b>}"),
  ('T1 a pendência fora da seção', TE, TL, "const daSecao = lista.filter((p) => p.secao === secao)", "const daSecao = lista"),
  ('T2 emitir com pendência', TE, TL, "disabled={aberto.situacao !== 'PRONTA'}", "disabled={false}"),
  ('T3 quem só vê o Fiscal edita', TE, TL, "const editavel = podeEditar && !fechado", "const editavel = !fechado"),
+ ('T4 o saldo mostra o vendido', TE, TL, "{qtd(l.saldoDepois)}</span>", "{qtd(l.vendido)}</span>"),
+ ('T5 aplicar a edição sem motivo', TE, TL, "disabled={!edicao || edicao.motivo.trim().length < 3 ||", "disabled={!edicao ||"),
+ ('T6 excluir não exclui', TE, TL, "onClick={() => setItem(l.saleItemId, (x) => ({ ...x, excluido: true }))}", "onClick={() => undefined}"),
+ ('T7 sem a marca do valor manual', TE, TL, "<Tag color=\"purple\" data-manual=\"valorUnitario\">alterado manualmente</Tag>", "<Tag color=\"purple\">alterado</Tag>"),
+ ('T8 o histórico sem o motivo', TE, TL, " — motivo: ${h.motivo ?? '—'}`", "`"),
+ ('T9 o ajuste do tributo sem o motivo no PUT', TE, TL, "valor: edicao.valorEscrito ? edicao.valor : null, motivo: edicao.motivo.trim() } as AjusteDeTributo", "valor: edicao.valorEscrito ? edicao.valor : null, motivo: '' } as AjusteDeTributo"),
  ('L1 o botão habilitado sem o Fiscal', LV, TL, "data-emitir-nfe disabled={!emissao.podeEmitir}", "data-emitir-nfe disabled={false}"),
  ('L2 a venda cancelada emite', LV, TL, "export const vendaEmiteNota = (status: string) => status === 'COMPLETED'", "export const vendaEmiteNota = (status: string) => !!status"),
 ]

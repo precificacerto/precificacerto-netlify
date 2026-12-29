@@ -75,3 +75,32 @@ export function dados(m?: { emitente?: Partial<EmitenteLido>; destinatario?: Des
 export const ESCOLHAS_COMPLETAS = { indPres: 9 as const }
 export const ITEM_ESQUADRIA = ESQUADRIA
 export const ITEM_PORTA = PORTA
+
+/**
+ * O FATURAMENTO PARCIAL (dono do produto, 29/12/2026: "43 PVC — vou levar o PVC ou uma fração"): uma venda de 43 m de perfil de PVC, com
+ * desconto, e impostos escolhidos para que o arredondamento por nota NÃO feche sozinho em três notas (20 + 13 + 10): o ICMS de R$ 271,02 em
+ * partes arredondadas dá 126,06 + 81,94 + 63,03 = 271,03. É o resíduo na última nota que fecha a soma.
+ */
+export const ITEM_PVC: ItemLido = {
+    saleItemId: 'si-pvc', productId: 'p-pvc', serviceId: null, descricaoManual: null,
+    produto: {
+        codigo: 'PVC-60', nome: 'Perfil de PVC branco 60 mm', ncm: '3916.20.00', unidade: 'M', tipo: 'PRODUZIDO', origem: 0,
+        cstIcms: '00', cstPisCofins: '01', cstIpi: '50', ipiEnquadramento: '999', cstIbsCbs: '000', cclassTrib: '000001', cest: null, gtin: null,
+    },
+    quantidade: 43, valorUnitario: 37.37, desconto: 12.35, frete: 0, outras: 0, regimeDaFormacao: 'LUCRO_REAL',
+    tributos: [
+        { type: 'ICMS', base: 1594.24, rate_pct: 0.17, amount: 271.02 },
+        { type: 'PIS', base: 1594.56, rate_pct: 0.0165, amount: 26.31 },
+        { type: 'COFINS', base: 1594.56, rate_pct: 0.076, amount: 121.19 },
+        { type: 'IPI', base: 1594.56, rate_pct: 0.05, amount: 79.73 },
+        { type: 'IBS', base: 1594.56, rate_pct: 0.001, amount: 1.59 },
+        { type: 'CBS', base: 1594.56, rate_pct: 0.009, amount: 14.35 },
+    ],
+}
+
+/** A venda dos 43 PVC: 1.606,91 − 12,35 de desconto + 79,73 de IPI = 1.674,29, em duas parcelas. */
+export function dadosDoPvc(itens: ItemLido[] = [ITEM_PVC], valorFinal = 1674.29) {
+    const c = Math.round(valorFinal * 100)
+    const primeira = Math.floor(c / 2)
+    return dados({ venda: { itens, valorFinal, parcelas: [{ vencimento: '2027-01-20', valor: primeira / 100 }, { vencimento: '2027-02-20', valor: (c - primeira) / 100 }] } })
+}

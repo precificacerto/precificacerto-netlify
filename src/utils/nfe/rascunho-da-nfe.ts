@@ -34,6 +34,10 @@ import { resolveSegmentoDaConstrucao } from '@/utils/despesas-do-segmento'
 import type { CalcType } from '@/utils/pricing-engine'
 import type { TaxRegime } from '@/types/mrm'
 import { cnpjValido, cpfValido } from '@/utils/sped/documentos'
+import {
+    prepararItem, SEM_OUTRAS_NOTAS, TRIBUTOS_EDITAVEIS,
+    type ContextoDaVenda, type EscolhaDoItem, type ItemPreparado, type LinhaDoFaturamento,
+} from './faturamento-da-nota'
 
 // ── o que o servidor lê ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -97,12 +101,16 @@ export type EscolhasDoRascunho = {
     volumes?: { quantidade?: number | null; pesoLiquido?: number | null; pesoBruto?: number | null } | null
     informacoesComplementares?: string | null
     destinatario?: { codigoMunicipio?: string | null; indIEDest?: 1 | 2 | 9 | null; ie?: string | null; email?: string | null } | null
+    /** O faturamento parcial e a edição manual, por item da venda (`saleItemId`): quantidade, exclusão e os ajustes com motivo (`faturamento-da-nota.ts`). */
+    itens?: Record<string, EscolhaDoItem> | null
 }
 
 // ── o rascunho ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type SecaoDaNota = 'Identificação' | 'Emitente' | 'Destinatário' | 'Itens' | 'Impostos' | 'Totais' | 'Transporte' | 'Pagamento'
 export type Pendencia = { secao: SecaoDaNota; campo: string; oQue: string; onde: string }
+/** O que a tela mostra e NÃO bloqueia (a edição manual que diverge da venda, a nota parcial sem duplicatas). */
+export type Aviso = { secao: SecaoDaNota; campo: string; oQue: string }
 
 export type IcmsDoItem =
     | { grupo: 'ICMS00'; orig: number; cst: '00'; vBC: number; pICMS: number; vICMS: number }
@@ -119,6 +127,8 @@ export type ItemDoRascunho = {
     nItem: number; saleItemId: string; cProd: string; xProd: string; ncm: string | null; cest: string | null; cfop: string | null; uCom: string | null
     qCom: number; vUnCom: number; vProd: number; vDesc: number; vFrete: number; vOutro: number
     icms: IcmsDoItem | null; ipi: IpiDoItem | null; pis: PisCofinsDoItem | null; cofins: PisCofinsDoItem | null; ibscbs: IbsCbsDoItem | null
+    /** O que veio da venda (proporcional à quantidade da nota) e o que foi trocado à mão (com o motivo), para a tela comparar. */
+    daVenda?: ItemPreparado['daVenda']; manual?: ItemPreparado['manual']
 }
 
 export type TotaisDoRascunho = {
@@ -137,9 +147,13 @@ export type RascunhoDaNfe = {
     pag: { detPag: Array<{ indPag: 0 | 1; tPag: string | null; xPag: string | null; vPag: number }> }
     infCpl: string | null
     venda: { id: string; codigo: string | null; data: string | null }
+    /** Vendido / já em outras notas / nesta nota / saldo, por item de produto da venda (inclusive os excluídos desta nota). */
+    faturamento: LinhaDoFaturamento[]
+    /** A nota não leva a venda inteira (quantidade parcial, item excluído ou outra nota da mesma venda). */
+    parcial: boolean
 }
 
-export type ResultadoDoRascunho = { rascunho: RascunhoDaNfe; pendencias: Pendencia[] }
+export type ResultadoDoRascunho = { rascunho: RascunhoDaNfe; pendencias: Pendencia[]; avisos: Aviso[] }
 
 // ── tabelas pequenas ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -225,9 +239,15 @@ const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curr
 
 // ── a montagem ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascunho, hoje: string): ResultadoDoRascunho {
+/**
+ * `contexto`: as outras notas não descartadas da mesma venda (o saldo a faturar e o resíduo do arredondamento); sem ele, a nota está sozinha.
+ * É REFERÊNCIA VIVA (as outras notas mudam), por isso não fica congelado nos `dados`: o servidor o relê a cada montagem.
+ */
+export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascunho, hoje: string, contexto: ContextoDaVenda = SEM_OUTRAS_NOTAS): ResultadoDoRascunho {
     const p: Pendencia[] = []
     const add = (secao: SecaoDaNota, campo: string, oQue: string, onde: string) => p.push({ secao, campo, oQue, onde })
+    const avisos: Aviso[] = []
+    const avisar = (secao: SecaoDaNota, campo: string, oQue: string) => avisos.push({ secao, campo, oQue })
     const { emitente: e, venda: v, numeracao: n } = dados
 
     // ── emitente
@@ -288,11 +308,22 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
     // ── itens e impostos
     const regime = e.regime as TaxRegime | null
     const itens: ItemDoRascunho[] = []
+    const faturamento: LinhaDoFaturamento[] = []
+    let manualNaNota = false
     let nItem = 0
-    for (const it of v.itens) {
-        if (it.serviceId) { add('Itens', 'det', `o item "${it.descricaoManual ?? 'serviço'}" é serviço: não entra na NF-e (vai à NFS-e)`, ONDE.venda); continue }
+    for (const lido of v.itens) {
+        if (lido.serviceId) { add('Itens', 'det', `o item "${lido.descricaoManual ?? 'serviço'}" é serviço: não entra na NF-e (vai à NFS-e)`, ONDE.venda); continue }
+        // a quantidade desta nota, os valores proporcionais e os ajustes manuais (`faturamento-da-nota.ts`)
+        const prep = prepararItem(lido, (escolhas.itens ?? {})[lido.saleItemId], contexto)
+        faturamento.push(prep.linha)
+        if (prep.excluido) continue
+        const it = prep.item
         nItem++
         const rot = `Item ${nItem}`
+        for (const x of prep.pendencias) add('Itens', `${rot} · ${x.campo}`, x.oQue, ONDE.tela)
+        for (const x of prep.avisos) avisar((TRIBUTOS_EDITAVEIS as readonly string[]).includes(x.campo) ? 'Impostos' : 'Itens', `${rot} · ${x.campo}`, x.oQue)
+        const manuais = new Set<string>(prep.manual.tributos)
+        if (prep.manual.vUnCom || manuais.size) manualNaNota = true
         const pr = it.produto
         if (!pr) add('Itens', `${rot} · cadastro`, `"${it.descricaoManual ?? 'item manual'}" não tem produto cadastrado: NCM, CFOP e CST não são determináveis`, ONDE.venda)
         const ncm = so(pr?.ncm)
@@ -301,7 +332,7 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         if (pr && !unidade) add('Itens', `${rot} · uCom`, `falta a unidade de ${pr.nome}`, ONDE.produto)
         const cfop = pr ? cfopDeSaida(pr.tipo, e.uf, d?.uf ?? null) : null
         if (pr && !cfop) add('Itens', `${rot} · CFOP`, !pr.tipo ? `falta o tipo de ${pr.nome} (produção própria ou revenda)` : 'falta a UF do emitente ou do destinatário', pr.tipo ? ONDE.empresa : ONDE.produto)
-        const vProd = r2(it.valorUnitario * it.quantidade)
+        const vProd = prep.vProd
         const vDesc = r2(it.desconto ?? 0)
         const vFrete = r2(it.frete ?? 0)
         const vOutro = r2(it.outras ?? 0)
@@ -322,7 +353,8 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         }
         const conferir = (t: TributoGravado, rotulo: string) => {
             const a = aliquotaDe(t)
-            if (!a.fecha) add('Impostos', `${rot} · ${rotulo}`, `base ${reais(r2(t.base))} × alíquota ${a.p.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% = ${reais(a.calculado)}, e a venda gravou ${reais(r2(t.amount))}: a SEFAZ rejeita a diferença`, ONDE.venda)
+            // o tributo trocado à mão já foi conferido como AVISO (`prepararItem`); o que veio da venda continua pendência
+            if (!a.fecha && !manuais.has(rotulo)) add('Impostos', `${rot} · ${rotulo}`, `base ${reais(r2(t.base))} × alíquota ${a.p.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% = ${reais(a.calculado)}, e a venda gravou ${reais(r2(t.amount))}: a SEFAZ rejeita a diferença`, ONDE.venda)
             return a.p
         }
 
@@ -423,7 +455,7 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         itens.push({
             nItem, saleItemId: it.saleItemId, cProd: pr?.codigo?.trim() || it.productId || it.saleItemId, xProd: pr?.nome ?? it.descricaoManual ?? '—',
             ncm: ncm.length === 8 ? ncm : null, cest: so(pr?.cest) || null, cfop, uCom: unidade, qCom: it.quantidade, vUnCom: it.valorUnitario, vProd, vDesc, vFrete, vOutro,
-            icms, ipi, pis, cofins, ibscbs,
+            icms, ipi, pis, cofins, ibscbs, daVenda: prep.daVenda, manual: prep.manual,
         })
     }
     if (itens.length === 0) add('Itens', 'det', 'a nota não tem item de produto', ONDE.venda)
@@ -449,7 +481,22 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         vIBS: comIbs.length ? soma((i) => i.ibscbs?.vIBS ?? 0) : null,
         vCBS: comIbs.length ? soma((i) => i.ibscbs?.vCBS ?? 0) : null,
     }
-    if (v.valorFinal !== null && itens.length && r2(v.valorFinal) !== vNF) add('Totais', 'vNF', `o total da nota (${reais(vNF)}) difere do total da venda (${reais(r2(v.valorFinal))}) em ${reais(r2(vNF - v.valorFinal))}`, ONDE.venda)
+    // a nota parcial (fração, item excluído ou outra nota da mesma venda) não se compara com o total da venda; a inteira com edição manual avisa
+    const parcial = faturamento.some((l) => l.excluido || Math.round(l.nestaNota * 10000) !== Math.round(l.vendido * 10000)) || contexto.outras.some((o) => Object.values(o.quantidades).some((x) => x > 0))
+    if (v.valorFinal !== null && itens.length && !parcial && r2(v.valorFinal) !== vNF) {
+        const frase = `o total da nota (${reais(vNF)}) difere do total da venda (${reais(r2(v.valorFinal))}) em ${reais(r2(vNF - v.valorFinal))}`
+        if (manualNaNota) avisar('Totais', 'vNF', `${frase}, pela edição manual; a venda não muda`)
+        else add('Totais', 'vNF', frase, ONDE.venda)
+    }
+    // a soma das notas de um item diverge da venda por edição manual (esta nota e as outras)
+    for (const l of faturamento) {
+        const outras = contexto.outras.map((o) => o.diferencas?.[l.saleItemId] ?? { valor: 0, impostos: 0 })
+        const dv = r2(l.diferencaValor + outras.reduce((a, x) => a + x.valor, 0))
+        const di = r2(l.diferencaImpostos + outras.reduce((a, x) => a + x.impostos, 0))
+        if ((dv || di) && outras.some((x) => x.valor || x.impostos)) {
+            avisar('Itens', l.descricao, `a soma das notas deste item difere da venda${dv ? ` em ${reais(dv)} no valor` : ''}${dv && di ? ' e' : ''}${di ? ` em ${reais(di)} nos impostos` : ''}, por edição manual`)
+        }
+    }
 
     // ── transporte
     const modFreteDaVenda = v.modoFrete === 'CIF' ? 0 : v.modoFrete === 'FOB' ? 1 : null
@@ -463,10 +510,16 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
     const parcelas = [...v.parcelas].sort((a, b) => a.vencimento.localeCompare(b.vencimento))
     const somaParcelas = r2(parcelas.reduce((a, x) => a + Math.round(x.valor * 100), 0) / 100)
     if (parcelas.length === 0) add('Pagamento', 'dup', 'a venda não tem parcelas lançadas (entradas do caixa ou lançamentos a receber)', ONDE.venda)
-    else if (itens.length && somaParcelas !== vNF) add('Pagamento', 'dup', `a soma das parcelas (${reais(somaParcelas)}) difere do total da nota (${reais(vNF)})`, ONDE.venda)
+    else if (itens.length && !parcial && somaParcelas !== vNF) {
+        const frase = `a soma das parcelas (${reais(somaParcelas)}) difere do total da nota (${reais(vNF)})`
+        if (manualNaNota) avisar('Pagamento', 'dup', `${frase}, pela edição manual`)
+        else add('Pagamento', 'dup', frase, ONDE.venda)
+    }
+    // as parcelas são da venda inteira: a nota parcial não as reparte (sai sem fatura e duplicatas; o detPag leva o total da nota)
+    if (parcial && parcelas.length) avisar('Pagamento', 'dup', 'nota parcial: as parcelas da venda não se repartem por nota; a cobrança sai sem fatura e duplicatas, e o pagamento (detPag) leva o total desta nota')
     const dataVenda = (v.data ?? '').slice(0, 10)
     const aPrazo = parcelas.length > 1 || parcelas.some((x) => x.vencimento > dataVenda)
-    const cobr = parcelas.length
+    const cobr = parcelas.length && !parcial
         ? { nFat: v.codigo ?? v.id.slice(0, 8), vOrig: somaParcelas, vDesc: 0, vLiq: somaParcelas, dup: parcelas.map((x, i) => ({ nDup: String(i + 1).padStart(3, '0'), dVenc: x.vencimento, vDup: r2(x.valor) })) }
         : null
 
@@ -489,8 +542,9 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         pag: { detPag: [{ indPag: aPrazo ? 1 : 0, tPag: forma?.tPag ?? null, xPag: forma?.xPag ?? null, vPag: vNF }] },
         infCpl: (escolhas.informacoesComplementares ?? '').trim() || (crt === 1 ? 'Documento emitido por ME ou EPP optante pelo Simples Nacional. Não gera direito a crédito fiscal de IPI.' : null),
         venda: { id: v.id, codigo: v.codigo, data: v.data },
+        faturamento, parcial,
     }
-    return { rascunho, pendencias: p }
+    return { rascunho, pendencias: p, avisos }
 }
 
 /** A situação do rascunho: PRONTA só sem pendência (a migração tem a mesma regra numa CHECK). */

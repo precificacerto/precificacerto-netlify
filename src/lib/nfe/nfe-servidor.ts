@@ -10,17 +10,23 @@
  *  - destinatário: `customers` (documento, IE, `ind_ie_dest`, endereço, `codigo_municipio_ibge`, e-mail);
  *  - parcelas: as entradas ativas do caixa da venda (`cash_entries`, origem SALE); sem elas, os lançamentos a receber da venda.
  * NADA aqui lê ou escreve estoque (#649: a nota não move o estoque).
+ *
+ * FATURAMENTO PARCIAL (dono do produto, 29/12/2026): a nota nova abre com TODOS os itens da venda, quantidades cheias; a confecção exclui itens,
+ * muda quantidades e valores. Uma venda PODE gerar várias notas; o saldo a faturar (informativo, aviso) é relido a cada montagem das outras notas NÃO DESCARTADAS da mesma venda (`contextoDaVenda`: referência viva, nunca congelada). Salvar ou
+ * descartar uma nota reconfere as outras notas abertas da venda (o saldo mudou). A edição manual grava o HISTÓRICO (quem, quando, de, para,
+ * motivo) na coluna `historico`, só por aqui. A nota NÃO grava a venda, o caixa nem a DRE.
  */
 import { supabaseAdmin } from '@/supabase/admin'
 import { ehEstruturaAusente } from '@/utils/pcp/datas-do-pcp'
 import { hojeEmSaoPaulo } from '@/lib/estoque/estoque-servidor'
 import {
     montarRascunho, situacaoDoRascunho,
-    type DadosDoRascunho, type DestinatarioLido, type EmitenteLido, type EscolhasDoRascunho, type ItemLido, type NumeracaoLida, type ParcelaLida,
+    type Aviso, type DadosDoRascunho, type DestinatarioLido, type EmitenteLido, type EscolhasDoRascunho, type ItemLido, type NumeracaoLida, type ParcelaLida,
     type Pendencia, type ProdutoFiscal, type RascunhoDaNfe, type TributoGravado, type VendaLida,
 } from '@/utils/nfe/rascunho-da-nfe'
 import { gerarXmlDoRascunho, type XmlDoRascunho } from '@/utils/nfe/xml-da-nfe'
 import { emissorDaEmpresa } from '@/utils/nfe/emissor'
+import { escolhaInicialDosItens, mudancasManuais, quantidadesDaNota, type ContextoDaVenda, type EntradaDoHistorico, type OutraNota } from '@/utils/nfe/faturamento-da-nota'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -145,9 +151,13 @@ export type RascunhoListado = {
     id: string; saleId: string | null; vendaCodigo: string | null; situacao: string; valorTotal: number | null; destinatario: string | null
     pendencias: number; atualizadoEm: string; notaSaidaId: string | null; notaSituacao: string | null
 }
-export type RascunhoAberto = RascunhoListado & { rascunho: RascunhoDaNfe; lista: Pendencia[]; escolhas: EscolhasDoRascunho; xml: XmlDoRascunho }
+export type RascunhoAberto = RascunhoListado & {
+    rascunho: RascunhoDaNfe; lista: Pendencia[]; avisos: Aviso[]; escolhas: EscolhasDoRascunho; xml: XmlDoRascunho; historico: EntradaDoHistorico[]
+}
 
-const COLUNAS = 'id, sale_id, situacao, dados, escolhas, pendencias, valor_total, destinatario_nome, nota_saida_id, atualizado_em'
+const COLUNAS = 'id, sale_id, situacao, dados, escolhas, pendencias, valor_total, destinatario_nome, nota_saida_id, atualizado_em, criado_em, historico'
+/** As notas que ocupam o saldo da venda: tudo o que não foi descartado (rascunho, pronta e emitida). */
+const OCUPAM_O_SALDO = ['RASCUNHO', 'PRONTA', 'EMITIDA']
 
 function listado(l: Record<string, unknown>, notaSituacao: string | null): RascunhoListado {
     const dados = l.dados as DadosDoRascunho | null
@@ -158,8 +168,11 @@ function listado(l: Record<string, unknown>, notaSituacao: string | null): Rascu
     }
 }
 
-export async function listarRascunhos(tenantId: string): Promise<RascunhoListado[]> {
-    const linhas = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').select(COLUNAS).eq('tenant_id', tenantId).neq('situacao', 'DESCARTADA').order('atualizado_em', { ascending: false }).limit(500)) as Array<Record<string, unknown>>
+/** A lista; com `saleId`, só as notas daquela venda (o "Emitir NF-e" da venda abre a nota que já existe em vez de criar outra). */
+export async function listarRascunhos(tenantId: string, saleId?: string | null): Promise<RascunhoListado[]> {
+    let q = db().from('fiscal_nfe_rascunho').select(COLUNAS).eq('tenant_id', tenantId).neq('situacao', 'DESCARTADA')
+    if (saleId) q = q.eq('sale_id', saleId)
+    const linhas = conferir('fiscal_nfe_rascunho', await q.order('atualizado_em', { ascending: false }).limit(500)) as Array<Record<string, unknown>>
     const ids = (linhas ?? []).map((l) => texto(l.nota_saida_id)).filter((x): x is string => !!x)
     const situacao = new Map<string, string>()
     if (ids.length) {
@@ -169,11 +182,49 @@ export async function listarRascunhos(tenantId: string): Promise<RascunhoListado
     return (linhas ?? []).map((l) => listado(l, situacao.get(String(l.nota_saida_id)) ?? null))
 }
 
-function abrir(l: Record<string, unknown>): RascunhoAberto {
+type NotaDaVenda = { id: string; criadoEm: string; situacao: string; dados: DadosDoRascunho; escolhas: EscolhasDoRascunho }
+
+/** As notas não descartadas de uma venda (o saldo a faturar sai delas). */
+async function notasDaVenda(tenantId: string, saleId: string): Promise<NotaDaVenda[]> {
+    const linhas = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').select('id, situacao, dados, escolhas, criado_em')
+        .eq('tenant_id', tenantId).eq('sale_id', saleId).in('situacao', OCUPAM_O_SALDO)) as Array<Record<string, unknown>>
+    return (linhas ?? []).map((l) => ({ id: String(l.id), criadoEm: String(l.criado_em ?? ''), situacao: String(l.situacao), dados: l.dados as DadosDoRascunho, escolhas: (l.escolhas ?? {}) as EscolhasDoRascunho }))
+}
+
+const quantidadesDe = (n: NotaDaVenda) => quantidadesDaNota(n.dados?.venda?.itens ?? [], n.escolhas.itens)
+
+/**
+ * O contexto de uma nota: as outras notas da venda, com as quantidades e as diferenças da edição manual de cada uma (medidas montando cada
+ * outra com o contexto DELA). Referência viva: relido a cada montagem.
+ */
+function contextoDaVenda(notas: readonly NotaDaVenda[], esta: { id: string; criadoEm: string }): ContextoDaVenda {
+    const outrasNotas = notas.filter((n) => n.id !== esta.id)
+    const quantidades = new Map(notas.map((n) => [n.id, quantidadesDe(n)]))
+    const outras: OutraNota[] = outrasNotas.map((n) => {
+        const ctx: ContextoDaVenda = {
+            esta: { id: n.id, criadoEm: n.criadoEm },
+            outras: notas.filter((m) => m.id !== n.id).map((m) => ({ id: m.id, criadoEm: m.criadoEm, quantidades: quantidades.get(m.id) ?? {} })),
+        }
+        const fat = montarRascunho(n.dados, n.escolhas, hojeEmSaoPaulo(), ctx).rascunho.faturamento
+        return { id: n.id, criadoEm: n.criadoEm, quantidades: quantidades.get(n.id) ?? {}, diferencas: Object.fromEntries(fat.map((f) => [f.saleItemId, { valor: f.diferencaValor, impostos: f.diferencaImpostos }])) }
+    })
+    return { esta, outras }
+}
+
+async function contextoDe(tenantId: string, l: Record<string, unknown>): Promise<ContextoDaVenda> {
+    const esta = { id: String(l.id), criadoEm: String(l.criado_em ?? '') }
+    if (!l.sale_id) return { esta, outras: [] }
+    return contextoDaVenda(await notasDaVenda(tenantId, String(l.sale_id)), esta)
+}
+
+async function abrir(tenantId: string, l: Record<string, unknown>): Promise<RascunhoAberto> {
     const dados = l.dados as DadosDoRascunho
     const escolhas = (l.escolhas ?? {}) as EscolhasDoRascunho
-    const { rascunho, pendencias } = montarRascunho(dados, escolhas, hojeEmSaoPaulo())
-    return { ...listado(l, null), pendencias: pendencias.length, rascunho, lista: pendencias, escolhas, xml: gerarXmlDoRascunho(rascunho, pendencias, String(l.id), agoraEmSaoPaulo()) }
+    const { rascunho, pendencias, avisos } = montarRascunho(dados, escolhas, hojeEmSaoPaulo(), await contextoDe(tenantId, l))
+    return {
+        ...listado(l, null), pendencias: pendencias.length, rascunho, lista: pendencias, avisos, escolhas,
+        xml: gerarXmlDoRascunho(rascunho, pendencias, String(l.id), agoraEmSaoPaulo()), historico: Array.isArray(l.historico) ? (l.historico as EntradaDoHistorico[]) : [],
+    }
 }
 
 /** dhEmi do rascunho: agora, no fuso de Brasília (o leiaute pede AAAA-MM-DDThh:mm:ss-03:00). */
@@ -189,46 +240,85 @@ async function linhaDoRascunho(tenantId: string, id: string): Promise<Record<str
 }
 
 export async function lerRascunho(tenantId: string, id: string): Promise<RascunhoAberto> {
-    return abrir(await linhaDoRascunho(tenantId, id))
+    return abrir(tenantId, await linhaDoRascunho(tenantId, id))
 }
 
-function colunasDoEstado(dados: DadosDoRascunho, escolhas: EscolhasDoRascunho) {
-    const { rascunho, pendencias } = montarRascunho(dados, escolhas, hojeEmSaoPaulo())
+function colunasDoEstado(dados: DadosDoRascunho, escolhas: EscolhasDoRascunho, contexto: ContextoDaVenda) {
+    const { rascunho, pendencias } = montarRascunho(dados, escolhas, hojeEmSaoPaulo(), contexto)
     return { situacao: situacaoDoRascunho(pendencias), pendencias, valor_total: rascunho.itens.length ? rascunho.total.vNF : null, destinatario_nome: rascunho.dest?.nome ?? null }
 }
 
-/** Cria o rascunho da venda; se a venda já tem um aberto, devolve esse (um aberto por venda). */
+/** Quem fez: o id e o nome (o nome é lido de `users`; ausente, fica nulo e o id basta). */
+async function autor(tenantId: string, userId: string): Promise<{ por: string; porNome: string | null }> {
+    const r = await db().from('users').select('name').eq('id', userId).eq('tenant_id', tenantId).maybeSingle()
+    return { por: userId, porNome: r?.error ? null : texto((r?.data ?? {}).name) }
+}
+
+/** Depois de uma nota mudar, as outras notas abertas da venda são reconferidas (o saldo delas mudou): situação, pendências e total. */
+async function reconferirAsOutras(tenantId: string, saleId: string | null, exceto: string): Promise<void> {
+    if (!saleId) return
+    const notas = await notasDaVenda(tenantId, saleId)
+    for (const n of notas) {
+        if (n.id === exceto || (n.situacao !== 'RASCUNHO' && n.situacao !== 'PRONTA')) continue
+        const est = colunasDoEstado(n.dados, n.escolhas, contextoDaVenda(notas, { id: n.id, criadoEm: n.criadoEm }))
+        conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').update(est).eq('tenant_id', tenantId).eq('id', n.id).select('id').single())
+    }
+}
+
+/**
+ * Cria uma NOVA nota da venda com TODOS os itens e as quantidades cheias (a confecção da nota exclui itens, muda quantidades e valores). Mais
+ * de uma nota por venda é possível; o saldo a faturar é só informativo (aviso).
+ */
 export async function criarRascunho(tenantId: string, userId: string, saleId: string): Promise<RascunhoAberto> {
-    const aberto = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').select('id').eq('tenant_id', tenantId).eq('sale_id', saleId).in('situacao', ['RASCUNHO', 'PRONTA']).maybeSingle()) as { id: string } | null
-    if (aberto) return lerRascunho(tenantId, aberto.id)
     const dados = await lerDados(tenantId, saleId)
-    const escolhas: EscolhasDoRascunho = {}
+    const notas = await notasDaVenda(tenantId, saleId)
+    const escolhas: EscolhasDoRascunho = { itens: escolhaInicialDosItens(dados.venda.itens) }
+    const agora = new Date().toISOString()
+    const quem = await autor(tenantId, userId)
+    const historico: EntradaDoHistorico[] = [{ em: agora, ...quem, tipo: 'CRIADA', motivo: null }]
+    const contexto = contextoDaVenda(notas, { id: '~nova', criadoEm: agora })
     const r = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').insert({
-        tenant_id: tenantId, sale_id: saleId, dados, escolhas, ...colunasDoEstado(dados, escolhas), criado_por: userId, atualizado_por: userId,
+        tenant_id: tenantId, sale_id: saleId, dados, escolhas, ...colunasDoEstado(dados, escolhas, contexto), historico, criado_por: userId, atualizado_por: userId, criado_em: agora,
     }).select(COLUNAS).single()) as Record<string, unknown>
-    return abrir(r)
+    await reconferirAsOutras(tenantId, saleId, String(r.id))
+    return abrir(tenantId, r)
 }
 
 export type MudancaDoRascunho = { escolhas?: EscolhasDoRascunho; reler?: boolean; descartar?: boolean }
 
-/** Salva as escolhas, relê os cadastros (ação explícita) ou descarta (descartar não apaga). */
+/** Salva as escolhas (com o histórico da edição manual), relê os cadastros (ação explícita) ou descarta (descartar não apaga e devolve o saldo). */
 export async function atualizarRascunho(tenantId: string, userId: string, id: string, m: MudancaDoRascunho): Promise<RascunhoAberto> {
     const l = await linhaDoRascunho(tenantId, id)
     if (l.situacao === 'DESCARTADA' || l.situacao === 'EMITIDA') throw new RecusaDaNfe(409, `O rascunho está ${String(l.situacao).toLowerCase()}: não muda mais.`)
+    const historicoAntes = Array.isArray(l.historico) ? (l.historico as EntradaDoHistorico[]) : []
+    const agora = new Date().toISOString()
+    const saleId = texto(l.sale_id)
     if (m.descartar) {
-        const r = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').update({ situacao: 'DESCARTADA', atualizado_por: userId, atualizado_em: new Date().toISOString() }).eq('tenant_id', tenantId).eq('id', id).select(COLUNAS).single()) as Record<string, unknown>
-        return abrir(r)
+        const quem = await autor(tenantId, userId)
+        const r = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').update({
+            situacao: 'DESCARTADA', historico: [...historicoAntes, { em: agora, ...quem, tipo: 'DESCARTADA', motivo: null }], atualizado_por: userId, atualizado_em: agora,
+        }).eq('tenant_id', tenantId).eq('id', id).select(COLUNAS).single()) as Record<string, unknown>
+        await reconferirAsOutras(tenantId, saleId, id)
+        return abrir(tenantId, r)
     }
     let dados = l.dados as DadosDoRascunho
     if (m.reler) {
-        if (!l.sale_id) throw new RecusaDaNfe(409, 'A venda deste rascunho foi apagada: não há o que reler.')
-        dados = await lerDados(tenantId, String(l.sale_id))
+        if (!saleId) throw new RecusaDaNfe(409, 'A venda deste rascunho foi apagada: não há o que reler.')
+        dados = await lerDados(tenantId, saleId)
     }
-    const escolhas = m.escolhas ?? ((l.escolhas ?? {}) as EscolhasDoRascunho)
+    const escolhasAntes = (l.escolhas ?? {}) as EscolhasDoRascunho
+    const escolhas = m.escolhas ?? escolhasAntes
+    // a auditoria da edição manual: uma entrada por campo trocado (ou desfeito), com o motivo; quem e quando são do servidor
+    const nomes = Object.fromEntries((dados.venda?.itens ?? []).map((i) => [i.saleItemId, i.produto?.nome ?? i.descricaoManual ?? i.saleItemId]))
+    const mudancas = mudancasManuais(escolhasAntes.itens, escolhas.itens, nomes)
+    const quem = mudancas.length ? await autor(tenantId, userId) : null
+    const historico = quem ? [...historicoAntes, ...mudancas.map((x) => ({ em: agora, ...quem, ...x }))] : historicoAntes
+    const contexto = await contextoDe(tenantId, l)
     const r = conferir('fiscal_nfe_rascunho', await db().from('fiscal_nfe_rascunho').update({
-        dados, escolhas, ...colunasDoEstado(dados, escolhas), atualizado_por: userId, atualizado_em: new Date().toISOString(),
+        dados, escolhas, ...colunasDoEstado(dados, escolhas, contexto), ...(quem ? { historico } : {}), atualizado_por: userId, atualizado_em: agora,
     }).eq('tenant_id', tenantId).eq('id', id).select(COLUNAS).single()) as Record<string, unknown>
-    return abrir(r)
+    await reconferirAsOutras(tenantId, saleId, id)
+    return abrir(tenantId, r)
 }
 
 /** Emitir: só rascunho PRONTO, e quem responde é o emissor da empresa (hoje o "não configurado", que recusa com a frase nomeada). */

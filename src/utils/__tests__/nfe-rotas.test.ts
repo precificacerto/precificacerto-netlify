@@ -112,6 +112,7 @@ function popular() {
         tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', calc_type: 'INDUSTRIALIZACAO', inscricao_estadual: '0961234567', state_code: 'RS' }],
         sped_configuracao: [{ tenant_id: T, cod_mun: '4314902' }],
         fiscal_nfe_configuracao: [{ tenant_id: T, serie: 1, proximo_numero: 501 }],
+        users: [{ id: 'u-admin', tenant_id: T, name: 'Ana Ficticia' }],
         customers: [{ id: CLIENTE, tenant_id: T, name: 'Construtora Ficticia S.A.', document: '11.444.777/0001-61', is_pj: true, ie: '110042490114', ind_ie_dest: 1, is_icms_contributor: true,
             email: 'fiscal@construtora-ficticia.com.br', street: 'Avenida Paulista', number: '1000', complement: null, neighborhood: 'Bela Vista', city: 'São Paulo', codigo_municipio_ibge: '3550308', state_code: 'SP', cep: '01310-100' }],
         sales: [{ id: VENDA, tenant_id: T, sale_code: 'VEN-0042', sale_date: '2026-12-20', created_at: '2026-12-20T10:00:00Z', status: 'COMPLETED', final_value: 3150, payment_method: 'PIX', freight_mode: 'FOB', customer_id: CLIENTE }],
@@ -161,11 +162,68 @@ describe('criar o rascunho a partir da venda', () => {
         expect(estado.escritas).toEqual(['insert:fiscal_nfe_rascunho', 'update:fiscal_nfe_rascunho'])
     })
 
-    it('a mesma venda com um rascunho aberto devolve o aberto, sem criar outro', async () => {
+    it('a nota nova leva TODOS os itens com a quantidade cheia e o histórico "criou"; a mesma venda pode gerar outra nota (não devolve a aberta)', async () => {
         const a = await chamar(rotaRascunhos, 'POST', { saleId: VENDA })
         const b = await chamar(rotaRascunhos, 'POST', { saleId: VENDA })
-        expect(b.corpo.id).toBe(a.corpo.id)
-        expect(estado.db.fiscal_nfe_rascunho).toHaveLength(1)
+        expect([a.status, b.status]).toEqual([200, 200])
+        expect(b.corpo.id).not.toBe(a.corpo.id)
+        expect(estado.db.fiscal_nfe_rascunho).toHaveLength(2)
+        expect(estado.db.fiscal_nfe_rascunho[0].escolhas).toEqual({ itens: { 'si-1': { quantidade: 2 } } })
+        expect((estado.db.fiscal_nfe_rascunho[0].historico as Linha[]).map((h) => [h.tipo, h.por, h.porNome])).toEqual([['CRIADA', 'u-admin', 'Ana Ficticia']])
+        // a segunda passa do saldo: AVISO (não pendência), com vendido / já em outras notas / saldo
+        const avisos = (b.corpo.avisos as Array<{ campo: string; oQue: string }>).map((x) => x.oQue)
+        expect(avisos).toContain('a nota leva 2 e o saldo a faturar é 0 (vendido 2, já em outras notas 2)')
+        expect((b.corpo.lista as Array<{ campo: string }>).map((x) => x.campo)).toEqual(['indPres'])
+        expect((b.corpo.rascunho as { faturamento: Linha[] }).faturamento.map((l) => [l.vendido, l.jaEmOutras, l.nestaNota, l.saldoDepois])).toEqual([[2, 2, 2, -2]])
+        // GET ?venda= lista só as notas daquela venda
+        const daVenda = await chamar(rotaRascunhos, 'GET', undefined, { venda: VENDA })
+        expect((daVenda.corpo.rascunhos as unknown[]).length).toBe(2)
+        expect((await chamar(rotaRascunhos, 'GET', undefined, { venda: 'x' })).status).toBe(400)
+    })
+
+    it('nota 1 com 1 de 2 e nota 2 com 1: valores proporcionais; descartar a nota 1 devolve o saldo (o aviso da nota 2 some)', async () => {
+        const a = String((await chamar(rotaRascunhos, 'POST', { saleId: VENDA })).corpo.id)
+        await chamar(rotaRascunho, 'PUT', { escolhas: { indPres: 9, itens: { 'si-1': { quantidade: 1 } } } }, { id: a })
+        const b = String((await chamar(rotaRascunhos, 'POST', { saleId: VENDA })).corpo.id)
+        const r = await chamar(rotaRascunho, 'PUT', { escolhas: { indPres: 9, itens: { 'si-1': { quantidade: 1 } } } }, { id: b })
+        const item = (r.corpo.rascunho as { itens: Linha[] }).itens[0]
+        expect([item.qCom, item.vProd, (item.icms as Linha).vICMS, (item.ibscbs as Linha).vIBS]).toEqual([1, 1500, 255, 1.13])
+        expect([r.corpo.situacao, (r.corpo.avisos as Linha[]).map((x) => x.campo)]).toEqual(['PRONTA', ['dup']])
+        // a nota 2 passa a levar 2: aviso do saldo; descartada a 1, o saldo volta e o aviso some
+        const c = await chamar(rotaRascunho, 'PUT', { escolhas: { indPres: 9, itens: { 'si-1': { quantidade: 2 } } } }, { id: b })
+        expect((c.corpo.avisos as Linha[]).map((x) => x.campo)).toContain('Item 1 · quantidade')
+        await chamar(rotaRascunho, 'PUT', { descartar: true }, { id: a })
+        const d = await chamar(rotaRascunho, 'GET', undefined, { id: b })
+        expect([(d.corpo.avisos as Linha[]).map((x) => x.campo), (d.corpo.rascunho as { faturamento: Linha[] }).faturamento[0].jaEmOutras]).toEqual([[], 0])
+        expect((estado.db.fiscal_nfe_rascunho.find((x) => x.id === a)?.historico as Linha[]).map((h) => h.tipo)).toEqual(['CRIADA', 'DESCARTADA'])
+    })
+
+    it('edição manual do valor unitário e do ICMS com motivo: totais e XML refletem, o histórico grava quem/quando/de/para/motivo, e a venda fica intacta', async () => {
+        const id = String((await chamar(rotaRascunhos, 'POST', { saleId: VENDA })).corpo.id)
+        const vendaAntes = JSON.stringify([estado.db.sales, estado.db.sale_items, estado.db.cash_entries, estado.db.pending_receivables])
+        estado.escritas = []
+        const r = await chamar(rotaRascunho, 'PUT', { escolhas: { indPres: 9, itens: { 'si-1': { quantidade: 2, valorUnitario: { valor: 1400, motivo: 'preço combinado na entrega' }, tributos: { ICMS: { aliquota: 12, motivo: 'convênio do cliente' } } } } } }, { id })
+        expect(r.status).toBe(200)
+        const item = (r.corpo.rascunho as { itens: Linha[] }).itens[0]
+        expect([item.vProd, item.icms]).toEqual([2800, { grupo: 'ICMS00', orig: 0, cst: '00', vBC: 3000, pICMS: 12, vICMS: 360 }])
+        expect((r.corpo.rascunho as { total: Linha }).total.vNF).toBe(2950)
+        expect([r.corpo.situacao, (r.corpo.xml as { xml: string }).xml.includes('<vBC>3000.00</vBC><pICMS>12.0000</pICMS><vICMS>360.00</vICMS>')]).toEqual(['PRONTA', true])
+        const h = (estado.db.fiscal_nfe_rascunho[0].historico as Linha[]).slice(1).map((x) => [x.tipo, x.por, x.porNome, x.campo, x.de, x.para, x.motivo, typeof x.em])
+        expect(h).toEqual([
+            ['AJUSTE', 'u-admin', 'Ana Ficticia', 'valor unitário', null, 1400, 'preço combinado na entrega', 'string'],
+            ['AJUSTE', 'u-admin', 'Ana Ficticia', 'ICMS · alíquota (%)', null, 12, 'convênio do cliente', 'string'],
+        ])
+        // a nota não altera a venda, os boletos do caixa nem a DRE: só a fiscal_nfe_rascunho é escrita
+        expect(estado.escritas.every((e) => e === 'update:fiscal_nfe_rascunho')).toBe(true)
+        expect(JSON.stringify([estado.db.sales, estado.db.sale_items, estado.db.cash_entries, estado.db.pending_receivables])).toBe(vendaAntes)
+    })
+
+    it('a edição manual sem motivo é recusada (400) e nada é gravado', async () => {
+        const id = String((await chamar(rotaRascunhos, 'POST', { saleId: VENDA })).corpo.id)
+        estado.escritas = []
+        const r = await chamar(rotaRascunho, 'PUT', { escolhas: { itens: { 'si-1': { valorUnitario: { valor: 1400 } } } } }, { id })
+        expect([r.status, r.corpo.error]).toEqual([400, 'itens.si-1.valorUnitario.motivo: cada alteração manual de valor ou de imposto exige o motivo (de 3 a 200 caracteres)'])
+        expect(estado.escritas).toEqual([])
     })
 })
 

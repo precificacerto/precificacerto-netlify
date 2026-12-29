@@ -24,8 +24,10 @@ describe('IBS e CBS cada um na sua linha', () => {
     // decisão de 04/12/2026 continua: IBS e CBS são impostos diferentes, cada um na sua coluna, com o valor de cada um
     it('a tela de emissão da NF-e tem uma coluna para o IBS e outra para a CBS, com o valor de cada um', () => {
         const fonte = ler('src/page-parts/fiscal/notas-de-saida.component.tsx')
-        expect(fonte).toContain("{ title: 'IBS', render: (_, i) => (i.ibscbs ? `${i.ibscbs.cst}/${i.ibscbs.cClassTrib} · ${brl(i.ibscbs.vBC)} · ${pct(i.ibscbs.pIBSUF)} · ${brl(i.ibscbs.vIBS)}` : '—') }")
-        expect(fonte).toContain("{ title: 'CBS', render: (_, i) => (i.ibscbs ? `${pct(i.ibscbs.pCBS)} · ${brl(i.ibscbs.vCBS)}` : '—') }")
+        // 29/12/2026 (a edição manual por tributo): uma coluna por tributo editável, e a do IBS lê o vIBS, a da CBS o vCBS
+        expect(fonte).toContain("...TRIBUTOS_EDITAVEIS.map((t) => ({")
+        expect(fonte).toContain("if (t === 'IBS') return i.ibscbs ? { base: i.ibscbs.vBC, p: i.ibscbs.pIBSUF, v: i.ibscbs.vIBS } : null")
+        expect(fonte).toContain("return i.ibscbs ? { base: i.ibscbs.vBC, p: i.ibscbs.pCBS, v: i.ibscbs.vCBS } : null")
         expect(fonte).not.toContain('`${brl(i.ibscbs.vCBS)} · ${brl(i.ibscbs.vIBS)}`')
     })
 })

@@ -10,7 +10,7 @@ import { montarRascunho } from '@/utils/nfe/rascunho-da-nfe'
 import { DanfeDoRascunho, TARJA_DO_RASCUNHO } from '@/page-parts/fiscal/danfe-rascunho.component'
 import { TelaDeEmissao, type RascunhoAbertoNaTela } from '@/page-parts/fiscal/notas-de-saida.component'
 import { ListaDeVendas, EXPLICACAO_SEM_FISCAL, type SaleRow } from '@/page-parts/shared/lista-de-vendas.component'
-import { dados, ESCOLHAS_COMPLETAS, CLIENTE_SP } from './fixtures/nfe-rascunho-ficticio'
+import { dados, dadosDoPvc, ESCOLHAS_COMPLETAS, CLIENTE_SP, ITEM_PVC } from './fixtures/nfe-rascunho-ficticio'
 
 Object.defineProperty(window, 'matchMedia', {
     writable: true,
@@ -119,3 +119,58 @@ describe('"Emitir NF-e" na lista de vendas', () => {
         t2.desmontar()
     })
 })
+
+describe('a confecção da nota: itens, quantidades, saldo e edição manual', () => {
+    const PVC = ITEM_PVC.saleItemId
+    const escolhas = { ...ESCOLHAS_COMPLETAS, itens: { [PVC]: { quantidade: 23, valorUnitario: { valor: 40, motivo: 'preço combinado' } } } }
+    const r = montarRascunho(dadosDoPvc(), escolhas, '2026-12-29', { esta: { id: 'n2', criadoEm: 't2' }, outras: [{ id: 'n1', criadoEm: 't1', quantidades: { [PVC]: 20 } }] })
+    const historico = [
+        { em: '2026-12-29T13:05:00Z', por: 'u1', porNome: 'Ana Ficticia', tipo: 'CRIADA' as const },
+        { em: '2026-12-29T13:07:00Z', por: 'u1', porNome: 'Ana Ficticia', tipo: 'AJUSTE' as const, item: 'Perfil de PVC branco 60 mm', campo: 'valor unitário', de: null as number | null, para: 40, motivo: 'preço combinado' },
+    ]
+    const ab = (): RascunhoAbertoNaTela => ({ ...aberto(r, 'RASCUNHO'), escolhas, avisos: r.avisos, historico })
+    const corpos: unknown[] = []
+    beforeEach(() => {
+        corpos.length = 0
+        ;(global as unknown as { fetch: unknown }).fetch = async (_u: string, init?: { body?: string }) => { corpos.push(init?.body ? JSON.parse(init.body) : null); return { ok: true, json: async () => ab() } }
+    })
+    const botao = (host: HTMLElement, texto: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === texto) as HTMLButtonElement
+
+    it('vendido / já em outras notas / nesta nota / saldo por item; o valor alterado tem a marca, o motivo e o da venda ao lado; o histórico mostra quem e o motivo', () => {
+        const t = montar(<TelaDeEmissao aberto={ab()} podeEditar aoMudar={() => {}} aoFechar={() => {}} aoNovaDaVenda={() => {}} />)
+        expect((t.host.querySelector(`input[data-quantidade="${PVC}"], [data-quantidade="${PVC}"] input`) as HTMLInputElement).value).toBe('23')
+        expect(t.host.querySelector(`[data-saldo="${PVC}"]`)?.textContent).toBe('0')
+        expect(t.texto()).toContain('Já em outras notas')
+        expect(t.host.querySelector('[data-manual="valorUnitario"]')?.textContent).toBe('alterado manualmente')
+        expect(t.texto()).toContain('da venda: R$ 37,37')
+        expect(t.host.querySelector('[data-historico]')?.textContent?.replace(/\u00a0/g, ' ')).toContain('Ana Ficticia · alterou valor unitário em Perfil de PVC branco 60 mm: de o valor da venda para 40 — motivo: preço combinado')
+        expect(t.host.querySelector('[data-avisos]')?.textContent).toContain('o valor do item difere do proporcional da venda')
+        expect(t.host.querySelector('[data-nova-da-venda]')).not.toBeNull()
+        t.desmontar()
+    })
+
+    it('"Excluir desta nota" e Salvar: o PUT leva o item excluído (a nota leva o que for colocado)', async () => {
+        const t = montar(<TelaDeEmissao aberto={ab()} podeEditar aoMudar={() => {}} aoFechar={() => {}} />)
+        act(() => { (t.host.querySelector(`[data-excluir="${PVC}"]`) as HTMLButtonElement).click() })
+        await act(async () => { botao(t.host, 'Salvar').click() })
+        expect(corpos).toEqual([{ escolhas: { ...escolhas, itens: { [PVC]: { ...escolhas.itens[PVC], excluido: true } } } }])
+        t.desmontar()
+    })
+
+    it('alterar o ICMS: sem motivo o "Aplicar e salvar" fica travado; com o motivo, o PUT leva o ajuste e o motivo', async () => {
+        const t = montar(<TelaDeEmissao aberto={ab()} podeEditar aoMudar={() => {}} aoFechar={() => {}} />)
+        const celula = t.host.ownerDocument.querySelector(`[data-tributo="${PVC}:ICMS"]`) as HTMLElement
+        act(() => { (celula.querySelector('button') as HTMLButtonElement).click() })
+        const aplicar = () => document.querySelector('[data-aplicar-edicao]') as HTMLButtonElement
+        expect(aplicar().disabled).toBe(true)
+        const area = document.querySelector('[data-motivo]') as HTMLTextAreaElement
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        act(() => { set.call(area, 'convênio do cliente'); area.dispatchEvent(new Event('input', { bubbles: true })) })
+        expect(aplicar().disabled).toBe(false)
+        await act(async () => { aplicar().click() })
+        const enviado = corpos[0] as { escolhas: { itens: Record<string, { tributos?: Record<string, unknown> }> } }
+        expect(enviado.escolhas.itens[PVC].tributos).toEqual({ ICMS: { base: 852.73, aliquota: 17, valor: null, motivo: 'convênio do cliente' } })
+        t.desmontar()
+    })
+})
+

@@ -3,6 +3,7 @@
  * Campo fora da forma é recusado com o nome; o que não veio fica ausente (nunca um padrão).
  */
 import type { EscolhasDoRascunho } from './rascunho-da-nfe'
+import { TRIBUTOS_EDITAVEIS, type AjusteDeTributo, type EscolhaDoItem } from './faturamento-da-nota'
 
 export type MudancaDoRascunhoEntrada = { escolhas?: EscolhasDoRascunho; reler?: boolean; descartar?: boolean }
 
@@ -22,6 +23,65 @@ const daLista = <T extends number>(v: unknown, lista: readonly T[], campo: strin
 const numeroPositivo = (v: unknown, campo: string): Ok<number | null> => {
     if (v === undefined || v === null || v === '') return { valor: null }
     return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e9 ? { valor: v } : { erro: `${campo}: número não negativo` }
+}
+
+export const RECUSA_AJUSTE_SEM_MOTIVO = 'cada alteração manual de valor ou de imposto exige o motivo (de 3 a 200 caracteres)'
+const ID_DO_ITEM = /^[A-Za-z0-9_-]{1,64}$/
+const casas = (v: number, n: number) => Math.abs(v * 10 ** n - Math.round(v * 10 ** n)) < 1e-6
+const valorEm = (v: unknown, campo: string, max: number, n: number): Ok<number | null> => {
+    if (v === undefined || v === null || v === '') return { valor: null }
+    return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max && casas(v, n) ? { valor: v } : { erro: `${campo}: número de 0 a ${max}, até ${n} casas` }
+}
+const motivoDe = (v: unknown, campo: string): Ok<string> =>
+    typeof v === 'string' && v.trim().length >= 3 && v.length <= 200 ? { valor: v.trim() } : { erro: `${campo}: ${RECUSA_AJUSTE_SEM_MOTIVO}` }
+
+/** O faturamento parcial e a edição manual por item: quantidade (> 0, até 4 casas), exclusão e os ajustes, cada um COM motivo. */
+export function validarItens(e: unknown): Ok<Record<string, EscolhaDoItem> | null> {
+    if (e === undefined || e === null) return { valor: null }
+    if (typeof e !== 'object' || Array.isArray(e)) return { erro: 'itens: objeto (id do item da venda → escolha)' }
+    const ent = Object.entries(e as Record<string, unknown>)
+    if (ent.length > 500) return { erro: 'itens: até 500 itens' }
+    const out: Record<string, EscolhaDoItem> = {}
+    for (const [id, bruto] of ent) {
+        if (!ID_DO_ITEM.test(id)) return { erro: `itens: id do item inválido (${id.slice(0, 20)})` }
+        if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return { erro: `itens.${id}: objeto` }
+        const o = bruto as Record<string, unknown>
+        const x: EscolhaDoItem = {}
+        if (o.excluido !== undefined && o.excluido !== null && typeof o.excluido !== 'boolean') return { erro: `itens.${id}.excluido: verdadeiro ou falso` }
+        if (o.excluido === true) x.excluido = true
+        const q = valorEm(o.quantidade, `itens.${id}.quantidade`, 1e9, 4); if ('erro' in q) return q
+        if (q.valor !== null) {
+            if (q.valor <= 0 && !x.excluido) return { erro: `itens.${id}.quantidade: maior que zero (para não levar o item, exclua-o)` }
+            x.quantidade = q.valor
+        }
+        if (o.valorUnitario !== undefined && o.valorUnitario !== null) {
+            if (typeof o.valorUnitario !== 'object') return { erro: `itens.${id}.valorUnitario: objeto { valor, motivo }` }
+            const v = o.valorUnitario as Record<string, unknown>
+            const val = valorEm(v.valor, `itens.${id}.valorUnitario.valor`, 1e9, 10); if ('erro' in val) return val
+            if (val.valor === null) return { erro: `itens.${id}.valorUnitario.valor: o valor unitário` }
+            const m = motivoDe(v.motivo, `itens.${id}.valorUnitario.motivo`); if ('erro' in m) return m
+            x.valorUnitario = { valor: val.valor, motivo: m.valor }
+        }
+        if (o.tributos !== undefined && o.tributos !== null) {
+            if (typeof o.tributos !== 'object' || Array.isArray(o.tributos)) return { erro: `itens.${id}.tributos: objeto` }
+            const tr: Partial<Record<(typeof TRIBUTOS_EDITAVEIS)[number], AjusteDeTributo>> = {}
+            for (const [tipo, aj] of Object.entries(o.tributos as Record<string, unknown>)) {
+                if (!(TRIBUTOS_EDITAVEIS as readonly string[]).includes(tipo)) return { erro: `itens.${id}.tributos: ${tipo.slice(0, 10)} fora da lista (${TRIBUTOS_EDITAVEIS.join(', ')})` }
+                if (aj === null || aj === undefined) continue
+                if (typeof aj !== 'object' || Array.isArray(aj)) return { erro: `itens.${id}.tributos.${tipo}: objeto` }
+                const a = aj as Record<string, unknown>
+                const base = valorEm(a.base, `itens.${id}.tributos.${tipo}.base`, 1e9, 2); if ('erro' in base) return base
+                const aliq = valorEm(a.aliquota, `itens.${id}.tributos.${tipo}.aliquota`, 100, 4); if ('erro' in aliq) return aliq
+                const val = valorEm(a.valor, `itens.${id}.tributos.${tipo}.valor`, 1e9, 2); if ('erro' in val) return val
+                if (base.valor === null && aliq.valor === null && val.valor === null) return { erro: `itens.${id}.tributos.${tipo}: a base, a alíquota ou o valor` }
+                const m = motivoDe(a.motivo, `itens.${id}.tributos.${tipo}.motivo`); if ('erro' in m) return m
+                tr[tipo as (typeof TRIBUTOS_EDITAVEIS)[number]] = { base: base.valor, aliquota: aliq.valor, valor: val.valor, motivo: m.valor }
+            }
+            if (Object.keys(tr).length) x.tributos = tr
+        }
+        out[id] = x
+    }
+    return { valor: out }
 }
 
 export function validarEscolhas(e: unknown): Ok<EscolhasDoRascunho> {
@@ -49,6 +109,8 @@ export function validarEscolhas(e: unknown): Ok<EscolhasDoRascunho> {
         const pb = numeroPositivo(v.pesoBruto, 'volumes.pesoBruto'); if ('erro' in pb) return pb
         out.volumes = { quantidade: q.valor, pesoLiquido: pl.valor, pesoBruto: pb.valor }
     }
+    const itens = validarItens(o.itens); if ('erro' in itens) return itens
+    if (itens.valor) out.itens = itens.valor
     if (o.destinatario !== undefined && o.destinatario !== null) {
         if (typeof o.destinatario !== 'object') return { erro: 'destinatario: objeto' }
         const d = o.destinatario as Record<string, unknown>

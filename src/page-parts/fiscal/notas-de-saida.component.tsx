@@ -5,11 +5,18 @@
  * na tela (a regra é `src/utils/nfe/rascunho-da-nfe.ts`, montada no servidor). A nota não move o estoque (#649).
  *
  * Emitir: o emissor da empresa é o "não configurado" até a API ser contratada; o botão chama a rota e mostra a recusa nomeada.
+ *
+ * A CONFECÇÃO DA NOTA E A EDIÇÃO MANUAL (dono do produto, 29/12/2026): a nota abre com todos os itens da venda e as quantidades cheias; na
+ * seção Itens, por item: vendido / já em outras notas / nesta nota (editável, fração até 4 casas) / saldo (informativo: passar dele é aviso), e
+ * excluir o item desta nota. Uma venda pode gerar mais de uma nota ("Nova NF-e desta venda"), sem ser o fluxo principal. Os
+ * valores e impostos vêm da venda proporcionais à quantidade. O valor unitário e, por tributo, base, alíquota e valor podem ser trocados à mão
+ * — cada troca pede o MOTIVO e entra no histórico da nota (quem, quando, de, para); ao lado fica o que veio da venda. A nota não altera a venda.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd'
 import { FileAddOutlined, FilePdfOutlined, FileTextOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
-import type { EscolhasDoRascunho, Pendencia, RascunhoDaNfe, SecaoDaNota } from '@/utils/nfe/rascunho-da-nfe'
+import type { Aviso, EscolhasDoRascunho, ItemDoRascunho, Pendencia, RascunhoDaNfe, SecaoDaNota } from '@/utils/nfe/rascunho-da-nfe'
+import { TRIBUTOS_EDITAVEIS, type AjusteDeTributo, type EntradaDoHistorico, type EscolhaDoItem, type TributoEditavel } from '@/utils/nfe/faturamento-da-nota'
 import { DanfeDoRascunho } from './danfe-rascunho.component'
 
 const { Text } = Typography
@@ -20,12 +27,28 @@ export type RascunhoListadoNaTela = {
 }
 export type RascunhoAbertoNaTela = RascunhoListadoNaTela & {
     rascunho: RascunhoDaNfe; lista: Pendencia[]; escolhas: EscolhasDoRascunho; xml: { ok: boolean; xml?: string; chave?: string; motivo?: string }
+    avisos?: Aviso[]; historico?: EntradaDoHistorico[]
 }
 type VendaParaNota = { id: string; codigo: string | null; data: string | null; cliente: string | null; valor: number | null }
 
 const brl = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}%`)
 const dataBr = (v: string | null | undefined) => (v ? v.slice(0, 10).split('-').reverse().join('/') : '—')
+const qtd = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
+const dataHora = (v: string) => `${dataBr(v)} ${v.slice(11, 16)}`
+
+/** Os valores finais de um tributo no item (o que vai ao XML), lidos dos grupos montados. */
+export function tributoDoItem(i: ItemDoRascunho, t: TributoEditavel): { base: number; p: number; v: number } | null {
+    if (t === 'ICMS') return i.icms?.grupo === 'ICMS00' ? { base: i.icms.vBC, p: i.icms.pICMS, v: i.icms.vICMS } : null
+    if (t === 'IPI') return i.ipi?.grupo === 'IPITrib' ? { base: i.ipi.vBC, p: i.ipi.pIPI, v: i.ipi.vIPI } : null
+    if (t === 'PIS') return i.pis && i.pis.grupo !== 'NT' ? { base: i.pis.vBC, p: i.pis.p, v: i.pis.v } : null
+    if (t === 'COFINS') return i.cofins && i.cofins.grupo !== 'NT' ? { base: i.cofins.vBC, p: i.cofins.p, v: i.cofins.v } : null
+    if (t === 'IBS') return i.ibscbs ? { base: i.ibscbs.vBC, p: i.ibscbs.pIBSUF, v: i.ibscbs.vIBS } : null
+    return i.ibscbs ? { base: i.ibscbs.vBC, p: i.ibscbs.pCBS, v: i.ibscbs.vCBS } : null
+}
+
+/** A edição manual aberta no modal: o valor unitário ou um tributo de um item, com o motivo obrigatório. */
+type Edicao = { saleItemId: string; item: string; alvo: 'valorUnitario' | TributoEditavel; base: number | null; aliquota: number | null; valor: number | null; valorEscrito: boolean; motivo: string }
 
 export const ROTULO_DA_SITUACAO: Record<string, { texto: string; cor: string }> = {
     RASCUNHO: { texto: 'Rascunho', cor: 'orange' }, PRONTA: { texto: 'Pronta para emitir', cor: 'green' }, EMITIDA: { texto: 'Emitida', cor: 'blue' },
@@ -57,7 +80,9 @@ export function PendenciasDaSecao({ lista, secao }: { lista: Pendencia[]; secao:
 
 // ── a tela de emissão ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar }: { aberto: RascunhoAbertoNaTela; podeEditar: boolean; aoMudar: (a: RascunhoAbertoNaTela) => void; aoFechar: () => void }) {
+export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaVenda }: {
+    aberto: RascunhoAbertoNaTela; podeEditar: boolean; aoMudar: (a: RascunhoAbertoNaTela) => void; aoFechar: () => void; aoNovaDaVenda?: (saleId: string) => void
+}) {
     const [escolhas, setEscolhas] = useState<EscolhasDoRascunho>(aberto.escolhas ?? {})
     const [ocupado, setOcupado] = useState(false)
     const [aviso, setAviso] = useState<{ tipo: 'success' | 'error' | 'info'; texto: string } | null>(null)
@@ -85,6 +110,30 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar }: { abert
         const url = URL.createObjectURL(new Blob([aberto.xml.xml], { type: 'application/xml' }))
         const a = document.createElement('a'); a.href = url; a.download = `rascunho-nfe-${aberto.xml.chave}.xml`; a.click(); URL.revokeObjectURL(url)
     }
+    const [edicao, setEdicao] = useState<Edicao | null>(null)
+    const escolhaDe = (id: string): EscolhaDoItem => (escolhas.itens ?? {})[id] ?? {}
+    const comItem = (e: EscolhasDoRascunho, id: string, m: (x: EscolhaDoItem) => EscolhaDoItem): EscolhasDoRascunho => ({ ...e, itens: { ...(e.itens ?? {}), [id]: m((e.itens ?? {})[id] ?? {}) } })
+    const setItem = (id: string, m: (x: EscolhaDoItem) => EscolhaDoItem) => setEscolhas((e) => comItem(e, id, m))
+    const porItem = useMemo(() => new Map(r.itens.map((i) => [i.saleItemId, i])), [r.itens])
+    const semSaldo = (r.faturamento ?? []).length > 0 && (r.faturamento ?? []).every((l) => l.saldoDepois <= 0)
+    /** Aplica a edição (com o motivo) e salva: o servidor grava quem, quando, de e para no histórico. */
+    const aplicarEdicao = (desfazer: boolean) => {
+        if (!edicao) return
+        const novo = comItem(escolhas, edicao.saleItemId, (x) => {
+            if (edicao.alvo === 'valorUnitario') return { ...x, valorUnitario: desfazer || edicao.valor === null ? null : { valor: edicao.valor, motivo: edicao.motivo.trim() } }
+            const tributos = { ...(x.tributos ?? {}) }
+            if (desfazer) delete tributos[edicao.alvo]
+            else tributos[edicao.alvo] = { base: edicao.base, aliquota: edicao.aliquota, valor: edicao.valorEscrito ? edicao.valor : null, motivo: edicao.motivo.trim() } as AjusteDeTributo
+            return { ...x, tributos }
+        })
+        setEscolhas(novo); setEdicao(null)
+        void mudar({ escolhas: novo }, desfazer ? 'Ajuste desfeito: o valor volta a ser o da venda.' : 'Ajuste manual salvo, com o motivo no histórico.')
+    }
+    const editarTributo = (i: ItemDoRascunho, t: TributoEditavel) => {
+        const atual = tributoDoItem(i, t) ?? i.daVenda?.tributos?.[t] ?? null
+        const aj = escolhaDe(i.saleItemId).tributos?.[t]
+        setEdicao({ saleItemId: i.saleItemId, item: i.xProd, alvo: t, base: aj?.base ?? atual?.base ?? null, aliquota: aj?.aliquota ?? atual?.p ?? null, valor: aj?.valor ?? atual?.v ?? null, valorEscrito: typeof aj?.valor === 'number', motivo: '' })
+    }
     const d = escolhas.destinatario ?? {}
     const setDest = (m: Partial<NonNullable<EscolhasDoRascunho['destinatario']>>) => setEscolhas((e) => ({ ...e, destinatario: { ...(e.destinatario ?? {}), ...m } }))
     const setTransp = (m: Partial<NonNullable<EscolhasDoRascunho['transportadora']>>) => setEscolhas((e) => ({ ...e, transportadora: { ...(e.transportadora ?? {}), ...m } }))
@@ -101,10 +150,13 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar }: { abert
                     {editavel && <Button icon={<ReloadOutlined />} loading={ocupado} onClick={() => mudar({ reler: true }, 'Cadastros relidos: emitente, destinatário, produtos e venda.')}>Reler cadastros</Button>}
                     {editavel && <Button type="primary" loading={ocupado} onClick={() => mudar({ escolhas }, 'Rascunho salvo.')}>Salvar</Button>}
                     {editavel && <Tooltip title={aberto.situacao === 'PRONTA' ? 'Envia ao emissor da empresa (API de emissão)' : 'Só a nota sem pendência é enviada'}><span><Button icon={<SendOutlined />} disabled={aberto.situacao !== 'PRONTA'} loading={ocupado} onClick={emitir}>Emitir NF-e</Button></span></Tooltip>}
+                    {podeEditar && aoNovaDaVenda && aberto.saleId && <Tooltip title={`Outra nota da mesma venda, com todos os itens e as quantidades cheias (a confecção ajusta)${semSaldo ? '. Atenção: todos os itens já estão em notas — a nova passa do saldo (aviso, não bloqueio)' : ''}`}><span><Button data-nova-da-venda icon={<FileAddOutlined />} onClick={() => aoNovaDaVenda(aberto.saleId as string)}>Nova NF-e desta venda</Button></span></Tooltip>}
                 </Space>}>
                 <Alert type="info" showIcon style={{ marginBottom: 8 }} message="Rascunho: nada é assinado nem enviado à SEFAZ nesta etapa"
                     description="Os impostos são os que a venda gravou na formação de preço (não são recalculados). A nota não move o estoque: a baixa é a finalização da produção em Pedidos. Quando a API de emissão for contratada, a nota autorizada alimenta o SPED." />
                 {aviso && <Alert type={aviso.tipo} showIcon closable onClose={() => setAviso(null)} message={aviso.texto} style={{ marginBottom: 8 }} />}
+                {(aberto.avisos ?? []).length > 0 && <Alert type="info" showIcon style={{ marginBottom: 8 }} message={`${aberto.avisos.length} aviso(s) — não impedem a emissão`} description={
+                    <ul data-avisos style={{ margin: 0, paddingLeft: 18 }}>{aberto.avisos.map((a, i) => <li key={i}><b>{a.secao} · {a.campo}</b>: {a.oQue}</li>)}</ul>} />}
                 {aberto.lista.length > 0
                     ? <Alert type="warning" showIcon message={`${aberto.lista.length} pendência(s) — a nota só fica pronta sem nenhuma`} description={<Space wrap>{SECOES.map((s) => { const n = aberto.lista.filter((p) => p.secao === s).length; return n ? <Tag key={s} color="orange">{s}: {n}</Tag> : null })}</Space>} />
                     : <Alert type="success" showIcon message="Sem pendência: pronta para emitir quando a API estiver configurada" />}
@@ -152,27 +204,51 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar }: { abert
                 </Col>
             </Row>
 
-            <Card size="small" title="4. Itens (produto acabado da venda)" style={{ marginBottom: 12 }}>
+            <Card size="small" title="4. Itens (produto acabado da venda) — o que vai nesta nota" style={{ marginBottom: 12 }}>
                 <PendenciasDaSecao lista={aberto.lista} secao="Itens" />
-                <Table size="small" rowKey="nItem" pagination={false} scroll={{ x: 900 }} dataSource={r.itens} columns={[
-                    { title: '#', dataIndex: 'nItem', width: 40 }, { title: 'Código', dataIndex: 'cProd', width: 90 }, { title: 'Descrição', dataIndex: 'xProd' },
-                    { title: 'NCM', width: 90, render: (_, i) => i.ncm ?? <Tag color="red">falta</Tag> }, { title: 'CFOP', width: 70, render: (_, i) => i.cfop ?? <Tag color="red">falta</Tag> },
-                    { title: 'Un.', width: 50, render: (_, i) => i.uCom ?? '—' }, { title: 'Qtd.', width: 70, align: 'right', render: (_, i) => i.qCom.toLocaleString('pt-BR') },
-                    { title: 'V. unit.', width: 110, align: 'right', render: (_, i) => brl(i.vUnCom) }, { title: 'Desconto', width: 100, align: 'right', render: (_, i) => brl(i.vDesc) },
-                    { title: 'Frete', width: 100, align: 'right', render: (_, i) => brl(i.vFrete) }, { title: 'V. total', width: 120, align: 'right', render: (_, i) => brl(i.vProd) },
+                <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>A nota leva o que for colocado aqui: todos os itens, ou só alguns (exclua os que não vão), com a quantidade de cada um (fração aceita, até 4 casas). Valores e impostos vêm da venda, proporcionais à quantidade, e podem ser alterados à mão; Salvar recalcula. O saldo é informativo.</Text>
+                <Table size="small" rowKey="saleItemId" pagination={false} scroll={{ x: 1200 }} dataSource={r.faturamento ?? []} rowClassName={(l) => (l.excluido ? 'nfe-item-excluido' : '')} columns={[
+                    { title: 'Item', render: (_, l) => <span style={l.excluido ? { textDecoration: 'line-through', color: '#999' } : undefined}>{l.descricao}</span> },
+                    { title: 'Un.', width: 50, render: (_, l) => l.unidade ?? '—' },
+                    { title: 'Vendido', width: 80, align: 'right', render: (_, l) => qtd(l.vendido) },
+                    { title: 'Já em outras notas', width: 100, align: 'right', render: (_, l) => qtd(l.jaEmOutras) },
+                    { title: 'Nesta nota', width: 130, render: (_, l) => l.excluido ? <Tag>excluído desta nota</Tag>
+                        : <InputNumber data-quantidade={l.saleItemId} size="small" disabled={!editavel} min={0} step={1} style={{ width: 110 }} value={escolhaDe(l.saleItemId).quantidade ?? l.nestaNota}
+                            onChange={(v) => setItem(l.saleItemId, (x) => ({ ...x, quantidade: typeof v === 'number' ? Math.round(v * 10000) / 10000 : null }))} /> },
+                    { title: 'Saldo depois', width: 100, align: 'right', render: (_, l) => <span data-saldo={l.saleItemId} style={{ color: l.saldoDepois < 0 ? '#cf1322' : undefined, fontWeight: l.saldoDepois < 0 ? 600 : undefined }}>{qtd(l.saldoDepois)}</span> },
+                    { title: 'V. unit.', width: 190, align: 'right', render: (_, l) => { const i = porItem.get(l.saleItemId); if (!i) return '—'; return <div>
+                        <div>{brl(i.vUnCom)} {i.manual?.vUnCom && <Tooltip title={`Motivo: ${i.manual.vUnCom}`}><Tag color="purple" data-manual="valorUnitario">alterado manualmente</Tag></Tooltip>}</div>
+                        {i.manual?.vUnCom && <Text type="secondary" style={{ fontSize: 12 }}>da venda: {brl(i.daVenda?.vUnCom)}</Text>}
+                        {editavel && <div><Button size="small" type="link" style={{ padding: 0 }} onClick={() => setEdicao({ saleItemId: i.saleItemId, item: i.xProd, alvo: 'valorUnitario', base: null, aliquota: null, valor: i.vUnCom, valorEscrito: true, motivo: '' })}>Alterar</Button></div>}
+                    </div> } },
+                    { title: 'Desconto', width: 100, align: 'right', render: (_, l) => brl(porItem.get(l.saleItemId)?.vDesc) },
+                    { title: 'Frete', width: 90, align: 'right', render: (_, l) => brl(porItem.get(l.saleItemId)?.vFrete) },
+                    { title: 'V. total', width: 150, align: 'right', render: (_, l) => { const i = porItem.get(l.saleItemId); return i ? <div>{brl(i.vProd)}{i.daVenda && i.daVenda.vProd !== i.vProd && <div><Text type="secondary" style={{ fontSize: 12 }}>da venda: {brl(i.daVenda.vProd)}</Text></div>}</div> : '—' } },
+                    ...(editavel ? [{ title: '', width: 110, render: (_: unknown, l: { saleItemId: string; excluido: boolean; saldoDepois: number; nestaNota: number }) => l.excluido
+                        ? <Button size="small" onClick={() => setItem(l.saleItemId, (x) => ({ ...x, excluido: false, quantidade: x.quantidade && x.quantidade > 0 ? x.quantidade : null }))}>Incluir</Button>
+                        : <Button size="small" danger data-excluir={l.saleItemId} onClick={() => setItem(l.saleItemId, (x) => ({ ...x, excluido: true }))}>Excluir desta nota</Button> }] : []),
                 ]} />
             </Card>
 
-            <Card size="small" title="5. Impostos por item (lidos da venda)" style={{ marginBottom: 12 }}>
+            <Card size="small" title="5. Impostos por item (da venda, proporcionais; editáveis com motivo)" style={{ marginBottom: 12 }}>
                 <PendenciasDaSecao lista={aberto.lista} secao="Impostos" />
-                <Table size="small" rowKey="nItem" pagination={false} scroll={{ x: 1100 }} dataSource={r.itens} columns={[
+                <Table size="small" rowKey="nItem" pagination={false} scroll={{ x: 1300 }} dataSource={r.itens} columns={[
                     { title: '#', dataIndex: 'nItem', width: 40 },
-                    { title: 'ICMS (CST · base · alíq. · valor)', render: (_, i) => !i.icms ? '—' : i.icms.grupo === 'ICMS00' ? `${i.icms.orig}${i.icms.cst} · ${brl(i.icms.vBC)} · ${pct(i.icms.pICMS)} · ${brl(i.icms.vICMS)}` : i.icms.grupo === 'ICMS40' ? `${i.icms.orig}${i.icms.cst} · não tributado` : `CSOSN ${i.icms.csosn}` },
-                    { title: 'IPI', render: (_, i) => !i.ipi ? '—' : i.ipi.grupo === 'IPITrib' ? `${i.ipi.cst} · ${brl(i.ipi.vBC)} · ${pct(i.ipi.pIPI)} · ${brl(i.ipi.vIPI)}` : `${i.ipi.cst} · não tributado` },
-                    { title: 'PIS', render: (_, i) => !i.pis ? '—' : i.pis.grupo === 'NT' ? `${i.pis.cst} · não tributado` : `${i.pis.cst} · ${brl(i.pis.vBC)} · ${pct(i.pis.p)} · ${brl(i.pis.v)}` },
-                    { title: 'COFINS', render: (_, i) => !i.cofins ? '—' : i.cofins.grupo === 'NT' ? `${i.cofins.cst} · não tributado` : `${i.cofins.cst} · ${brl(i.cofins.vBC)} · ${pct(i.cofins.p)} · ${brl(i.cofins.v)}` },
-                    { title: 'IBS', render: (_, i) => (i.ibscbs ? `${i.ibscbs.cst}/${i.ibscbs.cClassTrib} · ${brl(i.ibscbs.vBC)} · ${pct(i.ibscbs.pIBSUF)} · ${brl(i.ibscbs.vIBS)}` : '—') },
-                    { title: 'CBS', render: (_, i) => (i.ibscbs ? `${pct(i.ibscbs.pCBS)} · ${brl(i.ibscbs.vCBS)}` : '—') },
+                    { title: 'CST', width: 110, render: (_, i) => <div style={{ fontSize: 12 }}>{!i.icms ? '—' : i.icms.grupo === 'ICMSSN102' ? `CSOSN ${i.icms.csosn}` : `ICMS ${i.icms.orig}${i.icms.cst}`}{i.pis ? ` · PIS/COF ${i.pis.cst}` : ''}{i.ipi ? ` · IPI ${i.ipi.cst}` : ''}</div> },
+                    ...TRIBUTOS_EDITAVEIS.map((t) => ({
+                        title: t, render: (_: unknown, i: ItemDoRascunho) => {
+                            const f = tributoDoItem(i, t)
+                            const manual = i.manual?.tributos?.includes(t)
+                            const venda = i.daVenda?.tributos?.[t]
+                            const motivo = escolhaDe(i.saleItemId).tributos?.[t]?.motivo
+                            return <div data-tributo={`${i.saleItemId}:${t}`} style={{ fontSize: 12 }}>
+                                {f ? <div>{brl(f.base)} · {pct(f.p)} · <b>{brl(f.v)}</b></div> : <div>{t === 'ICMS' && i.icms?.grupo === 'ICMS40' ? 'não tributado' : t === 'ICMS' && i.icms?.grupo === 'ICMSSN102' ? 'Simples' : '—'}</div>}
+                                {manual && <Tooltip title={motivo ? `Motivo: ${motivo}` : ''}><Tag color="purple" data-manual={t}>alterado manualmente</Tag></Tooltip>}
+                                {manual && <div><Text type="secondary">da venda: {venda ? `${brl(venda.base)} · ${pct(venda.p)} · ${brl(venda.v)}` : 'não gravado'}</Text></div>}
+                                {editavel && <Button size="small" type="link" style={{ padding: 0 }} onClick={() => editarTributo(i, t)}>Alterar</Button>}
+                            </div>
+                        },
+                    })),
                 ]} />
             </Card>
 
@@ -221,8 +297,36 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar }: { abert
 
             {editavel && <Space style={{ marginBottom: 24 }}>
                 <Button type="primary" loading={ocupado} onClick={() => mudar({ escolhas }, 'Rascunho salvo.')}>Salvar</Button>
-                <Button danger loading={ocupado} onClick={() => Modal.confirm({ title: 'Descartar este rascunho?', content: 'Descartar não apaga: o rascunho sai da lista e a venda pode gerar outro.', okText: 'Descartar', cancelText: 'Voltar', onOk: () => mudar({ descartar: true }, 'Rascunho descartado.') })}>Descartar rascunho</Button>
+                <Button danger loading={ocupado} onClick={() => Modal.confirm({ title: 'Descartar este rascunho?', content: 'Descartar não apaga: a nota sai da lista e o saldo dos itens dela volta para a venda.', okText: 'Descartar', cancelText: 'Voltar', onOk: () => mudar({ descartar: true }, 'Rascunho descartado.') })}>Descartar rascunho</Button>
             </Space>}
+
+            <Card size="small" title="10. Histórico da nota" style={{ marginBottom: 12 }}>
+                {(aberto.historico ?? []).length === 0 ? <Text type="secondary">Sem registros.</Text> :
+                    <ul data-historico style={{ margin: 0, paddingLeft: 18 }}>{(aberto.historico ?? []).map((h, k) => <li key={k}>
+                        {dataHora(h.em)} · {h.porNome ?? h.por ?? '—'} · {h.tipo === 'CRIADA' ? 'criou a nota' : h.tipo === 'DESCARTADA' ? 'descartou a nota' : h.tipo === 'AJUSTE_DESFEITO'
+                            ? `desfez o ajuste de ${h.campo} em ${h.item} (de ${h.de ?? '—'} para o valor da venda)`
+                            : `alterou ${h.campo} em ${h.item}: de ${h.de ?? 'o valor da venda'} para ${h.para ?? '—'} — motivo: ${h.motivo ?? '—'}`}
+                    </li>)}</ul>}
+            </Card>
+
+            <Modal open={!!edicao} title={edicao ? `Alterar ${edicao.alvo === 'valorUnitario' ? 'o valor unitário' : `o ${edicao.alvo}`} — ${edicao.item}` : ''} onCancel={() => setEdicao(null)}
+                footer={[<Button key="d" onClick={() => aplicarEdicao(true)}>Voltar ao valor da venda</Button>, <Button key="c" onClick={() => setEdicao(null)}>Cancelar</Button>,
+                    <Button key="o" type="primary" data-aplicar-edicao disabled={!edicao || edicao.motivo.trim().length < 3 || (edicao.alvo === 'valorUnitario' && edicao.valor === null)} loading={ocupado} onClick={() => aplicarEdicao(false)}>Aplicar e salvar</Button>]}>
+                {edicao && <Space direction="vertical" style={{ width: '100%' }}>
+                    {edicao.alvo === 'valorUnitario'
+                        ? <InputNumber addonBefore="Valor unitário (R$)" min={0} style={{ width: '100%' }} value={edicao.valor} onChange={(v) => setEdicao({ ...edicao, valor: typeof v === 'number' ? v : null })} />
+                        : <>
+                            <InputNumber addonBefore="Base (R$)" min={0} precision={2} style={{ width: '100%' }} value={edicao.base}
+                                onChange={(v) => { const base = typeof v === 'number' ? v : null; setEdicao({ ...edicao, base, valor: edicao.valorEscrito || base === null || edicao.aliquota === null ? edicao.valor : Math.round(base * edicao.aliquota) / 100 }) }} />
+                            <InputNumber addonBefore="Alíquota (%)" min={0} max={100} precision={4} style={{ width: '100%' }} value={edicao.aliquota}
+                                onChange={(v) => { const aliquota = typeof v === 'number' ? v : null; setEdicao({ ...edicao, aliquota, valor: edicao.valorEscrito || aliquota === null || edicao.base === null ? edicao.valor : Math.round(edicao.base * aliquota) / 100 }) }} />
+                            <InputNumber addonBefore="Valor (R$)" min={0} precision={2} style={{ width: '100%' }} value={edicao.valor} onChange={(v) => setEdicao({ ...edicao, valor: typeof v === 'number' ? v : null, valorEscrito: true })} />
+                            <Text type="secondary">Base ou alíquota recalculam o valor (base × alíquota); o valor também pode ser escrito. Divergência acima de 1 centavo vira aviso.</Text>
+                        </>}
+                    <Input.TextArea data-motivo rows={2} maxLength={200} placeholder="Motivo da alteração (obrigatório, vai ao histórico da nota)" value={edicao.motivo} onChange={(e) => setEdicao({ ...edicao, motivo: e.target.value })} />
+                    <Text type="secondary">A venda, o Fluxo de Caixa e a DRE não mudam: a alteração vale só para esta nota.</Text>
+                </Space>}
+            </Modal>
 
             <Drawer open={danfe} onClose={() => setDanfe(false)} width={860} title="DANFE do rascunho" extra={<Button onClick={() => window.print()}>Imprimir / PDF</Button>} styles={{ body: { background: '#e5e7eb' } }}>
                 <DanfeDoRascunho r={r} chave={aberto.xml.ok ? aberto.xml.chave : null} />
@@ -288,7 +392,14 @@ export function NotasDeSaida({ podeEditar, vendaInicial, rascunhoInicial }: { po
     }, [listar])
 
     useEffect(() => { void listar() }, [listar])
-    useEffect(() => { if (vendaInicial && podeEditar) void criar(vendaInicial) }, [vendaInicial, podeEditar, criar])
+    // da lista de vendas: abre a nota mais recente da venda, se houver; senão cria (recarregar a página não cria outra nota)
+    const daVenda = useCallback(async (saleId: string) => {
+        const x = await chamar<{ rascunhos: RascunhoListadoNaTela[] }>(`/api/fiscal/nfe/rascunhos?venda=${encodeURIComponent(saleId)}`)
+        if (!x.ok) { setErro(x.erro); return }
+        if (x.dado.rascunhos.length) void abrir(x.dado.rascunhos[0].id)
+        else void criar(saleId)
+    }, [abrir, criar])
+    useEffect(() => { if (vendaInicial && podeEditar) void daVenda(vendaInicial) }, [vendaInicial, podeEditar, daVenda])
     useEffect(() => { if (rascunhoInicial) void abrir(rascunhoInicial) }, [rascunhoInicial, abrir])
 
     const abrirNova = async () => {
@@ -314,7 +425,7 @@ export function NotasDeSaida({ podeEditar, vendaInicial, rascunhoInicial }: { po
         <div style={{ padding: 12 }}>
             {erro && <Alert type="error" showIcon closable onClose={() => setErro(null)} message={erro} style={{ marginBottom: 12 }} />}
             {aberto
-                ? <TelaDeEmissao aberto={aberto} podeEditar={podeEditar} aoMudar={(a) => { setAberto(a); void listar() }} aoFechar={() => { setAberto(null); void listar() }} />
+                ? <TelaDeEmissao aberto={aberto} podeEditar={podeEditar} aoMudar={(a) => { setAberto(a); void listar() }} aoFechar={() => { setAberto(null); void listar() }} aoNovaDaVenda={(id) => void criar(id)} />
                 : <ListaDeNotasDeSaida rascunhos={rascunhos} podeEditar={podeEditar} carregando={carregando} aoAbrir={(id) => void abrir(id)} aoNova={() => void abrirNova()} aoNumeracao={() => void abrirNumeracao()} />}
             <Modal open={!!nova} title="Nova NF-e — de qual venda?" okText="Montar o rascunho" cancelText="Cancelar" okButtonProps={{ disabled: !nova?.escolhida }} onCancel={() => setNova(null)} onOk={() => nova?.escolhida && void criar(nova.escolhida)}>
                 <Text type="secondary">Os itens, os impostos e as parcelas vêm da venda efetivada (o que a formação de preço gravou).</Text>

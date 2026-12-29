@@ -15,7 +15,7 @@ import os from 'os'
 import path from 'path'
 import { montarRascunho, type ItemLido } from '@/utils/nfe/rascunho-da-nfe'
 import { gerarXmlDoRascunho } from '@/utils/nfe/xml-da-nfe'
-import { dados, ESCOLHAS_COMPLETAS, CLIENTE_RS_PESSOA, CLIENTE_SP, ITEM_ESQUADRIA, VENDA } from './fixtures/nfe-rascunho-ficticio'
+import { dados, dadosDoPvc, ESCOLHAS_COMPLETAS, CLIENTE_RS_PESSOA, CLIENTE_SP, ITEM_ESQUADRIA, ITEM_PORTA, ITEM_PVC, VENDA } from './fixtures/nfe-rascunho-ficticio'
 
 const PASTA = path.join(process.cwd(), 'docs/fiscal/nfe/PL_010i_v1.02')
 const HASHES: Record<string, string> = {
@@ -95,5 +95,21 @@ describe('o XML de rascunhos completos fictícios valida no XSD', () => {
         // tPag 99 exige a descrição (MOC, YA02a xPag): o XSD não a obriga, a regra sim
         expect(xml).toContain('<tPag>99</tPag><xPag>Lançamentos a receber</xPag>')
         expect(VENDA.codigo).toBe('VEN-0042')
+    })
+
+    it('nota parcial (12,5 m de 43 PVC, a porta excluída): qCom fracionário, valores proporcionais, sem cobrança', () => {
+        const r = montarRascunho(dadosDoPvc([ITEM_PVC, ITEM_PORTA], 2674.84), { ...ESCOLHAS_COMPLETAS, itens: { [ITEM_PVC.saleItemId]: { quantidade: 12.5 }, [ITEM_PORTA.saleItemId]: { excluido: true } } }, '2026-12-29')
+        const xml = xmlDe(r)
+        expect(validar(xml)).toBe('')
+        expect(xml).toContain('<qCom>12.5000</qCom><vUnCom>37.37</vUnCom><vProd>467.13</vProd>')
+        expect(xml).not.toContain('<cobr>')
+    })
+
+    it('nota com valor e ICMS alterados à mão (com motivo): o valor unitário e o ICMS novos validam', () => {
+        const r = montarRascunho(dadosDoPvc(), { ...ESCOLHAS_COMPLETAS, itens: { [ITEM_PVC.saleItemId]: { quantidade: 20, valorUnitario: { valor: 40.1234, motivo: 'preço combinado' }, tributos: { ICMS: { aliquota: 12, motivo: 'convênio' } } } } }, '2026-12-29')
+        const xml = xmlDe(r)
+        expect(validar(xml)).toBe('')
+        expect(xml).toContain('<vUnCom>40.1234</vUnCom><vProd>802.47</vProd>')
+        expect(xml).toContain('<pICMS>12.0000</pICMS><vICMS>88.98</vICMS>')
     })
 })
