@@ -9,7 +9,7 @@ R = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(R / 'scripts/harness'))
 from trecho_unico import exigir_trecho_unico  # noqa: E402
 T = 'src/utils/__tests__/'
-PU = [T+'nfe-rascunho.test.ts']; RT = [T+'nfe-rotas.test.ts']; TL = [T+'nfe-tela.test.tsx']
+PU = [T+'nfe-rascunho.test.ts']; XS = [T+'nfe-xsd.test.ts']; RT = [T+'nfe-rotas.test.ts']; TL = [T+'nfe-tela.test.tsx']
 RA = 'src/utils/nfe/rascunho-da-nfe.ts'; X = 'src/utils/nfe/xml-da-nfe.ts'; EM = 'src/utils/nfe/emissor.ts'; VA = 'src/utils/nfe/validacao-da-nfe.ts'
 SV = 'src/lib/nfe/nfe-servidor.ts'; PO = 'src/lib/nfe/rota-da-nfe.ts'; DA = 'src/page-parts/fiscal/danfe-rascunho.component.tsx'
 TE = 'src/page-parts/fiscal/notas-de-saida.component.tsx'; LV = 'src/page-parts/shared/lista-de-vendas.component.tsx'
@@ -40,6 +40,13 @@ M = [
  ('X4 sem o grupo IBSCBS', X, PU, "        return `<det nItem=\"${i.nItem}\"><prod>${prod}</prod><imposto><ICMS>${icms}</ICMS>${ipi}${pisCofins('PIS', i.pis!)}${pisCofins('COFINS', i.cofins!)}${ibs}</imposto></det>`", "        return `<det nItem=\"${i.nItem}\"><prod>${prod}</prod><imposto><ICMS>${icms}</ICMS>${ipi}${pisCofins('PIS', i.pis!)}${pisCofins('COFINS', i.cofins!)}</imposto></det>`"),
  ('X5 o vNF do XML sem o total', X, PU, "${tag('vNF', n2(t.vNF))}", "${tag('vNF', n2(t.vProd))}"),
  ('X6 o tpAmb de produção', X, PU, "tag('tpAmb', 2)", "tag('tpAmb', 1)"),
+ ('R21 o pIBSUF fora de 0,1% em 2026 aceito', RA, PU, "if (ano <= 2026 && linhaIbs && r4(linhaIbs.rate_pct * 100) !== 0.1) add(", "if (false) add("),
+ ('R22 o pCBS fora de 0,9% em 2026 aceito', RA, PU, "if (ano <= 2026 && linhaCbs && r4(linhaCbs.rate_pct * 100) !== 0.9) add(", "if (false) add("),
+ ('R23 o IBS/CBS do Simples montado', RA, PU, "if ((crt === 1 || crt === 4) && (linhaIbs || linhaCbs)) {", "if (false) {"),
+ ('X7 o verProc longo', X, PU+XS, "tag('verProc', 'Precifica Certo')", "tag('verProc', 'Precifica Certo rascunho')"),
+ ('X8 o IBSCBS antes do PIS (fora da ordem do XSD)', X, XS, "${ipi}${pisCofins('PIS', i.pis!)}${pisCofins('COFINS', i.cofins!)}${ibs}</imposto></det>`", "${ipi}${ibs}${pisCofins('PIS', i.pis!)}${pisCofins('COFINS', i.cofins!)}</imposto></det>`"),
+ ('X9 o tPag 99 sem a descrição', X, XS, "${tag('tPag', x.tPag)}${tag('xPag', x.xPag)}", "${tag('tPag', x.tPag)}${tag('xPag', null)}"),
+ ('X10 o vol com o peso antes da quantidade', X, XS, "`<vol>${vo.quantidade ? tag('qVol', vo.quantidade) : ''}${vo.pesoLiquido ? tag('pesoL', vo.pesoLiquido.toFixed(3)) : ''}", "`<vol>${vo.pesoLiquido ? tag('pesoL', vo.pesoLiquido.toFixed(3)) : ''}${vo.quantidade ? tag('qVol', vo.quantidade) : ''}"),
  ('E1 o emissor que finge emitir', EM, PU+RT, "const recusa = async (): Promise<ResultadoDoEmissor> => ({ ok: false, recusa: RECUSA_EMISSOR_NAO_CONFIGURADO })", "const recusa = async (): Promise<ResultadoDoEmissor> => ({ ok: true, situacao: 'AUTORIZADA', chave: null, protocolo: null, xmlAutorizado: null, motivo: null })"),
  ('V1 o IBGE de 5 dígitos aceito', VA, PU, "if (cMun.valor && !/^\\d{7}$/.test(cMun.valor))", "if (false)"),
  ('V2 a série 1000 aceita', VA, PU, "(serie as number) <= 999))", "(serie as number) <= 9999))"),

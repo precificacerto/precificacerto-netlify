@@ -59,7 +59,7 @@ describe('o XSD oficial (PL 010i v1.02)', () => {
 
     it('o contraste: um XML com campo fora do esquema é recusado pelo validador (o portão enxerga)', () => {
         const xml = xmlDe(montarRascunho(dados(), ESCOLHAS_COMPLETAS, '2026-12-29')).replace('<indTot>1</indTot>', '<indTot>7</indTot>')
-        expect(validar(xml)).toMatch(/indTot.*not an element of the set|fails to validate/s)
+        expect(validar(xml)).toMatch(/element indTot: Schemas validity error/)
     })
 })
 
@@ -90,7 +90,10 @@ describe('o XML de rascunhos completos fictícios valida no XSD', () => {
             destinatario: { ...CLIENTE_SP, uf: 'RS', codigoMunicipio: '4314902', municipio: 'Porto Alegre' },
             venda: { itens: [item], valorFinal: 300, formaPagamento: 'LANCAMENTOS_A_RECEBER', modoFrete: 'FOB', parcelas: [{ vencimento: '2027-01-10', valor: 300 }] },
         }), { indPres: 9, transportadora: { nome: 'Transportes Ficticios Ltda', documento: '11.444.777/0001-61', uf: 'RS', municipio: 'Porto Alegre' }, volumes: { quantidade: 3, pesoBruto: 45.5, pesoLiquido: 42 } }, '2026-12-29')
-        expect(validar(xmlDe(r))).toBe('')
+        const xml = xmlDe(r)
+        expect(validar(xml)).toBe('')
+        // tPag 99 exige a descrição (MOC, YA02a xPag): o XSD não a obriga, a regra sim
+        expect(xml).toContain('<tPag>99</tPag><xPag>Lançamentos a receber</xPag>')
         expect(VENDA.codigo).toBe('VEN-0042')
     })
 })

@@ -17,13 +17,17 @@
  *  - O emitente vem das mesmas fontes que o SPED lê (`coletarDados`): `tenants` (razão social, CNPJ, endereço), `tenant_settings` (regime e IE)
  *    e `sped_configuracao.cod_mun` (IBGE). Série e próximo número: `fiscal_nfe_configuracao`, sem padrão (o número definitivo é da API).
  *
- * Suposições NOMEADAS (fontes não confirmadas no original; o PR as lista):
- *  - CRT: SIMPLES_NACIONAL → 1, MEI → 4, Lucro Real/Presumido/RET → 3. O CRT 2 (Simples com excesso de sublimite) não é representável: o
- *    regime gravado não o distingue. SIMPLES_HIBRIDO é pendência (o CRT não é dedutível dele).
- *  - IBS: o sistema guarda UM `ibs_pct`. Em 2026 o IBS é só estadual (LC 214/2025, art. 343: 0,1% UF, 0% Município), então ele vai inteiro ao
- *    `gIBSUF` e o `gIBSMun` sai com 0. De 2027 em diante (art. 344) é pendência: o valor gravado não diz quanto é de cada ente.
- *  - IBS/CBS não somam ao vNF do rascunho (o vNF é o clássico: produtos − desconto + frete + seguro + outras + IPI + ST). A NT 2025.002 diz
- *    que são "por fora"; o tratamento do total na fase de teste (2026) fica para conferir com a API e a NT vigente.
+ * Conferido no ORIGINAL em 29/12/2026 (NT 2025.002 v1.62, `NT_2025.002_v1.62_RTC_NF-e_IBS_CBS_IS_261223_1900.pdf`, sha256 31e2a73c…; MOC 7.0
+ * Anexo I, sha256 5eb4cf20…; XSD do PL 010i v1.02):
+ *  - CRT (leiaute, C21): 1 Simples, 2 Simples com excesso de sublimite, 3 Regime Normal, 4 MEI. SIMPLES_NACIONAL → 1, MEI → 4, Lucro
+ *    Real/Presumido/RET → 3. O CRT 2 continua NÃO representável (o regime gravado não o distingue); SIMPLES_HIBRIDO é pendência.
+ *  - IBS: UB18-10 e UB37-10 — em 2025 e 2026, pIBSUF 0,1% e pIBSMun 0% (LC 214/2025, art. 343). O IBS único da venda vai inteiro ao `gIBSUF`
+ *    e o `gIBSMun` sai 0. De 2027 em diante (0,05% + 0,05%, art. 344) é pendência: o valor gravado não diz quanto é de cada ente.
+ *  - vNF: W16-10 soma vProd − vDesc + vST + vFrete + vSeg + vOutro + vII + vIPI…, SEM IBS/CBS. O total "por fora" é o `vNFTot` (W60, 0-1),
+ *    obrigatório com o IBSCBSTot só a partir de 29/03/2027 em homologação (W60-05); em 2025 e 2026 o vItem não soma vIBS/vCBS (VB01-10).
+ *    O rascunho não preenche o vNFTot (opcional até lá).
+ *  - Simples (CRT 1, 2 e 4): "as orientações … serão publicadas em NT futura" (a tributação começa em 2027, art. 348): IBS/CBS gravado na
+ *    venda de um emitente do Simples é pendência.
  */
 import { colocacaoVigente, type TributoFiscal } from '@/utils/matriz-fiscal'
 import { resolveSegmentoDaConstrucao } from '@/utils/despesas-do-segmento'
@@ -385,7 +389,11 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         const linhaIbs = ler('IBS', 'IBS')
         const linhaCbs = ler('CBS', 'CBS')
         const exigeIbsCbs = (regime ? colocacaoVigente(regime, segmento, 'IBS') === 'POR_FORA' || colocacaoVigente(regime, segmento, 'CBS') === 'POR_FORA' : false)
-        if (exigeIbsCbs || linhaIbs || linhaCbs) {
+        if ((crt === 1 || crt === 4) && (linhaIbs || linhaCbs)) {
+            // NT 2025.002 v1.62, cronograma: as orientações do IBS/CBS para CRT 1, 2 e 4 "serão publicadas em NT futura" (a tributação deles começa
+            // em 2027, LC 214/2025, art. 348). O rascunho não monta o grupo para o Simples nem descarta o valor gravado: recusa nomeada.
+            add('Impostos', `${rot} · IBS/CBS`, `a venda gravou IBS/CBS num emitente do Simples (CRT ${crt}); a NT 2025.002 deixa o IBS/CBS do Simples para NT futura (a partir de 2027): o rascunho não monta o grupo`, ONDE.venda)
+        } else if (exigeIbsCbs || linhaIbs || linhaCbs) {
             if (!linhaIbs && it.tributos !== null) add('Impostos', `${rot} · IBS`, `a matriz ${regime} × ${segmento} diz que o IBS existe por fora e a venda não gravou o IBS deste item`, ONDE.venda)
             if (!linhaCbs && it.tributos !== null) add('Impostos', `${rot} · CBS`, `a matriz ${regime} × ${segmento} diz que a CBS existe por fora e a venda não gravou a CBS deste item`, ONDE.venda)
             const cst = (pr?.cstIbsCbs ?? '').trim()
@@ -394,6 +402,12 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
             if (!cct) add('Impostos', `${rot} · cClassTrib`, `falta o cClassTrib de ${pr?.nome ?? 'item'}`, ONDE.produto)
             if (Number(hoje.slice(0, 4)) >= 2027) add('Impostos', `${rot} · IBS`, 'a partir de 2027 o IBS se divide entre UF e Município (LC 214/2025, art. 344), e a venda grava um IBS só', ONDE.venda)
             if (linhaIbs && linhaCbs && r2(linhaIbs.base) !== r2(linhaCbs.base)) add('Impostos', `${rot} · IBS/CBS`, `a venda gravou bases diferentes para o IBS (${reais(r2(linhaIbs.base))}) e a CBS (${reais(r2(linhaCbs.base))}); a NF-e tem uma base só`, ONDE.venda)
+            // NT 2025.002 v1.62, UB18-10 e UB56-10: em 2025 e 2026 o pIBSUF é 0,1% e o pCBS é 0,9% (LC 214/2025, arts. 343 e 346); alíquota reduzida
+            // pede o grupo gRed (pRedAliq, pAliqEfet), que o rascunho não monta. Outra alíquota gravada na venda é pendência, nunca troca silenciosa.
+            const ano = Number(hoje.slice(0, 4))
+            const porcento = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`
+            if (ano <= 2026 && linhaIbs && r4(linhaIbs.rate_pct * 100) !== 0.1) add('Impostos', `${rot} · pIBSUF`, `a venda gravou o IBS a ${porcento(r4(linhaIbs.rate_pct * 100))}, e em 2026 a NF-e aceita só 0,1% (NT 2025.002, regra UB18-10; redução de alíquota pede o grupo gRed, que o rascunho não monta)`, ONDE.venda)
+            if (ano <= 2026 && linhaCbs && r4(linhaCbs.rate_pct * 100) !== 0.9) add('Impostos', `${rot} · pCBS`, `a venda gravou a CBS a ${porcento(r4(linhaCbs.rate_pct * 100))}, e em 2026 a NF-e aceita só 0,9% (NT 2025.002, regra UB56-10; redução de alíquota pede o grupo gRed, que o rascunho não monta)`, ONDE.venda)
             if (linhaIbs && linhaCbs && cst && cct) {
                 const pI = conferir(linhaIbs, 'IBS')
                 const pC = conferir(linhaCbs, 'CBS')

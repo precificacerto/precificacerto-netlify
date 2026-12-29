@@ -6,8 +6,8 @@
  * recusa nomeada. A chave de acesso é a do rascunho (o número e a série configurados, cNF derivado do id do rascunho, tpAmb 2 homologação):
  * o número definitivo é confirmado pela API.
  *
- * O XSD oficial (pacote de liberação do Portal da NF-e) não foi obtido nesta sessão: o host está bloqueado pela rede do ambiente. Este gerador
- * NÃO foi validado contra o XSD. A ordem dos elementos segue o MOC 7.0 e a NT 2025.002.
+ * VALIDADO contra o XSD oficial do Pacote de Liberação nº 010i v1.02 (NT 2025.002 v1.60; `docs/fiscal/nfe/PL_010i_v1.02/`, o método no LEIA-ME
+ * de lá): `nfe-xsd.test.ts` valida três rascunhos completos fictícios com o xmllint. O `verProc` tem no máximo 20 caracteres (MOC, B27).
  */
 import { createHash } from 'crypto'
 import type { Pendencia, RascunhoDaNfe, PisCofinsDoItem } from './rascunho-da-nfe'
@@ -64,7 +64,7 @@ export function gerarXmlDoRascunho(r: RascunhoDaNfe, pendencias: readonly Penden
         tag('dhEmi', agora), tag('tpNF', r.ide.tpNF), tag('idDest', r.ide.idDest), tag('cMunFG', e.codigoMunicipio), tag('tpImp', 1), tag('tpEmis', 1), tag('cDV', chave.slice(43)),
         tag('tpAmb', 2), tag('finNFe', r.ide.finNFe), tag('indFinal', r.ide.indFinal), tag('indPres', r.ide.indPres),
         [2, 3, 4, 9].includes(r.ide.indPres ?? -1) ? tag('indIntermed', 0) : '',
-        tag('procEmi', 0), tag('verProc', 'Precifica Certo rascunho'),
+        tag('procEmi', 0), tag('verProc', 'Precifica Certo'),
     ].join('')
     const emit = `<emit>${tag('CNPJ', so(e.cnpj))}${tag('xNome', e.razaoSocial)}<enderEmit>${tag('xLgr', e.logradouro)}${tag('nro', e.numero)}${tag('xCpl', e.complemento)}${tag('xBairro', e.bairro)}${tag('cMun', e.codigoMunicipio)}${tag('xMun', e.municipio)}${tag('UF', (e.uf ?? '').toUpperCase())}${tag('CEP', so(e.cep))}${tag('cPais', 1058)}${tag('xPais', 'BRASIL')}${tag('fone', so(e.fone))}</enderEmit>${tag('IE', so(e.ie))}${tag('CRT', e.crt)}</emit>`
     const dest = `<dest>${docDest.length === 14 ? tag('CNPJ', docDest) : tag('CPF', docDest)}${tag('xNome', d.nome)}<enderDest>${tag('xLgr', d.logradouro)}${tag('nro', d.numero)}${tag('xCpl', d.complemento)}${tag('xBairro', d.bairro)}${tag('cMun', d.codigoMunicipio)}${tag('xMun', d.municipio)}${tag('UF', (d.uf ?? '').toUpperCase())}${tag('CEP', so(d.cep))}${tag('cPais', 1058)}${tag('xPais', 'BRASIL')}</enderDest>${tag('indIEDest', d.indIEDestFinal)}${d.indIEDestFinal === 1 ? tag('IE', so(d.ie)) : ''}${tag('email', d.email)}</dest>`
