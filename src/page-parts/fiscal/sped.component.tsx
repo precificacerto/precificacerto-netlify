@@ -107,6 +107,7 @@ export const REGRA_DE_IMPRESSAO_DO_SPED = `
   .sped-folha .ant-table-content, .sped-folha .ant-table-body { overflow: visible !important; max-height: none !important; }
   .sped-folha table { width: 100% !important; font-size: 9px !important; }
   .sped-folha th, .sped-folha td { padding: 2px 3px !important; }
+  .sped-folha .ant-btn-link { font-size: inherit !important; height: auto !important; padding: 0 !important; border: none !important; box-shadow: none !important; }
   .sped-folha, .sped-folha *, .sped-folha .ant-card, .sped-folha .ant-table, .sped-folha th, .sped-folha td, .sped-folha .ant-alert, .sped-folha .ant-descriptions-item-label,
   .sped-folha .ant-descriptions-item-content, .sped-folha .ant-btn-link { background: #fff !important; color: #111827 !important; border-color: #d1d5db !important; }
   .sped-folha .ant-table-thead > tr > th { background: #f3f4f6 !important; }
@@ -164,7 +165,7 @@ export function TelaDoSped(p: Props) {
         <div>
             <style>{REGRA_DE_IMPRESSAO_DO_SPED}</style>
             <Alert type="info" showIcon style={{ marginBottom: 12 }} message="O arquivo EFD ICMS/IPI do mês, com a apuração"
-                description={<>O sistema <b>não emite NF-e</b>: as notas de saída que a empresa emite em outro emissor entram em <b>Bloco C – Notas</b>, em <b>Importar XML de saída</b>
+                description={<>O sistema <b>não emite NF-e</b>: as notas de saída que a empresa emite em outro emissor entram em <b>Bloco C – Notas</b>, em <b>Importar XML de saída</b>{' '}
                     (ou o mês é declarado <b>sem saídas</b>). Com elas e com as NF-e de entrada do estoque, o arquivo traz o Bloco C, a apuração do ICMS (E110) e do IPI
                     (E520), as declarações do Bloco 1 (1010), o estoque e a produção (Bloco K) e o inventário (Bloco H). Cada aba mostra o que o arquivo do mês traz naquele bloco.
                     Ajustes da apuração, ICMS-ST e DIFAL ficam com a contabilidade: a nota que os exige aparece nas pendências.</>} />
@@ -210,11 +211,11 @@ function Resumo(p: Props & {
                     </Space>
                     {a && (
                         <div style={{ marginTop: 12 }} data-resumo-do-arquivo="">
-                            <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
+                            <Descriptions size="small" column={{ xs: 1, sm: 1, md: 2, xl: 2, xxl: 3 }} contentStyle={{ whiteSpace: 'nowrap' }} items={[
                                 { key: 'l', label: 'Linhas do arquivo', children: a.totalDeLinhas },
                                 { key: 'c', label: 'Notas (C100)', children: `${a.documentos.filter((d) => d.c100.campos.IND_OPER === '0').length} entrada(s) · ${a.documentos.filter((d) => d.c100.campos.IND_OPER === '1').length} saída(s)` },
                                 { key: 'r', label: 'ICMS a recolher (E110)', children: <span data-campo="VL_ICMS_RECOLHER">{reaisDoCampo(e110?.VL_ICMS_RECOLHER)}</span> },
-                                { key: 't', label: 'Saldo credor de ICMS a transportar', children: <span data-campo="VL_SLD_CREDOR_TRANSPORTAR">{reaisDoCampo(e110?.VL_SLD_CREDOR_TRANSPORTAR)}</span> },
+                                { key: 't', label: 'ICMS a transportar (E110)', children: <span data-campo="VL_SLD_CREDOR_TRANSPORTAR">{reaisDoCampo(e110?.VL_SLD_CREDOR_TRANSPORTAR)}</span> },
                                 { key: 'i', label: 'IPI a recolher (E520)', children: e520 ? reaisDoCampo(e520.VL_SD_IPI) : TRACO },
                                 { key: 'k', label: 'Itens no saldo do estoque (K200)', children: a.k001 === '0' ? a.k200.length : TRACO },
                             ]} />

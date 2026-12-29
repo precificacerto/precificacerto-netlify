@@ -254,7 +254,7 @@ export function AbaBlocoE({ arquivo, faltas }: { arquivo: ArquivoLido | null; fa
                     <Col xs={24} lg={12}>
                         <Card size="small" title={`ICMS (E100/E110): ${dataDoCampo(a.e100?.campos.DT_INI)} a ${dataDoCampo(a.e100?.campos.DT_FIN)}`} style={{ marginBottom: 12 }}>
                             {a.e110 ? <TabelaDaApuracao a={a} r={a.e110} campos={CAMPOS_DO_E110} rotulo="Campo do E110" onOrigem={setOrigem} /> : TRACO}
-                            <p style={{ color: CINZA, fontSize: 12, marginTop: 8, marginBottom: 0 }}>Clique nos débitos ou nos créditos para ver os C190 que somam o número.</p>
+                            <p className="sped-nao-imprime" style={{ color: CINZA, fontSize: 12, marginTop: 8, marginBottom: 0 }}>Clique nos débitos ou nos créditos para ver os C190 que somam o número.</p>
                         </Card>
                         <Card size="small" title="Obrigações do ICMS a recolher (E116)" style={{ marginBottom: 12 }}>
                             <Table size="small" rowKey={(r: Registro) => String(r.numeroDaLinha)} pagination={false} dataSource={a.e116} locale={{ emptyText: 'Sem ICMS a recolher no mês: o E116 não entra' }} scroll={{ x: 480 }} columns={[

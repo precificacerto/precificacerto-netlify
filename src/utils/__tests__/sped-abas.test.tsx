@@ -24,7 +24,7 @@ const num = (v: string) => Number(v.replace(',', '.'))
 
 function gerar(d: DadosDoSped): ArquivoEfd {
     const r = gerarEfd(d)
-    if (!r.ok) throw new Error(`a fixture deveria gerar: ${JSON.stringify(r.faltas)}`)
+    if ('faltas' in r) throw new Error(`a fixture deveria gerar: ${JSON.stringify(r.faltas)}`)
     return r
 }
 const NOVEMBRO = gerar(dadosFicticiosComEntradaESaida())
