@@ -151,7 +151,7 @@ describe('a edição manual, com motivo', () => {
         const i = r.rascunho.itens[0]
         expect([i.daVenda?.vUnCom, i.daVenda?.vProd, i.daVenda?.tributos.ICMS, i.manual]).toEqual([37.37, 747.4, { base: 741.51, p: 17, v: 126.06 }, { vUnCom: 'preço combinado na entrega', tributos: ['ICMS'] }])
         expect([ITEM_PVC.valorUnitario, ITEM_PVC.tributos?.[0]]).toEqual([37.37, { type: 'ICMS', base: 1594.24, rate_pct: 0.17, amount: 271.02 }])
-        expect(r.avisos.map((a) => a.oQue)).toContain(R('o valor do item difere do proporcional da venda em R$ 52,60 e os impostos, em -R$ 37,08; a venda, o Fluxo de Caixa e a DRE NÃO mudam (a venda é o fato comercial)'))
+        expect(r.avisos.map((a) => a.oQue)).toContain(R('o valor do item difere do da venda em R$ 52,60 e os impostos, em -R$ 37,08; a venda, o Fluxo de Caixa e a DRE NÃO mudam (a venda é o fato comercial)'))
     })
 
     it('o ajuste sem motivo não vale (pendência) e a rota recusa', () => {

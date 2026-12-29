@@ -85,6 +85,8 @@ export type ParcelaLida = { vencimento: string; valor: number }
 export type VendaLida = {
     id: string; codigo: string | null; data: string | null; situacao: string | null; valorFinal: number | null
     formaPagamento: string | null; modoFrete: string | null; itens: ItemLido[]; parcelas: ParcelaLida[]
+    /** O que a leitura da venda avisa (a linha da precificação que não se desdobrou, `itens-do-orcamento-ia.ts`); não bloqueia. */
+    avisos?: string[]
 }
 
 export type NumeracaoLida = { serie: number | null; proximoNumero: number | null }
@@ -248,6 +250,7 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
     const add = (secao: SecaoDaNota, campo: string, oQue: string, onde: string) => p.push({ secao, campo, oQue, onde })
     const avisos: Aviso[] = []
     const avisar = (secao: SecaoDaNota, campo: string, oQue: string) => avisos.push({ secao, campo, oQue })
+    for (const x of dados.venda.avisos ?? []) avisar('Itens', 'precificação', x)
     const { emitente: e, venda: v, numeracao: n } = dados
 
     // ── emitente

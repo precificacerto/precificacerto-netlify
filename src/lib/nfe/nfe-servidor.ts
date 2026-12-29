@@ -26,6 +26,7 @@ import {
 } from '@/utils/nfe/rascunho-da-nfe'
 import { gerarXmlDoRascunho, type XmlDoRascunho } from '@/utils/nfe/xml-da-nfe'
 import { emissorDaEmpresa } from '@/utils/nfe/emissor'
+import { desdobrarPrecificacao, numeroDaPrecificacao, type ItemDaPrecificacao } from '@/utils/nfe/itens-do-orcamento-ia'
 import { escolhaInicialDosItens, mudancasManuais, quantidadesDaNota, type ContextoDaVenda, type EntradaDoHistorico, type OutraNota } from '@/utils/nfe/faturamento-da-nota'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
@@ -122,6 +123,8 @@ export async function lerVenda(tenantId: string, saleId: string): Promise<{ vend
             outras: numeroOuNulo(i.accessories_allocated_value), regimeDaFormacao: texto(tb?.regime), tributos: tributosDoBreakdown(tb),
         }
     })
+    // a linha da PRECIFICAÇÃO (o produto `IA-<n>`): os itens gravados dela, cada um com o seu valor (`itens-do-orcamento-ia.ts`)
+    const { itens: desdobrados, avisos } = await desdobrarAsPrecificacoes(tenantId, lidos)
     const caixa = conferir('cash_entries', await db().from('cash_entries').select('amount, due_date, is_active, reversal_of_entry_id')
         .eq('tenant_id', tenantId).eq('origin_type', 'SALE').eq('origin_id', saleId).eq('type', 'INCOME')) as Array<Record<string, unknown>>
     let parcelas: ParcelaLida[] = (caixa ?? []).filter((c) => c.is_active !== false && !c.reversal_of_entry_id && c.due_date)
@@ -133,10 +136,38 @@ export async function lerVenda(tenantId: string, saleId: string): Promise<{ vend
     return {
         venda: {
             id: String(s.id), codigo: texto(s.sale_code), data: texto(s.sale_date) ?? texto(s.created_at), situacao: texto(s.status), valorFinal: numeroOuNulo(s.final_value),
-            formaPagamento: texto(s.payment_method), modoFrete: texto(s.freight_mode), itens: lidos, parcelas,
+            formaPagamento: texto(s.payment_method), modoFrete: texto(s.freight_mode), itens: desdobrados, parcelas, ...(avisos.length ? { avisos } : {}),
         },
         customerId: texto(s.customer_id),
     }
+}
+
+/**
+ * A linha `IA-<n>` da venda vira os itens gravados da Precificação (`orcamentista_orcamento_item.valor_por_dentro` + `valor_por_fora`), na
+ * leitura que congela os dados do rascunho. Sem a precificação, sem o valor por item ou com a linha valendo outro preço, a linha fica inteira e o
+ * aviso nomeado vai junto. Sem as tabelas do orçamentista (a conta sem a seção), a linha também fica inteira, com o aviso.
+ */
+async function desdobrarAsPrecificacoes(tenantId: string, lidos: ItemLido[]): Promise<{ itens: ItemLido[]; avisos: string[] }> {
+    const itens: ItemLido[] = []
+    const avisos: string[] = []
+    for (const it of lidos) {
+        const numero = numeroDaPrecificacao(it.produto?.codigo)
+        if (numero === null) { itens.push(it); continue }
+        const o = await db().from('orcamentista_orcamento').select('id').eq('tenant_id', tenantId).eq('numero', numero).is('deleted_at', null).maybeSingle()
+        let gravados: ItemDaPrecificacao[] | null = null
+        if (!o.error && o.data) {
+            const r = await db().from('orcamentista_orcamento_item').select('ordem, quantidade, tipologia, largura_mm, altura_mm, valor_por_dentro, valor_por_fora')
+                .eq('tenant_id', tenantId).eq('orcamento_id', String((o.data as { id: string }).id)).is('removido_em', null).order('ordem')
+            if (!r.error) gravados = ((r.data ?? []) as Array<Record<string, unknown>>).map((x) => ({
+                ordem: Number(x.ordem), quantidade: Number(x.quantidade), tipologia: texto(x.tipologia), largura_mm: numeroOuNulo(x.largura_mm), altura_mm: numeroOuNulo(x.altura_mm),
+                valor_por_dentro: numeroOuNulo(x.valor_por_dentro), valor_por_fora: numeroOuNulo(x.valor_por_fora),
+            }))
+        }
+        const d = desdobrarPrecificacao(it, numero, gravados)
+        if ('itens' in d) itens.push(...d.itens)
+        else { itens.push(it); avisos.push(d.aviso) }
+    }
+    return { itens, avisos }
 }
 
 export async function lerDados(tenantId: string, saleId: string): Promise<DadosDoRascunho> {

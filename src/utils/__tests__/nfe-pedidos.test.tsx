@@ -49,7 +49,7 @@ const montadas: Array<{ root: ReturnType<typeof createRoot>; host: HTMLElement }
 afterEach(() => { while (montadas.length) { const m = montadas.pop()!; act(() => m.root.unmount()); m.host.remove() } })
 beforeEach(() => { PODE_FISCAL = true; rotas.length = 0 })
 async function montar(no: React.ReactElement) {
-    ;(global as unknown as { fetch: unknown }).fetch = async () => ({ ok: true, status: 200, json: async () => DADOS })
+    ;(global as unknown as { fetch: unknown }).fetch = async (url: string) => ({ ok: true, status: 200, json: async () => (url.startsWith('/api/producao/pcp') && !url.includes('baixa') ? DADOS : { materiais: [] as unknown[], itensSemCalculo: [] as unknown[], semCategoria: [] as unknown[], familias: [] as unknown[] }) })
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -99,9 +99,9 @@ describe('a confecção da nota no visual do sistema', () => {
             rascunho: r.rascunho, lista: r.pendencias, avisos: r.avisos, escolhas: {}, xml: { ok: true, xml: '<NFe/>', chave: '1' }, historico: [],
         }
         const host = await montar(<TelaDeEmissao aberto={aberto} podeEditar aoMudar={() => {}} aoFechar={() => {}} />)
-        const claras = [...host.querySelectorAll<HTMLElement>('[style]')].filter((el) => /(#fff\b|#ffffff|white|rgb\(255, 255, 255\)|#999\b|#e5e7eb|#cf1322)/i.test(el.getAttribute('style') ?? ''))
-        expect(claras.map((el) => el.getAttribute('style'))).toEqual([])
-        // o item excluído usa a cor terciária do tema, não um cinza fixo
-        expect(host.querySelector('[data-item-excluido]')?.getAttribute('style')).toContain('var(--color-text-tertiary)')
+        // o jsdom troca a cor fixa por rgb(...) e descarta a variável do tema: toda cor ou fundo fixo na tela aparece como rgb
+        const fixas = [...host.querySelectorAll<HTMLElement>('[style]')].filter((el) => /(color|background)[^;]*(rgb|#[0-9a-f]{3}|white)/i.test(el.getAttribute('style') ?? ''))
+        expect(fixas.map((el) => el.getAttribute('style'))).toEqual([])
+        expect(host.querySelector('[data-item-excluido]')?.getAttribute('style')).toBe('text-decoration: line-through;')
     })
 })

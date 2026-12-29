@@ -144,7 +144,7 @@ describe('a confecção da nota: itens, quantidades, saldo e edição manual', (
         expect(t.host.querySelector('[data-manual="valorUnitario"]')?.textContent).toBe('alterado manualmente')
         expect(t.texto()).toContain('da venda: R$ 37,37')
         expect(t.host.querySelector('[data-historico]')?.textContent?.replace(/\u00a0/g, ' ')).toContain('Ana Ficticia · alterou valor unitário em Perfil de PVC branco 60 mm: de o valor da venda para 40 — motivo: preço combinado')
-        expect(t.host.querySelector('[data-avisos]')?.textContent).toContain('o valor do item difere do proporcional da venda')
+        expect(t.host.querySelector('[data-avisos]')?.textContent).toContain('o valor do item difere do da venda')
         expect(t.host.querySelector('[data-nova-da-venda]')).not.toBeNull()
         t.desmontar()
     })

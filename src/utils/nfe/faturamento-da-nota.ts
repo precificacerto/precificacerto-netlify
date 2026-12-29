@@ -11,9 +11,10 @@
  *    uma nota por venda é POSSÍVEL, não o fluxo principal, e não há corte por família.
  *  - O SALDO A FATURAR é INFORMATIVO: vendido − soma das OUTRAS notas não descartadas (rascunho, pronta e emitida); descartar devolve o saldo.
  *    Levar mais que o saldo é AVISO (não pendência, não bloqueia emitir). Excluir o item = o item não vai nesta nota.
- *  - OS VALORES SÃO PROPORCIONAIS À QUANTIDADE. Fração = quantidade da nota ÷ quantidade da venda. Cada total gravado na venda (o valor do item,
- *    o desconto, o frete, as outras despesas e, por tributo, a base e o valor) entra na nota como round(total × fração) ao centavo. O
- *    ARREDONDAMENTO FECHA: a nota que zera o saldo do item — e, havendo várias, a criada por último — leva o RESÍDUO (o total da venda menos a
+ *  - O VALOR DO ITEM É O VALOR UNITÁRIO EFETIVADO × A QUANTIDADE DA NOTA (dono do produto, 29/12/2026: "cada item carrega o seu valor de venda
+ *    efetivado, e ESSE valor é o que vai para a nota"): vProd = round(vUnCom × qCom), o que a SEFAZ confere. Os OUTROS totais gravados na venda
+ *    (o desconto, o frete, as outras despesas e, por tributo, a base e o valor) entram como round(total × fração) ao centavo, fração = quantidade
+ *    da nota ÷ quantidade da venda. O ARREDONDAMENTO DESSES FECHA: a nota que zera o saldo do item — e, havendo várias, a criada por último — leva o RESÍDUO (o total da venda menos a
  *    soma das partes das outras), de modo que a soma das notas do item bate ao centavo com o que a venda gravou. A alíquota não se reparte.
  *  - A EDIÇÃO MANUAL. Na tela, o valor unitário do item e, por tributo (ICMS, IPI, PIS, COFINS, IBS e CBS), a base, a alíquota e o valor podem
  *    ser trocados; cada troca exige MOTIVO e entra no histórico da nota (quem, quando, de, para, motivo — gravado pelo servidor). Base ou
@@ -64,6 +65,8 @@ const q4 = (v: number) => Math.round((v + Number.EPSILON) * 10000)
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
 const r4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000
 const centavos = (v: number) => Math.round((v + Number.EPSILON) * 100)
+/** quantidade × unitário ao centavo, sem o erro binário do produto (12,5 × 37,37 = 467,125 → 467,13, não 467,12). */
+const produtoAoCentavo = (unitario: number, quantidade: number) => Math.round(Number((unitario * quantidade * 100).toPrecision(15))) / 100
 
 /** As quantidades que uma nota leva, por item de produto (o excluído leva 0; o ausente, a quantidade da venda). */
 export function quantidadesDaNota(itens: readonly ItemLido[], escolhas: Readonly<Record<string, EscolhaDoItem>> | null | undefined): Record<string, number> {
@@ -95,7 +98,7 @@ export type ItemPreparado = {
     /** O item como a nota o leva: a quantidade da nota, o valor unitário final, e desconto, frete, outras e tributos proporcionais com os ajustes. */
     item: ItemLido
     excluido: boolean
-    /** vProd final (o proporcional da venda, ou quantidade × valor unitário escrito à mão). */
+    /** vProd final: quantidade da nota × o valor unitário (o efetivado da venda, ou o escrito à mão). */
     vProd: number
     /** O que veio da venda, proporcional, para a tela comparar. */
     daVenda: { vUnCom: number; vProd: number; tributos: Partial<Record<TributoEditavel, { base: number; p: number; v: number }>> }
@@ -137,19 +140,15 @@ export function prepararItem(it: ItemLido, escolha: EscolhaDoItem | null | undef
         if (Math.abs(q * 10000 - q4(q)) > 1e-6) pend.push({ campo: 'quantidade', oQue: `a quantidade ${q} tem mais de 4 casas decimais (o leiaute do qCom aceita 4)` })
     }
 
-    // o valor do item: proporcional da venda, ou o unitário escrito à mão (com motivo)
-    const vProdVenda = r2(it.valorUnitario * Q)
-    const vProdProporcional = parte(vProdVenda)
+    // o valor do item: o unitário efetivado da venda (ou o escrito à mão, com motivo) × a quantidade da nota
+    const vProdDaVenda = produtoAoCentavo(it.valorUnitario, q)
     const ajV = escolha?.valorUnitario ?? null
     let vUnCom = it.valorUnitario
-    let vProd = vProdProporcional
+    let vProd = vProdDaVenda
     let manualV: string | null = null
     if (ajV) {
         if (!(ajV.motivo ?? '').trim()) pend.push({ campo: 'valor unitário', oQue: 'o valor unitário foi trocado à mão sem motivo: o ajuste não vale até ter um' })
-        else { vUnCom = ajV.valor; vProd = r2(ajV.valor * q); manualV = ajV.motivo.trim() }
-    }
-    if (!excluido && q4(q) > 0 && Math.abs(centavos(vProd) - centavos(vUnCom * q)) > 1) {
-        pend.push({ campo: 'vProd', oQue: `o valor do item (${reais(vProd)}) difere de quantidade × valor unitário (${reais(r2(vUnCom * q))}) em mais de 1 centavo; a SEFAZ confere vProd = qCom × vUnCom (rejeição 629)` })
+        else { vUnCom = ajV.valor; vProd = produtoAoCentavo(ajV.valor, q); manualV = ajV.motivo.trim() }
     }
 
     // os tributos: cada linha proporcional; os editáveis com o ajuste por cima
@@ -192,14 +191,14 @@ export function prepararItem(it: ItemLido, escolha: EscolhaDoItem | null | undef
         desconto: it.desconto === null ? null : parte(it.desconto), frete: it.frete === null ? null : parte(it.frete), outras: it.outras === null ? null : parte(it.outras),
         tributos: linhas === null && tributos.length === 0 ? null : tributos,
     }
-    const diferencaValor = r2(vProd - vProdProporcional)
+    const diferencaValor = r2(vProd - vProdDaVenda)
     if (!excluido && (manualV || manuaisT.length)) {
-        const partes = [diferencaValor ? `o valor do item difere do proporcional da venda em ${reais(diferencaValor)}` : '', r2(difImpostos) ? `os impostos, em ${reais(r2(difImpostos))}` : ''].filter(Boolean)
+        const partes = [diferencaValor ? `o valor do item difere do da venda em ${reais(diferencaValor)}` : '', r2(difImpostos) ? `os impostos, em ${reais(r2(difImpostos))}` : ''].filter(Boolean)
         if (partes.length) avisos.push({ campo: 'edição manual', oQue: `${partes.join(' e ')}; a venda, o Fluxo de Caixa e a DRE NÃO mudam (a venda é o fato comercial)` })
     }
     return {
         item, excluido, vProd,
-        daVenda: { vUnCom: it.valorUnitario, vProd: vProdProporcional, tributos: daVendaTrib },
+        daVenda: { vUnCom: it.valorUnitario, vProd: vProdDaVenda, tributos: daVendaTrib },
         manual: { vUnCom: manualV, tributos: manuaisT },
         linha: {
             saleItemId: it.saleItemId, descricao: it.produto?.nome ?? it.descricaoManual ?? '—', unidade: (it.produto?.unidade ?? '').trim().toUpperCase() || null,

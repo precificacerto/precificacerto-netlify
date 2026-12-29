@@ -6,6 +6,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Spin } from 'antd'
+import { useRouter } from 'next/router'
 import { Layout } from '@/components/layout/layout.component'
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { PainelDoPcp, type DadosDoPcp } from '@/page-parts/pcp/pcp.component'
@@ -16,8 +17,11 @@ import type { AoAgir } from '@/page-parts/pcp/painel-da-categoria.component'
 import { materiaisDoExemplo } from '@/utils/pcp/pcp-exemplo'
 
 export default function Pedidos() {
-    const { canView } = usePermissions()
+    const { canView, canEdit } = usePermissions()
     const podeVer = canView(MODULES.ORDERS)
+    const router = useRouter()
+    // "Emitir NF-e" no pedido (29/12/2026): a confecção da nota daquela venda; a permissão é a do Fiscal (editar), conferida de novo nas rotas
+    const emissao = { podeEmitir: canEdit(MODULES.FISCAL), aoEmitir: (vendaId: string) => { void router.push(`/fiscal/notas?venda=${vendaId}`) } }
     const [dados, setDados] = useState<DadosDoPcp | null>(null)
     const [erro, setErro] = useState<string | null>(null)
     const carregar = useCallback(async () => {
@@ -105,7 +109,7 @@ export default function Pedidos() {
                 <>
                     {erro && <Alert type="error" showIcon message={erro} style={{ marginBottom: 12 }} />}
                     {!dados && !erro && <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>}
-                    {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} lerMateriais={lerMateriaisPelaRota} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} aoFinalizar={aoFinalizar} />}
+                    {dados && <PainelDoPcp dados={dados} aoGravarPrazos={gravarPrazos} lerMateriais={lerMateriaisPelaRota} aoAgir={aoAgir} aoGravarFim={aoGravarFim} aoGravarAdicional={aoGravarAdicional} aoFinalizar={aoFinalizar} emissao={emissao} />}
                 </>
             )}
         </Layout>

@@ -6,6 +6,10 @@
  *
  * Emitir: o emissor da empresa é o "não configurado" até a API ser contratada; o botão chama a rota e mostra a recusa nomeada.
  *
+ * O VISUAL (dono do produto, 29/12/2026): a CONFECÇÃO da nota é uma tela do sistema e usa o tema dele (o escuro/azul do `ConfigProvider`, as
+ * variáveis `--color-*`); nenhuma cor clara fixa aqui. Só o DANFE (pré-visualização e impressão, `danfe-rascunho.component.tsx`) segue o leiaute
+ * normativo do MOC, em fundo branco — é o documento, não a tela.
+ *
  * A CONFECÇÃO DA NOTA E A EDIÇÃO MANUAL (dono do produto, 29/12/2026): a nota abre com todos os itens da venda e as quantidades cheias; na
  * seção Itens, por item: vendido / já em outras notas / nesta nota (editável, fração até 4 casas) / saldo (informativo: passar dele é aviso), e
  * excluir o item desta nota. Uma venda pode gerar mais de uma nota ("Nova NF-e desta venda"), sem ser o fluxo principal. Os
@@ -208,14 +212,14 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
                 <PendenciasDaSecao lista={aberto.lista} secao="Itens" />
                 <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>A nota leva o que for colocado aqui: todos os itens, ou só alguns (exclua os que não vão), com a quantidade de cada um (fração aceita, até 4 casas). Valores e impostos vêm da venda, proporcionais à quantidade, e podem ser alterados à mão; Salvar recalcula. O saldo é informativo.</Text>
                 <Table size="small" rowKey="saleItemId" pagination={false} scroll={{ x: 1200 }} dataSource={r.faturamento ?? []} rowClassName={(l) => (l.excluido ? 'nfe-item-excluido' : '')} columns={[
-                    { title: 'Item', render: (_, l) => <span style={l.excluido ? { textDecoration: 'line-through', color: '#999' } : undefined}>{l.descricao}</span> },
+                    { title: 'Item', render: (_, l) => <span data-item-excluido={l.excluido ? '' : undefined} style={l.excluido ? { textDecoration: 'line-through', color: 'var(--color-text-tertiary)' } : undefined}>{l.descricao}</span> },
                     { title: 'Un.', width: 50, render: (_, l) => l.unidade ?? '—' },
                     { title: 'Vendido', width: 80, align: 'right', render: (_, l) => qtd(l.vendido) },
                     { title: 'Já em outras notas', width: 100, align: 'right', render: (_, l) => qtd(l.jaEmOutras) },
                     { title: 'Nesta nota', width: 130, render: (_, l) => l.excluido ? <Tag>excluído desta nota</Tag>
                         : <InputNumber data-quantidade={l.saleItemId} size="small" disabled={!editavel} min={0} step={1} style={{ width: 110 }} value={escolhaDe(l.saleItemId).quantidade ?? l.nestaNota}
                             onChange={(v) => setItem(l.saleItemId, (x) => ({ ...x, quantidade: typeof v === 'number' ? Math.round(v * 10000) / 10000 : null }))} /> },
-                    { title: 'Saldo depois', width: 100, align: 'right', render: (_, l) => <span data-saldo={l.saleItemId} style={{ color: l.saldoDepois < 0 ? '#cf1322' : undefined, fontWeight: l.saldoDepois < 0 ? 600 : undefined }}>{qtd(l.saldoDepois)}</span> },
+                    { title: 'Saldo depois', width: 100, align: 'right', render: (_, l) => <span data-saldo={l.saleItemId} style={{ color: l.saldoDepois < 0 ? 'var(--color-error)' : undefined, fontWeight: l.saldoDepois < 0 ? 600 : undefined }}>{qtd(l.saldoDepois)}</span> },
                     { title: 'V. unit.', width: 190, align: 'right', render: (_, l) => { const i = porItem.get(l.saleItemId); if (!i) return '—'; return <div>
                         <div>{brl(i.vUnCom)} {i.manual?.vUnCom && <Tooltip title={`Motivo: ${i.manual.vUnCom}`}><Tag color="purple" data-manual="valorUnitario">alterado manualmente</Tag></Tooltip>}</div>
                         {i.manual?.vUnCom && <Text type="secondary" style={{ fontSize: 12 }}>da venda: {brl(i.daVenda?.vUnCom)}</Text>}

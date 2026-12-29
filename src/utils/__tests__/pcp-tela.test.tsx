@@ -213,7 +213,8 @@ describe('o quadro dos Pedidos: categorias … | FIM DA PRODUÇÃO | CLIENTE | T
     it('no quadro, os botões são Gerar PDF e o ✎ (alterar) do fim de cada obra; as ações de pedido moram no pop-up da célula', async () => {
         const host = await montar()
         expect(host.querySelector('.ant-tabs-tabpane-active [data-acao]')).toBeNull()
-        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active button')).map((b) => b.textContent)).toEqual(['Gerar PDF', '✎', '✎', '✎'])
+        // 29/12/2026: e o "NF-e" de cada pedido (a confecção da nota daquela venda, `nfe-pedidos.test.tsx`)
+        expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active button')).map((b) => b.textContent)).toEqual(['Gerar PDF', 'NF-e', '✎', 'NF-e', '✎', 'NF-e', '✎'])
         expect(Array.from(host.querySelectorAll('.ant-tabs-tabpane-active [data-editar-fim]')).map((b) => b.getAttribute('aria-label'))).toEqual(Array(3).fill('alterar o fim da produção'))
         // sem editar, ou sem a tabela do fim manual, o "alterar" não aparece
         resposta = { status: 200, corpo: { ...DADOS, estrutura: { ...DADOS.estrutura, fimManual: false } } }
