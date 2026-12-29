@@ -11,8 +11,8 @@ import { PAGE_TITLES } from '@/constants/page-titles'
 import { supabase } from '@/supabase/client'
 import { getTenantId } from '@/utils/get-tenant-id'
 import { getEffectiveIncomeAmount } from '@/utils/cash-entry-amount'
-import { planoDoPagamento, ehLancamentoDeJuros, ORIGEM_DOS_JUROS } from '@/utils/juros-por-atraso'
-import { CampoDosJuros, type JurosLancados } from '@/components/cashflow/campo-dos-juros.component'
+import { planoDoPagamento, ehAcrescimoPorAtraso, ORIGENS_DOS_ACRESCIMOS } from '@/utils/juros-por-atraso'
+import { CamposDosAcrescimos, type AcrescimoLancado } from '@/components/cashflow/campos-dos-acrescimos.component'
 import {
     ehRecebimentoPrevisto, entraNaProjecao, efeitoNoSaldo, rotuloDaFaixaDePrevisto,
     saldoAcumuladoPorDia,
@@ -446,9 +446,10 @@ export default function CashFlow() {
     const [paymentDueDate, setPaymentDueDate] = useState<dayjs.Dayjs | null>(null)
     const [paymentMethodModal, setPaymentMethodModal] = useState<string>('')
     const [paymentAmount, setPaymentAmount] = useState<number>(0)
-    // Juros por atraso (dono do produto, 29/12/2026): vazio = sem juros; e os já lançados para a conta aberta
+    // Juros e multa por atraso (dono do produto, 29/12/2026): vazio = sem acréscimo; e os já lançados para a conta aberta
     const [paymentJuros, setPaymentJuros] = useState<number | null>(null)
-    const [jurosDaConta, setJurosDaConta] = useState<JurosLancados[] | null>(null)
+    const [paymentMulta, setPaymentMulta] = useState<number | null>(null)
+    const [acrescimosDaConta, setAcrescimosDaConta] = useState<AcrescimoLancado[] | null>(null)
     const [savingPayment, setSavingPayment] = useState(false)
 
     // Selection modal for multiple pending income entries on same day
@@ -888,15 +889,17 @@ export default function CashFlow() {
         setPaymentMethodModal(entry.payment_method || '')
         setPaymentAmount(Number(entry.amount) || 0)
         setPaymentJuros(null)
-        setJurosDaConta(null)
+        setPaymentMulta(null)
+        setAcrescimosDaConta(null)
         setPaymentModalOpen(true)
         if (entry.type === 'EXPENSE' && entry.id) {
             void (async () => {
                 const tenant_id = await getTenantId()
-                const { data: j } = await (supabase as any).from('cash_entries').select('amount, paid_date')
-                    .eq('tenant_id', tenant_id).eq('origin_type', ORIGEM_DOS_JUROS).eq('origin_id', entry.id)
+                const { data: j } = await (supabase as any).from('cash_entries').select('origin_type, amount, paid_date')
+                    .eq('tenant_id', tenant_id).in('origin_type', [...ORIGENS_DOS_ACRESCIMOS]).eq('origin_id', entry.id)
                     .eq('is_active', true).is('reversed_at', null)
-                setJurosDaConta(((j ?? []) as Array<{ amount: unknown; paid_date: string | null }>).map((x) => ({ amount: Number(x.amount) || 0, paid_date: x.paid_date ?? null })))
+                setAcrescimosDaConta(((j ?? []) as Array<{ origin_type: string; amount: unknown; paid_date: string | null }>)
+                    .map((x) => ({ origin_type: x.origin_type, amount: Number(x.amount) || 0, paid_date: x.paid_date ?? null })))
             })()
         }
     }
@@ -1086,21 +1089,21 @@ export default function CashFlow() {
             // A ficha do cliente usa o mesmo módulo sem ligar nenhuma das duas — ver o
             // cabeçalho do módulo para a razão de cada uma estar desligada por padrão.
             //
-            // JUROS POR ATRASO (dono do produto, 29/12/2026): sem juros, o UPDATE de sempre; com juros, a baixa e o lançamento dos juros vão
-            // juntos, numa transação, pela rota (`planoDoPagamento`). A parcela fica com o valor dela; os juros vão a Despesa Financeira › Juros.
+            // JUROS E MULTA POR ATRASO (dono do produto, 29/12/2026): sem nenhum, o UPDATE de sempre; com algum, a baixa e os lançamentos vão
+            // juntos, numa transação, pela rota (`planoDoPagamento`). A parcela fica com o valor dela; os acréscimos vão à Despesa Financeira.
             const plano = planoDoPagamento(paymentEntry, {
                 pagoEm: paymentDate ? paymentDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
                 forma: paymentMethodModal || null,
                 corrigirValor: { para: paymentAmount > 0 ? paymentAmount : paymentEntry.amount },
                 reagendar: dueDateChanged ? { para: newDueDate } : undefined,
-            }, (jurosDaConta?.length ?? 0) > 0 ? null : paymentJuros)
-            if (plano.caminho === 'COM_JUROS') {
-                const r = await fetch('/api/cash-entries/pagamento-com-juros', {
+            }, (acrescimosDaConta?.length ?? 0) > 0 ? {} : { juros: paymentJuros, multa: paymentMulta })
+            if (plano.caminho === 'COM_ACRESCIMOS') {
+                const r = await fetch('/api/cash-entries/pagamento-com-acrescimos', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plano.corpo),
                 })
                 const j = await r.json().catch(() => ({}))
-                if (!r.ok) throw new Error(j.error || 'Erro ao registrar o pagamento com juros')
-                messageApi.success('Pagamento registrado, com os juros por atraso em Despesa Financeira › Juros.')
+                if (!r.ok) throw new Error(j.error || 'Erro ao registrar o pagamento com juros e multa')
+                messageApi.success('Pagamento registrado, com os juros e a multa por atraso na Despesa Financeira.')
             } else {
                 const { error } = await (supabase as any).from('cash_entries').update(plano.payload)
                     .eq('id', paymentEntry.id).eq('tenant_id', tenant_id)
@@ -3421,19 +3424,21 @@ export default function CashFlow() {
                                 style={{ width: '100%' }}
                             />
                         </div>
-                        {/* Juros por atraso (dono do produto, 29/12/2026): opcional; vazio = sem juros */}
+                        {/* Juros e multa por atraso (dono do produto, 29/12/2026): opcionais; vazio = sem acréscimo */}
                         {paymentEntry.type === 'EXPENSE' && (
-                            <CampoDosJuros
+                            <CamposDosAcrescimos
                                 conta={paymentEntry}
                                 pagoEm={paymentDate ? paymentDate.format('YYYY-MM-DD') : null}
-                                valor={paymentJuros}
-                                onChange={setPaymentJuros}
-                                jaLancados={jurosDaConta}
+                                juros={paymentJuros}
+                                multa={paymentMulta}
+                                onJuros={setPaymentJuros}
+                                onMulta={setPaymentMulta}
+                                jaLancados={acrescimosDaConta}
                             />
                         )}
                         {/* A seção Créditos da conta (dono do produto, 28/12/2026): o documento, os créditos de cada parcela, e "Vincular documento".
-                            A conta de juros por atraso não tem a seção: juros não geram crédito. */}
-                        {paymentEntry.type === 'EXPENSE' && paymentEntry.id && !ehLancamentoDeJuros(paymentEntry) && (
+                            A conta de juros ou multa por atraso não tem a seção: eles não geram crédito. */}
+                        {paymentEntry.type === 'EXPENSE' && paymentEntry.id && !ehAcrescimoPorAtraso(paymentEntry) && (
                             <div style={{ marginBottom: 16 }}>
                                 <SecaoCreditosDaConta contaId={paymentEntry.id} podeEditar={canEdit(MODULES.CASH_FLOW)} />
                             </div>

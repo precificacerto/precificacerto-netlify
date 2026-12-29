@@ -24,7 +24,7 @@ import { creditosDeDespesaDoLivro, creditosDoLivroPorMes, type CreditoDoLivroNaD
 import type { LivroDoHub } from '@/utils/recalc-expense-config'
 import { ROTULO_DO_TIPO, type TipoDeDocumento } from '@/utils/creditos/credito-da-despesa'
 import type { PedidoDeDocumento, PedidoDeDuplicidade } from '@/utils/creditos/validacao-dos-creditos'
-import { RECUSA_JUROS_NA_SECAO_CREDITOS, ehLancamentoDeJuros } from '@/utils/juros-por-atraso'
+import { RECUSA_ACRESCIMO_NA_SECAO_CREDITOS, ehAcrescimoPorAtraso } from '@/utils/juros-por-atraso'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -65,10 +65,10 @@ export type ResultadoDoRegistro = { ok: true; lancamentos: number; creditos: num
 const TIPO_DO_ANEXO = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png' } as const
 
 export async function registrarDocumento(tenantId: string, userId: string, p: PedidoDeDocumento): Promise<ResultadoDoRegistro> {
-    // os juros por atraso não geram crédito (dono do produto, 29/12/2026): a conta de juros não recebe documento
+    // os juros e a multa por atraso não geram crédito (dono do produto, 29/12/2026): a conta deles não recebe documento
     const origem = conferir('cash_entries', await db().from('cash_entries').select('origin_type').eq('tenant_id', tenantId).eq('id', p.contaId).maybeSingle()) as
         { origin_type?: string | null } | null
-    if (ehLancamentoDeJuros(origem)) return { ok: false, recusa: RECUSA_JUROS_NA_SECAO_CREDITOS }
+    if (ehAcrescimoPorAtraso(origem)) return { ok: false, recusa: RECUSA_ACRESCIMO_NA_SECAO_CREDITOS }
     let doc: Record<string, unknown>
     if (p.documento.origem === 'ESTOQUE') {
         doc = { estoque_nota_id: p.documento.estoqueNotaId }

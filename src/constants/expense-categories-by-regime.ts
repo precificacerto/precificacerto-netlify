@@ -72,6 +72,7 @@ export const CATEGORY_GROUP_MAP: CategoryGroup[] = [
   { category: 'Viagens (hotéis / passagens / alimentação / ETC)', group: 'DESPESA_VARIAVEL' },
   // Despesas Financeiras
   { category: 'Juros', group: 'DESPESA_FINANCEIRA' },
+  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },
   { category: 'Taxas Cartão', group: 'DESPESA_FINANCEIRA' },
   { category: 'Taxas Bancárias', group: 'DESPESA_FINANCEIRA' },
   { category: 'Troca Cheque', group: 'DESPESA_FINANCEIRA' },
@@ -208,6 +209,7 @@ export const SN_CATEGORY_GROUP_MAP: CategoryGroup[] = [
   { category: 'Viagens (hotéis / passagens / alimentação / etc)', group: 'DESPESA_VARIAVEL' },
   // Despesa Financeira
   { category: 'Juros', group: 'DESPESA_FINANCEIRA' },
+  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },
   { category: 'Taxas cartão', group: 'DESPESA_FINANCEIRA' },
   { category: 'Taxas bancárias', group: 'DESPESA_FINANCEIRA' },
   { category: 'Troca cheque', group: 'DESPESA_FINANCEIRA' },

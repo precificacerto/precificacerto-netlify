@@ -250,6 +250,8 @@ export const CASHIER_CATEGORY = {
       group: 'DESPESA_VARIAVEL' satisfies ExpenseGroupKey,
     },
     JUROS: { order: 61, key: 'JUROS', value: 'Juros', group: 'DESPESA_FINANCEIRA' satisfies ExpenseGroupKey },
+    // a multa moratória da conta paga com atraso (dono do produto, 29/12/2026): não é juros nem taxa; lançada pelo "Registrar pagamento"
+    MULTA_POR_ATRASO: { order: 61.5, key: 'MULTA_POR_ATRASO', value: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' satisfies ExpenseGroupKey },
     TAXAS_CARTAO: { order: 62, key: 'TAXAS_CARTAO', value: 'Taxas Cartão', group: 'DESPESA_FINANCEIRA' satisfies ExpenseGroupKey },
     TAXAS_BANCARIAS: { order: 63, key: 'TAXAS_BANCARIAS', value: 'Taxas Bancárias', group: 'DESPESA_FINANCEIRA' satisfies ExpenseGroupKey },
     TROCA_CHEQUE: { order: 64, key: 'TROCA_CHEQUE', value: 'Troca Cheque', group: 'DESPESA_FINANCEIRA' satisfies ExpenseGroupKey },
@@ -530,6 +532,7 @@ const SN_CATEGORY_GROUP_MAP: { category: string; group: string }[] = [
   { category: 'Despesas acessórias', group: 'ATIVIDADES_TERCEIRIZADAS' },
   { category: 'Gastos com logísticas externas', group: 'ATIVIDADES_TERCEIRIZADAS' },
   { category: 'Juros', group: 'DESPESA_FINANCEIRA' },
+  { category: 'Multa por atraso', group: 'DESPESA_FINANCEIRA' },
   { category: 'Taxas cartão', group: 'DESPESA_FINANCEIRA' },
   { category: 'Taxas bancárias', group: 'DESPESA_FINANCEIRA' },
   { category: 'Troca cheque', group: 'DESPESA_FINANCEIRA' },
