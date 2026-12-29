@@ -80,6 +80,22 @@ describe('o XML de rascunhos completos fictícios valida no XSD', () => {
         expect(validar(xmlDe(r))).toBe('')
     })
 
+    it('CRT 2 (Simples híbrido com a resposta explícita) interno, com a inscrição municipal e o CNAE do emitente (cadastro fiscal, 29/12/2026)', () => {
+        const item: ItemLido = {
+            ...ITEM_ESQUADRIA, quantidade: 1, valorUnitario: 100, regimeDaFormacao: 'SIMPLES_HIBRIDO', tributos: [{ type: 'ICMS', base: 100, rate_pct: 0.17, amount: 17 }, { type: 'PIS', base: 100, rate_pct: 0.0165, amount: 1.65 }, { type: 'COFINS', base: 100, rate_pct: 0.076, amount: 7.6 }],
+            produto: { ...ITEM_ESQUADRIA.produto!, cstIcms: '00', cstIpi: '53' },
+        }
+        const r = montarRascunho(dados({
+            emitente: { regime: 'SIMPLES_HIBRIDO', crtDoSimplesHibrido: 2, inscricaoMunicipal: '123456', cnae: '2512-8/00' },
+            destinatario: { ...CLIENTE_SP, uf: 'RS', ie: '2243658792', codigoMunicipio: '4314902', municipio: 'Porto Alegre' },
+            venda: { itens: [item], valorFinal: 100, formaPagamento: 'PIX', modoFrete: 'FOB', parcelas: [{ vencimento: '2026-12-20', valor: 100 }] },
+        }), { indPres: 9 }, '2026-12-29')
+        const xml = xmlDe(r)
+        expect(validar(xml)).toBe('')
+        expect(xml).toContain('<IE>2243658792</IE><IM>123456</IM><CNAE>2512800</CNAE><CRT>2</CRT></emit>')
+        expect(xml).toContain('<CFOP>5101</CFOP>')
+    })
+
     it('regime normal interno: ICMS 41, IPI 53, transportadora, volumes e lançamentos a receber (tPag 99 com a descrição)', () => {
         const item: ItemLido = {
             ...ITEM_ESQUADRIA, quantidade: 3, valorUnitario: 100, tributos: [{ type: 'PIS', base: 300, rate_pct: 0.0165, amount: 4.95 }, { type: 'COFINS', base: 300, rate_pct: 0.076, amount: 22.8 },
@@ -87,7 +103,7 @@ describe('o XML de rascunhos completos fictícios valida no XSD', () => {
             produto: { ...ITEM_ESQUADRIA.produto!, cstIcms: '41', cstIpi: '53' },
         }
         const r = montarRascunho(dados({
-            destinatario: { ...CLIENTE_SP, uf: 'RS', codigoMunicipio: '4314902', municipio: 'Porto Alegre' },
+            destinatario: { ...CLIENTE_SP, uf: 'RS', ie: '2243658792', codigoMunicipio: '4314902', municipio: 'Porto Alegre' },
             venda: { itens: [item], valorFinal: 300, formaPagamento: 'LANCAMENTOS_A_RECEBER', modoFrete: 'FOB', parcelas: [{ vencimento: '2027-01-10', valor: 300 }] },
         }), { indPres: 9, transportadora: { nome: 'Transportes Ficticios Ltda', documento: '11.444.777/0001-61', uf: 'RS', municipio: 'Porto Alegre' }, volumes: { quantidade: 3, pesoBruto: 45.5, pesoLiquido: 42 } }, '2026-12-29')
         const xml = xmlDe(r)

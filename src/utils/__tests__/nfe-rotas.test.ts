@@ -110,7 +110,7 @@ function popular() {
     estado.chamador = ADMIN_T
     estado.db = {
         tenants: [{ id: T, name: 'Esquadrias Ficticias Ltda', cnpj_cpf: '11.222.333/0001-81', cep: '90010-000', street: 'Rua das Esquadrias', number: '100', complement: null, neighborhood: 'Centro', city: 'Porto Alegre', state_code: 'RS', phone: null }],
-        tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', calc_type: 'INDUSTRIALIZACAO', inscricao_estadual: '0961234567', state_code: 'RS' }],
+        tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', calc_type: 'INDUSTRIALIZACAO', inscricao_estadual: '2243658792', state_code: 'RS' }],
         sped_configuracao: [{ tenant_id: T, cod_mun: '4314902' }],
         fiscal_nfe_configuracao: [{ tenant_id: T, serie: 1, proximo_numero: 501 }],
         users: [{ id: 'u-admin', tenant_id: T, name: 'Ana Ficticia' }],

@@ -33,7 +33,9 @@ import { colocacaoVigente, type TributoFiscal } from '@/utils/matriz-fiscal'
 import { resolveSegmentoDaConstrucao } from '@/utils/despesas-do-segmento'
 import type { CalcType } from '@/utils/pricing-engine'
 import type { TaxRegime } from '@/types/mrm'
-import { cnpjValido, cpfValido } from '@/utils/sped/documentos'
+import { CODIGO_DA_UF, crtDoEmitente, faltasDoCliente, faltasDoEmitente, type Crt } from '@/utils/fiscal/emitente-e-destinatario'
+import { cfopPorRegra } from '@/utils/fiscal/cfop'
+export { CODIGO_DA_UF }
 import {
     prepararItem, SEM_OUTRAS_NOTAS, TRIBUTOS_EDITAVEIS,
     type ContextoDaVenda, type EscolhaDoItem, type ItemPreparado, type LinhaDoFaturamento,
@@ -45,6 +47,11 @@ export type EmitenteLido = {
     razaoSocial: string | null; cnpj: string | null; ie: string | null; regime: string | null; segmento: string | null
     logradouro: string | null; numero: string | null; complemento: string | null; bairro: string | null; municipio: string | null
     codigoMunicipio: string | null; uf: string | null; cep: string | null; fone: string | null
+    /** A resposta explícita do CRT do SIMPLES_HIBRIDO (1 ou 2), `tenant_settings.crt_do_simples_hibrido`. Ausente nos rascunhos anteriores. */
+    crtDoSimplesHibrido?: number | null
+    /** Inscrição municipal e CNAE (`sped_configuracao.inscricao_municipal`, `tenant_settings.cnae_code`): a nota leva os dois só com a IM. */
+    inscricaoMunicipal?: string | null
+    cnae?: string | null
 }
 
 export type DestinatarioLido = {
@@ -62,6 +69,10 @@ export type ProdutoFiscal = {
     codigo: string | null; nome: string; ncm: string | null; unidade: string | null; tipo: string | null
     origem: number | null; cstIcms: string | null; cstPisCofins: string | null; cstIpi: string | null; ipiEnquadramento: string | null
     cstIbsCbs: string | null; cclassTrib: string | null; cest: string | null; gtin: string | null
+    /** De onde veio cada campo da classificação (o produto ou a categoria); ausente nos rascunhos anteriores. */
+    origemDosCampos?: Record<string, 'PRODUTO' | 'CATEGORIA' | null>
+    /** O nome da categoria (seção) do produto, quando há. */
+    categoria?: string | null
 }
 
 export type ItemLido = {
@@ -105,6 +116,8 @@ export type EscolhasDoRascunho = {
     destinatario?: { codigoMunicipio?: string | null; indIEDest?: 1 | 2 | 9 | null; ie?: string | null; email?: string | null } | null
     /** O faturamento parcial e a edição manual, por item da venda (`saleItemId`): quantidade, exclusão e os ajustes com motivo (`faturamento-da-nota.ts`). */
     itens?: Record<string, EscolhaDoItem> | null
+    /** O CFOP escolhido na nota, por item (`saleItemId` → CFOP), sobrescrevendo a regra. */
+    cfopPorItem?: Record<string, string> | null
 }
 
 // ── o rascunho ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -127,6 +140,8 @@ export type IbsCbsDoItem = { cst: string; cClassTrib: string; vBC: number; pIBSU
 
 export type ItemDoRascunho = {
     nItem: number; saleItemId: string; cProd: string; xProd: string; ncm: string | null; cest: string | null; cfop: string | null; uCom: string | null
+    /** De onde veio o CFOP: a regra (com a descrição dela) ou a escolha na nota. */
+    cfopOrigem: { tipo: 'REGRA'; descricao: string } | { tipo: 'ESCOLHA'; regra: string | null } | null
     qCom: number; vUnCom: number; vProd: number; vDesc: number; vFrete: number; vOutro: number
     icms: IcmsDoItem | null; ipi: IpiDoItem | null; pis: PisCofinsDoItem | null; cofins: PisCofinsDoItem | null; ibscbs: IbsCbsDoItem | null
     /** O que veio da venda (proporcional à quantidade da nota) e o que foi trocado à mão (com o motivo), para a tela comparar. */
@@ -140,7 +155,7 @@ export type TotaisDoRascunho = {
 
 export type RascunhoDaNfe = {
     ide: { natOp: string | null; serie: number | null; nNF: number | null; tpNF: 1; finNFe: 1; idDest: 1 | 2 | null; indFinal: 0 | 1 | null; indPres: number | null; cUF: string | null }
-    emit: EmitenteLido & { crt: 1 | 3 | 4 | null }
+    emit: EmitenteLido & { crt: Crt | null }
     dest: (DestinatarioLido & { indIEDestFinal: 1 | 2 | 9 | null }) | null
     itens: ItemDoRascunho[]
     total: TotaisDoRascunho
@@ -159,11 +174,6 @@ export type ResultadoDoRascunho = { rascunho: RascunhoDaNfe; pendencias: Pendenc
 
 // ── tabelas pequenas ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** O código IBGE da UF (os dois primeiros dígitos do código do município). */
-export const CODIGO_DA_UF: Readonly<Record<string, string>> = {
-    RO: '11', AC: '12', AM: '13', RR: '14', PA: '15', AP: '16', TO: '17', MA: '21', PI: '22', CE: '23', RN: '24', PB: '25', PE: '26', AL: '27',
-    SE: '28', BA: '29', MG: '31', ES: '32', RJ: '33', SP: '35', PR: '41', SC: '42', RS: '43', MS: '50', MT: '51', GO: '52', DF: '53',
-}
 
 /** A forma de pagamento da venda → tPag do detPag (MOC 7.0, tabela de meios de pagamento). Fora da lista: pendência. */
 export const T_PAG_DA_FORMA: Readonly<Record<string, { tPag: string; xPag: string | null }>> = {
@@ -175,13 +185,13 @@ export const T_PAG_DA_FORMA: Readonly<Record<string, { tPag: string; xPag: strin
 }
 
 export const ONDE = {
-    empresa: 'Configurações › Empresa (razão social, CNPJ e endereço)',
-    regime: 'Configurações › Fiscal / Tributário (regime e inscrição estadual)',
-    ibgeEmitente: 'Fiscal › SPED › Configuração (código IBGE do município)',
+    empresa: 'Fiscal › Configuração fiscal › Empresa emitente (razão social, CNPJ e endereço)',
+    regime: 'Fiscal › Configuração fiscal › Empresa emitente (regime, CRT e inscrição estadual)',
+    ibgeEmitente: 'Fiscal › Configuração fiscal › Empresa emitente (CEP e código IBGE do município)',
     numeracao: 'Fiscal › Notas fiscais › Numeração da NF-e',
     cliente: 'Clientes › ficha do cliente',
     destinoNoRascunho: 'esta tela, seção Destinatário',
-    produto: 'Produção › Produtos › classificação fiscal',
+    produto: 'Fiscal › Configuração fiscal › Produtos (ou a categoria do produto)',
     venda: 'Comercial › Vendas (a formação de preço da venda)',
     tela: 'esta tela',
 } as const
@@ -191,12 +201,9 @@ const r4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000
 const so = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
 const tem = (v: string | null | undefined) => !!(v ?? '').trim()
 
-/** CRT pelo regime gravado (suposição nomeada no cabeçalho). Nulo = não determinável → pendência. */
-export function crtDoRegime(regime: string | null): 1 | 3 | 4 | null {
-    if (regime === 'SIMPLES_NACIONAL') return 1
-    if (regime === 'MEI') return 4
-    if (regime === 'LUCRO_REAL' || regime === 'LUCRO_PRESUMIDO' || regime === 'LUCRO_PRESUMIDO_RET') return 3
-    return null
+/** CRT pelo regime gravado (a regra mora em `emitente-e-destinatario.ts`); o SIMPLES_HIBRIDO só com a resposta explícita. */
+export function crtDoRegime(regime: string | null, crtDoSimplesHibrido: number | null = null): Crt | null {
+    return crtDoEmitente(regime, crtDoSimplesHibrido)
 }
 
 /** O indicador de IE do destinatário: a escolha da tela vence; depois o cadastro (`ind_ie_dest`); contribuinte marcado → 1; senão nulo. */
@@ -207,19 +214,14 @@ export function indicadorDeIe(d: DestinatarioLido, escolha?: 1 | 2 | 9 | null): 
     return null
 }
 
-/** CFOP de saída: 5/6 pela UF; 101 produção própria, 102 revenda. Nulo quando falta a UF ou o tipo do produto. */
-export function cfopDeSaida(tipoProduto: string | null, ufEmitente: string | null, ufDestino: string | null): string | null {
-    const ue = (ufEmitente ?? '').trim().toUpperCase()
-    const ud = (ufDestino ?? '').trim().toUpperCase()
-    if (!ue || !ud) return null
-    const t = (tipoProduto ?? '').trim().toUpperCase()
-    const fim = t === 'PRODUZIDO' ? '101' : t === 'REVENDA' ? '102' : null
-    if (!fim) return null
-    return `${ue === ud ? '5' : '6'}${fim}`
+/** CFOP de saída pela tabela de regras (`src/utils/fiscal/cfop.ts`), sem o destinatário: o contribuinte (6101/6102 na interestadual). */
+export function cfopDeSaida(tipoProduto: string | null, ufEmitente: string | null, ufDestino: string | null, indIEDest: 1 | 2 | 9 | null = 1): string | null {
+    return cfopPorRegra({ tipoProduto, ufEmitente, ufDestino, indIEDest }).cfop
 }
 
 const NATUREZA_DO_CFOP: Readonly<Record<string, string>> = {
     '101': 'Venda de produção do estabelecimento', '102': 'Venda de mercadoria adquirida de terceiros',
+    '107': 'Venda de produção do estabelecimento a não contribuinte', '108': 'Venda de mercadoria adquirida de terceiros a não contribuinte',
 }
 
 /** A linha de um tributo na venda; mais de uma do mesmo tipo é recusa (não se soma por conta própria). */
@@ -253,20 +255,13 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
     for (const x of dados.venda.avisos ?? []) avisar('Itens', 'precificação', x)
     const { emitente: e, venda: v, numeracao: n } = dados
 
-    // ── emitente
-    const crt = crtDoRegime(e.regime)
-    if (!tem(e.razaoSocial)) add('Emitente', 'xNome', 'falta a razão social da empresa', ONDE.empresa)
-    if (!so(e.cnpj)) add('Emitente', 'CNPJ', 'falta o CNPJ da empresa', ONDE.empresa)
-    else if (!cnpjValido(e.cnpj)) add('Emitente', 'CNPJ', `o CNPJ ${e.cnpj} não confere pelos dígitos verificadores`, ONDE.empresa)
-    if (!tem(e.ie)) add('Emitente', 'IE', 'falta a inscrição estadual da empresa', ONDE.regime)
-    if (!e.regime) add('Emitente', 'CRT', 'falta o regime tributário da empresa (o CRT vem dele)', ONDE.regime)
-    else if (crt === null) add('Emitente', 'CRT', `o regime ${e.regime} não determina o CRT (1 Simples ou 2 Simples com excesso de sublimite?)`, ONDE.regime)
-    for (const [campo, rotulo, valor] of [['xLgr', 'logradouro', e.logradouro], ['nro', 'número', e.numero], ['xBairro', 'bairro', e.bairro], ['xMun', 'município', e.municipio], ['UF', 'UF', e.uf], ['CEP', 'CEP', e.cep]] as const) {
-        if (!tem(valor)) add('Emitente', campo, `falta o ${rotulo} do endereço da empresa`, ONDE.empresa)
-    }
+    // ── emitente (a regra é a mesma do painel "Pronto para emitir": `faltasDoEmitente`)
+    const crt = crtDoRegime(e.regime, e.crtDoSimplesHibrido ?? null)
+    for (const f of faltasDoEmitente(e)) add('Emitente', f.campo, f.oQue, f.campo === 'IE' || f.campo === 'CRT' ? ONDE.regime : f.campo === 'cMun' ? ONDE.ibgeEmitente : ONDE.empresa)
+    // a IM (com o CNAE) é opcional na nota; quando vai, o leiaute aceita até 15 caracteres (C19)
+    if ((e.inscricaoMunicipal ?? '').trim().length > 15) add('Emitente', 'IM', `a inscrição municipal ${e.inscricaoMunicipal} tem mais de 15 caracteres, o limite do leiaute`, ONDE.empresa)
+    if ((e.cnae ?? '').trim() && (e.cnae ?? '').replace(/\D/g, '').length !== 7) add('Emitente', 'CNAE', `o CNAE ${e.cnae} não tem 7 dígitos`, ONDE.empresa)
     const ufE = (e.uf ?? '').trim().toUpperCase()
-    if (!/^\d{7}$/.test(e.codigoMunicipio ?? '')) add('Emitente', 'cMun', 'falta o código IBGE do município da empresa (7 dígitos)', ONDE.ibgeEmitente)
-    else if (ufE && CODIGO_DA_UF[ufE] && !(e.codigoMunicipio ?? '').startsWith(CODIGO_DA_UF[ufE])) add('Emitente', 'cMun', `o código IBGE ${e.codigoMunicipio} não é de município de ${ufE} (começaria por ${CODIGO_DA_UF[ufE]})`, ONDE.ibgeEmitente)
 
     // ── numeração (sem padrão: a API confirma o número definitivo)
     if (n.serie === null) add('Identificação', 'serie', 'falta a série da NF-e da empresa', ONDE.numeracao)
@@ -283,24 +278,14 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
     if (!d) add('Destinatário', 'dest', 'a venda não tem cliente: a NF-e de venda a pessoa identificada exige o destinatário', ONDE.venda)
     else {
         indIE = indicadorDeIe(d, ed.indIEDest ?? null)
-        const doc = so(d.documento)
-        const pj = doc.length === 14 ? true : doc.length === 11 ? false : d.ehPj
-        if (!doc) add('Destinatário', pj ? 'CNPJ' : 'CPF', `falta o ${pj ? 'CNPJ' : 'CPF'} do cliente`, ONDE.cliente)
-        else if (pj ? !cnpjValido(doc) : !cpfValido(doc)) add('Destinatário', pj ? 'CNPJ' : 'CPF', `o ${pj ? 'CNPJ' : 'CPF'} ${d.documento} não confere pelos dígitos verificadores`, ONDE.cliente)
-        if (!tem(d.nome)) add('Destinatário', 'xNome', 'falta o nome do cliente', ONDE.cliente)
-        if (indIE === null) add('Destinatário', 'indIEDest', 'falta o indicador de IE do cliente: contribuinte (1), isento (2) ou não contribuinte (9)', ONDE.destinoNoRascunho)
         const ie = (ed.ie ?? d.ie ?? '').trim()
-        if (indIE === 1 && !ie) add('Destinatário', 'IE', 'o cliente é contribuinte (indIEDest 1) e falta a inscrição estadual', ONDE.destinoNoRascunho)
-        if (indIE === 9 && pj === true && ie) add('Destinatário', 'IE', 'o cliente está como não contribuinte (9) e tem inscrição estadual: confira o indicador', ONDE.destinoNoRascunho)
-        for (const [campo, rotulo, valor] of [['xLgr', 'logradouro', d.logradouro], ['nro', 'número', d.numero], ['xBairro', 'bairro', d.bairro], ['xMun', 'município', d.municipio], ['UF', 'UF', d.uf], ['CEP', 'CEP', d.cep]] as const) {
-            if (!tem(valor)) add('Destinatário', campo, `falta o ${rotulo} do endereço do cliente`, ONDE.cliente)
-        }
         const cMun = (ed.codigoMunicipio ?? d.codigoMunicipio ?? '').trim()
-        const ufD = (d.uf ?? '').trim().toUpperCase()
-        if (!/^\d{7}$/.test(cMun)) add('Destinatário', 'cMun', 'falta o código IBGE do município do cliente (7 dígitos)', ONDE.destinoNoRascunho)
-        else if (ufD && CODIGO_DA_UF[ufD] && !cMun.startsWith(CODIGO_DA_UF[ufD])) add('Destinatário', 'cMun', `o código IBGE ${cMun} não é de município de ${ufD} (começaria por ${CODIGO_DA_UF[ufD]})`, ONDE.destinoNoRascunho)
         const email = (ed.email ?? d.email ?? '').trim()
-        if (!email) add('Destinatário', 'email', 'falta o e-mail do cliente (para o XML e o DANFE)', ONDE.destinoNoRascunho)
+        // a regra é a mesma da ficha do cliente e do painel (`faltasDoCliente`); o que a tela da nota edita aponta para ela
+        const naNota = new Set(['indIEDest', 'IE', 'cMun', 'email'])
+        for (const f of faltasDoCliente({ ...d, ie: ie || null, indIEDest: indIE, codigoMunicipio: cMun || null, email: email || null })) {
+            add('Destinatário', f.campo, f.oQue, naNota.has(f.campo) ? ONDE.destinoNoRascunho : ONDE.cliente)
+        }
         destino = { ...d, ie: ie || null, email: email || null, codigoMunicipio: cMun || null, indIEDestFinal: indIE }
     }
     const ufD = (d?.uf ?? '').trim().toUpperCase()
@@ -333,8 +318,21 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         if (pr && ncm.length !== 8) add('Itens', `${rot} · NCM`, pr.ncm ? `o NCM "${pr.ncm}" de ${pr.nome} não tem 8 dígitos` : `falta o NCM de ${pr.nome}`, ONDE.produto)
         const unidade = (pr?.unidade ?? '').trim().toUpperCase() || null
         if (pr && !unidade) add('Itens', `${rot} · uCom`, `falta a unidade de ${pr.nome}`, ONDE.produto)
-        const cfop = pr ? cfopDeSaida(pr.tipo, e.uf, d?.uf ?? null) : null
-        if (pr && !cfop) add('Itens', `${rot} · CFOP`, !pr.tipo ? `falta o tipo de ${pr.nome} (produção própria ou revenda)` : 'falta a UF do emitente ou do destinatário', pr.tipo ? ONDE.empresa : ONDE.produto)
+        // CFOP: a escolha na nota vence a regra; a regra é a tabela de `cfop.ts` (natureza × destino × tipo × destinatário)
+        const escolhido = (escolhas.cfopPorItem ?? {})[it.saleItemId] ?? null
+        const pelaRegra = pr ? cfopPorRegra({ tipoProduto: pr.tipo, ufEmitente: e.uf, ufDestino: d?.uf ?? null, indIEDest: indIE }) : null
+        let cfop: string | null = null
+        let cfopOrigem: ItemDoRascunho['cfopOrigem'] = null
+        if (escolhido) {
+            cfop = escolhido
+            cfopOrigem = { tipo: 'ESCOLHA', regra: pelaRegra?.cfop ?? null }
+            if (idDest && escolhido[0] !== (idDest === 1 ? '5' : '6')) add('Itens', `${rot} · CFOP`, `o CFOP escolhido ${escolhido} é de operação ${escolhido[0] === '5' ? 'interna' : 'interestadual'}, e a nota é ${idDest === 1 ? 'interna' : 'interestadual'}`, ONDE.tela)
+        } else if (pelaRegra && 'regra' in pelaRegra) {
+            cfop = pelaRegra.cfop
+            cfopOrigem = { tipo: 'REGRA', descricao: pelaRegra.regra.descricao }
+        } else if (pr && pelaRegra && 'motivo' in pelaRegra) {
+            add('Itens', `${rot} · CFOP`, pelaRegra.motivo, !pr.tipo ? ONDE.produto : /indicador/.test(pelaRegra.motivo) || /isento/.test(pelaRegra.motivo) ? ONDE.destinoNoRascunho : ONDE.empresa)
+        }
         const vProd = prep.vProd
         const vDesc = r2(it.desconto ?? 0)
         const vFrete = r2(it.frete ?? 0)
@@ -368,7 +366,8 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
             if (!cstIcms) add('Impostos', `${rot} · CSOSN`, `falta o CSOSN de ${pr?.nome ?? 'item'}`, ONDE.produto)
             else if (['102', '103', '300', '400'].includes(cstIcms)) icms = { grupo: 'ICMSSN102', orig: orig ?? 0, csosn: cstIcms as '102' }
             else add('Impostos', `${rot} · CSOSN`, `o CSOSN ${cstIcms} pede crédito ou ST (101, 201, 202, 500, 900) que a venda não gravou: o rascunho monta só 102, 103, 300 e 400`, ONDE.produto)
-        } else if (crt === 3) {
+        } else if (crt === 2 || crt === 3) {
+            // CRT 2 (Simples com excesso de sublimite) informa o ICMS pelo CST do regime normal, como o CRT 3
             const linha = ler('ICMS', 'ICMS')
             if (!cstIcms) add('Impostos', `${rot} · CST ICMS`, `falta o CST do ICMS de ${pr?.nome ?? 'item'}`, ONDE.produto)
             else if (cstIcms === '00') {
@@ -424,17 +423,21 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         const linhaIbs = ler('IBS', 'IBS')
         const linhaCbs = ler('CBS', 'CBS')
         const exigeIbsCbs = (regime ? colocacaoVigente(regime, segmento, 'IBS') === 'POR_FORA' || colocacaoVigente(regime, segmento, 'CBS') === 'POR_FORA' : false)
-        if ((crt === 1 || crt === 4) && (linhaIbs || linhaCbs)) {
+        if ((crt === 1 || crt === 2 || crt === 4) && (linhaIbs || linhaCbs)) {
             // NT 2025.002 v1.62, cronograma: as orientações do IBS/CBS para CRT 1, 2 e 4 "serão publicadas em NT futura" (a tributação deles começa
             // em 2027, LC 214/2025, art. 348). O rascunho não monta o grupo para o Simples nem descarta o valor gravado: recusa nomeada.
             add('Impostos', `${rot} · IBS/CBS`, `a venda gravou IBS/CBS num emitente do Simples (CRT ${crt}); a NT 2025.002 deixa o IBS/CBS do Simples para NT futura (a partir de 2027): o rascunho não monta o grupo`, ONDE.venda)
-        } else if (exigeIbsCbs || linhaIbs || linhaCbs) {
+        } else if (crt !== 1 && crt !== 2 && crt !== 4 && (exigeIbsCbs || linhaIbs || linhaCbs)) {
+            // (o CRT 1, 2 e 4 sem IBS/CBS gravado não leva o grupo: a NT 2025.002 deixa o deles para NT futura; o Simples híbrido, cuja matriz
+            // põe o IBS/CBS por fora, fica igual ao Simples na nota até lá)
             if (!linhaIbs && it.tributos !== null) add('Impostos', `${rot} · IBS`, `a matriz ${regime} × ${segmento} diz que o IBS existe por fora e a venda não gravou o IBS deste item`, ONDE.venda)
             if (!linhaCbs && it.tributos !== null) add('Impostos', `${rot} · CBS`, `a matriz ${regime} × ${segmento} diz que a CBS existe por fora e a venda não gravou a CBS deste item`, ONDE.venda)
             const cst = (pr?.cstIbsCbs ?? '').trim()
             const cct = (pr?.cclassTrib ?? '').trim()
             if (!cst) add('Impostos', `${rot} · CST IBS/CBS`, `falta o CST do IBS/CBS de ${pr?.nome ?? 'item'}`, ONDE.produto)
             if (!cct) add('Impostos', `${rot} · cClassTrib`, `falta o cClassTrib de ${pr?.nome ?? 'item'}`, ONDE.produto)
+            // os CST que ligam o grupo gRed (tabela de CST do IBS/CBS, coluna ind_gRed: 011, 200 e 515) pedem pRedAliq, que a venda não gravou
+            if (['011', '200', '515'].includes(cst)) add('Impostos', `${rot} · CST IBS/CBS`, `o CST ${cst} do IBS/CBS pede o grupo de redução (gRed), que o rascunho não monta`, ONDE.produto)
             if (Number(hoje.slice(0, 4)) >= 2027) add('Impostos', `${rot} · IBS`, 'a partir de 2027 o IBS se divide entre UF e Município (LC 214/2025, art. 344), e a venda grava um IBS só', ONDE.venda)
             if (linhaIbs && linhaCbs && r2(linhaIbs.base) !== r2(linhaCbs.base)) add('Impostos', `${rot} · IBS/CBS`, `a venda gravou bases diferentes para o IBS (${reais(r2(linhaIbs.base))}) e a CBS (${reais(r2(linhaCbs.base))}); a NF-e tem uma base só`, ONDE.venda)
             // NT 2025.002 v1.62, UB18-10 e UB56-10: em 2025 e 2026 o pIBSUF é 0,1% e o pCBS é 0,9% (LC 214/2025, arts. 343 e 346); alíquota reduzida
@@ -457,7 +460,7 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
 
         itens.push({
             nItem, saleItemId: it.saleItemId, cProd: pr?.codigo?.trim() || it.productId || it.saleItemId, xProd: pr?.nome ?? it.descricaoManual ?? '—',
-            ncm: ncm.length === 8 ? ncm : null, cest: so(pr?.cest) || null, cfop, uCom: unidade, qCom: it.quantidade, vUnCom: it.valorUnitario, vProd, vDesc, vFrete, vOutro,
+            ncm: ncm.length === 8 ? ncm : null, cest: so(pr?.cest) || null, cfop, cfopOrigem, uCom: unidade, qCom: it.quantidade, vUnCom: it.valorUnitario, vProd, vDesc, vFrete, vOutro,
             icms, ipi, pis, cofins, ibscbs, daVenda: prep.daVenda, manual: prep.manual,
         })
     }

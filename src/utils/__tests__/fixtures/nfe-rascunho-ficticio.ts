@@ -8,7 +8,7 @@
 import type { DadosDoRascunho, DestinatarioLido, EmitenteLido, ItemLido, VendaLida } from '@/utils/nfe/rascunho-da-nfe'
 
 export const EMITENTE: EmitenteLido = {
-    razaoSocial: 'Esquadrias Ficticias Ltda', cnpj: '11.222.333/0001-81', ie: '0961234567', regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO',
+    razaoSocial: 'Esquadrias Ficticias Ltda', cnpj: '11.222.333/0001-81', ie: '2243658792', regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO',
     logradouro: 'Rua das Esquadrias', numero: '100', complemento: null, bairro: 'Centro', municipio: 'Porto Alegre', codigoMunicipio: '4314902', uf: 'RS',
     cep: '90010-000', fone: '(51) 3333-0000',
 }
