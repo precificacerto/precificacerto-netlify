@@ -10,7 +10,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TelaDoSped, type AbaDoSped, type EstadoDoSped } from '@/page-parts/fiscal/sped.component'
 import { gerarEfd, type ArquivoEfd, type DadosDoSped, type Falta } from '@/utils/sped/gerador'
-import { lerRegistro, somaDoCampo, valorDoCampo } from '@/utils/sped/leitura-do-arquivo'
+import { lerArquivo, lerRegistro, somaDoCampo, valorDoCampo } from '@/utils/sped/leitura-do-arquivo'
 import { quantidadeDoCampo, reaisDoCampo } from '@/page-parts/fiscal/sped-abas.component'
 import { dadosFicticios, dadosFicticiosComEntradaESaida, PERFIL, VIDRO, PRODUTO } from './fixtures/sped-ficticio'
 
@@ -239,9 +239,19 @@ describe('a leitura do arquivo: campo vazio é ausente, nunca zero', () => {
         expect(valorDoCampo('1550,5')).toBe(1550.5)
         const vazio = lerRegistro('|C190|000|1101|18|||||||||', 1)
         expect(somaDoCampo([vazio, vazio], 'VL_ICMS')).toBeNull()
-        expect(somaDoCampo([vazio, lerRegistro('|C190|000|1101|18|10,10||0,20||||||', 2), lerRegistro('|C190|000|1101|18|10,10||0,10||||||', 3)], 'VL_ICMS')).toBe(0.3)
+        // em centavos: 0,01 + 0,14 = 0,15 (em ponto flutuante, 0,14 × 100 = 14,000…002, e a soma daria 0,15000000000000002)
+        expect(somaDoCampo([vazio, lerRegistro('|C190|000|1101|18|10,10||0,01||||||', 2), lerRegistro('|C190|000|1101|18|10,10||0,14||||||', 3)], 'VL_ICMS')).toBe(0.15)
         expect(reaisDoCampo('')).toBe('—')
         expect(quantidadeDoCampo('')).toBe('—')
+    })
+
+    it('cada C170 e C190 fica sob a nota (C100) que o precede no arquivo', () => {
+        const a = lerArquivo(NOVEMBRO.linhas)
+        const c100 = campos(NOVEMBRO.texto, 'C100')
+        expect(a.documentos.map((d) => d.c100.campos.NUM_DOC)).toEqual(c100.map((x) => x[7]))
+        expect(a.documentos.map((d) => d.c170.length)).toEqual([2, 0, 0]) // a entrada 123 tem os 2 itens; as saídas, só o C190 (Guia, Exceção 2)
+        expect(a.documentos.map((d) => d.c190.length)).toEqual([1, 1, 1])
+        expect(a.documentos[0].c170.map((r) => r.campos.COD_ITEM)).toEqual([PERFIL, VIDRO])
     })
 
     it('o nome de cada campo vem do leiaute, na posição do arquivo', () => {
