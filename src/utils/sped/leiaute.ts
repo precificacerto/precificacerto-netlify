@@ -22,7 +22,11 @@ export type DefinicaoDoRegistro = {
 
 const d = (nivel: number, pai: string | null, campos: string): DefinicaoDoRegistro => ({ nivel, pai, campos: campos.split(' ') })
 
-/** Os registros que o gerador escreve e os que o validador confere (C100/C170/C190/0150, para o Bloco C de entrada, que vem a seguir). */
+/**
+ * Os registros que o gerador escreve e os que o validador confere. Os do Bloco E (E100, E110, E116, E500, E510, E520) e o 1010 foram lidos no
+ * Guia Prático 3.2.5 (págs. 225 a 232, 251 a 253 e 289 a 290); o Guia não muda nenhum deles no leiaute 020 (2026) nem no 021 (2027)
+ * (Subseções 15 e 16: só o 1310, o C180 e o IND_BENEFICIO de C197/C597/D197/D737/E111/E220/1921).
+ */
 export const REGISTROS: Record<string, DefinicaoDoRegistro> = {
     '0000': d(0, null, 'REG COD_VER COD_FIN DT_INI DT_FIN NOME CNPJ CPF UF IE COD_MUN IM SUFRAMA IND_PERFIL IND_ATIV'),
     '0001': d(1, null, 'REG IND_MOV'),
@@ -44,6 +48,12 @@ export const REGISTROS: Record<string, DefinicaoDoRegistro> = {
     'D001': d(1, null, 'REG IND_MOV'),
     'D990': d(1, null, 'REG QTD_LIN_D'),
     'E001': d(1, null, 'REG IND_MOV'),
+    'E100': d(2, 'E001', 'REG DT_INI DT_FIN'),
+    'E110': d(3, 'E100', 'REG VL_TOT_DEBITOS VL_AJ_DEBITOS VL_TOT_AJ_DEBITOS VL_ESTORNOS_CRED VL_TOT_CREDITOS VL_AJ_CREDITOS VL_TOT_AJ_CREDITOS VL_ESTORNOS_DEB VL_SLD_CREDOR_ANT VL_SLD_APURADO VL_TOT_DED VL_ICMS_RECOLHER VL_SLD_CREDOR_TRANSPORTAR DEB_ESP'),
+    'E116': d(4, 'E110', 'REG COD_OR VL_OR DT_VCTO COD_REC NUM_PROC IND_PROC PROC TXT_COMPL MES_REF'),
+    'E500': d(2, 'E001', 'REG IND_APUR DT_INI DT_FIN'),
+    'E510': d(3, 'E500', 'REG CFOP CST_IPI VL_CONT_IPI VL_BC_IPI VL_IPI'),
+    'E520': d(3, 'E500', 'REG VL_SD_ANT_IPI VL_DEB_IPI VL_CRED_IPI VL_OD_IPI VL_OC_IPI VL_SC_IPI VL_SD_IPI'),
     'E990': d(1, null, 'REG QTD_LIN_E'),
     'G001': d(1, null, 'REG IND_MOV'),
     'G990': d(1, null, 'REG QTD_LIN_G'),
@@ -59,6 +69,7 @@ export const REGISTROS: Record<string, DefinicaoDoRegistro> = {
     'K235': d(4, 'K230', 'REG DT_SAIDA COD_ITEM QTD COD_INS_SUBST'),
     'K990': d(1, null, 'REG QTD_LIN_K'),
     '1001': d(1, null, 'REG IND_MOV'),
+    '1010': d(2, '1001', 'REG IND_EXP IND_CCRF IND_COMB IND_USINA IND_VA IND_EE IND_CART IND_FORM IND_AER IND_GIAF1 IND_GIAF3 IND_GIAF4 IND_REST_RESSARC_COMPL_ICMS'),
     '1990': d(1, null, 'REG QTD_LIN_1'),
     '9001': d(1, null, 'REG IND_MOV'),
     '9900': d(2, '9001', 'REG REG_BLC QTD_REG_BLC'),
@@ -128,3 +139,40 @@ export const DESCRICAO_DA_UNIDADE: Record<string, string> = {
     UN: 'Unidade', PC: 'Peça', PAR: 'Par', M: 'Metro', M2: 'Metro quadrado', M3: 'Metro cúbico', BR: 'Barra', KG: 'Quilograma', G: 'Grama', CX: 'Caixa',
     RL: 'Rolo', L: 'Litro', ML: 'Mililitro', JG: 'Jogo', CM: 'Centímetro', MM: 'Milímetro', KM: 'Quilômetro',
 }
+
+/**
+ * O REGISTRO 1010 (Guia Prático 3.2.5, págs. 289 e 290): as declarações S/N da empresa. Cada uma é uma pergunta na Configuração do SPED,
+ * respondida uma vez por empresa (dono do produto, 30/12/2026), SEM resposta padrão: enquanto não respondida, o arquivo é recusado com o nome.
+ * "S" obriga o registro respectivo (1100, 1200, 1300…), que este gerador não escreve: a resposta S é recusa nomeada (fica com a contabilidade).
+ * `campo` é o nome do leiaute; `coluna`, a da tabela sped_configuracao; `chave`, o nome no corpo da rota.
+ */
+export const PERGUNTAS_DO_1010: ReadonlyArray<{ campo: string; coluna: string; chave: string; registro: string; pergunta: string; explicacao: string }> = [
+    { campo: 'IND_EXP', coluna: 'ind_exp', chave: 'indExp', registro: '1100', pergunta: 'Houve averbação (conclusão) de exportação no período?', explicacao: 'Só "Sim" se a empresa exporta e a declaração de exportação foi averbada. Quem não exporta responde Não.' },
+    { campo: 'IND_CCRF', coluna: 'ind_ccrf', chave: 'indCcrf', registro: '1200', pergunta: 'Existem créditos de ICMS a controlar, definidos pela SEFAZ?', explicacao: 'Controle de créditos fiscais exigido pela SEFAZ da UF (por exemplo, crédito acumulado). Na dúvida, pergunte à contabilidade.' },
+    { campo: 'IND_COMB', coluna: 'ind_comb', chave: 'indComb', registro: '1300', pergunta: 'É comércio varejista de combustíveis com movimento ou estoque?', explicacao: 'Só postos de combustível. Sem movimento nem estoque de combustível, Não.' },
+    { campo: 'IND_USINA', coluna: 'ind_usina', chave: 'indUsina', registro: '1390', pergunta: 'É usina produtora de açúcar ou álcool carburante?', explicacao: 'Só usinas de açúcar e álcool. Sem movimento nem estoque, Não.' },
+    { campo: 'IND_VA', coluna: 'ind_va', chave: 'indVa', registro: '1400', pergunta: 'A UF exige o registro 1400 (valores agregados por município) e há o que informar?', explicacao: 'Informação para o índice de participação dos municípios no ICMS, quando a SEFAZ exige. Depende da UF.' },
+    { campo: 'IND_EE', coluna: 'ind_ee', chave: 'indEe', registro: '1500', pergunta: 'É distribuidora de energia que forneceu energia elétrica para outra UF?', explicacao: 'Só distribuidoras de energia elétrica.' },
+    { campo: 'IND_CART', coluna: 'ind_cart', chave: 'indCart', registro: '1601', pergunta: 'Realizou vendas com instrumentos eletrônicos de pagamento (cartão, PIX por intermediador)?', explicacao: 'O registro 1601 traz o total recebido por intermediador de pagamento. Confirme com a contabilidade se a sua UF o exige.' },
+    { campo: 'IND_FORM', coluna: 'ind_form', chave: 'indForm', registro: '1700', pergunta: 'Emitiu documento fiscal em papel em UF que exige o controle de formulários?', explicacao: 'Só "Sim" para nota em papel com autorização de impressão. Quem emite só NF-e responde Não.' },
+    { campo: 'IND_AER', coluna: 'ind_aer', chave: 'indAer', registro: '1800', pergunta: 'Prestou serviço de transporte aéreo de cargas ou passageiros?', explicacao: 'Só companhias aéreas.' },
+    { campo: 'IND_GIAF1', coluna: 'ind_giaf1', chave: 'indGiaf1', registro: '1960', pergunta: 'Possui informações GIAF1?', explicacao: 'Só estabelecimentos de Pernambuco (Guia: "S" somente quando domiciliado em PE).' },
+    { campo: 'IND_GIAF3', coluna: 'ind_giaf3', chave: 'indGiaf3', registro: '1970', pergunta: 'Possui informações GIAF3?', explicacao: 'Só estabelecimentos de Pernambuco.' },
+    { campo: 'IND_GIAF4', coluna: 'ind_giaf4', chave: 'indGiaf4', registro: '1980', pergunta: 'Possui informações GIAF4?', explicacao: 'Só estabelecimentos de Pernambuco.' },
+    { campo: 'IND_REST_RESSARC_COMPL_ICMS', coluna: 'ind_rest_ressarc_compl_icms', chave: 'indRestRessarcComplIcms', registro: '1250', pergunta: 'Possui saldos de restituição, ressarcimento ou complementação do ICMS (ST)?', explicacao: 'Apuração de restituição ou complementação do ICMS retido por substituição tributária, quando a UF exige.' },
+]
+
+/**
+ * O CST_IPI de ENTRADA (Guia 3.2.5, C170 campo 20 e E510 campo 03; IN RFB 932/2009 e 1.009/2010), para o declarante contribuinte do IPI, a partir
+ * do CST de SAÍDA do fornecedor no XML: cada saída tem a entrada espelho (51→01, 52→02, 53→03, 54→04, 55→05); a saída tributada (50) é 00
+ * com o crédito apropriado e 49 sem ele; 99 (outras saídas) é 49; a nota SEM o grupo do IPI (fornecedor que não é contribuinte do IPI, ou que
+ * não o destacou) é 49 – Outras entradas. SUPOSIÇÃO NOMEADA: o 49 para "sem grupo do IPI" é a categoria residual da tabela; a contabilidade
+ * pode preferir 03 (não tributada). Está no PR e na explicação da tela.
+ */
+export function cstIpiDeEntrada(cstDoFornecedor: string | null, comCredito: boolean): string | null {
+    if (comCredito) return cstDoFornecedor === '50' ? '00' : null
+    if (cstDoFornecedor === null) return '49'
+    const espelho: Record<string, string> = { '50': '49', '51': '01', '52': '02', '53': '03', '54': '04', '55': '05', '99': '49' }
+    return espelho[cstDoFornecedor] ?? null
+}
+export const CST_IPI_DE_SAIDA = ['50', '51', '52', '53', '54', '55', '99']

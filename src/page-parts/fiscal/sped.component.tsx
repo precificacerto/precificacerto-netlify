@@ -1,15 +1,18 @@
 /**
  * A TELA Fiscal › SPED (dono do produto, 29/12/2026: "a prioridade é o SPED e os blocos que a contabilidade costuma usar"). Só apresentação: o
  * estado vem de `/api/sped/estado` e cada ação chama a rota dela (a página `src/pages/fiscal/sped.tsx` faz as chamadas).
- *  - o mês, a finalidade e "Gerar arquivo" (o TXT da EFD ICMS/IPI, para a contabilidade importar e mesclar);
+ *  - o mês, a finalidade e "Gerar arquivo" (o TXT da EFD ICMS/IPI, com a apuração do ICMS e do IPI);
+ *  - as SAÍDAS do mês (dono do produto, 30/12/2026): "Importar XML de saída" (vários arquivos ou um .ZIP, como no estoque) e "Não houve saídas
+ *    neste mês" (quem e quando);
  *  - o FECHAMENTO do mês (fechar; reabrir só o administrador, com o motivo) e o histórico dos fechamentos;
  *  - as PENDÊNCIAS do mês (o que falta e onde preencher), os avisos, e os itens do estoque com o tipo e o NCM editáveis;
- *  - a CONFIGURAÇÃO do arquivo (perfil, leiaute do Bloco K, atividade, município, contador, inventário);
+ *  - a CONFIGURAÇÃO do arquivo (perfil, leiaute do Bloco K, atividade, município, contador, inventário, as declarações do 1010 — uma pergunta
+ *    por campo, com a explicação, sem resposta padrão —, o saldo credor inicial e o recolhimento do ICMS);
  *  - o HISTÓRICO das gerações (quem, quando, sha256).
  */
 import React, { useEffect, useState } from 'react'
-import { Alert, Button, Card, Col, Input, Modal, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
-import { CLASSIFICACAO_DO_IPI, LEIAUTES_DO_BLOCO_K, MOTIVOS_DO_INVENTARIO, TIPOS_DE_ITEM } from '@/utils/sped/leiaute'
+import { Alert, Button, Card, Col, Input, Modal, Radio, Row, Select, Space, Table, Tabs, Tag, Typography, Upload } from 'antd'
+import { CLASSIFICACAO_DO_IPI, LEIAUTES_DO_BLOCO_K, MOTIVOS_DO_INVENTARIO, PERGUNTAS_DO_1010, TIPOS_DE_ITEM } from '@/utils/sped/leiaute'
 import type { Falta } from '@/utils/sped/gerador'
 
 export type ConfiguracaoNaTela = {
@@ -17,7 +20,14 @@ export type ConfiguracaoNaTela = {
     inscricaoMunicipal: string | null; inscricaoEstadual: string | null; inventarioMes: number | null; inventarioMotivo: string | null; contaContabilEstoque: string | null
     contador: { nome: string | null; cpf: string | null; crc: string | null; cnpj: string | null; cep: string | null; endereco: string | null; numero: string | null
         complemento: string | null; bairro: string | null; fone: string | null; email: string | null; codMun: string | null }
+    /** As respostas do 1010 pela chave (indExp…); ausente ou nula = sem resposta. */
+    bloco1?: Record<string, 'S' | 'N' | null>
+    saldoInicial?: { competencia: string | null; icms: number | null; ipi: number | null }
+    obrigacaoIcms?: { codReceita: string | null; diaVencimento: number | null }
 }
+export type SaidaNaTela = { id: string; chave: string; numero: string; serie: string; emitidaEm: string; valorTotal: number | null; importadaEm: string; importadaPor: string | null; destinatario: string | null }
+export type SaidasNaTela = { saidas: SaidaNaTela[]; semSaidas: { por: string | null; em: string } | null }
+export type ImportacaoNaTela = Array<{ nome: string; status: 'IMPORTADA' | 'DUPLICADA' | 'RECUSADA'; motivo: string | null }>
 export type FechamentoNaTela = { id: string; competencia: string; fechadoEm: string; fechadoPor: string | null; reabertoEm: string | null; reabertoPor: string | null; motivo: string | null; itens: number }
 export type GeracaoNaTela = { id: string; competencia: string; geradoEm: string; geradoPor: string | null; sha256: string; linhas: number; codVer: string }
 export type ItemNaTela = { id: string; descricao: string; unidade: string; tipo: string | null; ncm: string | null }
@@ -27,6 +37,7 @@ export type EstadoDoSped = {
     fechamentos: FechamentoNaTela[]
     historico: GeracaoNaTela[]
     pendencias: { faltas: Falta[]; avisos: string[]; itens: ItemNaTela[] }
+    saidas?: SaidasNaTela
     podeReabrir: boolean
 }
 
@@ -45,6 +56,11 @@ type Props = {
     onReabrir: (motivo: string) => void
     onSalvarConfiguracao: (corpo: Record<string, string | number | null>) => void
     onItem: (itemId: string, mudanca: { tipo?: string; ncm?: string | null }) => void
+    /** Os arquivos escolhidos em "Importar XML de saída" (.xml ou .zip); a página abre o ZIP e envia. */
+    onImportarSaidas?: (arquivos: File[]) => void
+    onDeclararSemSaidas?: (declarar: boolean) => void
+    /** O resultado da última importação (cada arquivo: importada, duplicada ou recusada, com o motivo). */
+    importacao?: ImportacaoNaTela | null
     seletorDeMes?: React.ReactNode
 }
 
@@ -59,10 +75,11 @@ export function TelaDoSped(p: Props) {
     const faltas = e?.pendencias.faltas ?? []
     return (
         <div>
-            <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Arquivo para a contabilidade importar e mesclar"
-                description={<>O sistema <b>não emite NF-e de saída</b>: as saídas, a apuração do ICMS e do IPI (Bloco E) e o Bloco 1 ficam com a contabilidade,
-                    e o arquivo não é para transmitir sozinho (o PVA exige o E100/E110). Este arquivo traz a identificação da empresa (Bloco 0), o estoque e a
-                    produção (Bloco K), o inventário (Bloco H) e as NF-e de entrada importadas com o XML guardado (Bloco C, com os fornecedores no 0150).</>} />
+            <Alert type="info" showIcon style={{ marginBottom: 12 }} message="O arquivo EFD ICMS/IPI do mês, com a apuração"
+                description={<>O sistema <b>não emite NF-e</b>: as notas de saída que a empresa emite em outro emissor entram aqui, em <b>Importar XML de saída</b>
+                    (ou o mês é declarado <b>sem saídas</b>). Com elas e com as NF-e de entrada do estoque, o arquivo traz o Bloco C, a apuração do ICMS (E110) e do IPI
+                    (E520), as declarações do Bloco 1 (1010), o estoque e a produção (Bloco K) e o inventário (Bloco H). Ajustes da apuração, ICMS-ST e DIFAL ficam com a
+                    contabilidade: a nota que os exige aparece nas pendências.</>} />
             <Card size="small" style={{ marginBottom: 12 }}>
                 <Space wrap>
                     <span>Mês</span>
@@ -116,6 +133,8 @@ export function TelaDoSped(p: Props) {
                                     <ul style={{ marginTop: 10, color: '#94a3b8', paddingLeft: 18 }}>{e?.pendencias.avisos.map((a) => <li key={a}>{a}</li>)}</ul>
                                 )}
                             </Card>
+                            <SaidasDoMes competencia={p.competencia} saidas={e?.saidas ?? null} podeEditar={p.podeEditar} ocupado={p.ocupado} importacao={p.importacao ?? null}
+                                onImportar={p.onImportarSaidas} onDeclarar={p.onDeclararSemSaidas} />
                             <ItensDoEstoque itens={e?.pendencias.itens ?? []} podeEditar={p.podeEditar} onItem={p.onItem} />
                         </Col>
                     </Row>
@@ -138,6 +157,52 @@ export function TelaDoSped(p: Props) {
                 <Input.TextArea rows={3} value={motivo} onChange={(x) => setMotivo(x.target.value)} placeholder="Motivo (pelo menos 5 letras)" maxLength={500} />
             </Modal>
         </div>
+    )
+}
+
+const reais = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+
+function SaidasDoMes({ competencia, saidas, podeEditar, ocupado, importacao, onImportar, onDeclarar }: {
+    competencia: string; saidas: SaidasNaTela | null; podeEditar: boolean; ocupado: boolean; importacao: ImportacaoNaTela | null
+    onImportar?: (arquivos: File[]) => void; onDeclarar?: (declarar: boolean) => void
+}) {
+    const [arquivos, setArquivos] = useState<File[]>([])
+    const lista = saidas?.saidas ?? []
+    const declarado = saidas?.semSaidas ?? null
+    return (
+        <Card size="small" title={`Saídas de ${rotuloDaCompetencia(competencia)} (NF-e emitidas pela empresa)`} style={{ marginBottom: 12 }} data-saidas-do-mes="">
+            <p style={{ color: '#94a3b8', marginTop: 0 }}>A apuração do ICMS e do IPI só é verdadeira com as notas de saída. Importe o XML autorizado de cada NF-e que a empresa emitiu no mês
+                (vários arquivos ou um .ZIP). Só entram notas em que a emitente é a própria empresa; a mesma chave não entra duas vezes. As saídas não mexem no estoque.</p>
+            {declarado ? (
+                <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={`Declarado: não houve saídas em ${rotuloDaCompetencia(competencia)}`}
+                    description={`Por ${declarado.por ?? '—'} em ${quando(declarado.em)}.`}
+                    action={<Button size="small" disabled={!podeEditar || ocupado || !onDeclarar} onClick={() => onDeclarar?.(false)}>Desfazer a declaração</Button>} />
+            ) : (
+                <>
+                    <Upload.Dragger multiple accept=".xml,.zip" disabled={!podeEditar || ocupado} beforeUpload={(f) => { setArquivos((a) => [...a, f as unknown as File]); return false }} fileList={[]} data-arrastar-saidas="">
+                        <p>Arraste os XMLs de saída (ou um .ZIP com XMLs) ou clique para escolher.</p>
+                    </Upload.Dragger>
+                    <Space style={{ marginTop: 8 }} wrap>
+                        <Button type="primary" disabled={!podeEditar || ocupado || !arquivos.length || !onImportar} onClick={() => { onImportar?.(arquivos); setArquivos([]) }}>
+                            Importar XML de saída{arquivos.length ? ` (${arquivos.length})` : ''}
+                        </Button>
+                        {!lista.length && <Button disabled={!podeEditar || ocupado || !onDeclarar} onClick={() => onDeclarar?.(true)}>Não houve saídas neste mês</Button>}
+                    </Space>
+                </>
+            )}
+            {importacao && importacao.length > 0 && (
+                <ul style={{ marginTop: 8, paddingLeft: 18 }} data-resultado-da-importacao="">
+                    {importacao.map((r) => <li key={r.nome}><Tag color={r.status === 'IMPORTADA' ? 'green' : r.status === 'DUPLICADA' ? 'gold' : 'red'}>{r.status === 'IMPORTADA' ? 'Importada' : r.status === 'DUPLICADA' ? 'Já importada' : 'Recusada'}</Tag>{r.nome}{r.motivo ? `: ${r.motivo}` : ''}</li>)}
+                </ul>
+            )}
+            <Table size="small" rowKey="id" pagination={false} style={{ marginTop: 8 }} dataSource={lista} locale={{ emptyText: declarado ? 'Mês declarado sem saídas' : 'Nenhuma NF-e de saída importada neste mês' }} columns={[
+                { title: 'NF-e', render: (_: unknown, x: SaidaNaTela) => `${x.numero}-${x.serie}` },
+                { title: 'Emissão', dataIndex: 'emitidaEm', render: (v: string) => v.split('-').reverse().join('/') },
+                { title: 'Destinatário', dataIndex: 'destinatario', render: (v: string | null) => v ?? '—' },
+                { title: 'Total', dataIndex: 'valorTotal', render: reais },
+                { title: 'Importada', render: (_: unknown, x: SaidaNaTela) => `${quando(x.importadaEm)}${x.importadaPor ? ` · ${x.importadaPor}` : ''}` },
+            ]} />
+        </Card>
     )
 }
 
@@ -175,6 +240,11 @@ function Configuracao({ inicial, podeEditar, ocupado, onSalvar }: { inicial: Con
         perfil: c.perfil, leiauteBlocoK: c.leiauteBlocoK, indAtiv: c.indAtiv, clasEstabInd: c.clasEstabInd, codMun: c.codMun, fantasia: c.fantasia, inscricaoMunicipal: c.inscricaoMunicipal,
         inscricaoEstadual: c.inscricaoEstadual, inventarioMes: c.inventarioMes, inventarioMotivo: c.inventarioMotivo, contaContabilEstoque: c.contaContabilEstoque,
         ...Object.fromEntries(CAMPOS_DO_CONTADOR.map(([k, , campo]) => [k, c.contador[campo]])),
+        ...Object.fromEntries(PERGUNTAS_DO_1010.map((q) => [q.chave, c.bloco1?.[q.chave] ?? null])),
+        saldoInicialCompetencia: c.saldoInicial?.competencia ?? null,
+        icmsSaldoCredorInicial: c.saldoInicial?.icms === null || c.saldoInicial?.icms === undefined ? null : String(c.saldoInicial.icms).replace('.', ','),
+        ipiSaldoCredorInicial: c.saldoInicial?.ipi === null || c.saldoInicial?.ipi === undefined ? null : String(c.saldoInicial.ipi).replace('.', ','),
+        icmsCodReceita: c.obrigacaoIcms?.codReceita ?? null, icmsDiaVencimento: c.obrigacaoIcms?.diaVencimento ?? null,
     })
     const [f, setF] = useState(paraForm(inicial))
     useEffect(() => { setF(paraForm(inicial)) }, [inicial])
@@ -216,6 +286,36 @@ function Configuracao({ inicial, podeEditar, ocupado, onSalvar }: { inicial: Con
             </Card>
             <Card size="small" title="Contador (0100)" style={{ marginBottom: 12 }}>
                 <Row gutter={[12, 12]}>{CAMPOS_DO_CONTADOR.map(([k, rotulo]) => texto(k, rotulo))}</Row>
+            </Card>
+            <Card size="small" title="Declarações do Bloco 1 (registro 1010)" style={{ marginBottom: 12 }} data-perguntas-1010="">
+                <p style={{ color: '#94a3b8', marginTop: 0 }}>Responda cada pergunta uma vez (vale para todos os meses; se mudar, altere antes de gerar). Sem resposta, o arquivo não sai.
+                    &quot;Sim&quot; obriga um registro que o sistema não escreve: nesse caso o arquivo fica com a contabilidade.</p>
+                {PERGUNTAS_DO_1010.map((q) => (
+                    <div key={q.chave} style={{ padding: '6px 0', borderBottom: '1px solid rgba(148,163,184,0.15)' }}>
+                        <Row gutter={12} align="middle">
+                            <Col xs={24} md={16}>
+                                <div><b>{q.pergunta}</b> <Tag>{q.campo} · registro {q.registro}</Tag></div>
+                                <div style={{ color: '#94a3b8', fontSize: 12 }}>{q.explicacao}</div>
+                            </Col>
+                            <Col xs={24} md={8}>
+                                <Radio.Group disabled={!podeEditar} value={v(q.chave) ?? null} onChange={(x) => setF({ ...f, [q.chave]: x.target.value })}
+                                    options={[{ value: 'N', label: 'Não' }, { value: 'S', label: 'Sim' }]} optionType="button" />
+                                {!v(q.chave) && <Tag color="red" style={{ marginLeft: 8 }}>sem resposta</Tag>}
+                            </Col>
+                        </Row>
+                    </div>
+                ))}
+            </Card>
+            <Card size="small" title="Apuração: saldo credor inicial e recolhimento do ICMS" style={{ marginBottom: 12 }} data-apuracao-config="">
+                <p style={{ color: '#94a3b8', marginTop: 0 }}>O saldo credor do período anterior (E110 e E520) vem do arquivo gerado no mês anterior. No PRIMEIRO mês apurado pelo sistema,
+                    informe o saldo credor transportado da apuração da contabilidade (zero só se for zero: digite 0).</p>
+                <Row gutter={[12, 12]}>
+                    {texto('saldoInicialCompetencia', 'Primeiro mês apurado pelo sistema (AAAA-MM)', 'Ex.: 2026-11.')}
+                    {texto('icmsSaldoCredorInicial', 'Saldo credor de ICMS transportado para esse mês (R$)', 'O "saldo credor a transportar" do E110 do mês anterior.')}
+                    {f.indAtiv === '0' && texto('ipiSaldoCredorInicial', 'Saldo credor de IPI transportado para esse mês (R$)', 'O VL_SC_IPI do E520 do mês anterior.')}
+                    {texto('icmsCodReceita', 'Código de receita do ICMS (E116)', 'O código da guia na SEFAZ da UF. Só é pedido quando há ICMS a recolher.')}
+                    {texto('icmsDiaVencimento', 'Dia do vencimento do ICMS, no mês seguinte (E116)', 'O dia que a UF fixa para o recolhimento.')}
+                </Row>
             </Card>
             <Button type="primary" disabled={!podeEditar || ocupado} onClick={() => onSalvar(Object.fromEntries(Object.entries(f).map(([k, x]) => [k, typeof x === 'string' ? x.trim() || null : x ?? null])))}>Salvar a configuração</Button>
         </div>

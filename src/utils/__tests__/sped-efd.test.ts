@@ -7,7 +7,7 @@ import { validarEfd } from '@/utils/sped/validador'
 import { codigoDaVersao, REGISTROS } from '@/utils/sped/leiaute'
 import { numero, dinheiro, texto } from '@/utils/sped/formato'
 import { cnpjValido, cpfValido } from '@/utils/sped/documentos'
-import { dadosFicticios, dadosFicticiosComEntrada, PERFIL, VIDRO, PRODUTO } from './fixtures/sped-ficticio'
+import { dadosFicticios, dadosFicticiosComEntradaESaida, PERFIL, VIDRO, PRODUTO } from './fixtures/sped-ficticio'
 import type { ItemDaEntrada, NotaDeEntrada } from '@/utils/sped/bloco-c'
 
 const gerar = (d: DadosDoSped) => gerarEfd(d) as ArquivoEfd
@@ -60,13 +60,18 @@ describe('o arquivo de novembro/2026 (indústria, Lucro Real, perfil A, Bloco K 
         expect(a.linhas.slice(i + 1, i + 3)).toEqual([`|K235|20112026|${PERFIL}|6||`, `|K235|20112026|${VIDRO}|2,4||`])
     })
 
-    it('os blocos B, C, D, E, G e 1 abertos SEM DADOS, e o H sem inventário (novembro não é o mês dele)', () => {
-        for (const b of ['B', 'C', 'D', 'E', 'G', '1', 'H']) {
+    it('os blocos B, C, D e G abertos SEM DADOS, o H sem inventário (novembro não é o mês dele); o E com a apuração zerada e o 1 com o 1010', () => {
+        for (const b of ['B', 'C', 'D', 'G', 'H']) {
             expect(linhasDe(a, `${b}001`)).toEqual([`|${b}001|1|`])
             expect(linhasDe(a, `${b}990`)).toEqual([`|${b}990|2|`])
         }
-        expect(a.avisos.join(' ')).toMatch(/apuração do ICMS \(E100\/E110\).*é da contabilidade/)
-        expect(a.avisos.join(' ')).toMatch(/não emite NF-e de saída/)
+        // o mês declarado sem saídas e sem entradas: a apuração zerada (o Guia: "inclusive nos períodos sem movimento"), o IPI do industrial
+        expect(linhasDe(a, 'E001')).toEqual(['|E001|0|'])
+        expect(linhasDe(a, 'E110')).toEqual(['|E110|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|'])
+        expect(linhasDe(a, 'E520')).toEqual(['|E520|0,00|0,00|0,00|0,00|0,00|0,00|0,00|'])
+        expect(linhasDe(a, '1001')).toEqual(['|1001|0|'])
+        expect(linhasDe(a, '1010')).toEqual(['|1010|N|N|N|N|N|N|N|N|N|N|N|N|N|'])
+        expect(a.avisos.join(' ')).toMatch(/declarado sem saídas por Admin Ficticio em 02\/12\/2026/)
     })
 
     it('9900 com a contagem real de cada registro (e de si mesmo), 9990 e 9999 fechando', () => {
@@ -127,7 +132,7 @@ describe('as recusas nomeadas (nunca um padrão no lugar do dado)', () => {
     })
 
     it('no mês do inventário (fevereiro), dezembro não fechado recusa o H010', () => {
-        const r = recusar(comMudanca((d) => { d.competencia = '2027-02'; d.fechamentoDoMes = { competencia: '2027-02', saldos: [] }; d.producoes = [] }))
+        const r = recusar(comMudanca((d) => { d.competencia = '2027-02'; d.config.saldoInicial.competencia = '2027-02'; d.fechamentoDoMes = { competencia: '2027-02', saldos: [] }; d.producoes = [] }))
         expect(r.faltas).toContainEqual({ registro: 'H010', campo: 'QTD', oQue: 'dezembro/2026 não está fechado: o inventário de 31/12 é o saldo congelado no fechamento', onde: 'Fiscal › SPED › Fechar o mês' })
     })
 
@@ -202,6 +207,7 @@ describe('as recusas nomeadas (nunca um padrão no lugar do dado)', () => {
 describe('o inventário (Bloco H) no mês configurado', () => {
     const fevereiro = () => comMudanca((d) => {
         d.competencia = '2027-02'
+        d.config.saldoInicial.competencia = '2027-02'
         d.fechamentoDoMes = { competencia: '2027-02', saldos: [{ codigo: PERFIL, quantidade: 3, valor: 330 }] }
         d.fechamentoDoInventario = { competencia: '2026-12', saldos: [{ codigo: PERFIL, quantidade: 10, valor: 1000 }, { codigo: VIDRO, quantidade: 4, valor: 500.5 }] }
         d.producoes = []
@@ -261,7 +267,7 @@ describe('o validador estrutural (o PVA não roda aqui)', () => {
         const a = base()
         expect(validarEfd(trocar(a.texto, `|${VIDRO}|7,5|0||`, `|${VIDRO}|7.5|0||`)).erros.map((e) => e.mensagem)).toContain('QTD "7.5" não é número no formato da EFD (sem milhar, vírgula decimal)')
         const semH = a.texto.replace('|H001|1|\r\n|H990|2|\r\n', '')
-        const comHnoFim = semH.replace('|1001|1|', '|H001|1|\r\n|H990|2|\r\n|1001|1|')
+        const comHnoFim = semH.replace('|1001|0|', '|H001|1|\r\n|H990|2|\r\n|1001|0|')
         expect(validarEfd(comHnoFim).erros.map((e) => e.mensagem)).toContain('o bloco H está fora da ordem (0, B, C, D, E, G, H, K, 1, 9)')
     })
     it('acusa o C001 "sem dados" com C100 dentro, e o C190 que não fecha com a soma dos C170 (CST + CFOP + alíquota)', () => {
@@ -281,7 +287,7 @@ describe('o validador estrutural (o PVA não roda aqui)', () => {
     })
     it('acusa o H005 que não é a soma dos H010', () => {
         const d = comMudanca((x) => {
-            x.competencia = '2027-02'; x.fechamentoDoMes = { competencia: '2027-02', saldos: [] }; x.producoes = []
+            x.competencia = '2027-02'; x.config.saldoInicial.competencia = '2027-02'; x.fechamentoDoMes = { competencia: '2027-02', saldos: [] }; x.producoes = []
             x.fechamentoDoInventario = { competencia: '2026-12', saldos: [{ codigo: PERFIL, quantidade: 10, valor: 1000 }] }
         })
         const t = gerar(d).texto.replace('|H005|31122026|1000,00|01|', '|H005|31122026|999,00|01|')
@@ -346,8 +352,12 @@ describe('o arquivo de exemplo em docs/sped (dados fictícios)', () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const fs = require('fs') as typeof import('fs')
         const bytes = fs.readFileSync(require.resolve('../../../docs/sped/exemplo-efd-icms-ipi-2026-11-ficticio.txt'))
-        const a = gerar(dadosFicticiosComEntrada())
-        expect(a.linhas.filter((l) => l.startsWith('|C100|'))).toHaveLength(1)
+        const a = gerar(dadosFicticiosComEntradaESaida())
+        // a entrada (C100/C170/C190) e as duas saídas de emissão própria (C100/C190), com a apuração do ICMS e do IPI
+        expect(a.linhas.filter((l) => l.startsWith('|C100|')).map((l) => l.split('|').slice(2, 4).join(''))).toEqual(['01', '10', '10'])
+        expect(a.linhas.filter((l) => /^\|E(110|116|520)\|/.test(l))).toEqual([
+            '|E110|660,00|0,00|0,00|0,00|270,00|0,00|0,00|0,00|0,00|390,00|0,00|390,00|0,00|0,00|', '|E116|000|390,00|20122026|046-2|||||112026|',
+            '|E520|0,00|200,00|50,00|0,00|0,00|0,00|150,00|'])
         expect(bytes.equals(Buffer.from(a.texto, 'latin1'))).toBe(true)
         expect(validarEfd(bytes.toString('latin1')).erros).toEqual([])
     })
@@ -357,7 +367,7 @@ describe('o Bloco C das entradas (montarBlocoC, pelo gerador)', () => {
     const item = (o: Partial<ItemDaEntrada> = {}): ItemDaEntrada => ({
         numero: 1, codigoItem: PERFIL, tipoDoItem: '01', unidadeDoItem: 'BR', descricao: 'PERFIL FICTICIO', quantidade: 10, unidade: 'BR', valorProduto: 1000,
         desconto: null, frete: null, seguro: null, outras: null, cfop: '5101', origem: '0', cst: '00', csosn: null, bcIcms: 1000, aliqIcms: 18, vIcms: 180,
-        vSt: null, cstIpi: null, vIpi: null, creditoIcms: 180, creditoIpi: 0, ...o })
+        vSt: null, cstIpi: null, bcIpi: null, vIpi: null, creditoIcms: 180, creditoIpi: 0, ...o })
     const nota = (itens: ItemDaEntrada[]): NotaDeEntrada => ({
         rotulo: 'NF 1-1 de FORNECEDOR FICTICIO', chave: '35261122333444000181550010000000011000000014', numero: '1', serie: '1', emitidaEm: '2026-11-03', dataEntrada: '2026-11-04',
         valorTotal: 1000, indPgto: '1', modFrete: '9',
@@ -379,17 +389,27 @@ describe('o Bloco C das entradas (montarBlocoC, pelo gerador)', () => {
     it('o ICMS-ST e o IPI sem crédito somam ao VL_ITEM; o IPI com crédito vai ao VL_IPI e fica fora do VL_ITEM', () => {
         const sem = gerar(comNota([item({ vSt: 30, vIpi: 50, cstIpi: '50' })]))
         expect(de(sem, 'C170')[0].split('|')[7]).toBe('1080,00')
-        const com = gerar(comNota([item({ vIpi: 50, cstIpi: '50', creditoIpi: 50 })]))
+        const com = gerar(comNota([item({ vIpi: 50, cstIpi: '50', bcIpi: 1000, creditoIpi: 50 })]))
         const campos = de(com, 'C170')[0].split('|')
         expect([campos[7], campos[24]]).toEqual(['1000,00', '50,00'])
         expect(de(com, 'C190')[0]).toBe('|C190|000|1101|18|1050,00|1000,00|180,00|0,00|0,00|0,00|50,00||')
     })
     it('o CST_IPI da entrada com crédito é 00 (entrada com recuperação de crédito), nunca o 50 de saída do fornecedor (PVA 6.2.1)', () => {
         // O PVA recusou o 50 copiado do XML: "Para as operações de entrada, CFOP iniciando por 1, 2 ou 3, o CST_IPI deve ser menor que 50".
-        const com = gerar(comNota([item({ vIpi: 50, cstIpi: '50', creditoIpi: 50 })]))
+        const com = gerar(comNota([item({ vIpi: 50, cstIpi: '50', bcIpi: 1000, creditoIpi: 50 })]))
         expect(de(com, 'C170')[0].split('|')[20]).toBe('00')
+        // o contribuinte do IPI (IND_ATIV 0) sempre informa o CST_IPI (Guia, C170 campo 20): sem o crédito, o espelho de entrada do fornecedor
         const sem = gerar(comNota([item({ vIpi: 50, cstIpi: '50' })]))
-        expect(de(sem, 'C170')[0].split('|')[20]).toBe('')
+        expect(de(sem, 'C170')[0].split('|')[20]).toBe('49')
+        expect(de(gerar(comNota([item({ cstIpi: '53' })])), 'C170')[0].split('|')[20]).toBe('03')
+        expect(de(gerar(comNota([item({ cstIpi: null })])), 'C170')[0].split('|')[20]).toBe('49')
+        // o não contribuinte (IND_ATIV 1) só o informa com o crédito, como antes
+        const comercio = gerar(comNota([item({ vIpi: 50, cstIpi: '50' })], (d) => { d.config.indAtiv = '1'; d.config.leiauteBlocoK = 'SEM_BLOCO_K'; d.fechamentoDoMes = null }))
+        expect(de(comercio, 'C170')[0].split('|')[20]).toBe('')
+        expect(de(comercio, 'E500')).toEqual([])
+        // e, com o crédito apropriado, o 00 (nunca o 50 do fornecedor), também para o não contribuinte
+        const comCredito = gerar(comNota([item({ vIpi: 50, cstIpi: '50', bcIpi: 1000, creditoIpi: 50 })], (d) => { d.config.indAtiv = '1'; d.config.leiauteBlocoK = 'SEM_BLOCO_K'; d.fechamentoDoMes = null }))
+        expect(de(comCredito, 'C170')[0].split('|')[20]).toBe('00')
     })
     it('o crédito de IPI com o CST do fornecedor que não é 50 (saída tributada) é recusado com o nome, nenhum CST de entrada adivinhado', () => {
         const r = recusar(comNota([item({ vIpi: 50, cstIpi: '99', creditoIpi: 50 })]))

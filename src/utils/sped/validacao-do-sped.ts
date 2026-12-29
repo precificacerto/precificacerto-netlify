@@ -3,7 +3,8 @@
  * nunca vem do corpo. Campo vazio vira NULO (não informado), nunca um padrão. Pura.
  */
 import { cnpjValido, cpfValido } from './documentos'
-import { CLASSIFICACAO_DO_IPI, MOTIVOS_DO_INVENTARIO, LEIAUTES_DO_BLOCO_K, TIPOS_DE_ITEM } from './leiaute'
+import { CLASSIFICACAO_DO_IPI, MOTIVOS_DO_INVENTARIO, LEIAUTES_DO_BLOCO_K, PERGUNTAS_DO_1010, TIPOS_DE_ITEM } from './leiaute'
+import { validarArquivos, type ArquivoEnviado } from '@/utils/estoque/validacao'
 
 type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string }
 const objeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -13,6 +14,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function foraDaLista(o: Record<string, unknown>, aceitos: readonly string[]): string | null {
     const fora = Object.keys(o).filter((k) => !aceitos.includes(k))
     return fora.length ? `campo não aceito: ${fora.join(', ')}.` : null
+}
+
+/** Valor em reais, não negativo, até 2 casas, com vírgula ou ponto decimal (sem milhar): "1234,56", "0". */
+function dinheiroNaoNegativo(v: string): string | null {
+    const t = v.replace(',', '.')
+    return /^\d{1,13}(\.\d{1,2})?$/.test(t) ? t : null
 }
 
 /** Os campos da configuração: o nome no corpo, a coluna e a regra. Vazio ou nulo = não informado (grava nulo). */
@@ -39,6 +46,14 @@ const REGRAS: Record<string, { coluna: string; rotulo: string; confere: (v: stri
     inventarioMes: { coluna: 'inventario_mes', rotulo: 'Mês de entrega do inventário', confere: (v) => (['12', '1', '2'].includes(v) ? v : null), numero: true },
     inventarioMotivo: { coluna: 'inventario_motivo', rotulo: 'Motivo do inventário', confere: (v) => (MOTIVOS_DO_INVENTARIO[v] ? v : null) },
     contaContabilEstoque: { coluna: 'conta_contabil_estoque', rotulo: 'Conta contábil do estoque', confere: (v) => (v.length <= 60 ? v : null) },
+    // o 1010: S ou N, sem padrão
+    ...Object.fromEntries(PERGUNTAS_DO_1010.map((p) => [p.chave, { coluna: p.coluna, rotulo: `1010, ${p.campo}`, confere: (v: string) => (v === 'S' || v === 'N' ? v : null) }])),
+    // o saldo credor transportado para o primeiro mês apurado pelo sistema (zero só se digitado)
+    saldoInicialCompetencia: { coluna: 'saldo_inicial_competencia', rotulo: 'Primeiro mês apurado pelo sistema', confere: (v) => (COMPETENCIA.test(v) ? `${v}-01` : null) },
+    icmsSaldoCredorInicial: { coluna: 'icms_saldo_credor_inicial', rotulo: 'Saldo credor de ICMS transportado', confere: dinheiroNaoNegativo, numero: true },
+    ipiSaldoCredorInicial: { coluna: 'ipi_saldo_credor_inicial', rotulo: 'Saldo credor de IPI transportado', confere: dinheiroNaoNegativo, numero: true },
+    icmsCodReceita: { coluna: 'icms_cod_receita', rotulo: 'Código de receita do ICMS', confere: (v) => (/^[0-9A-Za-z.-]{1,20}$/.test(v) ? v : null) },
+    icmsDiaVencimento: { coluna: 'icms_dia_vencimento', rotulo: 'Dia do vencimento do ICMS', confere: (v) => (/^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= 31 ? v : null), numero: true },
 }
 export const CAMPOS_DA_CONFIGURACAO = Object.keys(REGRAS)
 
@@ -114,4 +129,21 @@ export function validarItemFiscal(v: unknown): Resultado<{ itemId: string; tipo?
     }
     if (saida.tipo === undefined && saida.ncm === undefined) return { ok: false, erro: 'Nada a gravar: envie o tipo ou o NCM.' }
     return { ok: true, valor: saida }
+}
+
+/** A importação dos XMLs de saída: `{ arquivos: [{ nome, texto }] }`, até 50 por envio (as regras do estoque: só .xml, sem pasta). */
+export function validarImportacaoDeSaidas(v: unknown): Resultado<{ arquivos: ArquivoEnviado[] }> {
+    if (!objeto(v)) return { ok: false, erro: 'Corpo inválido.' }
+    const e = foraDaLista(v, ['arquivos']); if (e) return { ok: false, erro: e }
+    const a = validarArquivos(v.arquivos)
+    return 'erro' in a ? { ok: false, erro: a.erro } : { ok: true, valor: { arquivos: a.valor } }
+}
+
+/** A declaração "Não houve saídas neste mês": `{ competencia, declarar }` (declarar false = desfazer). */
+export function validarDeclaracaoSemSaidas(v: unknown): Resultado<{ competencia: string; declarar: boolean }> {
+    if (!objeto(v)) return { ok: false, erro: 'Corpo inválido.' }
+    const e = foraDaLista(v, ['competencia', 'declarar']); if (e) return { ok: false, erro: e }
+    const c = validarCompetencia(v.competencia); if ('erro' in c) return { ok: false, erro: c.erro }
+    if (typeof v.declarar !== 'boolean') return { ok: false, erro: 'Declarar: true (não houve saídas) ou false (desfazer).' }
+    return { ok: true, valor: { competencia: c.valor, declarar: v.declarar } }
 }

@@ -6,21 +6,27 @@
  * O QUE O ARQUIVO TRAZ (o leiaute e as fontes estão em `leiaute.ts`):
  *  - Bloco 0: 0000, 0001, 0002 (se industrial), 0005, 0100 (perfil A e B; no C, se o contador foi informado), 0150 (os fornecedores das notas de
  *    entrada), 0190, 0200, 0220, 0990;
- *  - Bloco C: as NF-e de ENTRADA do mês (C100, C170, C190), lidas do XML guardado (`bloco-c.ts`, migração 20261229000002);
+ *  - Bloco C: as NF-e de ENTRADA do mês (C100, C170, C190), lidas do XML guardado (`bloco-c.ts`, migração 20261229000002), e as de SAÍDA
+ *    emitidas pela empresa e importadas em Fiscal › SPED (C100 e C190, `bloco-c-saidas.ts`, migração 20261230000100);
  *  - Bloco H: o inventário (H005/H010) no mês configurado (dezembro, janeiro ou fevereiro), com o saldo do fechamento de 31/12;
  *  - Bloco K: K010 (o leiaute escolhido), K100, K200 (o saldo do fechamento do mês), K230 e K235 (a produção: a baixa por obra);
- *  - Blocos B, D, E, G e 1: abertura e encerramento SEM DADOS, com o aviso de cada um;
+ *  - Bloco E: a apuração do ICMS (E100, E110, E116) e, do contribuinte do IPI, a do IPI (E500, E510, E520), dos C190 do próprio arquivo
+ *    (`apuracao.ts`);
+ *  - Bloco 1: o 1010 com as declarações S/N da configuração;
+ *  - Blocos B, D e G: abertura e encerramento SEM DADOS;
  *  - Bloco 9: 9001, 9900 (a contagem real de cada registro), 9990, 9999.
  *
- * O QUE FICA COM A CONTABILIDADE (avisos, não silêncio): as SAÍDAS (o sistema não emite NF-e) e a APURAÇÃO (Bloco E: E100/E110, e o E500 do
- * industrial), que depende delas; o Bloco 1 (o 1010 é declaração da empresa). O arquivo é para a contabilidade importar e mesclar — o PVA
- * exige o E100/E110 e o 1010, e este arquivo sozinho não passa nele. A nota de entrada sem o XML guardado (a manual, ou a importada antes da
- * guarda e ainda não anexada) é recusada com o nome — nunca um C001 "sem dados" num mês que tem nota.
+ * AS SAÍDAS (dono do produto, 30/12/2026): a apuração só é verdadeira com elas. O mês sem nenhuma NF-e de saída importada e sem a declaração
+ * "Não houve saídas neste mês" é recusado ("faltam as notas de saída de MM/AAAA"). A nota de entrada sem o XML guardado (a manual, ou a
+ * importada antes da guarda e ainda não anexada) é recusada com o nome — nunca um C001 "sem dados" num mês que tem nota.
  */
 import { CODIGO_IBGE_DA_UF, DESCRICAO_DA_UNIDADE, ORDEM_DOS_BLOCOS, REGISTROS, TIPOS_DE_ITEM, TIPOS_DO_K200, TIPOS_DO_K235, TIPOS_SEM_NCM, blocoDe, codigoDaVersao } from './leiaute'
 import { FIM_DE_LINHA, data, digitos, dinheiro, linha, numero, texto } from './formato'
 import { cnpjValido, cpfValido } from './documentos'
 import { montarBlocoC, type NotaDeEntrada } from './bloco-c'
+import { montarSaidas } from './bloco-c-saidas'
+import type { NotaDeSaida } from './nfe-de-saida'
+import { montarApuracao, registro1010, saldoCredorAnterior, type ApuracaoGravada, type ObrigacaoDoIcms, type RespostasDo1010, type SaldoInicial } from './apuracao'
 
 export type Falta = { registro: string; campo: string; oQue: string; onde: string }
 
@@ -44,6 +50,12 @@ export type ConfiguracaoDoSped = {
     inventarioMes: number | null
     inventarioMotivo: string | null
     contaContabilEstoque: string | null
+    /** As respostas S/N do 1010, pela `chave` de PERGUNTAS_DO_1010; nula = não respondida. */
+    bloco1: RespostasDo1010
+    /** O primeiro mês apurado pelo sistema e os saldos credores de ICMS e de IPI transportados para ele (nulos = não informados). */
+    saldoInicial: SaldoInicial
+    /** O código de receita do ICMS na UF e o dia do vencimento no mês seguinte (o E116). */
+    obrigacaoIcms: ObrigacaoDoIcms
 }
 export type ItemDoSped = {
     /** O COD_ITEM: o id do item do estoque ou do produto (estável, nunca reaproveitado). */
@@ -84,10 +96,16 @@ export type DadosDoSped = {
     producoes: ProducaoDoMes[]
     /** As NF-e de entrada do mês com o XML guardado (o Bloco C e o 0150). */
     entradas: NotaDeEntrada[]
+    /** As NF-e de saída da empresa emitidas no mês, importadas com o XML (o C100/C190 de saída e o 0150 do destinatário). */
+    saidas: NotaDeSaida[]
+    /** A declaração "Não houve saídas neste mês" (quem e quando), ou nula. */
+    semSaidas: { por: string | null; em: string } | null
+    /** A apuração gravada na última geração do MÊS ANTERIOR (o saldo credor a transportar), ou nula. */
+    apuracaoAnterior: ApuracaoGravada | null
     /** O que a coleta já achou e impede o arquivo (nota de entrada sem o Bloco C, estorno de produção de mês anterior, item de venda sem produto). */
     impedimentos: Falta[]
 }
-export type ArquivoEfd = { ok: true; texto: string; linhas: string[]; contagem: Record<string, number>; codVer: string; avisos: string[] }
+export type ArquivoEfd = { ok: true; texto: string; linhas: string[]; contagem: Record<string, number>; codVer: string; avisos: string[]; apuracao: { icmsTransportar: number; ipiTransportar: number | null } }
 export type RecusaEfd = { ok: false; faltas: Falta[]; avisos: string[] }
 
 const REGIMES_DO_SIMPLES = ['SIMPLES_NACIONAL', 'SIMPLES_HIBRIDO', 'MEI']
@@ -289,7 +307,13 @@ export function gerarEfd(d: DadosDoSped): ArquivoEfd | RecusaEfd {
     }
 
     // ── o Bloco C das entradas (e o 0150) ──────────────────────────────────────────────────────────────────────────────────────────────────
-    const blocoC = montarBlocoC(d.entradas, d.segmento, c.faltas)
+    const contribuinteIpi = cfg.indAtiv === '0'
+    const blocoC = montarBlocoC(d.entradas, d.segmento, contribuinteIpi, c.faltas)
+    const codigoDoFornecedor = new Map(blocoC.participantes.map((p) => [p.documento, p.linha[1]]))
+    const saidas = montarSaidas(d.saidas, contribuinteIpi, c.faltas, (doc) => codigoDoFornecedor.get(doc) ?? null)
+    const mes = d.competencia.split('-').reverse().join('/')
+    if (!d.saidas.length && !d.semSaidas) falta(c, 'C100', 'IND_OPER', `faltam as notas de saída de ${mes}: importe os XMLs das NF-e emitidas no mês, ou declare "Não houve saídas neste mês"`, 'Fiscal › SPED › Saídas do mês')
+    if (d.saidas.length && d.semSaidas) falta(c, 'C100', 'IND_OPER', `${mes} está declarado sem saídas e tem ${d.saidas.length} NF-e de saída importada(s): desfaça a declaração`, 'Fiscal › SPED › Saídas do mês')
     for (const u of blocoC.unidades) {
         if (!d.conversoes.some((x) => x.codigo === u.codigo && x.unidade === u.unidade)) falta(c, '0220', 'UNID_CONV', `o item ${nomeDe(u.codigo)} entra em ${u.unidade} e não tem o fator para a unidade do estoque`, 'Produção › Movimentações › Ligações do fornecedor')
     }
@@ -300,20 +324,25 @@ export function gerarEfd(d: DadosDoSped): ArquivoEfd | RecusaEfd {
     const itens = conferirItens(d, c, codigos)
     const conversoes = conversoesDosItens(d, c, itens)
 
-    c.avisos.push(d.entradas.length
-        ? `Bloco C com as ${d.entradas.length} NF-e de entrada do mês (C100, C170, C190) e os fornecedores no 0150. O sistema não emite NF-e de saída: as saídas são da contabilidade, que mescla este arquivo com o dela. PIS e COFINS ficam vazios (EFD-Contribuições).`
-        : 'Bloco C sem dados: o mês não tem NF-e de entrada no estoque, e o sistema não emite NF-e de saída; as saídas e a escrituração delas são da contabilidade, que mescla este arquivo com o dela.')
-    c.avisos.push('Bloco E sem dados: a apuração do ICMS (E100/E110) e do IPI (E500) depende das saídas e é da contabilidade. O PVA exige o E100/E110: este arquivo não é para transmitir sozinho.')
-    c.avisos.push('Bloco 1 sem dados: o 1010 (obrigatoriedade dos registros do Bloco 1) é declaração da empresa e fica com a contabilidade.')
+    c.avisos.push(`Bloco C: ${d.entradas.length} NF-e de entrada (C100, C170, C190) e ${d.saidas.length} NF-e de saída de emissão própria (C100 e C190; o Guia dispensa o C170)${d.semSaidas ? `; o mês está declarado sem saídas${d.semSaidas.por ? ` por ${d.semSaidas.por}` : ''} em ${d.semSaidas.em.slice(0, 10).split('-').reverse().join('/')}` : ''}. PIS e COFINS ficam vazios (EFD-Contribuições).`)
+    c.avisos.push('Bloco E: a apuração das operações próprias sai dos C190 deste arquivo, sem ajustes (E111), sem ICMS-ST (E200) e sem DIFAL (E300); ajuste que a UF exija é da contabilidade.')
     const codVer = 'codVer' in versao ? versao.codVer : ''
+    const saldo = saldoCredorAnterior(d.competencia, contribuinteIpi, cfg.saldoInicial, d.apuracaoAnterior, c.faltas)
+    const linha1010 = registro1010(cfg.bloco1, c.faltas)
+    const registrosDoC = [...blocoC.c, ...saidas.c]
+    const apuracao = montarApuracao({ competencia: d.competencia, inicio, fim, contribuinteIpi, registrosDoC, ipi: [...blocoC.ipi, ...saidas.ipi],
+        saldo: saldo ?? { icms: 0, ipi: contribuinteIpi ? 0 : null }, obrigacao: cfg.obrigacaoIcms, faltas: saldo ? c.faltas : [] })
 
     // ── a montagem ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     const registros: string[][] = []
-    registros.push(...blocoZero(d, c, inicio, fim, codVer, itens, conversoes, blocoC.participantes))
+    const participantes = [...blocoC.participantes, ...saidas.participantes].map((p) => p.linha).sort((a, b) => (a[1] < b[1] ? -1 : 1))
+    registros.push(...blocoZero(d, c, inicio, fim, codVer, itens, conversoes, participantes))
     registros.push(['0990', '?'])
     registros.push(['B001', '1'], ['B990', '?'])
-    if (blocoC.c.length) registros.push(['C001', '0'], ...blocoC.c, ['C990', '?']); else registros.push(['C001', '1'], ['C990', '?'])
-    for (const b of ['D', 'E', 'G']) { registros.push([`${b}001`, '1']); registros.push([`${b}990`, '?']) }
+    if (registrosDoC.length) registros.push(['C001', '0'], ...registrosDoC, ['C990', '?']); else registros.push(['C001', '1'], ['C990', '?'])
+    registros.push(['D001', '1'], ['D990', '?'])
+    registros.push(['E001', '0'], ...apuracao.registros, ['E990', '?'])
+    registros.push(['G001', '1'], ['G990', '?'])
     // H
     if (dtInv) {
         const vlInv = h010.reduce((s, x) => s + Math.round(x.valor * 100) / 100, 0)
@@ -345,13 +374,13 @@ export function gerarEfd(d: DadosDoSped): ArquivoEfd | RecusaEfd {
         }
     } else registros.push(['K001', '1'])
     registros.push(['K990', '?'])
-    registros.push(['1001', '1'], ['1990', '?'])
+    registros.push(['1001', '0'], linha1010, ['1990', '?'])
     // todas as faltas de uma vez (as da conferência e as dos textos de cada campo): a lista inteira do que preencher
     if (c.faltas.length) return { ok: false, faltas: semRepetir(c.faltas), avisos: c.avisos }
     const linhas = fecharArquivo(registros)
     const contagem: Record<string, number> = {}
     for (const l of linhas) { const r = l.split('|')[1]; contagem[r] = (contagem[r] ?? 0) + 1 }
-    return { ok: true, texto: linhas.join(FIM_DE_LINHA) + FIM_DE_LINHA, linhas, contagem, codVer, avisos: c.avisos }
+    return { ok: true, texto: linhas.join(FIM_DE_LINHA) + FIM_DE_LINHA, linhas, contagem, codVer, avisos: c.avisos, apuracao: { icmsTransportar: apuracao.icmsTransportar, ipiTransportar: apuracao.ipiTransportar } }
 }
 
 /** Os totalizadores: o X990 de cada bloco (as linhas do bloco, com a abertura e o próprio encerramento) e o Bloco 9 inteiro. */
