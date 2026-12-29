@@ -77,7 +77,7 @@ describe('a tela do SPED', () => {
 
     it('a nota de saída não move o estoque (dono do produto, 31/12/2026): a ajuda diz isso, e não há a classificação dos itens das saídas no estoque', async () => {
         const saida = { id: 's1', chave: '3'.repeat(44), numero: '501', serie: '1', emitidaEm: '2026-11-21', valorTotal: 3150, importadaEm: '2026-12-02T13:00:00Z', importadaPor: 'Admin Ficticio', destinatario: 'CLIENTE FICTICIO LTDA' }
-        const { host } = await montar(<TelaDoSped {...props} estado={estado({ saidas: { saidas: [saida], semSaidas: null } })} />)
+        const { host } = await montar(<TelaDoSped {...props} abaInicial="blocoC" estado={estado({ saidas: { saidas: [saida], semSaidas: null } })} />)
         expect(host.querySelector('[data-saidas-e-estoque]')?.textContent).toBe(AJUDA_DAS_SAIDAS_NO_ESTOQUE)
         expect(AJUDA_DAS_SAIDAS_NO_ESTOQUE).toBe('As notas de saída servem à apuração; o estoque só baixa na finalização da produção em Pedidos.')
         expect(host.querySelector('[data-saidas-no-estoque]')).toBeNull()
@@ -85,17 +85,17 @@ describe('a tela do SPED', () => {
 
     it('as saídas do mês: a lista, "Não houve saídas neste mês" (só sem nota) e o resultado da importação com o motivo', async () => {
         const onDeclarar = jest.fn()
-        const vazio = await montar(<TelaDoSped {...props} onDeclararSemSaidas={onDeclarar} estado={estado({ saidas: { saidas: [], semSaidas: null } })} />)
+        const vazio = await montar(<TelaDoSped {...props} abaInicial="blocoC" onDeclararSemSaidas={onDeclarar} estado={estado({ saidas: { saidas: [], semSaidas: null } })} />)
         // eslint-disable-next-line testing-library/no-unnecessary-act -- clique fora da Testing Library
         await act(async () => { botao(vazio.host, 'Não houve saídas neste mês').click() })
         expect(onDeclarar).toHaveBeenCalledWith(true)
         const saida = { id: 's1', chave: '3'.repeat(44), numero: '501', serie: '1', emitidaEm: '2026-11-21', valorTotal: 3150, importadaEm: '2026-12-02T13:00:00Z', importadaPor: 'Admin Ficticio', destinatario: 'CLIENTE FICTICIO LTDA' }
-        const com = await montar(<TelaDoSped {...props} estado={estado({ saidas: { saidas: [saida], semSaidas: null } })}
+        const com = await montar(<TelaDoSped {...props} abaInicial="blocoC" estado={estado({ saidas: { saidas: [saida], semSaidas: null } })}
             importacao={[{ nome: 'outra.xml', status: 'RECUSADA', motivo: 'a NF-e 9-1 é de outro emitente' }]} />)
         expect(com.host.textContent).toContain('CLIENTE FICTICIO LTDA')
         expect(com.host.textContent).toContain('Recusadaoutra.xml: a NF-e 9-1 é de outro emitente')
         expect(botao(com.host, 'Não houve saídas neste mês')).toBeUndefined()
-        const declarado = await montar(<TelaDoSped {...props} onDeclararSemSaidas={onDeclarar} estado={estado({ saidas: { saidas: [], semSaidas: { por: 'Admin Ficticio', em: '2026-12-02T13:00:00Z' } } })} />)
+        const declarado = await montar(<TelaDoSped {...props} abaInicial="blocoC" onDeclararSemSaidas={onDeclarar} estado={estado({ saidas: { saidas: [], semSaidas: { por: 'Admin Ficticio', em: '2026-12-02T13:00:00Z' } } })} />)
         expect(declarado.host.textContent).toContain('Declarado: não houve saídas em 11/2026')
         // eslint-disable-next-line testing-library/no-unnecessary-act -- clique fora da Testing Library
         await act(async () => { botao(declarado.host, 'Desfazer a declaração').click() })
@@ -104,7 +104,7 @@ describe('a tela do SPED', () => {
 
     it('a configuração pergunta cada campo do 1010 com a explicação e marca o que está sem resposta (nenhum padrão)', async () => {
         const { host } = await montar(<TelaDoSped {...props} estado={estado({ configuracao: { ...configuracao, bloco1: { indExp: 'N' } } })} />)
-        const aba = [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Configuração do arquivo') as HTMLElement
+        const aba = [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Configuração') as HTMLElement
         // eslint-disable-next-line testing-library/no-unnecessary-act -- clique fora da Testing Library
         await act(async () => { aba.click() })
         const bloco = host.querySelector('[data-perguntas-1010]') as HTMLElement

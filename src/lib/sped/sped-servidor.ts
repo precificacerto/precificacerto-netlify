@@ -356,12 +356,25 @@ export async function lerHistorico(tenantId: string): Promise<GeracaoListada[]> 
     return g.map((x) => ({ id: String(x.id), competencia: String(x.competencia).slice(0, 7), geradoEm: String(x.gerado_em), geradoPor: nomes.get(String(x.gerado_por)) ?? null, sha256: String(x.sha256), linhas: num(x.linhas), codVer: String(x.cod_ver) }))
 }
 
-/** As pendências do mês: o gerador rodado sem gravar nada (o que falta e onde preencher), e os itens do estoque sem tipo ou sem NCM. */
-export async function lerPendencias(tenantId: string, competencia: string): Promise<{ faltas: Falta[]; avisos: string[]; itens: Array<ItemDoSped & { id: string }> }> {
+export type PendenciasDoMes = {
+    faltas: Falta[]; avisos: string[]; itens: Array<ItemDoSped & { id: string }>
+    /** As LINHAS que o gerador escreveu para o mês (as mesmas do "Gerar arquivo", finalidade 0), quando ele não recusou e o validador aprovou;
+     *  nulo quando há falta ou erro do validador. As abas da tela leem só isto (uma fonte só). */
+    arquivo: string[] | null
+    errosDoValidador: ErroDoArquivo[]
+}
+
+/**
+ * As pendências do mês: o gerador rodado sem gravar nada (o que falta e onde preencher), os itens do estoque com o tipo e o NCM, e o ARQUIVO
+ * que ele escreveu, conferido pelo mesmo validador da geração — as abas Bloco 0, C, E, H, K e 1 da tela o leem (dono do produto, 31/12/2026).
+ */
+export async function lerPendencias(tenantId: string, competencia: string): Promise<PendenciasDoMes> {
     const dados = await coletarDados(tenantId, competencia, '0')
     const r = gerarEfd(dados)
     const itens = dados.itens.filter((i) => i.onde === ONDE_ITEM).map((i) => ({ ...i, id: i.codigo }))
-    return { faltas: 'faltas' in r ? r.faltas : [], avisos: r.avisos, itens }
+    if ('faltas' in r) return { faltas: r.faltas, avisos: r.avisos, itens, arquivo: null, errosDoValidador: [] }
+    const v = validarEfd(r.texto)
+    return { faltas: [], avisos: r.avisos, itens, arquivo: v.ok ? r.linhas : null, errosDoValidador: v.ok ? [] : v.erros }
 }
 
 export { ehCompetencia }
