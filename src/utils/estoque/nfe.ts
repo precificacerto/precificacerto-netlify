@@ -78,6 +78,13 @@ export type PagamentoDaNota = {
     duplicatas: DuplicataDaNota[] | null
 }
 
+/**
+ * Os TOTAIS DESTACADOS da nota (`total/ICMSTot`, dono do produto, 29/12/2026): o valor dos produtos (vProd) e o ICMS, o PIS, a COFINS e o IPI
+ * destacados, como a nota os traz. Gravados no aceite para o "Resumo da parcela" (os contidos e o IPI por fora, rateados à parcela). Campo
+ * ausente é nulo, nunca zero (`ausente-vs-falso.md`); nada é recalculado a partir dos itens.
+ */
+export type TotaisDaNota = { produtos: number | null; icms: number | null; pis: number | null; cofins: number | null; ipi: number | null }
+
 export type NotaFiscalLida = {
     chave: string
     modelo: '55'
@@ -87,6 +94,8 @@ export type NotaFiscalLida = {
     emitente: { cnpj: string; nome: string; uf: string | null }
     destinatario: { cnpj: string | null }
     valorTotal: number | null
+    /** Nulo = a nota não veio de um XML (a entrada manual): não há totais destacados lidos. */
+    totais: TotaisDaNota | null
     assinada: boolean
     autorizada: boolean
     itens: ItemDaNfe[]
@@ -264,6 +273,10 @@ export function lerNfe(xml: string): LeituraDaNfe {
                 emitente: { cnpj, nome, uf: textoEm(emit, 'enderEmit/UF') },
                 destinatario: { cnpj: textoEm(filho(inf, 'dest'), 'CNPJ') },
                 valorTotal: numeroDe(inf, 'total/ICMSTot/vNF', 'total'),
+                totais: {
+                    produtos: numeroDe(inf, 'total/ICMSTot/vProd', 'total'), icms: numeroDe(inf, 'total/ICMSTot/vICMS', 'total'),
+                    pis: numeroDe(inf, 'total/ICMSTot/vPIS', 'total'), cofins: numeroDe(inf, 'total/ICMSTot/vCOFINS', 'total'), ipi: numeroDe(inf, 'total/ICMSTot/vIPI', 'total'),
+                },
                 assinada: !!filho(nfe, 'Signature'),
                 autorizada: cStat === '100' || cStat === '150',
                 itens,

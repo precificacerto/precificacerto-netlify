@@ -13,7 +13,7 @@
 import { randomUUID } from 'crypto'
 import { supabaseAdmin } from '@/supabase/admin'
 import { ehEstruturaAusente } from '@/utils/pcp/datas-do-pcp'
-import { FalhaNoEstoque, SemEstrutura, lerContextoFiscal } from '@/lib/estoque/estoque-servidor'
+import { AVISO_XML_SEM_ESTRUTURA, FalhaNoEstoque, SemEstrutura, lerArquivoXml, lerContextoFiscal, motivoDoArquivo, type ArquivoXmlGuardado } from '@/lib/estoque/estoque-servidor'
 import { TOLERANCIA_DO_VALOR, TOLERANCIA_EM_DIAS } from '@/utils/estoque/condicao-de-pagamento'
 import { conferirPelaMatriz, matrizDaDespesa } from '@/utils/creditos/credito-da-despesa'
 import { lerDocumentoDoXml } from '@/utils/creditos/documento-do-xml'
@@ -77,6 +77,9 @@ export async function registrarDocumento(tenantId: string, userId: string, p: Pe
         const { fiscal, cnpjDaEmpresa } = await lerContextoFiscal(tenantId)
         let ident: Record<string, unknown>
         if (p.documento.origem === 'XML') {
+            // o arquivo é guardado junto com o documento (a guarda de 5 anos, migração 20261229000002): o que não cabe na guarda não entra
+            const semGuarda = motivoDoArquivo(p.documento.xml)
+            if (semGuarda) return { ok: false, recusa: `O XML não pode ser guardado: ${semGuarda}.` }
             const l = lerDocumentoDoXml(p.documento.xml)
             if ('motivo' in l) return { ok: false, recusa: l.motivo }
             const d = l.documento
@@ -103,10 +106,16 @@ export async function registrarDocumento(tenantId: string, userId: string, p: Pe
         if (up.error) throw new FalhaNoEstoque(`storage ${BUCKET_DOS_ANEXOS}`, up.error.message)
         doc = { ...doc, anexo_path: anexo, anexo_nome: p.anexo.nome }
     }
-    const r = await db().rpc('credito_registrar_documento', { p_tenant: tenantId, p_por: userId, p_conta: p.contaId, p_doc: doc })
+    // a NF-e lida do XML grava o documento E o arquivo numa transação (`credito_registrar_documento_com_xml`); as outras, como antes
+    const comXml = p.documento.origem === 'XML'
+    const r = comXml
+        ? await db().rpc('credito_registrar_documento_com_xml', { p_tenant: tenantId, p_por: userId, p_conta: p.contaId, p_doc: doc, p_xml: (p.documento as { xml: string }).xml })
+        : await db().rpc('credito_registrar_documento', { p_tenant: tenantId, p_por: userId, p_conta: p.contaId, p_doc: doc })
     if (r.error) {
         // o anexo gravado sem o documento não fica órfão no bucket
         if (anexo) await supabaseAdmin.storage.from(BUCKET_DOS_ANEXOS).remove([anexo])
+        // sem a guarda do XML no banco, o documento do XML não é gravado (nada entra sem o arquivo)
+        if (comXml && (r.error.code === 'PGRST202' || r.error.code === '42883')) throw new SemEstrutura(AVISO_XML_SEM_ESTRUTURA)
         if (r.error.code === '22023' || r.error.code === '23505') return { ok: false, recusa: String(r.error.message) }
         conferir('credito_registrar_documento', r)
     }
@@ -122,12 +131,15 @@ export type SecaoDaConta = {
     situacao: SituacaoDoDocumento
     parcelas: Array<{ id: string; numero: number | null; valor: number; vencimento: string | null; pagoEm: string | null }>
     documento: { tipo: string; numero: string | null; serie: string | null; chave: string | null; emitenteCnpj: string | null; emitenteNome: string | null; emitidaEm: string | null
-        dataEntrada: string | null; valorTotal: number | null; destinacao: string | null; anexoNome: string | null; anexoUrl: string | null } | null
+        dataEntrada: string | null; valorTotal: number | null; destinacao: string | null; anexoNome: string | null; anexoUrl: string | null
+        /** O arquivo XML guardado (o botão "Baixar XML"): true = guardado; false = a NF-e entrou pelo XML antes da guarda; nulo = não se aplica ou sem a guarda no banco. */
+        xmlGuardado?: boolean | null } | null
     creditos: CreditoDaConta[]
     /**
      * O que o "Resumo da parcela" precisa além do que já está aqui (dono do produto, 29/12/2026): o regime (quem credita o quê) e os valores
-     * da NOTA INTEIRA que a entrada gravou. Hoje a entrada grava, da nota, só o CBS e o IBS destacados (`estoque_nota_financeiro`); o valor dos
-     * produtos (vProd) e o ICMS, PIS, COFINS e IPI destacados não são gravados (só o crédito deles, no livro) e vão nulos: a linha some.
+     * da NOTA INTEIRA que a entrada gravou (`estoque_nota_financeiro`): o CBS e o IBS destacados e, desde a 20261229000002, o valor dos produtos
+     * (vProd) e o ICMS, PIS, COFINS e IPI destacados (o `ICMSTot` da nota). Nas notas anteriores esses vão nulos: a linha some. O documento da
+     * conta (documento_fiscal) não grava os totais: o resumo dele continua só com os créditos.
      */
     resumo?: { regime: string | null; nota: NotaDoResumo | null }
 }
@@ -183,30 +195,69 @@ export async function lerSecaoDaConta(tenantId: string, contaId: string): Promis
             situacao: 'DOCUMENTO', parcelas, resumo: { regime: await regimeDo(tenantId), nota: null },
             documento: { tipo: String(d.tipo), numero: (d.numero as string | null) ?? null, serie: (d.serie as string | null) ?? null, chave: (d.chave as string | null) ?? null, emitenteCnpj: (d.emitente_cnpj as string | null) ?? null,
                 emitenteNome: (d.emitente_nome as string | null) ?? null, emitidaEm: String(d.emitida_em), dataEntrada: String(d.data_entrada),
-                valorTotal: d.valor_total === null ? null : num(d.valor_total), destinacao: String(d.destinacao), anexoNome: (d.anexo_nome as string | null) ?? null, anexoUrl },
+                valorTotal: d.valor_total === null ? null : num(d.valor_total), destinacao: String(d.destinacao), anexoNome: (d.anexo_nome as string | null) ?? null, anexoUrl,
+                xmlGuardado: d.origem === 'XML' ? await temArquivo(tenantId, { documentoId: String(d.id) }) : null },
             creditos: [...daEntrada, ...creditos.filter((c) => !daEntrada.some((e) => e.id === c.id))],
         }
     }
     const notaId = (lig?.estoque_nota_id ?? parc?.nota_id) as string | undefined
     if (notaId) {
-        const n = conferir('estoque_nota', await db().from('estoque_nota').select('id, numero, serie, chave, emitida_em, data_entrada, valor_total, fornecedor:estoque_fornecedor(cnpj, razao_social)')
+        const n = conferir('estoque_nota', await db().from('estoque_nota').select('id, numero, serie, chave, emitida_em, data_entrada, valor_total, origem, fornecedor:estoque_fornecedor(cnpj, razao_social)')
             .eq('tenant_id', tenantId).eq('id', notaId).maybeSingle()) as Record<string, unknown>
         const f = n.fornecedor as { cnpj: string; razao_social: string }
         const daEntrada = (conferir('credito_lancamento', await db().from('credito_lancamento').select(COLUNAS_DO_LIVRO).eq('tenant_id', tenantId).eq('estoque_nota_id', notaId)
             .eq('momento', 'ENTRADA')) as Array<Record<string, unknown>>).map(credito)
-        const fin = conferir('estoque_nota_financeiro', await db().from('estoque_nota_financeiro').select('cbs_destacado, ibs_destacado').eq('tenant_id', tenantId)
-            .eq('nota_id', notaId).maybeSingle()) as { cbs_destacado: unknown; ibs_destacado: unknown } | null
+        const fin = await destacadosDaNota(tenantId, notaId)
         const ouNulo = (v: unknown) => (v === null || v === undefined ? null : num(v))
-        const nota: NotaDoResumo = { valorDosProdutos: null, contidos: {}, porFora: { ipi: null, cbs: ouNulo(fin?.cbs_destacado), ibs: ouNulo(fin?.ibs_destacado) } }
+        // os totais destacados da nota (20261229000002): nulos nas notas anteriores, e então a linha some (nada é recalculado por alíquota)
+        const nota: NotaDoResumo = {
+            valorDosProdutos: ouNulo(fin?.produtos_destacado),
+            contidos: { icms: ouNulo(fin?.icms_destacado), pis: ouNulo(fin?.pis_destacado), cofins: ouNulo(fin?.cofins_destacado) },
+            porFora: { ipi: ouNulo(fin?.ipi_destacado), cbs: ouNulo(fin?.cbs_destacado), ibs: ouNulo(fin?.ibs_destacado) },
+        }
         return {
             situacao: lig ? 'NOTA_DE_MATERIAL' : 'PARCELA_DE_NOTA', parcelas, resumo: { regime: await regimeDo(tenantId), nota },
             documento: { tipo: 'NFE', numero: String(n.numero), serie: String(n.serie), chave: (n.chave as string | null) ?? null, emitenteCnpj: f.cnpj, emitenteNome: f.razao_social,
-                emitidaEm: String(n.emitida_em), dataEntrada: String(n.data_entrada), valorTotal: n.valor_total === null ? null : num(n.valor_total), destinacao: null, anexoNome: null, anexoUrl: null },
+                emitidaEm: String(n.emitida_em), dataEntrada: String(n.data_entrada), valorTotal: n.valor_total === null ? null : num(n.valor_total), destinacao: null, anexoNome: null, anexoUrl: null,
+                xmlGuardado: n.origem === 'XML' ? await temArquivo(tenantId, { estoqueNotaId: notaId }) : null },
             creditos: [...daEntrada, ...creditos],
         }
     }
     if (serie.some(temCreditoAntigo)) return { situacao: 'NOTA_DE_COMPRA_ANTIGA', parcelas, documento: null, creditos }
     return { situacao: 'SEM_DOCUMENTO', parcelas, documento: null, creditos }
+}
+
+type DestacadosGravados = Partial<Record<'cbs_destacado' | 'ibs_destacado' | 'produtos_destacado' | 'icms_destacado' | 'pis_destacado' | 'cofins_destacado' | 'ipi_destacado', unknown>>
+/** Os destacados da nota; sem as colunas da 20261229000002 no banco, só o CBS e o IBS (como antes), e o resumo omite o resto. */
+async function destacadosDaNota(tenantId: string, notaId: string): Promise<DestacadosGravados | null> {
+    const ler = (cols: string) => db().from('estoque_nota_financeiro').select(cols).eq('tenant_id', tenantId).eq('nota_id', notaId).maybeSingle()
+    const r = await ler('cbs_destacado, ibs_destacado, produtos_destacado, icms_destacado, pis_destacado, cofins_destacado, ipi_destacado')
+    if (r.error && (r.error.code === '42703' || r.error.code === 'PGRST204')) return conferir('estoque_nota_financeiro', await ler('cbs_destacado, ibs_destacado')) as DestacadosGravados | null
+    return conferir('estoque_nota_financeiro', r) as DestacadosGravados | null
+}
+
+/** Há arquivo guardado? Nulo = a guarda ainda não está no banco (a seção continua, sem o botão). */
+async function temArquivo(tenantId: string, dono: { estoqueNotaId: string } | { documentoId: string }): Promise<boolean | null> {
+    try { return (await lerArquivoXml(tenantId, dono)) !== null } catch (e) { if (e instanceof SemEstrutura) return null; throw e }
+}
+
+/**
+ * O arquivo XML do documento de uma conta DESTA empresa (o "Baixar XML" da seção Créditos): o documento da conta (documento_fiscal) ou a nota de
+ * material (estoque_nota) de que ela é parcela ou a que está ligada. Nulo = a conta não é desta empresa, não tem documento, ou não há arquivo.
+ */
+export async function lerXmlDaConta(tenantId: string, contaId: string): Promise<ArquivoXmlGuardado | null> {
+    const serie = await lerSerie(tenantId, contaId)
+    if (!serie) return null
+    const ids = serie.map((x) => String(x.id))
+    const [ligacoes, deNota] = await Promise.all([
+        db().from('despesa_documento').select('cash_entry_id, documento_id, estoque_nota_id').eq('tenant_id', tenantId).in('cash_entry_id', ids),
+        db().from('estoque_nota_parcela').select('cash_entry_id, nota_id').eq('tenant_id', tenantId).in('cash_entry_id', ids),
+    ])
+    const lig = (conferir('despesa_documento', ligacoes) as Array<Record<string, unknown>>)[0] ?? null
+    const parc = (conferir('estoque_nota_parcela', deNota) as Array<Record<string, unknown>>)[0] ?? null
+    if (lig?.documento_id) return lerArquivoXml(tenantId, { documentoId: String(lig.documento_id) })
+    const notaId = (lig?.estoque_nota_id ?? parc?.nota_id) as string | undefined
+    return notaId ? lerArquivoXml(tenantId, { estoqueNotaId: String(notaId) }) : null
 }
 
 // ── a lista "sem documento" ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────

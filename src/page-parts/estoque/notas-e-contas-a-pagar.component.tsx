@@ -3,13 +3,18 @@
  * (contas a pagar ou sem financeiro, com o motivo) e, para quem vê o Fluxo de Caixa, as parcelas geradas — duplicata, vencimento, valor,
  * forma e o status (em aberto, paga, estornada, excluída no Financeiro) — com o link para o Fluxo de Caixa, onde a baixa continua sendo feita.
  * Lê `GET /api/estoque/notas`; a identificação da nota e do fornecedor é a gravada na nota.
+ *
+ * O ARQUIVO XML (a guarda de 5 anos, dono do produto, 29/12/2026): "Baixar XML" na nota que tem o arquivo guardado (`GET /api/estoque/notas/xml`);
+ * "Anexar XML" na nota que entrou pelo XML antes da guarda (só o hash), para quem edita o estoque: o servidor só aceita o MESMO arquivo (o
+ * sha256 e a chave da nota), e nada além do arquivo muda. Não há "excluir".
  */
-import React, { useEffect, useState } from 'react'
-import { Alert, Empty, Spin, Table, Tag, Typography } from 'antd'
+import React, { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Empty, Spin, Table, Tag, Typography } from 'antd'
 import Link from 'next/link'
 import { formatBRL } from '@/utils/formatters'
 import { ROTULO_DA_FORMA, cnpjFormatado } from '@/utils/estoque/condicao-de-pagamento'
 import type { NotaComFinanceiro, ParcelaDaNota } from '@/lib/estoque/estoque-servidor'
+import { textoDoXml } from '@/utils/estoque/arquivos-do-lote'
 
 const dataBR = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—')
 
@@ -21,15 +26,49 @@ export function statusDaParcela(p: ParcelaDaNota): { rotulo: string; cor: string
     return { rotulo: 'em aberto', cor: 'gold' }
 }
 
-export function NotasEContasAPagar({ de, ate, destaque }: { de: string; ate: string; destaque: string | null }) {
+/** O arquivo XML da nota: "Baixar XML" quando guardado; "Anexar XML" quando a nota entrou pelo XML antes da guarda (só para quem edita). */
+export function ArquivoXmlDaNota({ nota, podeEditar, aoAnexar }: { nota: Pick<NotaComFinanceiro, 'notaId' | 'xmlGuardado'>; podeEditar: boolean; aoAnexar: () => void }) {
+    const entrada = useRef<HTMLInputElement>(null)
+    const [msg, setMsg] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null)
+    const [enviando, setEnviando] = useState(false)
+    if (nota.xmlGuardado === null) return null
+    if (nota.xmlGuardado) {
+        return <a href={`/api/estoque/notas/xml?nota=${nota.notaId}`} download data-baixar-xml={nota.notaId}><Button size="small">Baixar XML</Button></a>
+    }
+    const anexar = async (f: File | undefined) => {
+        if (!f) return
+        setEnviando(true); setMsg(null)
+        try {
+            const r = await fetch('/api/estoque/notas/xml', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notaId: nota.notaId, xml: textoDoXml(await f.arrayBuffer()) }) })
+            const j = await r.json().catch(() => ({}))
+            if (!r.ok) setMsg({ tipo: 'error', texto: j.error ?? 'O arquivo não foi anexado.' })
+            else { setMsg({ tipo: 'success', texto: 'Arquivo XML guardado.' }); aoAnexar() }
+        } catch { setMsg({ tipo: 'error', texto: 'O arquivo não foi anexado.' }) } finally { setEnviando(false); if (entrada.current) entrada.current.value = '' }
+    }
+    return (
+        <span data-sem-xml={nota.notaId}>
+            <Tag color="gold">XML não guardado</Tag>
+            {podeEditar ? (
+                <>
+                    <input ref={entrada} type="file" accept=".xml,text/xml,application/xml" style={{ display: 'none' }} aria-label="Arquivo XML da nota" data-anexar-xml-arquivo={nota.notaId} onChange={(e) => anexar(e.target.files?.[0])} />
+                    <Button size="small" loading={enviando} onClick={() => entrada.current?.click()} data-anexar-xml={nota.notaId}>Anexar XML</Button>
+                </>
+            ) : null}
+            {msg ? <Typography.Text type={msg.tipo === 'error' ? 'danger' : 'success'} style={{ marginLeft: 6, fontSize: 12 }} data-mensagem-do-xml="">{msg.texto}</Typography.Text> : null}
+        </span>
+    )
+}
+
+export function NotasEContasAPagar({ de, ate, destaque, podeEditar = false }: { de: string; ate: string; destaque: string | null; podeEditar?: boolean }) {
     const [dados, setDados] = useState<{ notas: NotaComFinanceiro[]; podeVerFinanceiro: boolean } | null>(null)
     const [erro, setErro] = useState<string | null>(null)
+    const [recarga, setRecarga] = useState(0)
     useEffect(() => {
         fetch(`/api/estoque/notas?de=${de}&ate=${ate}`).then(async (r) => {
             const j = await r.json()
             if (!r.ok) setErro(j.error ?? 'Falha ao ler as notas'); else setDados(j)
         }).catch(() => setErro('Falha ao ler as notas'))
-    }, [de, ate])
+    }, [de, ate, recarga])
     if (erro) return <Alert type={/migração/.test(erro) ? 'warning' : 'error'} showIcon message={erro} />
     if (!dados) return <Spin />
     const notas = destaque ? dados.notas.filter((n) => n.notaId === destaque) : dados.notas
@@ -45,6 +84,7 @@ export function NotasEContasAPagar({ de, ate, destaque }: { de: string; ate: str
                     <div>
                         <strong>NF {n.numero}-{n.serie}</strong> · {n.fornecedor.razaoSocial} · CNPJ {cnpjFormatado(n.fornecedor.cnpj)}{n.fornecedor.uf ? ` · ${n.fornecedor.uf}` : ''}
                         {' '}<Tag>{n.origem === 'MANUAL' ? 'manual' : 'XML'}</Tag>
+                        {' '}<ArquivoXmlDaNota nota={n} podeEditar={podeEditar} aoAnexar={() => setRecarga((x) => x + 1)} />
                     </div>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         Emissão {dataBR(n.emitidaEm)} · entrada {dataBR(n.dataEntrada)} · total {n.valorTotal === null ? '—' : formatBRL(n.valorTotal)}{n.chave ? ` · chave ${n.chave}` : ''}

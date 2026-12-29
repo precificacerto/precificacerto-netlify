@@ -45,7 +45,7 @@ export type PreviaDaNota = {
     status: StatusDaNota
     motivo: string | null
     sha256: string
-    nota: Pick<NotaFiscalLida, 'chave' | 'numero' | 'serie' | 'emitidaEm' | 'emitente' | 'valorTotal' | 'assinada' | 'autorizada' | 'pagamento'> | null
+    nota: Pick<NotaFiscalLida, 'chave' | 'numero' | 'serie' | 'emitidaEm' | 'emitente' | 'valorTotal' | 'totais' | 'assinada' | 'autorizada' | 'pagamento'> | null
     itens: ItemDaPrevia[]
     aLigar: ItemALigar[]
     avisos: string[]
@@ -75,7 +75,7 @@ const vazia = (arquivo: string, sha: string, status: StatusDaNota, motivo: strin
 export function montarPrevia(arquivo: string, sha: string, lida: LeituraDaNfe, ctx: ContextoDaPrevia): PreviaDaNota {
     if ('motivo' in lida) return vazia(arquivo, sha, 'INVALIDA', lida.motivo)
     const n = (lida as { nota: NotaFiscalLida }).nota
-    const cabecalho = { chave: n.chave, numero: n.numero, serie: n.serie, emitidaEm: n.emitidaEm, emitente: n.emitente, valorTotal: n.valorTotal, assinada: n.assinada, autorizada: n.autorizada, pagamento: n.pagamento }
+    const cabecalho = { chave: n.chave, numero: n.numero, serie: n.serie, emitidaEm: n.emitidaEm, emitente: n.emitente, valorTotal: n.valorTotal, totais: n.totais, assinada: n.assinada, autorizada: n.autorizada, pagamento: n.pagamento }
     const base: PreviaDaNota = { ...vazia(arquivo, sha, 'PRONTA', ''), motivo: null, nota: cabecalho }
     if (ctx.chavesImportadas.has(n.chave)) return { ...base, status: 'DUPLICADA', motivo: `a chave ${n.chave} já foi importada` }
     if (ctx.numerosImportados.has(`${n.emitente.cnpj}|${n.serie}|${n.numero}`)) return { ...base, status: 'DUPLICADA', motivo: `a nota ${n.numero}, série ${n.serie}, deste fornecedor já foi lançada` }
@@ -154,6 +154,15 @@ export function tributosDestacados(itens: readonly Pick<ItemDaPrevia, 'informati
     return { cbs: soma('cbs'), ibs: soma('ibs'), is: soma('is') }
 }
 
+/**
+ * Os destacados que o aceite grava na nota (`estoque_nota_financeiro`, migração 20261229000002): o CBS, o IBS e o IS (a soma dos itens, como
+ * antes) e os TOTAIS da nota (vProd, vICMS, vPIS, vCOFINS, vIPI do `ICMSTot`), nulos quando a nota não os traz ou não veio de XML.
+ */
+export function destacadosDaNota(nota: Pick<NotaFiscalLida, 'totais'>, itens: readonly Pick<ItemDaPrevia, 'informativo'>[]) {
+    const t = nota.totais
+    return { ...tributosDestacados(itens), produtos: t?.produtos ?? null, icms: t?.icms ?? null, pis: t?.pis ?? null, cofins: t?.cofins ?? null, ipi: t?.ipi ?? null }
+}
+
 export function corpoDaNota(p: PreviaDaNota, fiscal: ContextoFiscal, origem: 'XML' | 'MANUAL', dataEntrada: string): Record<string, unknown> {
     if (p.status !== 'PRONTA' || !p.nota) throw new Error(`a nota ${p.arquivo} não está pronta`)
     // o mesmo item novo em duas linhas da nota: a primeira cria, as outras apontam o item criado (a função resolve pela ligação gravada)
@@ -165,7 +174,7 @@ export function corpoDaNota(p: PreviaDaNota, fiscal: ContextoFiscal, origem: 'XM
         assinatura: origem === 'MANUAL' ? 'SEM_XML' : p.nota.assinada ? 'NAO_VERIFICADA' : 'AUSENTE',
         xml_sha256: origem === 'XML' ? p.sha256 : null,
         regime: (fiscal.regime ?? '').toUpperCase(), segmento: (fiscal.segmento ?? '').toUpperCase(), valor_total: p.nota.valorTotal,
-        destacados: tributosDestacados(p.itens),
+        destacados: destacadosDaNota(p.nota, p.itens),
         fornecedor: { cnpj: p.nota.emitente.cnpj, razao_social: p.nota.emitente.nome, uf: p.nota.emitente.uf },
         itens: p.itens.map((it) => {
             const l = it.ligacao as NonNullable<ItemDaPrevia['ligacao']>

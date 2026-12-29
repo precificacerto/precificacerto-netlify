@@ -42,7 +42,9 @@ function grupoDoPagamento(p: PagamentoFicticio | undefined): { cobr: string; pag
     return { cobr, pag }
 }
 
-export function nfeFicticia(o: { cnpj?: string; numero?: number; serie?: number; data?: string; destinatario?: string; modelo?: string; protocolo?: boolean; assinada?: boolean; itens: ItemFicticio[]; chave?: string; valorTotal?: number | null; pagamento?: PagamentoFicticio }): string {
+export function nfeFicticia(o: { cnpj?: string; numero?: number; serie?: number; data?: string; destinatario?: string; modelo?: string; protocolo?: boolean; assinada?: boolean; itens: ItemFicticio[]; chave?: string; valorTotal?: number | null; pagamento?: PagamentoFicticio
+    /** Os totais do ICMSTot além do vNF (vProd, vICMS, vPIS, vCOFINS, vIPI); omitido = a nota não os traz. */
+    totais?: Partial<Record<'vProd' | 'vICMS' | 'vPIS' | 'vCOFINS' | 'vIPI', number>> }): string {
     const cnpj = o.cnpj ?? '11111111000191'
     const numero = o.numero ?? 123
     const chave = o.chave ?? chaveFicticia(cnpj, numero, o.serie ?? 1)
@@ -65,7 +67,7 @@ export function nfeFicticia(o: { cnpj?: string; numero?: number; serie?: number;
     }).join('')
     const nfe = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe${chave}"><ide><cUF>35</cUF><mod>${o.modelo ?? '55'}</mod><serie>${o.serie ?? 1}</serie><nNF>${numero}</nNF>`
         + `<dhEmi>${o.data ?? '2026-12-01'}T10:00:00-03:00</dhEmi></ide><emit><CNPJ>${cnpj}</CNPJ><xNome>FORNECEDOR FICTICIO &amp; FILHOS LTDA</xNome><enderEmit><UF>SP</UF></enderEmit></emit>`
-        + `<dest><CNPJ>${o.destinatario ?? '99999999000191'}</CNPJ></dest>${det}<total><ICMSTot>${o.valorTotal === null ? '' : `<vNF>${(o.valorTotal ?? 1).toFixed(2)}</vNF>`}</ICMSTot></total>`
+        + `<dest><CNPJ>${o.destinatario ?? '99999999000191'}</CNPJ></dest>${det}<total><ICMSTot>${Object.entries(o.totais ?? {}).map(([k, v]) => `<${k}>${(v as number).toFixed(2)}</${k}>`).join('')}${o.valorTotal === null ? '' : `<vNF>${(o.valorTotal ?? 1).toFixed(2)}</vNF>`}</ICMSTot></total>`
         + `${grupoDoPagamento(o.pagamento).cobr}${grupoDoPagamento(o.pagamento).pag}</infNFe>`
         + `${o.assinada === false ? '' : '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo/></Signature>'}</NFe>`
     if (o.protocolo === false) return `<?xml version="1.0" encoding="UTF-8"?>${nfe}`

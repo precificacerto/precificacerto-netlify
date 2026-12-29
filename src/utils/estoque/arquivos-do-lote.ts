@@ -26,6 +26,8 @@ export type LoteLido = { xmls: XmlDoLote[]; recusados: ArquivoRecusado[]; recusa
 
 type Fluxo = { on: (ev: string, f: (x: never) => void) => Fluxo; pause: () => void; resume: () => void }
 const decodificador = () => new TextDecoder('utf-8', { fatal: false })
+/** O texto de um arquivo XML como a importação o lê (UTF-8, sem a marca de ordem): o texto cujo sha256 o aceite grava (o "Anexar XML" usa o mesmo). */
+export const textoDoXml = (bytes: Uint8Array | ArrayBuffer) => decodificador().decode(bytes)
 
 /** Lê uma entrada do ZIP em pedaços, parando no limite (nunca confia no tamanho declarado). */
 function lerEntrada(entrada: JSZip.JSZipObject, limite: number): Promise<Uint8Array | { excedeu: true }> {

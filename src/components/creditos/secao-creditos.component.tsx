@@ -229,7 +229,7 @@ export type SecaoDaContaLida = {
     situacao: 'SEM_DOCUMENTO' | 'DOCUMENTO' | 'NOTA_DE_MATERIAL' | 'PARCELA_DE_NOTA' | 'NOTA_DE_COMPRA_ANTIGA'
     parcelas: Array<{ id: string; numero: number | null; valor: number; vencimento: string | null; pagoEm: string | null }>
     documento: { tipo: string; numero: string | null; serie: string | null; emitenteCnpj: string | null; emitenteNome: string | null; emitidaEm: string | null; dataEntrada: string | null
-        valorTotal: number | null; anexoNome: string | null; anexoUrl: string | null } | null
+        valorTotal: number | null; anexoNome: string | null; anexoUrl: string | null; xmlGuardado?: boolean | null } | null
     creditos: Array<{ id: string; tributo: string; valor: number; momento: string; status: string; competencia: string | null; anoTeste: boolean; lancamento: string | null }>
 }
 const ROTULO_DO_STATUS: Record<string, { texto: string; cor: string }> = {
@@ -300,6 +300,7 @@ export function SecaoCreditosDaConta({ contaId, podeEditar }: { contaId: string;
                     {s.situacao === 'PARCELA_DE_NOTA' ? 'Parcela da ' : ''}{ROTULO_DO_TIPO[s.documento.tipo as keyof typeof ROTULO_DO_TIPO] ?? s.documento.tipo}{s.documento.numero ? ` ${s.documento.numero}` : ''}{s.documento.numero && s.documento.serie ? `-${s.documento.serie}` : ''}
                     {(s.documento.emitenteNome ?? s.documento.emitenteCnpj) ? ` · ${s.documento.emitenteNome ?? s.documento.emitenteCnpj}` : ''} · emissão {dataBr(s.documento.emitidaEm)} · entrada {dataBr(s.documento.dataEntrada)}
                     {s.documento.anexoUrl && <> · <a href={s.documento.anexoUrl} target="_blank" rel="noopener noreferrer">{s.documento.anexoNome}</a></>}
+                    {s.documento.xmlGuardado && <> · <a href={`/api/creditos/xml-da-conta?id=${encodeURIComponent(contaId)}`} download data-baixar-xml-da-conta="">Baixar XML</a></>}
                 </div>
             )}
             {s.creditos.length > 0 && (

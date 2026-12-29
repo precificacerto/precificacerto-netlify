@@ -183,7 +183,7 @@ export function MovimentacoesDoEstoque({ podeEditar }: { podeEditar: boolean }) 
                 {ficha && dados ? <FichaDoItem linha={ficha} ficha={dados.fichas[ficha.itemId]} aoVerNota={(id) => setNotaAberta(id)} /> : null}
             </Drawer>
             <Drawer open={notaAberta !== null} width={larguraDoPainel()} onClose={() => setNotaAberta(null)} title="Notas e contas a pagar" destroyOnClose>
-                {notaAberta !== null ? <NotasEContasAPagar de={periodo.de} ate={periodo.ate} destaque={notaAberta === 'todas' ? null : notaAberta} /> : null}
+                {notaAberta !== null ? <NotasEContasAPagar de={periodo.de} ate={periodo.ate} destaque={notaAberta === 'todas' ? null : notaAberta} podeEditar={podeEditar} /> : null}
             </Drawer>
             {modal === 'xml' ? <ImportarXml aoFechar={fechar} /> : null}
             {modal === 'manual' ? <EntradaManual aoFechar={fechar} /> : null}
