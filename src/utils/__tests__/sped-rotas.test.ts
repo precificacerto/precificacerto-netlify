@@ -56,7 +56,7 @@ function cliente() {
             q.is = (c: string, v: unknown) => { filtros.push((l) => (l[c] ?? null) === v); return q }
             q.lte = (c: string, v: unknown) => { filtros.push((l) => String(l[c]) <= String(v)); return q }
             q.gte = (c: string, v: unknown) => { filtros.push((l) => String(l[c]) >= String(v)); return q }
-            q.single = () => rodar().then((r) => ({ data: (r.data as Linha[])[0] ?? null, error: null }))
+            q.single = () => rodar().then((r) => ({ data: (r.data as Linha[])[0] ?? null, error: null as unknown }))
             q.maybeSingle = q.single
             q.insert = (linha: Linha) => { (estado.db[tabela] ??= []).push({ id: novoId(), ...linha }); return Promise.resolve({ error: null }) }
             q.upsert = (linha: Linha, o: { onConflict: string }) => {
@@ -80,7 +80,7 @@ function cliente() {
 }
 
 /** A `estoque_fechar_mes` fingida: confere a contagem e a quantidade (como a função de verdade) e grava. */
-function fecharMes(a: Linha) {
+function fecharMes(a: Linha): { data: Linha | null; error: { code: string; message: string } | null } {
     const fim = '2026-11-30'
     const movs = (estado.db.estoque_movimento ?? []).filter((m) => m.tenant_id === a.p_tenant && String(m.data) <= fim)
     if (movs.length !== a.p_movimentos) return { data: null, error: { code: '40001', message: 'o estoque mudou' } }
