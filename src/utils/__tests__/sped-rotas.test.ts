@@ -11,6 +11,7 @@ import { createHash } from 'crypto'
 import { validarEfd } from '@/utils/sped/validador'
 import { chaveDaNota, notaDeSaidaXml, notaParaSped } from './fixtures/nfe-para-sped'
 import { PERGUNTAS_DO_1010 } from '@/utils/sped/leiaute'
+import { NOTA_DE_SAIDA_NAO_MOVE_O_ESTOQUE } from '@/utils/sped/nota-de-saida-e-estoque'
 
 const RESPOSTAS_N = Object.fromEntries(PERGUNTAS_DO_1010.map((p) => [p.coluna, 'N']))
 
@@ -28,8 +29,6 @@ const estado = {
     rpcs: [] as Array<{ nome: string; args: Linha }>,
     chamador: { user_id: 'u-admin', tenant_id: T, role: 'admin', is_super_admin: false } as Linha | null,
     erroDoAjuste: null as { code: string; message: string } | null,
-    /** A recusa que a `estoque_registrar_saida` fingida devolve (o gatilho do mês fechado). */
-    erroDaSaida: null as { code: string; message: string } | null,
 }
 let ids = 0
 const novoId = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`
@@ -42,9 +41,6 @@ function cliente() {
             if (nome === 'estoque_reabrir_mes') return Promise.resolve({ data: { reaberto: true }, error: null })
             if (nome === 'estoque_reabrir_obra') return Promise.resolve(estado.erroDoAjuste ? { data: null, error: estado.erroDoAjuste } : { data: { baixa_id: 'b', estornos: 1 }, error: null })
             if (nome === 'estoque_ajustar') return Promise.resolve(estado.erroDoAjuste ? { data: null, error: estado.erroDoAjuste } : { data: { movimento_id: 'm' }, error: null })
-            if (nome === 'estoque_classificar_saida') return Promise.resolve(classificarSaida(args))
-            if (nome === 'estoque_registrar_saida') return Promise.resolve(registrarSaida(args))
-            if (nome === 'estoque_estornar_saida') return Promise.resolve(estornarSaida(args))
             return Promise.resolve({ data: null, error: { code: 'PGRST202', message: nome } })
         },
         from: (tabela: string) => {
@@ -88,69 +84,13 @@ function cliente() {
     }
 }
 
-/** Os fatos do estoque como a função de verdade os soma: os movimentos, as saídas por NF-e baixadas (classe ESTOQUE) e os estornos delas. */
-function fatos(tenant: unknown, ate: string): Array<{ item_id: string; data: string; q: number }> {
-    return [
-        ...(estado.db.estoque_movimento ?? []).filter((m) => m.tenant_id === tenant && String(m.data) <= ate)
-            .map((m) => ({ item_id: String(m.item_id), data: String(m.data), q: (['ENTRADA', 'AJUSTE_ENTRADA', 'ESTORNO'].includes(String(m.tipo)) ? 1 : -1) * Number(m.quantidade) })),
-        ...(estado.db.estoque_saida ?? []).filter((m) => m.tenant_id === tenant && m.classe === 'ESTOQUE' && String(m.data) <= ate).map((m) => ({ item_id: String(m.item_id), data: String(m.data), q: -Number(m.quantidade) })),
-        ...(estado.db.estoque_saida_estorno ?? []).filter((m) => m.tenant_id === tenant && String(m.data) <= ate).map((m) => ({ item_id: String(m.item_id), data: String(m.data), q: Number(m.quantidade) })),
-    ]
-}
-const erro = (code: string, message: string): { data: Linha | null; error: { code: string; message: string } } => ({ data: null, error: { code, message } })
-
-/** A `estoque_classificar_saida` fingida: grava ou corrige o vínculo do código (como a função: ESTOQUE só com item). */
-function classificarSaida(a: Linha) {
-    if ((a.p_classe === 'ESTOQUE') !== (a.p_item !== null)) return erro('22023', 'a classe ESTOQUE exige o item do estoque, e as outras nao recebem item')
-    if (a.p_item && !(estado.db.estoque_item ?? []).some((i) => i.id === a.p_item && i.tenant_id === a.p_tenant)) return erro('23503', 'estoque_saida_vinculo_item')
-    const t = (estado.db.estoque_saida_vinculo ??= [])
-    const v = t.find((x) => x.tenant_id === a.p_tenant && x.codigo === a.p_codigo)
-    if (v) Object.assign(v, { classe: a.p_classe, item_id: a.p_item }); else t.push({ id: novoId(), tenant_id: a.p_tenant, codigo: a.p_codigo, classe: a.p_classe, item_id: a.p_item, descricao: a.p_descricao })
-    return { data: { vinculo_id: 'v' }, error: null }
-}
-
-/** A `estoque_registrar_saida` fingida: a nota da empresa, o vínculo, o fator e o saldo do dia em diante (a conta da função), e grava. */
-function registrarSaida(a: Linha) {
-    if (!(estado.db.sped_nota_saida ?? []).some((n) => n.id === a.p_nota && n.tenant_id === a.p_tenant)) return erro('42501', 'nota de saida nao encontrada nesta empresa')
-    const it = a.p_item as { n_item: number; codigo: string; data: string; quantidade_comercial: number; unidade_comercial: string; fator: number | null }
-    const v = (estado.db.estoque_saida_vinculo ?? []).find((x) => x.tenant_id === a.p_tenant && x.codigo === it.codigo)
-    if (!v) return erro('22023', `sem classificacao: o codigo ${it.codigo} da NF-e de saida nao esta classificado no estoque`)
-    if (estado.erroDaSaida) return { data: null, error: estado.erroDaSaida }
-    let q: number | null = null
-    if (v.classe === 'ESTOQUE') {
-        const item = (estado.db.estoque_item ?? []).find((i) => i.id === v.item_id) as Linha
-        if (!it.fator) return erro('22023', `sem fator: a saida em ${it.unidade_comercial} do item ${item.descricao} (${it.codigo}) pede o fator de conversao para ${item.unidade_estoque}`)
-        q = Math.round(it.quantidade_comercial * it.fator * 1e6) / 1e6
-        const doItem = fatos(a.p_tenant, '9999-12-31').filter((f) => f.item_id === v.item_id).sort((x, y) => (x.data < y.data ? -1 : 1))
-        let saldo = 0; let noDia = 0; let depois = Infinity
-        for (const f of doItem) { saldo += f.q; if (f.data <= it.data) noDia = saldo; else depois = Math.min(depois, saldo) }
-        const disp = Math.min(noDia, depois)
-        if (disp < q) return erro('22023', `saldo insuficiente: o item ${item.descricao} tem ${Math.max(disp, 0)} ${item.unidade_estoque} disponivel(is) a partir de ${it.data.split('-').reverse().join('/')} e a NF-e de saida pede ${q}; faltam ${q - Math.max(disp, 0)} ${item.unidade_estoque}`)
-    }
-    const t = (estado.db.estoque_saida ??= [])
-    if (t.some((x) => x.tenant_id === a.p_tenant && x.nota_saida_id === a.p_nota && x.n_item === it.n_item)) return erro('23505', 'estoque_saida_um_por_item')
-    const id = novoId()
-    t.push({ id, tenant_id: a.p_tenant, nota_saida_id: a.p_nota, n_item: it.n_item, codigo: it.codigo, classe: v.classe, item_id: v.classe === 'ESTOQUE' ? v.item_id : null, data: it.data,
-        quantidade_comercial: it.quantidade_comercial, unidade_comercial: it.unidade_comercial, fator_conversao: v.classe === 'ESTOQUE' ? it.fator : null, quantidade: q, created_at: `${it.data}T12:00:00Z` })
-    return { data: { saida_id: id, classe: v.classe, item_id: v.item_id, quantidade: q }, error: null }
-}
-
-function estornarSaida(a: Linha) {
-    const s = (estado.db.estoque_saida ?? []).find((x) => x.id === a.p_saida && x.tenant_id === a.p_tenant)
-    if (!s) return erro('42501', 'saida nao encontrada nesta empresa')
-    const t = (estado.db.estoque_saida_estorno ??= [])
-    const id = novoId()
-    t.push({ id, tenant_id: a.p_tenant, saida_id: s.id, item_id: s.item_id, data: a.p_data, quantidade: s.quantidade, motivo: a.p_motivo, created_at: `${a.p_data}T12:00:00Z` })
-    return { data: { estorno_id: id, quantidade: s.quantidade }, error: null }
-}
-
-/** A `estoque_fechar_mes` fingida: confere a contagem e a quantidade (como a função de verdade, com as saídas por NF-e) e grava. */
+/** A `estoque_fechar_mes` fingida: confere a contagem e a quantidade (como a função de verdade) e grava. */
 function fecharMes(a: Linha): { data: Linha | null; error: { code: string; message: string } | null } {
     const fim = '2026-11-30'
-    const movs = fatos(a.p_tenant, fim)
+    const movs = (estado.db.estoque_movimento ?? []).filter((m) => m.tenant_id === a.p_tenant && String(m.data) <= fim)
     if (movs.length !== a.p_movimentos) return { data: null, error: { code: '40001', message: 'o estoque mudou' } }
     const q = new Map<string, number>()
-    for (const m of movs) q.set(m.item_id, (q.get(m.item_id) ?? 0) + m.q)
+    for (const m of movs) q.set(String(m.item_id), (q.get(String(m.item_id)) ?? 0) + (['ENTRADA', 'AJUSTE_ENTRADA', 'ESTORNO'].includes(String(m.tipo)) ? 1 : -1) * Number(m.quantidade))
     const saldos = a.p_saldos as Array<{ item_id: string; quantidade: number; valor: number }>
     for (const [item, v] of q) if (Math.abs((saldos.find((s) => s.item_id === item)?.quantidade ?? NaN) - v) > 1e-6) return { data: null, error: { code: '22023', message: 'o saldo enviado difere' } }
     const id = novoId()
@@ -193,7 +133,6 @@ function popular() {
     ids = 0
     estado.rpcs = []
     estado.erroDoAjuste = null
-    estado.erroDaSaida = null
     estado.chamador = { user_id: 'u-admin', tenant_id: T, role: 'admin', is_super_admin: false }
     estado.db = {
         tenants: [{ id: T, name: 'Esquadrias Ficticias Ltda', cnpj_cpf: '11.222.333/0001-81', cep: '01310-100', street: 'Avenida Exemplo', number: '1000', complement: null, neighborhood: 'Centro', phone: '1133334444', email: 'fiscal@exemplo.com.br', state_code: 'SP' },
@@ -453,10 +392,6 @@ describe('o outro tenant e a configuração', () => {
 /* eslint-disable @typescript-eslint/no-require-imports */
 const rotaSaidas = require('@/pages/api/sped/saidas').default as Rota
 const rotaSemSaidas = require('@/pages/api/sped/sem-saidas').default as Rota
-const rotaSaidasNoEstoque = require('@/pages/api/sped/saidas-no-estoque').default as Rota
-const rotaMovimentacoes = require('@/pages/api/estoque/movimentacoes').default as Rota
-const { estornarNotaDeSaida } = require('@/lib/estoque/saidas-no-estoque') as typeof import('@/lib/estoque/saidas-no-estoque')
-const { movimentosPorItem } = require('@/lib/estoque/estoque-servidor') as typeof import('@/lib/estoque/estoque-servidor')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 describe('as saídas do mês (importar o XML, declarar sem saídas) e a apuração', () => {
@@ -514,8 +449,6 @@ describe('as saídas do mês (importar o XML, declarar sem saídas) e a apuraç�
         entradas()
         semDeclaracao()
         await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }] })
-        // a janela é o produto da obra (os componentes já baixaram na finalização): classificada, não baixa (31/12/2026)
-        expect((await chamar(rotaSaidasNoEstoque, 'POST', { acao: 'classificar', codigo: 'J-1', classe: 'OBRA', itemId: null, descricao: 'JANELA' })).status).toBe(200)
         await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
         const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
         expect(g.corpo?.faltas).toBeUndefined()
@@ -541,158 +474,63 @@ describe('as saídas do mês (importar o XML, declarar sem saídas) e a apuraç�
     })
 })
 
-/**
- * AS SAÍDAS NO ESTOQUE (dono do produto, 31/12/2026: "Saídas no estoque"). A empresa revende uma MERCADORIA (10 UN a R$ 100 em 03/11 e 10 a R$ 120
- * em 10/11) e fabrica a janela da obra VD-0001 (os componentes baixaram na finalização, em 20/11). A NF-e de saída 502 (21/11) traz a janela
- * (J-1), a mercadoria (MERC-9) e o frete (FRETE). Só a mercadoria baixa, e só depois de classificada.
- */
-describe('as saídas no estoque: a NF-e de saída baixa só a mercadoria classificada', () => {
-    const MERC = '0b0b0b0b-0000-4000-8000-000000000009'
-    const nota502 = (o: { numero?: number; merc?: { quantidade: number; unidade?: string } } = {}) => notaDeSaidaXml({ numero: o.numero ?? 502, data: '2026-11-21', saida: '2026-11-21',
-        destCnpj: '11444777000161', destNome: 'CLIENTE FICTICIO LTDA', destIe: '222333440003', destUf: 'SP', destMun: '3550308', modFrete: '0', aPrazo: true, vNF: 4473,
-        itens: [
-            { descricao: 'JANELA DE CORRER FICTICIA 1200x1000', cfop: '5101', quantidade: 2, valorProduto: 3000, cst: '00', bc: 3000, aliq: 18, icms: 540, ipi: { cst: '50', bc: 3000, valor: 150 } },
-            { codigo: 'MERC-9', unidade: o.merc?.unidade ?? 'UN', descricao: 'MERCADORIA FICTICIA DE REVENDA', cfop: '5102', quantidade: o.merc?.quantidade ?? 12, valorProduto: 1200, cst: '00', bc: 1200, aliq: 18, icms: 216, ipi: { cst: '50', bc: 1200, valor: 60 } },
-            { codigo: 'FRETE', unidade: 'SV', descricao: 'FRETE FICTICIO', cfop: '5102', quantidade: 1, valorProduto: 60, cst: '00', bc: 60, aliq: 18, icms: 10.8, ipi: { cst: '50', bc: 60, valor: 3 } },
-        ] })
-    const importar = (xml = nota502()) => chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda.xml', texto: xml }] })
-    const classificar = (codigo: string, classe: string, itemId: string | null = null) => chamar(rotaSaidasNoEstoque, 'POST', { acao: 'classificar', codigo, classe, itemId, descricao: codigo })
-    const situacao = async () => (await chamar(rotaSaidasNoEstoque, 'GET', undefined, { competencia: '2026-11' })).corpo.itens as Array<Linha & { codigo: string; situacao: string; motivo: string | null }>
-    const registros = () => estado.rpcs.filter((r) => r.nome === 'estoque_registrar_saida')
-    const fichaDaMercadoria = async () => {
-        const m = await chamar(rotaMovimentacoes, 'GET', undefined, { de: '2026-11-01', ate: '2026-11-30' })
-        return { panorama: (m.corpo.panorama as Array<Linha & { itemId: string }>).find((p) => p.itemId === MERC) as Linha, linhas: ((m.corpo.fichas as Record<string, { linhas: Linha[] }>)[MERC]).linhas }
+/* eslint-disable @typescript-eslint/no-require-imports */
+const rotaSaidasNoEstoque = require('@/pages/api/sped/saidas-no-estoque').default as Rota
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+describe('a nota de saída não move o estoque (dono do produto, 31/12/2026: "Nota não faz abatimento nenhum do estoque")', () => {
+    /** A venda 501 de 21/11: o item J-1 da nota é, pelo vínculo que o desenho do #648 gravaria, o PERFIL do estoque. */
+    const venda = () => notaDeSaidaXml({ numero: 501, data: '2026-11-21', saida: '2026-11-21', destCnpj: '11444777000161', destNome: 'CLIENTE FICTICIO LTDA', destIe: '222333440003',
+        destUf: 'SP', destMun: '3550308', modFrete: '0', aPrazo: true, vNF: 3150,
+        itens: [{ descricao: 'PERFIL FICTICIO SUCUPIRA 6M', cfop: '5102', quantidade: 2, valorProduto: 3000, cst: '00', bc: 3000, aliq: 18, icms: 540, ipi: { cst: '50', bc: 3000, valor: 150 } }] })
+    /** O que o #648 deixaria no banco: o vínculo do código J-1 ao PERFIL (com o fator da unidade) e uma saída de 2 BR já gravada (as tabelas ficam, vazias em produção). */
+    const restosDo648 = () => {
+        estado.db.sped_declaracao_sem_saidas = []
+        // a unidade da nota (UN) com fator ligado ao PERFIL: no desenho do #648, o item da nota seria baixado sem pendência
+        estado.db.estoque_item_fornecedor.push({ tenant_id: T, item_id: PERFIL, unidade_comercial: 'UN', fator_conversao: 1 })
+        estado.db.estoque_saida_vinculo = [{ id: 'v1', tenant_id: T, codigo: 'J-1', classe: 'ESTOQUE', item_id: PERFIL }]
+        estado.db.estoque_saida = [{ id: 's-antiga', tenant_id: T, nota_saida_id: 'nota-antiga', n_item: 1, codigo: 'J-1', classe: 'ESTOQUE', item_id: PERFIL, data: '2026-11-21',
+            quantidade_comercial: 2, unidade_comercial: 'UN', fator_conversao: 1, quantidade: 2 }]
     }
 
-    beforeEach(() => {
-        estado.db.sped_declaracao_sem_saidas = []
-        estado.db.estoque_item.push({ id: MERC, tenant_id: T, descricao: 'MERCADORIA FICTICIA DE REVENDA', unidade_estoque: 'UN', codigo_ligado: null, ncm: '76169900', cest: null, ean: null })
-        estado.db.estoque_item_fiscal.push({ item_id: MERC, tenant_id: T, tipo_item: '00' })
-        estado.db.estoque_item_fornecedor.push({ tenant_id: T, item_id: MERC, unidade_comercial: 'CX', fator_conversao: 2 })
-        estado.db.estoque_lote.push({ id: 'L3', tenant_id: T, custo_unitario: 100, data: '2026-11-03', nota: null }, { id: 'L4', tenant_id: T, custo_unitario: 120, data: '2026-11-10', nota: null })
-        const ent = (id: string, data: string, lote: string) => ({ id, tenant_id: T, item_id: MERC, data, tipo: 'AJUSTE_ENTRADA', origem: 'INVENTARIO', quantidade: 10, lote_id: lote, baixa_id: null as unknown, estorno_de: null as unknown, motivo: 'compra', created_at: `${data}T09:00:00Z` })
-        estado.db.estoque_movimento.push(ent('m5', '2026-11-03', 'L3'), ent('m6', '2026-11-10', 'L4'))
+    it('importar a NF-e de saída com item que existe no estoque: nenhum movimento, nenhuma função do estoque chamada, o saldo não muda', async () => {
+        entradas()
+        restosDo648()
+        const antes = JSON.parse(JSON.stringify(estado.db.estoque_movimento)) as Linha[]
+        const r = await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }] })
+        expect((r.corpo.resultado as Array<{ status: string }>).map((x) => x.status)).toEqual(['IMPORTADA'])
+        expect(estado.rpcs).toEqual([])
+        expect(estado.db.estoque_movimento).toEqual(antes)
+        expect(estado.db.estoque_saida.map((s) => s.id)).toEqual(['s-antiga'])
     })
 
-    it('sem classificação, cada item fica PENDENTE com o nome; o SPED do mês e o fechamento recusam até resolver', async () => {
-        const r = await importar()
-        expect(r.corpo.estoque).toEqual({ resultado: [
-            expect.objectContaining({ nota: '502-1', nItem: 1, codigo: 'J-1', status: 'PENDENTE', motivo: expect.stringContaining('o código J-1 ("JANELA DE CORRER FICTICIA 1200x1000") não está classificado') }),
-            expect.objectContaining({ nItem: 2, codigo: 'MERC-9', status: 'PENDENTE' }), expect.objectContaining({ nItem: 3, codigo: 'FRETE', status: 'PENDENTE' })] })
-        expect(registros()).toEqual([])
-        expect((await situacao()).map((i) => i.situacao)).toEqual(['PENDENTE', 'PENDENTE', 'PENDENTE'])
+    it('o SPED do mês gera sem pendência de classificação; o fechamento não lê as saídas, e o K200 é o saldo depois da finalização da obra', async () => {
+        entradas()
+        restosDo648()
+        await chamar(rotaSaidas, 'POST', { arquivos: [{ nome: 'venda-501.xml', texto: venda() }] })
         const f = await chamar(rotaFechar, 'POST', { competencia: '2026-11' })
-        expect(f.status).toBe(422)
-        expect(f.corpo.error).toBe('3 item(ns) de NF-e de saída até 30/11/2026 ainda não estão no estoque (NF-e 502-1 item 1 (código J-1); NF-e 502-1 item 2 (código MERC-9); NF-e 502-1 item 3 (código FRETE)): classifique-os em Fiscal › SPED › Saídas do mês antes de fechar, ou o saldo congelado ficaria maior que o real.')
-        expect(estado.rpcs.filter((x) => x.nome === 'estoque_fechar_mes')).toEqual([])
-        const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
-        expect(g.status).toBe(422)
-        expect(g.corpo.faltas).toContainEqual({ registro: 'K200', campo: 'QTD', oQue: 'a NF-e de saída 502-1 item 2 (código MERC-9, MERCADORIA FICTICIA DE REVENDA) ainda não está no estoque: não classificado ou não aplicado ao estoque', onde: 'Fiscal › SPED › Saídas do mês (os itens no estoque)' })
-    })
-
-    it('(A) a mercadoria classificada baixa PEPS na data de saída: 10 do lote de R$ 100 e 2 do de R$ 120 (R$ 1.240), e aparece na ficha como NF-e de saída', async () => {
-        await importar()
-        const c = await classificar('MERC-9', 'ESTOQUE', MERC)
-        expect(c.status).toBe(200)
-        expect(c.corpo.resultado).toEqual([{ nota: '502-1', nItem: 2, codigo: 'MERC-9', status: 'BAIXADO', motivo: null }])
-        expect(registros().map((r) => r.args.p_item)).toEqual([{ n_item: 2, codigo: 'MERC-9', data: '2026-11-21', quantidade_comercial: 12, unidade_comercial: 'UN', fator: 1 }])
-        const { panorama, linhas } = await fichaDaMercadoria()
-        expect(panorama).toMatchObject({ saidas: { quantidade: 12, valor: 1240 }, final: { quantidade: 8, valor: 960 } })
-        const saida = linhas.find((l) => l.tipo === 'SAIDA_NFE') as Linha
-        expect(saida).toMatchObject({ origem: 'NFE_SAIDA', data: '2026-11-21', quantidade: -12, valor: -1240, custoUnitario: 103.333333,
-            saida: { numero: '502', serie: '1', item: 2, codigo: 'MERC-9', chave: expect.stringMatching(/^\d{44}$/) } })
-        expect((saida.consumos as Linha[]).map((x) => [x.loteId, x.quantidade, x.custoUnitario])).toEqual([['L3', 10, 100], ['L4', 2, 120]])
-        expect((await situacao()).find((i) => i.codigo === 'MERC-9')).toMatchObject({ situacao: 'BAIXADO', classe: 'ESTOQUE', quantidadeNoEstoque: 12 })
-    })
-
-    it('(B) a janela da obra e (C) o frete não baixam; a baixa por obra continua única (K235 igual) e o K200 reflete só a mercadoria', async () => {
-        await importar()
-        await classificar('J-1', 'OBRA')
-        await classificar('FRETE', 'SEM_ESTOQUE')
-        await classificar('MERC-9', 'ESTOQUE', MERC)
-        expect((estado.db.estoque_saida as Linha[]).map((x) => [x.codigo, x.classe, x.item_id, x.quantidade])).toEqual([['J-1', 'OBRA', null, null], ['FRETE', 'SEM_ESTOQUE', null, null], ['MERC-9', 'ESTOQUE', MERC, 12]])
-        expect(estado.db.estoque_movimento.filter((m) => m.tipo === 'BAIXA').map((m) => m.id)).toEqual(['m3', 'm4'])
-        // só a mercadoria vira movimento do estoque (a obra e o frete não são fatos de nenhum item)
-        expect([...(await movimentosPorItem(T, '2026-11-30')).keys()].sort()).toEqual([MERC, PERFIL, VIDRO].sort())
-        // "Aplicar de novo" não manda de novo ao banco o que já está aplicado
-        const de = await chamar(rotaSaidasNoEstoque, 'POST', { acao: 'aplicar', competencia: '2026-11' })
-        expect(de.corpo).toEqual({ resultado: [] })
-        expect(registros()).toHaveLength(3)
-        // o fechamento conta os fatos de saída (4 + 2 entradas da mercadoria + 1 saída) e o saldo congelado é o de depois da saída
-        expect((await chamar(rotaFechar, 'POST', { competencia: '2026-11' })).status).toBe(200)
-        const rpc = estado.rpcs.find((r) => r.nome === 'estoque_fechar_mes') as { args: Linha }
-        expect(rpc.args.p_movimentos).toBe(7)
-        expect(rpc.args.p_saldos).toEqual(expect.arrayContaining([{ item_id: MERC, quantidade: 8, valor: 960, custo_unitario: 120 }, { item_id: PERFIL, quantidade: 14, valor: 1540, custo_unitario: 110 }]))
+        expect(f.status).toBe(200)
+        const fechar = estado.rpcs.find((x) => x.nome === 'estoque_fechar_mes')?.args as { p_movimentos: number; p_saldos: Array<{ item_id: string; quantidade: number }> }
+        expect(fechar.p_movimentos).toBe(estado.db.estoque_movimento.length)
+        // PERFIL: 20 + 10 + 12 de entrada − 6 da obra VD-0001 = 36 (a saída de 2 BR da nota não entra); VIDRO: 10 + 4 − 2,5 = 11,5
+        expect(fechar.p_saldos.find((s) => s.item_id === PERFIL)?.quantidade).toBe(36)
         const g = await chamar(rotaGerar, 'POST', { competencia: '2026-11', finalidade: '0' })
         expect(g.corpo?.faltas).toBeUndefined()
+        expect(g.status).toBe(200)
         const linhas = linhasDoArquivo(g.enviado)
-        expect(linhas.filter((l) => l.startsWith('|K200|'))).toEqual(expect.arrayContaining([`|K200|30112026|${MERC}|8|0||`, `|K200|30112026|${PERFIL}|14|0||`]))
-        expect(linhas.filter((l) => /^\|K23[05]\|/.test(l))).toEqual([`|K230|20112026|20112026|VD-0001|${PRODUTO}|2|`, `|K235|20112026|${PERFIL}|6||`, `|K235|20112026|${VIDRO}|2,5||`])
+        expect(linhas.filter((l) => l.startsWith('|K200|'))).toEqual([`|K200|30112026|${PERFIL}|36|0||`, `|K200|30112026|${VIDRO}|11,5|0||`])
         expect(validarEfd(g.enviado.toString('latin1')).erros).toEqual([])
     })
 
-    it('a classificação é lembrada: a próxima nota com o código baixa na importação', async () => {
-        await importar()
-        await classificar('MERC-9', 'ESTOQUE', MERC)
-        const r = await importar(nota502({ numero: 503, merc: { quantidade: 3 } }))
-        expect((r.corpo.estoque as { resultado: Linha[] }).resultado).toContainEqual({ nota: '503-1', nItem: 2, codigo: 'MERC-9', status: 'BAIXADO', motivo: null })
-        expect((estado.db.estoque_saida as Linha[]).filter((x) => x.classe === 'ESTOQUE').map((x) => x.quantidade)).toEqual([12, 3])
-    })
-
-    it('saldo insuficiente é recusa nomeada (o item e o que falta), sem saldo negativo; a tela mostra o motivo', async () => {
-        await importar(nota502({ merc: { quantidade: 22 } }))
-        const c = await classificar('MERC-9', 'ESTOQUE', MERC)
-        expect(c.corpo.resultado).toEqual([{ nota: '502-1', nItem: 2, codigo: 'MERC-9', status: 'PENDENTE',
-            motivo: 'Saldo insuficiente: o item "MERCADORIA FICTICIA DE REVENDA" tem 20 UN disponível(is) a partir de 21/11/2026 e a NF-e de saída pede 22; faltam 2 UN. Nenhum lote é inventado: lance a entrada que falta ou classifique o código de outro jeito.' }])
-        expect((estado.db.estoque_saida ?? []).filter((x) => x.classe === 'ESTOQUE')).toEqual([])
-        expect((await situacao()).find((i) => i.codigo === 'MERC-9')).toMatchObject({ situacao: 'PENDENTE', classe: 'ESTOQUE',
-            motivo: 'Saldo insuficiente: o item "MERCADORIA FICTICIA DE REVENDA" tem 20 UN disponível(is) a partir de 21/11/2026 e a NF-e pede 22; faltam 2 UN.' })
-    })
-
-    it('o mês fechado recusa a baixa retroativa com a mensagem existente', async () => {
-        await importar()
-        estado.erroDaSaida = { code: '22023', message: 'mes fechado: o movimento de 21/11/2026 cai no estoque fechado ate 30/11/2026; reabra o mes (administrador, com o motivo) antes de lancar' }
-        const c = await classificar('MERC-9', 'ESTOQUE', MERC)
-        expect(c.corpo.resultado).toEqual([expect.objectContaining({ status: 'PENDENTE', motivo: 'Mês fechado: o lançamento de 21/11/2026 cai no estoque fechado até 30/11/2026. Reabra o mês (administrador, com o motivo) antes de lançar.' })])
-        estado.db.estoque_fechamento = [{ id: 'f1', tenant_id: T, competencia: '2026-11-01', reaberto_em: null }]
-        expect((await situacao()).find((i) => i.codigo === 'MERC-9')?.motivo).toBe('Mês fechado: a saída de 21/11/2026 cai no estoque fechado até 30/11/2026. Reabra o mês (administrador, com o motivo) para baixar.')
-    })
-
-    it('a unidade da nota sem fator é recusa nomeada (nada vai ao banco); com o fator do 0220 (CX = 2 UN), 3 CX baixam 6 UN', async () => {
-        await importar(nota502({ merc: { quantidade: 3, unidade: 'KG' } }))
-        const c = await classificar('MERC-9', 'ESTOQUE', MERC)
-        expect(c.corpo.resultado).toEqual([expect.objectContaining({ status: 'PENDENTE',
-            motivo: 'a NF-e de saída vende o código MERC-9 em KG e o item "MERCADORIA FICTICIA DE REVENDA" é controlado em UN: não há fator de KG para UN nas ligações do fornecedor desse item (0220). Ligue uma entrada nessa unidade, ou classifique o código de outro jeito' })])
-        expect(registros()).toEqual([])
-        await importar(nota502({ numero: 504, merc: { quantidade: 3, unidade: 'CX' } }))
-        expect(registros().map((r) => r.args.p_item)).toEqual([expect.objectContaining({ unidade_comercial: 'CX', quantidade_comercial: 3, fator: 2 })])
-        expect((estado.db.estoque_saida as Linha[]).find((x) => x.classe === 'ESTOQUE')?.quantidade).toBe(6)
-    })
-
-    it('outro tenant não vê nem baixa: a lista de B não traz as notas de A, e B não liga código ao item de A', async () => {
-        await importar()
-        estado.chamador = { user_id: 'u-b', tenant_id: OUTRO, role: 'admin', is_super_admin: false }
-        expect(await situacao()).toEqual([])
-        const c = await classificar('MERC-9', 'ESTOQUE', MERC)
-        expect(c.status).toBe(422)
-        expect(c.corpo.error).toBe('O item não é desta empresa.')
-        expect(estado.db.estoque_saida_vinculo ?? []).toEqual([])
-        expect(estado.rpcs.filter((r) => r.nome === 'estoque_classificar_saida')).toEqual([])
-        expect(registros()).toEqual([])
-    })
-
-    it('o estorno (a nota cancelada) devolve aos MESMOS lotes: R$ 1.240 de volta, 10 ao de R$ 100 e 2 ao de R$ 120', async () => {
-        await importar()
-        await classificar('MERC-9', 'ESTOQUE', MERC)
-        const notaId = String((estado.db.sped_nota_saida as Linha[])[0].id)
-        expect(await estornarNotaDeSaida(T, 'u-admin', notaId, '2026-11-25', 'nota cancelada na SEFAZ')).toEqual({ estornados: 1 })
-        expect(estado.rpcs.filter((r) => r.nome === 'estoque_estornar_saida').map((r) => r.args)).toEqual([expect.objectContaining({ p_tenant: T, p_data: '2026-11-25', p_motivo: 'nota cancelada na SEFAZ' })])
-        const { panorama, linhas } = await fichaDaMercadoria()
-        const estorno = linhas.find((l) => l.tipo === 'ESTORNO') as Linha
-        expect(estorno).toMatchObject({ origem: 'NFE_SAIDA', quantidade: 12, valor: 1240, saida: expect.objectContaining({ numero: '502', item: 2 }), motivo: 'nota cancelada na SEFAZ' })
-        expect((estorno.consumos as Linha[]).map((x) => [x.loteId, x.quantidade])).toEqual([['L3', 10], ['L4', 2]])
-        expect(panorama).toMatchObject({ final: { quantidade: 20, valor: 2200 } })
-        // o estorno feito não se repete
-        expect(await estornarNotaDeSaida(T, 'u-admin', notaId, '2026-11-26', 'de novo')).toEqual({ estornados: 0 })
+    it('a rota da classificação das saídas no estoque recusa com a frase nomeada (410) e não grava nada; sem sessão, 401', async () => {
+        restosDo648()
+        const r = await chamar(rotaSaidasNoEstoque, 'POST', { codigo: 'J-1', classe: 'ESTOQUE', itemId: PERFIL })
+        expect(r.status).toBe(410)
+        expect(r.corpo.error).toBe(`Recusado: ${NOTA_DE_SAIDA_NAO_MOVE_O_ESTOQUE}. O estoque só baixa na finalização da produção em Pedidos.`)
+        expect(NOTA_DE_SAIDA_NAO_MOVE_O_ESTOQUE).toBe('a nota de saída não move o estoque (decisão do dono, 31/12/2026)')
+        expect(estado.rpcs).toEqual([])
+        expect(estado.db.estoque_saida_vinculo).toHaveLength(1)
+        estado.chamador = null
+        expect((await chamar(rotaSaidasNoEstoque, 'GET')).status).toBe(401)
     })
 })

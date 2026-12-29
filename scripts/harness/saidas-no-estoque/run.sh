@@ -1,4 +1,6 @@
 #!/bin/bash
+# SUPERADO (dono do produto, 31/12/2026): a nota de saida nao move o estoque. A 20261231000200 bloqueia as tabelas e as funcoes desta;
+# este harness continua provando a 20261231000100 sozinha (aplicada e imutavel). O de agora e ../nota-nao-baixa-estoque/run.sh.
 # HARNESS da migracao 20261231000100 (as saidas no estoque). NAO TOCA PRODUCAO.
 # Base: a do harness da 20261230000100 (../sped-apuracao/00_base.sql); a pilha da main ate a 20261230000100 aplicada.
 #   D  = base + pilha + esta migracao DUAS vezes -> os casos (10_casos.sql);

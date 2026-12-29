@@ -28,15 +28,6 @@ const MOV: unknown = {
             { id: 'm2', data: '2026-12-10', tipo: 'BAIXA', origem: 'PRODUCAO', motivo: null as string | null, nota: null as unknown, venda: 'VD-11',
               quantidade: -12, valor: -1220, custoUnitario: 101.666667, consumos: [{ loteId: 'L1', rotulo: 'NF 123-1 de 01/11/2026', quantidade: 10, custoUnitario: 100, valor: 1000, em: '2026-12-10' }, { loteId: 'L2', rotulo: 'NF 124-1 de 02/12/2026', quantidade: 2, custoUnitario: 110, valor: 220, em: '2026-12-10' }],
               semCusto: 0, cobriu: [] as unknown[], saldoQuantidade: 8, saldoValor: 880 },
-            // a NF-e de saída da mercadoria (31/12/2026) e o estorno dela (a nota cancelada)
-            { id: 'm3', data: '2026-12-15', tipo: 'SAIDA_NFE', origem: 'NFE_SAIDA', motivo: null as string | null, nota: null as unknown, venda: null as string | null,
-              saida: { numero: '502', serie: '1', chave: '35261111222333000181550010000005021000005020', item: 2, codigo: 'MERC-9' },
-              quantidade: -3, valor: -330, custoUnitario: 110, consumos: [{ loteId: 'L2', rotulo: 'NF 124-1 de 02/12/2026', quantidade: 3, custoUnitario: 110, valor: 330, em: '2026-12-15' }],
-              semCusto: 0, cobriu: [] as unknown[], saldoQuantidade: 5, saldoValor: 550 },
-            { id: 'm4', data: '2026-12-16', tipo: 'ESTORNO', origem: 'NFE_SAIDA', motivo: 'nota cancelada' as string | null, nota: null as unknown, venda: null as string | null,
-              saida: { numero: '502', serie: '1', chave: '35261111222333000181550010000005021000005020', item: 2, codigo: 'MERC-9' },
-              quantidade: 3, valor: 330, custoUnitario: 110, consumos: [{ loteId: 'L2', rotulo: 'NF 124-1 de 02/12/2026', quantidade: 3, custoUnitario: 110, valor: 330, em: '2026-12-16' }],
-              semCusto: 0, cobriu: [] as unknown[], saldoQuantidade: 8, saldoValor: 880 },
         ] },
         I2: { inicial: { quantidade: 0, valor: 0 }, linhas: [] as unknown[] },
     },
@@ -95,13 +86,6 @@ describe('Movimentações', () => {
         expect(t).toContain('10 × R$ 100,00 · NF 123-1 de 01/11/2026')
         expect(t).toContain('2 × R$ 110,00 · NF 124-1 de 02/12/2026')
         expect(t).toContain('-12')
-        // a NF-e de saída: o tipo, o número, o item e o código; o estorno dela não é o "Estorno da baixa"
-        expect(t).toContain('NF-e de saída')
-        expect(t).toContain('NF-e de saída 502-1, item 2 (código MERC-9)')
-        expect(t).toContain('Estorno da NF-e de saída')
-        expect(t).not.toContain('Estorno da baixa')
-        expect(t).toContain('nota cancelada')
-        expect(ficha.querySelector('[data-nfe-de-saida="35261111222333000181550010000005021000005020"]')).not.toBeNull()
     })
     it('os botões: quem edita vê Importar XML, Entrada manual, Ajuste e Pendências (com a contagem); quem só vê, só as Pendências e o PDF', async () => {
         await montar(true)

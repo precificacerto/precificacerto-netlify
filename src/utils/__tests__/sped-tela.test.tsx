@@ -6,8 +6,8 @@
 import React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { SaidasNoEstoque, TelaDoSped, type EstadoDoSped } from '@/page-parts/fiscal/sped.component'
-import type { ItemDaSaidaNaTela } from '@/lib/estoque/saidas-no-estoque'
+import { TelaDoSped, type EstadoDoSped } from '@/page-parts/fiscal/sped.component'
+import { AJUDA_DAS_SAIDAS_NO_ESTOQUE } from '@/utils/sped/nota-de-saida-e-estoque'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 Object.defineProperty(window, 'matchMedia', { writable: true, value: (q: string) => ({ matches: false, media: q, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }) })
@@ -75,6 +75,14 @@ describe('a tela do SPED', () => {
         expect(host.textContent).toContain('Importar XML de saída')
     })
 
+    it('a nota de saída não move o estoque (dono do produto, 31/12/2026): a ajuda diz isso, e não há a classificação dos itens das saídas no estoque', async () => {
+        const saida = { id: 's1', chave: '3'.repeat(44), numero: '501', serie: '1', emitidaEm: '2026-11-21', valorTotal: 3150, importadaEm: '2026-12-02T13:00:00Z', importadaPor: 'Admin Ficticio', destinatario: 'CLIENTE FICTICIO LTDA' }
+        const { host } = await montar(<TelaDoSped {...props} estado={estado({ saidas: { saidas: [saida], semSaidas: null } })} />)
+        expect(host.querySelector('[data-saidas-e-estoque]')?.textContent).toBe(AJUDA_DAS_SAIDAS_NO_ESTOQUE)
+        expect(AJUDA_DAS_SAIDAS_NO_ESTOQUE).toBe('As notas de saída servem à apuração; o estoque só baixa na finalização da produção em Pedidos.')
+        expect(host.querySelector('[data-saidas-no-estoque]')).toBeNull()
+    })
+
     it('as saídas do mês: a lista, "Não houve saídas neste mês" (só sem nota) e o resultado da importação com o motivo', async () => {
         const onDeclarar = jest.fn()
         const vazio = await montar(<TelaDoSped {...props} onDeclararSemSaidas={onDeclarar} estado={estado({ saidas: { saidas: [], semSaidas: null } })} />)
@@ -104,44 +112,5 @@ describe('a tela do SPED', () => {
         expect(bloco.textContent).toContain('Só estabelecimentos de Pernambuco')
         expect(bloco.textContent?.match(/sem resposta/g)).toHaveLength(12)
         expect(host.querySelector('[data-apuracao-config]')?.textContent).toContain('Saldo credor de ICMS transportado')
-    })
-
-    describe('os itens das saídas no estoque (31/12/2026)', () => {
-        const nota = { numero: '502', serie: '1', chave: '3'.repeat(44), data: '2026-11-21' }
-        const item = (o: Partial<ItemDaSaidaNaTela>): ItemDaSaidaNaTela => ({ notaId: 'n1', nota, nItem: 1, codigo: 'J-1', descricao: 'JANELA FICTICIA', quantidade: 2, unidade: 'UN',
-            situacao: 'PENDENTE', classe: null, item: null, quantidadeNoEstoque: null, motivo: null, ...o })
-        const estoque = [{ id: 'i-merc', descricao: 'MERCADORIA FICTICIA', unidadeEstoque: 'UN' }]
-        it('cada item com a situação: baixado (o item e a quantidade), não baixa (a classe), pendente com o motivo; o "Salvar" só com a classe', async () => {
-            const onClassificar = jest.fn()
-            const itens = [
-                item({ situacao: 'NAO_BAIXA', classe: 'OBRA' }),
-                item({ nItem: 2, codigo: 'MERC-9', descricao: 'MERCADORIA FICTICIA', quantidade: 12, situacao: 'BAIXADO', classe: 'ESTOQUE', item: { id: 'i-merc', descricao: 'MERCADORIA FICTICIA', unidade: 'UN' }, quantidadeNoEstoque: 12 }),
-                item({ nItem: 3, codigo: 'FRETE', descricao: 'FRETE FICTICIO', motivo: 'o código FRETE ("FRETE FICTICIO") não está classificado: diga se é mercadoria do estoque, produto da obra ou se não controla estoque' }),
-            ]
-            const { host } = await montar(<SaidasNoEstoque competencia="2026-11" dados={{ itens, estoque }} podeEditar ocupado={false} resultado={null} onClassificar={onClassificar} onAplicar={nada} />)
-            const t = host.textContent!.replace(/\u00a0/g, ' ')
-            expect(t).toContain('Itens das saídas de 11/2026 no estoque')
-            expect(t).toContain('1 pendente(s): o SPED e o fechamento esperam')
-            expect(t).toContain('Não baixaProduto da obra')
-            expect(t).toContain('Baixado do estoqueMercadoria do estoque · MERCADORIA FICTICIA: 12 UN')
-            expect(t).toContain('o código FRETE ("FRETE FICTICIO") não está classificado')
-            expect(t).toContain('já baixam na finalização da produção')
-            expect(botao(host, 'Salvar').disabled).toBe(true)
-            expect(onClassificar).not.toHaveBeenCalled()
-        })
-        it('o pendente já classificado (sem saldo, por exemplo) salva de novo com a classe e o item; o resultado de cada item aparece', async () => {
-            const onClassificar = jest.fn()
-            const itens = [item({ codigo: 'MERC-9', descricao: 'MERCADORIA FICTICIA', classe: 'ESTOQUE', item: { id: 'i-merc', descricao: 'MERCADORIA FICTICIA', unidade: 'UN' }, motivo: 'Saldo insuficiente: faltam 2 UN.' })]
-            const resultado = [{ nota: '502-1', nItem: 1, codigo: 'MERC-9', status: 'PENDENTE' as const, motivo: 'Saldo insuficiente: faltam 2 UN.' }]
-            const { host } = await montar(<SaidasNoEstoque competencia="2026-11" dados={{ itens, estoque }} podeEditar ocupado={false} resultado={resultado} onClassificar={onClassificar} onAplicar={nada} />)
-            expect(host.querySelector('[data-resultado-do-estoque]')!.textContent).toContain('PendenteNF-e 502-1, item 1 (código MERC-9): Saldo insuficiente: faltam 2 UN.')
-            // eslint-disable-next-line testing-library/no-unnecessary-act -- é createRoot do React, não util da Testing Library
-            await act(async () => { botao(host, 'Salvar').click() })
-            expect(onClassificar).toHaveBeenCalledWith({ codigo: 'MERC-9', classe: 'ESTOQUE', itemId: 'i-merc', descricao: 'MERCADORIA FICTICIA' })
-        })
-        it('sem a migração, o aviso da rota no lugar da tabela', async () => {
-            const { host } = await montar(<SaidasNoEstoque competencia="2026-11" dados={{ erro: 'As saídas no estoque ainda não estão no banco (migração 20261231000100…' }} podeEditar ocupado={false} resultado={null} />)
-            expect(host.textContent).toContain('migração 20261231000100')
-        })
     })
 })
