@@ -48,6 +48,7 @@ import { formatBRL } from '@/utils/formatters'
 import { avisosDaDecupagem, clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, lucroPrecificadoDoProduto, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type ItemParaOAviso, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
+import { gravarItensReprecificados } from '@/utils/nfe/gravar-itens-reprecificados'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
 import { mapBudgetItemsToSaleItems } from '@/utils/budget-item-to-sale-item'
 import {
@@ -2759,6 +2760,9 @@ function Budgets() {
                 })
             }
 
+            // o 2º degrau da cascata do desconto: os itens reprecificados da venda (fato histórico, para a NF-e); a falha vira aviso
+            const avisoDosItens = await gravarItensReprecificados(sale.id)
+            if (avisoDosItens) avisos.push(avisoDosItens)
             if (avisos.length) messageApi.warning(avisos.join(' '))
             messageApi.success('🎉 Orçamento finalizado! Venda registrada, estoque atualizado e lançamento no caixa criado.')
             setPaymentModalOpen(false)

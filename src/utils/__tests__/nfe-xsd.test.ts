@@ -15,6 +15,9 @@ import os from 'os'
 import path from 'path'
 import { montarRascunho, type ItemLido } from '@/utils/nfe/rascunho-da-nfe'
 import { gerarXmlDoRascunho } from '@/utils/nfe/xml-da-nfe'
+import { reprecificarVenda, itemDaNota } from '@/utils/nfe/itens-reprecificados'
+import { distributeDiscountToItems } from '@/utils/distribute-discount'
+import { ALUMINIO, PVC, linhaIa, precificar } from './fixtures/nfe-familias-ficticias'
 import { dados, dadosDoPvc, ESCOLHAS_COMPLETAS, CLIENTE_RS_PESSOA, CLIENTE_SP, ITEM_ESQUADRIA, ITEM_PORTA, ITEM_PVC, VENDA } from './fixtures/nfe-rascunho-ficticio'
 
 const PASTA = path.join(process.cwd(), 'docs/fiscal/nfe/PL_010i_v1.02')
@@ -118,6 +121,27 @@ describe('o XML de rascunhos completos fictícios valida no XSD', () => {
         const xml = xmlDe(r)
         expect(validar(xml)).toBe('')
         expect(xml).toContain('<qCom>12.5000</qCom><vUnCom>37.37</vUnCom><vProd>467.13</vProd>')
+        expect(xml).not.toContain('<cobr>')
+    })
+
+    it('nota montada por família (emissão por cliente, 30/12/2026): alumínio e PVC pós-desconto, IPI e IBS/CBS por fora, o pedido por item (xPed/nItemPed)', () => {
+        const P7 = precificar(ALUMINIO, 9000, 9540, { ibs: 9, cbs: 81, ipi: 450 })
+        const P8 = precificar(PVC, 4000, 4240, { ibs: 4, cbs: 36, ipi: 200 })
+        const [u7, u8] = distributeDiscountToItems([{ quantity: 1, unit_price: 9540 }, { quantity: 1, unit_price: 4240 }], 13000).map((x) => Number(x.unit_price))
+        const linhas = [linhaIa(7, 'si-a7', u7, 9000, 450), linhaIa(8, 'si-p8', u8, 4000, 200)]
+        const rep = reprecificarVenda({ saleId: 'v1', valorFinal: 13000, linhas, precificacoes: new Map([[7, P7], [8, P8]]) })
+        const itens = rep.itens.map((i) => itemDaNota(i, linhas.find((l) => l.saleItemId === i.saleItemId)!, { saleId: 'v1', codigo: 'VD-SERG01', nItemPed: i.nItemPed }))
+        const r = montarRascunho(dados({ venda: { itens, valorFinal: null, parcelas: [], formaPagamento: null } }), { ...ESCOLHAS_COMPLETAS, formaPagamento: 'PIX' }, '2026-12-30')
+        const comOrigem = montarRascunho({ ...dados({ venda: { itens, valorFinal: null, parcelas: [], formaPagamento: null } }), origem: 'SELECAO' }, { ...ESCOLHAS_COMPLETAS, formaPagamento: 'PIX' }, '2026-12-30')
+        const xml = xmlDe(comOrigem)
+        expect(validar(xml)).toBe('')
+        expect(r.rascunho.itens).toHaveLength(5)
+        expect(xml).toContain('<indTot>1</indTot><xPed>VD-SERG01</xPed><nItemPed>1</nItemPed>')
+        // o travessão da descrição do item vira hífen (o TString do leiaute aceita só até o Latin-1)
+        expect(xml).toContain('<xProd>Item 1 - JANELA DE CORRER 2 FOLHAS 1200 x 1000 mm</xProd>')
+        // o vNF: o por dentro + o IPI dos itens (o IBS/CBS não soma em 2026); com o IBS/CBS, a venda inteira (13.000,00), ao centavo
+        const t = comOrigem.rascunho.total
+        expect(Math.round((t.vNF + (t.vIBS ?? 0) + (t.vCBS ?? 0)) * 100)).toBe(1300000)
         expect(xml).not.toContain('<cobr>')
     })
 
