@@ -74,7 +74,9 @@ ETAPAS = [
    'Medida fora do limite descarta a tipologia; nenhuma cabe, não escolher a mais próxima.',
    'A família dita na linha restringe as candidatas: "porta interna" ou "madeira" é a categoria de portas internas; "alumínio" e "PVC", a família do material (30/12/2026).',
    'Fixo junto de outra abertura é a bandeira FIXA: nunca a de bandeira maxim-ar; sem módulos ditos, a de um módulo vence a de "N" módulos.',
-   'Duas ou mais que nada separa não travam: assumir a principal (a que comporta a medida, a linha mais baixa, menos qualificadores) e dizer qual (dono do produto, 30/12/2026: "Remova o bloqueio").'],
+   'Duas ou mais que nada separa não travam: assumir a principal (a que comporta a medida, a linha mais baixa, menos qualificadores) e dizer qual (dono do produto, 30/12/2026: "Remova o bloqueio").',
+   'Só a linha separa: sem linha cadastrada, a MENOR linha do organograma (número da linha, depois da série: Belíssima 40, 58, 65, 80; Linha 30; Romana; 42; 45) é assumida e dita com a linha ("J1: assumi “… — Belíssima 40”"); a linha dita (65, Romana, Linha 45) prevalece (dono do produto, 30/12/2026: "O agente começa sempre da linha MENOR para a MAIOR").',
+   'Só a série separa (Belíssima 40 × 65): a menor série que comporta a medida é assumida e dita ("J1: assumi “… — Belíssima 40”"); a série dita prevalece. Substitui a pergunta única da série de 16/12 e 20/12/2026 (dono do produto, 30/12/2026: "Assumir a 40").'],
   ['Código informado? Usar.', 'Janela ou porta pela palavra.', 'Formato: correr, se não disse.',
    'Folhas e trilhos: mais de 2 folhas sem trilhos ditos, perguntar.', 'Esquadria por partes: a composta, de baixo para cima.',
    'Qualificadores: tela, lambri, persiana, trilho embutido, bandeira, peitoril.', 'Limites de medida.', 'A principal do formato.'],
@@ -104,6 +106,7 @@ ETAPAS = [
   ['Perguntar uma vez só, numa lista curta; nunca um campo por mensagem.',
    'Confirmar pouco: só contradição, alteração de levantamento existente ou duas tipologias que a pergunta nomeia em palavras de obra (o tamanho do lambri, simples ou dupla).',
    'Tipologias que nada do que foi dito separa não viram pergunta: o código assume a principal e a resposta diz "P3: assumi “…”; se for outra, me diga." — com o código da ficha (30/12/2026).',
+   'A linha e a série também não se perguntam: a menor que comporta a medida é assumida e dita com a linha (Belíssima 40 antes de 65); a pergunta única da série saiu (dono do produto, 30/12/2026: "Assumir a 40").',
    'Nunca perguntar padrão da empresa.',
    '"Depois": não insistir; anotar "a definir: …" na observação do item.'],
   ['O código lista o que falta.', 'Juntar numa mensagem só.', 'Redigir.', 'Esperar a resposta, em qualquer forma.'],
@@ -181,6 +184,7 @@ LEITURA = ('11-leitura', 'Leitura da mensagem: texto, áudio, foto e ficha (tran
   'Resposta numerada ("3 - porta de correr / 4 - maxim-ar com fixo inferior"): cada linha vale para o item do número.',
   'Ficha em grade: cada linha preenchida é um item; nunca juntar linhas (nem do mesmo ambiente), nunca pular; contar no fim.',
   'Ficha em centímetros vira milímetros (150 x 155 = 1.500 x 1.550 mm); tudo o que o agente escreve vai em mm.',
+  'A terceira medida da linha ("1.60x0.90/1.20") é a PAREDE ABAIXO da janela, a altura do peitoril de alvenaria (dono do produto, 30/12/2026): o código a lê e grava no item, e ela aparece no arquivo e na OBS do orçamento; não é o peitoril de alumínio, não muda a tipologia nem o preço; sem a barra, fica ausente (nunca zero).',
   'A coluna marcada com X dá a família e a abertura, e o nome dela descreve o item: "Persiana + vidros de correr" é com persiana.',
   'O que está escrito na linha é dela ("Linha 25", "Belíssima 65", "Fixo"); a nota do rodapé vale para todas; a do círculo, só para as linhas dele.',
   'Sigla do vidro: 6T = temperado 6 mm, 8T = temperado 8 mm; escrever a sigla e o que ela é.',
@@ -204,7 +208,7 @@ LEITURA = ('11-leitura', 'Leitura da mensagem: texto, áudio, foto e ficha (tran
  ['BASE / Leitura da mensagem e condução (seção 11, migração 20261216000500): vai ao modelo em toda mensagem',
   'src/lib/atendimentos-ia/midia-da-mensagem.ts (FICHA_EM_GRADE e EXEMPLO_DA_FICHA, junto da foto ou do PDF)',
   'CROQUI / Único: planta baixa e relatório de medição',
-  'src/lib/atendimentos-ia/tipologia-padrao.ts, vidro.ts, dados-do-levantamento.ts, tipologias-candidatas.ts (o código que confere)'])
+  'src/lib/atendimentos-ia/tipologia-padrao.ts, vidro.ts, dados-do-levantamento.ts, tipologias-candidatas.ts, parede-abaixo.ts (o código que confere)'])
 
 PENDENCIAS = [
  'Resolvidas na migração 20261205000300 (valem depois do merge): a regra 9 contra a 5 (vale mostrar "Orçamento 13-PVC"), a descrição do REFERENCIA e o bloco único de 6.540 caracteres, agora um por passo.',

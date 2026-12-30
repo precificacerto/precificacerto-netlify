@@ -222,6 +222,8 @@ import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
 import { arvoreDasLinhas, pelaLinhaDita } from '@/lib/atendimentos-ia/linha-dita'
 import { fraseDoLevantamentoEmArquivo, linhaDoPedido, linhasDeItemDaFicha, pedidoDaLinha } from '@/lib/atendimentos-ia/leitura-da-ficha'
 import { gravarPedidos, lerPedidos } from '@/lib/atendimentos-ia/pedido-do-item-servidor'
+import { paredeAbaixoDoItem } from '@/lib/atendimentos-ia/parede-abaixo'
+import { comAsParedesGravadas, gravarParedesAbaixo } from '@/lib/atendimentos-ia/parede-abaixo-servidor'
 import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { referenciaDaDescricao, resolverVidroDito } from '@/lib/atendimentos-ia/vidro-do-catalogo'
 import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
@@ -229,7 +231,7 @@ import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tip
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
-import { atributosNoLog, falaDeSerie, seriesDasCandidatas, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, travessaDasCandidatas, persianaContrariada, tipologiaPrincipal, tipologiaAssumida, codigoDaFicha, fraseDaTipologiaAssumida, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, falaDeSerie, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, travessaDasCandidatas, persianaContrariada, tipologiaPrincipal, tipologiaAssumida, codigoDaFicha, fraseDaTipologiaAssumida, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -1586,8 +1588,10 @@ async function refazerPergunta(
  * que se sabe que uma mensagem não mudou o arquivo, e se o "sim" já dado continua valendo (08/11/2026). Null quando o levantamento não se lê.
  */
 async function dadosDaFolhaGravada(tenantId: string, levantamentoId: string, definicao: DefinicaoDaTipologia, detalhe: DetalheDaTipologia) {
-    const [doArquivo, empresa, itens] = await Promise.all([lerLevantamentoDoArquivo(tenantId, levantamentoId), lerNomeDaEmpresa(tenantId), lerItens(tenantId, levantamentoId)])
+    const [doArquivo, empresa, lidos] = await Promise.all([lerLevantamentoDoArquivo(tenantId, levantamentoId), lerNomeDaEmpresa(tenantId), lerItens(tenantId, levantamentoId)])
     if (!doArquivo) return null
+    // a parede abaixo da janela (30/12/2026), como no arquivo enviado: o resumo refeito do gravado diz o mesmo que a folha (R2)
+    const itens = await comAsParedesGravadas(tenantId, levantamentoId, lidos)
     const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(tenantId, doArquivo.vendedor_employee_id, itens.map((i) => (i as { familia?: string | null }).familia ?? null)), lerPoliticaDaEmpresa(tenantId, (() => { const f = [...new Set(itens.map((i) => (i as { familia?: string | null }).familia ?? null))]; return f.length === 1 ? f[0] : null })())])
     return montarDadosDaFolha({ empresa: empresa ?? '', levantamento: doArquivo, itens, definicao, detalhe, geradoEm: new Date(0), doVendedor, politica })
 }
@@ -3456,20 +3460,20 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // como a entendida, e o limite se pergunta depois do "sim" (a etapa 2)
                 if (avisoTecnico !== null) rastro.semModelo = `${rastro.semModelo}${rastro.semModelo ? ' | ' : ''}e${item.ordem}:${avisoTecnico}`
                 const entendida = etapaUm && 'motivo' in padrao && padrao.motivo === 'LIMITES' ? (paraAutorizar as { tipologia: string } | null)?.tipologia ?? null : null
-                // A DÚVIDA DE "LINHA" QUE É SÓ DE SÉRIE (dono do produto, 20/12/2026, o item 3 do levantamento 43: "Falta de configuração — a linha de
-                // produto padrão [...] VEZA | BELÍSSIMA 40 e VEZA | BELÍSSIMA 65"): as candidatas estão na mesma linha do organograma e só a série as
-                // separa — entra na pergunta única da série, nunca como falta de configuração
-                const serieDaLinha = etapaUm && 'motivo' in padrao && padrao.motivo === 'LINHA' ? seriesDasCandidatas(padrao.candidatas, tabela.candidatos) : null
-                if (serieDaLinha !== null) duvidasDaSerie.push({ ordem: item.ordem, ...serieDaLinha })
-                else if (etapaUm && 'motivo' in padrao && padrao.motivo === 'SERIE') duvidasDaSerie.push({ ordem: item.ordem, linha: padrao.linha, series: padrao.series })
-                else if (entendida !== null) { item.tipologia = entendida; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${entendida}`) }
+                // A SÉRIE QUE NADA SEPARA NÃO SE PERGUNTA (dono do produto, 30/12/2026: "Assumir a 40"): a pergunta única da série (16/12 e 20/12/2026)
+                // saiu — a dúvida de série (SERIE, ou a LINHA cujas candidatas só a série separa) é assumida abaixo, pela menor série que comporta a
+                // medida, e dita ("J1: assumi …"). `duvidasDaSerie` fica vazia; a leitura da resposta à série de antes continua para a pergunta já feita
+                if (entendida !== null) { item.tipologia = entendida; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${entendida}`) }
                 else if ('tipologia' in padrao) {
                     item.tipologia = padrao.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${padrao.tipologia}`)
                     assumir(item.ordem, atributos)
                 }
                 // na etapa 1, a dúvida que a pergunta NOMEIA (até quatro opções em palavras de obra: o tamanho do lambri, simples ou dupla — 18/12/2026,
                 // 22/12/2026) continua sendo a pergunta de um item por vez: é o que já deu certo. Assume-se a que viraria a lista do catálogo
-                else if (!(etapaUm && opcoesDoItem(padrao, tabela.candidatos).length > 0) && tipologiaAssumida(padrao, tabela.candidatos, item) !== null) {
+                // a LINHA que nada separa (30/12/2026: "o agente começa sempre da linha MENOR para a MAIOR") é assumida também na etapa 1: a linha não se
+                // pergunta nem é falta de configuração — a menor do organograma, dita na resposta
+                else if ((('motivo' in padrao && (padrao.motivo === 'LINHA' || padrao.motivo === 'SERIE')) || !(etapaUm && opcoesDoItem(padrao, tabela.candidatos).length > 0))
+                    && tipologiaAssumida(padrao, tabela.candidatos, item) !== null) {
                     const assumida = tipologiaAssumida(padrao, tabela.candidatos, item) as { tipologia: string; nome: string }
                     item.tipologia = assumida.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${assumida.tipologia}:assumida`)
                     assumir(item.ordem, [{ atributo: 'tipologia', valor: assumida.tipologia, origem: 'padrao_da_tipologia' }])
@@ -3792,6 +3796,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (comResposta.size) {
                 const n = await gravarPedidos(c.tenantId, rastro.levantamento, comResposta)
                 rastro.etapas.montar = `${rastro.etapas.montar} respostas_no_item=${n}`
+            }
+        }
+        // A TERCEIRA MEDIDA DA FICHA É A PAREDE ABAIXO DA JANELA (dono do produto, 30/12/2026; `parede-abaixo.ts`): "1.60x0.90/1.20" é a janela de
+        // 1.600 x 900 com 1.200 mm de parede embaixo. Lida pelo CÓDIGO da linha do item (o par L x A dele) e gravada por um UPDATE próprio, só quando
+        // a mensagem a diz e ela muda; nunca liga o extra peitoril, nunca muda a tipologia, e não entra no preço. Sem a coluna, `parede=sem_migracao`
+        if (rastro.levantamento !== '-') {
+            const textosDaParede = [c.texto, ...(textoDaFicha !== null ? [textoDaFicha] : textosDaFoto)]
+            const paredes = new Map(aplicada.itens.flatMap((i): Array<[number, number]> => {
+                const p = paredeAbaixoDoItem(textosDaParede, i)
+                return p !== null && p !== i.parede_abaixo_mm ? [[i.ordem, p]] : []
+            }))
+            if (paredes.size) {
+                // o item em memória NÃO a recebe: o arquivo deste turno e o resumo do próximo a leem do banco (`comAsParedesGravadas`), e dizem o
+                // mesmo (o "nada mudou", R2) — também sem a coluna, quando os dois a omitem
+                const n = await gravarParedesAbaixo(c.tenantId, rastro.levantamento, paredes)
+                rastro.etapas.montar = `${rastro.etapas.montar} parede=${n === 'sem_migracao' ? 'sem_migracao' : `${n}/${aplicada.itens.length}`}`
             }
         }
         // A AUTORIZAÇÃO, gravada no item DEPOIS do levantamento (18/11/2026): o "sim" com quem e quando, os pedidos novos, e o que venceu (a medida

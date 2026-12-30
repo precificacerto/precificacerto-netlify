@@ -28,8 +28,10 @@
  *     CONFERE com a natureza fixa da tipologia escolhida ("1 pano" na persiana sem QP) é absorvido e escrito; o que a CONTRADIZ é pergunta
  *     (`docs/regras/dito-que-confere-com-a-tipologia.md`);
  *   - sobrando UMA, ela vale, se a medida dita couber nos limites dela (`cabeNosLimites`; fora deles, nunca "a mais próxima");
- *   - sobrando duas ou mais que só diferem pela LINHA DE PRODUTO, o motivo é `LINHA` — a linha padrão é da base de conhecimento da empresa, e
- *     até ser cadastrada é falta nomeada (dono do produto, 11/11/2026). Medido no motor 022fc55e (11/11/2026): só a maxim-ar tem candidata em
+ *   - sobrando duas ou mais que só diferem pela LINHA DE PRODUTO, o motivo é `LINHA`. Até 30/12/2026 era falta nomeada ("a linha padrão é da base
+ *     de conhecimento", 11/11/2026); desde então a conversa ASSUME a da MENOR linha do organograma e diz qual (`compararPelaLinhaMenor`,
+ *     `tipologiaAssumida`; dono do produto, 30/12/2026: "O agente começa sempre da linha MENOR para a MAIOR, e caso seja outra linha, vai ser
+ *     informado") — nenhuma linha padrão é cadastrada. Medido no motor 022fc55e (11/11/2026): só a maxim-ar tem candidata em
  *     duas linhas (DP-01 DESIGN e DP-128 EUROPA 60), e a DP-128 traz "PERFIL MODULAÇÃO" — um extra a mais —, então a DP-01 sai sozinha.
  *
  *   - a FAMÍLIA DITA na linha do item (30/12/2026, o quadro de esquadrias P2/P3/J1/J2): "porta interna" ou "madeira" deixa só as portas
@@ -955,6 +957,11 @@ const LINHA_DE_ITEM = /^\s*(?:item\s*)?\d+\s*[).:\-–]/
 /**
  * As séries em dúvida (16/12/2026): entre as candidatas que CABEM na medida (nenhuma cabendo, entre todas), as séries numéricas de uma linha só.
  * Duas ou mais: a dúvida, com a linha e as séries. Uma série, linhas diferentes, ou sem caminho: null (a decisão segue pelas regras de sempre).
+ *
+ * A DÚVIDA NÃO É MAIS PERGUNTA (dono do produto, 30/12/2026: "Assumir a 40"; e antes, no mesmo dia: "Por padrão ele já começa na linha de 40. Caso
+ * seja de 65, vai ser informado"): o motivo `SERIE` continua saindo daqui, mas a conversa ASSUME a menor série que comporta a medida
+ * (`tipologiaAssumida`, pela ordem de `compararPelaLinhaMenor`: 40 antes de 58, 65, 80) e diz qual — substitui a pergunta única da série das
+ * decisões de 16/12 e 20/12/2026. A série dita (`daSerieDita`) continua prevalecendo.
  */
 export function seriesEmDuvida<C extends Pick<CandidatoDeTipologia, 'tipologia' | 'caminho' | 'larg_min_mm' | 'larg_max_mm' | 'alt_min_mm' | 'alt_max_mm'>>(
     candidatas: readonly C[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>): { linha: string; series: string[]; candidatas: string[] } | null {
@@ -1493,14 +1500,54 @@ export function fraseDoPadraoQueFalta(d: DecisaoDoPadrao): string | null {
  * Só o SEM_NATURAL: a linha da base de conhecimento, a série, a modulação, o limite e os outros motivos seguem como eram. Sem candidata, null.
  */
 export function tipologiaAssumida(d: DecisaoDoPadrao, candidatos: readonly CandidatoDeTipologia[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>): { tipologia: string; nome: string } | null {
-    if (!('motivo' in d) || d.motivo !== 'SEM_NATURAL') return null
+    if (!('motivo' in d) || (d.motivo !== 'SEM_NATURAL' && d.motivo !== 'LINHA' && d.motivo !== 'SERIE')) return null
     const cs = [...new Set(d.candidatas)].map((t) => candidatos.find((c) => c.tipologia === t)).filter((c): c is CandidatoDeTipologia => c !== undefined)
     if (cs.length === 0) return null
-    const numero = (c: CandidatoDeTipologia) => numeroDaLinhaDoCaminho(c.caminho ?? null) ?? Number.POSITIVE_INFINITY
     const [principal] = [...cs].sort((a, b) => Number(!cabeNosLimites(a, item)) - Number(!cabeNosLimites(b, item))
-        || posicaoDaLinha(a.linha) - posicaoDaLinha(b.linha) || numero(a) - numero(b) || compararNaSecao(a, b))
-    return { tipologia: principal.tipologia, nome: nomesDasOpcoes([principal])[0] }
+        || posicaoDaLinha(a.linha) - posicaoDaLinha(b.linha) || compararPelaLinhaMenor(a, b) || compararNaSecao(a, b))
+    // na LINHA e na SÉRIE assumidas, o nome diz a linha (dono do produto: "se é Romana, ele vai trazer a informação que é Romana")
+    const nome = nomesDasOpcoes([principal])[0]
+    const linha = d.motivo === 'SEM_NATURAL' ? null : linhaDaAssumida(principal)
+    if (linha === null) return { tipologia: principal.tipologia, nome }
+    // a linha que a descrição já escreve no fim ("… - belíssima 40", "… - belissima") sai, para não sair duas vezes
+    const semALinha = nome.replace(/\s*[-–]\s*([^-–]+)$/, (fim, x: string) => (semAcento(linha).startsWith(semAcento(x).trim()) ? '' : fim))
+    return { tipologia: principal.tipologia, nome: `${semALinha} — ${linha}` }
 }
+
+/**
+ * DA LINHA MENOR PARA A MAIOR (dono do produto, 30/12/2026): "Por padrão ele já começa na linha de 40. Caso seja de 65, vai ser informado. Não sei se
+ * criar uma linha padrão vai favorecer ou prejudicar — os erros do agente eram justamente porque ele procurava uma referência padrão que, quando não
+ * existe, ele não encontrava e travava. O agente começa sempre da linha MENOR para a MAIOR, e caso seja outra linha, vai ser informado. Começando na
+ * Belíssima, começa com 40; se é Belíssima 65, ele vai informar que é 65, do contrário é 40; se é Romana, ele vai trazer a informação que é Romana."
+ *
+ * A ORDEM é a do ORGANOGRAMA do fornecedor (o caminho "LINHA 25 (BELÍSSIMA) › 40"): primeiro o número da LINHA, depois o da SÉRIE, os dois
+ * crescentes; o que não tem número (série ÚNICA, MAXIM-AR, FIXO; INDEPENDENTES; sem caminho) vai depois dos numerados. Medido no alumínio da VEZA em
+ * 30/12/2026: Linha 25 (Belíssima) › 40, 58, 65, 80 → Linha 30 › 60, 100 → Linha 32 (Romana) › 60, 80, 125 → Linha 42 › 100 → Linha 45 (Eurodoor)
+ * › ÚNICA → Independentes. A Belíssima é a menor linha (25), e a 40 a menor série dela: o "2540" do dono do produto é a Linha 25, série 40.
+ * Não existe linha padrão cadastrada: a ordem é a regra. O PVC (sem caminho numerado) não muda: vale antes a ordem 42 > 60 > DESIGN (`posicaoDaLinha`).
+ */
+const numeroOuFim = (t: string | null | undefined) => (t !== null && t !== undefined && /^\d+$/.test(t.trim()) ? Number(t.trim()) : Number.POSITIVE_INFINITY)
+const ordemNumerica = (x: number, y: number) => (x === y ? 0 : x < y ? -1 : 1)
+export const compararPelaLinhaMenor = (a: Pick<CandidatoDeTipologia, 'caminho'>, b: Pick<CandidatoDeTipologia, 'caminho'>): number => {
+    const linha = (c: Pick<CandidatoDeTipologia, 'caminho'>) => numeroDaLinhaDoCaminho(c.caminho ?? null) ?? Number.POSITIVE_INFINITY
+    const serie = (c: Pick<CandidatoDeTipologia, 'caminho'>) => (c.caminho ? numeroOuFim(serieDoCaminho(c.caminho)) : Number.POSITIVE_INFINITY)
+    return ordemNumerica(linha(a), linha(b)) || ordemNumerica(serie(a), serie(b))
+}
+/**
+ * A linha e a série que a frase da assumida diz: pelo organograma, como o vendedor fala ("LINHA 25 (BELÍSSIMA) › 40" → "Belíssima 40"; "LINHA 30 › 100"
+ * → "Linha 30, série 100"; "LINHA 45 (EURODOOR) › ÚNICA" → "Eurodoor"); sem caminho, a linha da Detalhe sem o fornecedor; sem nenhuma, null.
+ */
+export function linhaDaAssumida(c: Pick<CandidatoDeTipologia, 'caminho' | 'linha'>): string | null {
+    if (c.caminho) {
+        const nome = linhaParaOVendedor(linhaDoCaminho(c.caminho))
+        const serie = serieDoCaminho(c.caminho)
+        return serie && /^\d+$/.test(serie.trim()) ? (/\d/.test(nome) ? `${nome}, série ${serie.trim()}` : `${nome} ${serie.trim()}`) : nome
+    }
+    return c.linha ? linhaNoNome(c.linha) : null
+}
+/** A linha como o vendedor a lê, sem o fornecedor: "VEZA | BELÍSSIMA 40" → "Belíssima 40"; "VEZA | LINHA 45 EURO DOOR" → "Linha 45 Euro Door". */
+export const linhaNoNome = (linha: string) =>
+    (linha.split('|').pop() ?? linha).trim().toLocaleLowerCase('pt-BR').replace(/(^|\s)(\S)/g, (_, e: string, l: string) => `${e}${l.toLocaleUpperCase('pt-BR')}`)
 /** O código do item na ficha, no começo da linha ("P3 | PORTA JANELA…" → "P3"); null quando a linha não começa por um. */
 export function codigoDaFicha(linha: string): string | null {
     const m = /^\s*([A-Za-z]{1,3}\s?-?\d{1,3}[A-Za-z]?)\s*[|:\-–]/.exec(linha)

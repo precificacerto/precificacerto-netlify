@@ -51,6 +51,7 @@
  */
 import { jsPDF } from 'jspdf'
 import { textoDaObs } from '@/lib/atendimentos-ia/obs-do-item'
+import { ROTULO_DA_PAREDE_ABAIXO, textoDaParedeAbaixo } from '@/lib/atendimentos-ia/parede-abaixo'
 import { variavelEhMedida } from '@/lib/atendimentos-ia/escolhas-da-tipologia'
 
 // ── O CONTRATO ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -89,6 +90,11 @@ export type ItemDaFolha = {
     /** Nulo = não informados: a linha AMBIENTES sai em branco (nunca um ambiente padrão). */
     ambientes: readonly AmbienteDaFolha[] | null
     obs: string | null
+    /**
+     * A PAREDE ABAIXO DA JANELA, em mm (dono do produto, 30/12/2026: a terceira medida da ficha, "1.60x0.90/1.20"): informação do item, numa
+     * linha própria logo depois da OBS. Ausente ou nula = não dita, e a linha não sai (nunca "0 mm").
+     */
+    paredeAbaixo_mm?: number | null
     /** As frases das variáveis individuais do item para a linha OBS (0124). */
     frasesDaObs?: readonly string[]
     /** Porta pivotante: sem o kit dito, a OBS diz "a definir" (0124). */
@@ -484,6 +490,8 @@ export function linhasDoItem(i: ItemDaFolha): Array<{ tipo: 'uma'; rotulo: strin
         // tipologia, aquele item pertence, a série [...] e do meio em diante daquela linha ali vai ser o ambiente")
         { tipo: 'duas' as const, esquerda: [ROTULO_DA_LINHA_E_SERIE, i.linhaESerie ?? ''], direita: [ROTULO_DOS_AMBIENTES, linhaDosAmbientes(i)] },
         { tipo: 'uma' as const, rotulo: 'OBS', texto: textoDaObs(i.frasesDaObs ?? [], i.obs, i.pivotante === true) },
+        // a terceira medida da ficha (30/12/2026): a parede abaixo da janela, só quando dita — é informação, não o peitoril de alumínio
+        ...(typeof i.paredeAbaixo_mm === 'number' ? [{ tipo: 'uma' as const, rotulo: ROTULO_DA_PAREDE_ABAIXO, texto: textoDaParedeAbaixo(i.paredeAbaixo_mm) }] : []),
         // a falta da figura é DITA (11/11/2026): "não se desenha nada, e a folha diz por quê, nomeado"
         ...(i.semFigura ? [{ tipo: 'uma' as const, rotulo: 'SEM FIGURA', texto: i.semFigura }] : []),
     ]

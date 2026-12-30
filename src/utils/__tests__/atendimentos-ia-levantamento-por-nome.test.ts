@@ -9015,18 +9015,32 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
             llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
             await chamar('sim')
-            // passo 2: SÓ a série — o item 2 não vem junto
-            expect(ultimoEnviado()).toMatch(/^Vou montar na linha Belíssima.*Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/item 2/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
-            llmResponde({})
-            await chamar('40')
-            // passo 3: o item 2, sozinho
-            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            // a série NÃO se pergunta mais (dono do produto, 30/12/2026: "Assumir a 40"): a 40 é assumida e dita, e o passo 3 é o item 2, sozinho
+            expect(ultimoEnviado()).toBe('Item 1: assumi “Janela de correr 02 folhas — Belíssima 40”; se for outra, me diga.\n\nO item 2 (750 x 850): como ele é na obra?')
+            expect(ultimoEnviado()).not.toMatch(/Considero a série/)
             expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
             llmResponde({})
             await chamar('maxim ar, com 65 de peitoril')
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('BL40-JC200')
+        })
+        it('DA LINHA MENOR (30/12/2026): na ficha, a janela que só a LINHA separa (Belíssima × Romana) não é perguntada nem falta de configuração — a Belíssima 40 é assumida', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            estado.db.orcamentista_motor_tipologia_detalhe.push(
+                { ...base, tipologia: 'RO60-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - ROMANA 60', tipo: 'Janela de correr', linha: 'VEZA | ROMANA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null },
+                { ...base, tipologia: 'BL40-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - BELÍSSIMA 40', tipo: 'Janela de correr', linha: 'VEZA | BELÍSSIMA 40', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                { id: 'o-r60', fornecedor_id: 'f-wolff', tipologia: 'RO60-JC200', linha: 'LINHA 32 (ROMANA)', serie: '60' },
+                { id: 'o-b40', fornecedor_id: 'f-wolff', tipologia: 'BL40-JC200', linha: 'LINHA 25 (BELÍSSIMA)', serie: '40' },
+            ]
+            estado.db.orcamentista_motor_tipologia_detalhe = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).filter((x) => x.tipologia !== 'DP-02')
+            const X = FICHA.replace('Sala | Vidros correr | 6T (vidro temperado 6 mm)', 'Sala | janela de correr 2 folhas | 6T')
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: LIDOS })
+            await chamarComMidia(foto())
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('BL40-JC200')
+            expect(ultimoEnviado()).not.toContain('Falta de configuração')
+            expect(ultimoEnviado()).not.toMatch(/item 1 \(1\.500 x 1\.200\)/i)
         })
         it('A SÉRIE DITA NA RESPOSTA A OUTRA PERGUNTA (22/12/2026, o levantamento 43 do Felipe: "item 3 é simples / item 5 e 10 fazer na linha/série 65" — a série só era lida entre as que a ÚLTIMA pergunta ofereceu, e a pergunta do item 3 não oferecia nenhuma)', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
@@ -9052,20 +9066,14 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
             llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
             await chamar('sim')
-            // passo 2: SÓ a série — o item 2 não vem junto
-            expect(ultimoEnviado()).toMatch(/^Vou montar na linha Belíssima.*Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/item 2/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
-            llmResponde({})
-            await chamar('40')
-            // passo 3: o item 2, sozinho
-            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            // a 40 é assumida e dita (30/12/2026); o passo 3 é o item 2
+            expect(ultimoEnviado()).toBe('Item 1: assumi “Janela de correr 02 folhas — Belíssima 40”; se for outra, me diga.\n\nO item 2 (750 x 850): como ele é na obra?')
             expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
             llmResponde({})
             await chamar('item 2 é maxim ar\nitem 1 fazer na linha/série 65')
             expect(itensDe(doPedro()?.id).map((i) => i.tipologia)).toEqual(['BL65-JC200', 'DP-01'])
         })
-        it('O CASO DO LEVANTAMENTO 43 (20/12/2026), de ponta a ponta: atualização? → a série, uma vez → um item por vez → o arquivo; nunca o limite antes do "sim"', async () => {
+        it('O CASO DO LEVANTAMENTO 43 (20/12/2026), de ponta a ponta: atualização? → a série assumida (30/12/2026) → um item por vez → o arquivo; nunca o limite antes do "sim"', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const [t] of [['BL40-JC200'], ['BL65-JC200']]) {
                 estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'JANELA DE CORRER 02 FOLHAS - BELISSIMA', tipo: 'Janela de correr', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })
@@ -9089,14 +9097,8 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
             llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
             await chamar('sim')
-            // passo 2: SÓ a série — o item 2 não vem junto
-            expect(ultimoEnviado()).toMatch(/^Vou montar na linha Belíssima.*Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/item 2/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
-            llmResponde({})
-            await chamar('40')
-            // passo 3: o item 2, sozinho
-            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            // a série não se pergunta (30/12/2026: "Assumir a 40"): a 40 assumida e dita, e o passo 3 é o item 2
+            expect(ultimoEnviado()).toBe('Item 1: assumi “Janela de correr 02 folhas — Belíssima 40”; se for outra, me diga.\n\nO item 2 (750 x 850): como ele é na obra?')
             expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
             llmResponde({})
             await chamar('maxim ar')
@@ -9105,7 +9107,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(linhaIa().pop()).toContain('roteiro=passo4:arquivo')
             expect(itensDe(doPedro()?.id).map((i) => i.tipologia)).toEqual(['BL40-JC200', 'DP-01'])
         })
-        it('o item 3 do levantamento 43: a dúvida entre "VEZA | BELÍSSIMA 40" e "65" é a pergunta da série, nunca "falta de configuração"', async () => {
+        it('o item 3 do levantamento 43: a dúvida entre "VEZA | BELÍSSIMA 40" e "65" nunca é "falta de configuração" — e, desde 30/12/2026, nem pergunta: a menor série que COMPORTA a medida (1,50 m não cabe na 40) é assumida', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             const pci: Array<[string, string, number | null, number | null, string]> = [['BL40-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 40', 1200, 2320, '40'], ['BL40-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 40', 1200, 2320, '40'],
                 ['BL65-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 65', 1500, 2450, '65'], ['BL65-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 65', null, null, '65']]
@@ -9120,9 +9122,9 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [{ ordem: 1, largura_mm: 1500, altura_mm: 2350, quantidade: 1 }, LIDOS[1]] })
             await chamarComMidia(foto())
-            expect(ultimoEnviado()).toMatch(/Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/configura/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
+            expect(ultimoEnviado()).toContain('Item 1: assumi “Porta integrada simples 02 folhas de correr — Belíssima 65”; se for outra, me diga.')
+            expect(ultimoEnviado()).not.toMatch(/configura|Considero a série/i)
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('BL65-PCI200')
         })
         it('a ficha do levantamento em montagem: gravada nele, e a resposta é o arquivo', async () => {
             llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
@@ -11359,5 +11361,73 @@ describe('(caminho) o caminho do organograma do fornecedor na lista de tipologia
         expect(sistemaDe()).toContain(`(código | descrição | tipo | ${conversa.LEGENDA_DOS_LIMITES}):`)
         expect(sistemaDe()).toContain(`\n${LINHA_DP02}\n`)
         expect(sistemaDe()).not.toContain(conversa.INSTRUCAO_DO_CAMINHO)
+    })
+})
+
+/**
+ * A TERCEIRA MEDIDA DA FICHA É A PAREDE ABAIXO DA JANELA (dono do produto, 30/12/2026): "A terceira medida representa o tamanho da parede que será
+ * embaixo da janela." "1,20x1,00/1,10" é a janela de 1.200 x 1.000 com 1.100 mm de parede embaixo: o CÓDIGO a lê da linha do item, a grava no
+ * item (`parede_abaixo_mm`, migração 20261231000700), e o arquivo do levantamento a mostra. Sem a terceira medida, a coluna fica ausente (nunca 0).
+ */
+describe('(parede) a terceira medida da ficha é a parede abaixo da janela, gravada no item', () => {
+    const { fraseDaParedeAbaixo } = require('@/lib/atendimentos-ia/parede-abaixo') as typeof import('@/lib/atendimentos-ia/parede-abaixo') // eslint-disable-line @typescript-eslint/no-require-imports
+    const montar = () => erros.filter((l) => l.startsWith(`${conversa.PREFIXO_DO_LOG_DA_ETAPA} 3 montar]`)).pop() ?? ''
+    it('a janela com "/1,10" guarda 1.100 mm; a sem terceira medida fica sem a parede; e a tipologia não muda por ela', async () => {
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }, { ...DP02, ordem: 2, largura_mm: 1500 }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar('Levantamento Casa do João\nJ1 | DP-02 | 1,20x1,00/1,10, 1 unidade, branco, temperado 5mm\nJ2 | DP-02 | 1,50x1,00, 1 unidade, branco, temperado 5mm\nsem arremate interno, arremate externo com folga de 50')
+        const [j1, j2] = itensDe(levantamentos()[0].id)
+        expect([j1.largura_mm, j1.altura_mm, j1.tipologia]).toEqual([1200, 1000, 'DP-02'])
+        expect(j1.parede_abaixo_mm).toBe(1100)
+        expect([j2.largura_mm, j2.tipologia]).toEqual([1500, 'DP-02'])
+        // ausente: a coluna não é escrita (nunca 0)
+        expect(j2.parede_abaixo_mm ?? null).toBeNull()
+        expect(montar()).toContain(' parede=1/2')
+        // a MESMA mensagem de novo não muda nada (R2): o arquivo deste turno e o resumo refeito do gravado dizem a mesma parede
+        const MENSAGEM = 'Levantamento Casa do João\nJ1 | DP-02 | 1,20x1,00/1,10, 1 unidade, branco, temperado 5mm\nJ2 | DP-02 | 1,50x1,00, 1 unidade, branco, temperado 5mm\nsem arremate interno, arremate externo com folga de 50'
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }, { ...DP02, ordem: 2, largura_mm: 1500 }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MENSAGEM)
+        expect(ultimoEnviado()).toBe(conversa.FRASE_O_ARQUIVO_NAO_MUDOU)
+        // o arquivo do levantamento a mostra: o resumo dele, que vai ao prompt do turno seguinte, diz a parede da J1 e só dela
+        llmResponde({})
+        await chamar('qual a parede da J1?')
+        const pedido = JSON.stringify(estado.chamadasDaLlm[estado.chamadasDaLlm.length - 1].corpo)
+        expect(pedido).toContain(`; ${fraseDaParedeAbaixo(1100)}`)
+        expect(pedido.match(/parede abaixo da janela/g)).toHaveLength(1)
+    })
+    it('SEM A MIGRAÇÃO (a coluna não existe, PGRST204): nada quebra, o levantamento é gravado, e a linha montar diz parede=sem_migracao', async () => {
+        estado.colunasAusentes.add('orcamentista_levantamento_item.parede_abaixo_mm')
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar('Levantamento Casa do João\nJ1 | DP-02 | 1,20x1,00/1,10, 1 unidade, branco, temperado 5mm, sem arremate interno, arremate externo com folga de 50')
+        const [j1] = itensDe(levantamentos()[0].id)
+        expect(j1.tipologia).toBe('DP-02')
+        expect(j1.parede_abaixo_mm ?? null).toBeNull()
+        expect(montar()).toContain(' parede=sem_migracao')
+    })
+})
+
+/**
+ * DA LINHA MENOR PARA A MAIOR (dono do produto, 30/12/2026): "O agente começa sempre da linha MENOR para a MAIOR, e caso seja outra linha, vai ser
+ * informado. Começando na Belíssima, começa com 40." A janela que só a linha separa não é mais "Falta de configuração — a linha de produto padrão":
+ * a conversa assume a da menor linha do organograma, grava, e diz qual assumiu pelo código da ficha.
+ */
+describe('(linha menor) o que só a linha separa é assumido pela menor linha, e dito', () => {
+    const DUAS_LINHAS = () => {
+        estado.db.orcamentista_motor_tipologia_detalhe.push(
+            { tabela_id: null, motor_id: MOTOR, tipologia: 'RO60-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - ROMANA 60', tipo: 'Janela de correr', linha: 'VEZA | ROMANA 60' },
+            { tabela_id: null, motor_id: MOTOR, tipologia: 'BL40-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - BELÍSSIMA 40', tipo: 'Janela de correr', linha: 'VEZA | BELÍSSIMA 40' })
+        estado.db.orcamentista_fornecedor_tipologia = [
+            { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'RO60-JC200', linha: 'LINHA 32 (ROMANA)', serie: '60' },
+            { id: 'o-2', fornecedor_id: 'f-wolff', tipologia: 'BL40-JC200', linha: 'LINHA 25 (BELÍSSIMA)', serie: '40' },
+            { id: 'o-3', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: null },
+        ]
+    }
+    it('J1 sem linha dita: grava a da Belíssima 40 e a resposta diz "J1: assumi …", nunca a falta de configuração', async () => {
+        DUAS_LINHAS()
+        estado.db.orcamentista_motor_tipologia_detalhe = estado.db.orcamentista_motor_tipologia_detalhe.filter((d) => d.tipologia !== 'DP-02')
+        llmResponde({ cliente: 'Ana', itens: [{ abertura: 'janela', largura_mm: 1600, altura_mm: 900, quantidade: 1, cor_perfil: 'BRANCO', vidro: 'vidro 4mm' }] })
+        await chamar('Cliente: Ana.\nJ1 | janela de correr | 1,60 x 0,90 | branco | vidro 4mm')
+        expect(itensDe(levantamentos()[0].id)[0].tipologia).toBe('BL40-JC200')
+        expect(ultimoEnviado()).toContain('J1: assumi “Janela 02 folhas de correr — Belíssima 40”; se for outra, me diga.')
+        expect(ultimoEnviado()).not.toContain('Falta de configuração')
     })
 })

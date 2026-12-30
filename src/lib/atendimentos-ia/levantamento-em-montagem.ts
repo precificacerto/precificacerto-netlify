@@ -69,6 +69,13 @@ export type ItemDoLevantamento = {
      */
     ambientes?: AmbienteDoItem[] | null
     obs?: string | null
+    /**
+     * A PAREDE ABAIXO DA JANELA, em mm (dono do produto, 30/12/2026: "A terceira medida representa o tamanho da parede que será embaixo da
+     * janela"; `parede-abaixo.ts`): a terceira medida da linha da ficha ("1.60x0.90/1.20" → 1200). Só informação: fora da identidade, do cálculo e
+     * de `camposDoItem` (gravada por um UPDATE próprio, `parede-abaixo-servidor.ts`). Ausente ou nula = não dita — nunca zero. Não é o peitoril de
+     * alumínio (o extra da tipologia).
+     */
+    parede_abaixo_mm?: number | null
 }
 
 export const itemVazio = (ordem: number): ItemDoLevantamento => ({

@@ -22,6 +22,8 @@ const estado = {
     erroDoSettings: null as { code: string; message: string } | null,
     /** Sem a migração 20261116000005: quem pede ou grava `arquivo_versao` volta 42703. */
     semColunaDaVersao: false,
+    /** Sem a migração 20261231000700: quem pede `parede_abaixo_mm` volta 42703. */
+    semColunaDaParede: false,
 }
 const NULO = Symbol('is null')
 
@@ -41,6 +43,9 @@ jest.mock('@/supabase/admin', () => ({
                 if (estado.semColunaDasObservacoes && colunas.includes('orcamento_observacoes')) {
                     return Promise.resolve({ data: null, error: { code: '42703', message: 'column tenant_settings.orcamento_observacoes does not exist' } })
                 }
+                if (estado.semColunaDaParede && colunas.includes('parede_abaixo_mm')) {
+                    return Promise.resolve({ data: null, error: { code: '42703', message: 'column orcamentista_levantamento_item.parede_abaixo_mm does not exist' } })
+                }
                 if (estado.erroDoSettings && tabela === 'tenant_settings') return Promise.resolve({ data: null, error: estado.erroDoSettings })
                 const pedeVersao = colunas.includes('arquivo_versao') || (op === 'insert' && !!carga && typeof carga === 'object' && 'arquivo_versao' in (carga as Linha))
                 if (estado.semColunaDaVersao && pedeVersao) {
@@ -52,7 +57,10 @@ jest.mock('@/supabase/admin', () => ({
                 if (limite !== null) r = r.slice(0, limite)
                 // o `.range(de, até)` do PostgREST, que a leitura do catálogo de desenhos usa (de mil em mil)
                 if (faixa !== null) r = r.slice(faixa[0], faixa[1] + 1)
-                return Promise.resolve({ data: r.map((l) => ({ ...l })), error: null })
+                // o item do levantamento PROJETA o select, como o PostgREST: a coluna não pedida não volta (a parede abaixo, 30/12/2026)
+                const projetar = tabela === 'orcamentista_levantamento_item' && colunas !== '' && colunas !== '*'
+                    ? (l: Linha) => Object.fromEntries(colunas.split(',').map((c) => c.trim()).filter((c) => c in l).map((c) => [c, l[c]])) : (l: Linha) => ({ ...l })
+                return Promise.resolve({ data: r.map(projetar), error: null })
             }
             q.select = (c?: string) => { colunas = c ?? ''; return q }
             q.order = (c: string, o?: { ascending?: boolean }) => { ordem = [c, o?.ascending !== false]; return q }
@@ -105,7 +113,7 @@ const { VERSAO_DO_ARQUIVO } = require('@/lib/atendimentos-ia/arquivo-do-orcament
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 beforeEach(() => {
-    estado.ops = []; estado.uploads = []; estado.erroDoUpload = null; estado.semColunaDasObservacoes = false; estado.erroDoSettings = null; estado.semColunaDaVersao = false
+    estado.ops = []; estado.uploads = []; estado.erroDoUpload = null; estado.semColunaDasObservacoes = false; estado.erroDoSettings = null; estado.semColunaDaVersao = false; estado.semColunaDaParede = false
     estado.db = {
         tenants: [{ id: T, name: 'ESQUADRIAS DE PAULA LTDA', cnpj_cpf: '12.345.678/0001-90', email: null, phone: null, cep: '90000-000', street: 'Rua das Flores', number: '100',
             complement: null, neighborhood: 'Centro', city: 'Porto Alegre', state_code: 'RS', logo_url: null }],
@@ -154,6 +162,25 @@ describe('os itens do arquivo, montados do que está gravado', () => {
         expect(r.itens[0].desenho).toEqual(expect.objectContaining({ largura_mm: 2500, altura_mm: 2200 }))
         expect(r.itens[1]).toEqual(expect.objectContaining({ ambientes: null, obs: 'vão de gesso', desenho: null }))
         for (const o of estado.ops) expect(o.filtros).toContainEqual(['tenant_id', T])
+    })
+})
+
+describe('a PAREDE ABAIXO DA JANELA (dono do produto, 30/12/2026): a terceira medida da ficha, lida do item do levantamento de origem', () => {
+    it('vai ao item do arquivo (e daí à OBS); o item sem ela fica nulo; no tenant do chamador', async () => {
+        estado.db.orcamentista_levantamento_item = [{ id: 'li-1', tenant_id: T, familia: 'PVC', parede_abaixo_mm: 1200 }, { id: 'li-2', tenant_id: T, familia: 'PVC', parede_abaixo_mm: null },
+            { id: 'li-2', tenant_id: OUTRO, familia: 'OUTRA', parede_abaixo_mm: 900 }]
+        const r = await S.itensDoArquivo(T, ORC)
+        if ('recusa' in r) throw new Error(r.recusa)
+        expect(r.itens.map((i) => i.paredeAbaixo_mm)).toEqual([1200, null])
+    })
+    it('SEM A MIGRAÇÃO 20261231000700 (42703): a leitura repete sem a coluna, a família continua valendo, e a parede sai nula', async () => {
+        // antes da migração a coluna não existe nas linhas (o banco falso não projeta o select): pedi-la é 42703
+        estado.db.orcamentista_levantamento_item = [{ id: 'li-1', tenant_id: T, familia: 'PVC' }, { id: 'li-2', tenant_id: T, familia: 'PVC' }]
+        estado.semColunaDaParede = true
+        const r = await S.itensDoArquivo(T, ORC)
+        if ('recusa' in r) throw new Error(r.recusa)
+        expect(r.itens.map((i) => i.paredeAbaixo_mm)).toEqual([null, null])
+        expect(r.itens[0].descricao).toBe('Dp-39 da pvc')
     })
 })
 

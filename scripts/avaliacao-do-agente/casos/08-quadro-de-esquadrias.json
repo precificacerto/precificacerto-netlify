@@ -13,11 +13,11 @@
     "esquadrias": [
       { "largura_mm": 700, "altura_mm": 2100, "quantidade": 1, "tipologia": "PI-GIRO", "cor_perfil": null, "vidro_codigo": null },
       { "largura_mm": 3000, "altura_mm": 2650, "quantidade": 1, "tipologia": "PC200", "cor_perfil": null, "vidro_codigo": null },
-      { "largura_mm": 1600, "altura_mm": 900, "quantidade": 1, "tipologia": null, "cor_perfil": null, "vidro_codigo": null },
+      { "largura_mm": 1600, "altura_mm": 900, "quantidade": 1, "tipologia": "BL40-JC200", "cor_perfil": null, "vidro_codigo": null },
       { "largura_mm": 600, "altura_mm": 1700, "quantidade": 1, "tipologia": "MAXL-30-200", "cor_perfil": null, "vidro_codigo": null }
     ]
   },
   "observacoes": [
-    "A J1 não tem tipologia no gabarito: no alumínio, a janela de correr existe em várias linhas e a linha padrão da casa é da base de conhecimento (motivo LINHA, falta nomeada de 11/11/2026). O dono do produto confere."
+    "A J1 é a BL40-JC200 (dono do produto, 30/12/2026: \"Por padrão ele já começa na linha de 40. Caso seja de 65, vai ser informado [...] O agente começa sempre da linha menor para a maior\"): sem a linha dita, a menor linha que tem a tipologia e comporta a medida é assumida e dita. Até 30/12/2026 a J1 ficava sem tipologia (a falta nomeada da linha padrão)."
   ]
 }

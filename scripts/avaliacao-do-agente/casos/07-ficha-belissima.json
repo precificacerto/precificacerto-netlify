@@ -138,6 +138,7 @@
     "Largura de 1,50 m caracteriza persiana integrada SIMPLES (um recolhedor): itens 1 a 3. O item 3 passa do limite da BL40-PCI200 e está autorizado.",
     "Regra do dono do produto: quando a tipologia não existe naquela linha ou série, vale a mais próxima. O item 10 é janela (BL65-JC200), mesmo passando da altura.",
     "Tipologia nula (não conferida): item 4 (maxim-ar com fixo inferior: a linha da maxim-ar decide), item 9 (maxim-ar), item 11 (pivotante com puxador de 1000 mm) e itens 12 a 14 (fixos): a linha não está fechada no gabarito.",
-    "Foto: nome, telefone, endereço e representante cobertos; o cliente vai na legenda com nome trocado."
+    "Foto: nome, telefone, endereço e representante cobertos; o cliente vai na legenda com nome trocado.",
+    "Série (dono do produto, 30/12/2026: \"Assumir a 40\"): a dúvida de série não se pergunta mais — a menor série que comporta a medida é assumida e dita. Neste caso o gabarito NÃO muda: a série é dita pelo vendedor (a legenda e o 2º turno: \"Série 40, exceto item 5 e 10 que serão 65\"), e a série dita prevalece; medido em 30/12/2026, as respostas e o placar são os mesmos antes e depois da mudança."
   ]
 }
