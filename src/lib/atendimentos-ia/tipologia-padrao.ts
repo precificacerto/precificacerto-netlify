@@ -32,12 +32,19 @@
  *     até ser cadastrada é falta nomeada (dono do produto, 11/11/2026). Medido no motor 022fc55e (11/11/2026): só a maxim-ar tem candidata em
  *     duas linhas (DP-01 DESIGN e DP-128 EUROPA 60), e a DP-128 traz "PERFIL MODULAÇÃO" — um extra a mais —, então a DP-01 sai sozinha.
  *
+ *   - a FAMÍLIA DITA na linha do item (30/12/2026, o quadro de esquadrias P2/P3/J1/J2): "porta interna" ou "madeira" deixa só as portas
+ *     internas; "alumínio" e "PVC", a família do material (`familiasDitas`). O fixo junto do maxim-ar é a bandeira FIXA (`tipoDaBandeira`); um
+ *     módulo é o natural (`modulosHorizontaisDaDescricao`); entre linhas do organograma diferentes, só as que comportam a medida;
+ *   - "REMOVA O BLOQUEIO, MANTENHA O QUE JÁ DEU CERTO" (dono do produto, 30/12/2026): o `SEM_NATURAL` que sobra depois de tudo não trava mais a
+ *     conversa — ela assume a principal (`tipologiaAssumida`) e diz qual, pelo código da ficha (`fraseDaTipologiaAssumida`). A pergunta que a
+ *     etapa 1 nomeia em palavras de obra (o tamanho do lambri, simples ou dupla) continua; a linha, a série, a modulação e o limite também.
+ *
  * A família e o motor seguem o caminho de sempre (`resolverFamilias`); a validação da tipologia proposta pelo modelo não muda.
  */
 import type { CandidatoDeTipologia } from '@/lib/atendimentos-ia/levantamento-da-conversa'
 import type { ItemDoLevantamento } from '@/lib/atendimentos-ia/levantamento-em-montagem'
 import { ABERTURA_SEM_PALAVRA, aberturaDaDescricao, cabeNosLimites, filtrarPeloAcumulado, linhaDaEsquadria, medidasDaLinha, tipoSoAbertura, tiposDitos, type Abertura, type TrechoDoAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
-import { posicaoDaLinha, principalDoGrupo } from '@/lib/atendimentos-ia/ordem-das-tipologias'
+import { compararNaSecao, posicaoDaLinha, principalDoGrupo } from '@/lib/atendimentos-ia/ordem-das-tipologias'
 import { nomesDasCandidatas } from '@/lib/atendimentos-ia/descricao-para-o-vendedor'
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -220,6 +227,54 @@ export function atributosDitos(texto: string): AtributosDitos {
 }
 
 const mesmosExtras = (a: ReadonlySet<Extra>, b: ReadonlySet<Extra>) => a.size === b.size && [...a].every((e) => b.has(e))
+
+/**
+ * A FAMÍLIA DITA NA LINHA DO ITEM (dono do produto, 30/12/2026, o quadro de esquadrias: "No arquivo enviado estava descrito que era PORTA INTERNA, e
+ * nós temos essa seção de portas internas. De resto, a ficha explica qual é o material, qual é a família, qual é a medida"). A linha "P2 | PORTA
+ * INTERNA MADEIRA GIRO" perguntava entre portas de giro de ALUMÍNIO; a "J1 | JANELA ALUMÍNIO E VIDRO CORRER" saía DP-02, do PVC. A categoria (porta
+ * interna) vence o material; o material (alumínio, PVC) escolhe as famílias cujo nome o diz. "Madeira" é a porta interna (é a categoria das portas de
+ * madeira, prontas, de revenda). "Trilho de alumínio" e "trilho de PVC" são extra da esquadria, não o material.
+ * Devolve as chaves das famílias da conta que o texto diz; null quando nada é dito, quando o dito não tem família na conta (a regra de antes), ou
+ * quando os materiais ditos se contradizem (alumínio e PVC na mesma linha).
+ */
+const CATEGORIA_DITA: ReadonlyArray<{ dito: RegExp; familia: RegExp }> = [{ dito: /\bporta\s+interna\b|\bmadeira\b/, familia: /\bporta\s+interna\b/ }]
+const MATERIAL_DITO: ReadonlyArray<{ dito: RegExp; familia: RegExp }> = [
+    { dito: /\balumini\w*/, familia: /\balumini\w*/ },
+    { dito: /\bpvc\b/, familia: /\bpvc\b/ },
+]
+export function familiasDitas(texto: string, candidatos: ReadonlyArray<Pick<CandidatoDeTipologia, 'familia' | 'rotulo'>>): Set<string> | null {
+    const t = semAcento(texto).replace(/\btrilhos?\s+(?:de\s+)?(?:alumini\w*|pvc)\b/g, ' ')
+    const nomes = [...new Set(candidatos.map((c) => c.familia))].map((f) => ({
+        familia: f, nome: semAcento(`${f} ${candidatos.find((c) => c.familia === f)?.rotulo ?? ''}`).replace(/_/g, ' '),
+    }))
+    const das = (lista: typeof CATEGORIA_DITA) => {
+        const ditas = lista.filter((x) => x.dito.test(t)).map((x) => new Set(nomes.filter((n) => x.familia.test(n.nome)).map((n) => n.familia))).filter((s) => s.size > 0)
+        return ditas.length === 1 ? ditas[0] : null
+    }
+    return das(CATEGORIA_DITA) ?? das(MATERIAL_DITO)
+}
+
+/**
+ * O TIPO DA BANDEIRA (30/12/2026, a J2 "MAXIM-AR / FIXO"): o fixo junto de outra abertura é a bandeira FIXA (15/12/2026), e a "bandeira maxim-ar" é
+ * outra esquadria. 'fixa' ou 'maxim-ar' pelo que a descrição (ou o dito) diz; null quando não diz.
+ */
+export function tipoDaBandeira(texto: string): 'fixa' | 'maxim-ar' | null {
+    const t = semAcento(texto)
+    if (/\bbandeiras?\s+(?:de\s+)?maxim/.test(t)) return 'maxim-ar'
+    if (/\bbandeiras?\s+fix[oa]s?\b/.test(t)) return 'fixa'
+    return null
+}
+
+/**
+ * OS MÓDULOS HORIZONTAIS QUE A DESCRIÇÃO FIXA (30/12/2026): "MAXIM-AR 01 MÓDULO…" é um; "MAXIM-AR "N" MÓDULOS…" é o de vários. Fora do correr, o
+ * natural é UM (dono do produto, 11/11/2026: "Quando tiver 2 módulos, aí vai ser dito"). null quando a descrição não diz, ou diz o vertical.
+ */
+export function modulosHorizontaisDaDescricao(descricao: string | null): 1 | 'variavel' | null {
+    const t = semAcento(descricao ?? '')
+    if (/"n"\s+modulos?\b(?!\s+vertica)/.test(t)) return 'variavel'
+    if (/(?:^|\s)0?1\s+modulo\b(?!\s+vertica)/.test(t)) return 1
+    return null
+}
 
 // ── A DECISÃO ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type MotivoSemPadrao = 'SEM_ABERTURA' | 'SEM_TRECHO' | 'JANELA_SEM_TIPO' | 'TIPOS_DITOS' | 'TIPO_FORA_DO_MOTOR' | 'DITO_SEM_REPRESENTACAO'
@@ -506,7 +561,10 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
                 : { motivo: 'SEM_NATURAL', atributos: ['descrição'], candidatas: na30, descricoes: nomesDasOpcoes(na30.map((t) => candidatos.find((c) => c.tipologia === t) as CandidatoDeTipologia)) }
         }
     }
-    if ('candidatas' in decisao && VIDRO_DITO.test(textoDoItem) && !lambriNaResposta) {
+    // só quando há fechamento que NÃO é vidro entre elas (lambri, ripado, veneziana): na porta de correr toda é de vidro, e "PARA VIDRO" no nome da
+    // Linha 30 não a faz mais de vidro que as outras (30/12/2026, a P3 "ALUMÍNIO E VIDRO CORRER" ficava só com as da Linha 30, nenhuma comportando 3,00 m)
+    const semVidroNaLista = 'candidatas' in decisao && decisao.candidatas.some((t) => /\b(la(?:m)?bri|ripad\w*|veneziana)\b/.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? '')))
+    if ('candidatas' in decisao && semVidroNaLista && VIDRO_DITO.test(textoDoItem) && !lambriNaResposta) {
         const deVidro = decisao.candidatas.filter((t) => /\bvidro\b/.test(semAcento(candidatos.find((c) => c.tipologia === t)?.descricao ?? '')))
         if (deVidro.length > 0 && deVidro.length < decisao.candidatas.length) decisao = deVidro.length === 1 ? { tipologia: deVidro[0] } : { ...decisao, candidatas: deVidro }
     }
@@ -527,6 +585,12 @@ export function padraoDaEsquadria(item: ItemDoLevantamento, abertura: Abertura |
         const comTravessa = /\bcom\s+travessa\b/.test(semAcento(textosDoPedido.join(' ')))
         decisao = !comTravessa ? { tipologia: travessa.st } : travessa.ct.length === 1 ? { tipologia: travessa.ct[0] } : { ...(decisao as { candidatas: string[] }), candidatas: travessa.ct } as DecisaoDoPadrao
         atributos = []; impedimento = null; paraAutorizar = null
+    }
+    // AS DESCRIÇÕES SÃO AS DAS CANDIDATAS QUE SOBRARAM (30/12/2026): os filtros acima trocam as candidatas, e a frase dizia as de antes — a porta de
+    // giro listava as "para vidro e lambri" que o lambri já tinha tirado, e a porta de correr, a porta interna e o PVC que o vidro tinha tirado
+    if ('motivo' in decisao && decisao.motivo === 'SEM_NATURAL') {
+        const codigos = [...new Set(decisao.candidatas)]
+        decisao = { ...decisao, candidatas: codigos, descricoes: nomesDasOpcoes(codigos.map((t) => candidatos.find((c) => c.tipologia === t)).filter((c): c is CandidatoDeTipologia => c !== undefined)) }
     }
     // o registro só acontece quando a decisão é uma tipologia (`comRastro`): um motivo nunca leva atributos
     // `oferecer` só é chamado junto com o LIMITES: a tipologia oferecida existe só nele
@@ -609,7 +673,7 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     tecnico: (aviso: string) => void = () => undefined, textosDoPedido: readonly string[] = [], seriesDitas: SeriesDitas = SEM_SERIES_DITAS): DecisaoDoPadrao {
     // o motivo e a frase que diz o que impede o item, juntos (18/11/2026): nenhum motivo sai sem ela
     const falta = <D extends DecisaoDoPadrao>(d: D, frase: string): D => { explicar(frase); return d }
-    const familia = familiaNaFrase(candidatos)
+    let familia = familiaNaFrase(candidatos)
     const tiposDaEmpresa = [...new Set(candidatos.map((c) => c.tipo).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))]
     // A LINHA DA ESQUADRIA (13/11/2026): a linha cuja medida é a largura e a altura desta esquadria é dela, e só ela fala por ela — as outras
     // linhas da mensagem (a janela maxim-ar, a de correr) não lhe emprestam tipo. Sem linha ligada pela medida, o de antes: os trechos da abertura.
@@ -618,7 +682,7 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     trechos = trechos.filter((t) => t.item === undefined || t.item === item.ordem)
     // O CAMINHO DITO (15/12/2026): a linha e a série do organograma ditas no item (o trecho e o bloco dele) ou, sem isso, no pedido inteiro
     const textosDoCaminho = [doItem.map((t) => `${t.texto} ${t.bloco ?? ''}`).join(' '), textosDoPedido.join('\n')]
-    const doCaminho = doCaminhoDito(candidatos, textosDoCaminho)
+    let doCaminho = doCaminhoDito(candidatos, textosDoCaminho)
     // a abertura: a do item; sem ela, a que a linha da esquadria afirma (uma só) — "persiana" afirma janela pelo vocabulário da obra
     const daLinha = new Set(doItem.map((t) => t.abertura).filter((a): a is Abertura => a !== null))
     // sem a linha da esquadria: a abertura que TODOS os trechos dizem (uma só); nenhum dizendo, JANELA (20/11/2026: "sem palavra, janela"); porta
@@ -631,7 +695,16 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     const dela = (doItem.length > 0 ? doItem : trechos).filter((t) => t.abertura === abertura)
     if (dela.length === 0) return falta({ motivo: 'SEM_TRECHO' }, FRASE_SEM_TRECHO)
     const texto = dela.map((t) => t.texto).join(' ')
+    // A FAMÍLIA DITA NA LINHA DO ITEM (30/12/2026): "PORTA INTERNA", "ALUMÍNIO", "PVC" — só as candidatas dela (`familiasDitas`)
+    const daFamiliaDita = familiasDitas(texto, candidatos)
+    if (daFamiliaDita !== null) {
+        doCaminho = doCaminho.filter((c) => daFamiliaDita.has(c.familia))
+        // a frase da falta diz o catálogo da família dita ("no catálogo de alumínio")
+        familia = familiaNaFrase(candidatos.filter((c) => daFamiliaDita.has(c.familia)))
+    }
     let ditos = atributosDitos(texto)
+    // o fixo dito junto de outra abertura virou a bandeira: ela é FIXA (30/12/2026)
+    let bandeiraDoFixo = false
     if (ditos.tipoForaDoMotor) return falta({ motivo: 'TIPO_FORA_DO_MOTOR' }, fraseDoTipoForaDoMotor(tiposDaEmpresa))
     const tiposDoMotor = new Set(dela.flatMap((t) => [...t.tipos]))
     // "bandeira FIXA", "peitoril FIXO" são atributo, não o tipo Fixo: o Fixo só conta se a palavra aparece fora dessas expressões
@@ -643,7 +716,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     // O FIXO EMBAIXO É O PEITORIL (16/12/2026, o caso Anderson: "Maxim ar com fixo inferior (Maxim-ar sobreposta ao fixo)"): a bandeira fica em cima
     if ([...tiposDoMotor].some((t) => tipoCurto(t) === 'fixo') && [...tiposDoMotor].some((t) => { const c = tipoCurto(t); return c !== null && c !== 'fixo' })) {
         for (const t of [...tiposDoMotor]) if (tipoCurto(t) === 'fixo') tiposDoMotor.delete(t)
-        ditos = { ...ditos, extras: new Set<Extra>([...ditos.extras, FIXO_EMBAIXO.test(semAcento(texto)) ? 'peitoril' : 'bandeira']) }
+        const embaixo = FIXO_EMBAIXO.test(semAcento(texto))
+        ditos = { ...ditos, extras: new Set<Extra>([...ditos.extras, embaixo ? 'peitoril' : 'bandeira']) }
+        if (!embaixo) bandeiraDoFixo = true
     }
     // o tipo dito vale; sem tipo dito, DE CORRER — a porta (05/11/2026) e também a janela (dono do produto, 20/11/2026: "O FORMATO padrão é DE
     // CORRER. Giro/abrir só quando ele disser; se ele não disser, não pergunte")
@@ -704,7 +779,15 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     const gerais = textosDoPedido.join('\n').split('\n').filter((l) => l.trim() !== '' && medidasDaLinha(l).length === 0 && !LINHA_DE_ITEM.test(semAcento(l)))
     const textosDaSerie = [...(seriesDitas.doItem ? [`serie ${seriesDitas.doItem}`] : []), textosDoCaminho[0], ...(seriesDitas.geral ? [`serie ${seriesDitas.geral}`] : []), gerais.join('\n')]
     const daSerie = daSerieDita(doTipoTodos.map(({ c }) => c), textosDaSerie)
-    const doTipo = doTipoTodos.filter(({ c }) => daSerie.includes(c))
+    let doTipo = doTipoTodos.filter(({ c }) => daSerie.includes(c))
+    // A BANDEIRA DITA TEM TIPO (30/12/2026, a J2 "MAXIM-AR / FIXO"): a fixa não é a bandeira maxim-ar, nem o contrário. Só tira a que contradiz, e
+    // só quando sobra alguma
+    const bandeiraDita = ditos.extras.has('bandeira') ? tipoDaBandeira(texto) ?? (bandeiraDoFixo ? 'fixa' : null) : null
+    if (bandeiraDita !== null) {
+        const conferem = doTipo.filter(({ c }) => { const b = tipoDaBandeira(c.descricao ?? ''); return b === null || b === bandeiraDita })
+        if (conferem.length > 0) doTipo = conferem
+    }
+
     const esquadria = `${abertura} ${TIPO_NA_FRASE[tipo] ?? tipo} de ${quantidadeNaFrase(doTipo.length ? doTipo[0].a : null, folhasPedidas)}`
     // de quem se fala quando a LINHA se pergunta: "O maxim-ar é Linha 30 ou Suprema?" (02/12/2026, pedido 0100)
     const sujeito = tipo === 'maxim-ar' ? 'O maxim-ar' : tipo === 'fixo' ? 'O fixo' : `${abertura === 'porta' ? 'A porta' : 'A janela'} ${TIPO_NA_FRASE[tipo] ?? tipo}`
@@ -741,7 +824,12 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
         ('tipologia' in d ? { tipologia: tipologiaPrincipal(d.tipologia, comAtributos.map(({ c }) => c), item, texto) ?? d.tipologia } : d)
     // 1) EXATAMENTE os extras ditos — o natural de todos é não ter, e a modulação conta (a maxim-ar lisa é a DP-01, sem rótulo nenhum — e,
     //    pela linha padrão, a DP-128 da EUROPA 60 quando a medida cabe nela)
-    const exatas = doTipo.filter(({ a }) => mesmosExtras(a.extras, ditos.extras))
+    let exatas = doTipo.filter(({ a }) => mesmosExtras(a.extras, ditos.extras))
+    // UM MÓDULO É O NATURAL (dono do produto, 11/11/2026; 30/12/2026, a J2): sem módulos ditos, entre as de extras iguais, a que a descrição fixa em
+    // UM vence a de "N" módulos
+    if (comModulos && (ditos.modulos === null || ditos.modulos === 1) && exatas.some(({ c }) => modulosHorizontaisDaDescricao(c.descricao) === 1)) {
+        exatas = exatas.filter(({ c }) => modulosHorizontaisDaDescricao(c.descricao) !== 'variavel')
+    }
     if (exatas.length > 0) return comRastro(naLinhaPadrao(decidirC(exatas)))
 
     // 2) a MODULAÇÃO como rótulo: as que têm os extras ditos e só diferem pelo rótulo da divisão
@@ -1200,7 +1288,9 @@ export function travessaDasCandidatas(candidatas: readonly string[], candidatos:
     const descricoes = new Set(cs.map((c) => semALinha((c as CandidatoDeTipologia).descricao ?? '')))
     if (descricoes.size !== 1) return null
     // todas são ST ou CT, e uma só é ST (a padrão): mais de uma ST, ou um código sem ST/CT, e a travessa não decide
-    const st = candidatas.filter((t) => /ST$/i.test(t))
+    // o par também se escreve sem o ST (30/12/2026, a Linha 45 EURODOOR: PC200 e PC200CT): o código cru cuja irmã é ele mesmo + "CT" é o sem travessa
+    // — os dois códigos ficam como estão (`codigo-do-motor-nao-se-normaliza.md`); só se reconhece o par
+    const st = candidatas.filter((t) => /ST$/i.test(t) || (!/CT$/i.test(t) && candidatas.some((x) => x.toUpperCase() === `${t.toUpperCase()}CT`)))
     const ct = candidatas.filter((t) => /CT$/i.test(t))
     return st.length === 1 && ct.length >= 1 && st.length + ct.length === candidatas.length ? { st: st[0], ct } : null
 }
@@ -1277,7 +1367,16 @@ export function menorQueComporta<C extends Pick<CandidatoDeTipologia, 'linha' | 
 /** Entre as que sobraram: uma só vale (se a medida couber); mais de uma é LINHA (falta nomeada) ou SEM_NATURAL — nunca "a primeira". */
 function decidir(restantes: ReadonlyArray<{ c: CandidatoDeTipologia; a: AtributosDaTipologia }>, item: ItemDoLevantamento, explicar: (frase: string) => void = () => undefined,
     oferecer: (c: CandidatoDeTipologia, fora: readonly CandidatoDeTipologia[]) => void = () => undefined, respostaDoVendedor = '', sujeito = 'O item'): DecisaoDoPadrao {
+    // O MESMO CÓDIGO EM DUAS FAMÍLIAS É UMA TIPOLOGIA SÓ (30/12/2026, a P2: a PI-GIRO na porta interna MJ e na NV): a família se resolve depois, pelo
+    // fornecedor padrão do catálogo (`familiaDaEsquadria`) — nunca "X ou X" ao vendedor
+    if (restantes.length > 1 && new Set(restantes.map(({ c }) => c.tipologia)).size === 1) return decidir(restantes.slice(0, 1), item, explicar, oferecer, respostaDoVendedor, sujeito)
     if (restantes.length > 1) {
+        // A MEDIDA ENTENDE (dono do produto, 16/12/2026; 30/12/2026, a P3 de 3,00 x 2,65): entre candidatas de LINHAS DO ORGANOGRAMA diferentes, as que
+        // COMPORTAM a medida ficam, e as que não comportam saem — só quando alguma comporta (nenhuma comportando, a regra de antes: nunca "a mais
+        // próxima"). Dentro de uma linha só, a série segue a regra dela (`seriesEmDuvida`, a pergunta da série de 16/12/2026)
+        const linhasDoOrganograma = new Set(restantes.map(({ c }) => (c.caminho ? linhaDoCaminho(c.caminho) : c.linha ?? '')))
+        const comportam = restantes.filter(({ c }) => cabeNosLimites(c, item))
+        if (linhasDoOrganograma.size > 1 && comportam.length > 0 && comportam.length < restantes.length) return decidir(comportam, item, explicar, oferecer, respostaDoVendedor, sujeito)
         // A MEDIDA ESCOLHE (dono do produto, 16/12/2026: "Qual é a largura? [...] 2 panos, porque ela é muito larga"): na mesma linha, entre as que
         // ainda empatam, fica a MENOR QUE COMPORTA a medida — a simples até onde ela vai, a dupla acima disso
         // a SÉRIE em dúvida (16/12/2026): as que sobraram, na mesma linha, cabem na medida em duas séries ou mais, e nada disse qual — pergunta-se
@@ -1372,7 +1471,8 @@ export function fraseDoPadraoQueFalta(d: DecisaoDoPadrao): string | null {
     if (d.motivo === 'LINHA') return fraseDaLinhaSemPadrao(d.linhas)
     if (d.motivo === 'SERIE') return fraseDaSerie([{ linha: d.linha, series: d.series }])
     if (d.motivo === 'LINHA_NA_DESCRICAO') return `${d.sujeito} é ${eListaOu(d.nomes)}?`
-    if (d.motivo === 'SEM_NATURAL') return `Este item pode ser ${d.descricoes.map((x) => `“${x}”`).join(' ou ')}, e nada do que foi dito separa uma da outra. Qual é?`
+    // o mesmo nome uma vez só (30/12/2026: "LINHA 45 (EURODOOR)" e "kit de guarnição" saíam duas vezes na mesma pergunta)
+    if (d.motivo === 'SEM_NATURAL') return `Este item pode ser ${[...new Set(d.descricoes)].map((x) => `“${x}”`).join(' ou ')}, e nada do que foi dito separa uma da outra. Qual é?`
     if (d.motivo === 'MODULACAO') return `A ${d.esquadria} com ${d.extras.join(' e ')} existe com divisão por ${d.opcoes.join(' ou por ')}: qual é?`
     if (d.motivo === 'CONTRADIZ_A_TIPOLOGIA') {
         return `A “${d.descricao}” tem a persiana de ${d.natureza}, por construção, e foi dito ${d.dito}. Como é esse item na obra?`
@@ -1383,6 +1483,31 @@ export function fraseDoPadraoQueFalta(d: DecisaoDoPadrao): string | null {
     }
     return null
 }
+
+/**
+ * A DÚVIDA QUE SOBRA NÃO TRAVA (dono do produto, 30/12/2026: "Remova o bloqueio, mantenha o que já deu certo"): o `SEM_NATURAL` — as candidatas que
+ * nada do que foi dito separa, depois de todos os filtros (a família dita, a bandeira, a medida, a quantidade natural) — não vira mais a pergunta
+ * "Este item pode ser … Qual é?". A conversa assume a PRINCIPAL e segue, dizendo qual assumiu (`fraseDaTipologiaAssumida`). A principal, pelas
+ * ordens que já existem: a que comporta a medida; a linha na ordem 42 > 60 > DESIGN (`posicaoDaLinha`); a linha de menor número (dono do produto,
+ * 18/12/2026: "A mais baixa é sempre um número menor para aquele acionamento"); na seção, menos qualificadores e o menor código (`compararNaSecao`).
+ * Só o SEM_NATURAL: a linha da base de conhecimento, a série, a modulação, o limite e os outros motivos seguem como eram. Sem candidata, null.
+ */
+export function tipologiaAssumida(d: DecisaoDoPadrao, candidatos: readonly CandidatoDeTipologia[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>): { tipologia: string; nome: string } | null {
+    if (!('motivo' in d) || d.motivo !== 'SEM_NATURAL') return null
+    const cs = [...new Set(d.candidatas)].map((t) => candidatos.find((c) => c.tipologia === t)).filter((c): c is CandidatoDeTipologia => c !== undefined)
+    if (cs.length === 0) return null
+    const numero = (c: CandidatoDeTipologia) => numeroDaLinhaDoCaminho(c.caminho ?? null) ?? Number.POSITIVE_INFINITY
+    const [principal] = [...cs].sort((a, b) => Number(!cabeNosLimites(a, item)) - Number(!cabeNosLimites(b, item))
+        || posicaoDaLinha(a.linha) - posicaoDaLinha(b.linha) || numero(a) - numero(b) || compararNaSecao(a, b))
+    return { tipologia: principal.tipologia, nome: nomesDasOpcoes([principal])[0] }
+}
+/** O código do item na ficha, no começo da linha ("P3 | PORTA JANELA…" → "P3"); null quando a linha não começa por um. */
+export function codigoDaFicha(linha: string): string | null {
+    const m = /^\s*([A-Za-z]{1,3}\s?-?\d{1,3}[A-Za-z]?)\s*[|:\-–]/.exec(linha)
+    return m === null ? null : m[1].replace(/\s+/g, '').toUpperCase()
+}
+/** O que a conversa diz da tipologia assumida: quem (o código da ficha, ou "Item N"), o nome, e que pode ser trocada — sem listar o catálogo. */
+export const fraseDaTipologiaAssumida = (quem: string, nome: string) => `${quem}: assumi “${nome}”; se for outra, me diga.`
 
 /**
  * A FALTA DA LINHA DE PRODUTO PADRÃO (dono do produto, 11/11/2026): a linha da casa é da base de conhecimento da empresa, o agente lê de lá e

@@ -229,7 +229,7 @@ import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tip
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
-import { atributosNoLog, falaDeSerie, seriesDasCandidatas, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, travessaDasCandidatas, persianaContrariada, tipologiaPrincipal, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, falaDeSerie, seriesDasCandidatas, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, travessaDasCandidatas, persianaContrariada, tipologiaPrincipal, tipologiaAssumida, codigoDaFicha, fraseDaTipologiaAssumida, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3381,6 +3381,9 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
         // o que o padrão NÃO resolve e se diz (11/11/2026): a linha sem padrão, as descrições que nada separa, a modulação da bandeira, a lacuna
         // do motor — por esquadria, nunca "sem padrão" mudo
         const faltasDoPadrao: Array<{ ordem: number; frase: string; motivo: string }> = []
+        // A DÚVIDA QUE SOBRA NÃO TRAVA (dono do produto, 30/12/2026: "Remova o bloqueio, mantenha o que já deu certo"): o item cujas candidatas nada
+        // separa recebe a principal (`tipologiaAssumida`), e a resposta diz qual foi, pelo código da ficha — nunca a lista do catálogo
+        const assumidas: string[] = []
         // a RESPOSTA CURTA do vendedor (0100, 02/12/2026): o texto do turno sem nenhuma medida — "linha 30" à pergunta da linha. A lista com medidas fala de outros itens
         const respostaCurta = c.texto.split('\n').some((l) => medidasDaLinha(l).length > 0) ? '' : c.texto
         // os pedidos de autorização desta mensagem: ordem -> a tipologia pedida (gravados depois do levantamento)
@@ -3464,6 +3467,18 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                     item.tipologia = padrao.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${padrao.tipologia}`)
                     assumir(item.ordem, atributos)
                 }
+                // na etapa 1, a dúvida que a pergunta NOMEIA (até quatro opções em palavras de obra: o tamanho do lambri, simples ou dupla — 18/12/2026,
+                // 22/12/2026) continua sendo a pergunta de um item por vez: é o que já deu certo. Assume-se a que viraria a lista do catálogo
+                else if (!(etapaUm && opcoesDoItem(padrao, tabela.candidatos).length > 0) && tipologiaAssumida(padrao, tabela.candidatos, item) !== null) {
+                    const assumida = tipologiaAssumida(padrao, tabela.candidatos, item) as { tipologia: string; nome: string }
+                    item.tipologia = assumida.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${assumida.tipologia}:assumida`)
+                    assumir(item.ordem, [{ atributo: 'tipologia', valor: assumida.tipologia, origem: 'padrao_da_tipologia' }])
+                    // o código da ficha: o começo da linha da mensagem (ou da ficha lida) cuja medida é a do item
+                    const codigo = [c.texto, textoDaFicha ?? '', ...textosDaFoto].flatMap((t) => t.split('\n'))
+                        .filter((l) => medidasDaLinha(l).some((m) => m.largura_mm === item.largura_mm && m.altura_mm === item.altura_mm))
+                        .map(codigoDaFicha).find((x): x is string => x !== null)
+                    assumidas.push(fraseDaTipologiaAssumida(codigo ?? `Item ${item.ordem}`, assumida.nome))
+                }
                 else {
                     // O QUE IMPEDE O ITEM, DITO (18/11/2026): o motivo que o CÓDIGO conhece melhor que o modelo (dois tipos ditos, os módulos, a falta
                     // no motor, o limite, a linha, a modulação) vai com a frase dele, item por item — nunca a pergunta genérica no lugar dela. O que é só
@@ -3492,6 +3507,8 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 assumir(item.ordem, [{ atributo: 'cor', valor: corPredominante, origem: 'base_de_conhecimento' }])
             }
         }
+        // o que foi assumido vai na frente da resposta do turno, como o relato do que foi feito
+        if (assumidas.length) relatoDoTurno = [relatoDoTurno, ...assumidas].filter((x): x is string => typeof x === 'string' && x !== '').join('\n')
         // PORTA INTERNA TEM MEDIDA PADRÃO (REGRA INVIOLÁVEL, dono do produto, 04/12/2026, reafirmada em 05/12/2026): 800 x 2100, marco padrão, sem adicional, gravada com a
         // obs "medida padrão (confirmar na medição)". NUNCA se pergunta a medida da porta interna; o que o vendedor disse vale, e só o lado que falta recebe o padrão
         for (const item of proposta_.itens) {

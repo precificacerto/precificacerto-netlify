@@ -1,0 +1,23 @@
+{
+  "id": "08-quadro-de-esquadrias",
+  "descricao": "O quadro de esquadrias de 30/12/2026 (as quatro linhas técnicas, em texto): porta interna de madeira, porta-janela, janela de correr e maxim-ar com fixo.",
+  "tenant_id": "20e08592-f957-4e72-b7eb-251387e34eb9",
+  "remetente_id": "4d1e0f2e-c036-44fe-ad3c-2420e2ad19d2",
+  "turnos": [
+    {
+      "texto": "Levantamento novo para Carla Teste\n\nP2 | PORTA INTERNA MADEIRA GIRO | 0.70X2.10\nP3 | PORTA JANELA ALUMÍNIO E VIDRO CORRER | 3.00X2.65\nJ1 | JANELA ALUMÍNIO E VIDRO CORRER | 1.60x0.90/1.20\nJ2 | JANELA ALUMÍNIO E VIDRO MAXIM-AR / FIXO | 0.60x1.70/0.40"
+    }
+  ],
+  "gabarito": {
+    "cliente": "Carla Teste",
+    "esquadrias": [
+      { "largura_mm": 700, "altura_mm": 2100, "quantidade": 1, "tipologia": "PI-GIRO", "cor_perfil": null, "vidro_codigo": null },
+      { "largura_mm": 3000, "altura_mm": 2650, "quantidade": 1, "tipologia": "PC200", "cor_perfil": null, "vidro_codigo": null },
+      { "largura_mm": 1600, "altura_mm": 900, "quantidade": 1, "tipologia": null, "cor_perfil": null, "vidro_codigo": null },
+      { "largura_mm": 600, "altura_mm": 1700, "quantidade": 1, "tipologia": "MAXL-30-200", "cor_perfil": null, "vidro_codigo": null }
+    ]
+  },
+  "observacoes": [
+    "A J1 não tem tipologia no gabarito: no alumínio, a janela de correr existe em várias linhas e a linha padrão da casa é da base de conhecimento (motivo LINHA, falta nomeada de 11/11/2026). O dono do produto confere."
+  ]
+}
