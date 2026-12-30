@@ -224,11 +224,11 @@ export interface ResolveIcmsComplInput {
   freight: number
   /** Demais despesas acessórias cobradas do adquirente (R$). */
   accessory: number
-  /** Valor do Imposto Seletivo (R$) — só entra na base a partir de 2027 (`isVigente`). */
+  /** Valor do Imposto Seletivo (R$) — só entra na base a partir de 01/03/2027 (`isVigente`). */
   isValue?: number
   /** Alíquota ICMS herdada da operação (base 100): 17 interna, 12 interestadual. */
   icmsRate: number
-  /** IS vigente? (operação com `effective_date >= 2027-01-01`). Default false. */
+  /** IS vigente? (operação com `effective_date >= 2027-03-01`, `INICIO_DA_COBRANCA_DA_REFORMA`). Default false. */
   isVigente?: boolean
   /** Override manual (`FORCE_OFF` isenta; `null`/ausente = automático). */
   override?: IcmsComplOverride
@@ -263,7 +263,7 @@ export interface ResolveIcmsComplResult {
  *           └─ CIF → N3: ST ativo? → BLOQUEADO (ST absorve) ; senão base = IPI+frete+seguro.
  *
  * Camada de base (acumulativa): IPI + frete(+seguro) + desp.acess + IS — porém PODADA por ramo.
- * O IS (`isValue`) só compõe a base quando `isVigente` (>= 2027). A alíquota é herdada
+ * O IS (`isValue`) só compõe a base quando `isVigente` (>= 01/03/2027). A alíquota é herdada
  * (`icmsRate`), nunca armazenada: muda a alíquota → o valor recalcula automaticamente.
  */
 export function resolveIcmsComplementar(i: ResolveIcmsComplInput): ResolveIcmsComplResult {

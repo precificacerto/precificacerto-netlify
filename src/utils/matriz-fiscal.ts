@@ -139,6 +139,16 @@ export interface Celula {
   readonly vigenciaInicio: string | null
   /** `null` = sem fim previsto. */
   readonly vigenciaFim: string | null
+  /**
+   * Desde quando o tributo é COBRADO (soma ao total a pagar), quando isso começa depois da
+   * vigência. Antes dessa data ele só é DESTACADO no documento, como teste, sem incidência nem
+   * recolhimento. `null` = cobrado desde o início da vigência.
+   *
+   * Existe para a CBS e o IBS: Nota Conjunta RFB/CGIBS de 23/12/2026, item 3.2 — *"O destaque
+   * da CBS e do IBS nesses documentos continuará como teste até 28/02/2027, sem incidência ou
+   * recolhimento dos tributos até essa data."* Uma data, nunca um percentual.
+   */
+  readonly cobrancaInicio: string | null
   readonly base?: BaseDeCalculo
   readonly etapa?: EtapaDaCascata
   /** Obrigatório quando `colocacao` ou `credito` é não decidido: QUAL pendência. */
@@ -199,22 +209,51 @@ interface Linha {
 export const SEGMENTOS: readonly CalcType[] = ['INDUSTRIALIZACAO', 'REVENDA', 'SERVICO']
 
 /**
+ * O INÍCIO DA COBRANÇA DA CBS, DO IBS E DO IS: 01/03/2027.
+ *
+ * Nota Conjunta RFB/CGIBS de 23/12/2026 ("Comitê Gestor do IBS e Receita Federal emitem
+ * comunicado conjunto sobre adiamento da reforma tributária", gov.br/fazenda › notas
+ * conjuntas), item 1: *"O início definitivo e improrrogável da incidência e cobrança da CBS, do
+ * IBS e do Imposto Seletivo [...] será em 1º de março de 2027."* E, sobre o IS: *"a
+ * obrigatoriedade de destaque do imposto seletivo se inicia apenas em 01/03/2027. Até lá,
+ * mantém-se a obrigatoriedade de destaque e recolhimento exclusivamente de IPI."* Também na
+ * NT 2025.002 v1.62 (23/12/2026), Obs. 1. Era 01/01/2027 até essa nota. O acordo que a originou
+ * foi homologado no STF em 21/12/2026, com eficácia imediata, e está pendente de referendo do
+ * Plenário: se o Plenário não referendar, esta data volta a ser discutida.
+ *
+ * Exportada porque o motor V17 (`mrm-engine-v17/absorption.ts`, o IS na base do ICMS
+ * complementar) lê a mesma data: uma fonte, nenhuma cópia (`copia-divergente.md`).
+ */
+export const INICIO_DA_COBRANCA_DA_REFORMA = '2027-03-01'
+
+/**
  * XIV.7 — O EIXO DE VIGÊNCIA. **Nenhum percentual, por desenho.**
  *
- * A data muda **colocação**, nunca alíquota. O ponto de ter o eixo, nas palavras da ESPEC:
- * *"em 01/01/2027 nenhuma linha de código muda. O PIS/COFINS passa a `INEXISTENTE` por
- * vigência, o IPI fica em zero por alíquota manual, a CBS passa a ter número."*
+ * A data muda **colocação**, nunca alíquota. `undefined` numa linha significa "herda daqui".
  *
- * `undefined` numa linha significa "herda daqui".
+ * >>> PIS/COFINS NÃO TEM DATA DE FIM, POR DECISÃO DO DONO DO PRODUTO <<<
+ *
+ * A ESPEC dizia: *"em 01/01/2027 [...] O PIS/COFINS passa a `INEXISTENTE` por vigência"*, e a
+ * linha tinha `fim: '2026-12-31'`. Com o adiamento da reforma (nota acima, item 2: *"Até
+ * 28/02/2027 continua a incidência e cobrança de PIS/Cofins"*), o dono do produto decidiu, em
+ * 30/12/2026, com estas palavras: *"Faça a correção e deixe o PIS e COFINS dentro, e remova essa
+ * regra que excluía o PIS e COFINS."* Então o PIS/COFINS **não sai por data**: sai quando o
+ * dono decidir. Até lá, a alíquota é manual e pode ir a zero sem mudar a matriz. Quem vier
+ * pôr uma data de fim aqui está desfazendo essa decisão, não corrigindo um esquecimento.
+ *
+ * >>> CBS E IBS: VIGENTES DESDE 2026, COBRADOS DESDE 01/03/2027 <<<
+ *
+ * Desde 2026 eles são destacados no documento, como teste (`cobranca`); a cobrança começa em
+ * `INICIO_DA_COBRANCA_DA_REFORMA`. O IS só passa a existir nessa data.
  */
-const VIGENCIA: Readonly<Partial<Record<TributoFiscal, { ini: string | null; fim: string | null }>>> = {
+const VIGENCIA: Readonly<Partial<Record<TributoFiscal, { ini: string | null; fim: string | null; cobranca?: string }>>> = {
   ICMS: { ini: null, fim: '2032-12-31' },
   ISS: { ini: null, fim: '2032-12-31' },
-  PIS_COFINS: { ini: null, fim: '2026-12-31' },
+  PIS_COFINS: { ini: null, fim: null },
   IPI: { ini: null, fim: '2032-12-31' },
-  CBS: { ini: '2026-01-01', fim: null },
-  IBS: { ini: '2026-01-01', fim: null },
-  IS: { ini: '2027-01-01', fim: null },
+  CBS: { ini: '2026-01-01', fim: null, cobranca: INICIO_DA_COBRANCA_DA_REFORMA },
+  IBS: { ini: '2026-01-01', fim: null, cobranca: INICIO_DA_COBRANCA_DA_REFORMA },
+  IS: { ini: INICIO_DA_COBRANCA_DA_REFORMA, fim: null },
   ICMS_ST: { ini: null, fim: '2032-12-31' },
   DIFAL: { ini: null, fim: '2032-12-31' },
 }
@@ -232,6 +271,7 @@ function expande(linhas: Readonly<Partial<Record<TributoFiscal, Linha>>>): Reado
         credito: l.credito,
         vigenciaInicio: l.ini !== undefined ? l.ini : (vig ? vig.ini : null),
         vigenciaFim: l.fim !== undefined ? l.fim : (vig ? vig.fim : null),
+        cobrancaInicio: vig?.cobranca ?? null,
         ...(l.base ? { base: l.base } : {}),
         ...(l.etapa ? { etapa: l.etapa } : {}),
         ...(codigo === '?' || l.credito === 'NAO_DECIDIDO' ? { pendencia: l.pendencia } : {}),
@@ -524,6 +564,40 @@ export function colocacaoVigente(
     return c.vigenteHoje ?? 'INEXISTENTE'
   }
   return c.colocacao
+}
+
+/**
+ * A colocação **NA DATA DA OPERAÇÃO** — a vigente, recortada pelo eixo de vigência.
+ *
+ * - fora de `[vigenciaInicio, vigenciaFim]` → `INEXISTENTE`;
+ * - dentro da vigência, antes de `cobrancaInicio`, e com colocação → `SO_DESTAQUE`: o tributo
+ *   vai destacado no documento, como teste, e **não soma** ao total a pagar (CBS e IBS até
+ *   28/02/2027);
+ * - senão, `colocacaoVigente`.
+ *
+ * `SO_DESTAQUE` não é uma quinta colocação: é o estado da COBRANÇA naquela data, e só aparece
+ * aqui, onde a data entra. `colocacaoVigente`, que não recebe data, continua devolvendo o que
+ * devolvia — é ela que o motor e a decomposição leem hoje.
+ *
+ * A data é `AAAA-MM-DD`; outra forma é recusa com nome (`faltou-dado-recusa-nomeada.md`), nunca
+ * "hoje" por default.
+ */
+export function colocacaoNaData(
+  regime: TaxRegime,
+  segmento: CalcType,
+  tributo: TributoFiscal,
+  data: string,
+): Colocacao | 'SO_DESTAQUE' {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+    throw new Error(`colocacaoNaData: a data da operação precisa ser AAAA-MM-DD (recebido: "${data}")`)
+  }
+  const c = celulaDe(regime, segmento, tributo)
+  if (!c) return 'INEXISTENTE'
+  if (c.vigenciaInicio !== null && data < c.vigenciaInicio) return 'INEXISTENTE'
+  if (c.vigenciaFim !== null && data > c.vigenciaFim) return 'INEXISTENTE'
+  const colocacao = colocacaoVigente(regime, segmento, tributo)
+  if (colocacao !== 'INEXISTENTE' && c.cobrancaInicio !== null && data < c.cobrancaInicio) return 'SO_DESTAQUE'
+  return colocacao
 }
 
 /**

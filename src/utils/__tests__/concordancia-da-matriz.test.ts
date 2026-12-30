@@ -336,14 +336,16 @@ describe('e) IRPJ e CSLL: mesma colocação, etapas diferentes', () => {
   })
 
   it('o eixo de vigência existe e tem as datas da XIV.7, sem nenhum percentual', () => {
-    // A data muda COLOCAÇÃO, nunca alíquota. Afirmado nos dois extremos: o PIS/COFINS termina
-    // em 2026 (substituído pela CBS) e a CBS começa em 2026.
+    // A data muda COLOCAÇÃO, nunca alíquota. O PIS/COFINS não tem data de fim (decisão do dono
+    // do produto, 30/12/2026: "deixe o PIS e COFINS dentro, e remova essa regra que excluía o
+    // PIS e COFINS"), a CBS começa em 2026 e o IS em 01/03/2027 (Nota Conjunta RFB/CGIBS de
+    // 23/12/2026). Os casos por data estão em `vigencia-da-reforma-1-de-marco.test.ts`.
     const pc = celulaDe('LUCRO_REAL', 'INDUSTRIALIZACAO', 'PIS_COFINS')
-    expect(pc?.vigenciaFim).toBe('2026-12-31')
+    expect(pc?.vigenciaFim).toBeNull()
     const cbs = celulaDe('LUCRO_REAL', 'INDUSTRIALIZACAO', 'CBS')
     expect(cbs?.vigenciaInicio).toBe('2026-01-01')
     expect(cbs?.vigenciaFim).toBeNull()
     const is = celulaDe('LUCRO_REAL', 'INDUSTRIALIZACAO', 'IS')
-    expect(is?.vigenciaInicio).toBe('2027-01-01')
+    expect(is?.vigenciaInicio).toBe('2027-03-01')
   })
 })

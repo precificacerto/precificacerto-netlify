@@ -32,6 +32,7 @@ import type {
 } from '@/types/mrm'
 import { computeIvaDualFromBase } from '@/utils/iva-dual-outside'
 import { resolveIcmsComplementar } from '@/utils/icms-st-difal'
+import { INICIO_DA_COBRANCA_DA_REFORMA } from '@/utils/matriz-fiscal'
 
 interface ApplyAbsorptionInput {
   view: ConsolidatedView
@@ -52,7 +53,7 @@ interface ApplyAbsorptionInput {
   icms_compl_applies?: boolean
   /** Hierarquia completa do ICMS Complementar (substitui o binário quando presente). */
   icms_compl?: IcmsComplMotorInput
-  /** Data de vigência da operação (YYYY-MM-DD) — habilita IS na base do ICMS Compl. a partir de 2027. */
+  /** Data de vigência da operação (YYYY-MM-DD) — habilita IS na base do ICMS Compl. a partir de 01/03/2027. */
   effective_date?: string
   /**
    * ADENDO 25-A — perfil por fora POR PRODUTO. Quando presente, a Etapa 17 apura IS/IBS/CBS/IPI
@@ -331,9 +332,11 @@ export function applyAbsorptionPolicy(input: ApplyAbsorptionInput): ApplyAbsorpt
   pushLine('IPI', effRate(iva.ipiValue, iva.ipiBase, ipi_rate), iva.ipiBase, iva.ipiValue)
   // ICMS Complementar — hierarquia de ativação completa (documento oficial 2026-06-10):
   // destinatário (contribuinte?) + frete (CIF/FOB) + bloqueio ST/DIFAL + override. A alíquota é
-  // herdada (icms_rate) e a base é apurada com o IPI e o IS já calculados (IS só vigora >= 2027).
+  // herdada (icms_rate) e a base é apurada com o IPI e o IS já calculados. O IS só vigora a partir
+  // de `INICIO_DA_COBRANCA_DA_REFORMA` (01/03/2027, Nota Conjunta RFB/CGIBS de 23/12/2026; era
+  // 01/01/2027 antes do adiamento) — a data mora em `matriz-fiscal.ts`, e é lida de lá.
   // Quando `input.icms_compl` está ausente, mantém o comportamento legado binário (retrocompat).
-  const isVigente = (input.effective_date ?? '') >= '2027-01-01'
+  const isVigente = (input.effective_date ?? '') >= INICIO_DA_COBRANCA_DA_REFORMA
   const icmsCompl = input.icms_compl
     ? resolveIcmsComplementar({
         isContributor: input.icms_compl.is_contributor,
