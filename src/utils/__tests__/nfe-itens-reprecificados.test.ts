@@ -10,7 +10,7 @@
  *  - o item como a nota o lê: o vProd é o por dentro, e o XML com duas famílias valida no XSD (em `nfe-xsd.test.ts`).
  */
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
-import { familiasDaVenda, itemDaNota, reprecificarVenda, type ItemDaPrecificacaoGravado } from '@/utils/nfe/itens-reprecificados'
+import { AVISO_SEM_DECUPAGEM, familiasDaVenda, itemDaNota, reprecificarVenda, type ItemDaPrecificacaoGravado } from '@/utils/nfe/itens-reprecificados'
 import { montarRascunho } from '@/utils/nfe/rascunho-da-nfe'
 import { dados, ESCOLHAS_COMPLETAS, ITEM_ESQUADRIA } from './fixtures/nfe-rascunho-ficticio'
 import { ALUMINIO, PVC, linhaIa, precificar } from './fixtures/nfe-familias-ficticias'
@@ -65,7 +65,8 @@ describe('a venda com duas famílias (alumínio IA-7 e PVC IA-8) e desconto glob
 
     it('a diferença de 1 centavo do 1º degrau (4 casas) fecha no total da venda pelo maior resto', () => {
         const x = reprecificarVenda({ saleId: 'v1', valorFinal: 13333.34, linhas: LINHAS_DA_VENDA, precificacoes: new Map([[7, P7], [8, P8]]) })
-        expect(x.avisos).toEqual([])
+        // (sem a decupagem congelada, o único aviso é o dela, dito uma vez — `nfe-tributos-pela-decupagem.test.ts`)
+        expect(x.avisos).toEqual([AVISO_SEM_DECUPAGEM])
         expect(somaC(familiasDaVenda(x.itens).map((f) => f.valor))).toBe(1333334)
     })
 })

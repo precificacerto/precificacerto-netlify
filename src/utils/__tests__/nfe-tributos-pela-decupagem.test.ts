@@ -25,7 +25,7 @@ const RATES = { icms_pct: 17, pis_pct: 1.65, cofins_pct: 7.6, ipi_pct: 5, ibs_pc
 /** O congelado de cada família, como a venda o grava em `tax_breakdown.decomposition_input`. */
 const congelado = { isManual: false, isService: false, despesasOperacionaisPct: 0.2, costUnit: 4000, productiveLaborUnit: 500, commissionPct: 5, profitPct: 10, rtPct: 0, rates: RATES }
 const BRUTO = { a7: 9540, p8: 4240 }
-const DESCONTO = 1 - 13000 / (BRUTO.a7 + BRUTO.p8) // 5,66%: o total cai de 13.780,00 para 13.000,00
+const DESCONTO = 1 - 12900 / (BRUTO.a7 + BRUTO.p8) // 6,39%: o total cai de 13.780,00 para 12.900,00
 
 // ── a TELA DE ORÇAMENTOS (decupagem): o preço cheio e o desconto global
 const orcamento: BudgetDecompositionItem[] = [
@@ -35,7 +35,7 @@ const orcamento: BudgetDecompositionItem[] = [
 const decupagemDaTela = buildDecomposition(buildBudgetDecompositionInput({ items: orcamento, discountPct: DESCONTO, despesas: DESPESAS_DA_VENDA_GRAVADA, regime: 'LUCRO_REAL' }).input)
 
 // ── a VENDA: o 1º degrau gravado nas linhas, e o congelado em cada linha
-const [u7, u8] = distributeDiscountToItems([{ quantity: 1, unit_price: BRUTO.a7 }, { quantity: 1, unit_price: BRUTO.p8 }], 13000).map((x) => Number(x.unit_price))
+const [u7, u8] = distributeDiscountToItems([{ quantity: 1, unit_price: BRUTO.a7 }, { quantity: 1, unit_price: BRUTO.p8 }], 12900).map((x) => Number(x.unit_price))
 const linhasDaVenda = [linhaIa(7, 'si-a7', u7, 9000, 450), linhaIa(8, 'si-p8', u8, 4000, 200)]
 const linhasGravadas = [
     { id: 'si-a7', quantity: 1, unit_price: u7, products: { name: 'Esquadrias de alumínio', product_type: 'PRODUZIDO' }, tax_breakdown: { decomposition_input: { ...congelado, costUnit: 4000, productiveLaborUnit: 500 } } },
@@ -47,7 +47,7 @@ const params = buildBudgetDecompositionInput({ items: gravada.itens, discountPct
 const decupagem = tributosDaDecupagem(buildDecomposition(params.input), params.input.items.map((i) => i.id), new Map(gravada.itens.map((i) => [i.key, i.rates ?? null])))
 const P7 = precificar(ALUMINIO, 9000, 9540, { ibs: 9, cbs: 81, ipi: 450 })
 const P8 = precificar(PVC, 4000, 4240, { ibs: 4, cbs: 36, ipi: 200 })
-const rep = reprecificarVenda({ saleId: 'v1', valorFinal: 13000, linhas: linhasDaVenda, precificacoes: new Map([[7, P7], [8, P8]]), decupagem })
+const rep = reprecificarVenda({ saleId: 'v1', valorFinal: 12900, linhas: linhasDaVenda, precificacoes: new Map([[7, P7], [8, P8]]), decupagem })
 
 /** O valor e a base que a TELA de decupagem mostra para a coluna (o agrupamento), por linha do DRE. */
 function daTela(chave: string, k: number) {
@@ -79,12 +79,20 @@ describe('a decupagem da tela de Orçamentos = os itens do snapshot = a nota, po
 
     it('a nota com todos os itens leva os mesmos totais (vICMS, vIPI, vPIS + vCOFINS, vIBS, vCBS) que a decupagem soma nas duas colunas', () => {
         const itens = rep.itens.map((i) => itemDaNota(i, linhasDaVenda.find((l) => l.saleItemId === i.saleItemId)!, { saleId: 'v1', codigo: 'VD-1', nItemPed: i.nItemPed }))
-        const t = montarRascunho({ ...dados({ venda: { itens, valorFinal: null, parcelas: [] } }), origem: 'SELECAO' }, { indPres: 9, formaPagamento: 'PIX' }, '2026-12-30').rascunho.total
+        const nota = montarRascunho({ ...dados({ venda: { itens, valorFinal: null, parcelas: [] } }), origem: 'SELECAO' }, { indPres: 9, formaPagamento: 'PIX' }, '2026-12-30')
+        // base × alíquota fecha em cada tributo de cada item (a SEFAZ confere): nenhuma pendência
+        expect(nota.pendencias).toEqual([])
+        const t = nota.rascunho.total
         const soma = (chave: string) => daTela(chave, 0).valor + daTela(chave, 1).valor
         expect([cent(t.vICMS), cent(t.vIPI), cent(t.vPIS) + cent(t.vCOFINS), cent(t.vIBS ?? 0), cent(t.vCBS ?? 0)])
             .toEqual([soma('icms'), soma('por_fora_ipi'), soma('pis_cofins'), soma('por_fora_ibs'), soma('por_fora_cbs')])
         // e o valor dos produtos é a operação por dentro (P) da decupagem: receita pós-desconto menos o por fora
-        expect(cent(t.vProd)).toBe(cent(decupagemDaTela.rows.find((x) => x.key === 'operacao_por_dentro')!.perItem.reduce((s, v) => s + v, 0)))
+        // ao centavo, linha por linha como a tela imprime: a receita de produtos da coluna menos cada tributo por fora dela (a linha P impressa
+        // pode diferir 1 centavo da própria conta da tela — 3.969,23 − 2,74 − 24,63 − 187,71 = 3.754,15, e a tela imprime 3.754,16 —; a nota
+        // fecha com a receita: vProd + o por fora = o agrupamento)
+        const linhaDa = (k: string) => decupagemDaTela.rows.find((x) => x.key === k)!
+        const esperado = [0, 1].reduce((s, k) => s + cent(linhaDa('receita_produtos').perItem[k]) - ['ibs', 'cbs', 'is', 'ipi'].reduce((s2, x) => s2 + cent(-linhaDa(`por_fora_${x}`).perItem[k]), 0), 0)
+        expect(cent(t.vProd)).toBe(esperado)
     })
 
     it('a base do ICMS de cada item é a receita PÓS-DESCONTO do item (a regra da decupagem: o total geral do item), não a base de antes do desconto', () => {
@@ -93,14 +101,15 @@ describe('a decupagem da tela de Orçamentos = os itens do snapshot = a nota, po
             expect(Math.abs(cent(icms.base) - cent(i.valorTotalComPorFora))).toBeLessThanOrEqual(1)
             expect(icms.base).toBeLessThanOrEqual(i.valorTotalComPorFora + 0.01)
         }
-        // antes (rodada 1): a base vinha da linha gravada, de ANTES do desconto (9.000 para a família de 8.490,57)
-        expect(doSnapshot('IA-7', 'ICMS').base).toBeLessThan(900000)
+        // a base da família é a receita pós-desconto da coluna (8.930,62), não a da linha gravada de ANTES do desconto (9.000,00, a rodada 1)
+        expect(doSnapshot('IA-7', 'ICMS').base).toBe(cent(u7))
+        expect(cent(u7)).toBeLessThan(900000)
     })
 })
 
 describe('sem a decupagem congelada (a venda anterior ao congelamento)', () => {
     it('os tributos ficam os gravados na linha (sem recalcular), e o aviso diz isso', () => {
-        const semDecupagem = reprecificarVenda({ saleId: 'v1', valorFinal: 13000, linhas: linhasDaVenda, precificacoes: new Map([[7, P7], [8, P8]]) })
+        const semDecupagem = reprecificarVenda({ saleId: 'v1', valorFinal: 12900, linhas: linhasDaVenda, precificacoes: new Map([[7, P7], [8, P8]]) })
         expect(semDecupagem.avisos).toContain('a venda não tem a decupagem congelada (anterior ao congelamento da decomposição): os tributos dos itens são os gravados na linha, repartidos, sem o recálculo pós-desconto')
         expect(doSnapshot('IA-7', 'ICMS')).not.toEqual({ valor: semDecupagem.itens.filter((i) => i.familia.codigo === 'IA-7').reduce((s, i) => s + cent(i.tributosPorDentro!.find((t) => t.type === 'ICMS')!.amount), 0), base: 0 })
     })

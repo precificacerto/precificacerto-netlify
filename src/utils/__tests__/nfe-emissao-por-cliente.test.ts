@@ -16,6 +16,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { ALUMINIO, PVC, linhaIa, precificar } from './fixtures/nfe-familias-ficticias'
+import { AVISO_SEM_DECUPAGEM } from '@/utils/nfe/itens-reprecificados'
 
 type Linha = Record<string, unknown>
 const T = '20e08592-0000-4000-8000-000000000001'
@@ -199,6 +200,37 @@ describe('a efetivação grava os itens reprecificados (fato histórico)', () =>
         estado.escritas = []
         expect((await chamar(rotaGravar, 'POST', { saleId: V1 })).status).toBe(404)
         expect(estado.escritas).toEqual([])
+    })
+})
+
+describe('rodada 2: os tributos dos itens pela decupagem congelada na venda (o recálculo pós-desconto)', () => {
+    const RATES = { icms_pct: 17, pis_pct: 1.65, cofins_pct: 7.6, ipi_pct: 0, ibs_pct: 0.1, cbs_pct: 0.9, is_pct: 0 }
+    const congelar = () => {
+        for (const [id, custo] of [['si-a7', 4000], ['si-p8', 2000]] as const) {
+            const l = estado.db.sale_items.find((x) => x.id === id)!
+            l.tax_breakdown = { ...(l.tax_breakdown as Linha), decomposition_input: { isManual: false, isService: false, despesasOperacionaisPct: 0.2, costUnit: custo, productiveLaborUnit: 0, commissionPct: 5, profitPct: 10, rtPct: 0, rates: RATES } }
+        }
+    }
+
+    it('com a decupagem congelada, a gravação leva o ICMS sobre a receita PÓS-DESCONTO de cada família (Σ base = a linha da venda), sem o aviso de "sem decupagem"', async () => {
+        congelar()
+        const r = await chamar(rotaGravar, 'POST', { saleId: V1 })
+        expect(r.corpo.avisos as string[]).not.toContain(AVISO_SEM_DECUPAGEM)
+        const icms = (fam: string) => estado.db.sale_item_reprecificado.filter((l) => l.familia_codigo === fam)
+            .reduce((s, l) => s + cent(Number((l.tributos_por_dentro as Linha[]).find((t) => t.type === 'ICMS')!.base)), 0)
+        expect([icms('IA-7'), icms('IA-8')]).toEqual(FAMILIAS.map(cent))
+        // sem o congelado, a base era a da linha gravada, de antes do desconto (a interna de 9.876,54)
+        expect(icms('IA-7')).not.toBe(cent(INTERNA7))
+    })
+
+    it('sem a decupagem congelada (venda anterior), o aviso nomeado; no Simples híbrido, o aviso dele (sem recalcular)', async () => {
+        const a = await chamar(rotaGravar, 'POST', { saleId: V1 })
+        expect(a.corpo.avisos as string[]).toContain(AVISO_SEM_DECUPAGEM)
+        estado.db.sale_item_reprecificado = []
+        congelar()
+        estado.db.tenant_settings[0].tax_regime = 'SIMPLES_HIBRIDO'
+        const b = await chamar(rotaGravar, 'POST', { saleId: V1 })
+        expect((b.corpo.avisos as string[])[0]).toMatch(/^Simples híbrido: a dedução da base do IBS\/CBS/)
     })
 })
 

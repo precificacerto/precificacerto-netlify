@@ -9,9 +9,9 @@ R = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(R / 'scripts/harness'))
 from trecho_unico import exigir_trecho_unico  # noqa: E402
 T = 'src/utils/__tests__/'
-UN = [T+'nfe-itens-reprecificados.test.ts']; RO = [T+'nfe-emissao-por-cliente.test.ts']; TE = [T+'nfe-emissao-por-cliente-tela.test.tsx']; XS = [T+'nfe-xsd.test.ts']; NR = [T+'nfe-rotas.test.ts']
+UN = [T+'nfe-itens-reprecificados.test.ts']; RO = [T+'nfe-emissao-por-cliente.test.ts']; DC = [T+'nfe-tributos-pela-decupagem.test.ts']; TE = [T+'nfe-emissao-por-cliente-tela.test.tsx']; XS = [T+'nfe-xsd.test.ts']; NR = [T+'nfe-rotas.test.ts']
 IR = 'src/utils/nfe/itens-reprecificados.ts'; SV = 'src/lib/nfe/nfe-servidor.ts'; IS = 'src/lib/nfe/itens-reprecificados-servidor.ts'; RA = 'src/utils/nfe/rascunho-da-nfe.ts'
-X = 'src/utils/nfe/xml-da-nfe.ts'; VA = 'src/utils/nfe/validacao-da-nfe.ts'; GR = 'src/pages/api/fiscal/nfe/itens-reprecificados.ts'; EC = 'src/page-parts/fiscal/emissao-por-cliente.component.tsx'
+X = 'src/utils/nfe/xml-da-nfe.ts'; VA = 'src/utils/nfe/validacao-da-nfe.ts'; GR = 'src/pages/api/fiscal/nfe/itens-reprecificados.ts'; EC = 'src/page-parts/fiscal/emissao-por-cliente.component.tsx'; DG = 'src/utils/decomposicao-da-venda-gravada.ts'
 M = [
  ('C1 o 1º degrau sem fechar no total da venda', IR, UN, "if (dif !== 0 && Math.abs(dif) <= linhas.length && brutos.every((b) => b >= 0) && soma > 0) familias = repartirCentavos(alvo, brutos)", "if (false) familias = repartirCentavos(alvo, brutos)"),
  ('C2 a diferença grande do 1º degrau calada', IR, UN, "else if (dif !== 0 && linhas.some(", "else if (false && linhas.some("),
@@ -29,6 +29,17 @@ M = [
  ('C14 o valor da família sem o por fora', IR, UN+RO, "g.itens.push(it); g.valor = r(c(g.valor) + c(it.origem === 'PRECIFICACAO' ? it.valorTotalComPorFora : it.valorTotal))", "g.itens.push(it); g.valor = r(c(g.valor) + c(it.valorTotal))"),
  ('C15 o item da nota sem o pedido', IR, UN+RO+XS, "        pedido: { saleId: pedido.saleId, codigo: pedido.codigo, nItemPed: pedido.nItemPed },", ""),
  ('C16 o por fora sem base entra como zero', IR, UN, "    const fora = (it.tributosPorFora ?? []).filter((t) => t.base !== null && t.rate_pct !== null)", "    const fora = (it.tributosPorFora ?? [])"),
+ ('D1 a decupagem ignorada (os tributos de antes do desconto)', IR, DC+RO, "        const dec = e.decupagem?.get(l.saleItemId) ?? null", "        const dec = null as TributosDaFamilia | null"),
+ ('D2 o PIS/COFINS da decupagem sem abrir em PIS e COFINS', IR, DC, "        if (pc && (pc.pctPerItem[k] ?? 0) > 0 && pis > 0 && cofins > 0) {", "        if (false) {"),
+ ('D3 o PIS e o COFINS com a alíquota somada', IR, DC, "rate_pct: pc.pctPerItem[k] * pis / (pis + cofins),", "rate_pct: pc.pctPerItem[k],"),
+ ('D4 o por fora pelo peso de cada tributo (bases diferentes do IBS e da CBS)', IR, DC, "                const w = totais\n", "                const w = its.map((i, j) => (t.type === 'CBS' ? gDentro[j] : gTotal[j]))\n"),
+ ('D5 o vProd sem tirar o por fora da decupagem', IR, DC, "            dentro = totais.map((t, j) => t - fora[j])", "            dentro = totais.map((t) => t)"),
+ ('D6 o ICMS da decupagem pelo por dentro do item', IR, DC, "            trDentro = repartirTributos(dec.porDentro, totais)", "            trDentro = repartirTributos(dec.porDentro, totais.map((t, j) => (j === 0 ? t * 2 : t)))"),
+ ('D7 a linha comum sem a decupagem', IR, DC, "if (numero === null) { itens.push(dec ? itemDaLinhaPelaDecupagem(", "if (numero === null) { itens.push(false ? itemDaLinhaPelaDecupagem("),
+ ('D8 sem o aviso de sem decupagem', IR, DC+UN, "    if (semDecupagem) avisos.push(AVISO_SEM_DECUPAGEM)", ""),
+ ('D9 o servidor não monta a decupagem', IS, RO, "    const { decupagem, aviso } = await decupagemDaVenda(tenantId, brutas)", "    const { decupagem, aviso } = { decupagem: null, aviso: null as string | null }"),
+ ('D10 o híbrido recalculado sem a dedução', IS, RO, "    if (regime === 'SIMPLES_HIBRIDO') return {", "    if (false) return {"),
+ ('D11 a venda gravada com item sem o congelado entra', DG, [T+'a-decomposicao-na-venda-gravada.test.ts'], "    if (congelados.some((c: any) => c == null)) return { estado: 'ANTERIOR_AO_CONGELAMENTO' }", ""),
  ('G1 gravar de novo regrava', IS, RO, "    if (ja.length) { const its = ja.map(itemDaLinhaGravada); return { jaGravado: true,", "    if (false) { const its = ja.map(itemDaLinhaGravada); return { jaGravado: true,"),
  ('G2 a venda de outra empresa', IS, RO, "        .eq('tenant_id', tenantId).eq('id', saleId).maybeSingle()) as Record<string, unknown> | null\n    // a venda de outra empresa", "        .eq('id', saleId).maybeSingle()) as Record<string, unknown> | null\n    // a venda de outra empresa"),
  ('G3 o calculado agora sem o aviso', IS, RO+NR, "avisos: temFamilia ? [AVISO_CALCULADO_AGORA, ...c.avisos] : c.avisos, gravado: false }", "avisos: c.avisos, gravado: false }"),

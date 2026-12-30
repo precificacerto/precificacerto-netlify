@@ -11,7 +11,10 @@
 import { SELECT_DO_PRODUTO_FISCAL, comCategoriaSePuder, produtoFiscalDaLinha } from '@/lib/fiscal/cadastro-fiscal-servidor'
 import { ehEstruturaAusente } from '@/utils/pcp/datas-do-pcp'
 import { numeroDaPrecificacao } from '@/utils/nfe/itens-do-orcamento-ia'
-import { reprecificarVenda, type ItemDaPrecificacaoGravado, type ItemReprecificado, type TributoPorFora } from '@/utils/nfe/itens-reprecificados'
+import { reprecificarVenda, tributosDaDecupagem, type ItemDaPrecificacaoGravado, type ItemReprecificado, type TributoPorFora, type TributosDaFamilia } from '@/utils/nfe/itens-reprecificados'
+import { buildBudgetDecompositionInput } from '@/utils/budget-decomposition-input'
+import { buildDecomposition } from '@/utils/decomposition-dre'
+import { DESPESAS_DA_VENDA_GRAVADA, itensDaVendaGravada } from '@/utils/decomposicao-da-venda-gravada'
 import type { ItemLido, ProdutoFiscal, TributoGravado } from '@/utils/nfe/rascunho-da-nfe'
 import { AVISO_NOTA_POR_CLIENTE_SEM_ESTRUTURA, NfeSemEstrutura, RecusaDaNfe, conferir, db, numeroOuNulo, texto } from './banco-da-nfe'
 
@@ -31,7 +34,7 @@ function tributosDoBreakdown(tb: unknown): TributoGravado[] | null {
 }
 
 /** O cabeçalho da venda e as linhas como a nota as lê (o produto com a classificação efetiva, a mesma do 0200 do SPED). */
-export async function lerLinhasDaVenda(tenantId: string, saleId: string): Promise<{ cabecalho: CabecalhoDaVenda; linhas: ItemLido[] }> {
+export async function lerLinhasDaVenda(tenantId: string, saleId: string): Promise<{ cabecalho: CabecalhoDaVenda; linhas: ItemLido[]; brutas: Array<Record<string, unknown>> }> {
     const s = conferir('sales', await db().from('sales')
         .select('id, sale_code, sale_date, created_at, status, final_value, payment_method, freight_mode, customer_id')
         .eq('tenant_id', tenantId).eq('id', saleId).maybeSingle()) as Record<string, unknown> | null
@@ -56,7 +59,27 @@ export async function lerLinhasDaVenda(tenantId: string, saleId: string): Promis
             formaPagamento: texto(s.payment_method), modoFrete: texto(s.freight_mode), customerId: texto(s.customer_id),
         },
         linhas,
+        brutas: itens ?? [],
     }
+}
+
+/**
+ * A DECUPAGEM DA VENDA (rodada 2, dono do produto, 30/12/2026): a MESMA decomposição que a tela da venda monta do `decomposition_input`
+ * congelado em cada item (`itensDaVendaGravada` → `buildBudgetDecompositionInput` → `buildDecomposition`), com o regime da empresa; dela saem
+ * os tributos pós-desconto de cada agrupamento (`tributosDaDecupagem`). Nula quando a venda é anterior ao congelamento (algum item sem o
+ * congelado) ou no Simples híbrido (a dedução da base do IBS/CBS vem do anexo e do RBT12 do tenant, que a tela lê do motor e o servidor não
+ * tem: recalcular sem ela seria outro número — `faltou-dado-recusa-nomeada.md`).
+ */
+async function decupagemDaVenda(tenantId: string, brutas: Array<Record<string, unknown>>): Promise<{ decupagem: Map<string, TributosDaFamilia> | null; aviso: string | null }> {
+    const g = itensDaVendaGravada(brutas)
+    if (g.estado !== 'CONGELADA') return { decupagem: null, aviso: null }
+    const ts = await db().from('tenant_settings').select('tax_regime').eq('tenant_id', tenantId).maybeSingle()
+    const regime = ts.error ? null : texto((ts.data ?? {}).tax_regime)
+    if (regime === 'SIMPLES_HIBRIDO') return { decupagem: null, aviso: 'Simples híbrido: a dedução da base do IBS/CBS (anexo e RBT12) não está no servidor; os tributos dos itens são os gravados na linha, sem o recálculo pós-desconto' }
+    const params = buildBudgetDecompositionInput({ items: g.itens, discountPct: 0, despesas: DESPESAS_DA_VENDA_GRAVADA, regime })
+    if (params.isEmpty) return { decupagem: null, aviso: null }
+    const resultado = buildDecomposition(params.input)
+    return { decupagem: tributosDaDecupagem(resultado, params.input.items.map((i) => i.id), new Map(g.itens.map((i) => [i.key, i.rates ?? null]))), aviso: null }
 }
 
 /** Os itens gravados de cada precificação `IA-<n>` citada nas linhas (sem os removidos); nulo = não achada nesta empresa (ou sem a seção). */
@@ -130,10 +153,11 @@ async function lerGravados(tenantId: string, saleId: string): Promise<ItemReprec
 
 /** Calcula a reprecificação da venda como ela está hoje (a regra pura sobre a venda e a Precificação lidas agora). */
 async function calcular(tenantId: string, saleId: string) {
-    const { cabecalho, linhas } = await lerLinhasDaVenda(tenantId, saleId)
+    const { cabecalho, linhas, brutas } = await lerLinhasDaVenda(tenantId, saleId)
     const precificacoes = await lerPrecificacoes(tenantId, linhas)
-    const r = reprecificarVenda({ saleId, valorFinal: cabecalho.valorFinal, linhas, precificacoes })
-    return { cabecalho, linhas, ...r }
+    const { decupagem, aviso } = await decupagemDaVenda(tenantId, brutas)
+    const r = reprecificarVenda({ saleId, valorFinal: cabecalho.valorFinal, linhas, precificacoes, decupagem })
+    return { cabecalho, linhas, ...r, avisos: aviso ? [aviso, ...r.avisos] : r.avisos }
 }
 
 export async function reprecificacaoDaVenda(tenantId: string, saleId: string): Promise<ReprecificacaoLida> {

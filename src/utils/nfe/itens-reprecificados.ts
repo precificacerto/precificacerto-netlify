@@ -100,8 +100,51 @@ export type EntradaDaReprecificacao = {
 /** Os tributos de um agrupamento (uma coluna da decupagem), pós-desconto: base, alíquota e valor de cada um. */
 export type TributosDaFamilia = { porDentro: TributoGravado[]; porFora: TributoPorFora[] }
 
-/** (rodada 2, stub do teste vermelho) */
-export function tributosDaDecupagem(_r: unknown, _ids: readonly string[], _rates: ReadonlyMap<string, unknown>): Map<string, TributosDaFamilia> { return new Map() }
+/**
+ * OS TRIBUTOS PÓS-DESCONTO DE CADA AGRUPAMENTO PELA REGRA DA DECUPAGEM (dono do produto, 30/12/2026, rodada 2 do #654: "após o desconto é
+ * OBRIGATÓRIO recalcular o ICMS, o PIS e COFINS e todos os outros impostos, porque muda a base de cálculo; é só respeitar a regra que já existe
+ * lá na decupagem"). Lê as linhas que a MESMA função da tela produz (`buildDecomposition`, R15–R20 de `cascata-lucro-real.md`) — nenhuma
+ * conta de imposto aqui (`copia-divergente.md`):
+ *  - ICMS e ISS: o valor da coluna, a base (a receita de produtos pós-desconto) e a alíquota do item (`pctPerItem`);
+ *  - PIS/COFINS: a decupagem tem UMA linha (a nominal somada, sobre `P − ICMS − ISS`); a NF-e pede as duas, então o valor se reparte pelas
+ *    alíquotas cadastradas do item (`rates.pis_pct` e `cofins_pct`), com a mesma base; sem elas, a linha não se abre (ausente, com o aviso);
+ *  - IBS, CBS, IS e IPI: o valor da coluna, a base do código 4 (`basePerItem`) e a alíquota efetiva, quando a construção as trouxe; sem
+ *    elas, base e alíquota ficam ausentes (a nota pede à mão), nunca um par derivado.
+ * `ids` é paralelo às colunas (`input.items[k].id`); `rates`, as alíquotas de cada coluna.
+ */
+export function tributosDaDecupagem(
+    resultado: { rows: ReadonlyArray<{ key: string; perItem: number[]; basePerItem: number[]; pctPerItem: number[] }> },
+    ids: readonly string[],
+    rates: ReadonlyMap<string, { pis_pct?: number | null; cofins_pct?: number | null } | null>,
+): Map<string, TributosDaFamilia> {
+    const linha = (k: string) => resultado.rows.find((x) => x.key === k) ?? null
+    const out = new Map<string, TributosDaFamilia>()
+    ids.forEach((id, k) => {
+        const porDentro: TributoGravado[] = []
+        for (const [chave, tipo] of [['icms', 'ICMS'], ['iss', 'ISS']] as const) {
+            const l = linha(chave)
+            if (l && (l.pctPerItem[k] ?? 0) > 0) porDentro.push({ type: tipo, base: r(c(l.basePerItem[k])), rate_pct: l.pctPerItem[k], amount: r(c(-l.perItem[k])) })
+        }
+        const pc = linha('pis_cofins')
+        const rt = rates.get(id) ?? null
+        const pis = Number(rt?.pis_pct) || 0, cofins = Number(rt?.cofins_pct) || 0
+        if (pc && (pc.pctPerItem[k] ?? 0) > 0 && pis > 0 && cofins > 0) {
+            const pesos = [Math.round(pis * 1e6), Math.round(cofins * 1e6)]
+            const [vp, vc] = repartirCentavos(c(-pc.perItem[k]), pesos)
+            const base = r(c(pc.basePerItem[k]))
+            porDentro.push({ type: 'PIS', base, rate_pct: pc.pctPerItem[k] * pis / (pis + cofins), amount: r(vp) })
+            porDentro.push({ type: 'COFINS', base, rate_pct: pc.pctPerItem[k] * cofins / (pis + cofins), amount: r(vc) })
+        }
+        const porFora: TributoPorFora[] = []
+        for (const t of ['ibs', 'cbs', 'is', 'ipi'] as const) {
+            const l = linha(`por_fora_${t}`)
+            if (!l || c(-l.perItem[k]) === 0) continue
+            porFora.push({ type: t.toUpperCase(), base: l.basePerItem.length ? r(c(l.basePerItem[k])) : null, rate_pct: l.pctPerItem.length ? l.pctPerItem[k] : null, amount: r(c(-l.perItem[k])) })
+        }
+        out.set(id, { porDentro, porFora })
+    })
+    return out
+}
 
 export type Reprecificacao = { itens: ItemReprecificado[]; avisos: string[] }
 
@@ -147,6 +190,19 @@ function itemDaLinha(l: ItemLido, familia: ItemReprecificado['familia'], valorCe
     }
 }
 
+/** A linha como UM item, com os tributos pós-desconto da decupagem: o por dentro é o valor da linha menos o por fora da coluna. */
+function itemDaLinhaPelaDecupagem(l: ItemLido, familia: ItemReprecificado['familia'], valorCent: number, origem: OrigemDoItem, nItemPed: number, avisos: string[], dec: TributosDaFamilia): ItemReprecificado {
+    const fora = dec.porFora.reduce((s, t) => s + c(t.amount), 0)
+    const dentro = valorCent - fora
+    return {
+        chave: l.saleItemId, saleItemId: l.saleItemId, familia, itemOrdem: null,
+        codigo: l.produto?.codigo ?? null, descricao: l.produto?.nome ?? l.descricaoManual ?? '—', quantidade: l.quantidade, unidade: l.produto?.unidade ?? null,
+        valorUnitarioAntes: null, fator: null, valorUnitario: r10(r(dentro) / l.quantidade), valorTotal: r(dentro), desconto: null, frete: l.frete, outras: l.outras,
+        tributosPorDentro: dec.porDentro.map((t) => ({ ...t })), tributosPorFora: dec.porFora.map((t) => ({ ...t })),
+        valorPorFora: r(fora), valorTotalComPorFora: r(valorCent), origem, servico: !!l.serviceId, nItemPed, avisos,
+    }
+}
+
 /** Reparte cada linha de tributo (base e valor) pelos pesos; a alíquota fica. */
 function repartirTributos(linhas: readonly TributoGravado[] | null, pesos: readonly number[]): Array<TributoGravado[] | null> {
     if (linhas === null) return pesos.map((): TributoGravado[] | null => null)
@@ -171,16 +227,19 @@ export function reprecificarVenda(e: EntradaDaReprecificacao): Reprecificacao {
 
     const itens: ItemReprecificado[] = []
     let n = 0
+    let semDecupagem = false
     linhas.forEach((l, k) => {
         const familia = { codigo: l.produto?.codigo ?? null, descricao: l.produto?.nome ?? l.descricaoManual ?? '—', ordem: k + 1 }
         const V = familias[k]
         const numero = l.serviceId ? null : numeroDaPrecificacao(l.produto?.codigo)
-        if (numero === null) { itens.push(itemDaLinha(l, familia, V, 'LINHA', ++n, [])); return }
+        const dec = e.decupagem?.get(l.saleItemId) ?? null
+        if (numero === null) { itens.push(dec ? itemDaLinhaPelaDecupagem(l, familia, V, 'LINHA', ++n, [], dec) : itemDaLinha(l, familia, V, 'LINHA', ++n, [])); return }
         const gravados = e.precificacoes.get(numero)
         const falta = faltaNaPrecificacao(numero, gravados)
         if (falta) {
             const foraNaLinha = (l.tributos ?? []).filter((t) => (t.type === 'IPI' || t.type === 'IS') && c(t.amount) > 0)
             const dobra = foraNaLinha.length ? [`a linha inteira IA-${numero} leva os tributos por fora que a venda gravou (${foraNaLinha.map((t) => t.type).join(', ')}); confira na nota se o preço da linha já os contém (o IPI não pode contar duas vezes)`] : []
+            if (dec) { avisos.push(falta); itens.push(itemDaLinhaPelaDecupagem(l, familia, V, 'LINHA_INTEIRA', ++n, [falta], dec)); return }
             avisos.push(falta, ...dobra); itens.push(itemDaLinha(l, familia, V, 'LINHA_INTEIRA', ++n, [falta, ...dobra])); return
         }
         const its = gravados as readonly ItemDaPrecificacaoGravado[]
@@ -192,7 +251,7 @@ export function reprecificarVenda(e: EntradaDaReprecificacao): Reprecificacao {
         // (o IBS/CBS não soma no vNF de 2026; o que dobraria a nota é o IPI, e o IS)
         const somaNoTotal = (foraDaLinha ?? []).filter((t) => (t.type === 'IPI' || t.type === 'IS') && c(t.amount) > 0)
         const foraGravadoNaLinha = somaNoTotal.reduce((s, t) => s + c(t.amount), 0)
-        if (foraGravadoNaLinha > 0) avisosDaFamilia.push(`a linha ${nome} gravou ${reais(foraGravadoNaLinha)} de tributos por fora (${somaNoTotal.map((t) => t.type).join(', ')}) por cima do preço; o preço da Precificação já contém o por fora, então os itens levam o por fora da Precificação e o da linha não é somado de novo (o IPI não dobra)`)
+        if (foraGravadoNaLinha > 0 && !dec) avisosDaFamilia.push(`a linha ${nome} gravou ${reais(foraGravadoNaLinha)} de tributos por fora (${somaNoTotal.map((t) => t.type).join(', ')}) por cima do preço; o preço da Precificação já contém o por fora, então os itens levam o por fora da Precificação e o da linha não é somado de novo (o IPI não dobra)`)
 
         // ── 2º degrau: a família entre os itens, pelo total gravado de cada um
         const gDentro = its.map((i) => c(i.valor_por_dentro as number))
@@ -202,15 +261,35 @@ export function reprecificarVenda(e: EntradaDaReprecificacao): Reprecificacao {
         const totais = repartirCentavos(V, gTotal)
         const fator = Math.round((V / (somaGravada * Q)) * 1e8) / 1e8
         // ── 3º: dentro × fora em cada item; o por fora entre IBS, CBS, IS e IPI
-        const partes = totais.map((t, j) => repartirCentavos(t, [gDentro[j], gFora[j]]))
-        const dentro = partes.map((p) => p[0])
-        const fora = partes.map((p) => p[1])
-        // ── os por dentro da linha (ICMS, PIS, COFINS) repartidos pelo por dentro de cada item
-        const trDentro = repartirTributos(dentroDaLinha, dentro)
+        const TIPOS = ['IBS', 'CBS', 'IS', 'IPI'] as const
+        let dentro: number[], fora: number[], trDentro: Array<TributoGravado[] | null>
+        let foraPelaDecupagem: Array<Record<string, { v: number; base: number | null; rate: number | null }>> | null = null
+        if (dec) {
+            // PELA DECUPAGEM: cada tributo da coluna (pós-desconto), por dentro e por fora, base e valor, se reparte pelo TOTAL pós-desconto de
+            // cada item — a mesma conta da decupagem aplicada ao item: na família as alíquotas são as do produto, e cada base é linear na receita
+            // (o ICMS sobre ela; o PIS/COFINS sobre P − ICMS; o IBS/CBS sobre a base do código 4). Um peso só para todos: o IBS e a CBS, com a
+            // mesma base na coluna, ficam com a mesma base em cada item (a NF-e tem uma só), e base × alíquota fecha. O por dentro do item (o
+            // vProd) é o total menos o por fora
+            foraPelaDecupagem = its.map(() => ({}))
+            for (const t of dec.porFora) {
+                const w = totais
+                const vs = repartirCentavos(c(t.amount), w)
+                const bs = t.base === null ? null : repartirCentavos(c(t.base), w)
+                its.forEach((_, j) => { (foraPelaDecupagem as Array<Record<string, { v: number; base: number | null; rate: number | null }>>)[j][t.type] = { v: vs[j], base: bs ? bs[j] : null, rate: t.rate_pct } })
+            }
+            fora = foraPelaDecupagem.map((x) => Object.values(x).reduce((s2, y) => s2 + y.v, 0))
+            dentro = totais.map((t, j) => t - fora[j])
+            trDentro = repartirTributos(dec.porDentro, totais)
+        } else {
+            const partes = totais.map((t, j) => repartirCentavos(t, [gDentro[j], gFora[j]]))
+            dentro = partes.map((p) => p[0])
+            fora = partes.map((p) => p[1])
+            // ── os por dentro da linha (ICMS, PIS, COFINS) repartidos pelo por dentro de cada item
+            trDentro = repartirTributos(dentroDaLinha, dentro)
+        }
         const frete = l.frete === null ? null : repartirCentavos(c(l.frete), totais)
         const outras = l.outras === null ? null : repartirCentavos(c(l.outras), totais)
         // o por fora de cada item, por tributo (centavos): o total por fora do item repartido como a Precificação gravou
-        const TIPOS = ['IBS', 'CBS', 'IS', 'IPI'] as const
         const valoresFora: Array<Record<string, number> | null> = its.map((i, j) => {
             if (fora[j] === 0) return {}
             if (!i.porFora || i.porFora.ibs + i.porFora.cbs + i.porFora.is + i.porFora.ipi <= 0) return null
@@ -232,7 +311,10 @@ export function reprecificarVenda(e: EntradaDaReprecificacao): Reprecificacao {
             const avisosDoItem: string[] = []
             let porFora: TributoPorFora[] | null = null
             const vf = valoresFora[j]
-            if (vf) {
+            if (foraPelaDecupagem) {
+                const fd = foraPelaDecupagem[j]
+                porFora = TIPOS.filter((t) => fd[t] && fd[t].v > 0).map((tipo) => ({ type: tipo, base: fd[tipo].base === null ? null : r(fd[tipo].base as number), rate_pct: fd[tipo].rate, amount: r(fd[tipo].v) }))
+            } else if (vf) {
                 porFora = TIPOS.filter((t) => (vf[t] ?? 0) > 0).map((tipo) => {
                     const b = baseFora.get(tipo)
                     return { type: tipo, base: b ? r(b.bases[j]) : null, rate_pct: b ? b.rate : null, amount: r(vf[tipo]) }
@@ -255,10 +337,15 @@ export function reprecificarVenda(e: EntradaDaReprecificacao): Reprecificacao {
         })
         avisos.push(...avisosDaFamilia)
         if (semDetalhe) avisos.push(`${semDetalhe} item(ns) de ${nome} sem o detalhe do por fora: informe os tributos por fora à mão na nota`)
-        if (dentroDaLinha === null) avisos.push(`a linha ${nome} não tem a formação de preço gravada (tax_breakdown): os itens vão sem ICMS, PIS e COFINS lidos`)
+        if (!dec) semDecupagem = true
+        if (dentroDaLinha === null && !dec) avisos.push(`a linha ${nome} não tem a formação de preço gravada (tax_breakdown): os itens vão sem ICMS, PIS e COFINS lidos`)
     })
+    // a família da Precificação sem a decupagem congelada: os tributos não se recalculam (não há a regra da tela para reaplicar) — dito uma vez
+    if (semDecupagem) avisos.push(AVISO_SEM_DECUPAGEM)
     return { itens, avisos }
 }
+
+export const AVISO_SEM_DECUPAGEM = 'a venda não tem a decupagem congelada (anterior ao congelamento da decomposição): os tributos dos itens são os gravados na linha, repartidos, sem o recálculo pós-desconto'
 
 export type ReferenciaDoPedido = { saleId: string; codigo: string | null; nItemPed: number }
 
