@@ -698,9 +698,9 @@ function decisaoDoPadrao(item: ItemDoLevantamento, abertura_: Abertura | null, t
     // A FAMÍLIA DITA NA LINHA DO ITEM (30/12/2026): "PORTA INTERNA", "ALUMÍNIO", "PVC" — só as candidatas dela (`familiasDitas`)
     const daFamiliaDita = familiasDitas(texto, candidatos)
     if (daFamiliaDita !== null) {
-        candidatos = candidatos.filter((c) => daFamiliaDita.has(c.familia))
         doCaminho = doCaminho.filter((c) => daFamiliaDita.has(c.familia))
-        familia = familiaNaFrase(candidatos)
+        // a frase da falta diz o catálogo da família dita ("no catálogo de alumínio")
+        familia = familiaNaFrase(candidatos.filter((c) => daFamiliaDita.has(c.familia)))
     }
     let ditos = atributosDitos(texto)
     // o fixo dito junto de outra abertura virou a bandeira: ela é FIXA (30/12/2026)

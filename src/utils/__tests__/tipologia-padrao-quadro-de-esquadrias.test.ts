@@ -75,6 +75,13 @@ describe('a família dita na linha da ficha (material ou categoria) restringe as
         expect(familiasDitas('janela de correr 1,50 x 1,20', candidatos)).toBeNull()
         // o material que a conta não tem não restringe nada (a regra de antes)
         expect(familiasDitas('porta de aço', candidatos)).toBeNull()
+        // dois materiais na mesma linha se contradizem: nada se restringe
+        expect(familiasDitas('janela de correr alumínio ou pvc', candidatos)).toBeNull()
+    })
+    it('a falta nomeada diz o catálogo da família dita', () => {
+        const ficha = 'J9 | JANELA ALUMÍNIO MAXIM-AR COM PERSIANA | 0.60x0.60'
+        const r = decide(9, 600, 600, ficha)
+        expect(r.impedimento ?? '').toContain('no catálogo de alumínio')
     })
 })
 
