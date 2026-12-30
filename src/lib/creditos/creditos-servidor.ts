@@ -424,10 +424,11 @@ export async function lerLinhasDasNotasAntigas(tenantId: string, ate: string): P
 /**
  * O crédito APROPRIADO do livro novo com competência no período, com a conta a pagar de origem (grupo, ativa e o bloco fiscal antigo), para a
  * DRE, o Hub e a Análise Financeira (`/api/creditos/dre`). O filtro do que entra no bloco do custo dos produtos é o de
- * `creditosDoLivroPorMes` (`creditos-do-livro-na-dre.ts`), puro; aqui só a leitura, no tenant do chamador. Usa só as colunas da 20261228000002.
+ * `creditosDoLivroPorMes` (`creditos-do-livro-na-dre.ts`), puro; aqui só a leitura, no tenant do chamador. Usa só as colunas da 20261228000002
+ * (com `ano_teste`, a marca do teste do CBS/IBS, que o leitor usa para não abater custo).
  */
 export async function lerCreditosDoLivroParaDre(tenantId: string, de: string, ate: string): Promise<CreditoDoLivroNaDre[]> {
-    const l = await lerTudo<Record<string, unknown>>('credito_lancamento', (a, b) => db().from('credito_lancamento').select('id, tributo, valor, status, competencia, cash_entry_id')
+    const l = await lerTudo<Record<string, unknown>>('credito_lancamento', (a, b) => db().from('credito_lancamento').select('id, tributo, valor, status, competencia, cash_entry_id, ano_teste')
         .eq('tenant_id', tenantId).eq('status', 'APROPRIADO').gte('competencia', de).lte('competencia', ate).order('id').range(a, b))
     const contas = new Map((await emLotes(l.map((x) => x.cash_entry_id).filter(Boolean) as string[], async (lote) => conferir('cash_entries', await db().from('cash_entries')
         .select(`id, expense_group, expense_category, description, is_active, ${VALORES_DO_BLOCO_ANTIGO.join(', ')}`).eq('tenant_id', tenantId).in('id', lote)) as Array<Record<string, unknown>>))
@@ -436,6 +437,8 @@ export async function lerCreditosDoLivroParaDre(tenantId: string, de: string, at
         const c = x.cash_entry_id ? contas.get(String(x.cash_entry_id)) : undefined
         return {
             tributo: String(x.tributo), valor: num(x.valor), status: String(x.status), competencia: (x.competencia as string | null) ?? null,
+            // a marca do teste do CBS/IBS (NOT NULL desde a 20261228000002): o crédito marcado não abate custo (`creditos-do-livro-na-dre.ts`)
+            anoTeste: x.ano_teste === true,
             conta: c ? {
                 grupo: (c.expense_group as string | null) ?? null, ativa: (c.is_active as boolean | null) ?? null,
                 tributosAntigos: { icms: c.valor_icms as number | null, pis: c.valor_pis as number | null, cofins: c.valor_cofins as number | null,

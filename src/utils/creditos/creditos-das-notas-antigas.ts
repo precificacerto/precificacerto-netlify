@@ -16,8 +16,9 @@
  *  - PAGA = apropriada no mês do VENCIMENTO (a DRE soma a despesa paga no mês do vencimento); NÃO PAGA = a apropriar (a DRE ainda não a conta);
  *  - o valor zero não vira linha (nada a creditar), e o valor é o gravado, sem recálculo (fato histórico: `fato-vs-referencia.md`).
  * O CBS e o IBS de vencimento de 01/01/2026 a 28/02/2027 são marcados em teste, como no livro novo (`teste-da-reforma.ts`; até 30/12/2026, só
- * os de 2026): ficam fora do saldo, e aparecem à parte. Por mês × tributo, então,
- * apropriado + ano de teste = o que a DRE chama de "(−) Créditos recuperáveis sobre compras" (o teste confere contra `processYearEntries`).
+ * os de 2026): ficam fora do saldo, e aparecem à parte. E ficam fora da DRE, do Hub e da Análise Financeira (dono do produto, 30/12/2026:
+ * "Tirar da DRE e Hub"; `semCbsIbsEmTeste`, pela mesma data, o vencimento). Por mês × tributo, então, o apropriado = o que a DRE chama de
+ * "(−) Créditos recuperáveis sobre compras" (o teste confere contra `processYearEntries`). Até 30/12/2026 era apropriado + ano de teste.
  *
  * Nada do passado é alterado nem regravado: as linhas são DERIVADAS a cada leitura, somente leitura, marcadas "nota antiga". E não há
  * duplicidade com o livro novo: a conta com nota de compra antiga ou com crédito no bloco antigo é recusada pela função

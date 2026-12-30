@@ -23,9 +23,12 @@
  *  - só os seis tributos do livro: o IS nunca credita, e um tributo fora da lista não é lido;
  *  - o REGIME decide o que credita na hora de somar (`creditoRecuperavelDaCompra` e `detalheDoCreditoPorTributo`, as mesmas do caminho antigo):
  *    nada no Simples e no MEI; CBS e IBS no Híbrido; os seis no Presumido e no Real.
- * O CBS e o IBS de 2026 (ano de teste) entram como crédito, como a DRE já trata o CBS e o IBS de 2026 das notas antigas (medido: a DRE os soma).
- * Os de jan–fev/2027, em teste desde 30/12/2026 (`teste-da-reforma.ts`), têm o MESMO tratamento: a leitura não pede `ano_teste` e não olha
- * a data; a separação do teste é só da tela "Créditos de impostos".
+ * O CBS E O IBS EM TESTE NÃO ENTRAM (dono do produto, 30/12/2026: "Tirar da DRE e Hub"): a linha com a marca `ano_teste` (o CBS e o IBS de
+ * documento emitido de 01/01/2026 a 28/02/2027, gravada pelas funções do banco, migração 20261231000600) não abate custo em nenhum dos dois
+ * destinos. É a MARCA, e não a data, que decide aqui: a competência do CBS/IBS é o pagamento (um documento de fevereiro pago em março tem
+ * competência em março e continua em teste), e só a marca guarda a emissão. Até 30/12/2026 o CBS e o IBS de 2026 entravam como crédito, como
+ * a DRE tratava os das notas antigas; o caminho antigo agora também os tira (`semCbsIbsEmTeste`, `custo-produtos-no-dre.ts`). A tela
+ * "Créditos de impostos" continua mostrando o teste à parte.
  * A tela "Créditos de impostos" os mostra à parte; a DRE não tem essa separação, e redesenhá-la não é desta etapa.
  */
 import { creditoRecuperavelDaCompra, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'
@@ -36,6 +39,8 @@ export type CreditoDoLivroNaDre = {
     valor: number
     status: string
     competencia: string | null
+    /** A marca gravada do teste do CBS/IBS (`credito_lancamento.ano_teste`). Obrigatória: sem ela o teste abateria custo (`construtor-empobrecido.md`). */
+    anoTeste: boolean
     conta: {
         grupo: string | null
         ativa: boolean | null
@@ -64,6 +69,8 @@ export function contaPeloCaminhoAntigo(t: TributosDaCompra): boolean {
  */
 function lerLinhaDoLivro(l: CreditoDoLivroNaDre): { campo: keyof TributosDaCompra; valor: number; mes: string; conta: NonNullable<CreditoDoLivroNaDre['conta']> } | null {
     if (l.status !== 'APROPRIADO' || !l.competencia) return null
+    // o CBS e o IBS em teste não abatem custo (dono do produto, 30/12/2026); só eles levam a marca (as funções do banco a gravam só na liquidação)
+    if (l.anoTeste) return null
     const campo = DO_LIVRO[l.tributo]
     if (!campo) return null
     const c = l.conta

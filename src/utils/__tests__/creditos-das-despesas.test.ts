@@ -498,9 +498,9 @@ describe('as notas antigas: a tela lê o que a DRE lê, e os totais batem', () =
         const r = processYearEntries(es.filter((e) => e.is_active === true && String(e.due_date).startsWith(String(ano))), ano, regime)
         return r.expenseData.find((l) => l.category === LINHAS_DE_APRESENTACAO_DO_CUSTO.creditos.label) as unknown as Record<string, number> | undefined
     }
-    // na tela, por mês: o apropriado (entrada + liquidado) mais o ano de teste, somados os tributos
-    const daTela = (q: ReturnType<typeof montarQuadro>, mes: string) => Math.round((q.linhas.filter((l) => l.mes === mes).reduce((s, l) => s + l.entrada + l.liquidado, 0)
-        + q.anoTesteNoPeriodo.filter((x) => x.mes === mes).reduce((s, x) => s + x.valor, 0)) * 100) / 100
+    // na tela, por mês: o apropriado (entrada + liquidado), somados os tributos. O teste (CBS/IBS até 28/02/2027) aparece à parte e NÃO entra na
+    // DRE desde 30/12/2026 (dono do produto, "Tirar da DRE e Hub"); até então a DRE era apropriado + ano de teste
+    const daTela = (q: ReturnType<typeof montarQuadro>, mes: string) => Math.round(q.linhas.filter((l) => l.mes === mes).reduce((s, l) => s + l.entrada + l.liquidado, 0) * 100) / 100
 
     it.each(['LUCRO_REAL', 'LUCRO_PRESUMIDO', 'SIMPLES_HIBRIDO'])('no %s, cada mês da tela bate com a DRE, centavo a centavo', (regime) => {
         const q = montarQuadro(linhasDasNotasAntigas(contas(ENTRADAS), regime), '2026-12-01', '2027-04-30')
@@ -510,7 +510,9 @@ describe('as notas antigas: a tela lê o que a DRE lê, e os totais batem', () =
         }
         // e os números não são zero por acaso: março no Real é 120 + 16,5 + 76 + 50 + 30,4; no Híbrido, só CBS e IBS (nenhum em março)
         if (regime === 'LUCRO_REAL') expect(daTela(q, '2027-03')).toBe(292.9)
-        if (regime === 'SIMPLES_HIBRIDO') expect([daTela(q, '2027-03'), daTela(q, '2027-04'), daTela(q, '2026-12')]).toEqual([0, 10, 1])
+        // dezembro/2026 no Híbrido: só o CBS 0,90 + IBS 0,10 do teste, que ficam à parte e fora da DRE
+        if (regime === 'SIMPLES_HIBRIDO') expect([daTela(q, '2027-03'), daTela(q, '2027-04'), daTela(q, '2026-12')]).toEqual([0, 10, 0])
+        if (regime === 'SIMPLES_HIBRIDO') expect(q.anoTesteNoPeriodo.filter((x) => x.mes === '2026-12').reduce((s, x) => s + x.valor, 0)).toBe(1)
     })
 
     it('a paga é apropriada no mês do vencimento; a não paga fica a apropriar; inativa, outro grupo e zero não viram linha; 2026 é teste', () => {

@@ -46,7 +46,7 @@ const FIXTURE = [
 const conta = (grupo: string | null, categoria: string | null, extra: Partial<NonNullable<CreditoDoLivroNaDre['conta']>> = {}): NonNullable<CreditoDoLivroNaDre['conta']> =>
     ({ grupo, ativa: true, tributosAntigos: {}, categoria, descricao: null, ...extra })
 const credito = (tributo: string, valor: number, competencia: string | null, c: CreditoDoLivroNaDre['conta'], status = 'APROPRIADO'): CreditoDoLivroNaDre =>
-    ({ tributo, valor, status, competencia, conta: c })
+    ({ tributo, valor, status, competencia, anoTeste: false, conta: c }) // o mecanismo do livro; o CBS/IBS em teste é de `teste-fora-da-dre-e-do-hub.test.ts`
 
 const AGUA = conta('DESPESA_FIXA', 'AGUA')
 /** A água de março: paga R$ 200,00, com R$ 50,00 de crédito apropriado (ICMS 30 + PIS 3,30 + COFINS 15,20 + CBS 1,35 + IBS 0,15). */
@@ -152,7 +152,8 @@ describe('a DRE do ano: a linha da despesa com o líquido e a seção "Créditos
     it('o custo dos produtos continua no bloco próprio e não aparece na seção (sem duplicar)', () => {
         const livro = [...LIVRO_DA_AGUA, credito('ICMS', 170, '2026-03-05', conta('CUSTO_PRODUTOS', 'FORNECEDORES'))]
         const dre = processYearEntries(FIXTURE, 2026, 'LUCRO_REAL', creditosDoLivroPorMes(livro), creditosDeDespesaDoLivro(livro))
-        expect(linha(dre, LINHAS_DE_APRESENTACAO_DO_CUSTO.creditos.label)?.mar).toBe(-(120 + 16.5 + 76 + 9 + 1 + 170))
+        // a compra antiga de março/2026 traz CBS 9 + IBS 1: são teste e não abatem desde 30/12/2026 ("Tirar da DRE e Hub")
+        expect(linha(dre, LINHAS_DE_APRESENTACAO_DO_CUSTO.creditos.label)?.mar).toBe(-(120 + 16.5 + 76 + 170))
         expect(linha(dre, TOTAL.label)?.mar).toBe(50)
         expect(linha(dre, 'FORNECEDORES')?.mar).toBe(1000)
     })
@@ -332,9 +333,11 @@ describe('a Análise Financeira: as despesas líquidas e a linha "Créditos sobr
 
     it('os impostos recuperáveis sobre compras separados por dentro × por fora (somados, a linha de antes)', () => {
         const rows = buildDre(aggregateEntries(entradas), 'LUCRO_REAL', 'INDUSTRIALIZACAO')
-        expect(valor(rows, 'cmv_impostos_rec')?.mar).toBe(222.5)
+        // a compra de março/2026: o CBS 9 + IBS 1 são teste e ficam no custo desde 30/12/2026 (eram 222,50 = 212,50 por dentro + 10 por fora);
+        // o por fora com crédito real está em `teste-fora-da-dre-e-do-hub.test.ts` (01/03/2027)
+        expect(valor(rows, 'cmv_impostos_rec')?.mar).toBe(212.5)
         expect(valor(rows, 'cmv_impostos_rec_por_dentro')?.mar).toBe(212.5)
-        expect(valor(rows, 'cmv_impostos_rec_por_fora')?.mar).toBe(10)
+        expect(valor(rows, 'cmv_impostos_rec_por_fora')?.mar ?? 0).toBe(0)
     })
 })
 

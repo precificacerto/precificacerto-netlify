@@ -26,8 +26,9 @@ const compra = (due_date: string, paid_date: string | null, amount: number, valo
     valor_icms: null, valor_pis: null, valor_cofins: null, valor_ipi: null, valor_cbs: null, valor_ibs: null, ...valores,
 })
 const contaNova = { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: {}, categoria: 'FORNECEDORES', descricao: null as string | null }
+// anoTeste false: estes casos medem o mecanismo do livro (a competência, o status, a conta); o CBS/IBS em teste é de `teste-fora-da-dre-e-do-hub.test.ts`
 const credito = (tributo: string, valor: number, competencia: string | null, status = 'APROPRIADO', conta: CreditoDoLivroNaDre['conta'] = contaNova): CreditoDoLivroNaDre =>
-    ({ tributo, valor, status, competencia, conta })
+    ({ tributo, valor, status, competencia, anoTeste: false, conta })
 
 const linha = (dre: ReturnType<typeof processYearEntries>, rotulo: string) => dre.expenseData.find((l) => l.category === rotulo) as unknown as Record<string, number> | undefined
 
@@ -109,7 +110,7 @@ describe('a DRE do ano soma o crédito apropriado do livro novo', () => {
         expect(creditosDoLivroPorMes([credito('ICMS', 100, '2026-03-05', 'APROPRIADO', { ...contaNova, tributosAntigos: { icms: 0, pis: 0 } })])).toEqual({ '2026-03': { icms: 100 } })
     })
 
-    it('com o livro vazio, a DRE é a de antes (o caminho antigo inteiro, inclusive o CBS e o IBS de 2026)', () => {
+    it('com o livro vazio, a DRE é a de antes (o caminho antigo inteiro; o CBS e o IBS de 2026, em teste, não abatem desde 30/12/2026)', () => {
         const antigas = [
             compra('2026-01-10', '2026-01-10', 5000, { valor_icms: 850, valor_pis: 82.5, valor_cofins: 380, valor_ipi: 0, valor_cbs: 9, valor_ibs: 1 }),
             compra('2026-02-10', null, 3000, { valor_icms: 510 }),
@@ -118,7 +119,8 @@ describe('a DRE do ano soma o crédito apropriado do livro novo', () => {
         for (const regime of ['LUCRO_REAL', 'LUCRO_PRESUMIDO', 'SIMPLES_HIBRIDO', 'SIMPLES_NACIONAL']) {
             expect(processYearEntries(antigas, 2026, regime, creditosDoLivroPorMes([]))).toEqual(processYearEntries(antigas, 2026, regime))
         }
-        expect(linha(processYearEntries(antigas, 2026, 'LUCRO_REAL', {}), CREDITOS.label)?.jan).toBe(-1322.5)
+        // 850 + 82,50 + 380 (o CBS 9 e o IBS 1 de janeiro/2026 são teste: ficam no custo; até 30/12/2026 o crédito era −1.322,50)
+        expect(linha(processYearEntries(antigas, 2026, 'LUCRO_REAL', {}), CREDITOS.label)?.jan).toBe(-1312.5)
     })
 
     it('o crédito de outro ano não entra no ano lido', () => {
@@ -311,12 +313,12 @@ describe('GET /api/creditos/dre', () => {
         estado.modulos = ['cash_flow']
         estado.db = {
             credito_lancamento: [
-                { id: 'a', tenant_id: T, tributo: 'CBS', valor: 9, status: 'APROPRIADO', competencia: '2026-03-12', cash_entry_id: 'c1' },
-                { id: 'b', tenant_id: T, tributo: 'IBS', valor: 1, status: 'A_APROPRIAR', competencia: null, cash_entry_id: 'c2' },
-                { id: 'c', tenant_id: T, tributo: 'ICMS', valor: 170, status: 'APROPRIADO', competencia: '2027-01-05', cash_entry_id: 'c1' },
-                { id: 'e', tenant_id: T, tributo: 'CBS', valor: 5, status: 'ESTORNADO', competencia: '2026-04-01', cash_entry_id: 'c1' },
-                { id: 'f', tenant_id: T, tributo: 'IBS', valor: 2, status: 'APROPRIADO', competencia: '2026-05-01', cash_entry_id: 'x1' },
-                { id: 'd', tenant_id: OUTRO, tributo: 'ICMS', valor: 999, status: 'APROPRIADO', competencia: '2026-03-05', cash_entry_id: 'x1' },
+                { id: 'a', tenant_id: T, tributo: 'CBS', valor: 9, status: 'APROPRIADO', competencia: '2026-03-12', cash_entry_id: 'c1', ano_teste: true },
+                { id: 'b', tenant_id: T, tributo: 'IBS', valor: 1, status: 'A_APROPRIAR', competencia: null, cash_entry_id: 'c2', ano_teste: true },
+                { id: 'c', tenant_id: T, tributo: 'ICMS', valor: 170, status: 'APROPRIADO', competencia: '2027-01-05', cash_entry_id: 'c1', ano_teste: false },
+                { id: 'e', tenant_id: T, tributo: 'CBS', valor: 5, status: 'ESTORNADO', competencia: '2026-04-01', cash_entry_id: 'c1', ano_teste: true },
+                { id: 'f', tenant_id: T, tributo: 'IBS', valor: 2, status: 'APROPRIADO', competencia: '2026-05-01', cash_entry_id: 'x1', ano_teste: true },
+                { id: 'd', tenant_id: OUTRO, tributo: 'ICMS', valor: 999, status: 'APROPRIADO', competencia: '2026-03-05', cash_entry_id: 'x1', ano_teste: false },
             ],
             cash_entries: [
                 { id: 'c1', tenant_id: T, expense_group: 'CUSTO_PRODUTOS', expense_category: 'FORNECEDORES', description: 'Perfis', is_active: true, valor_icms: null, valor_pis: null, valor_cofins: null, valor_ipi: null, valor_cbs: null, valor_ibs: null },
@@ -328,11 +330,11 @@ describe('GET /api/creditos/dre', () => {
     it('o apropriado do período, do tenant do chamador, com a conta de origem', async () => {
         const r = await chamar({ de: '2026-01-01', ate: '2026-12-31' })
         expect(r.status).toBe(200)
-        expect(r.corpo.linhas).toEqual([{ tributo: 'CBS', valor: 9, status: 'APROPRIADO', competencia: '2026-03-12',
+        expect(r.corpo.linhas).toEqual([{ tributo: 'CBS', valor: 9, status: 'APROPRIADO', competencia: '2026-03-12', anoTeste: true,
             conta: { grupo: 'CUSTO_PRODUTOS', ativa: true, tributosAntigos: { icms: null, pis: null, cofins: null, ipi: null, cbs: null, ibs: null },
                 categoria: 'FORNECEDORES', descricao: 'Perfis' } },
             // a conta de outra empresa não é lida, mesmo que a linha do livro aponte para ela
-            { tributo: 'IBS', valor: 2, status: 'APROPRIADO', competencia: '2026-05-01', conta: null }])
+            { tributo: 'IBS', valor: 2, status: 'APROPRIADO', competencia: '2026-05-01', anoTeste: true, conta: null }])
     })
 
     it('a Análise Financeira também lê; sem nenhum dos dois módulos, 403; sem login, 401; período inválido, 400; POST, 405', async () => {

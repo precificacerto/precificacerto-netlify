@@ -9,6 +9,8 @@ TT = [T+'teste-ate-fevereiro-2027.test.tsx']; TA = TT + [T+'creditos-das-despesa
 TR = 'src/utils/creditos/teste-da-reforma.ts'; CD = 'src/utils/creditos/credito-da-despesa.ts'; NA = 'src/utils/creditos/creditos-das-notas-antigas.ts'
 CI = 'src/page-parts/creditos/creditos-de-impostos.component.tsx'; SC = 'src/components/creditos/secao-creditos.component.tsx'
 CM = 'src/components/cashflow/campo-da-multa.component.tsx'; PV = 'src/utils/estoque/previa-da-nota.ts'
+TF = [T+'teste-fora-da-dre-e-do-hub.test.ts']; CP = 'src/utils/custo-produtos-no-dre.ts'; DR = 'src/utils/dre-ano-entradas.ts'; HE = 'src/utils/hub-engine.ts'
+DF = 'src/pages/dfc/index.tsx'; LD = 'src/utils/creditos/creditos-do-livro-na-dre.ts'; CS = 'src/lib/creditos/creditos-servidor.ts'
 M = [
  ('C1 o fim inclui o inicio da cobranca', TR, TA, "    return dia >= INICIO_DO_TESTE_DA_REFORMA && dia < INICIO_DA_COBRANCA_DA_REFORMA", "    return dia >= INICIO_DO_TESTE_DA_REFORMA && dia <= INICIO_DA_COBRANCA_DA_REFORMA"),
  ('C2 sem o inicio do teste', TR, TA, "    return dia >= INICIO_DO_TESTE_DA_REFORMA && dia < INICIO_DA_COBRANCA_DA_REFORMA", "    return dia < INICIO_DA_COBRANCA_DA_REFORMA"),
@@ -26,6 +28,18 @@ M = [
  ('C15 o resumo diz 2026', CM, TA, "CBS/IBS em teste desta parcela: {formatBRL(resumo.anoDeTeste)} (teste até {FIM_DO_TESTE_DA_REFORMA_NA_TELA}", "CBS/IBS de 2026 desta parcela: {formatBRL(resumo.anoDeTeste)} (teste até {FIM_DO_TESTE_DA_REFORMA_NA_TELA}"),
  ('C16 o aviso da nota diz 2026', PV, TA, "(até ${FIM_DO_TESTE_DA_REFORMA_NA_TELA}, em teste, sem efeito)", "(em 2026, ano de teste, sem efeito)"),
  ('C17 o rotulo sem a data', CD, TA, "export const ROTULO_ANO_DE_TESTE = `teste até ${FIM_DO_TESTE_DA_REFORMA_NA_TELA}, sem efeito`", "export const ROTULO_ANO_DE_TESTE = 'ano de teste, sem efeito'"),
+ # rodada 2 (30/12/2026, "Tirar da DRE e Hub"): o CBS/IBS em teste não abate custo em lugar nenhum
+ ('D1 o teste abate (a funcao)', CP, TF, "  if (!dentroDoTesteDaReforma(vencimento)) return tributos\n", "  return tributos\n"),
+ ('D2 o teste zera tambem o ICMS', CP, TF, "  return { ...tributos, cbs: tributos.cbs == null ? tributos.cbs : 0, ibs: tributos.ibs == null ? tributos.ibs : 0 }", "  return { ...tributos, icms: 0, cbs: tributos.cbs == null ? tributos.cbs : 0, ibs: tributos.ibs == null ? tributos.ibs : 0 }"),
+ ('D3 o teste so zera o CBS', CP, TF, "  return { ...tributos, cbs: tributos.cbs == null ? tributos.cbs : 0, ibs: tributos.ibs == null ? tributos.ibs : 0 }", "  return { ...tributos, cbs: tributos.cbs == null ? tributos.cbs : 0 }"),
+ ('D4 a DRE sem a regra', DR, TF, "      }, entry.due_date)\n", "      }, null)\n"),
+ ('D5 o Hub do periodo sem a regra', HE, TF, "o Hub do período\n            const tributos: TributosDaCompra = semCbsIbsEmTeste({\n              icms: entry.valor_icms, pis: entry.valor_pis, cofins: entry.valor_cofins,\n              ipi: entry.valor_ipi, cbs: entry.valor_cbs, ibs: entry.valor_ibs,\n            }, vencimento)", "o Hub do período\n            const tributos: TributosDaCompra = semCbsIbsEmTeste({\n              icms: entry.valor_icms, pis: entry.valor_pis, cofins: entry.valor_cofins,\n              ipi: entry.valor_ipi, cbs: entry.valor_cbs, ibs: entry.valor_ibs,\n            }, null)"),
+ ('D6 o Hub do mes anterior sem a regra', HE, TF, "o Hub do mês anterior\n            const tributos: TributosDaCompra = semCbsIbsEmTeste({\n              icms: entry.valor_icms, pis: entry.valor_pis, cofins: entry.valor_cofins,\n              ipi: entry.valor_ipi, cbs: entry.valor_cbs, ibs: entry.valor_ibs,\n            }, vencimento)", "o Hub do mês anterior\n            const tributos: TributosDaCompra = semCbsIbsEmTeste({\n              icms: entry.valor_icms, pis: entry.valor_pis, cofins: entry.valor_cofins,\n              ipi: entry.valor_ipi, cbs: entry.valor_cbs, ibs: entry.valor_ibs,\n            }, null)"),
+ ('D7 a Analise Financeira sem a regra', DF, TF, "semCbsIbsEmTeste({ cbs: entry.valor_cbs, ibs: entry.valor_ibs }, entry.due_date)", "semCbsIbsEmTeste({ cbs: entry.valor_cbs, ibs: entry.valor_ibs }, null)"),
+ ('D8 a Analise Financeira: o por fora sem a regra', DF, TF, "(Number(entry.valor_ipi) || 0) + (Number(cbsReal) || 0) + (Number(ibsReal) || 0)\n      }", "(Number(entry.valor_ipi) || 0) + (Number(entry.valor_cbs) || 0) + (Number(entry.valor_ibs) || 0)\n      }"),
+ ('D9 o livro ignora a marca', LD, TF, "    if (l.anoTeste) return null\n", "\n"),
+ ('D10 a rota nao le a marca', CS, TF, "select('id, tributo, valor, status, competencia, cash_entry_id, ano_teste')", "select('id, tributo, valor, status, competencia, cash_entry_id')"),
+ ('D11 a rota inventa a marca', CS, TF, "            anoTeste: x.ano_teste === true,\n", "            anoTeste: false,\n"),
 ]
 SO = sys.argv[1:]
 faltas = [(nome, arq, (R/arq).read_text().count(de)) for nome, arq, _, de, _p in M if (R/arq).read_text().count(de) != 1]

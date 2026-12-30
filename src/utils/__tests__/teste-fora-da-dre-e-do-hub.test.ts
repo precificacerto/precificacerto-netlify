@@ -15,7 +15,7 @@ import { processYearEntries } from '@/utils/dre-ano-entradas'
 import { GRUPOS_DO_CREDITO, LINHAS_DE_APRESENTACAO_DO_CUSTO } from '@/utils/custo-produtos-no-dre'
 import { creditosDeDespesaDoLivro, creditosDoLivroPorMes, type CreditoDoLivroNaDre } from '@/utils/creditos/creditos-do-livro-na-dre'
 import { linhasDasNotasAntigas } from '@/utils/creditos/creditos-das-notas-antigas'
-import { calculateHubData, type ClienteDoHub } from '@/utils/hub-engine'
+import { calculateHubData, calculateHubDataPrevMonth, type ClienteDoHub } from '@/utils/hub-engine'
 import { aggregateEntries } from '@/pages/dfc'
 
 type Linha = Record<string, unknown>
@@ -52,7 +52,8 @@ describe('o caminho antigo (valor_cbs/valor_ibs da conta): o vencimento no teste
     it('no Híbrido (que só credita CBS e IBS) a compra em teste não tem crédito nenhum; em 01/03/2027, 10', () => {
         const dre = processYearEntries([compra('2027-01-15'), compra('2027-03-01')], 2027, 'SIMPLES_HIBRIDO')
         expect([linha(dre, CREDITOS.label)?.jan ?? 0, linha(dre, CREDITOS.label)?.mar]).toEqual([0, -10])
-        expect([linha(dre, LIQUIDO.label)?.jan ?? 1000, linha(dre, LIQUIDO.label)?.mar]).toEqual([1000, 990])
+        // em janeiro não há crédito: o bloco não aparece (a compra fica como custo cheio, como no Simples); em março, líquido 990
+        expect([linha(dre, BRUTO.label)?.jan, linha(dre, LIQUIDO.label)?.mar]).toEqual([0, 990])
     })
 
     it('a Análise Financeira: o CBS e o IBS do teste ficam no custo líquido', () => {
@@ -71,7 +72,7 @@ describe('o caminho antigo (valor_cbs/valor_ibs da conta): o vencimento no teste
 
 // ── o livro novo: a marca ano_teste decide ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const conta = (grupo: string) => ({ grupo, ativa: true, tributosAntigos: {}, categoria: grupo === 'CUSTO_PRODUTOS' ? 'FORNECEDORES' : 'Energia elétrica', descricao: null })
+const conta = (grupo: string) => ({ grupo, ativa: true, tributosAntigos: {}, categoria: grupo === 'CUSTO_PRODUTOS' ? 'FORNECEDORES' : 'Energia elétrica', descricao: null as string | null })
 const credito = (tributo: string, valor: number, competencia: string, anoTeste: boolean, grupo = 'CUSTO_PRODUTOS'): CreditoDoLivroNaDre =>
     ({ tributo, valor, status: 'APROPRIADO', competencia, anoTeste, conta: conta(grupo) })
 
@@ -119,9 +120,19 @@ describe('o Hub', () => {
         expect(g.subRows.find((s) => s.categoryKey === LIQUIDO.key)?.values?.['2027-01']).toBe(787.5)
     })
 
+    it('a cópia do mês anterior: fevereiro/2027 (teste) abate 212,50; março/2027, 222,50', async () => {
+        const custo = async (hoje: string, vence: string) => {
+            jest.setSystemTime(new Date(hoje))
+            const h = await calculateHubDataPrevMonth(T, clienteFalso({ tenant_settings: [{ tax_regime: 'LUCRO_REAL' }], cash_entries: [receita, compra(vence)] }))
+            return h.rows.find((r) => r.group === 'CUSTO_PRODUTOS')!.subRows.find((s) => s.categoryKey === CREDITOS.key)?.values
+        }
+        expect(await custo('2027-03-15T12:00:00', '2027-02-28')).toEqual({ '2027-02': -212.5 })
+        expect(await custo('2027-04-15T12:00:00', '2027-03-01')).toEqual({ '2027-03': -222.5 })
+    })
+
     it('a despesa fixa com CBS em teste no livro: o percentual que vai à precificação não cai; com crédito real, cai', async () => {
         const luz = { type: 'EXPENSE', amount: 500, due_date: '2027-01-10', paid_date: '2027-01-10', payment_method: 'PIX', is_active: true,
-            expense_group: 'DESPESA_FIXA', expense_category: 'Energia elétrica', description: null }
+            expense_group: 'DESPESA_FIXA', expense_category: 'Energia elétrica', description: null as string | null }
         const tabelas = { tenant_settings: [{ tax_regime: 'LUCRO_REAL' }], cash_entries: [receita, luz] }
         const total = async (anoTeste: boolean) => (await calculateHubData(T, clienteFalso(tabelas), {},
             creditosDeDespesaDoLivro([credito('CBS', 9, '2027-01-10', anoTeste, 'DESPESA_FIXA')]))).rows.find((r) => r.group === 'DESPESA_FIXA')!.totalSum
@@ -149,8 +160,8 @@ jest.mock('@/supabase/admin', () => ({
             q.select = (c: string) => { colunas = c.split(',').map((s) => s.trim()); return q }
             for (const m of ['eq', 'gte', 'lte', 'in', 'order']) q[m] = () => q
             const dados = () => (mockBanco[tabela] ?? []).map((l) => Object.fromEntries(colunas.filter((k) => k in l).map((k) => [k, l[k]])))
-            q.range = async () => ({ data: dados(), error: null })
-            q.then = (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve({ data: dados(), error: null }).then(ok, erro)
+            q.range = async () => ({ data: dados(), error: null as unknown })
+            q.then = (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve({ data: dados(), error: null as unknown }).then(ok, erro)
             return q
         },
     },

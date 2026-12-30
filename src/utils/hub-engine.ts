@@ -4,6 +4,7 @@ import { supabase } from '@/supabase/client'
 export type ClienteDoHub = typeof supabase
 import {
   creditoRecuperavelDaCompra,
+  semCbsIbsEmTeste,
   montarBlocoDeCustoDosProdutos,
   detalheDoCreditoPorGrupo,
   GRUPOS_DO_CREDITO,
@@ -383,7 +384,8 @@ export async function calculateHubData(
     // Extrai YYYY-MM direto da string para evitar problema de timezone:
     // new Date('2026-02-01') é interpretado como UTC, que no Brasil (UTC-3)
     // vira 2026-01-31 no horário local, causando o mês errado.
-    const monthKey = (entry.due_date as string).substring(0, 7) // 'YYYY-MM'
+    const vencimento = entry.due_date as string
+    const monthKey = vencimento.substring(0, 7) // 'YYYY-MM'
     const amount = Number(entry.amount) || 0
 
     if (entry.type === 'INCOME') {
@@ -472,10 +474,11 @@ export async function calculateHubData(
           // `copia-divergente.md` literal. Agora acrescentar um tributo ao crédito vale para as
           // duas leituras, e é o REGIME que decide quais entram.
           if (hasLrBreakdown) {
-            const tributos: TributosDaCompra = {
+            // o CBS e o IBS em teste (vencimento até 28/02/2027) não abatem (dono do produto, 30/12/2026) — o Hub do período
+            const tributos: TributosDaCompra = semCbsIbsEmTeste({
               icms: entry.valor_icms, pis: entry.valor_pis, cofins: entry.valor_cofins,
               ipi: entry.valor_ipi, cbs: entry.valor_cbs, ibs: entry.valor_ibs,
-            }
+            }, vencimento)
             creditoDeCompraPorMes[monthKey] = (creditoDeCompraPorMes[monthKey] || 0)
               + creditoRecuperavelDaCompra(tributos, regimeDoTenant)
 
@@ -642,7 +645,8 @@ export async function calculateHubDataPrevMonth(
   const tributosDaCompraPorMes: Record<string, TributosDaCompra> = {}
 
   for (const entry of entries) {
-    const monthKey = (entry.due_date as string).substring(0, 7) // 'YYYY-MM'
+    const vencimento = entry.due_date as string
+    const monthKey = vencimento.substring(0, 7) // 'YYYY-MM'
     const amount = Number(entry.amount) || 0
 
     if (entry.type === 'INCOME') {
@@ -724,10 +728,11 @@ export async function calculateHubDataPrevMonth(
           // `copia-divergente.md` literal. Agora acrescentar um tributo ao crédito vale para as
           // duas leituras, e é o REGIME que decide quais entram.
           if (hasLrBreakdown) {
-            const tributos: TributosDaCompra = {
+            // o CBS e o IBS em teste (vencimento até 28/02/2027) não abatem (dono do produto, 30/12/2026) — o Hub do mês anterior
+            const tributos: TributosDaCompra = semCbsIbsEmTeste({
               icms: entry.valor_icms, pis: entry.valor_pis, cofins: entry.valor_cofins,
               ipi: entry.valor_ipi, cbs: entry.valor_cbs, ibs: entry.valor_ibs,
-            }
+            }, vencimento)
             creditoDeCompraPorMes[monthKey] = (creditoDeCompraPorMes[monthKey] || 0)
               + creditoRecuperavelDaCompra(tributos, regimeDoTenant)
 

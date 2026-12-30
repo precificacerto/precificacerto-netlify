@@ -13,7 +13,9 @@
  * MUDA o resultado — as três linhas estariam lá do mesmo jeito. O que separa as duas é
  * `somaMensalDasLinhas`, e é por isso que ela é afirmada em todo caso com crédito, contra a
  * montagem ANTERIOR a esta etapa, recalculada aqui à mão.
- * (`teste-que-nao-exercita.md`, variante 3: afirmar passagem não é afirmar efeito.)
+ * (`teste-que-nao-exercita.md`, variante 3: afirmar passagem não é afirmar efeito.) *
+ * As datas são de MARÇO/2027 desde 30/12/2026 (eram de março/2026): o CBS e o IBS de antes de 01/03/2027 são teste e não abatem custo
+ * (dono do produto, "Tirar da DRE e Hub"; `teste-fora-da-dre-e-do-hub.test.ts`). A compra com os seis tributos precisa da cobrança.
  */
 import {
   processYearEntries,
@@ -30,8 +32,8 @@ const BRUTO = LINHAS_DE_APRESENTACAO_DO_CUSTO.bruto.label
 /** Uma compra de R$ 1.000,00 paga em março, com os seis tributos abertos. */
 const COMPRA = {
   type: 'EXPENSE',
-  due_date: '2026-03-10',
-  paid_date: '2026-03-10',
+  due_date: '2027-03-10',
+  paid_date: '2027-03-10',
   amount: 1000,
   expense_group: 'CUSTO_PRODUTOS',
   expense_category: 'Fornecedores',
@@ -44,8 +46,8 @@ const IVA = 88 + 1                            // 89,00
 /** Uma venda de R$ 5.000,00 no mesmo mês, para o resultado ter os dois lados. */
 const VENDA = {
   type: 'INCOME',
-  due_date: '2026-03-20',
-  paid_date: '2026-03-20',
+  due_date: '2027-03-20',
+  paid_date: '2027-03-20',
   amount: 5000,
   expense_category: 'RECEITA_VENDAS',
   payment_method: 'PIX',
@@ -55,7 +57,7 @@ const linha = (r: ReturnType<typeof processYearEntries>, cat: string) =>
   r.expenseData.find((l) => l.category === cat)
 
 describe('As três linhas do bloco', () => {
-  const r = processYearEntries([COMPRA, VENDA], 2026, 'LUCRO_REAL')
+  const r = processYearEntries([COMPRA, VENDA], 2027, 'LUCRO_REAL')
 
   it('a categoria carrega o BRUTO — era o líquido antes desta etapa', () => {
     expect(linha(r, 'Fornecedores')?.mar).toBeCloseTo(1000, 2)
@@ -116,7 +118,7 @@ describe('>>> O RESULTADO DO MÊS — é aqui que a implementação errada fica 
     ['SIMPLES_NACIONAL', 0],
     ['MEI', 0],
   ])('%s: saída de março = 1.000,00, IDÊNTICA à montagem anterior', (regime, credito) => {
-    const r = processYearEntries([COMPRA, VENDA], 2026, regime)
+    const r = processYearEntries([COMPRA, VENDA], 2027, regime)
 
     // A montagem ANTERIOR a esta etapa: categoria com (amount − taxSum) MAIS uma linha
     // positiva de "Impostos Recuperáveis sobre Compras" com taxSum. A soma das duas é amount.
@@ -131,7 +133,7 @@ describe('>>> O RESULTADO DO MÊS — é aqui que a implementação errada fica 
   })
 
   it('>>> somar TODAS as linhas devolveria outro número — a dupla contagem, medida <<<', () => {
-    const r = processYearEntries([COMPRA, VENDA], 2026, 'LUCRO_REAL')
+    const r = processYearEntries([COMPRA, VENDA], 2027, 'LUCRO_REAL')
     const somaCega = r.expenseData.reduce((a, l) => a + (l.mar || 0), 0)
     // Fornecedores 1.000 + líquido 588,50 + bruto 1.000 − créditos 411,50 − os cinco
     // detalhes (411,50) − os dois grupos do crédito (por dentro 272,50 + por fora 139,00,
@@ -144,20 +146,20 @@ describe('>>> O RESULTADO DO MÊS — é aqui que a implementação errada fica 
 
 describe('O REGIME decide o que é deduzido — a decomposição LÊ, não infere', () => {
   it('>>> Híbrido: a MESMA compra deduz 89,00, não 411,50 <<<', () => {
-    const r = processYearEntries([COMPRA, VENDA], 2026, 'SIMPLES_HIBRIDO')
+    const r = processYearEntries([COMPRA, VENDA], 2027, 'SIMPLES_HIBRIDO')
     expect(linha(r, CREDITOS)?.mar).toBeCloseTo(-IVA, 2)
     expect(linha(r, LIQUIDO)?.mar).toBeCloseTo(1000 - IVA, 2)
   })
 
   it.each(['SIMPLES_NACIONAL', 'MEI'])('>>> %s: o bloco NÃO aparece <<<', (regime) => {
-    const r = processYearEntries([COMPRA, VENDA], 2026, regime)
+    const r = processYearEntries([COMPRA, VENDA], 2027, regime)
     expect(linha(r, CREDITOS)).toBeUndefined()
     expect(linha(r, LIQUIDO)).toBeUndefined()
     expect(linha(r, 'Fornecedores')?.mar).toBeCloseTo(1000, 2)
   })
 
   it('regime ausente = trata como discriminado, o comportamento de antes', () => {
-    const r = processYearEntries([COMPRA, VENDA], 2026, null)
+    const r = processYearEntries([COMPRA, VENDA], 2027, null)
     expect(linha(r, CREDITOS)?.mar).toBeCloseTo(-TODOS, 2)
   })
 })
@@ -170,14 +172,14 @@ describe('Compra SEM breakdown: ausente não é zero', () => {
   }
 
   it('>>> entra no custo CHEIA, e sem bloco — não afirma que o crédito foi zero <<<', () => {
-    const r = processYearEntries([semTributos, VENDA], 2026, 'LUCRO_REAL')
+    const r = processYearEntries([semTributos, VENDA], 2027, 'LUCRO_REAL')
     expect(linha(r, 'Fornecedores')?.mar).toBeCloseTo(1000, 2)
     expect(linha(r, CREDITOS)).toBeUndefined()
     expect(somaMensalDasLinhas(r.expenseData).mar).toBeCloseTo(1000, 10)
   })
 
   it('>>> o subtotal é do GRUPO no mês: a compra sem breakdown entra nele <<<', () => {
-    const r = processYearEntries([COMPRA, semTributos, VENDA], 2026, 'LUCRO_REAL')
+    const r = processYearEntries([COMPRA, semTributos, VENDA], 2027, 'LUCRO_REAL')
     expect(linha(r, 'Fornecedores')?.mar).toBeCloseTo(2000, 2)
     expect(linha(r, CREDITOS)?.mar).toBeCloseTo(-TODOS, 2)
     expect(linha(r, LIQUIDO)?.mar).toBeCloseTo(2000 - TODOS, 2)
@@ -206,7 +208,7 @@ describe('A linha negativa não vira travessão', () => {
 
 describe('Despesa NÃO paga continua fora, e o bloco não a inventa', () => {
   it('compra sem `paid_date` não entra em nada', () => {
-    const r = processYearEntries([{ ...COMPRA, paid_date: null }, VENDA], 2026, 'LUCRO_REAL')
+    const r = processYearEntries([{ ...COMPRA, paid_date: null }, VENDA], 2027, 'LUCRO_REAL')
     expect(linha(r, 'Fornecedores')).toBeUndefined()
     expect(linha(r, CREDITOS)).toBeUndefined()
     expect(somaMensalDasLinhas(r.expenseData).mar ?? 0).toBeCloseTo(0, 10)
@@ -219,10 +221,10 @@ describe('>>> As chaves que NÃO são mês — `+true` vale 1, e `ordem` vale 9.
    * Tirar `apenasApresentacao` e `ordem` de `CHAVES_QUE_NAO_SAO_MES` não quebra nada
    * visivelmente — só soma um real e quase dez mil ao somatório da linha, em silêncio.
    */
-  const r = processYearEntries([COMPRA, VENDA], 2026, 'LUCRO_REAL')
+  const r = processYearEntries([COMPRA, VENDA], 2027, 'LUCRO_REAL')
 
   it('o somatório da dedução é exatamente os meses, sem carona da flag nem da ordem', () => {
-    const [deducao] = averageWithoutCurrentMonth(r.expenseData.filter((l) => l.category === CREDITOS), 2026)
+    const [deducao] = averageWithoutCurrentMonth(r.expenseData.filter((l) => l.category === CREDITOS), 2027)
     expect(deducao.totalSum).toBeCloseTo(-TODOS, 2)
     expect(deducao.totalSum).not.toBeCloseTo(-TODOS + 1, 2)
     expect(deducao.totalSum).not.toBeCloseTo(-TODOS + LINHAS_DE_APRESENTACAO_DO_CUSTO.creditos.ordem, 2)
@@ -230,7 +232,7 @@ describe('>>> As chaves que NÃO são mês — `+true` vale 1, e `ordem` vale 9.
   })
 
   it('e o subtotal líquido também', () => {
-    const [liquido] = averageWithoutCurrentMonth(r.expenseData.filter((l) => l.category === LIQUIDO), 2026)
+    const [liquido] = averageWithoutCurrentMonth(r.expenseData.filter((l) => l.category === LIQUIDO), 2027)
     expect(liquido.totalSum).toBeCloseTo(1000 - TODOS, 2)
     expect(liquido.monthsBiggerThanZero).toBe(1)
   })
