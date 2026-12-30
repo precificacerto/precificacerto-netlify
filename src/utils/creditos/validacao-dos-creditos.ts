@@ -6,7 +6,7 @@
  */
 import { dataValidaIso } from '@/utils/estoque/validacao'
 import type { DestinacaoItem } from '@/utils/custo-liquido-do-item'
-import { DESTINACOES, RECUSA_DO_IS, ROTULO_DO_TIPO, TIPOS_DE_DOCUMENTO, TRIBUTOS_DA_SECAO, documentoDoEmitente, exigeNumeroECnpj, type CreditosInformados, type TipoDeDocumento } from './credito-da-despesa'
+import { CALCULADOS, DESTINACOES, RECUSA_DO_IS, RECUSA_PIS_COFINS_DIGITADO, ROTULO_DO_TIPO, TIPOS_DE_DOCUMENTO, TRIBUTOS_DA_SECAO, documentoDoEmitente, exigeNumeroECnpj, type CreditosInformados, type TipoDeDocumento } from './credito-da-despesa'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string }
@@ -29,6 +29,8 @@ export function validarCreditos(v: unknown): Resultado<CreditosInformados> {
     if ('IS' in v) return { ok: false, erro: RECUSA_DO_IS }
     const fora = campos(v, TRIBUTOS_DA_SECAO, 'creditos')
     if (fora) return { ok: false, erro: fora }
+    // PIS e COFINS são calculados pela regra do comprador (30/12/2026): o valor digitado seria o destacado do fornecedor, que não é o crédito
+    if (CALCULADOS.some((t) => v[t] !== undefined && v[t] !== null)) return { ok: false, erro: RECUSA_PIS_COFINS_DIGITADO }
     const saida: CreditosInformados = {}
     for (const t of TRIBUTOS_DA_SECAO) {
         if (v[t] === undefined || v[t] === null) continue
@@ -42,6 +44,8 @@ export function validarCreditos(v: unknown): Resultado<CreditosInformados> {
 export type DocumentoManual = {
     origem: 'MANUAL'; tipo: TipoDeDocumento; chave: string | null; numero: string | null; serie: string | null; emitenteCnpj: string | null; emitenteNome: string | null
     emitidaEm: string; dataEntrada: string; valorTotal: number | null; destinacao: DestinacaoItem; creditos: CreditosInformados
+    /** O ICMS destacado no documento (zero afirmado = não destaca; nulo = não informado). Sai da base do crédito de PIS/COFINS. */
+    icmsDestacado: number | null
 }
 export type DocumentoDoXml = { origem: 'XML'; xml: string; dataEntrada: string; destinacao: DestinacaoItem; creditos: CreditosInformados }
 export type Anexo = { nome: string; extensao: 'pdf' | 'jpg' | 'png'; bytes: Uint8Array }
@@ -108,7 +112,7 @@ export function validarPedidoDeDocumento(corpo: unknown, hoje: string): Resultad
         return { ok: true, valor: { contaId: corpo.contaId, documento: { origem: 'XML', xml: d.xml, ...dd.valor, creditos: creditos.valor }, anexo: anexo.valor } }
     }
     if (d.origem !== 'MANUAL') return { ok: false, erro: 'documento.origem: XML ou MANUAL.' }
-    const f = campos(d, ['origem', 'tipo', 'chave', 'numero', 'serie', 'emitenteCnpj', 'emitenteNome', 'emitidaEm', 'dataEntrada', 'valorTotal', 'destinacao', 'creditos'], 'documento')
+    const f = campos(d, ['origem', 'tipo', 'chave', 'numero', 'serie', 'emitenteCnpj', 'emitenteNome', 'emitidaEm', 'dataEntrada', 'valorTotal', 'destinacao', 'creditos', 'icmsDestacado'], 'documento')
     if (f) return { ok: false, erro: f }
     if (!TIPOS_DE_DOCUMENTO.includes(d.tipo as TipoDeDocumento)) return { ok: false, erro: `documento.tipo: um de ${TIPOS_DE_DOCUMENTO.join(', ')}.` }
     let chave: string | null = null
@@ -141,9 +145,16 @@ export function validarPedidoDeDocumento(corpo: unknown, hoje: string): Resultad
     if (dd.valor.dataEntrada < emitidaEm) return { ok: false, erro: 'documento.dataEntrada: não pode ser antes da emissão.' }
     let valorTotal: number | null = null
     if (d.valorTotal !== undefined && d.valorTotal !== null) { valorTotal = centavos(d.valorTotal); if (valorTotal === null) return { ok: false, erro: 'documento.valorTotal: positivo, em centavos.' } }
+    let icmsDestacado: number | null = null
+    if (d.icmsDestacado !== undefined && d.icmsDestacado !== null) {
+        // zero é afirmação ("o documento não destaca ICMS"), e por isso é aceito aqui, ao contrário dos créditos
+        icmsDestacado = d.icmsDestacado === 0 ? 0 : centavos(d.icmsDestacado)
+        if (icmsDestacado === null) return { ok: false, erro: 'documento.icmsDestacado: zero ou positivo, em centavos.' }
+        if (valorTotal !== null && icmsDestacado > valorTotal) return { ok: false, erro: 'documento.icmsDestacado: não pode passar do total do documento.' }
+    }
     return {
         ok: true,
-        valor: { contaId: corpo.contaId, anexo: anexo.valor, documento: { origem: 'MANUAL', tipo, chave, numero, serie, emitenteCnpj, emitenteNome, emitidaEm, valorTotal, ...dd.valor, creditos: creditos.valor } },
+        valor: { contaId: corpo.contaId, anexo: anexo.valor, documento: { origem: 'MANUAL', tipo, chave, numero, serie, emitenteCnpj, emitenteNome, emitidaEm, valorTotal, ...dd.valor, creditos: creditos.valor, icmsDestacado } },
     }
 }
 

@@ -6,7 +6,9 @@
  *    parcela e, em 2026, a marca "ano de teste, sem efeito". O IS não tem linha: não credita.
  *  - `SecaoCreditosDaConta`: o resumo da conta já lançada (o documento, os créditos de cada parcela e o status), com o botão de vincular.
  *  - `VincularDocumentoModal`: o editor + a gravação (`POST /api/creditos/documento`).
- * A tela não calcula crédito nenhum: o valor é o informado (ou o sugerido pelo XML lido no servidor), e quem grava e fatia é a função do banco.
+ * A tela não calcula crédito de ICMS, CBS e IBS: o valor é o informado (ou o sugerido pelo XML lido no servidor), e quem grava e fatia é a função
+ * do banco. PIS e COFINS (30/12/2026) não são digitados: a linha mostra a PRÉVIA da regra do comprador (`previaPisCofins`, a mesma função que o
+ * servidor usa ao gravar), sobre o XML lido ou sobre o total e o ICMS destacado informados.
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, DatePicker, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag, Tooltip, Typography, Upload, message } from 'antd'
@@ -14,18 +16,20 @@ import { PaperClipOutlined, UploadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
     AVISO_DEVERIA_HAVER_NOTA, AVISO_SEM_DOCUMENTO, DESTINACOES, MOMENTO_DO_TRIBUTO, ROTULO_ANO_DE_TESTE, ROTULO_DA_DESTINACAO, ROTULO_DO_TIPO, TIPOS_DE_DOCUMENTO,
-    TRIBUTOS_DA_SECAO, ehAnoDeTeste, exigeNumeroECnpj, fatiasPorParcela, type MatrizDaDespesa, type TributoDaSecao,
+    CALCULADOS, TRIBUTOS_DA_SECAO, ehAnoDeTeste, exigeNumeroECnpj, fatiasPorParcela, type MatrizDaDespesa, type TributoDaSecao,
 } from '@/utils/creditos/credito-da-despesa'
-import { SEM_DOCUMENTO, corpoDoDocumento, documentoManualVazio, emissaoDe, linhasHabilitadas, type DocumentoDaSecao } from '@/utils/creditos/documento-da-secao'
+import { SEM_DOCUMENTO, corpoDoDocumento, documentoManualVazio, emissaoDe, linhasHabilitadas, previaPisCofins, type DocumentoDaSecao } from '@/utils/creditos/documento-da-secao'
 import type { DocumentoLido } from '@/utils/creditos/documento-do-xml'
+import { aliquotasDoCreditoPisCofins } from '@/utils/creditos/credito-pis-cofins'
 import type { DestinacaoItem } from '@/utils/custo-liquido-do-item'
 
 const brl = (v: number | null | undefined) => (v == null ? '—' : `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+const pctBr = (v: number | null) => (v == null ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`)
 const dataBr = (d: string | null | undefined) => (d ? d.split('-').reverse().join('/') : '—')
 const hoje = () => dayjs().format('YYYY-MM-DD')
 const LIMITE_DO_ANEXO = 2 * 1024 * 1024
 
-export type MatrizPorDestinacao = { regime: string | null; matriz: Partial<Record<DestinacaoItem, MatrizDaDespesa>> }
+export type MatrizPorDestinacao = { regime: string | null; segmento?: string | null; matriz: Partial<Record<DestinacaoItem, MatrizDaDespesa>> }
 
 /** A matriz da empresa (regime × destinação), lida uma vez. Nula enquanto carrega ou se a rota recusar. */
 export function useMatrizDeCreditos(): MatrizPorDestinacao | null {
@@ -63,6 +67,7 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
     const habilitadas = linhasHabilitadas(valor)
     const emissao = emissaoDe(valor)
     const creditos = valor.modo === 'MANUAL' || valor.modo === 'XML' ? valor.creditos : {}
+    const previa = habilitadas && matriz ? previaPisCofins(valor, matriz.regime, matriz.segmento ?? null) : null
 
     const mudarModo = (modo: DocumentoDaSecao['modo']) => {
         setErroDoXml(null)
@@ -103,7 +108,7 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
 
     const linhas = TRIBUTOS_DA_SECAO.map((t) => {
         const l = m && 'linhas' in m ? m.linhas.find((x) => x.tributo === t) ?? null : null
-        return { tributo: t, momento: MOMENTO_DO_TRIBUTO[t], vedado: l?.vedado ?? false, padrao: l?.padrao ?? null, motivo: l?.motivo ?? null }
+        return { tributo: t, momento: MOMENTO_DO_TRIBUTO[t], vedado: l?.vedado ?? false, padrao: l?.padrao ?? null, motivo: l?.motivo ?? null, calculado: CALCULADOS.includes(t) }
     })
 
     return (
@@ -157,6 +162,8 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
                     <Input placeholder="Chave de acesso (opcional, 44 dígitos)" value={valor.chave} onChange={(e) => onChange({ ...valor, chave: e.target.value })} maxLength={60} />
                     <DatePicker placeholder="Emissão" format="DD/MM/YYYY" value={valor.emitidaEm ? dayjs(valor.emitidaEm) : null} onChange={(d) => onChange({ ...valor, emitidaEm: d ? d.format('YYYY-MM-DD') : null })} />
                     <InputNumber placeholder="Total do documento" style={{ width: '100%' }} min={0} precision={2} value={valor.valorTotal ?? undefined} onChange={(v) => onChange({ ...valor, valorTotal: typeof v === 'number' && v > 0 ? v : null })} />
+                    <InputNumber aria-label="ICMS destacado no documento" placeholder="ICMS destacado (0 se não houver)" style={{ width: '100%' }} min={0} precision={2}
+                        value={valor.icmsDestacado ?? undefined} onChange={(v) => onChange({ ...valor, icmsDestacado: typeof v === 'number' && v >= 0 ? v : null })} />
                 </div>
             )}
             {valor.modo === 'MANUAL' && !exigeNumeroECnpj(valor.tipo) && (
@@ -195,6 +202,11 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
                     {
                         title: 'Crédito', key: 'valor', width: 170,
                         render: (_: unknown, l: (typeof linhas)[number]) => {
+                            if (l.calculado) {
+                                // PIS e COFINS: calculados (a regra do comprador), nunca digitados
+                                const v = previa && 'pis' in previa ? (l.tributo === 'PIS' ? previa.pis : previa.cofins) : null
+                                return <span data-testid={`credito-calculado-${l.tributo}`}>{habilitadas ? brl(v) : '—'}</span>
+                            }
                             const desabilitada = !habilitadas || l.vedado
                             const campo = (
                                 <InputNumber aria-label={`Crédito de ${l.tributo}`} disabled={desabilitada} min={0} precision={2} style={{ width: '100%' }} prefix="R$"
@@ -209,7 +221,11 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
                             const v = creditos[l.tributo]
                             const notas: React.ReactNode[] = []
                             if (l.vedado) notas.push(<span key="v" style={{ color: '#f87171', fontSize: 12 }}>{l.motivo}</span>)
-                            else if (l.padrao === false && habilitadas) notas.push(<span key="p" style={{ color: '#94a3b8', fontSize: 12 }}>Nesta destinação, a matriz não credita por padrão.</span>)
+                            else if (l.calculado && habilitadas && previa) {
+                                notas.push('falta' in previa
+                                    ? <span key="c" style={{ color: '#f59e0b', fontSize: 12 }}>{previa.falta}</span>
+                                    : <span key="c" style={{ color: '#94a3b8', fontSize: 12 }}>{previa.motivo ?? `Calculado: base ${brl(previa.base)} (o total menos o ICMS destacado) × ${pctBr(aliquotasDoCreditoPisCofins(matriz?.regime)[l.tributo === 'PIS' ? 'pis' : 'cofins'])}.`}</span>)
+                            } else if (l.padrao === false && habilitadas) notas.push(<span key="p" style={{ color: '#94a3b8', fontSize: 12 }}>Nesta destinação, a matriz não credita por padrão.</span>)
                             if (l.momento === 'LIQUIDACAO' && v && parcelas.length > 1) {
                                 notas.push(<span key="f" style={{ fontSize: 12, color: '#94a3b8' }}>Por parcela: {fatiasPorParcela(v, parcelas).map((x) => brl(x)).join(' + ')}</span>)
                             }

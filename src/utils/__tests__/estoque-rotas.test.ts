@@ -155,9 +155,9 @@ describe('a importação EM LOTE', () => {
             ['b.xml', 'DUPLICADA', `a chave ${chaveFicticia('11111111000191', 2)} já foi importada`],
             ['c.xml', 'INVALIDA', 'não é uma NF-e: o elemento raiz é <html> (esperado nfeProc ou NFe)'],
         ])
-        // a pronta já sai na unidade de estoque: 10 barras × 6 = 60 m, R$ 787,50 ÷ 60
-        expect(p[0].itens[0].valorLiquido).toBe(787.5)
-        expect(p[0].itens[0].estoque).toEqual({ quantidade: 60, custoUnitario: 13.125 })
+        // a pronta já sai na unidade de estoque: 10 barras × 6 = 60 m, R$ 798,60 ÷ 60 (o PIS/COFINS é o do comprador: (1000 − ICMS 120) × 9,25%)
+        expect(p[0].itens[0].valorLiquido).toBe(798.6)
+        expect(p[0].itens[0].estoque).toEqual({ quantidade: 60, custoUnitario: 13.31 })
         expect(estado.rpcs).toEqual([])
     })
     it('a mesma chave duas vezes no MESMO lote: a segunda é duplicada; a nota para outro CNPJ é inválida', async () => {
@@ -178,7 +178,7 @@ describe('a importação EM LOTE', () => {
         const corpo = estado.rpcs[0].args.p_nota as Linha & { itens: Linha[] }
         expect(estado.rpcs[0].args.p_tenant).toBe(T)
         expect(corpo).toMatchObject({ origem: 'XML', assinatura: 'NAO_VERIFICADA', regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO', data_entrada: '2026-12-01' })
-        expect(corpo.itens[0]).toMatchObject({ quantidade: 60, custo_unitario: 13.125, valor_liquido: 787.5, credito_icms: 120, credito_pis: 16.5, credito_cofins: 76, credito_ipi: 0,
+        expect(corpo.itens[0]).toMatchObject({ quantidade: 60, custo_unitario: 13.31, valor_liquido: 798.6, credito_icms: 120, credito_pis: 14.52, credito_cofins: 66.88, credito_ipi: 0,
             ligacao: { novo: { descricao: 'PERFIL FICTICIO', unidade_estoque: 'M', codigo_ligado: '9641', ncm: '76042990', cest: null, ean: null } } })
         // a segunda nota: sem ligação nenhuma no corpo, ela já é PRONTA e grava apontando o item criado
         r = await chamar(previa, 'POST', { arquivos: [{ nome: 'n2.xml', texto: xml(11) }] })
@@ -231,7 +231,7 @@ describe('a ENTRADA MANUAL (nota em papel ou acerto)', () => {
         expect(r.status).toBe(200)
         const n = estado.rpcs[0].args.p_nota as Linha & { itens: Linha[] }
         expect(n).toMatchObject({ origem: 'MANUAL', chave: null, xml_sha256: null, assinatura: 'SEM_XML', numero: '77', data_entrada: '2026-12-03', emitida_em: '2026-12-02' })
-        expect(n.itens[0]).toMatchObject({ quantidade: 4, valor_bruto: 100, credito_icms: 12, credito_pis: 1.65, credito_cofins: 7.6, valor_liquido: 78.75, custo_unitario: 19.6875, ligacao: { item_id: '00000000-0000-4000-8000-0000000000aa' } })
+        expect(n.itens[0]).toMatchObject({ quantidade: 4, valor_bruto: 100, credito_icms: 12, credito_pis: 1.45, credito_cofins: 6.69, valor_liquido: 79.86, custo_unitario: 19.965, ligacao: { item_id: '00000000-0000-4000-8000-0000000000aa' } })
     })
     it('o item de outra empresa, a data no futuro e o campo a mais são recusados sem gravar', async () => {
         estado.db.estoque_item = [{ id: '00000000-0000-4000-8000-0000000000aa', tenant_id: OUTRO, descricao: 'DE OUTRA', unidade_estoque: 'UN' }]

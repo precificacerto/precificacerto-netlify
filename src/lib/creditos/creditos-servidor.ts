@@ -15,7 +15,7 @@ import { supabaseAdmin } from '@/supabase/admin'
 import { ehEstruturaAusente } from '@/utils/pcp/datas-do-pcp'
 import { AVISO_XML_SEM_ESTRUTURA, FalhaNoEstoque, SemEstrutura, lerArquivoXml, lerContextoFiscal, motivoDoArquivo, type ArquivoXmlGuardado } from '@/lib/estoque/estoque-servidor'
 import { TOLERANCIA_DO_VALOR, TOLERANCIA_EM_DIAS } from '@/utils/estoque/condicao-de-pagamento'
-import { conferirPelaMatriz, matrizDaDespesa } from '@/utils/creditos/credito-da-despesa'
+import { aquisicaoDoDocumentoManual, conferirPelaMatriz, creditoPisCofinsDaDespesa, matrizDaDespesa, pisCofinsCreditaNaDespesa, type AquisicaoDaDespesa } from '@/utils/creditos/credito-da-despesa'
 import { lerDocumentoDoXml } from '@/utils/creditos/documento-do-xml'
 import { possiveisDuplicidades, type CandidatoDeDuplicidade, type PossivelDuplicidade, type ReferenciaDoCandidato } from '@/utils/creditos/duplicidade'
 import type { LinhaComOrigem } from '@/utils/creditos/quadro-de-creditos'
@@ -76,6 +76,8 @@ export async function registrarDocumento(tenantId: string, userId: string, p: Pe
     } else {
         const { fiscal, cnpjDaEmpresa } = await lerContextoFiscal(tenantId)
         let ident: Record<string, unknown>
+        // as aquisições do crédito de PIS/COFINS (a regra do comprador, 30/12/2026): do XML relido aqui, ou do total e do ICMS digitados
+        let aquisicoes: AquisicaoDaDespesa[] = []
         if (p.documento.origem === 'XML') {
             // o arquivo é guardado junto com o documento (a guarda de 5 anos, migração 20261229000002): o que não cabe na guarda não entra
             const semGuarda = motivoDoArquivo(p.documento.xml)
@@ -89,14 +91,25 @@ export async function registrarDocumento(tenantId: string, userId: string, p: Pe
             if (p.documento.dataEntrada < d.emitidaEm) return { ok: false, recusa: `A data de entrada (${p.documento.dataEntrada}) é anterior à emissão do documento (${d.emitidaEm}).` }
             ident = { tipo: d.tipo, chave: d.chave, numero: d.numero, serie: d.serie, emitente_cnpj: d.emitenteCnpj, emitente_nome: d.emitenteNome, emitida_em: d.emitidaEm,
                 valor_total: d.valorTotal, origem: 'XML' }
+            aquisicoes = d.aquisicoesPisCofins
         } else {
             const d = p.documento
             ident = { tipo: d.tipo, chave: d.chave, numero: d.numero, serie: d.serie, emitente_cnpj: d.emitenteCnpj, emitente_nome: d.emitenteNome, emitida_em: d.emitidaEm,
                 valor_total: d.valorTotal, origem: 'MANUAL' }
+            // a base só é exigida quando a matriz credita: sem crédito a calcular, o total e o ICMS continuam opcionais
+            if (pisCofinsCreditaNaDespesa(fiscal.regime, fiscal.segmento, d.destinacao, d.tipo).credita) {
+                const a = aquisicaoDoDocumentoManual(d.valorTotal, d.icmsDestacado)
+                if ('falta' in a) return { ok: false, recusa: a.falta }
+                aquisicoes = [a]
+            }
         }
         const conferido = conferirPelaMatriz(p.documento.creditos, matrizDaDespesa(fiscal.regime, fiscal.segmento, p.documento.destinacao))
         if ('recusa' in conferido) return { ok: false, recusa: conferido.recusa }
-        doc = { ...ident, data_entrada: p.documento.dataEntrada, destinacao: p.documento.destinacao, creditos: p.documento.creditos }
+        const tipo = p.documento.origem === 'XML' ? 'NFE' : p.documento.tipo
+        const pc = creditoPisCofinsDaDespesa({ regime: fiscal.regime, segmento: fiscal.segmento, destinacao: p.documento.destinacao, tipo, aquisicoes })
+        if ('recusa' in pc) return { ok: false, recusa: pc.recusa }
+        const creditos = { ...p.documento.creditos, ...(pc.pis > 0 ? { PIS: pc.pis } : {}), ...(pc.cofins > 0 ? { COFINS: pc.cofins } : {}) }
+        doc = { ...ident, data_entrada: p.documento.dataEntrada, destinacao: p.documento.destinacao, creditos }
     }
 
     let anexo: string | null = null

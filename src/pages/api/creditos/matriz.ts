@@ -14,6 +14,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!caller) return
     try {
         const { fiscal } = await lerContextoFiscal(caller.tenant_id)
-        return res.status(200).json({ regime: fiscal.regime, matriz: Object.fromEntries(DESTINACOES.map((d) => [d, matrizDaDespesa(fiscal.regime, fiscal.segmento, d)])) })
+        return res.status(200).json({ regime: fiscal.regime, segmento: fiscal.segmento, matriz: Object.fromEntries(DESTINACOES.map((d) => [d, matrizDaDespesa(fiscal.regime, fiscal.segmento, d)])) })
     } catch (e) { return responderErro(res, e, 'ler a matriz de créditos') }
 }
