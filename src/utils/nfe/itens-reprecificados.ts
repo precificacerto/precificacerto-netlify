@@ -93,7 +93,15 @@ export type EntradaDaReprecificacao = {
     linhas: readonly ItemLido[]
     /** Os itens gravados de cada precificação citada (`IA-<n>` → itens); nulo = não achada nesta empresa. */
     precificacoes: ReadonlyMap<number, readonly ItemDaPrecificacaoGravado[] | null>
+    /** Os tributos pós-desconto de cada linha (agrupamento) pela regra da decupagem (`tributosDaDecupagem`); ausente = venda sem a decupagem congelada. */
+    decupagem?: ReadonlyMap<string, TributosDaFamilia> | null
 }
+
+/** Os tributos de um agrupamento (uma coluna da decupagem), pós-desconto: base, alíquota e valor de cada um. */
+export type TributosDaFamilia = { porDentro: TributoGravado[]; porFora: TributoPorFora[] }
+
+/** (rodada 2, stub do teste vermelho) */
+export function tributosDaDecupagem(_r: unknown, _ids: readonly string[], _rates: ReadonlyMap<string, unknown>): Map<string, TributosDaFamilia> { return new Map() }
 
 export type Reprecificacao = { itens: ItemReprecificado[]; avisos: string[] }
 

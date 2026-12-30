@@ -79,6 +79,7 @@ import {
 import { useDeletedDocuments } from '@/hooks/use-deleted-documents.hook'
 import { enrichItemsForMotor } from '@/utils/motor-item-enrichment'
 import { buildBudgetDecompositionInput } from '@/utils/budget-decomposition-input'
+import { DESPESAS_DA_VENDA_GRAVADA, itensDaVendaGravada } from '@/utils/decomposicao-da-venda-gravada'
 import { buildDecomposition } from '@/utils/decomposition-dre'
 import { NOTA_DA_DECOMPOSICAO, applyDecompositionToResidual } from '@/utils/residual-from-decomposition'
 import { hydrateDocumentSnapshots } from '@/lib/document-snapshot'
@@ -377,41 +378,18 @@ function Sales() {
         const itens = (detailItems || [])
         const VAZIA = { result: null as ReturnType<typeof buildDecomposition> | null, labels: [] as string[] }
         if (itens.length === 0) return { ...VAZIA, estado: 'SEM_ITENS' as const }
-        const congelados = itens.map((it: any) => it?.tax_breakdown?.decomposition_input ?? null)
-        if (congelados.some((c: any) => c == null)) {
+        const gravada = itensDaVendaGravada(itens)
+        if (gravada.estado === 'ANTERIOR_AO_CONGELAMENTO') {
             return { ...VAZIA, estado: 'ANTERIOR_AO_CONGELAMENTO' as const }
         }
         const params = buildBudgetDecompositionInput({
-            items: itens.map((it: any, idx: number) => {
-                const congelado = congelados[idx]
-                return {
-                    key: it.id ?? `sale-item-${idx}`,
-                    label: it.products?.name ?? it.services?.name ?? it.manual_description ?? 'Item',
-                    isManual: congelado.isManual,
-                    isService: congelado.isService,
-                    productType: it.products?.product_type ?? null,
-                    // R18 — o que ESTE item congelou. Vence o cálculo por segmento.
-                    despesasOperacionaisPctCongelado: congelado.despesasOperacionaisPct ?? null,
-                    quantity: Number(it.quantity) || 0,
-                    unitPrice: Number(it.unit_price) || 0,
-                    costUnit: Number(congelado.costUnit) || 0,
-                    productiveLaborUnit: Number(congelado.productiveLaborUnit) || 0,
-                    commissionPct: Number(congelado.commissionPct) || 0,
-                    profitPct: Number(congelado.profitPct) || 0,
-                    rtPct: Number(congelado.rtPct) || 0,
-                    rates: congelado.rates ?? null,
-                    // R21 — a parcela CONGELADA que veio do documento de origem. Colunas
-                    // nulas são NÃO COTADO, e não zero.
-                    acrescimos: (it.freight_allocated_value != null || it.accessories_allocated_value != null)
-                        ? (Number(it.freight_allocated_value) || 0) + (Number(it.accessories_allocated_value) || 0)
-                        : 0,
-                }
-            }),
+            // a montagem dos itens mora em `decomposicao-da-venda-gravada.ts`: a mesma que os itens reprecificados da NF-e leem
+            items: gravada.estado === 'CONGELADA' ? gravada.itens : [],
             discountPct: (Number(selectedSale?.discount_percent) || 0) / 100,
             // R18 — a despesa CONGELADA na gravação vai POR ITEM (acima), não como um
             // número do documento: cada item congelou o seu. Os baldes ficam zerados
             // porque nada aqui é recalculado — o congelado vence em todos.
-            despesas: { fixa: 0, compromisso: 0, variavel: 0, financeira: 0, indireta: 0, moProdutiva: 0 },
+            despesas: DESPESAS_DA_VENDA_GRAVADA,
             // Guia única (Simples/MEI) é LIDA do regime. Enquanto carrega: null = comportamento de antes.
             regime: mrmConfig.loading ? null : mrmConfig.regime,
             // Simples Híbrido: a dedução da base de IBS/CBS, do anexo e da faixa do tenant.
