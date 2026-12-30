@@ -29,6 +29,7 @@
  *     o contorno na proporção real e as divisões que a descrição do motor e as variáveis dizem). Sem medida, o bloco fecha sem desenho.
  */
 import { textoDaObs } from '@/lib/atendimentos-ia/obs-do-item'
+import { fraseDaParedeAbaixo } from '@/lib/atendimentos-ia/parede-abaixo'
 import { separarComuns } from '@/lib/atendimentos-ia/escolhas-comuns'
 import { jsPDF } from 'jspdf'
 import { separarBloco } from './bloco-da-falta'
@@ -86,6 +87,11 @@ export type ItemDoArquivo = {
     /** As variáveis ditas, por extenso ("ARREMATE INTERNO: 65 mm") — a faixa da tela as mostra; o arquivo não as imprime. */
     variaveis: string[]
     obs: string | null
+    /**
+     * A PAREDE ABAIXO DA JANELA, em mm (dono do produto, 30/12/2026: "A terceira medida representa o tamanho da parede que será embaixo da janela"):
+     * informação do item, lida do levantamento; vai à linha "OBS:" (`parede-abaixo.ts`). Ausente ou nula = não dita, e nada se escreve.
+     */
+    paredeAbaixo_mm?: number | null
     /** As frases das variáveis individuais do item (lado de abertura, fechadura, persiana, tela) para a linha "OBS:" (0124). */
     frasesDaObs?: readonly string[]
     /** Porta pivotante: sem o kit dito, a OBS diz "a definir" (0124). */
@@ -299,7 +305,7 @@ export function comDefinicoesDoItem<T extends Pick<ItemDoArquivo, 'definicoes'>>
 export const obsPorOrdem = (itens: readonly ItemDoArquivo[]): Map<number, string> => new Map(comDefinicoesDoItem(itens).map((i) => [i.ordem, obsDoItem(i)]))
 
 // A seção do item é a OBS (dono do produto): as variáveis específicas, as definições SÓ deste item, a falta da figura (dita, nomeada) e a dúvida do item
-const obsDoItem = (i: ItemDoArquivo) => textoDaObs([...(i.frasesDaObs ?? []), ...(i.definicoesDoItem ?? []), ...(texto(i.semFigura) === '' ? [] : [texto(i.semFigura)])], i.obs, i.pivotante === true)
+const obsDoItem = (i: ItemDoArquivo) => textoDaObs([...(typeof i.paredeAbaixo_mm === 'number' ? [fraseDaParedeAbaixo(i.paredeAbaixo_mm)] : []), ...(i.frasesDaObs ?? []), ...(i.definicoesDoItem ?? []), ...(texto(i.semFigura) === '' ? [] : [texto(i.semFigura)])], i.obs, i.pivotante === true)
 
 /** As linhas de texto do item, já quebradas, e a altura do bloco inteiro — a paginação mede antes de desenhar. */
 function medidaDoItem(doc: Doc, i: ItemDoArquivo) {

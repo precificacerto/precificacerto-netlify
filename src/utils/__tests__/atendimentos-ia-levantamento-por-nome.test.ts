@@ -11368,6 +11368,7 @@ describe('(caminho) o caminho do organograma do fornecedor na lista de tipologia
  * item (`parede_abaixo_mm`, migração 20261231000700), e o arquivo do levantamento a mostra. Sem a terceira medida, a coluna fica ausente (nunca 0).
  */
 describe('(parede) a terceira medida da ficha é a parede abaixo da janela, gravada no item', () => {
+    const { fraseDaParedeAbaixo } = require('@/lib/atendimentos-ia/parede-abaixo') as typeof import('@/lib/atendimentos-ia/parede-abaixo') // eslint-disable-line @typescript-eslint/no-require-imports
     const montar = () => erros.filter((l) => l.startsWith(`${conversa.PREFIXO_DO_LOG_DA_ETAPA} 3 montar]`)).pop() ?? ''
     it('a janela com "/1,10" guarda 1.100 mm; a sem terceira medida fica sem a parede; e a tipologia não muda por ela', async () => {
         llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }, { ...DP02, ordem: 2, largura_mm: 1500 }], escolhas: ESCOLHAS_QUE_FECHAM })
@@ -11379,6 +11380,17 @@ describe('(parede) a terceira medida da ficha é a parede abaixo da janela, grav
         // ausente: a coluna não é escrita (nunca 0)
         expect(j2.parede_abaixo_mm ?? null).toBeNull()
         expect(montar()).toContain(' parede=1/2')
+        // a MESMA mensagem de novo não muda nada (R2): o arquivo deste turno e o resumo refeito do gravado dizem a mesma parede
+        const MENSAGEM = 'Levantamento Casa do João\nJ1 | DP-02 | 1,20x1,00/1,10, 1 unidade, branco, temperado 5mm\nJ2 | DP-02 | 1,50x1,00, 1 unidade, branco, temperado 5mm\nsem arremate interno, arremate externo com folga de 50'
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }, { ...DP02, ordem: 2, largura_mm: 1500 }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar(MENSAGEM)
+        expect(ultimoEnviado()).toBe(conversa.FRASE_O_ARQUIVO_NAO_MUDOU)
+        // o arquivo do levantamento a mostra: o resumo dele, que vai ao prompt do turno seguinte, diz a parede da J1 e só dela
+        llmResponde({})
+        await chamar('qual a parede da J1?')
+        const pedido = JSON.stringify(estado.chamadasDaLlm[estado.chamadasDaLlm.length - 1].corpo)
+        expect(pedido).toContain(`; ${fraseDaParedeAbaixo(1100)}`)
+        expect(pedido.match(/parede abaixo da janela/g)).toHaveLength(1)
     })
     it('SEM A MIGRAÇÃO (a coluna não existe, PGRST204): nada quebra, o levantamento é gravado, e a linha montar diz parede=sem_migracao', async () => {
         estado.colunasAusentes.add('orcamentista_levantamento_item.parede_abaixo_mm')

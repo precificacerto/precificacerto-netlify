@@ -119,10 +119,19 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
         .eq('tenant_id', tenantId).eq('orcamento_id', orcamentoId).is('removido_em', null).order('ordem', { ascending: true }))) ?? []) as Linha[]
     const ids = linhas.map((l) => texto(l.levantamento_item_id)).filter((x): x is string => x !== null)
     const familias = new Map<string, string | null>()
+    // A PAREDE ABAIXO DA JANELA (dono do produto, 30/12/2026; `parede-abaixo.ts`): a terceira medida da ficha, lida do item do levantamento de
+    // origem, vai à OBS do item. Sem a migração 20261231000700 (42703/PGRST204), a leitura repete sem a coluna e a OBS sai como antes
+    const paredes = new Map<string, number>()
     if (ids.length) {
-        const doLev = ((await ler('orcamentista_levantamento_item', db().from('orcamentista_levantamento_item').select('id, familia')
-            .eq('tenant_id', tenantId).in('id', ids))) ?? []) as Linha[]
-        for (const l of doLev) familias.set(String(l.id), texto(l.familia))
+        const doItem = (colunas: string) => db().from('orcamentista_levantamento_item').select(colunas).eq('tenant_id', tenantId).in('id', ids)
+        let r = await doItem('id, familia, parede_abaixo_mm')
+        if (semMigracao(r.error)) r = await doItem('id, familia')
+        const doLev = ((await ler('orcamentista_levantamento_item', Promise.resolve(r))) ?? []) as Linha[]
+        for (const l of doLev) {
+            familias.set(String(l.id), texto(l.familia))
+            const parede = numero(l.parede_abaixo_mm)
+            if (parede !== null) paredes.set(String(l.id), parede)
+        }
     }
     const [contexto, politicaSemFamilia] = await Promise.all([contextoDaFolhaDaEmpresa(tenantId), lerPoliticaDaEmpresa(tenantId)])
     // 0127: com mais de uma família na natureza, a leitura sem família é vazia ("não definido" no PDF); cada item lê a política da SUA família
@@ -155,7 +164,7 @@ export async function itensDoArquivo(tenantId: string, orcamentoId: string):
                 'a_definir', trilhosParaADescricao(d?.marcos, escolhas)),
             tipo: d?.tipo ?? null, fornecedor: d?.fornecedor ?? null, linha: d?.linha ?? null,
             ambientes, corPerfil: texto(l.cor_perfil), corAcessorio: tipologia ? texto(corDoAcessorio(base, contexto.definicao)) : null, vidro: texto(l.vidro) ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
-            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), frasesDaObs: frasesDasVariaveis(def ? { ...(escolhas ?? {}), ...acionamentoDecidido(def, escolhas ?? {}, (familia ? politicaPorFamilia.get(familia) : undefined) ?? politicaSemFamilia, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) } : escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
+            variaveis: variaveis.map(variavelNaFolha), obs: texto(l.obs), paredeAbaixo_mm: paredes.get(String(l.levantamento_item_id)) ?? null, frasesDaObs: frasesDasVariaveis(def ? { ...(escolhas ?? {}), ...acionamentoDecidido(def, escolhas ?? {}, (familia ? politicaPorFamilia.get(familia) : undefined) ?? politicaSemFamilia, tipologia ?? '', numero(l.largura_mm), texto(l.cor_perfil)) } : escolhas, def?.variaveis ?? null), pivotante: /pivotante/i.test(d?.descricao ?? ''),
             definicoes,
             desenho: largura && altura && largura > 0 && altura > 0 ? desenhoDaTipologia({ descricao: d?.descricao ?? '', largura_mm: largura, altura_mm: altura, variaveis }) : null,
             // a figura e a falta entram em `comOsDesenhos`: a escolha é do catálogo, e é UMA SÓ para os três lugares

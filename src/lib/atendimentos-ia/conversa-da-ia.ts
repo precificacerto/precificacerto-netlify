@@ -222,6 +222,8 @@ import { vidroPodado } from '@/lib/atendimentos-ia/vidro'
 import { arvoreDasLinhas, pelaLinhaDita } from '@/lib/atendimentos-ia/linha-dita'
 import { fraseDoLevantamentoEmArquivo, linhaDoPedido, linhasDeItemDaFicha, pedidoDaLinha } from '@/lib/atendimentos-ia/leitura-da-ficha'
 import { gravarPedidos, lerPedidos } from '@/lib/atendimentos-ia/pedido-do-item-servidor'
+import { paredeAbaixoDoItem } from '@/lib/atendimentos-ia/parede-abaixo'
+import { comAsParedesGravadas, gravarParedesAbaixo } from '@/lib/atendimentos-ia/parede-abaixo-servidor'
 import { tipologiaSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { referenciaDaDescricao, resolverVidroDito } from '@/lib/atendimentos-ia/vidro-do-catalogo'
 import { referenciaDo, type ItemDeVidro } from '@/lib/atendimentos-ia/vidro-da-tabela'
@@ -1586,8 +1588,10 @@ async function refazerPergunta(
  * que se sabe que uma mensagem não mudou o arquivo, e se o "sim" já dado continua valendo (08/11/2026). Null quando o levantamento não se lê.
  */
 async function dadosDaFolhaGravada(tenantId: string, levantamentoId: string, definicao: DefinicaoDaTipologia, detalhe: DetalheDaTipologia) {
-    const [doArquivo, empresa, itens] = await Promise.all([lerLevantamentoDoArquivo(tenantId, levantamentoId), lerNomeDaEmpresa(tenantId), lerItens(tenantId, levantamentoId)])
+    const [doArquivo, empresa, lidos] = await Promise.all([lerLevantamentoDoArquivo(tenantId, levantamentoId), lerNomeDaEmpresa(tenantId), lerItens(tenantId, levantamentoId)])
     if (!doArquivo) return null
+    // a parede abaixo da janela (30/12/2026), como no arquivo enviado: o resumo refeito do gravado diz o mesmo que a folha (R2)
+    const itens = await comAsParedesGravadas(tenantId, levantamentoId, lidos)
     const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(tenantId, doArquivo.vendedor_employee_id, itens.map((i) => (i as { familia?: string | null }).familia ?? null)), lerPoliticaDaEmpresa(tenantId, (() => { const f = [...new Set(itens.map((i) => (i as { familia?: string | null }).familia ?? null))]; return f.length === 1 ? f[0] : null })())])
     return montarDadosDaFolha({ empresa: empresa ?? '', levantamento: doArquivo, itens, definicao, detalhe, geradoEm: new Date(0), doVendedor, politica })
 }
@@ -3792,6 +3796,22 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
             if (comResposta.size) {
                 const n = await gravarPedidos(c.tenantId, rastro.levantamento, comResposta)
                 rastro.etapas.montar = `${rastro.etapas.montar} respostas_no_item=${n}`
+            }
+        }
+        // A TERCEIRA MEDIDA DA FICHA É A PAREDE ABAIXO DA JANELA (dono do produto, 30/12/2026; `parede-abaixo.ts`): "1.60x0.90/1.20" é a janela de
+        // 1.600 x 900 com 1.200 mm de parede embaixo. Lida pelo CÓDIGO da linha do item (o par L x A dele) e gravada por um UPDATE próprio, só quando
+        // a mensagem a diz e ela muda; nunca liga o extra peitoril, nunca muda a tipologia, e não entra no preço. Sem a coluna, `parede=sem_migracao`
+        if (rastro.levantamento !== '-') {
+            const textosDaParede = [c.texto, ...(textoDaFicha !== null ? [textoDaFicha] : textosDaFoto)]
+            const paredes = new Map(aplicada.itens.flatMap((i): Array<[number, number]> => {
+                const p = paredeAbaixoDoItem(textosDaParede, i)
+                return p !== null && p !== i.parede_abaixo_mm ? [[i.ordem, p]] : []
+            }))
+            if (paredes.size) {
+                // o item em memória NÃO a recebe: o arquivo deste turno e o resumo do próximo a leem do banco (`comAsParedesGravadas`), e dizem o
+                // mesmo (o "nada mudou", R2) — também sem a coluna, quando os dois a omitem
+                const n = await gravarParedesAbaixo(c.tenantId, rastro.levantamento, paredes)
+                rastro.etapas.montar = `${rastro.etapas.montar} parede=${n === 'sem_migracao' ? 'sem_migracao' : `${n}/${aplicada.itens.length}`}`
             }
         }
         // A AUTORIZAÇÃO, gravada no item DEPOIS do levantamento (18/11/2026): o "sim" com quem e quando, os pedidos novos, e o que venceu (a medida

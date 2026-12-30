@@ -22,6 +22,8 @@
  */
 import { acionamentoDecidido } from '@/lib/atendimentos-ia/fronteira-das-escolhas'
 import { frasesDasVariaveis } from '@/lib/atendimentos-ia/obs-do-item'
+import { fraseDaParedeAbaixo } from '@/lib/atendimentos-ia/parede-abaixo'
+import { comAsParedesGravadas } from '@/lib/atendimentos-ia/parede-abaixo-servidor'
 import { textoSemVidro } from '@/lib/atendimentos-ia/tipologia-sem-vidro'
 import { oQueAEsquadriaE, panosDaNatureza } from './tipologia-padrao'
 import { supabaseAdmin } from '@/supabase/admin'
@@ -306,6 +308,8 @@ export function montarDadosDaFolha(a: {
             vidro: i.vidro ?? (d?.semVidro ? textoSemVidro(d.descricao) : null),
             ambientes: i.ambientes && i.ambientes.length ? i.ambientes : null,
             obs: i.obs ?? null,
+            // a terceira medida da ficha (30/12/2026): a parede abaixo da janela, como foi gravada; ausente, nula (a linha não sai)
+            paredeAbaixo_mm: typeof i.parede_abaixo_mm === 'number' ? i.parede_abaixo_mm : null,
             frasesDaObs: ((def) => frasesDasVariaveis(def ? { ...(i.escolhas ?? {}), ...acionamentoDecidido(def, (i.escolhas ?? {}) as Record<string, number>, a.politica ?? {}, i.tipologia ?? '', i.largura_mm ?? null, i.cor_perfil ?? null) } : i.escolhas ?? null, def?.variaveis ?? null))(a.definicao(i)),
             pivotante: /pivotante/i.test(d?.descricao ?? ''),
             // a figura do catálogo entra depois, em `gerarArquivoDoLevantamento` (lê banco e Storage): esta montagem é pura,
@@ -359,7 +363,8 @@ export function resumoDoArquivoParaOPrompt(d: DadosDaFolha): string {
         // a descrição resolvida ao lado do código: é ela que o vendedor lê na folha, e a quantidade de módulos que muda tem de mudar o resumo (R2)
         ...d.itens.map((i) => `Item ${i.ordem}: ${i.tipologia}${i.nome ? ` (${i.nome})` : ''}, ${i.quantidade} unidade(s), ${i.largura_mm} x ${i.altura_mm} mm; perfil / acessório ${i.perfilEAcessorio ?? ''}; vidro ${i.vidro ?? ''}`
             + `${i.variaveis.filter((v) => v.semPadrao).map((v) => `; ${v.descricao.toLocaleLowerCase('pt-BR')} ${v.valor}`).join('')}`
-            + `${i.ambientes ? `; ambientes: ${i.ambientes.map((x) => `${x.ambiente} ${x.quantidade}`).join(', ')}` : ''}${i.obs ? `; obs: ${i.obs}` : ''}.`),
+            + `${i.ambientes ? `; ambientes: ${i.ambientes.map((x) => `${x.ambiente} ${x.quantidade}`).join(', ')}` : ''}${i.obs ? `; obs: ${i.obs}` : ''}`
+            + `${typeof i.paredeAbaixo_mm === 'number' ? `; ${fraseDaParedeAbaixo(i.paredeAbaixo_mm)}` : ''}.`),
         // o que é comum à obra (a cor, o arremate e a guarnição) mora nas pré-definições: sem esta linha, trocar o arremate não mudaria o resumo,
         // e o arquivo novo não sairia (R2)
         `Pré-definições: ${d.preDefinicoes.map((p) => `${p.rotulo}: ${p.valor}`).join('; ')}.`,
@@ -400,7 +405,9 @@ export async function gerarArquivoDoLevantamento(a: {
     const [levantamento, empresa] = await Promise.all([lerLevantamentoDoArquivo(a.tenantId, a.levantamentoId), lerNomeDaEmpresa(a.tenantId)])
     if (!levantamento) return { dados: null, folha: { ok: false, recusas: [FRASE_DO_LEVANTAMENTO_NAO_ACHADO] } }
     const [doVendedor, politica] = await Promise.all([lerPerfilDoVendedor(a.tenantId, levantamento.vendedor_employee_id, a.itens.map((i) => (i as { familia?: string | null }).familia ?? null)), lerPoliticaDaEmpresa(a.tenantId, (() => { const f = [...new Set(a.itens.map((i) => (i as { familia?: string | null }).familia ?? null))]; return f.length === 1 ? f[0] : null })())])
-    const dados = montarDadosDaFolha({ empresa: empresa ?? '', levantamento, itens: a.itens, definicao: a.definicao, detalhe: a.detalhe, geradoEm: a.geradoEm ?? new Date(), doVendedor, vidroPadrao: a.vidroPadrao, politica })
+    // a parede abaixo da janela (30/12/2026) é gravada por um UPDATE próprio, fora de `camposDoItem`: o item que não a traz a recebe do banco
+    const comParede = await comAsParedesGravadas(a.tenantId, a.levantamentoId, a.itens)
+    const dados = montarDadosDaFolha({ empresa: empresa ?? '', levantamento, itens: comParede, definicao: a.definicao, detalhe: a.detalhe, geradoEm: a.geradoEm ?? new Date(), doVendedor, vidroPadrao: a.vidroPadrao, politica })
     // a pendência dos trilhos fica no log (25/11/2026): a folha sai sem trilho nesses itens, e nunca com um presumido
     for (const pendencia of trilhosIndeterminados(a.itens, a.detalhe)) console.error(`[TRILHOS] indeterminado levantamento=${a.levantamentoId} ${pendencia}`)
     // A FIGURA IMPORTADA só na FOLHA, nunca em `dados` (16/11/2026): `dados` é o que vira o RESUMO que o vendedor confere,

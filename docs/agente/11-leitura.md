@@ -15,6 +15,7 @@ A IA lê e propõe (registrar_levantamento, com texto_da_imagem); o código conf
 - Resposta numerada ("3 - porta de correr / 4 - maxim-ar com fixo inferior"): cada linha vale para o item do número.
 - Ficha em grade: cada linha preenchida é um item; nunca juntar linhas (nem do mesmo ambiente), nunca pular; contar no fim.
 - Ficha em centímetros vira milímetros (150 x 155 = 1.500 x 1.550 mm); tudo o que o agente escreve vai em mm.
+- A terceira medida da linha ("1.60x0.90/1.20") é a PAREDE ABAIXO da janela, a altura do peitoril de alvenaria (dono do produto, 30/12/2026): o código a lê e grava no item, e ela aparece no arquivo e na OBS do orçamento; não é o peitoril de alumínio, não muda a tipologia nem o preço; sem a barra, fica ausente (nunca zero).
 - A coluna marcada com X dá a família e a abertura, e o nome dela descreve o item: "Persiana + vidros de correr" é com persiana.
 - O que está escrito na linha é dela ("Linha 25", "Belíssima 65", "Fixo"); a nota do rodapé vale para todas; a do círculo, só para as linhas dele.
 - Sigla do vidro: 6T = temperado 6 mm, 8T = temperado 8 mm; escrever a sigla e o que ela é.
@@ -57,4 +58,4 @@ O agente lê os textos da tabela `orcamentista_agente_secao` (agente / seção).
 - BASE / Leitura da mensagem e condução (seção 11, migração 20261216000500): vai ao modelo em toda mensagem
 - `src/lib/atendimentos-ia/midia-da-mensagem.ts (FICHA_EM_GRADE e EXEMPLO_DA_FICHA, junto da foto ou do PDF)`
 - CROQUI / Único: planta baixa e relatório de medição
-- `src/lib/atendimentos-ia/tipologia-padrao.ts, vidro.ts, dados-do-levantamento.ts, tipologias-candidatas.ts (o código que confere)`
+- `src/lib/atendimentos-ia/tipologia-padrao.ts, vidro.ts, dados-do-levantamento.ts, tipologias-candidatas.ts, parede-abaixo.ts (o código que confere)`

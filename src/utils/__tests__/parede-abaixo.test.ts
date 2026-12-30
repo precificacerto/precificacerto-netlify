@@ -46,6 +46,13 @@ describe('a terceira medida da ficha é a parede abaixo da janela (30/12/2026)',
         expect(paredeAbaixoDaLinha(J2, medida(1600, 900))).toBeNull()
         expect(paredeAbaixoDaLinha(J1, medida(1600, 900))).toBe(1200)
         expect(paredeAbaixoDoItem([FICHA], { largura_mm: 1600, altura_mm: null })).toBeNull()
+        // a mesma largura com outra altura não é o item: a linha casa pelo PAR
+        expect(paredeAbaixoDaLinha(J1, medida(1600, 1200))).toBeNull()
+        // o item sem altura não casa com a altura que não se lê como medida (0,05 m)
+        expect(paredeAbaixoDaLinha('janela 1.60x0.05/1.20', { largura_mm: 1600, altura_mm: null })).toBeNull()
+    })
+    it('sem a BARRA não há terceira medida: o número solto depois do par não é a parede', () => {
+        expect(paredeAbaixoDaLinha('janela 1.60x0.90 1.20', medida(1600, 900))).toBeNull()
     })
     it('as unidades pela grandeza (metros, centímetros, milímetros) e a ficha em centímetros (o par ×10)', () => {
         expect(paredeAbaixoDaLinha('janela 1,60 x 0,90 / 1,10', medida(1600, 900))).toBe(1100)
@@ -90,7 +97,7 @@ describe('a parede abaixo aparece no arquivo do levantamento e na OBS do orçame
         const linha = linhasDoItem(daFolha(1200)).find((l) => l.tipo === 'uma' && l.rotulo === ROTULO_DA_PAREDE_ABAIXO)
         expect(linha).toBeDefined()
         expect(linha && 'texto' in linha ? linha.texto : '').toContain('1.200 mm')
-        for (const sem of [null, undefined]) expect(linhasDoItem(daFolha(sem)).some((l) => l.tipo === 'uma' && l.rotulo === ROTULO_DA_PAREDE_ABAIXO)).toBe(false)
+        for (const sem of [null, undefined] as Array<number | null | undefined>) expect(linhasDoItem(daFolha(sem)).some((l) => l.tipo === 'uma' && l.rotulo === ROTULO_DA_PAREDE_ABAIXO)).toBe(false)
     })
     it('a OBS do item do orçamento traz a parede abaixo; o item sem ela, não', () => {
         const doArquivo = (parede: number | null): ItemDoArquivo => ({
