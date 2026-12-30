@@ -197,8 +197,9 @@ describe('a linha que nada separa não trava: a menor linha é assumida e dita (
     it('a ordem: a linha do organograma de menor número, e dentro dela a série de menor número (Belíssima 40 < 58 < 65 < 80; Linha 30 < Romana 32 < 42 < 45)', () => {
         const de = (caminho: string | null) => ({ caminho })
         const ordem = ['LINHA 25 (BELÍSSIMA) › 65', 'LINHA 45 (EURODOOR) › ÚNICA', 'LINHA 25 (BELÍSSIMA) › 40', 'INDEPENDENTES › A DEFINIR', 'LINHA 32 (ROMANA) › 60',
-            'LINHA 25 (BELÍSSIMA) › 80', 'LINHA 30 › 100', 'LINHA 30 › 60', 'LINHA 25 (BELÍSSIMA) › 58', 'LINHA 42 › 100', null].map(de).sort(compararPelaLinhaMenor).map((c) => c.caminho)
-        expect(ordem).toEqual(['LINHA 25 (BELÍSSIMA) › 40', 'LINHA 25 (BELÍSSIMA) › 58', 'LINHA 25 (BELÍSSIMA) › 65', 'LINHA 25 (BELÍSSIMA) › 80', 'LINHA 30 › 60', 'LINHA 30 › 100',
+            'LINHA 25 (BELÍSSIMA) › MAXIM-AR', 'LINHA 25 (BELÍSSIMA) › 80', 'LINHA 30 › 100', 'LINHA 30 › 60', 'LINHA 25 (BELÍSSIMA) › 58', 'LINHA 42 › 100', null].map(de).sort(compararPelaLinhaMenor).map((c) => c.caminho)
+        // a série sem número (MAXIM-AR, FIXO, ÚNICA) vem depois das numeradas da mesma linha
+        expect(ordem).toEqual(['LINHA 25 (BELÍSSIMA) › 40', 'LINHA 25 (BELÍSSIMA) › 58', 'LINHA 25 (BELÍSSIMA) › 65', 'LINHA 25 (BELÍSSIMA) › 80', 'LINHA 25 (BELÍSSIMA) › MAXIM-AR', 'LINHA 30 › 60', 'LINHA 30 › 100',
             'LINHA 32 (ROMANA) › 60', 'LINHA 42 › 100', 'LINHA 45 (EURODOOR) › ÚNICA', 'INDEPENDENTES › A DEFINIR', null])
     })
     it('a tipologia que não existe na Belíssima: a menor linha que a tem E comporta a medida', () => {

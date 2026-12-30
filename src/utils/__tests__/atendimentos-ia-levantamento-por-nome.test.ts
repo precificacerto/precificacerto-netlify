@@ -9028,6 +9028,25 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             await chamar('maxim ar, com 65 de peitoril')
             expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('BL40-JC200')
         })
+        it('DA LINHA MENOR (30/12/2026): na ficha, a janela que só a LINHA separa (Belíssima × Romana) não é perguntada nem falta de configuração — a Belíssima 40 é assumida', async () => {
+            const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
+            estado.db.orcamentista_motor_tipologia_detalhe.push(
+                { ...base, tipologia: 'RO60-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - ROMANA 60', tipo: 'Janela de correr', linha: 'VEZA | ROMANA 60', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null },
+                { ...base, tipologia: 'BL40-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - BELÍSSIMA 40', tipo: 'Janela de correr', linha: 'VEZA | BELÍSSIMA 40', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })
+            estado.db.orcamentista_fornecedor_tipologia = [
+                ...((estado.db.orcamentista_fornecedor_tipologia as Linha[] | undefined) ?? []),
+                { id: 'o-r60', fornecedor_id: 'f-wolff', tipologia: 'RO60-JC200', linha: 'LINHA 32 (ROMANA)', serie: '60' },
+                { id: 'o-b40', fornecedor_id: 'f-wolff', tipologia: 'BL40-JC200', linha: 'LINHA 25 (BELÍSSIMA)', serie: '40' },
+            ]
+            estado.db.orcamentista_motor_tipologia_detalhe = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).filter((x) => x.tipologia !== 'DP-02')
+            const X = FICHA.replace('Sala | Vidros correr | 6T (vidro temperado 6 mm)', 'Sala | janela de correr 2 folhas | 6T')
+            estado.download = { bytes: FOTO }
+            llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: LIDOS })
+            await chamarComMidia(foto())
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('BL40-JC200')
+            expect(ultimoEnviado()).not.toContain('Falta de configuração')
+            expect(ultimoEnviado()).not.toMatch(/item 1 \(1\.500 x 1\.200\)/i)
+        })
         it('A SÉRIE DITA NA RESPOSTA A OUTRA PERGUNTA (22/12/2026, o levantamento 43 do Felipe: "item 3 é simples / item 5 e 10 fazer na linha/série 65" — a série só era lida entre as que a ÚLTIMA pergunta ofereceu, e a pergunta do item 3 não oferecia nenhuma)', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const [t] of [['BL40-JC200'], ['BL65-JC200']]) {

@@ -3473,7 +3473,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 }
                 // na etapa 1, a dúvida que a pergunta NOMEIA (até quatro opções em palavras de obra: o tamanho do lambri, simples ou dupla — 18/12/2026,
                 // 22/12/2026) continua sendo a pergunta de um item por vez: é o que já deu certo. Assume-se a que viraria a lista do catálogo
-                else if (!(etapaUm && opcoesDoItem(padrao, tabela.candidatos).length > 0) && tipologiaAssumida(padrao, tabela.candidatos, item) !== null) {
+                // a LINHA que nada separa (30/12/2026: "o agente começa sempre da linha MENOR para a MAIOR") é assumida também na etapa 1: a linha não se
+                // pergunta nem é falta de configuração — a menor do organograma, dita na resposta
+                else if ((('motivo' in padrao && padrao.motivo === 'LINHA') || !(etapaUm && opcoesDoItem(padrao, tabela.candidatos).length > 0))
+                    && tipologiaAssumida(padrao, tabela.candidatos, item) !== null) {
                     const assumida = tipologiaAssumida(padrao, tabela.candidatos, item) as { tipologia: string; nome: string }
                     item.tipologia = assumida.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${assumida.tipologia}:assumida`)
                     assumir(item.ordem, [{ atributo: 'tipologia', valor: assumida.tipologia, origem: 'padrao_da_tipologia' }])

@@ -16,6 +16,7 @@ Dicionário e leitor do código primeiro; a IA escolhe só da lista; o código c
 - A família dita na linha restringe as candidatas: "porta interna" ou "madeira" é a categoria de portas internas; "alumínio" e "PVC", a família do material (30/12/2026).
 - Fixo junto de outra abertura é a bandeira FIXA: nunca a de bandeira maxim-ar; sem módulos ditos, a de um módulo vence a de "N" módulos.
 - Duas ou mais que nada separa não travam: assumir a principal (a que comporta a medida, a linha mais baixa, menos qualificadores) e dizer qual (dono do produto, 30/12/2026: "Remova o bloqueio").
+- Só a linha separa: sem linha cadastrada, a MENOR linha do organograma (número da linha, depois da série: Belíssima 40, 58, 65, 80; Linha 30; Romana; 42; 45) é assumida e dita com a linha ("J1: assumi “… — Belíssima 40”"); a linha dita (65, Romana, Linha 45) prevalece (dono do produto, 30/12/2026: "O agente começa sempre da linha MENOR para a MAIOR").
 
 ## Ordem
 1. Código informado? Usar.
