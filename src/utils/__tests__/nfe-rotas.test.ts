@@ -45,6 +45,7 @@ function cliente() {
             q.neq = (c: string, v: unknown) => { filtros.push((l) => l[c] !== v); return q }
             q.is = (c: string, v: unknown) => { filtros.push((l) => (l[c] ?? null) === v); return q }
             q.in = (c: string, v: unknown[]) => { filtros.push((l) => v.includes(l[c])); return q }
+            q.contains = (c: string, v: unknown[]) => { filtros.push((l) => Array.isArray(l[c]) && v.every((x) => (l[c] as unknown[]).includes(x))); return q }
             q.single = () => rodar().then((r) => ({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error }))
             q.maybeSingle = q.single
             q.insert = (linha: Linha) => {
@@ -110,7 +111,7 @@ function popular() {
     estado.chamador = ADMIN_T
     estado.db = {
         tenants: [{ id: T, name: 'Esquadrias Ficticias Ltda', cnpj_cpf: '11.222.333/0001-81', cep: '90010-000', street: 'Rua das Esquadrias', number: '100', complement: null, neighborhood: 'Centro', city: 'Porto Alegre', state_code: 'RS', phone: null }],
-        tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', calc_type: 'INDUSTRIALIZACAO', inscricao_estadual: '0961234567', state_code: 'RS' }],
+        tenant_settings: [{ tenant_id: T, tax_regime: 'LUCRO_REAL', calc_type: 'INDUSTRIALIZACAO', inscricao_estadual: '2243658792', state_code: 'RS' }],
         sped_configuracao: [{ tenant_id: T, cod_mun: '4314902' }],
         fiscal_nfe_configuracao: [{ tenant_id: T, serie: 1, proximo_numero: 501 }],
         users: [{ id: 'u-admin', tenant_id: T, name: 'Ana Ficticia' }],
@@ -239,26 +240,39 @@ describe('a linha da precificação (IA-<n>) na nota: os itens gravados da Preci
         // a precificação de MESMO número de outra empresa vem antes: a leitura confere o tenant
         estado.db.orcamentista_orcamento = [{ id: 'outra', tenant_id: OUTRO, numero: 7, deleted_at: null }, { id: ORC, tenant_id: T, numero: 7, deleted_at: null }]
         estado.db.orcamentista_orcamento_item = [
-            { orcamento_id: ORC, tenant_id: T, ordem: 1, quantidade: 2, tipologia: 'JANELA', largura_mm: 1200, altura_mm: 1000, valor_por_dentro: 600, valor_por_fora: 6, removido_em: null },
-            { orcamento_id: ORC, tenant_id: T, ordem: 2, quantidade: 1, tipologia: 'PORTA', largura_mm: 800, altura_mm: 2100, valor_por_dentro: 400, valor_por_fora: 4, removido_em: null },
+            { orcamento_id: ORC, tenant_id: T, ordem: 1, quantidade: 2, tipologia: 'JANELA', largura_mm: 1200, altura_mm: 1000, valor_por_dentro: 600, valor_por_fora: 6, removido_em: null, componentes: { por_fora: { ibs: 0.6, cbs: 5.4, is: 0, ipi: 0 } } },
+            { orcamento_id: ORC, tenant_id: T, ordem: 2, quantidade: 1, tipologia: 'PORTA', largura_mm: 800, altura_mm: 2100, valor_por_dentro: 400, valor_por_fora: 4, removido_em: null, componentes: { por_fora: { ibs: 0.4, cbs: 3.6, is: 0, ipi: 0 } } },
             { orcamento_id: ORC, tenant_id: T, ordem: 3, quantidade: 1, tipologia: 'REMOVIDO', largura_mm: 1, altura_mm: 1, valor_por_dentro: 99, valor_por_fora: 0, removido_em: '2026-12-01' },
         ]
     }
 
-    it('a linha IA-7 vira os itens gravados (o unitário da Precificação), congelados nos dados; a nota soma a venda', async () => {
+    it('a linha IA-7 vira os itens reprecificados (calculados agora: a venda não os gravou): o vProd é a operação por dentro, o IBS/CBS por fora vai ao grupo; a venda fecha com vNF + IBS + CBS', async () => {
         comPrecificacao(1010)
         const r = await chamar(rotaRascunhos, 'POST', { saleId: VENDA })
         const itens = (r.corpo.rascunho as { itens: Linha[] }).itens
-        expect(itens.map((i) => [i.cProd, i.qCom, i.vUnCom, i.vProd])).toEqual([['IA-7-1', 2, 303, 606], ['IA-7-2', 1, 404, 404]])
-        expect((r.corpo.rascunho as { total: Linha }).total.vNF).toBe(1010)
+        // 30/12/2026: o vProd é o POR DENTRO (600 e 400), não o total com o por fora (606 e 404, a regra do #652)
+        expect(itens.map((i) => [i.cProd, i.qCom, i.vUnCom, i.vProd])).toEqual([['IA-7-1', 2, 300, 600], ['IA-7-2', 1, 400, 400]])
+        expect(itens.map((i) => [(i.ibscbs as Linha).vIBS, (i.ibscbs as Linha).vCBS, (i.icms as Linha).vICMS])).toEqual([[0.6, 5.4, 102], [0.4, 3.6, 68]])
+        expect((r.corpo.rascunho as { total: Linha }).total.vNF).toBe(1000)
+        expect((r.corpo.lista as Linha[]).filter((p) => p.campo === 'vNF')).toEqual([])
+        expect((r.corpo.avisos as Linha[]).map((a) => a.oQue)).toEqual(expect.arrayContaining([expect.stringMatching(/^calculado agora, não gravado/), expect.stringMatching(/inclui R\$\u00a010,00 de IBS\/CBS por fora/)]))
         expect((((estado.db.fiscal_nfe_rascunho[0].dados as Linha).venda as Linha).itens as Linha[]).map((i) => i.saleItemId)).toEqual(['si-1-i1', 'si-1-i2'])
     })
 
-    it('a venda com outro preço na linha (o desconto do orçamento): a linha vai inteira, com o aviso nomeado', async () => {
+    it('a venda com desconto na linha (909 de 1.010): o 2º degrau reparte a família pelos itens (fator 0,9), em vez de levar a linha inteira', async () => {
         comPrecificacao(909)
         const r = await chamar(rotaRascunhos, 'POST', { saleId: VENDA })
+        // antes (#652): [['IA-7', 909]] com o aviso "os itens não se desdobram"
+        expect((r.corpo.rascunho as { itens: Linha[] }).itens.map((i) => [i.cProd, i.vProd])).toEqual([['IA-7-1', 540], ['IA-7-2', 360]])
+        expect((r.corpo.avisos as Linha[]).map((a) => a.oQue).join(' | ')).not.toMatch(/não se desdobram/)
+    })
+
+    it('sem o valor por item gravado (precificação anterior a 30/11/2026): a família vai como linha inteira, com o aviso nomeado', async () => {
+        comPrecificacao(909)
+        ;(estado.db.orcamentista_orcamento_item[1] as Linha).valor_por_dentro = null
+        const r = await chamar(rotaRascunhos, 'POST', { saleId: VENDA })
         expect((r.corpo.rascunho as { itens: Linha[] }).itens.map((i) => [i.cProd, i.vProd])).toEqual([['IA-7', 909]])
-        expect((r.corpo.avisos as Linha[]).map((a) => a.oQue)).toContain('a venda leva a precificação IA-7 por R$\u00a0909,00 a unidade, e os itens gravados na Precificação somam R$\u00a01.010,00: os itens não se desdobram (seria inventar a repartição) — a linha vai inteira, editável à mão')
+        expect((r.corpo.avisos as Linha[]).map((a) => a.oQue)).toContain('a precificação IA-7 não tem o valor por item gravado (item 2; precificação anterior a 30/11/2026 — salve a precificação de novo): a família vai como linha inteira, editável na nota')
     })
 })
 

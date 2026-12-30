@@ -18,7 +18,12 @@ const n2 = (v: number) => v.toFixed(2)
 const n4 = (v: number) => v.toFixed(4)
 /** TDec_1110v: até 10 casas, sem zeros à direita (o leiaute aceita "250" e "250.5"). */
 const n10 = (v: number) => v.toFixed(10).replace(/\.?0+$/, '')
-const tag = (nome: string, valor: string | number | null | undefined) => (valor === null || valor === undefined || valor === '' ? '' : `<${nome}>${typeof valor === 'number' ? valor : esc(String(valor).trim())}</${nome}>`)
+/**
+ * O texto do leiaute (TString: o padrão `[!-ÿ]`) aceita só até o Latin-1: o travessão, as aspas curvas e os demais de fora viram o equivalente
+ * ASCII ("Item 2 — PORTA" → "Item 2 - PORTA"; achado pela validação no XSD da nota montada por família, 30/12/2026), e o resto de fora cai.
+ */
+export const noLeiaute = (s: string) => s.replace(/[\u2012-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...').replace(/[\u0100-\uffff]/g, '')
+const tag = (nome: string, valor: string | number | null | undefined) => (valor === null || valor === undefined || valor === '' ? '' : `<${nome}>${typeof valor === 'number' ? valor : esc(noLeiaute(String(valor)).trim())}</${nome}>`)
 
 /** Dígito verificador da chave (módulo 11, pesos 2 a 9 da direita para a esquerda; resto 0 ou 1 → 0). */
 export function digitoDaChave(chave43: string): number {
@@ -66,13 +71,15 @@ export function gerarXmlDoRascunho(r: RascunhoDaNfe, pendencias: readonly Penden
         [2, 3, 4, 9].includes(r.ide.indPres ?? -1) ? tag('indIntermed', 0) : '',
         tag('procEmi', 0), tag('verProc', 'Precifica Certo'),
     ].join('')
-    const emit = `<emit>${tag('CNPJ', so(e.cnpj))}${tag('xNome', e.razaoSocial)}<enderEmit>${tag('xLgr', e.logradouro)}${tag('nro', e.numero)}${tag('xCpl', e.complemento)}${tag('xBairro', e.bairro)}${tag('cMun', e.codigoMunicipio)}${tag('xMun', e.municipio)}${tag('UF', (e.uf ?? '').toUpperCase())}${tag('CEP', so(e.cep))}${tag('cPais', 1058)}${tag('xPais', 'BRASIL')}${tag('fone', so(e.fone))}</enderEmit>${tag('IE', so(e.ie))}${tag('CRT', e.crt)}</emit>`
+    const emit = `<emit>${tag('CNPJ', so(e.cnpj))}${tag('xNome', e.razaoSocial)}<enderEmit>${tag('xLgr', e.logradouro)}${tag('nro', e.numero)}${tag('xCpl', e.complemento)}${tag('xBairro', e.bairro)}${tag('cMun', e.codigoMunicipio)}${tag('xMun', e.municipio)}${tag('UF', (e.uf ?? '').toUpperCase())}${tag('CEP', so(e.cep))}${tag('cPais', 1058)}${tag('xPais', 'BRASIL')}${tag('fone', so(e.fone))}</enderEmit>${tag('IE', so(e.ie))}${so(e.inscricaoMunicipal) ? `${tag('IM', (e.inscricaoMunicipal ?? '').trim())}${so(e.cnae).length === 7 ? tag('CNAE', so(e.cnae)) : ''}` : ''}${tag('CRT', e.crt)}</emit>`
     const dest = `<dest>${docDest.length === 14 ? tag('CNPJ', docDest) : tag('CPF', docDest)}${tag('xNome', d.nome)}<enderDest>${tag('xLgr', d.logradouro)}${tag('nro', d.numero)}${tag('xCpl', d.complemento)}${tag('xBairro', d.bairro)}${tag('cMun', d.codigoMunicipio)}${tag('xMun', d.municipio)}${tag('UF', (d.uf ?? '').toUpperCase())}${tag('CEP', so(d.cep))}${tag('cPais', 1058)}${tag('xPais', 'BRASIL')}</enderDest>${tag('indIEDest', d.indIEDestFinal)}${d.indIEDestFinal === 1 ? tag('IE', so(d.ie)) : ''}${tag('email', d.email)}</dest>`
     const det = r.itens.map((i) => {
         const prod = [
             tag('cProd', i.cProd), tag('cEAN', 'SEM GTIN'), tag('xProd', i.xProd), tag('NCM', i.ncm), tag('CEST', i.cest), tag('CFOP', i.cfop), tag('uCom', i.uCom), tag('qCom', n4(i.qCom)),
             tag('vUnCom', n10(i.vUnCom)), tag('vProd', n2(i.vProd)), tag('cEANTrib', 'SEM GTIN'), tag('uTrib', i.uCom), tag('qTrib', n4(i.qCom)), tag('vUnTrib', n10(i.vUnCom)),
             i.vFrete ? tag('vFrete', n2(i.vFrete)) : '', i.vDesc ? tag('vDesc', n2(i.vDesc)) : '', i.vOutro ? tag('vOutro', n2(i.vOutro)) : '', tag('indTot', 1),
+            // o pedido de onde o item veio (I60/I61): por item, depois do indTot (e do DI/detExport, que o rascunho não monta)
+            i.xPed ? tag('xPed', i.xPed) : '', i.xPed && i.nItemPed ? tag('nItemPed', i.nItemPed) : '',
         ].join('')
         const ic = i.icms!
         const icms = ic.grupo === 'ICMS00' ? `<ICMS00>${tag('orig', ic.orig)}${tag('CST', ic.cst)}${tag('modBC', 3)}${tag('vBC', n2(ic.vBC))}${tag('pICMS', n4(ic.pICMS))}${tag('vICMS', n2(ic.vICMS))}</ICMS00>`

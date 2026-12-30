@@ -452,7 +452,7 @@ function Empresas() {
     )
 }
 
-function Certificado() {
+export function Certificado() {
     const { empresas } = useEstadoFiscal()
     const [arquivos, setArquivos] = useState<Record<string, string>>({})
     const hoje = new Date().toISOString().slice(0, 10)
@@ -479,7 +479,7 @@ function Certificado() {
     )
 }
 
-function Provedor() {
+export function Provedor() {
     return (
         <Form layout="vertical" disabled>
             <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Sistema neutro, provedor plugável — um contrato só para todas as empresas"
@@ -495,7 +495,7 @@ function Provedor() {
     )
 }
 
-function ResponsavelTecnico() {
+export function ResponsavelTecnico() {
     const { respTec, autXML } = useEstadoFiscal()
     const muda = (campo: keyof typeof respTec, v: string) => gravarFiscal((e) => ({ ...e, respTec: { ...e.respTec, [campo]: v } }))
     return (
@@ -514,7 +514,7 @@ function ResponsavelTecnico() {
     )
 }
 
-function SituacaoNaReceita() {
+export function SituacaoNaReceita() {
     const { empresas } = useEstadoFiscal()
     return (
         <>
@@ -640,7 +640,7 @@ function ClientesFiscais() {
     )
 }
 
-function Contador() {
+export function Contador() {
     return (
         <Form layout="vertical" disabled>
             <Row gutter={12}>

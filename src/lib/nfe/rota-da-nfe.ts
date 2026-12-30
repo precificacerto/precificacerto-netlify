@@ -24,7 +24,7 @@ export async function portaDaNfe(req: NextApiRequest, res: NextApiResponse, aces
 
 export function responderErroDaNfe(res: NextApiResponse, e: unknown, oQue: string) {
     if (e instanceof RecusaDaNfe) return res.status(e.status).json({ error: e.message })
-    if (e instanceof NfeSemEstrutura) return res.status(409).json({ error: AVISO_NFE_SEM_ESTRUTURA })
+    if (e instanceof NfeSemEstrutura) return res.status(409).json({ error: e.message || AVISO_NFE_SEM_ESTRUTURA })
     if (e instanceof FalhaNaNfe) return res.status(502).json({ error: `Falha ao ler ${e.onde}` })
     return res.status(500).json({ error: `Falha ao ${oQue}` })
 }

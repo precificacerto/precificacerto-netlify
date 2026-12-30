@@ -17,6 +17,7 @@
  */
 
 import { readFileSync } from 'fs'
+import { DESPESAS_DA_VENDA_GRAVADA } from '@/utils/decomposicao-da-venda-gravada'
 import { join } from 'path'
 import { buildDecomposition } from '@/utils/decomposition-dre'
 import { buildBudgetDecompositionInput, type BudgetDecompositionItem } from '@/utils/budget-decomposition-input'
@@ -316,7 +317,16 @@ describe('7. AS QUATRO TELAS passam os baldes, a MO produtiva e o `calc_type`', 
       Afirmar balde a balde, em vez do literal inteiro, é o que mantém a âncora viva quando um
       sexto balde aparecer: o caso quebra se QUALQUER um deixar de ser zero ali.
     */
-    expect(src).toContain('despesas: { fixa: 0, compromisso: 0, variavel: 0, financeira: 0, indireta: 0, moProdutiva: 0 },')
-    expect(src).toContain('despesasOperacionaisPctCongelado: congelado.despesasOperacionaisPct ?? null,')
+    /*
+      ÂNCORA ATUALIZADA em 30/12/2026 (#654, rodada 2): o mapeamento da venda gravada saiu da
+      tela para `src/utils/decomposicao-da-venda-gravada.ts`, porque o servidor da NF-e monta a
+      MESMA decupagem (`copia-divergente.md`: uma função, dois chamadores). A tela passa a
+      constante; o literal e o congelado por item moram no módulo, e o valor é conferido aqui.
+    */
+    expect(src).toContain('despesas: DESPESAS_DA_VENDA_GRAVADA,')
+    const modulo = ler('utils/decomposicao-da-venda-gravada.ts')
+    expect(modulo).toContain('export const DESPESAS_DA_VENDA_GRAVADA = { fixa: 0, compromisso: 0, variavel: 0, financeira: 0, indireta: 0, moProdutiva: 0 }')
+    expect(modulo).toContain('despesasOperacionaisPctCongelado: congelado.despesasOperacionaisPct ?? null,')
+    expect(Object.values(DESPESAS_DA_VENDA_GRAVADA).every((v) => v === 0)).toBe(true)
   })
 })
