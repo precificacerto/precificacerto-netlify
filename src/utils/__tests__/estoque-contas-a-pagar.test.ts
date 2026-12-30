@@ -331,7 +331,8 @@ describe('o crédito por momento: o IS no custo, o CBS e o IBS destacados para a
         expect(it0.tributos).toMatchObject({ cbsValor: 270, ibsValor: 10, isValor: 5 })
         const c = custoDaEntrada(it0, { regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO' })
         if ('recusa' in c) throw new Error(c.recusa)
-        expect([c.valorBruto, c.creditoTotal, c.naoRecuperavel, c.valorLiquido]).toEqual([3005, 360, 5, 2645])
+        // crédito: ICMS 360 + PIS/COFINS do comprador sobre 3000 − 360 = 2640 (43,56 + 200,64), mesmo sem vPIS/vCOFINS na nota
+        expect([c.valorBruto, c.creditoTotal, c.naoRecuperavel, c.valorLiquido]).toEqual([3005, 604.2, 5, 2400.8])
         expect(c.informativo).toEqual({ ibs: 10, cbs: 270, is: 5 })
         const semIs = custoDaEntrada({ ...it0, tributos: { ...it0.tributos, isValor: null } }, { regime: 'LUCRO_REAL', segmento: 'INDUSTRIALIZACAO' })
         expect('recusa' in semIs ? null : [semIs.valorBruto, semIs.naoRecuperavel]).toEqual([3000, 0])

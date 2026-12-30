@@ -79,10 +79,13 @@ describe('o custo da entrada pela matriz regime × segmento', () => {
         const c = custoDaEntrada(item(), LR)
         if ('recusa' in c) throw new Error(c.recusa)
         expect(c.valorBruto).toBe(1070)            // 1000 + 30 − 10 + IPI 50
-        expect(c.creditos).toEqual({ icms: 120, pis: 16.5, cofins: 76, ipi: 50 })
-        expect(c.creditoTotal).toBe(262.5)
+        // PIS e COFINS: o crédito do COMPRADOR (dono do produto, 30/12/2026), não o vPIS/vCOFINS da nota (16,50 e 76,00, o débito do
+        // fornecedor): base = 1000 − 10 + 30 − ICMS 120 = 900 (o IPI fora) → PIS 1,65% = 14,85 · COFINS 7,6% = 68,40
+        expect(c.creditos).toEqual({ icms: 120, pis: 14.85, cofins: 68.4, ipi: 50 })
+        expect(c.creditoTotal).toBe(253.25)
         expect(c.naoRecuperavel).toBe(20)          // frete 30 − desconto 10 (o IPI creditou)
-        expect(c.valorLiquido).toBe(807.5)
+        expect(c.valorLiquido).toBe(816.75)
+        expect(c.cstEntrada).toEqual({ pis: '50', cofins: '50' })
     })
     it('SIMPLES NACIONAL: nada credita (o imposto está no DAS) — o IPI vira custo, e o motivo é o da matriz', () => {
         const c = custoDaEntrada(item(), SIMPLES)
@@ -95,8 +98,8 @@ describe('o custo da entrada pela matriz regime × segmento', () => {
     it('REVENDA no Lucro Real: o IPI não credita (não há industrialização) e entra no custo; ICMS e PIS/COFINS creditam', () => {
         const c = custoDaEntrada(item(), { regime: 'LUCRO_REAL', segmento: 'REVENDA' })
         if ('recusa' in c) throw new Error(c.recusa)
-        expect(c.creditos).toEqual({ icms: 120, pis: 16.5, cofins: 76, ipi: 0 })
-        expect(c.valorLiquido).toBe(857.5)
+        expect(c.creditos).toEqual({ icms: 120, pis: 14.85, cofins: 68.4, ipi: 0 })
+        expect(c.valorLiquido).toBe(866.75)
     })
     it('LUCRO PRESUMIDO: PIS/COFINS não credita (cumulativo, o padrão da matriz); o CST que veda (ICMS 60) também não', () => {
         const c = custoDaEntrada(item(), { regime: 'LUCRO_PRESUMIDO', segmento: 'INDUSTRIALIZACAO' })

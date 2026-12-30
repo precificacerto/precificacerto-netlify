@@ -142,8 +142,11 @@ describe('o XML do documento', () => {
         const l = lerDocumentoDoXml(xml)
         if ('motivo' in l) throw new Error(l.motivo)
         expect(l.documento).toMatchObject({ tipo: 'NFE', numero: '55', emitenteCnpj: '22222222000191', emitidaEm: '2026-12-10', destinatarioCnpj: '99999999000191',
-            sugestao: { ICMS: 12, PIS: 1.65, COFINS: 7.6, CBS: 0.9, IBS: 0.1 }, isDestacado: 3 })
+                sugestao: { ICMS: 12, CBS: 0.9, IBS: 0.1 }, isDestacado: 3 })
         expect(l.documento.sugestao).not.toHaveProperty('IS')
+        // PIS e COFINS não são sugeridos pelo destacado do fornecedor (30/12/2026): saem as aquisições, para a regra do comprador
+        expect(Object.keys(l.documento.sugestao)).toEqual(['ICMS', 'CBS', 'IBS'])
+        expect(l.documento.aquisicoesPisCofins).toEqual([{ base: 88, cstPis: '01', cstCofins: '01' }, { base: 44, cstPis: '04', cstCofins: '04' }])
     })
 
     it('NF3e, NFCom e NFS-e são recusados com o nome e o caminho do anexo; o DOCTYPE é recusado pelo leitor seguro', () => {
@@ -334,15 +337,16 @@ beforeEach(() => {
 })
 
 const LUZ = { contaId: LUZ1, documento: { origem: 'MANUAL', tipo: 'NF3E', numero: '778899', serie: '1', emitenteCnpj: '44444444000191', emitenteNome: 'Energia Ficticia SA',
-    emitidaEm: '2026-12-05', dataEntrada: '2026-12-06', destinacao: 'USO_CONSUMO', creditos: { ICMS: 30, CBS: 10, IBS: 20.01 } } }
+    emitidaEm: '2026-12-05', dataEntrada: '2026-12-06', destinacao: 'USO_CONSUMO', creditos: { ICMS: 30, CBS: 10, IBS: 20.01 }, valorTotal: 530, icmsDestacado: 30 } }
 
 describe('POST /api/creditos/documento', () => {
-    it('a conta de luz com CBS e IBS lançados à mão vai à função com a identificação, a destinação e os créditos', async () => {
+    it('a conta de luz com CBS e IBS lançados à mão vai à função com a identificação, a destinação e os créditos (PIS e COFINS calculados)', async () => {
         const r = await chamar(documento, 'POST', LUZ)
         expect(r.status).toBe(200)
         expect(estado.rpcs).toEqual([{ nome: 'credito_registrar_documento', args: { p_tenant: T, p_por: 'u', p_conta: LUZ1, p_doc: {
             tipo: 'NF3E', chave: null, numero: '778899', serie: '1', emitente_cnpj: '44444444000191', emitente_nome: 'Energia Ficticia SA', emitida_em: '2026-12-05',
-            valor_total: null, origem: 'MANUAL', data_entrada: '2026-12-06', destinacao: 'USO_CONSUMO', creditos: { ICMS: 30, CBS: 10, IBS: 20.01 } } } }])
+            // a energia elétrica credita PIS/COFINS no Lucro Real (art. 3º III), calculado: (530 − ICMS 30) × 1,65% e × 7,6%
+            valor_total: 530, origem: 'MANUAL', data_entrada: '2026-12-06', destinacao: 'USO_CONSUMO', creditos: { ICMS: 30, CBS: 10, IBS: 20.01, PIS: 8.25, COFINS: 38 } } } }])
     })
 
     it('o Simples não gera crédito: recusado pela matriz antes da função', async () => {
@@ -525,12 +529,12 @@ describe('as notas antigas: a tela lê o que a DRE lê, e os totais batem', () =
 
 describe('os comprovantes que não são nota fiscal (fatura, boleto, cupom, recibo)', () => {
     const fatura = { contaId: LUZ1, documento: { origem: 'MANUAL', tipo: 'FATURA', emitenteNome: 'Saneamento Ficticio', emitidaEm: '2026-12-03', dataEntrada: '2026-12-04',
-        destinacao: 'USO_CONSUMO', creditos: { PIS: 2.97, CBS: 1.8 } } }
+        destinacao: 'USO_CONSUMO', creditos: { CBS: 1.8 } } }
 
     it('a fatura de consumo sem número e sem CNPJ é aceita, com os dois nulos (nunca um default)', () => {
         const v = validarPedidoDeDocumento(fatura, HOJE)
         if ('erro' in v) throw new Error(v.erro)
-        expect(v.valor.documento).toMatchObject({ origem: 'MANUAL', tipo: 'FATURA', numero: null, emitenteCnpj: null, emitenteNome: 'Saneamento Ficticio', creditos: { PIS: 2.97, CBS: 1.8 } })
+        expect(v.valor.documento).toMatchObject({ origem: 'MANUAL', tipo: 'FATURA', numero: null, emitenteCnpj: null, emitenteNome: 'Saneamento Ficticio', creditos: { CBS: 1.8 } })
     })
 
     it('a nota fiscal continua exigindo número e CNPJ; o comprovante com CNPJ incompleto é recusado', () => {

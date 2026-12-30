@@ -35,11 +35,27 @@ beforeEach(() => { document.body.innerHTML = '' })
 const matriz = (regime: string): MatrizPorDestinacao => ({ regime, matriz: { USO_CONSUMO: matrizDaDespesa(regime, 'REVENDA', 'USO_CONSUMO') } })
 
 describe('a seção "Créditos" da despesa', () => {
-    it('SEM documento: o aviso aparece e as cinco linhas de crédito ficam desabilitadas', async () => {
+    it('SEM documento: o aviso aparece, as linhas digitáveis ficam desabilitadas e PIS e COFINS não têm campo (são calculados)', async () => {
         await montar(<FormularioDoDocumento valor={SEM_DOCUMENTO} onChange={() => undefined} parcelas={[150, 150]} matriz={matriz('LUCRO_REAL')} />)
         expect(textoDe(document.querySelector('[data-testid="aviso-sem-documento"]'))).toContain(AVISO_SEM_DOCUMENTO)
-        expect(campos().map((c) => c.getAttribute('aria-label'))).toEqual(['Crédito de ICMS', 'Crédito de PIS', 'Crédito de COFINS', 'Crédito de CBS', 'Crédito de IBS'])
+        expect(campos().map((c) => c.getAttribute('aria-label'))).toEqual(['Crédito de ICMS', 'Crédito de CBS', 'Crédito de IBS'])
         expect(campos().every((c) => c.disabled)).toBe(true)
+        expect(textoDe(document.querySelector('[data-testid="credito-calculado-PIS"]'))).toBe('—')
+    })
+
+    it('>>> a conta de ENERGIA (NF3e) no Lucro Real: PIS e COFINS CALCULADOS sobre o total menos o ICMS destacado, nunca digitados <<<', async () => {
+        const doc = { ...(documentoManualVazio('2026-12-05') as Extract<DocumentoDaSecao, { modo: 'MANUAL' }>), valorTotal: 530, icmsDestacado: 30 }
+        await montar(<FormularioDoDocumento valor={doc} onChange={() => undefined} parcelas={[530]} matriz={{ ...matriz('LUCRO_REAL'), segmento: 'REVENDA' }} />)
+        expect(textoDe(document.querySelector('[data-testid="credito-calculado-PIS"]'))).toBe('R$ 8,25')
+        expect(textoDe(document.querySelector('[data-testid="credito-calculado-COFINS"]'))).toBe('R$ 38,00')
+        expect(textoDe(document.querySelector('[data-testid="secao-creditos"]'))).toContain('Calculado: base R$ 500,00 (o total menos o ICMS destacado) × 1,65%.')
+    })
+
+    it('a conta de energia sem o ICMS destacado: a prévia diz o que falta, e não inventa base', async () => {
+        const doc = { ...(documentoManualVazio('2026-12-05') as Extract<DocumentoDaSecao, { modo: 'MANUAL' }>), valorTotal: 530 }
+        await montar(<FormularioDoDocumento valor={doc} onChange={() => undefined} parcelas={[530]} matriz={{ ...matriz('LUCRO_REAL'), segmento: 'REVENDA' }} />)
+        expect(textoDe(document.querySelector('[data-testid="credito-calculado-PIS"]'))).toBe('—')
+        expect(textoDe(document.querySelector('[data-testid="secao-creditos"]'))).toContain('Informe o ICMS destacado no documento (zero, se não houver)')
     })
 
     it('COM documento no Lucro Real: as linhas abrem; o CBS mostra a fatia de cada parcela e o ano de teste (emissão em 2026)', async () => {

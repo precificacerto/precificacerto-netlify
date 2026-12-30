@@ -34,6 +34,8 @@
  * custo do item. O custo líquido usa sempre o valor creditável.
  */
 
+import { basePisCofinsDaAquisicao } from '@/utils/creditos/credito-pis-cofins'
+
 /** Para que o item foi comprado — é isto que decide o padrão de cada crédito. */
 export type DestinacaoItem = 'REVENDA' | 'INSUMO' | 'USO_CONSUMO' | 'ATIVO_IMOBILIZADO'
 
@@ -543,7 +545,10 @@ export function baseDoTributo(valores: ValoresDaCompra, tributo: TributoCreditav
   const p = icmsEfetivoPctDe(valores)
   const baseIcms = base - val(valores.parcelaSt)
   const icmsDestacado = p == null ? 0 : baseIcms * p / 100
-  return base - icmsDestacado - val(valores.parcelaMonofasica)
+  // A MESMA base do crédito do comprador que o livro usa (`basePisCofinsDaAquisicao`, 30/12/2026): valor − ICMS destacado, sem o IPI. Aqui
+  // o valor é o do cadastro (sem frete, seguro e desconto, que não existem no item) e a parcela monofásica sai em seguida, como sempre.
+  return basePisCofinsDaAquisicao({ valorDaMercadoria: base, desconto: null, frete: null, seguro: null, outras: null, icmsDestacado })
+    - val(valores.parcelaMonofasica)
 }
 
 /**

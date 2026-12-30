@@ -7,11 +7,16 @@
  * tributo credita. Nada é reescrito aqui. A destinação sai do SEGMENTO da empresa, sem escolha: INDUSTRIALIZACAO compra INSUMO, REVENDA compra para
  * REVENDA. Os outros segmentos (SERVICO) não têm destinação de estoque definida pelo dono do produto: recusa nomeada, nunca um padrão.
  *
- * OS VALORES são os da NOTA, em R$ (vICMS, vPIS, vCOFINS, vIPI, vICMSST, vFCPST), nunca recalculados por alíquota: a nota já traz o apurado
+ * OS VALORES DE ICMS E IPI são os da NOTA, em R$ (vICMS, vIPI, vICMSST, vFCPST), nunca recalculados por alíquota: a nota já traz o apurado
  * (o mesmo princípio de `difalValor` em `custo-liquido-do-item.ts`, "quem tem o número na mão não deve ser obrigado a reproduzi-lo").
  *
+ * O PIS E A COFINS NÃO (dono do produto, 30/12/2026: "o cálculo de identificação do PIS e COFINS é diferente do ICMS"): o vPIS/vCOFINS da
+ * nota é o DÉBITO do fornecedor, pela alíquota dele. O crédito é do COMPRADOR, calculado por ele — `creditoPisCofinsDoComprador`, a fonte
+ * única em `src/utils/creditos/credito-pis-cofins.ts` (base = vProd − vDesc + vFrete + vSeg + vOutro − vICMS; 1,65% e 7,6% no Lucro Real).
+ * Até 30/12/2026 esta função copiava o vPIS/vCOFINS da nota.
+ *
  *   valor bruto      = vProd − vDesc + vFrete + vSeg + vOutro + vIPI + vICMSST + vFCPST + vIS  (o que o item custou na nota)
- *   crédito          = ICMS + PIS + COFINS + IPI, cada um só quando a matriz diz que credita
+ *   crédito          = ICMS + PIS + COFINS + IPI, cada um só quando a matriz diz que credita (PIS e COFINS pela regra do comprador)
  *   não recuperável  = IPI que não credita + ST + FCP-ST + IS + frete + seguro + outras − desconto (o que entra no custo além do produto)
  *   valor líquido    = bruto − crédito
  *
@@ -26,7 +31,8 @@
  * O DIFAL de quem compra de outro estado é pago em guia própria, fora da nota: o XML não o traz, e esta conta não o inventa. A entrada manual
  * (nota em papel ou acerto) aceita o valor em `outras`.
  */
-import { cstIcmsGeraCredito, cstIpiGeraCredito, cstPisCofinsGeraCredito, resolverFlagsDoItem, type DestinacaoItem } from '@/utils/custo-liquido-do-item'
+import { cstIcmsGeraCredito, cstIpiGeraCredito, resolverFlagsDoItem, type DestinacaoItem } from '@/utils/custo-liquido-do-item'
+import { basePisCofinsDaAquisicao, creditoPisCofinsDoComprador } from '@/utils/creditos/credito-pis-cofins'
 import type { TributosDoItem } from './nfe'
 
 export type ValoresDaEntrada = {
@@ -53,6 +59,8 @@ export type CustoDaEntrada =
         /** Por que cada tributo não creditou (o motivo da matriz), para a pré-visualização. */
         semCredito: Partial<Record<keyof Creditos, string>>
         informativo: { ibs: number | null; cbs: number | null; is: number | null }
+        /** O CST DE ENTRADA do PIS e da COFINS do comprador (50 com crédito; 70 a 75 sem; nulo fora do não cumulativo). */
+        cstEntrada: { pis: string | null; cofins: string | null }
     }
     | { ok: false; recusa: string }
 
@@ -82,10 +90,9 @@ export function custoDaEntrada(item: ValoresDaEntrada, ctx: ContextoFiscal): Cus
     const t = item.tributos
     if (t.icmsCst && t.icmsCsosn) return { ok: false, recusa: `${onde}: a nota traz CST (${t.icmsCst}) e CSOSN (${t.icmsCsosn}) no ICMS ao mesmo tempo` }
 
-    // a matriz, com o CST de cada tributo (PIS e COFINS têm CST próprio na nota; cada um passa pela sua)
-    const base = { regime, destinacao, segmento }
-    const flagsPis = resolverFlagsDoItem({ ...base, cstIcms: t.icmsCst, cstIpi: t.ipiCst, cstPisCofins: t.pisCst }, {})
-    const flagsCofins = resolverFlagsDoItem({ ...base, cstPisCofins: t.cofinsCst }, {})
+    // a matriz, com o CST do ICMS e do IPI da nota. O CST de PIS/COFINS do fornecedor NÃO passa por ela: é o CST de SAÍDA dele, e quem o lê
+    // é a regra do comprador (`creditoPisCofinsDoComprador`), que veda só a aquisição não sujeita ao pagamento (02 a 09).
+    const flags = resolverFlagsDoItem({ regime, destinacao, segmento, cstIcms: t.icmsCst, cstIpi: t.ipiCst }, {})
     const semCredito: Partial<Record<keyof Creditos, string>> = {}
 
     // O VALOR que credita: o da nota; o CST que diz que há imposto e o valor ausente é falta de dado, não zero
@@ -95,21 +102,36 @@ export function custoDaEntrada(item: ValoresDaEntrada, ctx: ContextoFiscal): Cus
         return 0
     }
     const icmsNota = t.icmsCsosn ? (t.icmsCreditoSimples ?? 0) : exige(t.icmsValor, cstIcmsGeraCredito(t.icmsCst), 'ICMS', t.icmsCst)
-    const pisNota = exige(t.pisValor, cstPisCofinsGeraCredito(t.pisCst), 'PIS', t.pisCst)
-    const cofinsNota = exige(t.cofinsValor, cstPisCofinsGeraCredito(t.cofinsCst), 'COFINS', t.cofinsCst)
     const ipiNota = exige(t.ipiValor, cstIpiGeraCredito(t.ipiCst), 'IPI', t.ipiCst)
-    for (const v of [icmsNota, pisNota, cofinsNota, ipiNota]) if (typeof v !== 'number') return { ok: false, recusa: v.recusa }
+    for (const v of [icmsNota, ipiNota]) if (typeof v !== 'number') return { ok: false, recusa: v.recusa }
+
+    // PIS e COFINS: o crédito do COMPRADOR, sobre a aquisição menos o ICMS DESTACADO (o vICMS próprio; o CSOSN do Simples não destaca)
+    const basePisCofins = basePisCofinsDaAquisicao({
+        valorDaMercadoria: item.valorProduto, desconto: item.desconto, frete: item.frete, seguro: item.seguro, outras: item.outras,
+        icmsDestacado: t.icmsCsosn ? null : t.icmsValor,
+    })
+    const pc = creditoPisCofinsDoComprador({
+        credita: flags.PIS_COFINS.ativo, motivoDaMatriz: flags.PIS_COFINS.motivo ?? null, regime, base: basePisCofins,
+        cstPis: t.pisCst, cstCofins: t.cofinsCst, onde,
+    })
+    if ('recusa' in pc) return { ok: false, recusa: pc.recusa }
 
     const credito = (ativo: boolean, valor: number, chave: keyof Creditos, motivo: string | undefined): number => {
         if (ativo) return valor
         if (valor > 0) semCredito[chave] = motivo ?? 'não credita pelo padrão da destinação (matriz regime × segmento)'
         return 0
     }
+    // o PIS e a COFINS sem crédito ganham o motivo quando havia o que creditar: no não cumulativo (o CST de entrada existe), ou quando a nota
+    // destacou o tributo (como antes, para os outros regimes: o motivo diz por que o destacado não vira crédito)
+    const motivo = (c: typeof pc.pis, destacado: number | null): string | null =>
+        c.valor === 0 && c.base > 0 && c.motivo && (c.cstEntrada !== null || (destacado ?? 0) > 0) ? c.motivo : null
+    const mp = motivo(pc.pis, t.pisValor); if (mp) semCredito.pis = mp
+    const mc = motivo(pc.cofins, t.cofinsValor); if (mc) semCredito.cofins = mc
     const creditos: Creditos = {
-        icms: centavos(credito(flagsPis.ICMS.ativo, icmsNota as number, 'icms', flagsPis.ICMS.motivo)),
-        pis: centavos(credito(flagsPis.PIS_COFINS.ativo, pisNota as number, 'pis', flagsPis.PIS_COFINS.motivo)),
-        cofins: centavos(credito(flagsCofins.PIS_COFINS.ativo, cofinsNota as number, 'cofins', flagsCofins.PIS_COFINS.motivo)),
-        ipi: centavos(credito(flagsPis.IPI.ativo, ipiNota as number, 'ipi', flagsPis.IPI.motivo)),
+        icms: centavos(credito(flags.ICMS.ativo, icmsNota as number, 'icms', flags.ICMS.motivo)),
+        pis: pc.pis.valor,
+        cofins: pc.cofins.valor,
+        ipi: centavos(credito(flags.IPI.ativo, ipiNota as number, 'ipi', flags.IPI.motivo)),
     }
     const ipi = ipiNota as number
     const st = (t.icmsStValor ?? 0) + (t.fcpStValor ?? 0) + (t.isValor ?? 0)
@@ -119,7 +141,10 @@ export function custoDaEntrada(item: ValoresDaEntrada, ctx: ContextoFiscal): Cus
     const naoRecuperavel = centavos((ipi - creditos.ipi) + st + acessorios)
     const valorLiquido = centavos(valorBruto - creditoTotal)
     if (valorLiquido < 0) return { ok: false, recusa: `${onde}: o crédito (R$ ${creditoTotal.toFixed(2)}) passa do valor do item (R$ ${valorBruto.toFixed(2)})` }
-    return { ok: true, valorBruto, creditos, creditoTotal, naoRecuperavel, valorLiquido, semCredito, informativo: { ibs: t.ibsValor, cbs: t.cbsValor, is: t.isValor } }
+    return {
+        ok: true, valorBruto, creditos, creditoTotal, naoRecuperavel, valorLiquido, semCredito, informativo: { ibs: t.ibsValor, cbs: t.cbsValor, is: t.isValor },
+        cstEntrada: { pis: pc.pis.cstEntrada, cofins: pc.cofins.cstEntrada },
+    }
 }
 
 /**
