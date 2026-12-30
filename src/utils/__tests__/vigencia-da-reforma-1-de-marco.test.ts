@@ -57,6 +57,15 @@ describe('a matriz na data da operação (Lucro Real, industrialização)', () =
         expect(naData('IBS', '2026-12-31')).toBe('SO_DESTAQUE')
     })
 
+    it('o fim da vigência corta no dia seguinte (ICMS até 31/12/2032)', () => {
+        expect(colocacaoNaData('LUCRO_REAL', 'INDUSTRIALIZACAO', 'ICMS', '2032-12-31')).toBe('POR_DENTRO')
+        expect(colocacaoNaData('LUCRO_REAL', 'INDUSTRIALIZACAO', 'ICMS', '2033-01-01')).toBe('INEXISTENTE')
+    })
+
+    it('a vigência começa no próprio dia (CBS em 01/01/2026)', () => {
+        expect(naData('CBS', '2026-01-01')).toBe('SO_DESTAQUE')
+    })
+
     it('antes de 2026 a CBS e o IBS não existem', () => {
         expect(naData('CBS', '2025-12-31')).toBe('INEXISTENTE')
         expect(naData('IBS', '2025-12-31')).toBe('INEXISTENTE')
