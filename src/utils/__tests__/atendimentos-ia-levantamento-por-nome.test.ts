@@ -11361,3 +11361,32 @@ describe('(caminho) o caminho do organograma do fornecedor na lista de tipologia
         expect(sistemaDe()).not.toContain(conversa.INSTRUCAO_DO_CAMINHO)
     })
 })
+
+/**
+ * A TERCEIRA MEDIDA DA FICHA É A PAREDE ABAIXO DA JANELA (dono do produto, 30/12/2026): "A terceira medida representa o tamanho da parede que será
+ * embaixo da janela." "1,20x1,00/1,10" é a janela de 1.200 x 1.000 com 1.100 mm de parede embaixo: o CÓDIGO a lê da linha do item, a grava no
+ * item (`parede_abaixo_mm`, migração 20261231000700), e o arquivo do levantamento a mostra. Sem a terceira medida, a coluna fica ausente (nunca 0).
+ */
+describe('(parede) a terceira medida da ficha é a parede abaixo da janela, gravada no item', () => {
+    const montar = () => erros.filter((l) => l.startsWith(`${conversa.PREFIXO_DO_LOG_DA_ETAPA} 3 montar]`)).pop() ?? ''
+    it('a janela com "/1,10" guarda 1.100 mm; a sem terceira medida fica sem a parede; e a tipologia não muda por ela', async () => {
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }, { ...DP02, ordem: 2, largura_mm: 1500 }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar('Levantamento Casa do João\nJ1 | DP-02 | 1,20x1,00/1,10, 1 unidade, branco, temperado 5mm\nJ2 | DP-02 | 1,50x1,00, 1 unidade, branco, temperado 5mm\nsem arremate interno, arremate externo com folga de 50')
+        const [j1, j2] = itensDe(levantamentos()[0].id)
+        expect([j1.largura_mm, j1.altura_mm, j1.tipologia]).toEqual([1200, 1000, 'DP-02'])
+        expect(j1.parede_abaixo_mm).toBe(1100)
+        expect([j2.largura_mm, j2.tipologia]).toEqual([1500, 'DP-02'])
+        // ausente: a coluna não é escrita (nunca 0)
+        expect(j2.parede_abaixo_mm ?? null).toBeNull()
+        expect(montar()).toContain(' parede=1/2')
+    })
+    it('SEM A MIGRAÇÃO (a coluna não existe, PGRST204): nada quebra, o levantamento é gravado, e a linha montar diz parede=sem_migracao', async () => {
+        estado.colunasAusentes.add('orcamentista_levantamento_item.parede_abaixo_mm')
+        llmResponde({ nome: 'Casa do João', itens: [{ ...DP02 }], escolhas: ESCOLHAS_QUE_FECHAM })
+        await chamar('Levantamento Casa do João\nJ1 | DP-02 | 1,20x1,00/1,10, 1 unidade, branco, temperado 5mm, sem arremate interno, arremate externo com folga de 50')
+        const [j1] = itensDe(levantamentos()[0].id)
+        expect(j1.tipologia).toBe('DP-02')
+        expect(j1.parede_abaixo_mm ?? null).toBeNull()
+        expect(montar()).toContain(' parede=sem_migracao')
+    })
+})
