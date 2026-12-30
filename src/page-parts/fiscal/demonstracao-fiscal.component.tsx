@@ -10,13 +10,12 @@
  * componente da tabela. A nota de saída é montada a partir das esquadrias orçadas, uma linha por tipologia.
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, Form, Input, InputNumber, Row, Select, Space, Steps, Switch, Table, Tabs, Tag, Tooltip, Typography, Upload } from 'antd'
+import { Alert, Button, Card, Col, Descriptions, Drawer, Form, Input, InputNumber, Row, Select, Space, Switch, Table, Tabs, Tag, Tooltip, Typography, Upload } from 'antd'
 import { ExperimentOutlined, InboxOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import type { EsquadriaOrcada, MaterialDaConta } from '@/lib/atendimentos-ia/estoque-da-conta'
-import { pedidosDaProducao, type PedidoDaProducao } from '@/page-parts/estoque/catalogo-da-conta.component'
 import {
-    OPERACOES, FORMAS_DE_PAGAMENTO, REGISTROS_DO_SPED, calcularImpostos, cfopDaOperacao, gerarDuplicatas, lerXmlDoCte, montarNfe, pendenciasDaNota, regraDaLinha,
-    type ChaveDaOperacao, type CteLido, type DestinatarioDaNota, type ItemDaNota, type RegraTributaria,
+    OPERACOES, REGISTROS_DO_SPED, lerXmlDoCte,
+    type CteLido, type RegraTributaria,
 } from './regras-fiscais'
 import { gravarFiscal, useEstadoFiscal, type ComplementoFiscal, type EmpresaEmitente, type Obra } from './estado-fiscal'
 import { useCustomers } from '@/hooks/use-data.hooks'
@@ -196,180 +195,7 @@ export function informacoesAdicionais(simples: boolean, cno: string | null): str
     return t
 }
 
-/** Monta o destinatário no leiaute a partir do cadastro + complemento fiscal; nulo sem cliente. */
-function destinatarioDe(c: Customer | null, extra: ComplementoFiscal | undefined): DestinatarioDaNota | null {
-    if (!c) return null
-    return {
-        cpfCnpj: c.document ?? '', nome: c.name, indIEDest: indicadorDeIe(c, extra) ?? 9, ie: c.ie ?? null, email: (extra?.emails ?? c.email) || null,
-        xLgr: c.street ?? '', nro: c.number ?? '', xBairro: c.neighborhood ?? '', cMun: extra?.cMun || null, xMun: c.city ?? '', uf: (c.state_code ?? '').toUpperCase(), cep: c.cep ?? '',
-    }
-}
-
 // ── Notas fiscais ─────────────────────────────────────────────────────────────────────────
-
-const ETAPAS_DA_SAIDA = ['Rascunho', 'Validação interna', 'Resumo ao responsável', 'Confirmação manual', 'Enviada ao provedor', 'Autorizada pela SEFAZ']
-
-function NotaDeSaida() {
-    const fiscal = useEstadoFiscal()
-    const [esquadrias, setEsquadrias] = useState<EsquadriaOrcada[] | null>(null)
-    const [pedidoId, setPedidoId] = useState<string | null>(null)
-    const [clienteId, setClienteId] = useState<string | null>(null)
-    const [obraId, setObraId] = useState<string | null>(null)
-    const [operacao, setOperacao] = useState<ChaveDaOperacao>('venda_producao')
-    const [refNFe, setRefNFe] = useState('')
-    const [empresaDa, setEmpresaDa] = useState<Record<string, EmpresaEmitente['chave']>>({})
-    const [frete, setFrete] = useState<{ modFrete: 0 | 1 | 9; placa: string; uf: string; qVol: number; pesoB: number; pesoL: number }>({ modFrete: 0, placa: '', uf: 'RS', qVol: 1, pesoB: 0, pesoL: 0 })
-    const [pagamento, setPagamento] = useState<{ tPag: string; parcelas: number; primeiro: string }>({ tPag: '15', parcelas: 1, primeiro: '' })
-    const [indPres, setIndPres] = useState(9)
-    const [verLeiaute, setVerLeiaute] = useState<string | null>(null)
-    const { data: clientes } = useCustomers()
-    useEffect(() => {
-        fetch('/api/estoque/produtos/producao').then((r) => (r.ok ? r.json() : { esquadrias: [] as EsquadriaOrcada[] })).then((d: { esquadrias?: EsquadriaOrcada[] }) => setEsquadrias(d.esquadrias ?? [])).catch(() => setEsquadrias([]))
-    }, [])
-    const pedidos: PedidoDaProducao[] = useMemo(() => pedidosDaProducao(esquadrias ?? []), [esquadrias])
-    const pedido = pedidos.find((p) => p.id === pedidoId) ?? null
-    const lista = (clientes ?? []) as Customer[]
-    const cliente = lista.find((c) => c.id === clienteId) ?? null
-    const extra = cliente ? fiscal.clientes[cliente.id] : undefined
-    const pendCliente = cliente ? pendenciasDoCliente(cliente, extra) : null
-    const destinatario = destinatarioDe(cliente, extra)
-    const obra = (extra?.obras ?? []).find((o) => o.id === obraId) ?? null
-    const op = OPERACOES.find((o) => o.chave === operacao)!
-    const tipoCliente = destinatario?.indIEDest === 1 ? 'contribuinte' : 'nao_contribuinte'
-    const consumidorFinal = extra?.consumidorFinal ?? destinatario?.indIEDest !== 1
-
-    const notas = fiscal.empresas.map((emp) => {
-        const simples = emp.crt === 1
-        const itens: Array<ItemDaNota & { key: string }> = (pedido?.itens ?? []).filter((e) => (empresaDa[e.id] ?? empresaPadraoDaLinha(e.familia)) === emp.chave).map((e) => {
-            const ncm = ncmDaFamilia(e.familia)
-            const regra = regraDaLinha(fiscal.regras, ncm, destinatario?.uf || null, tipoCliente, operacao)
-            const valor = e.valorVenda ?? 0
-            const qtd = e.quantidade ?? 1
-            const cfop = cfopDaOperacao(emp.chave === 'comercio' && op.chave === 'venda_producao' ? OPERACOES[1] : op, emp.uf, destinatario?.uf) ?? '—'
-            return {
-                key: e.id, cProd: e.tipologia ?? 'SEM CODIGO', xProd: descricaoDaLinha(e), ncm, cest: null as string | null, cfop, qCom: qtd, vUnCom: r2(valor / qtd), vProd: valor, orig: 0, regra,
-                impostos: calcularImpostos(valor, regra ?? fiscal.regras[0], { simples: simples || !regra, interestadualNaoContribuinte: !!destinatario && destinatario.uf !== emp.uf && tipoCliente === 'nao_contribuinte' }),
-            }
-        })
-        const total = r2(itens.reduce((a, i) => a + i.vProd, 0))
-        const nfe = montarNfe({
-            emitente: { cnpj: emp.cnpj, nome: emp.nome, ie: emp.ie, crt: emp.crt, uf: emp.uf, serie: emp.serie }, destinatario: destinatario ?? destinatarioDe({ name: '', is_pj: false } as Customer, undefined)!,
-            operacao: op, consumidorFinal, indPres, itens, entrega: obra ? { xLgr: obra.endereco, xMun: obra.xMun, uf: obra.uf } : null, modFrete: frete.modFrete,
-            veiculo: frete.modFrete === 0 && frete.placa ? { placa: frete.placa, uf: frete.uf } : null, volumes: { qVol: frete.qVol, pesoB: frete.pesoB, pesoL: frete.pesoL },
-            tPag: pagamento.tPag, duplicatas: pagamento.tPag === '15' ? gerarDuplicatas(total, pagamento.parcelas, pagamento.primeiro) : [],
-            infCpl: informacoesAdicionais(simples, obra?.cno ?? null), refNFe: refNFe || null, autXML: fiscal.autXML, respTec: fiscal.respTec.cnpj ? fiscal.respTec : null, simples, csosn: emp.csosn,
-        })
-        const pend = [...(pendCliente ?? ['cliente fiscal']), ...pendenciasDaNota({ destinatario, itens, operacao: op, refNFe: refNFe || null, respTec: fiscal.respTec.cnpj ? fiscal.respTec : null, simples }), ...(emp.ie ? [] : [`IE da ${emp.nome}`])]
-        return { emp, simples, itens, total, nfe, pendencias: [...new Set(pend)] }
-    }).filter((n) => n.itens.length > 0)
-
-    return (
-        <>
-            <Card size="small" title="Emitir nota de uma venda" style={{ marginBottom: 12 }}>
-                <Space wrap>
-                    <Select style={{ minWidth: 320 }} placeholder={esquadrias === null ? 'Carregando…' : 'Escolha o pedido (orçamento)'} value={pedidoId ?? undefined} onChange={setPedidoId}
-                        options={pedidos.map((p) => ({ value: p.id, label: `${p.numero} · ${p.cliente ?? 'sem cliente'} · ${p.unidades} un.` }))} />
-                    <Select style={{ minWidth: 300 }} value={operacao} onChange={setOperacao} options={OPERACOES.map((o) => ({ value: o.chave, label: `${o.rotulo} (${o.cfopInterno}/${o.cfopInterestadual})` }))} />
-                    {op.exigeReferencia && <Input style={{ width: 380 }} placeholder="Chave da nota referenciada (44 dígitos)" value={refNFe} onChange={(e) => setRefNFe(e.target.value.replace(/\D/g, ''))} />}
-                </Space>
-                <Alert type="info" showIcon style={{ marginTop: 12 }} message="Pelo WhatsApp, o agente fiscal monta a nota e espera o &quot;confirmo&quot; de quem pode emitir"
-                    description="Sem a confirmação manual a nota fica em rascunho; o agente não decide tributação, aplica as regras e os cadastros. Um pedido pode gerar uma nota por empresa emitente." />
-                <Steps size="small" current={pedido ? 0 : -1} style={{ marginTop: 16 }} items={ETAPAS_DA_SAIDA.map((t) => ({ title: t }))} />
-            </Card>
-            {pedido && (
-                <>
-                    <Row gutter={12}>
-                        <Col xs={24} md={12}>
-                            <Card size="small" title="Destinatário — o cliente fiscal" style={{ marginBottom: 12 }}>
-                                <div style={{ marginBottom: 8 }}><Text type="secondary">O nome do pedido é um apelido:</Text> <b>{pedido.cliente ?? 'sem nome'}</b>. <Text type="secondary">Ele aponta para um cliente fiscal (CPF/CNPJ). Complete o cadastro em Configuração fiscal › Clientes fiscais e obras.</Text></div>
-                                <Select showSearch optionFilterProp="label" style={{ width: '100%' }} placeholder="Escolha o cliente fiscal" value={clienteId ?? undefined} onChange={(v) => { setClienteId(v); setObraId(null) }}
-                                    options={lista.map((c) => ({ value: c.id, label: `${c.name}${c.document ? ` · ${c.document}` : ''}${(fiscal.clientes[c.id]?.apelidos ?? []).length ? ` · ${(fiscal.clientes[c.id]?.apelidos ?? []).join(', ')}` : ''}` }))} />
-                                {pendCliente && (pendCliente.length === 0
-                                    ? <Alert style={{ marginTop: 8 }} type="success" showIcon message={`Cliente fiscal completo · ${destinatario?.indIEDest === 1 ? 'contribuinte' : destinatario?.indIEDest === 2 ? 'contribuinte isento' : 'não contribuinte'}${consumidorFinal ? ' · consumidor final' : ''}`} />
-                                    : <Alert style={{ marginTop: 8 }} type="warning" showIcon message={`Faltam ${pendCliente.length} dado(s) — o agente pergunta; nunca supõe`} description={<div>{pendCliente.map((x) => <Tag key={x} color="orange" style={{ marginBottom: 4 }}>{x}</Tag>)}</div>} />)}
-                            </Card>
-                        </Col>
-                        <Col xs={24} md={12}>
-                            <Card size="small" title="Obra — local de entrega e CNO" style={{ marginBottom: 12 }}>
-                                <Select style={{ width: '100%' }} placeholder={cliente ? 'Escolha a obra do cliente (ou cadastre em Configuração fiscal)' : 'Escolha o cliente primeiro'} disabled={!cliente} allowClear value={obraId ?? undefined} onChange={(v) => setObraId(v ?? null)}
-                                    options={(extra?.obras ?? []).map((o) => ({ value: o.id, label: `${o.nome} · ${o.xMun}/${o.uf}${o.cno ? ` · CNO ${o.cno}` : ''}` }))} />
-                                <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>Quando o endereço da obra difere do fiscal, sai no grupo &quot;local de entrega&quot;; o CNO vai nas informações complementares.</Text>
-                                <Space wrap style={{ marginTop: 8 }}>
-                                    <Text>Presença do comprador:</Text>
-                                    <Select style={{ width: 240 }} value={indPres} onChange={setIndPres} options={[{ value: 1, label: '1 — presencial' }, { value: 2, label: '2 — internet' }, { value: 9, label: '9 — outros (venda com obra)' }]} />
-                                </Space>
-                            </Card>
-                        </Col>
-                    </Row>
-                    <Card size="small" title={`Itens do pedido ${pedido.numero} — cada um com a empresa que o vende`} style={{ marginBottom: 12 }}>
-                        <Table size="small" tableLayout="fixed" pagination={false} dataSource={pedido.itens.map((e, n) => ({ key: e.id, n: n + 1, e }))} columns={[
-                            { title: '#', dataIndex: 'n', width: 40 },
-                            { title: 'Descrição', render: (_, l) => <>{descricaoDaLinha(l.e)}<div><Text type="secondary">origem 0 · SEM GTIN · CEST — · cClassTrib pela regra</Text></div></> },
-                            { title: 'NCM', width: 100, render: (_, l) => ncmDaFamilia(l.e.familia) ?? <Tag color="red">a definir</Tag> },
-                            { title: 'Empresa emitente', width: 210, render: (_, l) => <Select size="small" style={{ width: '100%' }} value={empresaDa[l.e.id] ?? empresaPadraoDaLinha(l.e.familia)} onChange={(v: EmpresaEmitente['chave']) => setEmpresaDa((m) => ({ ...m, [l.e.id]: v }))} options={fiscal.empresas.map((x) => ({ value: x.chave, label: x.nome }))} /> },
-                            { title: 'Qtd.', width: 56, render: (_, l) => l.e.quantidade ?? '—' },
-                            { title: 'Valor', width: 120, align: 'right', render: (_, l) => (l.e.valorVenda === null ? <Tag color="orange">não precificado</Tag> : brl(l.e.valorVenda)) },
-                        ]} />
-                    </Card>
-                    <Card size="small" title="Transporte e pagamento" style={{ marginBottom: 12 }}>
-                        <Space wrap>
-                            <Select style={{ width: 300 }} value={frete.modFrete} onChange={(v: 0 | 1 | 9) => setFrete((f) => ({ ...f, modFrete: v }))}
-                                options={[{ value: 0, label: '0 — por conta do emitente (veículo próprio)' }, { value: 1, label: '1 — por conta do destinatário' }, { value: 9, label: '9 — sem frete' }]} />
-                            {frete.modFrete === 0 && <><Input style={{ width: 130 }} placeholder="Placa" value={frete.placa} onChange={(e) => setFrete((f) => ({ ...f, placa: e.target.value }))} /><Input style={{ width: 70 }} placeholder="UF" value={frete.uf} onChange={(e) => setFrete((f) => ({ ...f, uf: e.target.value.toUpperCase() }))} /></>}
-                            <InputNumber addonBefore="Volumes" min={0} value={frete.qVol} onChange={(v) => setFrete((f) => ({ ...f, qVol: Number(v) || 0 }))} />
-                            <InputNumber addonBefore="Peso bruto (kg)" min={0} value={frete.pesoB} onChange={(v) => setFrete((f) => ({ ...f, pesoB: Number(v) || 0 }))} />
-                            <InputNumber addonBefore="Peso líquido (kg)" min={0} value={frete.pesoL} onChange={(v) => setFrete((f) => ({ ...f, pesoL: Number(v) || 0 }))} />
-                        </Space>
-                        <div style={{ marginTop: 4 }}><Text type="secondary">Na versão real o peso vem da ficha técnica (perfis em kg/m + vidro em kg/m²); no WVetro sai 0,000.</Text></div>
-                        <Space wrap style={{ marginTop: 12 }}>
-                            <Select style={{ width: 220 }} value={pagamento.tPag} onChange={(v) => setPagamento((p) => ({ ...p, tPag: v }))} options={FORMAS_DE_PAGAMENTO.map((f) => ({ value: f.tPag, label: `${f.tPag} — ${f.rotulo}` }))} />
-                            {pagamento.tPag === '15' && <>
-                                <InputNumber addonBefore="Parcelas" min={1} max={24} value={pagamento.parcelas} onChange={(v) => setPagamento((p) => ({ ...p, parcelas: Number(v) || 1 }))} />
-                                <Input type="date" style={{ width: 170 }} value={pagamento.primeiro} onChange={(e) => setPagamento((p) => ({ ...p, primeiro: e.target.value }))} />
-                            </>}
-                            <Text type="secondary">Na versão real, as parcelas vêm das condições de pagamento do pedido.</Text>
-                        </Space>
-                    </Card>
-                    {notas.map((n) => (
-                        <Card key={n.emp.chave} size="small" style={{ marginBottom: 12 }} title={`Nota de ${n.emp.nome} — ${n.simples ? 'Simples Nacional' : 'Regime normal'} · série ${n.emp.serie}`}
-                            extra={<Space>{n.pendencias.length ? <Tag color="orange">{n.pendencias.length} pendência(s)</Tag> : <Tag color="green">pronta para o resumo</Tag>}<Button size="small" onClick={() => setVerLeiaute(verLeiaute === n.emp.chave ? null : n.emp.chave)}>{verLeiaute === n.emp.chave ? 'Esconder' : 'Ver'} no leiaute para o provedor</Button></Space>}>
-                            <Table size="small" tableLayout="fixed" pagination={false} dataSource={n.itens} columns={[
-                                { title: 'Item', dataIndex: 'xProd' },
-                                { title: 'NCM', dataIndex: 'ncm', width: 90 },
-                                { title: 'CFOP', dataIndex: 'cfop', width: 60 },
-                                { title: 'Valor', width: 110, align: 'right', render: (_, i) => brl(i.vProd) },
-                                { title: n.simples ? 'Tributação' : 'ICMS · PIS · COFINS', width: 200, align: 'right', render: (_, i) => (n.simples ? <Text type="secondary">CSOSN {n.emp.csosn ?? '—'}</Text> : i.regra ? `${brl(i.impostos.vICMS)} · ${brl(i.impostos.vPIS)} · ${brl(i.impostos.vCOFINS)}` : <Tag color="red">sem regra</Tag>) },
-                                // 04/12/2026 (dono do produto): IBS e CBS são impostos diferentes, cada um na sua coluna — como o ICMS e o PIS/COFINS
-                                { title: 'CBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vCBS)) },
-                                { title: 'IBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vIBSUF)) },
-                                { title: 'DIFAL', width: 90, align: 'right', render: (_, i) => (i.impostos.vICMSUFDest ? brl(i.impostos.vICMSUFDest) : '—') },
-                            ]} />
-                            <Descriptions size="small" column={{ xs: 1, md: 3 }} style={{ marginTop: 8 }} items={[
-                                { key: 't', label: 'Total da nota', children: brl((n.nfe.total.ICMSTot as { vNF: number }).vNF) },
-                                { key: 'p', label: 'Pagamento', children: `${n.nfe.pag.detPag[0].tPag}${n.nfe.cobr ? ` · ${n.nfe.cobr.dup.length} parcela(s)` : ''}` },
-                                { key: 'i', label: 'Informações adicionais', children: n.nfe.infAdic?.infCpl ?? '—' },
-                            ]} />
-                            {n.pendencias.length > 0 && <div style={{ marginTop: 8 }}>{n.pendencias.map((x) => <Tag key={x} color="orange" style={{ marginBottom: 4 }}>{x}</Tag>)}</div>}
-                            {verLeiaute === n.emp.chave && <pre style={{ marginTop: 8, maxHeight: 420, overflow: 'auto', fontSize: 12, padding: 12, background: 'rgba(127,127,127,0.08)', borderRadius: 8 }}>{JSON.stringify(n.nfe, null, 2)}</pre>}
-                            <Space wrap style={{ marginTop: 12 }}>
-                                <Tooltip title="Demonstração: a transmissão real passa pelo provedor, com o certificado A1 desta empresa, depois do &quot;confirmo&quot;."><Button type="primary" disabled>Confirmar e transmitir</Button></Tooltip>
-                                {['DANFE (PDF)', 'XML autorizado', 'Carta de correção', 'Cancelar', 'Inutilizar numeração'].map((a) => <Button key={a} disabled>{a}</Button>)}
-                            </Space>
-                        </Card>
-                    ))}
-                </>
-            )}
-            <Card size="small" title="Notas emitidas">
-                <Row gutter={12} style={{ marginBottom: 12 }}>
-                    {['Rascunho', 'Pendentes', 'Autorizadas', 'Rejeitadas', 'Canceladas', 'Inutilizadas'].map((s) => (
-                        <Col key={s} xs={12} md={4}><Card size="small"><Text type="secondary">{s}</Text><div style={{ fontSize: 20, fontWeight: 600 }}>0</div></Card></Col>
-                    ))}
-                </Row>
-                <Empty description="Nenhuma nota emitida pelo sistema ainda. Depois de autorizada, a nota trava para edição, como no fluxo Orçamento → Pedido → Venda." />
-            </Card>
-        </>
-    )
-}
 
 type NotaRecebida = { chave: string | null; numero: string; emitente: string; data: string | null; credIcms: number; credPisCofins: number; credIpi: number; tipo: 'NF-e' | 'CT-e' }
 
@@ -516,18 +342,19 @@ function CreditosDoPeriodo({ notas }: { notas: NotaRecebida[] }) {
     )
 }
 
-export function NotasFiscaisDemonstracao() {
+/**
+ * As abas de Fiscal › Notas fiscais. A SAÍDA (emissão) é a tela real (dono do produto, 29/12/2026: o rascunho da NF-e a partir da venda,
+ * `notas-de-saida.component.tsx`), passada de fora; a entrada e os créditos destas notas continuam DEMONSTRAÇÃO, com a faixa dentro delas.
+ */
+export function NotasFiscaisDemonstracao({ saida }: { saida: React.ReactNode }) {
     const [recebidas, setRecebidas] = useState<NotaRecebida[]>([])
     const aoReceber = (n: NotaRecebida) => setRecebidas((l) => [...l.filter((x) => !(x.tipo === n.tipo && (x.chave ?? x.numero) === (n.chave ?? n.numero))), n])
     return (
-        <>
-            <FaixaDoFiscal />
-            <Tabs tabBarStyle={{ paddingInline: 16 }} items={[
-                { key: 'saida', label: 'Saída (emissão)', children: <NotaDeSaida /> },
-                { key: 'entrada', label: 'Entrada (recebimento)', children: <NotaDeEntrada aoReceber={aoReceber} /> },
-                { key: 'creditos', label: `Créditos destas notas${recebidas.length ? ` (${recebidas.length})` : ''}`, children: <CreditosDoPeriodo notas={recebidas} /> },
-            ]} />
-        </>
+        <Tabs tabBarStyle={{ paddingInline: 16 }} items={[
+            { key: 'saida', label: 'Saída (emissão)', children: saida },
+            { key: 'entrada', label: 'Entrada (recebimento)', children: <><FaixaDoFiscal /><NotaDeEntrada aoReceber={aoReceber} /></> },
+            { key: 'creditos', label: `Créditos destas notas${recebidas.length ? ` (${recebidas.length})` : ''}`, children: <><FaixaDoFiscal /><CreditosDoPeriodo notas={recebidas} /></> },
+        ]} />
     )
 }
 
@@ -625,7 +452,7 @@ function Empresas() {
     )
 }
 
-function Certificado() {
+export function Certificado() {
     const { empresas } = useEstadoFiscal()
     const [arquivos, setArquivos] = useState<Record<string, string>>({})
     const hoje = new Date().toISOString().slice(0, 10)
@@ -652,7 +479,7 @@ function Certificado() {
     )
 }
 
-function Provedor() {
+export function Provedor() {
     return (
         <Form layout="vertical" disabled>
             <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Sistema neutro, provedor plugável — um contrato só para todas as empresas"
@@ -668,7 +495,7 @@ function Provedor() {
     )
 }
 
-function ResponsavelTecnico() {
+export function ResponsavelTecnico() {
     const { respTec, autXML } = useEstadoFiscal()
     const muda = (campo: keyof typeof respTec, v: string) => gravarFiscal((e) => ({ ...e, respTec: { ...e.respTec, [campo]: v } }))
     return (
@@ -687,7 +514,7 @@ function ResponsavelTecnico() {
     )
 }
 
-function SituacaoNaReceita() {
+export function SituacaoNaReceita() {
     const { empresas } = useEstadoFiscal()
     return (
         <>
@@ -813,7 +640,7 @@ function ClientesFiscais() {
     )
 }
 
-function Contador() {
+export function Contador() {
     return (
         <Form layout="vertical" disabled>
             <Row gutter={12}>

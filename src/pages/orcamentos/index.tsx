@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react'
 import {
     App as AntdApp,
     Alert, Button, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Space, Table, Tag,
-    message, DatePicker, Steps, Popconfirm, Divider, Empty, Modal, Upload, Radio, Segmented, Tooltip, Row, Col,
+    message, DatePicker, Steps, Popconfirm, Divider, Empty, Modal, Upload, Radio, Segmented, Tooltip, Row, Col, Collapse,
 } from 'antd'
 import { Select } from '@/components/ui/app-select.component'
 import type { ColumnsType } from 'antd/es/table'
@@ -27,6 +27,8 @@ import {
 } from '@ant-design/icons'
 import { useDevice } from '@/contexts/device.context'
 import { MAX_PHONE_MASKED_LENGTH, phoneMask, phoneRules } from '@/utils/phone-br'
+import { BlocoFiscalDoCliente } from '@/page-parts/clientes/bloco-fiscal-do-cliente.component'
+import { colunasFiscaisDoCliente, errosDoClienteFiscal } from '@/utils/fiscal/cliente-para-gravar'
 // Onda 3 / CRÍT-perf: exportTableToPdf (jsPDF ~100KB) via dynamic import no callback.
 import { usePermissions, MODULES } from '@/hooks/use-permissions.hook'
 import { CurrencyInput } from '@/components/currency-input.component'
@@ -46,6 +48,7 @@ import { formatBRL } from '@/utils/formatters'
 import { avisosDaDecupagem, clienteDasPrecificacoes, ehPrecificacaoIA, FRASE_TABELA_DE_OUTRO_VENDEDOR, lucroPrecificadoDoProduto, opcoesDasPrecificacoes, precificacoesSemProdutoEmDia, secoesComAsTabelas, tabelasQueOUsuarioVe, type ItemParaOAviso, type OpcaoDePrecificacao, type PrecificacaoDisponivel, type PrecificacaoListada, type ProdutoParaOOrcamento } from '@/utils/precificacoes-ia-no-orcamento'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
+import { gravarItensReprecificados } from '@/utils/nfe/gravar-itens-reprecificados'
 import { resolveItemRtPctDecimal, type RtCatalogEntry } from '@/utils/balcao-rt'
 import { mapBudgetItemsToSaleItems } from '@/utils/budget-item-to-sale-item'
 import {
@@ -214,6 +217,18 @@ function renderCodeNameOption(data: CodeNameOptionData) {
             <span style={{ flex: 1, whiteSpace: 'normal', wordBreak: 'break-word' }}>{data.name}</span>
         </div>
     )
+}
+
+/**
+ * Os dados fiscais do cliente do cadastro rápido (opcionais): conferidos e mapeados pela MESMA função da ficha do cliente
+ * (`colunasFiscaisDoCliente`). O que vier torto é recusa nomeada antes de gravar; o que não vier fica nulo (pendência na nota).
+ */
+function colunasDoClienteRapido(fiscal: unknown): Record<string, unknown> {
+    if (!fiscal || typeof fiscal !== 'object') return {}
+    const v = Object.fromEntries(Object.entries(fiscal as Record<string, unknown>).filter(([, x]) => x !== undefined && x !== null && x !== ''))
+    const erros = errosDoClienteFiscal(v)
+    if (erros.length) throw new Error(`Dados fiscais do cliente: ${erros.join('; ')}`)
+    return colunasFiscaisDoCliente(v)
 }
 
 function Budgets() {
@@ -1683,7 +1698,8 @@ function Budgets() {
                     whatsapp_phone: manualPhone,
                     customer_type: 'PF',
                     status: 'ACTIVE',
-                }).select('id').single()
+                    ...colunasDoClienteRapido(values.manual_customer_fiscal),
+                } as never).select('id').single()
                 if (custErr) throw custErr
                 customerId = newCustomer.id
             }
@@ -1916,7 +1932,8 @@ function Budgets() {
                         whatsapp_phone: manualPhone,
                         customer_type: 'PF',
                         status: 'ACTIVE',
-                    }).select('id').single()
+                        ...colunasDoClienteRapido(values.manual_customer_fiscal),
+                    } as never).select('id').single()
                     if (custErr) throw custErr
                     customerId = newCustomer.id
                 }
@@ -2743,6 +2760,9 @@ function Budgets() {
                 })
             }
 
+            // o 2º degrau da cascata do desconto: os itens reprecificados da venda (fato histórico, para a NF-e); a falha vira aviso
+            const avisoDosItens = await gravarItensReprecificados(sale.id)
+            if (avisoDosItens) avisos.push(avisoDosItens)
             if (avisos.length) messageApi.warning(avisos.join(' '))
             messageApi.success('🎉 Orçamento finalizado! Venda registrada, estoque atualizado e lançamento no caixa criado.')
             setPaymentModalOpen(false)
@@ -3780,6 +3800,11 @@ function Budgets() {
                         </>
                     )}
                     </Row>
+                    {/* cadastro fiscal para emitir (29/12/2026): o mesmo bloco da ficha do cliente, opcional aqui (o que faltar é pendência na nota) */}
+                    {customerMode === 'manual' && (
+                        <Collapse size="small" style={{ marginBottom: 12 }} items={[{ key: 'fiscal', label: 'Dados para a nota fiscal (opcional): CPF/CNPJ, indicador de IE, endereço com IBGE', forceRender: true,
+                            children: <BlocoFiscalDoCliente prefixo={['manual_customer_fiscal']} campoDoNome="manual_customer_name" comDocumento /> }]} />
+                    )}
 
                     {/* 24/12/2026 (dono do produto): "o método de pagamento e o orçamento válido também devem ficar na mesma linha. O orçamento válido à
                         borda direita." E no mesmo dia, depois: "Dentro de orçamentos, nós temos orçamento válido. Nós vamos remover ele e vamos colocar

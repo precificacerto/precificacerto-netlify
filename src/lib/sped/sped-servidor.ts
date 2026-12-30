@@ -28,6 +28,7 @@ import type { NotaDeEntrada } from '@/utils/sped/bloco-c'
 import { lerNotaDeSaida, type NotaDeSaida } from '@/utils/sped/nfe-de-saida'
 import { mesAnterior } from '@/utils/sped/apuracao'
 import { PERGUNTAS_DO_1010 } from '@/utils/sped/leiaute'
+import { CadastroFiscalSemEstrutura, FalhaNoCadastroFiscal, SELECT_DO_PRODUTO_FISCAL, comCategoriaSePuder, lerEmitenteFiscal, produtoFiscalDaLinha } from '@/lib/fiscal/cadastro-fiscal-servidor'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as tabelas novas são posteriores a `database.types.ts`
 const db = () => supabaseAdmin as any
@@ -179,16 +180,20 @@ export async function definirItem(tenantId: string, userId: string, itemId: stri
 const ONDE_ITEM = 'Fiscal › SPED › Pendências (tipo e NCM do item)'
 const ONDE_PRODUTO = 'Cadastros › Produtos'
 
+/** O emitente pela leitura única; os erros dela viram os do SPED. */
+async function lerEmitenteDoSped(tenantId: string) {
+    try { return await lerEmitenteFiscal(tenantId) } catch (x) {
+        if (x instanceof CadastroFiscalSemEstrutura) throw new SpedSemEstrutura()
+        if (x instanceof FalhaNoCadastroFiscal) throw new FalhaNoSped(x.onde, x.message)
+        throw x
+    }
+}
+
 export async function coletarDados(tenantId: string, competencia: string, finalidade: '0' | '1'): Promise<DadosDoSped> {
     const inicio = `${competencia}-01`
     const fim = ultimoDia(competencia)
-    const [t, s, config] = await Promise.all([
-        db().from('tenants').select('name, cnpj_cpf, cep, street, number, complement, neighborhood, phone, email, state_code').eq('id', tenantId).maybeSingle(),
-        db().from('tenant_settings').select('tax_regime, calc_type, inscricao_estadual, state_code').eq('tenant_id', tenantId).maybeSingle(),
-        lerConfiguracao(tenantId),
-    ])
-    const tenant = (conferir('tenants', t) ?? {}) as Record<string, string | null>
-    const ajustes = (conferir('tenant_settings', s) ?? {}) as Record<string, string | null>
+    // o emitente: a MESMA leitura da NF-e (`lerEmitenteFiscal`), uma fonte só para o 0000/0005 e para a nota
+    const [emitente, config] = await Promise.all([lerEmitenteDoSped(tenantId), lerConfiguracao(tenantId)])
     const impedimentos: Falta[] = []
 
     const fechamentoDoMes = await fechamentoAtivo(tenantId, competencia)
@@ -233,11 +238,12 @@ export async function coletarDados(tenantId: string, competencia: string, finali
         if (vendas.length) {
             const v = conferir('sales', await db().from('sales').select('id, sale_code').eq('tenant_id', tenantId).in('id', vendas)) as Array<{ id: string; sale_code: string | null }>
             for (const x of v) codigoDaVenda.set(x.id, x.sale_code)
-            const si = conferir('sale_items', await db().from('sale_items').select('sale_id, quantity, products(id, code, name, unit, ncm_code)').in('sale_id', vendas)) as Array<{ sale_id: string; quantity: number; products: { id: string; code: string | null; name: string; unit: string | null; ncm_code: string | null } | null }>
+            // o NCM do 0200 é o efetivo (o do produto, ou o herdado da categoria): a mesma leitura dos itens da NF-e (`produtoFiscalDaLinha`)
+            const si = conferir('sale_items', await comCategoriaSePuder((comCategoria) => db().from('sale_items').select(`sale_id, quantity, products(${SELECT_DO_PRODUTO_FISCAL(comCategoria)})`).in('sale_id', vendas))) as Array<{ sale_id: string; quantity: number; products: (Record<string, unknown> & { id: string; code: string | null; name: string; unit: string | null }) | null }>
             for (const l of si) {
                 const p = l.products
                 if (!p || !p.code || numeroDoCodigo(p.code) === null) continue
-                if (!codigosDosItens.has(p.id)) { codigosDosItens.add(p.id); itens.push({ codigo: p.id, descricao: p.name, unidade: (p.unit ?? '').toUpperCase(), tipo: '04', ncm: digitos(p.ncm_code) || null, cest: null, ean: null, onde: ONDE_PRODUTO }) }
+                if (!codigosDosItens.has(p.id)) { codigosDosItens.add(p.id); const f = produtoFiscalDaLinha(p); itens.push({ codigo: p.id, descricao: p.name, unidade: (p.unit ?? '').toUpperCase(), tipo: '04', ncm: digitos(f.ncm) || null, cest: digitos(f.cest) || null, ean: null, onde: ONDE_PRODUTO }) }
                 const lista = produtosDaVenda.get(l.sale_id) ?? []
                 const ja = lista.find((x) => x.codigo === p.id)
                 if (ja) ja.quantidade += num(l.quantity); else lista.push({ codigo: p.id, quantidade: num(l.quantity) })
@@ -255,11 +261,10 @@ export async function coletarDados(tenantId: string, competencia: string, finali
         }
     }
     return {
-        competencia, finalidade, regime: ajustes.tax_regime ?? null, segmento: ajustes.calc_type ?? null,
+        competencia, finalidade, regime: emitente.regime, segmento: emitente.segmento,
         empresa: {
-            nome: tenant.name ?? null, cnpj: tenant.cnpj_cpf ?? null, uf: (tenant.state_code ?? ajustes.state_code ?? null), ie: ajustes.inscricao_estadual ?? null,
-            cep: tenant.cep ?? null, logradouro: tenant.street ?? null, numero: tenant.number ?? null, complemento: tenant.complement ?? null, bairro: tenant.neighborhood ?? null,
-            fone: tenant.phone ?? null, email: tenant.email ?? null,
+            nome: emitente.razaoSocial, cnpj: emitente.cnpj, uf: emitente.uf, ie: emitente.ie, cep: emitente.cep, logradouro: emitente.logradouro, numero: emitente.numero,
+            complemento: emitente.complemento, bairro: emitente.bairro, fone: emitente.fone, email: emitente.email,
         },
         config, itens, conversoes, fechamentoDoMes, fechamentoDoInventario, producoes, entradas, impedimentos,
         saidas: saidas.map((x) => x.nota), semSaidas: semSaidas ? { por: semSaidas.por, em: semSaidas.em } : null, apuracaoAnterior,

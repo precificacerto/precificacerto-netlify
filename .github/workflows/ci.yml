@@ -37,6 +37,9 @@ jobs:
           key: jest-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
           restore-keys: |
             jest-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-
+      # o teste do XSD da NF-e (`nfe-xsd.test.ts`) valida o XML do rascunho com o xmllint; sem ele o teste falha (não pula)
+      - name: xmllint para o XSD da NF-e
+        run: command -v xmllint || (sudo apt-get update -qq && sudo apt-get install -y -qq libxml2-utils)
       - name: Testes (jest)
         run: npx jest --ci --shard=${{ matrix.shard }}/4 --maxWorkers=2 --cacheDirectory=.jest-cache
 

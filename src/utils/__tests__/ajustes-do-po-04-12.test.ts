@@ -20,10 +20,14 @@ describe('Controle Financeiro: só Extrato, Despesas Recorrentes e Hub', () => {
 })
 
 describe('IBS e CBS cada um na sua linha', () => {
-    it('a nota de saída da demonstração fiscal tem uma coluna para a CBS e outra para o IBS, com o valor de cada um', () => {
-        const fonte = ler('src/page-parts/fiscal/demonstracao-fiscal.component.tsx')
-        expect(fonte).toContain("{ title: 'CBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vCBS)) }")
-        expect(fonte).toContain("{ title: 'IBS', width: 90, align: 'right', render: (_, i) => (n.simples || !i.regra ? '—' : brl(i.impostos.vIBSUF)) }")
-        expect(fonte).not.toContain('`${brl(i.impostos.vCBS)} · ${brl(i.impostos.vIBSUF)}`')
+    // 29/12/2026 (dono do produto): a nota de saída da demonstração deu lugar à tela de emissão real (`notas-de-saida.component.tsx`); a
+    // decisão de 04/12/2026 continua: IBS e CBS são impostos diferentes, cada um na sua coluna, com o valor de cada um
+    it('a tela de emissão da NF-e tem uma coluna para o IBS e outra para a CBS, com o valor de cada um', () => {
+        const fonte = ler('src/page-parts/fiscal/notas-de-saida.component.tsx')
+        // 29/12/2026 (a edição manual por tributo): uma coluna por tributo editável, e a do IBS lê o vIBS, a da CBS o vCBS
+        expect(fonte).toContain("...TRIBUTOS_EDITAVEIS.map((t) => ({")
+        expect(fonte).toContain("if (t === 'IBS') return i.ibscbs ? { base: i.ibscbs.vBC, p: i.ibscbs.pIBSUF, v: i.ibscbs.vIBS } : null")
+        expect(fonte).toContain("return i.ibscbs ? { base: i.ibscbs.vBC, p: i.ibscbs.pCBS, v: i.ibscbs.vCBS } : null")
+        expect(fonte).not.toContain('`${brl(i.ibscbs.vCBS)} · ${brl(i.ibscbs.vIBS)}`')
     })
 })

@@ -28,6 +28,11 @@ import { useAuth } from '@/hooks/use-auth.hook'
 import { recalcCustomerRecurrenceOnEdit } from '@/lib/customer-recurrence'
 import { MAX_PHONE_MASKED_LENGTH, phoneMask, phoneRules } from '@/utils/phone-br'
 import { SEGMENTOS_DE_CLIENTE, capitalizarPrimeira } from '@/constants/segmentos-de-cliente'
+import { BlocoFiscalDoCliente } from './bloco-fiscal-do-cliente.component'
+import { colunasFiscaisDoCliente, errosDoClienteFiscal } from '@/utils/fiscal/cliente-para-gravar'
+
+/** Os campos do bloco fiscal: gravados por `colunasFiscaisDoCliente`, o mapeamento único (o mesmo do cadastro rápido do orçamento). */
+const CAMPOS_DO_BLOCO_FISCAL = ['customer_type', 'document', 'ie', 'ind_ie_dest', 'email', 'cep', 'street', 'number', 'complement', 'neighborhood', 'city', 'state_code', 'codigo_municipio_ibge'] as const
 
 export interface FormularioDoClienteProps {
     /** O cliente em edição, ou `null` no cadastro novo. */
@@ -85,7 +90,15 @@ export function FormularioDoCliente({ cliente, employees, aoSalvar, aoCancelar }
 
             const owner_id = isAdminRole ? (values.owner_id || null) : (currentUser?.employee_id ?? values.owner_id ?? null)
 
-            const { owner_id: _omit, ...restValues } = values
+            const { owner_id: _omit, address: _endereco, ...todos } = values
+            // o bloco fiscal: conferido (CPF/CNPJ, IE pela UF, IBGE da UF, e-mail) e mapeado por uma função só
+            const fiscal = Object.fromEntries(CAMPOS_DO_BLOCO_FISCAL.filter((k) => k in todos).map((k) => [k, todos[k]]))
+            const errosFiscais = errosDoClienteFiscal(fiscal)
+            if (errosFiscais.length) { messageApi.error(errosFiscais.join('; ')); return }
+            const restValues: Record<string, unknown> = Object.fromEntries(Object.entries(todos).filter(([k]) => !(CAMPOS_DO_BLOCO_FISCAL as readonly string[]).includes(k)))
+            Object.assign(restValues, colunasFiscaisDoCliente(fiscal))
+            // sem logradouro estruturado, o texto antigo do endereço continua o que era
+            if (!restValues.address && _endereco !== undefined) restValues.address = _endereco || null
 
             if (emEdicaoDe) {
                 const { error } = await supabase
@@ -103,9 +116,9 @@ export function FormularioDoCliente({ cliente, employees, aoSalvar, aoCancelar }
                     ...restValues,
                     tenant_id,
                     owner_id,
-                    status: restValues.status || 'ACTIVE',
-                    customer_type: restValues.customer_type || 'PF',
-                }])
+                    status: (restValues.status as string) || 'ACTIVE',
+                    customer_type: (restValues.customer_type as string) || 'PF',
+                } as never])
                     .select()
                     .single()
 
@@ -267,16 +280,16 @@ export function FormularioDoCliente({ cliente, employees, aoSalvar, aoCancelar }
                         </div>
                     </div>
 
-                    <Form.Item name="address" label="Endereço">
-                        <Input placeholder="Rua, número, complemento" />
-                    </Form.Item>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-                        <Form.Item name="city" label="Cidade">
-                            <Input placeholder="Cidade" />
+                    {/* O endereço estruturado e os dados da nota (cadastro fiscal para emitir, 29/12/2026): o mesmo bloco do cadastro rápido do orçamento */}
+                    <div style={{ border: '1px solid var(--color-neutral-200, #e5e7eb)', borderRadius: 8, padding: '12px 12px 0', marginBottom: 16 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Endereço e dados para a nota fiscal</div>
+                        <Form.Item noStyle shouldUpdate={(a, b) => a.customer_type !== b.customer_type}>
+                            {({ getFieldValue }) => <BlocoFiscalDoCliente tipoDoCliente={getFieldValue('customer_type') === 'PJ' ? 'PJ' : 'PF'} />}
                         </Form.Item>
-                        <Form.Item name="state_code" label="Estado">
-                            <Input placeholder="UF" maxLength={2} />
+                        <Form.Item noStyle shouldUpdate={(a, b) => a.street !== b.street || a.address !== b.address}>
+                            {({ getFieldValue }) => !getFieldValue('street') && getFieldValue('address') ? (
+                                <Form.Item name="address" label="Endereço (texto antigo — passe para os campos acima)"><Input /></Form.Item>
+                            ) : <Form.Item name="address" hidden><Input /></Form.Item>}
                         </Form.Item>
                     </div>
 

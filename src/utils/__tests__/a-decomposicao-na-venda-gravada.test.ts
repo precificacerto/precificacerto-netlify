@@ -27,8 +27,11 @@ import { hydrateDocumentSnapshots } from '@/lib/document-snapshot'
 import { enrichItemsForMotor } from '@/utils/motor-item-enrichment'
 import { buildItemTaxRatesFromProduct } from '@/utils/item-tax-rates'
 import type { TenantSnapshotContext } from '@/lib/items-snapshot'
+import { itensDaVendaGravada } from '@/utils/decomposicao-da-venda-gravada'
 
 const vnd = readFileSync(join(__dirname, '..', '..', 'pages', 'vendas', 'index.tsx'), 'utf-8')
+// 30/12/2026: a montagem dos itens saiu da tela para `decomposicao-da-venda-gravada.ts` (a NF-e lê a mesma); a tela a chama
+const gravadaTxt = readFileSync(join(__dirname, '..', 'decomposicao-da-venda-gravada.ts'), 'utf-8')
 
 const PRODUTO = {
   id: 'ce51cfae', name: 'ATeste1509', cost_total: 0, yield_quantity: 1, productive_labor_total: 0,
@@ -181,7 +184,10 @@ describe('2. A TELA lê o congelado, e NUNCA o cadastro vivo', () => {
   it('a decomposição da venda monta a partir de `tax_breakdown.decomposition_input`', () => {
     const memo = vnd.slice(vnd.indexOf('const saleDecomposition = useMemo'))
     const corpo = memo.slice(0, memo.indexOf('}, [detailItems'))
-    expect(corpo).toContain('it?.tax_breakdown?.decomposition_input ?? null')
+    expect(corpo).toContain('itensDaVendaGravada(itens)')
+    expect(gravadaTxt).toContain('it?.tax_breakdown?.decomposition_input ?? null')
+    expect(gravadaTxt).not.toContain('enrichItemsForMotor')
+    expect(gravadaTxt).not.toContain('buildItemTaxRatesFromProduct')
     // O que NÃO pode aparecer: a resolução do cadastro, que é o caminho do PEDIDO.
     expect(corpo).not.toContain('enrichItemsForMotor')
     expect(corpo).not.toContain('buildItemTaxRatesFromProduct')
@@ -193,22 +199,26 @@ describe('2. A TELA lê o congelado, e NUNCA o cadastro vivo', () => {
     // 17/09/2026 — a despesa congelada passou a ir POR ITEM, não como um número do
     // documento. A versão anterior pegava `congelados[0]` e o dava a TODOS: num
     // documento com produto E serviço, o segundo herdava a despesa do primeiro.
-    expect(corpo).toContain('despesasOperacionaisPctCongelado: congelado.despesasOperacionaisPct ?? null,')
+    expect(gravadaTxt).toContain('despesasOperacionaisPctCongelado: congelado.despesasOperacionaisPct ?? null,')
     // E os baldes vão ZERADOS: nada aqui é recalculado do tenant de hoje.
-    expect(corpo).toContain(/*
+    expect(gravadaTxt).toContain(/*
           ÂNCORA ATUALIZADA em 02/10/2026: o literal ganhou `compromisso: 0`, porque
           `BaldesDeDespesa` ganhou o balde do Compromissos Financeiros (§0). O critério é o mesmo —
           na venda gravada TODOS os baldes do tenant são zero e o congelado por item vence.
         */
-        'despesas: { fixa: 0, compromisso: 0, variavel: 0, financeira: 0, indireta: 0, moProdutiva: 0 },')
+        'DESPESAS_DA_VENDA_GRAVADA = { fixa: 0, compromisso: 0, variavel: 0, financeira: 0, indireta: 0, moProdutiva: 0 }')
+    expect(corpo).toContain('despesas: DESPESAS_DA_VENDA_GRAVADA,')
     expect(corpo).not.toContain('mrmConfig.dop_pct')
+    expect(gravadaTxt).not.toContain('congelados[0]?.despesasOperacionaisPct')
     expect(corpo).not.toContain('congelados[0]?.despesasOperacionaisPct')
   })
 
   it('TUDO OU NADA: um item sem o congelado tira a decomposição inteira', () => {
     const memo = vnd.slice(vnd.indexOf('const saleDecomposition = useMemo'))
-    expect(memo).toContain("if (congelados.some((c: any) => c == null)) {")
+    expect(gravadaTxt).toContain("if (congelados.some((c: any) => c == null)) return { estado: 'ANTERIOR_AO_CONGELAMENTO' }")
     expect(memo).toContain("estado: 'ANTERIOR_AO_CONGELAMENTO' as const")
+    // e pelo efeito: um item sem o congelado tira a montagem inteira
+    expect(itensDaVendaGravada([{ id: 'a', tax_breakdown: { decomposition_input: { rates: null } } }, { id: 'b', tax_breakdown: null }])).toEqual({ estado: 'ANTERIOR_AO_CONGELAMENTO' })
   })
 })
 
