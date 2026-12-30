@@ -10,13 +10,14 @@ import type { ClienteAFaturar, ItemNoPainel, PainelDoCliente } from '@/lib/nfe/n
 
 Object.defineProperty(window, 'matchMedia', {
     writable: true,
-    value: (query: string) => ({ matches: /min-width/.test(query), media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
+    value: (query: string) => ({ matches: /min-width/.test(query), media: query, onchange: null as ((e: unknown) => void) | null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
 })
 
 async function montar(no: React.ReactElement) {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
+    // eslint-disable-next-line testing-library/no-unnecessary-act -- createRoot puro (sem Testing Library): o act é o que aplica a renderização
     await act(async () => { root.render(no) })
     return { host, texto: () => (host.textContent || '').replace(/\u00a0/g, ' '), desmontar: () => { act(() => { root.unmount() }); host.remove() } }
 }
