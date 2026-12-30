@@ -9,55 +9,17 @@
  *  - a linha comum vira um item; a precificação sem valor por item (ou não achada) vai como linha inteira, com o aviso; o por fora sem o detalhe;
  *  - o item como a nota o lê: o vProd é o por dentro, e o XML com duas famílias valida no XSD (em `nfe-xsd.test.ts`).
  */
-import { ratearOperacaoInterna, ratearPrecoFinal } from '@/lib/atendimentos-ia/rateio-do-orcamento'
-import { snapshotDosItens } from '@/lib/atendimentos-ia/snapshot-por-item'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
 import { familiasDaVenda, itemDaNota, reprecificarVenda, type ItemDaPrecificacaoGravado } from '@/utils/nfe/itens-reprecificados'
-import { montarRascunho, type ItemLido } from '@/utils/nfe/rascunho-da-nfe'
+import { montarRascunho } from '@/utils/nfe/rascunho-da-nfe'
 import { dados, ESCOLHAS_COMPLETAS, ITEM_ESQUADRIA } from './fixtures/nfe-rascunho-ficticio'
+import { ALUMINIO, PVC, linhaIa, precificar } from './fixtures/nfe-familias-ficticias'
 
-type Esquadria = { ordem: number; quantidade: number; peso: number; tipologia: string; largura_mm: number; altura_mm: number }
-/** Uma precificação fictícia: o rateio da faixa e o que o salvar grava por item (com o detalhe do por fora). */
-export function precificar(esquadrias: Esquadria[], interna: number, venda: number, porFora: { ibs: number; cbs: number; ipi?: number }): ItemDaPrecificacaoGravado[] {
-    const dentro = ratearOperacaoInterna(interna, esquadrias)
-    if (!dentro.ok) throw new Error('rateio da interna')
-    const final = ratearPrecoFinal(venda, dentro.itens)
-    if (!final.ok) throw new Error('rateio final')
-    const snap = snapshotDosItens(final.itens, { ibs: porFora.ibs, cbs: porFora.cbs, is: 0, ipi: porFora.ipi ?? 0 }, { comissao: 5, reserva_tecnica: 0, lucro: 10 })
-    return esquadrias.map((p) => {
-        const s = snap.find((x) => x.ordem === p.ordem)!
-        return { ordem: p.ordem, quantidade: p.quantidade, tipologia: p.tipologia, largura_mm: p.largura_mm, altura_mm: p.altura_mm, valor_por_dentro: s.valor_por_dentro, valor_por_fora: s.valor_por_fora,
-            porFora: (s.componentes.por_fora as ItemDaPrecificacaoGravado['porFora']) ?? null }
-    })
-}
-export const linhaIa = (n: number, saleItemId: string, valor: number, interna: number, ipiPorCima = 0): ItemLido => ({
-    ...ITEM_ESQUADRIA, saleItemId, productId: `p-ia-${n}`,
-    produto: { ...ITEM_ESQUADRIA.produto!, codigo: `IA-${n}`, nome: `Orçamento IA-${n}`, cstIpi: '50', ipiEnquadramento: '999' },
-    quantidade: 1, valorUnitario: valor, desconto: 0, frete: 0, outras: 0,
-    tributos: [
-        { type: 'ICMS', base: interna, rate_pct: 0.17, amount: Math.round(interna * 17) / 100 },
-        { type: 'PIS', base: interna, rate_pct: 0.0165, amount: Math.round(interna * 1.65) / 100 },
-        { type: 'COFINS', base: interna, rate_pct: 0.076, amount: Math.round(interna * 7.6) / 100 },
-        { type: 'IBS', base: interna, rate_pct: 0.001, amount: Math.round(interna * 0.1) / 100 },
-        { type: 'CBS', base: interna, rate_pct: 0.009, amount: Math.round(interna * 0.9) / 100 },
-        ...(ipiPorCima ? [{ type: 'IPI', base: interna, rate_pct: 0.05, amount: ipiPorCima }] : []),
-    ],
-})
-
-export const ALUMINIO: Esquadria[] = [
-    { ordem: 1, quantidade: 2, peso: 1234.567, tipologia: 'JANELA DE CORRER 2 FOLHAS', largura_mm: 1200, altura_mm: 1000 },
-    { ordem: 2, quantidade: 1, peso: 2789.1, tipologia: 'PORTA DE GIRO', largura_mm: 800, altura_mm: 2100 },
-    { ordem: 3, quantidade: 3, peso: 456.78, tipologia: 'MAXIM-AR', largura_mm: 600, altura_mm: 400 },
-]
-export const PVC: Esquadria[] = [
-    { ordem: 1, quantidade: 4, peso: 812.34, tipologia: 'JANELA PVC', largura_mm: 1000, altura_mm: 1200 },
-    { ordem: 2, quantidade: 1, peso: 1999.99, tipologia: 'PORTA PVC', largura_mm: 900, altura_mm: 2100 },
-]
 const P7 = precificar(ALUMINIO, 9876.54, 9886.42, { ibs: 0.99, cbs: 8.89 })
 const P8 = precificar(PVC, 4321.09, 4325.41, { ibs: 0.43, cbs: 3.89 })
 // o orçamento comercial com as duas linhas e o desconto global: o total cai de 14.211,83 para 13.333,33 (o 1º degrau, gravado na venda)
 const comDesconto = distributeDiscountToItems([{ quantity: 1, unit_price: 9886.42 }, { quantity: 1, unit_price: 4325.41 }], 13333.33)
-export const LINHAS_DA_VENDA = [linhaIa(7, 'si-a7', comDesconto[0].unit_price as number, 9876.54), linhaIa(8, 'si-p8', comDesconto[1].unit_price as number, 4321.09)]
+const LINHAS_DA_VENDA = [linhaIa(7, 'si-a7', comDesconto[0].unit_price as number, 9876.54), linhaIa(8, 'si-p8', comDesconto[1].unit_price as number, 4321.09)]
 const cent = (v: number) => Math.round(v * 100)
 const somaC = (xs: number[]) => xs.reduce((s, x) => s + cent(x), 0)
 
@@ -89,6 +51,8 @@ describe('a venda com duas famílias (alumínio IA-7 e PVC IA-8) e desconto glob
         const a7 = r.itens.filter((i) => i.familia.codigo === 'IA-7')
         for (const i of a7) expect(somaC((i.tributosPorFora ?? []).map((t) => t.amount))).toBe(cent(i.valorPorFora as number))
         expect(a7.flatMap((i) => (i.tributosPorFora ?? []).map((t) => t.type))).toEqual(['IBS', 'CBS', 'IBS', 'CBS', 'IBS', 'CBS'])
+        // a base do por fora acompanha o valor reprecificado (a da linha na mesma proporção): base × alíquota fecha com o valor, ao centavo
+        for (const t of a7.flatMap((i) => i.tributosPorFora ?? [])) expect(Math.abs(Math.round(t.base! * t.rate_pct! * 100) - cent(t.amount))).toBeLessThanOrEqual(1)
         expect(somaC(a7.map((i) => i.tributosPorDentro!.find((t) => t.type === 'ICMS')!.amount))).toBe(cent(Math.round(9876.54 * 17) / 100))
         expect(a7.map((i) => i.tributosPorDentro!.find((t) => t.type === 'ICMS')!.rate_pct)).toEqual([0.17, 0.17, 0.17])
     })
@@ -145,7 +109,7 @@ describe('as linhas que não se reprecificam por item', () => {
     })
 
     it('o por fora sem o detalhe por tributo: o item fica sem os tributos por fora (ausente, nunca zero), com o aviso', () => {
-        const sem = P7.map((g) => ({ ...g, porFora: null }))
+        const sem: ItemDaPrecificacaoGravado[] = P7.map((g) => ({ ...g, porFora: null as ItemDaPrecificacaoGravado['porFora'] }))
         const r = reprecificarVenda({ saleId: 'v6', valorFinal: 9886.42, linhas: [linhaIa(7, 'si', 9886.42, 9876.54)], precificacoes: new Map([[7, sem]]) })
         expect(r.itens.map((i) => i.tributosPorFora)).toEqual([null, null, null])
         expect(r.itens.map((i) => i.valorPorFora! > 0)).toEqual([true, true, true])

@@ -601,4 +601,16 @@ async function relerNotaSemVenda(tenantId: string, dados: DadosDoRascunho, clien
     return { ...dados, emitente, destinatario, numeracao, venda: { ...dados.venda, itens } }
 }
 
+/** Os clientes do cadastro (para a nota manual), do nome. */
+export async function listarClientesDoCadastro(tenantId: string): Promise<Array<{ id: string; nome: string | null; documento: string | null }>> {
+    const c = conferir('customers', await db().from('customers').select('id, name, document').eq('tenant_id', tenantId).order('name').limit(5000)) as Array<Record<string, unknown>>
+    return (c ?? []).map((x) => ({ id: String(x.id), nome: texto(x.name), documento: texto(x.document) }))
+}
+
+/** Os produtos do cadastro (para o item da nota manual). */
+export async function listarProdutosParaNota(tenantId: string): Promise<Array<{ id: string; codigo: string | null; nome: string; unidade: string | null }>> {
+    const p = conferir('products', await db().from('products').select('id, code, name, unit').eq('tenant_id', tenantId).is('deleted_at', null).order('name').limit(5000)) as Array<Record<string, unknown>>
+    return (p ?? []).map((x) => ({ id: String(x.id), codigo: texto(x.code), nome: String(x.name ?? ''), unidade: texto(x.unit) }))
+}
+
 export { lerLinhasDaVenda }

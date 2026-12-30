@@ -199,22 +199,34 @@ export function reprecificarVenda(e: EntradaDaReprecificacao): Reprecificacao {
         const fora = partes.map((p) => p[1])
         // ── os por dentro da linha (ICMS, PIS, COFINS) repartidos pelo por dentro de cada item
         const trDentro = repartirTributos(dentroDaLinha, dentro)
-        // a base e a alíquota do por fora, quando a linha as gravou: a base repartida pelo total de cada item
-        const baseFora = new Map((foraDaLinha ?? []).map((t) => [t.type, { rate: t.rate_pct, bases: repartirCentavos(c(t.base), totais) }]))
         const frete = l.frete === null ? null : repartirCentavos(c(l.frete), totais)
         const outras = l.outras === null ? null : repartirCentavos(c(l.outras), totais)
+        // o por fora de cada item, por tributo (centavos): o total por fora do item repartido como a Precificação gravou
+        const TIPOS = ['IBS', 'CBS', 'IS', 'IPI'] as const
+        const valoresFora: Array<Record<string, number> | null> = its.map((i, j) => {
+            if (fora[j] === 0) return {}
+            if (!i.porFora || i.porFora.ibs + i.porFora.cbs + i.porFora.is + i.porFora.ipi <= 0) return null
+            const v = repartirCentavos(fora[j], [c(i.porFora.ibs), c(i.porFora.cbs), c(i.porFora.is), c(i.porFora.ipi)])
+            return Object.fromEntries(TIPOS.map((t, k) => [t, v[k]]))
+        })
+        // a base e a alíquota do por fora, quando a linha as gravou: a base da linha na MESMA proporção do valor (a base acompanha o valor
+        // reprecificado — base ÷ valor da linha × valor dos itens), repartida pelo valor de cada item; a alíquota é a da linha
+        const baseFora = new Map((foraDaLinha ?? []).map((t) => {
+            const valores = valoresFora.map((x) => (x ? x[t.type] ?? 0 : 0))
+            const somaItens = valores.reduce((s2, x) => s2 + x, 0)
+            const baseTotal = c(t.amount) > 0 ? Math.round((c(t.base) * somaItens) / c(t.amount)) : c(t.base)
+            return [t.type, { rate: t.rate_pct, bases: somaItens > 0 ? repartirCentavos(baseTotal, valores) : repartirCentavos(c(t.base), totais) }] as const
+        }))
         let semDetalhe = 0
         its.forEach((i, j) => {
             const q = i.quantidade * Q
             const avisosDoItem: string[] = []
             let porFora: TributoPorFora[] | null = null
-            if (fora[j] === 0) porFora = []
-            else if (i.porFora && (i.porFora.ibs + i.porFora.cbs + i.porFora.is + i.porFora.ipi) > 0) {
-                const tipos = [['IBS', i.porFora.ibs], ['CBS', i.porFora.cbs], ['IS', i.porFora.is], ['IPI', i.porFora.ipi]] as const
-                const valores = repartirCentavos(fora[j], tipos.map(([, v]) => c(v)))
-                porFora = tipos.map(([tipo], k2) => ({ tipo, v: valores[k2] })).filter((x) => x.v > 0 || baseFora.has(x.tipo)).map(({ tipo, v }) => {
+            const vf = valoresFora[j]
+            if (vf) {
+                porFora = TIPOS.filter((t) => (vf[t] ?? 0) > 0).map((tipo) => {
                     const b = baseFora.get(tipo)
-                    return { type: tipo, base: b ? r(b.bases[j]) : null, rate_pct: b ? b.rate : null, amount: r(v) }
+                    return { type: tipo, base: b ? r(b.bases[j]) : null, rate_pct: b ? b.rate : null, amount: r(vf[tipo]) }
                 })
             } else {
                 semDetalhe++

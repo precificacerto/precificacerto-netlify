@@ -5,8 +5,12 @@
 import type { EscolhasDoRascunho } from './rascunho-da-nfe'
 import { TRIBUTOS_EDITAVEIS, type AjusteDeTributo, type EscolhaDoItem } from './faturamento-da-nota'
 import { validarCfopEscolhido } from '@/utils/fiscal/cfop'
+import { T_PAG_DA_FORMA } from './rascunho-da-nfe'
 
-export type MudancaDoRascunhoEntrada = { escolhas?: EscolhasDoRascunho; reler?: boolean; descartar?: boolean }
+/** As formas de pagamento que a nota sabe levar ao detPag (a tabela do rascunho). */
+const FORMAS_DE_PAGAMENTO = Object.keys(T_PAG_DA_FORMA)
+
+export type MudancaDoRascunhoEntrada = { escolhas?: EscolhasDoRascunho; reler?: boolean; descartar?: boolean; adicionarItem?: { productId: string; quantidade: number; valorUnitario: number } }
 
 type Ok<T> = { valor: T } | { erro: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -94,6 +98,10 @@ export function validarEscolhas(e: unknown): Ok<EscolhasDoRascunho> {
     const modFrete = daLista(o.modFrete, [0, 1, 2, 3, 4, 9] as const, 'modFrete'); if ('erro' in modFrete) return modFrete
     const inf = textoCurto(o.informacoesComplementares, 5000, 'informacoesComplementares'); if ('erro' in inf) return inf
     const out: EscolhasDoRascunho = { naturezaOperacao: natOp.valor, indPres: indPres.valor, modFrete: modFrete.valor, informacoesComplementares: inf.valor }
+    if (o.formaPagamento !== undefined && o.formaPagamento !== null && o.formaPagamento !== '') {
+        if (typeof o.formaPagamento !== 'string' || !FORMAS_DE_PAGAMENTO.includes(o.formaPagamento)) return { erro: `formaPagamento: valor fora da lista (${FORMAS_DE_PAGAMENTO.join(', ')})` }
+        out.formaPagamento = o.formaPagamento
+    }
     if (o.transportadora !== undefined && o.transportadora !== null) {
         if (typeof o.transportadora !== 'object') return { erro: 'transportadora: objeto' }
         const t = o.transportadora as Record<string, unknown>
@@ -145,6 +153,16 @@ export function validarMudanca(b: unknown): Ok<MudancaDoRascunhoEntrada> {
     const o = b as Record<string, unknown>
     if (o.descartar === true) return { valor: { descartar: true } }
     if (o.reler === true) return { valor: { reler: true } }
+    if (o.adicionarItem !== undefined) {
+        const a = o.adicionarItem as Record<string, unknown> | null
+        if (!a || typeof a !== 'object' || Array.isArray(a)) return { erro: 'adicionarItem: objeto { productId, quantidade, valorUnitario }' }
+        if (!ehUuid(a.productId)) return { erro: 'adicionarItem.productId: o id do produto (uuid)' }
+        const q = valorEm(a.quantidade, 'adicionarItem.quantidade', 1e9, 4); if ('erro' in q) return q
+        if (q.valor === null || q.valor <= 0) return { erro: 'adicionarItem.quantidade: maior que zero' }
+        const v = valorEm(a.valorUnitario, 'adicionarItem.valorUnitario', 1e9, 10); if ('erro' in v) return v
+        if (v.valor === null) return { erro: 'adicionarItem.valorUnitario: o valor unitário' }
+        return { valor: { adicionarItem: { productId: a.productId, quantidade: q.valor, valorUnitario: v.valor } } }
+    }
     if (o.escolhas === undefined) return { erro: 'escolhas, reler ou descartar' }
     const e = validarEscolhas(o.escolhas)
     return 'erro' in e ? e : { valor: { escolhas: e.valor } }
@@ -158,4 +176,22 @@ export function validarNumeracao(b: unknown): Ok<{ serie: number | null; proximo
     if (serie !== null && !(Number.isInteger(serie) && (serie as number) >= 0 && (serie as number) <= 999)) return { erro: 'serie: inteiro de 0 a 999' }
     if (num !== null && !(Number.isInteger(num) && (num as number) >= 1 && (num as number) <= 999999999)) return { erro: 'proximoNumero: inteiro de 1 a 999.999.999' }
     return { valor: { serie: serie as number | null, proximoNumero: num as number | null } }
+}
+
+/** "Enviar para a nota": os itens escolhidos (pedido, chave do item e a quantidade; ausente = o saldo). */
+export function validarEnvio(b: unknown): Ok<Array<{ saleId: string; chave: string; quantidade: number | null }>> {
+    const itens = (b as { itens?: unknown } | null)?.itens
+    if (!Array.isArray(itens) || itens.length === 0) return { erro: 'itens: lista de { saleId, chave, quantidade }' }
+    if (itens.length > 500) return { erro: 'itens: até 500 itens por envio' }
+    const out: Array<{ saleId: string; chave: string; quantidade: number | null }> = []
+    for (const [k, x] of itens.entries()) {
+        const o = x as Record<string, unknown> | null
+        if (!o || typeof o !== 'object') return { erro: `itens[${k}]: objeto` }
+        if (!ehUuid(o.saleId)) return { erro: `itens[${k}].saleId: o id do pedido (uuid)` }
+        if (typeof o.chave !== 'string' || !ID_DO_ITEM.test(o.chave)) return { erro: `itens[${k}].chave: a chave do item` }
+        const q = valorEm(o.quantidade, `itens[${k}].quantidade`, 1e9, 4); if ('erro' in q) return q
+        if (q.valor !== null && q.valor <= 0) return { erro: `itens[${k}].quantidade: maior que zero` }
+        out.push({ saleId: o.saleId, chave: o.chave, quantidade: q.valor })
+    }
+    return { valor: out }
 }
