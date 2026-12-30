@@ -3,7 +3,7 @@
  *
  *  - `FormularioDoDocumento`: o editor controlado (no formulário da despesa nova e no modal de vincular depois). Sem documento, o aviso e as
  *    linhas desabilitadas; com documento, as linhas que a matriz (regime × destinação) não veda. CBS e IBS mostram a prévia da fatia de cada
- *    parcela e, em 2026, a marca "ano de teste, sem efeito". O IS não tem linha: não credita.
+ *    parcela e, até 28/02/2027, a marca "teste até 28/02/2027, sem efeito". O IS não tem linha: não credita.
  *  - `SecaoCreditosDaConta`: o resumo da conta já lançada (o documento, os créditos de cada parcela e o status), com o botão de vincular.
  *  - `VincularDocumentoModal`: o editor + a gravação (`POST /api/creditos/documento`).
  * A tela não calcula crédito de ICMS, CBS e IBS: o valor é o informado (ou o sugerido pelo XML lido no servidor), e quem grava e fatia é a função
@@ -229,7 +229,7 @@ export function FormularioDoDocumento({ valor, onChange, parcelas, matriz, bloqu
                             if (l.momento === 'LIQUIDACAO' && v && parcelas.length > 1) {
                                 notas.push(<span key="f" style={{ fontSize: 12, color: '#94a3b8' }}>Por parcela: {fatiasPorParcela(v, parcelas).map((x) => brl(x)).join(' + ')}</span>)
                             }
-                            if (habilitadas && ehAnoDeTeste(l.tributo, emissao)) notas.push(<Tag key="t" color="gold">2026: {ROTULO_ANO_DE_TESTE}</Tag>)
+                            if (habilitadas && ehAnoDeTeste(l.tributo, emissao)) notas.push(<Tag key="t" color="gold">{ROTULO_ANO_DE_TESTE}</Tag>)
                             return <Space direction="vertical" size={2}>{notas}</Space>
                         },
                     },

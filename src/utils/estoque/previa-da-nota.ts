@@ -9,6 +9,7 @@
 import { custoDaEntrada, naUnidadeDeEstoque, type ContextoFiscal, type Creditos } from './custo-da-entrada'
 import type { LeituraDaNfe, NotaFiscalLida } from './nfe'
 import type { ItemNovo, LigacaoEnviada } from './validacao'
+import { FIM_DO_TESTE_DA_REFORMA_NA_TELA } from '@/utils/creditos/teste-da-reforma'
 
 export type StatusDaNota = 'PRONTA' | 'ITENS_A_LIGAR' | 'DUPLICADA' | 'INVALIDA'
 export const ROTULO_DO_STATUS: Record<StatusDaNota, string> = { PRONTA: 'Pronta', ITENS_A_LIGAR: 'Itens a ligar', DUPLICADA: 'Duplicada', INVALIDA: 'Inválida' }
@@ -51,7 +52,7 @@ export type PreviaDaNota = {
     avisos: string[]
 }
 
-export const AVISO_IBS_CBS = 'IBS e CBS destacados: não entram no custo; o crédito se apropria parcela a parcela, na baixa de cada conta a pagar (em 2026, ano de teste, sem efeito).'
+export const AVISO_IBS_CBS = `IBS e CBS destacados: não entram no custo; o crédito se apropria parcela a parcela, na baixa de cada conta a pagar (até ${FIM_DO_TESTE_DA_REFORMA_NA_TELA}, em teste, sem efeito).`
 export const AVISO_IS = 'IS (Imposto Seletivo) destacado: entra no custo do lote e não gera crédito.'
 export const AVISO_DA_ASSINATURA = 'Assinatura digital não verificada: o sistema lê a nota, mas não confere a assinatura do emitente.'
 export const AVISO_DO_CANCELAMENTO = 'O cancelamento posterior na SEFAZ não é consultado (sem certificado digital): confira a nota no portal se houver dúvida.'

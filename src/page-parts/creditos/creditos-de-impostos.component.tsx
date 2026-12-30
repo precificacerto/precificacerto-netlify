@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom'
 import { Alert, Button, Empty, Modal, Table, Tabs, Tag } from 'antd'
 import type { LinhaComOrigem, LinhaDoQuadro, Quadro } from '@/utils/creditos/quadro-de-creditos'
 import { AVISO_SEM_DOCUMENTO, ROTULO_ANO_DE_TESTE, ROTULO_DO_TIPO, type TipoDeDocumento } from '@/utils/creditos/credito-da-despesa'
+import { FIM_DO_TESTE_DA_REFORMA_NA_TELA, dentroDoTesteDaReforma } from '@/utils/creditos/teste-da-reforma'
 import { EXPLICACAO_DA_NOTA_ANTIGA, ROTULO_DA_NOTA_ANTIGA } from '@/utils/creditos/creditos-das-notas-antigas'
 import { rotuloDoGrupoDoTributo } from '@/utils/custo-produtos-no-dre'
 
@@ -93,7 +94,8 @@ export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; 
     const [imprimindo, setImprimindo] = useState(false)
     const gerarPdf = () => { flushSync(() => setImprimindo(true)); try { window.print() } finally { setImprimindo(false) } }
     const antigas = linhas.filter((l) => l.origem.notaAntiga)
-    const tem2026 = quadro.anoTesteNoPeriodo.length > 0 || quadro.pendentes.some((p) => p.anoTeste > 0) || quadro.linhas.some((l) => l.mes.startsWith('2026'))
+    // o aviso do teste (CBS e IBS de 01/01/2026 a 28/02/2027): há crédito marcado, ou o período passa por um mês do teste
+    const temTeste = quadro.anoTesteNoPeriodo.length > 0 || quadro.pendentes.some((p) => p.anoTeste > 0) || quadro.linhas.some((l) => dentroDoTesteDaReforma(`${l.mes}-01`))
     const col = (titulo: string, chave: 'saldoInicial' | 'entrada' | 'liquidado' | 'estornado' | 'saldoDisponivel') => ({
         title: titulo, key: chave, align: 'right' as const,
         render: (_: unknown, l: LinhaDoQuadro) => <Valor valor={l[chave]} ids={l.ids[chave]} abrir={setAberto} />,
@@ -105,9 +107,9 @@ export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; 
                 <strong>{titulo}</strong>
                 <Button className="creditos-nao-imprime" size="small" style={{ marginLeft: 'auto' }} onClick={gerarPdf}>{ROTULO_GERAR_PDF}</Button>
             </div>
-            {tem2026 && (
+            {temTeste && (
                 <Alert type="warning" showIcon style={{ marginBottom: 8 }} data-ano-de-teste=""
-                    message={`2026 é o ano de teste da CBS e do IBS (LC 214/2025): os créditos aparecem marcados "${ROTULO_ANO_DE_TESTE}" e não entram no saldo.`} />
+                    message={`O CBS e o IBS estão em teste até ${FIM_DO_TESTE_DA_REFORMA_NA_TELA} (LC 214/2025; Nota Conjunta RFB/CGIBS de 23/12/2026): os créditos aparecem marcados "${ROTULO_ANO_DE_TESTE}" e não entram no saldo.`} />
             )}
             {antigas.length > 0 && (
                 <Alert type="info" showIcon style={{ marginBottom: 8 }} data-aviso-nota-antiga=""
@@ -135,13 +137,13 @@ export function QuadroDosCreditos({ quadro, linhas, titulo }: { quadro: Quadro; 
                         columns={[
                             { title: 'Tributo', dataIndex: 'tributo' },
                             { title: 'A apropriar', key: 'a', align: 'right' as const, render: (_: unknown, p: Quadro['pendentes'][number]) => <Valor valor={p.aApropriar} ids={p.idsAApropriar} abrir={setAberto} /> },
-                            { title: `Ano de teste (${ROTULO_ANO_DE_TESTE})`, key: 't', align: 'right' as const, render: (_: unknown, p: Quadro['pendentes'][number]) => <Valor valor={p.anoTeste} ids={p.idsAnoTeste} abrir={setAberto} /> },
+                            { title: `Em teste (${ROTULO_ANO_DE_TESTE})`, key: 't', align: 'right' as const, render: (_: unknown, p: Quadro['pendentes'][number]) => <Valor valor={p.anoTeste} ids={p.idsAnoTeste} abrir={setAberto} /> },
                         ]} />
                 </>
             )}
             {quadro.anoTesteNoPeriodo.length > 0 && (
                 <>
-                    <div style={{ marginTop: 12, fontWeight: 600 }}>Apropriados no ano de teste ({ROTULO_ANO_DE_TESTE})</div>
+                    <div style={{ marginTop: 12, fontWeight: 600 }}>Apropriados em teste ({ROTULO_ANO_DE_TESTE})</div>
                     <Table size="small" pagination={false} rowKey={(x) => `${x.mes}|${x.tributo}`} dataSource={quadro.anoTesteNoPeriodo}
                         columns={[
                             { title: 'Mês', dataIndex: 'mes', render: (m: string) => rotuloDoMes(m) },

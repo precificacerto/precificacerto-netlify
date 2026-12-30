@@ -24,6 +24,8 @@
  *  - o REGIME decide o que credita na hora de somar (`creditoRecuperavelDaCompra` e `detalheDoCreditoPorTributo`, as mesmas do caminho antigo):
  *    nada no Simples e no MEI; CBS e IBS no Híbrido; os seis no Presumido e no Real.
  * O CBS e o IBS de 2026 (ano de teste) entram como crédito, como a DRE já trata o CBS e o IBS de 2026 das notas antigas (medido: a DRE os soma).
+ * Os de jan–fev/2027, em teste desde 30/12/2026 (`teste-da-reforma.ts`), têm o MESMO tratamento: a leitura não pede `ano_teste` e não olha
+ * a data; a separação do teste é só da tela "Créditos de impostos".
  * A tela "Créditos de impostos" os mostra à parte; a DRE não tem essa separação, e redesenhá-la não é desta etapa.
  */
 import { creditoRecuperavelDaCompra, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'

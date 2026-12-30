@@ -17,7 +17,8 @@
  *
  * O que credita é o REGIME, pelas mesmas funções do custo dos produtos (`creditoRecuperavelDaCompra`, `detalheDoCreditoPorGrupo`): nada no
  * Simples e no MEI; CBS e IBS no Híbrido; os seis no Presumido e no Real. IS, ICMS-ST, DIFAL e FCP nunca chegam aqui: o livro só tem os seis
- * tributos (`creditosDeDespesaDoLivro`). O CBS e o IBS de 2026 seguem o tratamento do custo dos produtos (entram como crédito).
+ * tributos (`creditosDeDespesaDoLivro`). O CBS e o IBS em teste (2026 e, desde 30/12/2026, jan–fev/2027) seguem o
+ * tratamento do custo dos produtos (entram como crédito).
  */
 import { EXPENSE_GROUP_META, GRUPOS_SO_DA_LEITURA, type ExpenseGroupKey } from '@/constants/expense-groups'
 import { creditoRecuperavelDaCompra, detalheDoCreditoPorGrupo, GRUPOS_DO_CREDITO, DETALHE_DO_CREDITO_POR_TRIBUTO, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'

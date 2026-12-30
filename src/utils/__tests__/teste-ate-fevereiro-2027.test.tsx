@@ -61,6 +61,7 @@ describe('a fronteira do teste: 31/12/2026, 15/01/2027 e 28/02/2027 em teste; 01
         expect(ehAnoDeTeste('CBS', null)).toBe(false)
         expect(dentroDoTesteDaReforma('')).toBe(false)
         expect(dentroDoTesteDaReforma('15/01/2027')).toBe(false)
+        expect(dentroDoTesteDaReforma('2026-1-5')).toBe(false)
         expect(dentroDoTesteDaReforma('2027-02-28T23:00:00Z')).toBe(true)
     })
 

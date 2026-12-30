@@ -37,10 +37,11 @@ describe('o momento, a matriz, o rateio e o ano de teste', () => {
         expect(MOMENTO_DO_TRIBUTO).toEqual({ ICMS: 'ENTRADA', PIS: 'ENTRADA', COFINS: 'ENTRADA', CBS: 'LIQUIDACAO', IBS: 'LIQUIDACAO' })
     })
 
-    it('2026 é ano de teste só para CBS e IBS, pela emissão', () => {
+    it('o teste (01/01/2026 a 28/02/2027; até 30/12/2026, só 2026) é só para CBS e IBS, pela emissão', () => {
         expect(ehAnoDeTeste('CBS', '2026-12-05')).toBe(true)
         expect(ehAnoDeTeste('IBS', '2026-01-01')).toBe(true)
-        expect(ehAnoDeTeste('CBS', '2027-01-02')).toBe(false)
+        expect(ehAnoDeTeste('CBS', '2027-01-02')).toBe(true)
+        expect(ehAnoDeTeste('CBS', '2027-03-01')).toBe(false)
         expect(ehAnoDeTeste('ICMS', '2026-12-05')).toBe(false)
         expect(ehAnoDeTeste('CBS', null)).toBe(false)
     })
