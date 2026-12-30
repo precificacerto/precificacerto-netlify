@@ -22,12 +22,23 @@ import { FileAddOutlined, FilePdfOutlined, FileTextOutlined, ReloadOutlined, Sen
 import type { Aviso, EscolhasDoRascunho, ItemDoRascunho, Pendencia, RascunhoDaNfe, SecaoDaNota } from '@/utils/nfe/rascunho-da-nfe'
 import { TRIBUTOS_EDITAVEIS, type AjusteDeTributo, type EntradaDoHistorico, type EscolhaDoItem, type TributoEditavel } from '@/utils/nfe/faturamento-da-nota'
 import { DanfeDoRascunho } from './danfe-rascunho.component'
+import { EmissaoPorCliente } from './emissao-por-cliente.component'
+
+/** As formas de pagamento que a nota sabe levar ao detPag, com o rótulo da tela (a mesma lista de `T_PAG_DA_FORMA`). */
+export const FORMAS_DA_NOTA: Array<{ value: string; label: string }> = [
+    { value: 'PIX', label: 'Pix' }, { value: 'BOLETO', label: 'Boleto' }, { value: 'DINHEIRO', label: 'Dinheiro' }, { value: 'TRANSFERENCIA', label: 'Transferência' },
+    { value: 'CARTAO_CREDITO', label: 'Cartão de crédito' }, { value: 'CARTAO_DEBITO', label: 'Cartão de débito' }, { value: 'CHEQUE', label: 'Cheque' },
+    { value: 'CHEQUE_PRE_DATADO', label: 'Cheque pré-datado' }, { value: 'LANCAMENTOS_A_RECEBER', label: 'Lançamentos a receber' },
+]
+type ProdutoDoCadastro = { id: string; codigo: string | null; nome: string; unidade: string | null }
 
 const { Text } = Typography
 
 export type RascunhoListadoNaTela = {
     id: string; saleId: string | null; vendaCodigo: string | null; situacao: string; valorTotal: number | null; destinatario: string | null
     pendencias: number; atualizadoEm: string; notaSaidaId: string | null; notaSituacao: string | null
+    /** VENDA (a venda inteira), SELECAO (por cliente e família) ou MANUAL; ausente nas respostas de antes = VENDA. */
+    origem?: 'VENDA' | 'SELECAO' | 'MANUAL'; clienteId?: string | null; vendas?: string[]
 }
 export type RascunhoAbertoNaTela = RascunhoListadoNaTela & {
     rascunho: RascunhoDaNfe; lista: Pendencia[]; escolhas: EscolhasDoRascunho; xml: { ok: boolean; xml?: string; chave?: string; motivo?: string }
@@ -146,7 +157,7 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
 
     return (
         <div data-tela-de-emissao>
-            <Card size="small" style={{ marginBottom: 12 }} title={<Space wrap><span>NF-e de saída · venda {r.venda.codigo ?? '—'}</span><Tag color={situacao.cor}>{situacao.texto}</Tag></Space>}
+            <Card size="small" style={{ marginBottom: 12 }} title={<Space wrap><span data-titulo-da-nota>{aberto.origem === 'MANUAL' ? 'NF-e manual' : aberto.origem === 'SELECAO' ? `NF-e de saída · ${r.dest?.nome ?? 'cliente'} · pedidos ${r.venda.codigo ?? '—'}` : `NF-e de saída · venda ${r.venda.codigo ?? '—'}`}</span><Tag color={situacao.cor}>{situacao.texto}</Tag></Space>}
                 extra={<Space wrap>
                     <Button onClick={aoFechar}>Voltar à lista</Button>
                     <Button icon={<FilePdfOutlined />} onClick={() => setDanfe(true)}>DANFE (rascunho)</Button>
@@ -157,7 +168,7 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
                     {podeEditar && aoNovaDaVenda && aberto.saleId && <Tooltip title={`Outra nota da mesma venda, com todos os itens e as quantidades cheias (a confecção ajusta)${semSaldo ? '. Atenção: todos os itens já estão em notas — a nova passa do saldo (aviso, não bloqueio)' : ''}`}><span><Button data-nova-da-venda icon={<FileAddOutlined />} onClick={() => aoNovaDaVenda(aberto.saleId as string)}>Nova NF-e desta venda</Button></span></Tooltip>}
                 </Space>}>
                 <Alert type="info" showIcon style={{ marginBottom: 8 }} message="Rascunho: nada é assinado nem enviado à SEFAZ nesta etapa"
-                    description="O valor de cada item é o unitário efetivado na venda (o da Precificação, item a item) × a quantidade da nota, e os impostos vêm do que a venda gravou, proporcionais à quantidade; tudo pode ser alterado à mão, com motivo. A nota não altera a venda nem os boletos do caixa, e não move o estoque: a baixa é a finalização da produção em Pedidos. Quando a API de emissão for contratada, a nota autorizada alimenta o SPED." />
+                    description="O valor de cada item é o unitário efetivado na venda — na família da Precificação, o valor PÓS-DESCONTO de cada item (os itens reprecificados: operação por dentro; o IPI, o IBS e a CBS por fora vão aos grupos de imposto) — × a quantidade da nota, e os impostos vêm do que a venda gravou, proporcionais à quantidade; tudo pode ser alterado à mão, com motivo. A nota não altera a venda nem os boletos do caixa, e não move o estoque: a baixa é a finalização da produção em Pedidos. Quando a API de emissão for contratada, a nota autorizada alimenta o SPED." />
                 {aviso && <Alert type={aviso.tipo} showIcon closable onClose={() => setAviso(null)} message={aviso.texto} style={{ marginBottom: 8 }} />}
                 {(aberto.avisos ?? []).length > 0 && <Alert type="info" showIcon style={{ marginBottom: 8 }} message={`${aberto.avisos.length} aviso(s) — não impedem a emissão`} description={
                     <ul data-avisos style={{ margin: 0, paddingLeft: 18 }}>{aberto.avisos.map((a, i) => <li key={i}><b>{a.secao} · {a.campo}</b>: {a.oQue}</li>)}</ul>} />}
@@ -211,8 +222,12 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
             <Card size="small" title="4. Itens (produto acabado da venda) — o que vai nesta nota" style={{ marginBottom: 12 }}>
                 <PendenciasDaSecao lista={aberto.lista} secao="Itens" />
                 <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>A nota leva o que for colocado aqui: todos os itens, ou só alguns (exclua os que não vão), com a quantidade de cada um (fração aceita, até 4 casas). O valor de cada item é o unitário efetivado na venda × a quantidade da nota; os impostos vêm da venda, proporcionais à quantidade. Tudo pode ser alterado à mão, com motivo; Salvar recalcula. O saldo é informativo.</Text>
+                {editavel && aberto.origem === 'MANUAL' && <ItemDoCadastro aoAcrescentar={(item) => mudar({ adicionarItem: item }, 'Item acrescentado à nota.')} ocupado={ocupado} />}
                 <Table size="small" rowKey="saleItemId" pagination={false} scroll={{ x: 1450 }} dataSource={r.faturamento ?? []} rowClassName={(l) => (l.excluido ? 'nfe-item-excluido' : '')} columns={[
-                    { title: 'Item', render: (_, l) => <span data-item-excluido={l.excluido ? '' : undefined} style={l.excluido ? { textDecoration: 'line-through', color: 'var(--color-text-tertiary)' } : undefined}>{l.descricao}</span> },
+                    { title: 'Item', render: (_, l) => { const i = porItem.get(l.saleItemId); return <div>
+                        <span data-item-excluido={l.excluido ? '' : undefined} style={l.excluido ? { textDecoration: 'line-through', color: 'var(--color-text-tertiary)' } : undefined}>{l.descricao}</span>
+                        {i?.xPed && <div><Text type="secondary" style={{ fontSize: 11 }} data-pedido-do-item={i.xPed}>pedido {i.xPed}{i.nItemPed ? ` · item ${i.nItemPed}` : ''}</Text></div>}
+                    </div> } },
                     { title: 'Un.', width: 50, render: (_, l) => l.unidade ?? '—' },
                     { title: 'NCM', width: 90, render: (_, l) => { const i = porItem.get(l.saleItemId); return !i ? '—' : i.ncm ?? <Tag color="red">falta</Tag> } },
                     { title: 'CFOP', width: 150, render: (_, l) => { const i = porItem.get(l.saleItemId); return !i ? '—' : (
@@ -294,6 +309,10 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
                 <Col xs={24} lg={12}>
                     <Card size="small" title="8. Cobrança e pagamento (parcelas da venda)" style={{ marginBottom: 12 }}>
                         <PendenciasDaSecao lista={aberto.lista} secao="Pagamento" />
+                        <Form.Item label="Forma de pagamento da nota (detPag)" style={{ marginBottom: 8 }}>
+                            <Select data-forma-da-nota disabled={!editavel} allowClear style={{ width: 260 }} options={FORMAS_DA_NOTA} value={escolhas.formaPagamento ?? undefined}
+                                placeholder={aberto.origem === 'VENDA' || !aberto.origem ? 'A da venda' : 'Escolha (os pedidos não definem uma só)'} onChange={(v) => setEscolhas((x) => ({ ...x, formaPagamento: v ?? null }))} />
+                        </Form.Item>
                         <Table size="small" rowKey="nDup" pagination={false} dataSource={r.cobr?.dup ?? []} locale={{ emptyText: r.parcial ? 'Nota parcial: sem duplicatas (as parcelas são da venda inteira e não se repartem por nota)' : 'Sem parcelas lançadas na venda' }} columns={[
                             { title: 'Duplicata', dataIndex: 'nDup', width: 90 }, { title: 'Vencimento', render: (_, x) => dataBr(x.dVenc) }, { title: 'Valor', align: 'right', render: (_, x) => brl(x.vDup) },
                         ]} />
@@ -346,6 +365,24 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
     )
 }
 
+/** Na NF-e manual: escolher um produto do cadastro, a quantidade e o valor unitário, e acrescentar à nota (os tributos entram à mão). */
+function ItemDoCadastro({ aoAcrescentar, ocupado }: { aoAcrescentar: (i: { productId: string; quantidade: number; valorUnitario: number }) => void; ocupado: boolean }) {
+    const [produtos, setProdutos] = useState<ProdutoDoCadastro[] | null>(null)
+    const [item, setItem] = useState<{ productId: string | null; quantidade: number | null; valorUnitario: number | null }>({ productId: null, quantidade: 1, valorUnitario: null })
+    useEffect(() => { void chamar<{ produtos: ProdutoDoCadastro[] }>('/api/fiscal/nfe/manual').then((x) => setProdutos(x.ok ? x.dado.produtos : [])) }, [])
+    const pronto = !!item.productId && (item.quantidade ?? 0) > 0 && item.valorUnitario !== null
+    return (
+        <Space wrap data-item-do-cadastro style={{ marginBottom: 12 }}>
+            <Select showSearch optionFilterProp="label" style={{ width: 320 }} placeholder="Produto do cadastro" loading={produtos === null} value={item.productId ?? undefined}
+                onChange={(v) => setItem((x) => ({ ...x, productId: v }))} options={(produtos ?? []).map((p) => ({ value: p.id, label: `${p.codigo ? `${p.codigo} · ` : ''}${p.nome}${p.unidade ? ` (${p.unidade})` : ''}` }))} />
+            <InputNumber addonBefore="Qtd." min={0} precision={4} value={item.quantidade} onChange={(v) => setItem((x) => ({ ...x, quantidade: typeof v === 'number' ? v : null }))} />
+            <InputNumber addonBefore="V. unit. (R$)" min={0} precision={2} value={item.valorUnitario} onChange={(v) => setItem((x) => ({ ...x, valorUnitario: typeof v === 'number' ? v : null }))} />
+            <Button disabled={!pronto} loading={ocupado} icon={<FileAddOutlined />} onClick={() => { if (pronto) aoAcrescentar({ productId: item.productId as string, quantidade: item.quantidade as number, valorUnitario: item.valorUnitario as number }) }}>Acrescentar à nota</Button>
+            <Text type="secondary">Os impostos do item entram à mão (base, alíquota e motivo), na coluna de cada tributo.</Text>
+        </Space>
+    )
+}
+
 // ── a lista ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function ListaDeNotasDeSaida({ rascunhos, podeEditar, aoAbrir, aoNova, aoNumeracao, carregando }: {
@@ -364,7 +401,7 @@ export function ListaDeNotasDeSaida({ rascunhos, podeEditar, aoAbrir, aoNova, ao
             </Row>
             <Table size="small" rowKey="id" loading={carregando} dataSource={rascunhos} pagination={{ pageSize: 20 }} locale={{ emptyText: 'Nenhuma NF-e de saída ainda. Use "Nova NF-e" ou "Emitir NF-e" na venda.' }}
                 onRow={(r) => ({ onClick: () => aoAbrir(r.id), style: { cursor: 'pointer' } })} columns={[
-                    { title: 'Venda', render: (_, r) => r.vendaCodigo ?? '—', width: 120 },
+                    { title: 'Origem · pedidos', width: 220, render: (_, r) => <Space size={4} wrap><Tag color={r.origem === 'SELECAO' ? 'geekblue' : r.origem === 'MANUAL' ? 'purple' : 'default'}>{r.origem === 'SELECAO' ? 'por cliente' : r.origem === 'MANUAL' ? 'manual' : 'venda'}</Tag><span>{r.vendaCodigo ?? '—'}</span></Space> },
                     { title: 'Destinatário', render: (_, r) => r.destinatario ?? '—' },
                     { title: 'Total', align: 'right', width: 140, render: (_, r) => brl(r.valorTotal) },
                     { title: 'Situação', width: 200, render: (_, r) => { const s = ROTULO_DA_SITUACAO[r.notaSituacao ?? r.situacao] ?? { texto: r.situacao, cor: 'default' }; return <Space><Tag color={s.cor}>{s.texto}</Tag>{r.pendencias ? <Tag color="orange">{r.pendencias} pendência(s)</Tag> : null}</Space> } },
@@ -403,14 +440,7 @@ export function NotasDeSaida({ podeEditar, vendaInicial, rascunhoInicial }: { po
     }, [listar])
 
     useEffect(() => { void listar() }, [listar])
-    // da lista de vendas: abre a nota mais recente da venda, se houver; senão cria (recarregar a página não cria outra nota)
-    const daVenda = useCallback(async (saleId: string) => {
-        const x = await chamar<{ rascunhos: RascunhoListadoNaTela[] }>(`/api/fiscal/nfe/rascunhos?venda=${encodeURIComponent(saleId)}`)
-        if (!x.ok) { setErro(x.erro); return }
-        if (x.dado.rascunhos.length) void abrir(x.dado.rascunhos[0].id)
-        else void criar(saleId)
-    }, [abrir, criar])
-    useEffect(() => { if (vendaInicial && podeEditar) void daVenda(vendaInicial) }, [vendaInicial, podeEditar, daVenda])
+    // o "Emitir NF-e" da venda e do quadro de Pedidos abre a EMISSÃO POR CLIENTE já filtrada no cliente e no pedido (dono do produto, 30/12/2026)
     useEffect(() => { if (rascunhoInicial) void abrir(rascunhoInicial) }, [rascunhoInicial, abrir])
 
     const abrirNova = async () => {
@@ -437,7 +467,10 @@ export function NotasDeSaida({ podeEditar, vendaInicial, rascunhoInicial }: { po
             {erro && <Alert type="error" showIcon closable onClose={() => setErro(null)} message={erro} style={{ marginBottom: 12 }} />}
             {aberto
                 ? <TelaDeEmissao aberto={aberto} podeEditar={podeEditar} aoMudar={(a) => { setAberto(a); void listar() }} aoFechar={() => { setAberto(null); void listar() }} aoNovaDaVenda={(id) => void criar(id)} />
-                : <ListaDeNotasDeSaida rascunhos={rascunhos} podeEditar={podeEditar} carregando={carregando} aoAbrir={(id) => void abrir(id)} aoNova={() => void abrirNova()} aoNumeracao={() => void abrirNumeracao()} />}
+                : <>
+                    <EmissaoPorCliente podeEditar={podeEditar} vendaInicial={vendaInicial ?? null} aoAbrirNota={(a) => { setAberto(a as RascunhoAbertoNaTela); void listar() }} aoAbrirPorId={(id) => void abrir(id)} />
+                    <ListaDeNotasDeSaida rascunhos={rascunhos} podeEditar={podeEditar} carregando={carregando} aoAbrir={(id) => void abrir(id)} aoNova={() => void abrirNova()} aoNumeracao={() => void abrirNumeracao()} />
+                </>}
             <Modal open={!!nova} title="Nova NF-e — de qual venda?" okText="Montar o rascunho" cancelText="Cancelar" okButtonProps={{ disabled: !nova?.escolhida }} onCancel={() => setNova(null)} onOk={() => nova?.escolhida && void criar(nova.escolhida)}>
                 <Text type="secondary">Os itens, os impostos e as parcelas vêm da venda efetivada (o que a formação de preço gravou).</Text>
                 <Select showSearch optionFilterProp="label" style={{ width: '100%', marginTop: 12 }} loading={nova?.vendas === null} placeholder="Escolha a venda" value={nova?.escolhida ?? undefined} onChange={(v) => setNova((n) => (n ? { ...n, escolhida: v } : n))} options={opcoes} />

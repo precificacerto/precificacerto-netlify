@@ -209,13 +209,14 @@ export function reprecificarVenda(e: EntradaDaReprecificacao): Reprecificacao {
             const v = repartirCentavos(fora[j], [c(i.porFora.ibs), c(i.porFora.cbs), c(i.porFora.is), c(i.porFora.ipi)])
             return Object.fromEntries(TIPOS.map((t, k) => [t, v[k]]))
         })
-        // a base e a alíquota do por fora, quando a linha as gravou: a base da linha na MESMA proporção do valor (a base acompanha o valor
-        // reprecificado — base ÷ valor da linha × valor dos itens), repartida pelo valor de cada item; a alíquota é a da linha
+        // a base e a alíquota do por fora, quando a linha as gravou. A base acompanha o valor reprecificado com UM fator comum a todos os
+        // tributos por fora (Σ por fora dos itens ÷ Σ por fora da linha) e se reparte pelo por fora de cada item — o IBS e a CBS, com a mesma
+        // base na linha, ficam com a mesma base em cada item (a NF-e tem uma base só); a alíquota é a da linha
+        const foraDaLinhaTotal = (foraDaLinha ?? []).reduce((s2, t) => s2 + c(t.amount), 0)
+        const foraDosItens = fora.reduce((s2, x) => s2 + x, 0)
         const baseFora = new Map((foraDaLinha ?? []).map((t) => {
-            const valores = valoresFora.map((x) => (x ? x[t.type] ?? 0 : 0))
-            const somaItens = valores.reduce((s2, x) => s2 + x, 0)
-            const baseTotal = c(t.amount) > 0 ? Math.round((c(t.base) * somaItens) / c(t.amount)) : c(t.base)
-            return [t.type, { rate: t.rate_pct, bases: somaItens > 0 ? repartirCentavos(baseTotal, valores) : repartirCentavos(c(t.base), totais) }] as const
+            const baseTotal = foraDaLinhaTotal > 0 ? Math.round((c(t.base) * foraDosItens) / foraDaLinhaTotal) : c(t.base)
+            return [t.type, { rate: t.rate_pct, bases: foraDosItens > 0 ? repartirCentavos(baseTotal, fora) : repartirCentavos(c(t.base), totais) }] as const
         }))
         let semDetalhe = 0
         its.forEach((i, j) => {

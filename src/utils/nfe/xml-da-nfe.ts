@@ -18,7 +18,12 @@ const n2 = (v: number) => v.toFixed(2)
 const n4 = (v: number) => v.toFixed(4)
 /** TDec_1110v: até 10 casas, sem zeros à direita (o leiaute aceita "250" e "250.5"). */
 const n10 = (v: number) => v.toFixed(10).replace(/\.?0+$/, '')
-const tag = (nome: string, valor: string | number | null | undefined) => (valor === null || valor === undefined || valor === '' ? '' : `<${nome}>${typeof valor === 'number' ? valor : esc(String(valor).trim())}</${nome}>`)
+/**
+ * O texto do leiaute (TString: o padrão `[!-ÿ]`) aceita só até o Latin-1: o travessão, as aspas curvas e os demais de fora viram o equivalente
+ * ASCII ("Item 2 — PORTA" → "Item 2 - PORTA"; achado pela validação no XSD da nota montada por família, 30/12/2026), e o resto de fora cai.
+ */
+export const noLeiaute = (s: string) => s.replace(/[\u2012-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...').replace(/[^\u0000-\u00ff]/g, '')
+const tag = (nome: string, valor: string | number | null | undefined) => (valor === null || valor === undefined || valor === '' ? '' : `<${nome}>${typeof valor === 'number' ? valor : esc(noLeiaute(String(valor)).trim())}</${nome}>`)
 
 /** Dígito verificador da chave (módulo 11, pesos 2 a 9 da direita para a esquerda; resto 0 ou 1 → 0). */
 export function digitoDaChave(chave43: string): number {

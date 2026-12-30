@@ -42,6 +42,7 @@ import {
 } from '@/components/payment-with-installments.component'
 import { syncCustomerRecurrenceOnSale } from '@/lib/customer-recurrence'
 import { distributeDiscountToItems } from '@/utils/distribute-discount'
+import { gravarItensReprecificados } from '@/utils/nfe/gravar-itens-reprecificados'
 import { useTenantTaxContext } from '@/hooks/use-tenant-tax-context'
 import { MRM_ENGINE_VERSION, type TaxBreakdown } from '@/types/mrm'
 import { useResidualDistribution } from '@/hooks/use-residual-distribution'
@@ -1159,6 +1160,9 @@ function Sales() {
                 })
             }
 
+            // o 2º degrau da cascata do desconto: os itens reprecificados da venda (fato histórico, para a NF-e); a falha vira aviso
+            const avisoDosItens = await gravarItensReprecificados(sale.id)
+            if (avisoDosItens) avisos.push(avisoDosItens)
             if (avisos.length) messageApi.warning(avisos.join(' '))
             messageApi.success('Venda registrada com sucesso!')
             setRegisterModalOpen(false)
@@ -2298,6 +2302,9 @@ function Sales() {
                 })
             }
 
+            // o 2º degrau da cascata do desconto: os itens reprecificados da venda (fato histórico, para a NF-e); a falha vira aviso
+            const avisoDosItens = await gravarItensReprecificados(sale.id)
+            if (avisoDosItens) avisos.push(avisoDosItens)
             if (avisos.length) messageApi.warning(avisos.join(' '))
             messageApi.success('Venda registrada! Estoque atualizado e receita lançada no caixa.')
             await fetchData()

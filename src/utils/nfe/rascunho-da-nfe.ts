@@ -537,7 +537,7 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
     const somaParcelas = r2(parcelas.reduce((a, x) => a + Math.round(x.valor * 100), 0) / 100)
     // a nota por cliente e a manual não levam as parcelas de uma venda (sai sem fatura e duplicatas; o detPag leva o total da nota)
     if (parcelas.length === 0 && origem === 'VENDA') add('Pagamento', 'dup', 'a venda não tem parcelas lançadas (entradas do caixa ou lançamentos a receber)', ONDE.venda)
-    else if (itens.length && !parcial && somaParcelas !== vNF && !(ibsCbsPorFora > 0 && somaParcelas === r2(vNF + ibsCbsPorFora))) {
+    else if (parcelas.length && itens.length && !parcial && somaParcelas !== vNF && !(ibsCbsPorFora > 0 && somaParcelas === r2(vNF + ibsCbsPorFora))) {
         const frase = `a soma das parcelas (${reais(somaParcelas)}) difere do total da nota (${reais(vNF)})`
         if (manualNaNota) avisar('Pagamento', 'dup', `${frase}, pela edição manual`)
         else add('Pagamento', 'dup', frase, ONDE.venda)

@@ -613,4 +613,11 @@ export async function listarProdutosParaNota(tenantId: string): Promise<Array<{ 
     return (p ?? []).map((x) => ({ id: String(x.id), codigo: texto(x.code), nome: String(x.name ?? ''), unidade: texto(x.unit) }))
 }
 
+/** O cliente de uma venda desta empresa (o "Emitir NF-e" da venda abre a emissão já no cliente); a venda de outra empresa é 404. */
+export async function clienteDaVenda(tenantId: string, saleId: string): Promise<{ clienteId: string | null; codigo: string | null }> {
+    const s = conferir('sales', await db().from('sales').select('id, customer_id, sale_code').eq('tenant_id', tenantId).eq('id', saleId).maybeSingle()) as Record<string, unknown> | null
+    if (!s) throw new RecusaDaNfe(404, 'Venda não encontrada nesta empresa.')
+    return { clienteId: texto(s.customer_id), codigo: texto(s.sale_code) }
+}
+
 export { lerLinhasDaVenda }
