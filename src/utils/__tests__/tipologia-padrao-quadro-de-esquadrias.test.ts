@@ -157,9 +157,8 @@ describe('a dúvida que sobra não trava: a principal é assumida e dita pelo c�
         const d: DecisaoDoPadrao = { motivo: 'SEM_NATURAL', atributos: ['folhas'], candidatas: ['L-30-PCVI', 'PC200'], descricoes: [] }
         expect(tipologiaAssumida(d, candidatos, { largura_mm: 3000, altura_mm: 2650 })?.tipologia).toBe('PC200')
     })
-    it('outro motivo não é assumido (a série e o limite continuam como eram)', () => {
+    it('outro motivo não é assumido (o limite continua como era)', () => {
         expect(tipologiaAssumida({ motivo: 'LIMITES' }, candidatos, { largura_mm: 1000, altura_mm: 2000 })).toBeNull()
-        expect(tipologiaAssumida({ motivo: 'SERIE', linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'], candidatas: ['BL40-JC200', 'BL65-JC200'] }, candidatos, { largura_mm: 1600, altura_mm: 900 })).toBeNull()
     })
     it('a frase diz o código da ficha e o nome, sem listar o catálogo', () => {
         expect(codigoDaFicha(P3)).toBe('P3')
@@ -215,5 +214,34 @@ describe('a linha que nada separa não trava: a menor linha é assumida e dita (
     })
     it('a J2 continua a MAXL-30-200 (a maxim-ar com bandeira fixa de UM módulo só existe na Linha 30; a da Belíssima é de "N" módulos)', () => {
         expect(tipologiaDe(decide(4, 600, 1700).decisao)).toBe('MAXL-30-200')
+    })
+})
+
+/**
+ * A SÉRIE QUE NADA SEPARA TAMBÉM NÃO SE PERGUNTA (dono do produto, 30/12/2026: "Assumir a 40"): dentro da mesma linha do organograma, a de MENOR série
+ * que comporta a medida é assumida e dita — substitui a pergunta única da série (16/12 e 20/12/2026). A série dita continua prevalecendo.
+ */
+describe('a série que nada separa é assumida: a menor que comporta a medida (Belíssima 40 antes de 65)', () => {
+    const noOrganograma = (tipologia: string, serie: string, alt_max_mm: number | null): CandidatoDeTipologia => ({
+        tipologia, descricao: `JANELA 02 FOLHAS DE CORRER - BELÍSSIMA ${serie}`, tipo: 'Janela de correr', familia: 'ALUMINIO', rotulo: 'Alumínio', fornecedor: 'VEZA',
+        linha: `VEZA | BELÍSSIMA ${serie}`, caminho: `LINHA 25 (BELÍSSIMA) › ${serie}`, larg_min_mm: null, larg_max_mm: 2200, alt_min_mm: null, alt_max_mm, n_vidros: 2,
+    } as unknown as CandidatoDeTipologia)
+    const cs = [noOrganograma('BL65-JC200', '65', 1730), noOrganograma('BL40-JC200', '40', 1490)]
+    const ficha = (dito: string) => `J1 | JANELA DE CORRER ${dito} | 1.60x0.90`
+    const decideEm = (l: number, a: number, dito = '') => {
+        const f = ficha(dito)
+        return padraoDaEsquadria({ ...itemVazio(1), largura_mm: l, altura_mm: a }, null, filtrarPeloAcumulado(cs, [f]).lidos, cs, undefined, '', [f]).decisao
+    }
+    const final = (d: DecisaoDoPadrao, l: number, a: number) => ('tipologia' in d ? { tipologia: d.tipologia, nome: null } : tipologiaAssumida(d, cs, { largura_mm: l, altura_mm: a }))
+    it('só a série separa e nada foi dito: a 40, dita na frase', () => {
+        const r = final(decideEm(1600, 900), 1600, 900)
+        expect(r?.tipologia).toBe('BL40-JC200')
+        expect(fraseDaTipologiaAssumida('J1', r?.nome ?? '')).toBe('J1: assumi “Janela 02 folhas de correr — Belíssima 40”; se for outra, me diga.')
+    })
+    it('"65" dito: a 65 (a série dita prevalece)', () => {
+        expect(final(decideEm(1600, 900, 'BELÍSSIMA 65'), 1600, 900)?.tipologia).toBe('BL65-JC200')
+    })
+    it('a medida que só cabe na 65 (altura 1.600, acima dos 1.490 da 40): a 65', () => {
+        expect(final(decideEm(1600, 1600), 1600, 1600)?.tipologia).toBe('BL65-JC200')
     })
 })

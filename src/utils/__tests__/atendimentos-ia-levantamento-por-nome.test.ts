@@ -9015,14 +9015,9 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
             llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
             await chamar('sim')
-            // passo 2: SÓ a série — o item 2 não vem junto
-            expect(ultimoEnviado()).toMatch(/^Vou montar na linha Belíssima.*Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/item 2/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
-            llmResponde({})
-            await chamar('40')
-            // passo 3: o item 2, sozinho
-            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            // a série NÃO se pergunta mais (dono do produto, 30/12/2026: "Assumir a 40"): a 40 é assumida e dita, e o passo 3 é o item 2, sozinho
+            expect(ultimoEnviado()).toBe('Item 1: assumi “Janela de correr 02 folhas — Belíssima 40”; se for outra, me diga.\n\nO item 2 (750 x 850): como ele é na obra?')
+            expect(ultimoEnviado()).not.toMatch(/Considero a série/)
             expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
             llmResponde({})
             await chamar('maxim ar, com 65 de peitoril')
@@ -9071,20 +9066,14 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
             llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
             await chamar('sim')
-            // passo 2: SÓ a série — o item 2 não vem junto
-            expect(ultimoEnviado()).toMatch(/^Vou montar na linha Belíssima.*Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/item 2/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
-            llmResponde({})
-            await chamar('40')
-            // passo 3: o item 2, sozinho
-            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            // a 40 é assumida e dita (30/12/2026); o passo 3 é o item 2
+            expect(ultimoEnviado()).toBe('Item 1: assumi “Janela de correr 02 folhas — Belíssima 40”; se for outra, me diga.\n\nO item 2 (750 x 850): como ele é na obra?')
             expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
             llmResponde({})
             await chamar('item 2 é maxim ar\nitem 1 fazer na linha/série 65')
             expect(itensDe(doPedro()?.id).map((i) => i.tipologia)).toEqual(['BL65-JC200', 'DP-01'])
         })
-        it('O CASO DO LEVANTAMENTO 43 (20/12/2026), de ponta a ponta: atualização? → a série, uma vez → um item por vez → o arquivo; nunca o limite antes do "sim"', async () => {
+        it('O CASO DO LEVANTAMENTO 43 (20/12/2026), de ponta a ponta: atualização? → a série assumida (30/12/2026) → um item por vez → o arquivo; nunca o limite antes do "sim"', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             for (const [t] of [['BL40-JC200'], ['BL65-JC200']]) {
                 estado.db.orcamentista_motor_tipologia_detalhe.push({ ...base, tipologia: t, descricao: 'JANELA DE CORRER 02 FOLHAS - BELISSIMA', tipo: 'Janela de correr', larg_min_mm: null, larg_max_mm: null, alt_min_mm: null, alt_max_mm: null })
@@ -9108,14 +9097,8 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(ultimoEnviado()).toBe('Já existe o levantamento “Casa do Pedro”. A ficha é atualização dele?')
             llmResponde({ confirma: true, alteracao: 'substituir', itens: [] })
             await chamar('sim')
-            // passo 2: SÓ a série — o item 2 não vem junto
-            expect(ultimoEnviado()).toMatch(/^Vou montar na linha Belíssima.*Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/item 2/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
-            llmResponde({})
-            await chamar('40')
-            // passo 3: o item 2, sozinho
-            expect(ultimoEnviado()).toBe('O item 2 (750 x 850): como ele é na obra?')
+            // a série não se pergunta (30/12/2026: "Assumir a 40"): a 40 assumida e dita, e o passo 3 é o item 2
+            expect(ultimoEnviado()).toBe('Item 1: assumi “Janela de correr 02 folhas — Belíssima 40”; se for outra, me diga.\n\nO item 2 (750 x 850): como ele é na obra?')
             expect(linhaIa().pop()).toContain('roteiro=passo3:item2')
             llmResponde({})
             await chamar('maxim ar')
@@ -9124,7 +9107,7 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             expect(linhaIa().pop()).toContain('roteiro=passo4:arquivo')
             expect(itensDe(doPedro()?.id).map((i) => i.tipologia)).toEqual(['BL40-JC200', 'DP-01'])
         })
-        it('o item 3 do levantamento 43: a dúvida entre "VEZA | BELÍSSIMA 40" e "65" é a pergunta da série, nunca "falta de configuração"', async () => {
+        it('o item 3 do levantamento 43: a dúvida entre "VEZA | BELÍSSIMA 40" e "65" nunca é "falta de configuração" — e, desde 30/12/2026, nem pergunta: a menor série que COMPORTA a medida (1,50 m não cabe na 40) é assumida', async () => {
             const base = (estado.db.orcamentista_motor_tipologia_detalhe as Linha[]).find((x) => x.tipologia !== 'DP-02') as Linha
             const pci: Array<[string, string, number | null, number | null, string]> = [['BL40-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 40', 1200, 2320, '40'], ['BL40-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 40', 1200, 2320, '40'],
                 ['BL65-PCI200', 'PORTA INTEGRADA SIMPLES 02 FOLHAS DE CORRER - BELÍSSIMA 65', 1500, 2450, '65'], ['BL65-PCI201', 'PORTA INTEGRADA DUPLA 02 FOLHAS DE CORRER - BELÍSSIMA 65', null, null, '65']]
@@ -9139,9 +9122,9 @@ describe('(30) a FOTO e o PDF do vendedor (dono do produto, 18/11/2026): baixado
             estado.download = { bytes: FOTO }
             llmResponde({ nome: 'Casa do Pedro', texto_da_imagem: X, itens: [{ ordem: 1, largura_mm: 1500, altura_mm: 2350, quantidade: 1 }, LIDOS[1]] })
             await chamarComMidia(foto())
-            expect(ultimoEnviado()).toMatch(/Considero a série 40 ou 65\?$/)
-            expect(ultimoEnviado()).not.toMatch(/configura/i)
-            expect(linhaIa().pop()).toContain('roteiro=passo2:serie')
+            expect(ultimoEnviado()).toContain('Item 1: assumi “Porta integrada simples 02 folhas de correr — Belíssima 65”; se for outra, me diga.')
+            expect(ultimoEnviado()).not.toMatch(/configura|Considero a série/i)
+            expect(itensDe(doPedro()?.id).find((i) => i.ordem === 1)?.tipologia).toBe('BL65-PCI200')
         })
         it('a ficha do levantamento em montagem: gravada nele, e a resposta é o arquivo', async () => {
             llmResponde({ nome: 'Casa do Pedro', itens: [{ ...DP02 }] })
