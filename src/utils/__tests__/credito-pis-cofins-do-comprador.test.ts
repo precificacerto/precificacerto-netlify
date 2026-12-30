@@ -123,9 +123,9 @@ describe('a DRE e o Hub: o PIS/COFINS do livro entra no grupo "por dentro", uma 
         if ('recusa' in pc) throw new Error(pc.recusa)
         const conta = { grupo: 'DESPESA_FIXA', ativa: true, tributosAntigos: {}, categoria: 'Energia elétrica', descricao: 'Luz' }
         const livro: CreditoDoLivroNaDre[] = [
-            { tributo: 'ICMS', valor: 30, status: 'APROPRIADO', competencia: '2027-01-06', conta },
-            { tributo: 'PIS', valor: pc.pis, status: 'APROPRIADO', competencia: '2027-01-06', conta },
-            { tributo: 'COFINS', valor: pc.cofins, status: 'APROPRIADO', competencia: '2027-01-06', conta },
+            { tributo: 'ICMS', valor: 30, status: 'APROPRIADO', competencia: '2027-01-06', anoTeste: false, conta },
+            { tributo: 'PIS', valor: pc.pis, status: 'APROPRIADO', competencia: '2027-01-06', anoTeste: false, conta },
+            { tributo: 'COFINS', valor: pc.cofins, status: 'APROPRIADO', competencia: '2027-01-06', anoTeste: false, conta },
         ]
         const secao = montarSecaoDeCreditosSobreDespesas(creditosDeDespesaDoLivro(livro), 'LUCRO_REAL', (m) => m)
         const linha = (k: string) => secao.linhasPorMes['2027-01'].find((l) => l.key === k)?.valor ?? null

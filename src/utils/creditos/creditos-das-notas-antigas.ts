@@ -15,8 +15,10 @@
  *    no Real);
  *  - PAGA = apropriada no mês do VENCIMENTO (a DRE soma a despesa paga no mês do vencimento); NÃO PAGA = a apropriar (a DRE ainda não a conta);
  *  - o valor zero não vira linha (nada a creditar), e o valor é o gravado, sem recálculo (fato histórico: `fato-vs-referencia.md`).
- * O CBS e o IBS de 2026 são marcados ano de teste, como no livro novo: ficam fora do saldo, e aparecem à parte. Por mês × tributo, então,
- * apropriado + ano de teste = o que a DRE chama de "(−) Créditos recuperáveis sobre compras" (o teste confere contra `processYearEntries`).
+ * O CBS e o IBS de vencimento de 01/01/2026 a 28/02/2027 são marcados em teste, como no livro novo (`teste-da-reforma.ts`; até 30/12/2026, só
+ * os de 2026): ficam fora do saldo, e aparecem à parte. E ficam fora da DRE, do Hub e da Análise Financeira (dono do produto, 30/12/2026:
+ * "Tirar da DRE e Hub"; `semCbsIbsEmTeste`, pela mesma data, o vencimento). Por mês × tributo, então, o apropriado = o que a DRE chama de
+ * "(−) Créditos recuperáveis sobre compras" (o teste confere contra `processYearEntries`). Até 30/12/2026 era apropriado + ano de teste.
  *
  * Nada do passado é alterado nem regravado: as linhas são DERIVADAS a cada leitura, somente leitura, marcadas "nota antiga". E não há
  * duplicidade com o livro novo: a conta com nota de compra antiga ou com crédito no bloco antigo é recusada pela função
@@ -25,6 +27,7 @@
 import { temBreakdownDeCompra, tributosCreditaveisDoRegime, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'
 import type { LinhaComOrigem } from './quadro-de-creditos'
 import type { TributoDoLivro } from './livro-de-creditos'
+import { dentroDoTesteDaReforma } from './teste-da-reforma'
 
 export const ROTULO_DA_NOTA_ANTIGA = 'Nota antiga'
 export const EXPLICACAO_DA_NOTA_ANTIGA = 'Crédito gravado pelo bloco fiscal antigo do Fluxo de Caixa (a nota de compra): somente leitura, o mesmo que a DRE considera.'
@@ -54,7 +57,7 @@ export function linhasDasNotasAntigas(contas: readonly ContaDaNotaAntiga[], regi
                 id: `nota-antiga:${c.id}:${tributo}`, tributo, valor: Math.round(valor * 100) / 100,
                 momento: NA_LIQUIDACAO.has(tributo) ? 'LIQUIDACAO' : 'ENTRADA',
                 status: paga ? 'APROPRIADO' : 'A_APROPRIAR', competencia: paga ? c.vencimento : null,
-                anoTeste: NA_LIQUIDACAO.has(tributo) && c.vencimento.slice(0, 4) === '2026',
+                anoTeste: NA_LIQUIDACAO.has(tributo) && dentroDoTesteDaReforma(c.vencimento),
                 origem: {
                     conta: { id: c.id, descricao: c.descricao, vencimento: c.vencimento, valor: c.valor, pagoEm: c.pagoEm, parcela: c.parcela, de: c.de },
                     documento: null,

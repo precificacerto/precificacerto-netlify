@@ -31,6 +31,8 @@
  * duas: é apagar uma. Acrescentar um tributo ao crédito passa a valer para as duas leituras.
  */
 
+import { dentroDoTesteDaReforma } from '@/utils/creditos/teste-da-reforma'
+
 /** Os seis tributos que a entrada de caixa pode trazer abertos. */
 export interface TributosDaCompra {
   icms?: number | null
@@ -83,6 +85,22 @@ export function creditoRecuperavelDaCompra(
 ): number {
   if (!tributos) return 0
   return tributosCreditaveisDoRegime(regime).reduce((acc, k) => acc + num(tributos[k]), 0)
+}
+
+/**
+ * O CBS E O IBS EM TESTE NÃO ABATEM CUSTO (dono do produto, 30/12/2026: "Tirar da DRE e Hub").
+ *
+ * O CBS e o IBS de 01/01/2026 a 28/02/2027 são destaque de teste (LC 214/2025; Nota Conjunta RFB/CGIBS de 23/12/2026): não há crédito a
+ * recuperar, e o valor pago fica no custo. Esta é a leitura do CAMINHO ANTIGO (as colunas `valor_cbs`/`valor_ibs` da conta a pagar), pelo
+ * VENCIMENTO da conta — a data em que a DRE, o Hub e a Análise Financeira a contam, e a mesma da tela "Créditos de impostos" para as notas
+ * antigas (`creditos-das-notas-antigas.ts`). O livro novo não passa por aqui: lá a marca gravada `ano_teste` decide
+ * (`creditos-do-livro-na-dre.ts`). Os quatro leitores do caminho antigo (a DRE do ano, as duas consultas do Hub e a Análise Financeira)
+ * chamam esta função; ICMS, PIS, COFINS e IPI saem como entraram. O CBS e o IBS em teste viram ZERO (e não nulo): o breakdown da conta
+ * continua informado (`temBreakdownDeCompra`), só não há crédito.
+ */
+export function semCbsIbsEmTeste<T extends TributosDaCompra>(tributos: T, vencimento: string | null | undefined): T {
+  if (!dentroDoTesteDaReforma(vencimento)) return tributos
+  return { ...tributos, cbs: tributos.cbs == null ? tributos.cbs : 0, ibs: tributos.ibs == null ? tributos.ibs : 0 }
 }
 
 /**

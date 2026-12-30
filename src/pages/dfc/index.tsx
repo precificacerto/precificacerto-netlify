@@ -38,7 +38,7 @@ import {
  * `copia-divergente.md`: o remédio é apagar a cópia, não conferir as duas.
  */
 import type { TaxRegime } from '@/supabase/types'
-import { creditoRecuperavelDaCompra, detalheDoCreditoPorGrupo, GRUPOS_DO_CREDITO, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'
+import { creditoRecuperavelDaCompra, detalheDoCreditoPorGrupo, GRUPOS_DO_CREDITO, semCbsIbsEmTeste, type RegimeDoBloco, type TributosDaCompra } from '@/utils/custo-produtos-no-dre'
 import type { CreditoDeDespesaDoLivro } from '@/utils/creditos/creditos-do-livro-na-dre'
 import { montarSecaoDeCreditosSobreDespesas, LINHAS_DA_SECAO } from '@/utils/creditos/creditos-sobre-despesas'
 import { buscarCreditosDoLivroPorMes } from '@/utils/creditos/buscar-creditos-do-livro'
@@ -568,16 +568,18 @@ export function aggregateEntries(entries: CashEntry[], livro?: CreditoDoLivroNoD
       // Para Lucro Real / Simples Híbrido: separa impostos recuperáveis do custo líquido
       const hasLrBreakdown = entry.valor_icms != null || entry.valor_pis != null || entry.valor_cofins != null
         || entry.valor_ipi != null || entry.valor_cbs != null || entry.valor_ibs != null
+      // o CBS e o IBS em teste (vencimento até 28/02/2027) não abatem: ficam no custo líquido (dono do produto, 30/12/2026)
+      const { cbs: cbsReal, ibs: ibsReal } = semCbsIbsEmTeste({ cbs: entry.valor_cbs, ibs: entry.valor_ibs }, entry.due_date)
       const taxSum = hasLrBreakdown
         ? (Number(entry.valor_icms) || 0) + (Number(entry.valor_pis) || 0) + (Number(entry.valor_cofins) || 0)
-          + (Number(entry.valor_ipi) || 0) + (Number(entry.valor_cbs) || 0) + (Number(entry.valor_ibs) || 0)
+          + (Number(entry.valor_ipi) || 0) + (Number(cbsReal) || 0) + (Number(ibsReal) || 0)
         : 0
       data.custoProduto[monthKey] += entry.amount - taxSum
       if (taxSum > 0) {
         data.impostosRecuperaveisCusto[monthKey] += taxSum
         // os dois grupos: por dentro (ICMS, PIS, COFINS) e por fora (IPI, CBS, IBS)
         data.impostosRecuperaveisCustoPorDentro[monthKey] += (Number(entry.valor_icms) || 0) + (Number(entry.valor_pis) || 0) + (Number(entry.valor_cofins) || 0)
-        data.impostosRecuperaveisCustoPorFora[monthKey] += (Number(entry.valor_ipi) || 0) + (Number(entry.valor_cbs) || 0) + (Number(entry.valor_ibs) || 0)
+        data.impostosRecuperaveisCustoPorFora[monthKey] += (Number(entry.valor_ipi) || 0) + (Number(cbsReal) || 0) + (Number(ibsReal) || 0)
       }
       continue
     }

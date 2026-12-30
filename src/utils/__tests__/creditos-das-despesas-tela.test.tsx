@@ -66,15 +66,16 @@ describe('a seção "Créditos" da despesa', () => {
         const secao = textoDe(document.querySelector('[data-testid="secao-creditos"]'))
         expect(secao).toContain('Por parcela: R$ 5,00 + R$ 5,00')
         expect(secao).toContain('Por parcela: R$ 10,01 + R$ 10,00')
-        expect(secao).toContain('2026: ano de teste, sem efeito')
+        expect(secao).toContain('teste até 28/02/2027, sem efeito')
         expect(secao).toContain('O IS (Imposto Seletivo) não gera crédito')
     })
 
     it('COM documento no Simples: as linhas ficam desabilitadas, com o motivo da matriz', async () => {
-        await montar(<FormularioDoDocumento valor={documentoManualVazio('2027-01-05')} onChange={() => undefined} parcelas={[100]} matriz={matriz('SIMPLES_NACIONAL')} />)
+        // emissão em 05/03/2027, depois do teste (até 30/12/2026 era 05/01/2027, fora do teste de então): a marca não aparece
+        await montar(<FormularioDoDocumento valor={documentoManualVazio('2027-03-05')} onChange={() => undefined} parcelas={[100]} matriz={matriz('SIMPLES_NACIONAL')} />)
         expect(campos().every((c) => c.disabled)).toBe(true)
         expect(textoDe(document.querySelector('[data-testid="secao-creditos"]'))).toContain('No Simples Nacional e no MEI o imposto da compra não gera crédito')
-        expect(textoDe(document.querySelector('[data-testid="secao-creditos"]'))).not.toContain('ano de teste')
+        expect(textoDe(document.querySelector('[data-testid="secao-creditos"]'))).not.toContain('teste até')
     })
 
     it('a FATURA de consumo: número e CNPJ opcionais, a explicação do comprovante, e as linhas de crédito abertas', async () => {
@@ -126,7 +127,7 @@ describe('a tela "Créditos de impostos"', () => {
 
     it('marca 2026 como teste e, ao clicar no valor, mostra a conta, a parcela, o documento e o fornecedor', async () => {
         await montar(<QuadroDosCreditos quadro={montarQuadro(linhas, '2026-12-01', '2026-12-31')} linhas={linhas} titulo="Créditos de impostos · dez/2026" />)
-        expect(textoDe(document.querySelector('[data-ano-de-teste]'))).toContain('2026 é o ano de teste da CBS e do IBS')
+        expect(textoDe(document.querySelector('[data-ano-de-teste]'))).toContain('O CBS e o IBS estão em teste até 28/02/2027')
         const botao = document.querySelector('[data-valor-do-quadro]') as HTMLButtonElement
         expect(textoDe(botao)).toBe('R$ 30,00')
         await act(async () => { botao.click() })

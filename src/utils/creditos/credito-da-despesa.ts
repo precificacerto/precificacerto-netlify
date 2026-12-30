@@ -8,7 +8,8 @@
  *    A energia elétrica (NF3e) credita no não cumulativo em qualquer destinação (Lei 10.637 e Lei 10.833, art. 3º III).
  *  - CBS e IBS: crédito na LIQUIDAÇÃO de cada parcela (a fatia da parcela, apropriada na baixa).
  *  - IS (Imposto Seletivo): NÃO credita; é custo.
- *  - 2026 é o ano de teste: CBS e IBS aparecem, marcados "ano de teste, sem efeito".
+ *  - CBS e IBS ficam em TESTE de 01/01/2026 a 28/02/2027 (dono do produto, 30/12/2026; Nota Conjunta RFB/CGIBS de 23/12/2026): aparecem,
+ *    marcados "teste até 28/02/2027, sem efeito" (`teste-da-reforma.ts`). Até 30/12/2026 a marca era só do ano de 2026.
  *  - Sem documento fiscal, não há crédito: o lançamento continua permitido, com o aviso, e pode ser vinculado depois.
  *
  * QUEM PODE CREDITAR O QUÊ não é regra nova: é a matriz `resolverFlagsDoItem` (regime × destinação × segmento), a mesma do custo do item e do
@@ -20,6 +21,7 @@
  */
 import { resolverFlagsDoItem, type DestinacaoItem, type TributoCreditavel } from '@/utils/custo-liquido-do-item'
 import { basePisCofinsDaAquisicao, creditoPisCofinsDoComprador } from './credito-pis-cofins'
+import { FIM_DO_TESTE_DA_REFORMA_NA_TELA, dentroDoTesteDaReforma } from './teste-da-reforma'
 
 export const TRIBUTOS_DA_SECAO = ['ICMS', 'PIS', 'COFINS', 'CBS', 'IBS'] as const
 export type TributoDaSecao = (typeof TRIBUTOS_DA_SECAO)[number]
@@ -31,12 +33,15 @@ export const MOMENTO_DO_TRIBUTO: Readonly<Record<TributoDaSecao, MomentoDoCredit
 
 export const AVISO_SEM_DOCUMENTO = 'Sem documento fiscal: este lançamento não gera crédito de impostos.'
 export const AVISO_DEVERIA_HAVER_NOTA = 'Toda despesa deveria ter um documento fiscal (nota, conta de consumo, NFS-e). Você pode lançar sem ele e vincular depois.'
-export const ROTULO_ANO_DE_TESTE = 'ano de teste, sem efeito'
+export const ROTULO_ANO_DE_TESTE = `teste até ${FIM_DO_TESTE_DA_REFORMA_NA_TELA}, sem efeito`
 export const RECUSA_DO_IS = 'O IS (Imposto Seletivo) não gera crédito: é custo da despesa.'
 
-/** CBS e IBS de 2026 (pela emissão do documento) são do ano de teste (LC 214/2025): gravados, sem efeito. */
+/**
+ * CBS e IBS emitidos de 01/01/2026 a 28/02/2027 (pela emissão do documento) estão em teste (LC 214/2025; Nota Conjunta RFB/CGIBS de
+ * 23/12/2026): gravados, sem efeito. A mesma regra das funções do banco (migração 20261231000600). O nome ficou o de antes, do "ano de teste".
+ */
 export function ehAnoDeTeste(tributo: TributoDaSecao, emitidaEm: string | null): boolean {
-    return (tributo === 'CBS' || tributo === 'IBS') && !!emitidaEm && emitidaEm.slice(0, 4) === '2026'
+    return (tributo === 'CBS' || tributo === 'IBS') && dentroDoTesteDaReforma(emitidaEm)
 }
 
 /**

@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, InputNumber } from 'antd'
 import { formatBRL } from '@/utils/formatters'
+import { FIM_DO_TESTE_DA_REFORMA_NA_TELA } from '@/utils/creditos/teste-da-reforma'
 import {
     AJUDA_DO_CAMPO_DE_MULTA, AVISO_MULTA_NAO_GERA_CREDITO, ROTULO_DO_CAMPO_DE_MULTA, aceitaMulta, diasDeAtraso, ehMultaPorAtraso, textoDoAtraso,
 } from '@/utils/multa-por-atraso'
@@ -98,7 +99,7 @@ export function QuadroDoResumo({ resumo }: { resumo: ResumoDaParcela }) {
             </table>
             {proporcional && <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Valores da nota: {MARCA_PROPORCIONAL}.</div>}
             {resumo.anoDeTeste > 0 && (
-                <div style={{ fontSize: 11, color: '#64748b' }}>CBS/IBS de 2026 desta parcela: {formatBRL(resumo.anoDeTeste)} (ano de teste, sem efeito no custo).</div>
+                <div style={{ fontSize: 11, color: '#64748b' }}>CBS/IBS em teste desta parcela: {formatBRL(resumo.anoDeTeste)} (teste até {FIM_DO_TESTE_DA_REFORMA_NA_TELA}, sem efeito no custo).</div>
             )}
         </div>
     )

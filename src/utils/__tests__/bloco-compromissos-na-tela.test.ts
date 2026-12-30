@@ -34,11 +34,11 @@ import {
 // ── O HUB / Extrato de caixa ───────────────────────────────────────────────────────────────
 
 const despesa = (category: string, group: string, amount: number) => ({
-  type: 'EXPENSE', due_date: '2026-03-10', paid_date: '2026-03-10',
+  type: 'EXPENSE', due_date: '2027-03-10', paid_date: '2027-03-10',
   amount, expense_group: group, expense_category: category,
 })
 const VENDA = {
-  type: 'INCOME', due_date: '2026-03-20', paid_date: '2026-03-20',
+  type: 'INCOME', due_date: '2027-03-20', paid_date: '2027-03-20',
   amount: 100000, expense_category: 'RECEITA_VENDAS', payment_method: 'PIX',
 }
 
@@ -53,7 +53,7 @@ const LANCAMENTOS = [
   despesa('Obras e benfeitorias', 'INVESTIMENTO', 10000),
 ]
 
-const r = processYearEntries(LANCAMENTOS, 2026, 'LUCRO_REAL')
+const r = processYearEntries(LANCAMENTOS, 2027, 'LUCRO_REAL')
 const linha = (cat: string) => r.expenseData.find((l) => l.category === cat)
 
 describe('§7 — o bloco dentro de Despesa Fixa', () => {
@@ -102,7 +102,7 @@ describe('>>> §11 — o resultado do mês NÃO muda: é aqui que a dupla contag
   })
 
   it('>>> sem NENHUM compromisso não há subtotal — R$ 0,00 afirmaria que não há dívida <<<', () => {
-    const semBloco = processYearEntries([VENDA, despesa('Aluguel', 'DESPESA_FIXA', 20000)], 2026, 'LUCRO_REAL')
+    const semBloco = processYearEntries([VENDA, despesa('Aluguel', 'DESPESA_FIXA', 20000)], 2027, 'LUCRO_REAL')
     expect(semBloco.expenseData.find((l) => l.category === LABEL_DO_BLOCO)).toBeUndefined()
     expect(somaMensalDasLinhas(semBloco.expenseData).mar).toBeCloseTo(20000, 10)
   })
@@ -386,15 +386,17 @@ describe('>>> OS DOIS BLOCOS NA MESMA TELA — é aqui que o rebase do #68 com o
    * O risco do merge não é nenhum deles sozinho: é um APAGAR o outro. Por isso este bloco
    * afirma os dois JUNTOS, no mesmo `processYearEntries`, e afirma o número do mês.
    */
+  // as datas do arquivo são de MARÇO/2027 desde 30/12/2026 (eram de março/2026): o CBS e o IBS antes de 01/03/2027 são teste e não abatem
+  // (dono do produto, "Tirar da DRE e Hub"); a compra com os seis tributos precisa da cobrança
   const COMPRA = {
-    type: 'EXPENSE', due_date: '2026-03-05', paid_date: '2026-03-05',
+    type: 'EXPENSE', due_date: '2027-03-05', paid_date: '2027-03-05',
     amount: 1000, expense_group: 'CUSTO_PRODUTOS', expense_category: 'Fornecedores',
     valor_icms: 180, valor_pis: 16.5, valor_cofins: 76,
     valor_ipi: 50, valor_cbs: 88, valor_ibs: 1,
   }
   const CREDITO = 180 + 16.5 + 76 + 50 + 88 + 1  // 411,50
 
-  const dois = processYearEntries([...LANCAMENTOS, COMPRA], 2026, 'LUCRO_REAL')
+  const dois = processYearEntries([...LANCAMENTOS, COMPRA], 2027, 'LUCRO_REAL')
   const l = (cat: string) => dois.expenseData.find((x) => x.category === cat)
 
   it('o bloco do CUSTO existe, com os seus três números', () => {

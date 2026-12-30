@@ -94,7 +94,7 @@ export const rotuloCbsIbsApropriado = (competencia: string) => `crédito apropri
 export interface ResumoDaParcela {
     linhas: LinhaDoResumo[]
     semDocumento: boolean
-    /** O CBS/IBS do ano de teste desta parcela (2026): gravado, sem efeito no custo. */
+    /** O CBS/IBS em teste desta parcela (01/01/2026 a 28/02/2027, `teste-da-reforma.ts`): gravado, sem efeito no custo. */
     anoDeTeste: number
 }
 

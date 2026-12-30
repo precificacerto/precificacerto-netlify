@@ -16,6 +16,7 @@ import { CASHIER_CATEGORY, YEARLY_AVERAGE_CATEGORIES } from '@/constants/cashier
 import { ResultData, TableDataType } from '@/shared/enums/dre-year-base'
 import {
   creditoRecuperavelDaCompra,
+  semCbsIbsEmTeste,
   montarBlocoDeCustoDosProdutos,
   detalheDoCreditoPorGrupo,
   temBreakdownDeCompra,
@@ -155,10 +156,11 @@ export function processYearEntries(
     // O crédito e o subtotal são acumulados por mês e só viram linha DEPOIS do laço, porque o
     // subtotal líquido é do GRUPO INTEIRO no mês, não de uma entrada.
     if (group === 'CUSTO_PRODUTOS') {
-      const tributos = {
+      // o CBS e o IBS em teste (vencimento até 28/02/2027) não abatem (dono do produto, 30/12/2026)
+      const tributos = semCbsIbsEmTeste({
         icms: entry.valor_icms, pis: entry.valor_pis, cofins: entry.valor_cofins,
         ipi: entry.valor_ipi, cbs: entry.valor_cbs, ibs: entry.valor_ibs,
-      }
+      }, entry.due_date)
       custoProdutosBrutoPorMes[monthVal] = (custoProdutosBrutoPorMes[monthVal] || 0) + amount
       if (temBreakdownDeCompra(tributos)) {
         creditoDeCompraPorMes[monthVal] =
