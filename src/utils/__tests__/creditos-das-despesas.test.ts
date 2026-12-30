@@ -555,6 +555,10 @@ describe('os comprovantes que não são nota fiscal (fatura, boleto, cupom, reci
         expect(c.corpo.documento).toEqual({ origem: 'MANUAL', tipo: 'FATURA', emitidaEm: '2026-12-04', dataEntrada: '2026-12-04', destinacao: 'USO_CONSUMO', creditos: { CBS: 1.8 }, emitenteNome: 'Saneamento Ficticio' })
         expect(corpoDoDocumento(LUZ1, { ...doc, tipo: 'NF3E' })).toEqual({ falta: 'Informe o número, o CNPJ do emitente do documento.' })
         expect(corpoDoDocumento(LUZ1, { ...doc, emitenteCnpj: '12.345' })).toEqual({ falta: 'Informe o CNPJ do emitente completo (ou deixe-o em branco) do documento.' })
+        // PIS e COFINS que ficassem no estado da tela (de antes de 30/12/2026) não vão no corpo: são calculados no servidor; o ICMS destacado vai
+        const comPis = corpoDoDocumento(LUZ1, { ...doc, creditos: { CBS: 1.8, PIS: 2.97, COFINS: 13.68 }, icmsDestacado: 0 })
+        const docComPis = ('corpo' in comPis ? comPis.corpo?.documento : null) as Linha
+        expect([docComPis.creditos, docComPis.icmsDestacado]).toEqual([{ CBS: 1.8 }, 0])
         // e a fatura com o CNPJ completo o leva
         const comCnpj = corpoDoDocumento(LUZ1, { ...doc, emitenteCnpj: '44.444.444/0001-91' })
         expect('corpo' in comCnpj && (comCnpj.corpo?.documento as Linha).emitenteCnpj).toBe('44.444.444/0001-91')
