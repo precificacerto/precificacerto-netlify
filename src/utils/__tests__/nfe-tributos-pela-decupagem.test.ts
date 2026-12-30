@@ -107,6 +107,17 @@ describe('a decupagem da tela de Orçamentos = os itens do snapshot = a nota, po
     })
 })
 
+describe('a linha comum (produto do cadastro, não da Precificação) também segue a decupagem', () => {
+    it('um item com os tributos da coluna pós-desconto, e o vProd = a receita da coluna menos o por fora', () => {
+        const comum = { ...linhasDaVenda[0], saleItemId: 'si-a7', produto: { ...linhasDaVenda[0].produto!, codigo: 'JAN-1' } }
+        const r = reprecificarVenda({ saleId: 'v1', valorFinal: null, linhas: [comum], precificacoes: new Map(), decupagem })
+        const it = r.itens[0]
+        const fora = (['ibs', 'cbs', 'is', 'ipi'] as const).reduce((s, t) => s + cent(-decupagemDaTela.rows.find((x) => x.key === `por_fora_${t}`)!.perItem[0]), 0)
+        expect([it.origem, cent(it.valorTotal), cent(it.valorPorFora as number)]).toEqual(['LINHA', cent(u7) - fora, fora])
+        expect(it.tributosPorDentro!.find((t) => t.type === 'ICMS')).toEqual({ type: 'ICMS', base: daTela('icms', 0).base / 100, rate_pct: 0.17, amount: daTela('icms', 0).valor / 100 })
+    })
+})
+
 describe('sem a decupagem congelada (a venda anterior ao congelamento)', () => {
     it('os tributos ficam os gravados na linha (sem recalcular), e o aviso diz isso', () => {
         const semDecupagem = reprecificarVenda({ saleId: 'v1', valorFinal: 12900, linhas: linhasDaVenda, precificacoes: new Map([[7, P7], [8, P8]]) })

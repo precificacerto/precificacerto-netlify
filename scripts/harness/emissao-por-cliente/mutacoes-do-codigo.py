@@ -32,7 +32,7 @@ M = [
  ('D1 a decupagem ignorada (os tributos de antes do desconto)', IR, DC+RO, "        const dec = e.decupagem?.get(l.saleItemId) ?? null", "        const dec = null as TributosDaFamilia | null"),
  ('D2 o PIS/COFINS da decupagem sem abrir em PIS e COFINS', IR, DC, "        if (pc && (pc.pctPerItem[k] ?? 0) > 0 && pis > 0 && cofins > 0) {", "        if (false) {"),
  ('D3 o PIS e o COFINS com a alíquota somada', IR, DC, "rate_pct: pc.pctPerItem[k] * pis / (pis + cofins),", "rate_pct: pc.pctPerItem[k],"),
- ('D4 o por fora pelo peso de cada tributo (bases diferentes do IBS e da CBS)', IR, DC, "                const w = totais\n", "                const w = its.map((i, j) => (t.type === 'CBS' ? gDentro[j] : gTotal[j]))\n"),
+ ('D4 o por fora pelo peso de cada tributo (bases diferentes do IBS e da CBS)', IR, DC, "                const w = totais\n", "                const w = t.type === 'CBS' ? its.map((i) => c(i.porFora?.cbs ?? 0)) : totais\n"),
  ('D5 o vProd sem tirar o por fora da decupagem', IR, DC, "            dentro = totais.map((t, j) => t - fora[j])", "            dentro = totais.map((t) => t)"),
  ('D6 o ICMS da decupagem pelo por dentro do item', IR, DC, "            trDentro = repartirTributos(dec.porDentro, totais)", "            trDentro = repartirTributos(dec.porDentro, totais.map((t, j) => (j === 0 ? t * 2 : t)))"),
  ('D7 a linha comum sem a decupagem', IR, DC, "if (numero === null) { itens.push(dec ? itemDaLinhaPelaDecupagem(", "if (numero === null) { itens.push(false ? itemDaLinhaPelaDecupagem("),
