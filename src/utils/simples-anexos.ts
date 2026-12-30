@@ -166,10 +166,17 @@ function fracaoIcmsIssMigrada(ano: number): number {
   return (a - 2028) * 0.10
 }
 
-/** PIS e COFINS saem do DAS a partir de 2027 — os dois de uma vez, sem transição. */
-function pisCofinsSaiu(ano: number): boolean {
-  return Number(ano) >= 2027
-}
+/**
+ * PIS E COFINS NÃO SAEM DO DAS POR DATA — decisão do dono do produto, 30/12/2026, com as palavras dele:
+ * "Vamos tirar a regra que excluía o PIS e COFINS. Se não existe, ele pode ficar zerado, até que segunda ordem seja concretizada."
+ *
+ * Até 30/12/2026 havia aqui `pisCofinsSaiu(ano) = ano >= 2027`, fixada pela planilha do PO de 19/09/2026 (Anexo II faixa 1 em 2027 → 3,87%).
+ * Ela saiu pela mesma decisão que tirou a data de fim do PIS/COFINS da matriz (`VIGENCIA` em `matriz-fiscal.ts`, PR #656): a parcela de PIS e
+ * de COFINS fica DENTRO do DAS do optante híbrido, em qualquer ano, até nova ordem do dono do produto.
+ *
+ * O EFEITO, e ele é conhecido e aceito até essa ordem: a partir de 01/03/2027 (o início da cobrança da reforma) o optante híbrido tem PIS/COFINS
+ * no DAS E a CBS por fora ao mesmo tempo. Quem for desfazer isto lê a decisão antes (`razao-longe-da-restricao.md`).
+ */
 
 /**
  * DAS DO HÍBRIDO = alíquota efetiva × (1 − parcelas substituídas naquele ano).
@@ -181,9 +188,9 @@ function pisCofinsSaiu(ano: number): boolean {
 export function dasHibridoPct(anexo: AnexoSimples, rbt12: number, ano: number): number {
   const f = faixaDoRbt12(anexo, rbt12)
   const efetiva = aliquotaEfetivaSimples(anexo, rbt12)
-  const { pis, cofins, icms, iss } = f.repart
-  const substituidas = (pisCofinsSaiu(ano) ? pis + cofins : 0)
-    + fracaoIcmsIssMigrada(ano) * (icms + iss)
+  const { icms, iss } = f.repart
+  // PIS e COFINS não entram em `substituidas`: ficam no DAS (decisão de 30/12/2026, acima).
+  const substituidas = fracaoIcmsIssMigrada(ano) * (icms + iss)
   return efetiva * (1 - substituidas)
 }
 
@@ -194,7 +201,8 @@ export function dasHibridoPct(anexo: AnexoSimples, rbt12: number, ano: number): 
  * optante, esse montante é a parcela desses tributos CONTIDA NO DAS — e só a parcela que
  * AINDA está lá: o que já migrou para o IBS não se deduz duas vezes.
  *
- * PIS e COFINS somem da dedução junto com a saída deles do DAS, pelo mesmo motivo.
+ * PIS e COFINS ficam no DAS (decisão do dono do produto, 30/12/2026, acima de `dasHibridoPct`), e por isso ficam na dedução em todo ano: é o
+ * montante deles contido no DAS. Antes saíam da dedução junto com a saída do DAS em 2027.
  * **IRPJ, CSLL e CPP do DAS FICAM na base** — a lei não os lista, e incluí-los seria deduzir
  * o que a norma não manda deduzir.
  */
@@ -204,6 +212,6 @@ export function deducaoBaseIbsCbsPct(anexo: AnexoSimples, rbt12: number, ano: nu
   const { pis, cofins, icms, iss, ipi } = f.repart
   const aindaNoDas = (1 - fracaoIcmsIssMigrada(ano)) * (icms + iss)
     + ipi
-    + (pisCofinsSaiu(ano) ? 0 : pis + cofins)
+    + pis + cofins
   return efetiva * aindaNoDas
 }

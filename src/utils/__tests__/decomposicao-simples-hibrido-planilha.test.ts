@@ -17,9 +17,12 @@
  * O QUE ESTE ARQUIVO EXERCITA, e por que cada caso DISCRIMINA:
  *
  *   - o DAS híbrido NÃO é a alíquota efetiva do anexo: é ela menos as parcelas substituídas
- *     no ano. Anexo II faixa 1 em 2027 dá 3,87%, não 4,50%. Um caso montado com a efetiva
- *     passaria em silêncio se o motor esquecesse a substituição — por isso os dois números
- *     são afirmados lado a lado;
+ *     no ano. A planilha de 19/09/2026 tirava PIS e COFINS do DAS em 2027 (Anexo II faixa 1 →
+ *     3,87%); essa regra SAIU em 30/12/2026, por decisão do dono do produto ("Vamos tirar a
+ *     regra que excluía o PIS e COFINS [...] até que segunda ordem seja concretizada"). Hoje
+ *     só a fração do ICMS/ISS migrada (2029 a 2033) sai do DAS — seções 2 e 3. Os casos A a D
+ *     exercitam a construção e a decomposição DADOS o DAS e a dedução, e por isso recebem as
+ *     entradas da planilha como literais (`PLANILHA`, abaixo), e não pela função;
  *   - a base de IBS/CBS NÃO é o preço por dentro: é `P × (1 − dedução)`. Com dedução zero a
  *     diferença sumiria, então todo caso usa anexo com ICMS/ISS/IPI > 0;
  *   - o IS entra na base de IBS/CBS e não o contrário. O caso A tem IS de 10%, os outros
@@ -37,7 +40,7 @@ import { applyDecompositionToResidual } from '@/utils/residual-from-decompositio
 import {
   dasHibridoPct, deducaoBaseIbsCbsPct, aliquotaEfetivaSimples, faixaDoRbt12, SIMPLES_ANEXOS,
 } from '@/utils/simples-anexos'
-import { construirPrecoHibrido, isPctDoSegmento } from '@/utils/simples-hibrido'
+import { construirPrecoHibrido, isPctDoSegmento, resolveDasHibridoDoTenant } from '@/utils/simples-hibrido'
 import type { BaldesDeDespesa } from '@/utils/despesas-do-segmento'
 import { mapToMotorRegime } from '@/hooks/use-tenant-tax-context'
 import { temGuiaUnicaPorDentro } from '@/utils/regime-decisoes'
@@ -48,8 +51,16 @@ const CBS = 0.088
 const IBS = 0.001
 /** Faixa 1 em todos os anexos: RBT12 dentro do primeiro teto, dedução zero → efetiva = nominal. */
 const RBT12 = 100_000
-/** 2027 — primeiro ano do híbrido: saem PIS e COFINS, ICMS/ISS/IPI seguem no DAS. */
-const ANO = 2027
+/**
+ * AS ENTRADAS DA PLANILHA DO PO, de 19/09/2026 — o DAS e a dedução da base de 2027 pela regra DA ÉPOCA, que tirava PIS e COFINS do DAS em
+ * 2027 (`decisao-sob-regra-da-epoca.md`). A regra saiu em 30/12/2026; o gabarito dos casos A a D continua valendo para o que ele mede — a
+ * construção e a decomposição a partir de um DAS e de uma dedução dados —, e por isso esses dois números entram aqui como literais.
+ */
+const PLANILHA = {
+  II: { das: 0.0387, ded: 0.017775 },
+  I: { das: 0.0338, ded: 0.0136 },
+  III: { das: 0.05064, ded: 0.0201 },
+} as const
 
 const baldes = (over: Partial<BaldesDeDespesa>): BaldesDeDespesa =>
   // `compromisso: 0` — §0 de 02/10/2026: sem compromisso neste cenário, a soma é a de antes.
@@ -113,32 +124,39 @@ describe('1. A repartição dos anexos é a FONTE ÚNICA, e ela fecha em 100%', 
 })
 
 describe('2. O DAS híbrido é a efetiva MENOS as parcelas substituídas no ano', () => {
-  it('>>> 2027: sai PIS + COFINS. Anexo II f1 → 3,87%, e NÃO os 4,50% da efetiva <<<', () => {
-    expect(dasHibridoPct('II', RBT12, 2027)).toBeCloseTo(0.0387, 10)
+  // A REGRA QUE SAIU (dono do produto, 30/12/2026): PIS e COFINS saíam do DAS em 2027 (3,87% no Anexo II f1). Hoje ficam até nova ordem.
+  it('>>> 2027: PIS e COFINS FICAM no DAS. Anexo II f1 → 4,50%, a efetiva inteira, e NÃO os 3,87% da regra que saiu <<<', () => {
+    expect(dasHibridoPct('II', RBT12, 2027)).toBeCloseTo(0.0450, 10)
     expect(aliquotaEfetivaSimples('II', RBT12)).toBeCloseTo(0.0450, 10)
   })
 
-  it('Anexo I f1 → 3,38% · Anexo III f1 → 5,064%', () => {
-    expect(dasHibridoPct('I', RBT12, 2027)).toBeCloseTo(0.0338, 10)
-    expect(dasHibridoPct('III', RBT12, 2027)).toBeCloseTo(0.05064, 10)
+  it('Anexo I f1 → 4,00% · Anexo III f1 → 6,00% em 2027 (antes 3,38% e 5,064%)', () => {
+    expect(dasHibridoPct('I', RBT12, 2027)).toBeCloseTo(0.0400, 10)
+    expect(dasHibridoPct('III', RBT12, 2027)).toBeCloseTo(0.0600, 10)
   })
 
-  it('>>> a transição é por ANO: 2029 a 2032 tiram 10/20/30/40% do ICMS-ISS, 2033 tira tudo <<<', () => {
-    const efet = 0.045, icms = 0.32, pisCofins = 0.14
-    expect(dasHibridoPct('II', RBT12, 2028)).toBeCloseTo(efet * (1 - pisCofins), 10)
-    expect(dasHibridoPct('II', RBT12, 2029)).toBeCloseTo(efet * (1 - pisCofins - 0.10 * icms), 10)
-    expect(dasHibridoPct('II', RBT12, 2032)).toBeCloseTo(efet * (1 - pisCofins - 0.40 * icms), 10)
-    expect(dasHibridoPct('II', RBT12, 2033)).toBeCloseTo(efet * (1 - pisCofins - icms), 10)
-    // O IPI NUNCA sai do DAS no Simples (regra 6): em 2033 ele ainda está lá.
-    expect(dasHibridoPct('II', RBT12, 2033)).toBeGreaterThan(efet * (1 - pisCofins - icms - 0.075))
+  it('>>> o optante híbrido em 15/03/2027, DEPOIS do início da cobrança da reforma, mantém PIS e COFINS no DAS <<<', () => {
+    const ts = { simples_anexo: 'II', simples_revenue_12m: RBT12 }
+    const r = resolveDasHibridoDoTenant(ts, Number('2027-03-15'.slice(0, 4)))!
+    expect(r.dasPct).toBeCloseTo(0.0450, 10)
+    // e a dedução da base de IBS/CBS conta o PIS e a COFINS contidos no DAS: 4,50% × (ICMS 32% + IPI 7,5% + PIS 2,49% + COFINS 11,51%)
+    expect(r.deducaoPct).toBeCloseTo(0.045 * (0.32 + 0.075 + 0.0249 + 0.1151), 10)
+  })
+
+  it('>>> a transição é por ANO: 2029 a 2032 tiram 10/20/30/40% do ICMS-ISS, 2033 tira tudo; PIS/COFINS nunca saem <<<', () => {
+    const efet = 0.045, icms = 0.32
+    expect(dasHibridoPct('II', RBT12, 2028)).toBeCloseTo(efet, 10)
+    expect(dasHibridoPct('II', RBT12, 2029)).toBeCloseTo(efet * (1 - 0.10 * icms), 10)
+    expect(dasHibridoPct('II', RBT12, 2032)).toBeCloseTo(efet * (1 - 0.40 * icms), 10)
+    expect(dasHibridoPct('II', RBT12, 2033)).toBeCloseTo(efet * (1 - icms), 10)
   })
 })
 
-describe('3. A dedução da base de IBS/CBS é o ICMS/ISS/IPI que AINDA está no DAS', () => {
-  it('>>> 2027: Anexo II → 1,7775% (ICMS 32% + IPI 7,5%), Anexo I → 1,36%, Anexo III → 2,01% <<<', () => {
-    expect(deducaoBaseIbsCbsPct('II', RBT12, 2027)).toBeCloseTo(0.017775, 10)
-    expect(deducaoBaseIbsCbsPct('I', RBT12, 2027)).toBeCloseTo(0.0136, 10)
-    expect(deducaoBaseIbsCbsPct('III', RBT12, 2027)).toBeCloseTo(0.0201, 10)
+describe('3. A dedução da base de IBS/CBS é o ICMS/ISS/IPI/PIS/COFINS que AINDA está no DAS', () => {
+  it('>>> 2027: Anexo II → 2,4075% (ICMS 32% + IPI 7,5% + PIS/COFINS 14%), Anexo I → 1,98%, Anexo III → 2,946% <<<', () => {
+    expect(deducaoBaseIbsCbsPct('II', RBT12, 2027)).toBeCloseTo(0.024075, 10)
+    expect(deducaoBaseIbsCbsPct('I', RBT12, 2027)).toBeCloseTo(0.0198, 10)
+    expect(deducaoBaseIbsCbsPct('III', RBT12, 2027)).toBeCloseTo(0.02946, 10)
   })
 
   it('>>> ela ENCOLHE com a transição, porque o que saiu do DAS não se deduz duas vezes <<<', () => {
@@ -147,8 +165,8 @@ describe('3. A dedução da base de IBS/CBS é o ICMS/ISS/IPI que AINDA está no
     const d33 = deducaoBaseIbsCbsPct('II', RBT12, 2033)
     expect(d30).toBeLessThan(d27)
     expect(d33).toBeLessThan(d30)
-    // Em 2033 sobra só o IPI: 4,50% × 7,50%.
-    expect(d33).toBeCloseTo(0.045 * 0.075, 10)
+    // Em 2033 sobram o IPI e o PIS/COFINS: 4,50% × (7,50% + 14,00%).
+    expect(d33).toBeCloseTo(0.045 * (0.075 + 0.14), 10)
   })
 })
 
@@ -179,11 +197,11 @@ describe('4. O IS existe em INDUSTRIALIZAÇÃO e é forçado a zero fora dela, C
 // CASO A — INDUSTRIALIZAÇÃO, Anexo II faixa 1, com IS de 10%
 // ═════════════════════════════════════════════════════════════════════════════════════════
 const A_BALDES = baldes({ fixa: 0.10, variavel: 0.05, financeira: 0.02, indireta: 0.03 })
-const A_DED = deducaoBaseIbsCbsPct('II', RBT12, ANO)
+const A_DED = PLANILHA.II.ded
 const A_FICHA = { com: 0.05, luc: 0.15, rt: 0.01, is: 0.10 }
 const cA = construirPrecoHibrido({
   custoTotal: 100, despesasPct: 0.20, rtPct: 0.01, comissaoPct: 0.05, lucroPct: 0.15,
-  dasHibridoPct: dasHibridoPct('II', RBT12, ANO), deducaoBasePct: A_DED,
+  dasHibridoPct: PLANILHA.II.das, deducaoBasePct: A_DED,
   isPct: 0.10, ibsPct: IBS, cbsPct: CBS, segmento: 'INDUSTRIALIZACAO',
 })
 
@@ -265,11 +283,11 @@ describe.each([
 // CASO B — REVENDA, Anexo I faixa 1, IS zero POR SEGMENTO
 // ═════════════════════════════════════════════════════════════════════════════════════════
 const B_BALDES = baldes({ fixa: 0.0108, variavel: 0.005, financeira: 0.003, indireta: 0.002, moProdutiva: 0.15 })
-const B_DED = deducaoBaseIbsCbsPct('I', RBT12, ANO)
+const B_DED = PLANILHA.I.ded
 const B_FICHA = { com: 0.50, luc: 0.15, rt: 0.01, is: 0 }
 const cB = construirPrecoHibrido({
   custoTotal: 50, despesasPct: 0.0208, rtPct: 0.01, comissaoPct: 0.50, lucroPct: 0.15,
-  dasHibridoPct: dasHibridoPct('I', RBT12, ANO), deducaoBasePct: B_DED,
+  dasHibridoPct: PLANILHA.I.das, deducaoBasePct: B_DED,
   isPct: 0, ibsPct: IBS, cbsPct: CBS, segmento: 'REVENDA',
 })
 
@@ -329,11 +347,11 @@ describe.each([
 // CASO C — PRESTAÇÃO DE SERVIÇO, Anexo III faixa 1
 // ═════════════════════════════════════════════════════════════════════════════════════════
 const C_BALDES = baldes({ fixa: 0.10, variavel: 0.0158, financeira: 0.005, indireta: 0.08 })
-const C_DED = deducaoBaseIbsCbsPct('III', RBT12, ANO)
+const C_DED = PLANILHA.III.ded
 const C_FICHA = { com: 0.50, luc: 0.15, rt: 0, is: 0 }
 const cC = construirPrecoHibrido({
   custoTotal: 27.58, despesasPct: 0.0208, rtPct: 0, comissaoPct: 0.50, lucroPct: 0.15,
-  dasHibridoPct: dasHibridoPct('III', RBT12, ANO), deducaoBasePct: C_DED,
+  dasHibridoPct: PLANILHA.III.das, deducaoBasePct: C_DED,
   isPct: 0, ibsPct: IBS, cbsPct: CBS, segmento: 'SERVICO',
 })
 
@@ -416,8 +434,8 @@ describe('CASO D — orçamento misto revenda + serviço, desconto 10%', () => {
   it('>>> DAS HETEROGÊNEO: cada item paga a alíquota DO SEU anexo, não uma média <<<', () => {
     const das = row(r, 'das')!
     const p = row(r, 'operacao_por_dentro')!.perItem!
-    expect(Math.abs(das.perItem![0]) / p[0]).toBeCloseTo(dasHibridoPct('I', RBT12, ANO), 6)
-    expect(Math.abs(das.perItem![1]) / p[1]).toBeCloseTo(dasHibridoPct('III', RBT12, ANO), 6)
+    expect(Math.abs(das.perItem![0]) / p[0]).toBeCloseTo(PLANILHA.I.das, 6)
+    expect(Math.abs(das.perItem![1]) / p[1]).toBeCloseTo(PLANILHA.III.das, 6)
     // E a linha é rotulada como DERIVADA, porque o percentual do total é média ponderada.
     expect(das.isDerivedAverage).toBe(true)
   })
@@ -561,7 +579,7 @@ describe('A tela do produto forma o preço do híbrido pela matriz, não por som
       },
       baseCodes: { ibs: null, cbs: null, is: null, ipi: null },
       despAcessorias: 0,
-      dasHibridoPct: dasHibridoPct('II', RBT12, ANO),
+      dasHibridoPct: PLANILHA.II.das,
       deducaoBaseIbsCbsPct: A_DED,
       ...over,
     } as never)
