@@ -76,6 +76,7 @@ function cliente() {
             q.gte = (c: string, v: string) => { filtros.push((l) => String(l[c]) >= v); return q }
             q.lte = (c: string, v: string) => { filtros.push((l) => String(l[c]) <= v); return q }
             q.in = (c: string, v: unknown[]) => { filtros.push((l) => v.includes(l[c])); return q }
+            q.contains = (c: string, v: unknown[]) => { filtros.push((l) => Array.isArray(l[c]) && v.every((x) => (l[c] as unknown[]).includes(x))); return q }
             q.neq = (c: string, v: unknown) => { filtros.push((l) => l[c] !== v); return q }
             q.insert = (linha: Linha) => {
                 estado.escritas.push(`insert:${tabela}`)

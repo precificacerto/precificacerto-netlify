@@ -219,7 +219,8 @@ export function escolhaInicialDosItens(itens: readonly ItemLido[]): Record<strin
 
 export type EntradaDoHistorico = {
     em: string; por: string | null; porNome: string | null
-    tipo: 'CRIADA' | 'AJUSTE' | 'AJUSTE_DESFEITO' | 'DESCARTADA'
+    /** ITENS_ENVIADOS: itens da emissão por cliente e família entraram na nota; ITEM_ACRESCENTADO: um item do cadastro na nota manual. */
+    tipo: 'CRIADA' | 'AJUSTE' | 'AJUSTE_DESFEITO' | 'DESCARTADA' | 'ITENS_ENVIADOS' | 'ITEM_ACRESCENTADO'
     saleItemId?: string | null; item?: string | null; campo?: string | null
     /** de/para: o valor escrito à mão; nulo = o que vem da venda (proporcional). */
     de?: number | null; para?: number | null; motivo?: string | null
