@@ -11402,3 +11402,30 @@ describe('(parede) a terceira medida da ficha é a parede abaixo da janela, grav
         expect(montar()).toContain(' parede=sem_migracao')
     })
 })
+
+/**
+ * DA LINHA MENOR PARA A MAIOR (dono do produto, 30/12/2026): "O agente começa sempre da linha MENOR para a MAIOR, e caso seja outra linha, vai ser
+ * informado. Começando na Belíssima, começa com 40." A janela que só a linha separa não é mais "Falta de configuração — a linha de produto padrão":
+ * a conversa assume a da menor linha do organograma, grava, e diz qual assumiu pelo código da ficha.
+ */
+describe('(linha menor) o que só a linha separa é assumido pela menor linha, e dito', () => {
+    const DUAS_LINHAS = () => {
+        estado.db.orcamentista_motor_tipologia_detalhe.push(
+            { tabela_id: null, motor_id: MOTOR, tipologia: 'RO60-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - ROMANA 60', tipo: 'Janela de correr', linha: 'VEZA | ROMANA 60' },
+            { tabela_id: null, motor_id: MOTOR, tipologia: 'BL40-JC200', descricao: 'JANELA 02 FOLHAS DE CORRER - BELÍSSIMA 40', tipo: 'Janela de correr', linha: 'VEZA | BELÍSSIMA 40' })
+        estado.db.orcamentista_fornecedor_tipologia = [
+            { id: 'o-1', fornecedor_id: 'f-wolff', tipologia: 'RO60-JC200', linha: 'LINHA 32 (ROMANA)', serie: '60' },
+            { id: 'o-2', fornecedor_id: 'f-wolff', tipologia: 'BL40-JC200', linha: 'LINHA 25 (BELÍSSIMA)', serie: '40' },
+            { id: 'o-3', fornecedor_id: 'f-wolff', tipologia: 'DP-02', linha: 'LINHA 42 (EUROPA)', serie: null },
+        ]
+    }
+    it('J1 sem linha dita: grava a da Belíssima 40 e a resposta diz "J1: assumi …", nunca a falta de configuração', async () => {
+        DUAS_LINHAS()
+        estado.db.orcamentista_motor_tipologia_detalhe = estado.db.orcamentista_motor_tipologia_detalhe.filter((d) => d.tipologia !== 'DP-02')
+        llmResponde({ cliente: 'Ana', itens: [{ abertura: 'janela', largura_mm: 1600, altura_mm: 900, quantidade: 1, cor_perfil: 'BRANCO', vidro: 'vidro 4mm' }] })
+        await chamar('Cliente: Ana.\nJ1 | janela de correr | 1,60 x 0,90 | branco | vidro 4mm')
+        expect(itensDe(levantamentos()[0].id)[0].tipologia).toBe('BL40-JC200')
+        expect(ultimoEnviado()).toContain('J1: assumi “Janela 02 folhas de correr — Belíssima 40”; se for outra, me diga.')
+        expect(ultimoEnviado()).not.toContain('Falta de configuração')
+    })
+})

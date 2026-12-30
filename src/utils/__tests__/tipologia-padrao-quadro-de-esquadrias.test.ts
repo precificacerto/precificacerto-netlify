@@ -22,7 +22,7 @@
  */
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: { from: () => ({}) } }))
 import {
-    codigoDaFicha, familiasDitas, fraseDaTipologiaAssumida, fraseDoPadraoQueFalta, modulosHorizontaisDaDescricao, padraoDaEsquadria, tipoDaBandeira, tipologiaAssumida, travessaDasCandidatas, type DecisaoDoPadrao,
+    codigoDaFicha, compararPelaLinhaMenor, familiasDitas, fraseDaTipologiaAssumida, fraseDoPadraoQueFalta, modulosHorizontaisDaDescricao, padraoDaEsquadria, tipoDaBandeira, tipologiaAssumida, travessaDasCandidatas, type DecisaoDoPadrao,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { filtrarPeloAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -52,13 +52,13 @@ describe('a família dita na linha da ficha (material ou categoria) restringe as
     it('P2: a porta interna de giro, sem pergunta (o código é o mesmo nas duas famílias de porta interna)', () => {
         expect(tipologiaDe(decide(1, 700, 2100).decisao)).toBe('PI-GIRO')
     })
-    it('J1 ("JANELA ALUMÍNIO E VIDRO CORRER"): nunca a DP-02 do PVC — só janelas de correr do alumínio, e a linha padrão do alumínio é a falta nomeada', () => {
+    it('J1 ("JANELA ALUMÍNIO E VIDRO CORRER"): nunca a DP-02 do PVC — só janelas de correr do alumínio, que só a linha separa (a conversa assume a menor, abaixo)', () => {
         const d = decide(3, 1600, 900).decisao
         const codigos = codigosEmJogo(d)
         expect(codigos).not.toContain('DP-02')
         expect(codigos.length).toBeGreaterThan(0)
         for (const c of codigos) expect(familiaDe(c)).toEqual(['ALUMINIO'])
-        // a linha da casa no alumínio não está na base de conhecimento: o motivo LINHA de sempre (11/11/2026), não uma escolha
+        // só a linha as separa: o motivo LINHA, que desde 30/12/2026 não é falta de configuração — a menor linha é assumida (`tipologiaAssumida`)
         expect('motivo' in d && d.motivo).toBe('LINHA')
     })
     it('P3: nenhuma candidata fora do alumínio (nem a porta interna de correr, nem a de PVC), nem nos códigos nem no que se diz ao vendedor', () => {
@@ -157,13 +157,62 @@ describe('a dúvida que sobra não trava: a principal é assumida e dita pelo c�
         const d: DecisaoDoPadrao = { motivo: 'SEM_NATURAL', atributos: ['folhas'], candidatas: ['L-30-PCVI', 'PC200'], descricoes: [] }
         expect(tipologiaAssumida(d, candidatos, { largura_mm: 3000, altura_mm: 2650 })?.tipologia).toBe('PC200')
     })
-    it('outro motivo não é assumido (a linha da base de conhecimento, a série, o limite continuam como eram)', () => {
-        expect(tipologiaAssumida({ motivo: 'LINHA', candidatas: ['PC200', 'RO60-PC201'], linhas: ['a', 'b'] }, candidatos, { largura_mm: 1000, altura_mm: 2000 })).toBeNull()
+    it('outro motivo não é assumido (a série e o limite continuam como eram)', () => {
         expect(tipologiaAssumida({ motivo: 'LIMITES' }, candidatos, { largura_mm: 1000, altura_mm: 2000 })).toBeNull()
+        expect(tipologiaAssumida({ motivo: 'SERIE', linha: 'LINHA 25 (BELÍSSIMA)', series: ['40', '65'], candidatas: ['BL40-JC200', 'BL65-JC200'] }, candidatos, { largura_mm: 1600, altura_mm: 900 })).toBeNull()
     })
     it('a frase diz o código da ficha e o nome, sem listar o catálogo', () => {
         expect(codigoDaFicha(P3)).toBe('P3')
         expect(codigoDaFicha('Janela de correr 1,50 x 1,20')).toBeNull()
         expect(fraseDaTipologiaAssumida('P3', 'Porta 02 folhas de correr')).toBe('P3: assumi “Porta 02 folhas de correr”; se for outra, me diga.')
+    })
+})
+
+/**
+ * DA LINHA MENOR PARA A MAIOR (dono do produto, 30/12/2026): "Por padrão ele já começa na linha de 40. Caso seja de 65, vai ser informado. [...] Os
+ * erros do agente eram justamente porque ele procurava uma referência padrão que, quando não existe, ele não encontrava e travava. O agente começa
+ * sempre da linha MENOR para a MAIOR, e caso seja outra linha, vai ser informado. Começando na Belíssima, começa com 40; se é Belíssima 65, ele vai
+ * informar que é 65, do contrário é 40; se é Romana, ele vai trazer a informação que é Romana."
+ */
+describe('a linha que nada separa não trava: a menor linha é assumida e dita (sem linha padrão cadastrada)', () => {
+    const J1_COM = (dito: string) => `J1 | JANELA ALUMÍNIO E VIDRO CORRER ${dito} | 1.60x0.90/1.20`
+    const assumida = (d: DecisaoDoPadrao, l = 1600, a = 900) => tipologiaAssumida(d, candidatos, { largura_mm: l, altura_mm: a })
+    it('J1 sem linha dita: a BL40-JC200 (Belíssima 40), e a frase diz a linha assumida', () => {
+        const d = decide(3, 1600, 900).decisao
+        const r = assumida(d)
+        expect(r?.tipologia).toBe('BL40-JC200')
+        expect(fraseDaTipologiaAssumida('J1', r?.nome ?? '')).toBe('J1: assumi “Janela 02 folhas de correr — Belíssima 40”; se for outra, me diga.')
+    })
+    it('J1 com "belíssima 65": a BL65-JC200 (a linha dita prevalece)', () => {
+        const ficha = J1_COM('BELÍSSIMA 65')
+        const d = decide(1, 1600, 900, ficha).decisao
+        expect('tipologia' in d ? d.tipologia : assumida(d)?.tipologia).toBe('BL65-JC200')
+    })
+    it('J1 com "romana": a da Romana (a linha dita prevalece)', () => {
+        const ficha = J1_COM('ROMANA')
+        const d = decide(1, 1600, 900, ficha).decisao
+        const t = 'tipologia' in d ? d.tipologia : assumida(d)?.tipologia
+        expect(candidatos.find((c) => c.tipologia === t)?.linha).toMatch(/ROMANA/)
+    })
+    it('a ordem: a linha do organograma de menor número, e dentro dela a série de menor número (Belíssima 40 < 58 < 65 < 80; Linha 30 < Romana 32 < 42 < 45)', () => {
+        const de = (caminho: string | null) => ({ caminho })
+        const ordem = ['LINHA 25 (BELÍSSIMA) › 65', 'LINHA 45 (EURODOOR) › ÚNICA', 'LINHA 25 (BELÍSSIMA) › 40', 'INDEPENDENTES › A DEFINIR', 'LINHA 32 (ROMANA) › 60',
+            'LINHA 25 (BELÍSSIMA) › 80', 'LINHA 30 › 100', 'LINHA 30 › 60', 'LINHA 25 (BELÍSSIMA) › 58', 'LINHA 42 › 100', null].map(de).sort(compararPelaLinhaMenor).map((c) => c.caminho)
+        expect(ordem).toEqual(['LINHA 25 (BELÍSSIMA) › 40', 'LINHA 25 (BELÍSSIMA) › 58', 'LINHA 25 (BELÍSSIMA) › 65', 'LINHA 25 (BELÍSSIMA) › 80', 'LINHA 30 › 60', 'LINHA 30 › 100',
+            'LINHA 32 (ROMANA) › 60', 'LINHA 42 › 100', 'LINHA 45 (EURODOOR) › ÚNICA', 'INDEPENDENTES › A DEFINIR', null])
+    })
+    it('a tipologia que não existe na Belíssima: a menor linha que a tem E comporta a medida', () => {
+        const mesma = (tipologia: string, caminho: string, linha: string, larg_max_mm: number | null): CandidatoDeTipologia => ({
+            tipologia, descricao: 'JANELA 04 FOLHAS DE CORRER', tipo: 'Janela de correr', familia: 'ALUMINIO', linha, caminho, larg_min_mm: null, larg_max_mm, alt_min_mm: null, alt_max_mm: null,
+        } as unknown as CandidatoDeTipologia)
+        const cs = [mesma('X45', 'LINHA 45 (EURODOOR) › ÚNICA', 'VEZA | LINHA 45 EURO DOOR', null), mesma('X32', 'LINHA 32 (ROMANA) › 60', 'VEZA | ROMANA 60', 3000),
+            mesma('X30', 'LINHA 30 › 100', 'VEZA | LINHA 30', 2000)]
+        const d: DecisaoDoPadrao = { motivo: 'LINHA', candidatas: ['X45', 'X32', 'X30'], linhas: [] }
+        expect(tipologiaAssumida(d, cs, { largura_mm: 1800, altura_mm: 1200 })?.tipologia).toBe('X30')
+        // a Linha 30 não comporta 2,50 m: a Romana (Linha 32), que comporta
+        expect(tipologiaAssumida(d, cs, { largura_mm: 2500, altura_mm: 1200 })?.tipologia).toBe('X32')
+    })
+    it('a J2 continua a MAXL-30-200 (a maxim-ar com bandeira fixa de UM módulo só existe na Linha 30; a da Belíssima é de "N" módulos)', () => {
+        expect(tipologiaDe(decide(4, 600, 1700).decisao)).toBe('MAXL-30-200')
     })
 })
