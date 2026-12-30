@@ -22,7 +22,7 @@
  */
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: { from: () => ({}) } }))
 import {
-    codigoDaFicha, familiasDitas, fraseDaTipologiaAssumida, fraseDoPadraoQueFalta, padraoDaEsquadria, tipologiaAssumida, type DecisaoDoPadrao,
+    codigoDaFicha, familiasDitas, fraseDaTipologiaAssumida, fraseDoPadraoQueFalta, padraoDaEsquadria, tipologiaAssumida, travessaDasCandidatas, type DecisaoDoPadrao,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { filtrarPeloAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -52,10 +52,14 @@ describe('a família dita na linha da ficha (material ou categoria) restringe as
     it('P2: a porta interna de giro, sem pergunta (o código é o mesmo nas duas famílias de porta interna)', () => {
         expect(tipologiaDe(decide(1, 700, 2100).decisao)).toBe('PI-GIRO')
     })
-    it('J1 ("JANELA ALUMÍNIO E VIDRO CORRER"): a janela sai do alumínio, nunca a DP-02 do PVC', () => {
-        const t = tipologiaDe(decide(3, 1600, 900).decisao)
-        expect(t).not.toBeNull()
-        expect(familiaDe(t as string)).toEqual(['ALUMINIO'])
+    it('J1 ("JANELA ALUMÍNIO E VIDRO CORRER"): nunca a DP-02 do PVC — só janelas de correr do alumínio, e a linha padrão do alumínio é a falta nomeada', () => {
+        const d = decide(3, 1600, 900).decisao
+        const codigos = codigosEmJogo(d)
+        expect(codigos).not.toContain('DP-02')
+        expect(codigos.length).toBeGreaterThan(0)
+        for (const c of codigos) expect(familiaDe(c)).toEqual(['ALUMINIO'])
+        // a linha da casa no alumínio não está na base de conhecimento: o motivo LINHA de sempre (11/11/2026), não uma escolha
+        expect('motivo' in d && d.motivo).toBe('LINHA')
     })
     it('P3: nenhuma candidata fora do alumínio (nem a porta interna de correr, nem a de PVC), nem nos códigos nem no que se diz ao vendedor', () => {
         const r = decide(2, 3000, 2650)
@@ -89,20 +93,25 @@ describe('a medida e o par sem/com travessa escolhem a porta de correr de 3,00 x
     it('P3: só ficam as que comportam a medida; entre PC200 e PC200CT (a mesma descrição), a sem travessa', () => {
         expect(tipologiaDe(decide(2, 3000, 2650).decisao)).toBe('PC200')
     })
-    it('"com travessa" dito: a PC200CT', () => {
-        const ficha = 'P3 | PORTA JANELA ALUMÍNIO E VIDRO CORRER COM TRAVESSA | 3.00X2.65'
-        expect(tipologiaDe(decide(2, 3000, 2650, ficha).decisao)).toBe('PC200CT')
+    it('o par sem o ST (PC200 e PC200CT) é o par sem/com travessa; o código cru fica como está', () => {
+        expect(travessaDasCandidatas(['PC200', 'PC200CT'], candidatos)).toEqual({ st: 'PC200', ct: ['PC200CT'] })
+        // descrições diferentes não são par
+        expect(travessaDasCandidatas(['PC200', 'PC200VZ'], candidatos)).toBeNull()
     })
 })
 
 describe('a pergunta que ainda sobrar nomeia só as candidatas que sobraram, uma vez cada', () => {
-    it('a porta de giro de alumínio sem fechamento dito: as descrições da frase são as das candidatas (nada a mais, nada repetido)', () => {
+    it('a porta de giro de alumínio sem fechamento dito: as descrições da frase são as das candidatas (nada a mais)', () => {
         const ficha = 'P5 | PORTA ALUMÍNIO GIRO | 0.80X2.10'
         const r = decide(5, 800, 2100, ficha)
         if (!('motivo' in r.decisao) || r.decisao.motivo !== 'SEM_NATURAL') throw new Error(`era SEM_NATURAL: ${JSON.stringify(r.decisao)}`)
         expect(r.decisao.descricoes).toHaveLength(r.decisao.candidatas.length)
-        expect(new Set(r.decisao.descricoes).size).toBe(r.decisao.descricoes.length)
         expect(fraseDoPadraoQueFalta(r.decisao)).not.toContain('para vidro e lambri')
+    })
+    it('o mesmo nome sai uma vez só na frase (a resposta de 30/12/2026 dizia "LINHA 45 (EURODOOR)" e "kit de guarnição" duas vezes)', () => {
+        const nome = 'Porta 02 folhas de correr — LINHA 45 (EURODOOR)'
+        const frase = fraseDoPadraoQueFalta({ motivo: 'SEM_NATURAL', atributos: ['descrição'], candidatas: ['PC200', 'PC200CT'], descricoes: [nome, nome] }) as string
+        expect(frase.split(`“${nome}”`)).toHaveLength(2)
     })
 })
 

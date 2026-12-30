@@ -6121,6 +6121,17 @@ describe('(38) Maria Cristina: a montagem não absorve outro cliente, expira em 
             expect(linhaIa().pop()).toContain('desfecho=padrao-nomeado')
         })
 
+        it('A DÚVIDA QUE SOBRA NÃO TRAVA (dono do produto, 30/12/2026: "Remova o bloqueio, mantenha o que já deu certo"): a principal é assumida, gravada, e a resposta diz qual, pelo código da ficha — nunca "Este item pode ser … Qual é?"', async () => {
+            estado.db.orcamentista_motor_tipologia_detalhe.push(
+                { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-152', descricao: 'PORTA DE GIRO 01 FOLHA | EUROPA 60', tipo: 'Giro / Abrir', linha: 'PVC WOLFF EUROPA 60' },
+                { tabela_id: null, motor_id: MOTOR, tipologia: 'DP-152B', descricao: 'PORTA DE GIRO 01 FOLHA | EUROPA 60', tipo: 'Giro / Abrir', linha: 'PVC WOLFF EUROPA 60' })
+            llmResponde({ cliente: 'Ana', itens: [{ ...PORTA, abertura: 'porta', largura_mm: 900, altura_mm: 2100 }] })
+            await chamar('Cliente: Ana.\nP5 | porta de giro | 0,90 x 2,10')
+            expect(itens('Ana')[0].tipologia).toBe('DP-152')
+            expect(ultimoEnviado()).toContain('P5: assumi “Porta de giro 01 folha”; se for outra, me diga.')
+            expect(ultimoEnviado()).not.toContain('nada do que foi dito separa')
+        })
+
         it('as funções: folhasDitas e tipologiaPadrao ATRIBUTO POR ATRIBUTO (11/11/2026) — o portão completo é tipologia-padrao-atributo-por-atributo.test.ts', () => {
             const { folhasDitas, tipologiaPadrao } = TP()
             expect([folhasDitas('porta de correr 2 folhas'), folhasDitas('duas folhas'), folhasDitas('3 FOLHAS'), folhasDitas('com 2 caixilhos'), folhasDitas('porta de correr'), folhasDitas('uma folha movel')]).toEqual([2, 2, 3, 2, null, 1])
