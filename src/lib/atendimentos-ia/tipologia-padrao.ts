@@ -957,6 +957,11 @@ const LINHA_DE_ITEM = /^\s*(?:item\s*)?\d+\s*[).:\-–]/
 /**
  * As séries em dúvida (16/12/2026): entre as candidatas que CABEM na medida (nenhuma cabendo, entre todas), as séries numéricas de uma linha só.
  * Duas ou mais: a dúvida, com a linha e as séries. Uma série, linhas diferentes, ou sem caminho: null (a decisão segue pelas regras de sempre).
+ *
+ * A DÚVIDA NÃO É MAIS PERGUNTA (dono do produto, 30/12/2026: "Assumir a 40"; e antes, no mesmo dia: "Por padrão ele já começa na linha de 40. Caso
+ * seja de 65, vai ser informado"): o motivo `SERIE` continua saindo daqui, mas a conversa ASSUME a menor série que comporta a medida
+ * (`tipologiaAssumida`, pela ordem de `compararPelaLinhaMenor`: 40 antes de 58, 65, 80) e diz qual — substitui a pergunta única da série das
+ * decisões de 16/12 e 20/12/2026. A série dita (`daSerieDita`) continua prevalecendo.
  */
 export function seriesEmDuvida<C extends Pick<CandidatoDeTipologia, 'tipologia' | 'caminho' | 'larg_min_mm' | 'larg_max_mm' | 'alt_min_mm' | 'alt_max_mm'>>(
     candidatas: readonly C[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>): { linha: string; series: string[]; candidatas: string[] } | null {
@@ -1495,17 +1500,17 @@ export function fraseDoPadraoQueFalta(d: DecisaoDoPadrao): string | null {
  * Só o SEM_NATURAL: a linha da base de conhecimento, a série, a modulação, o limite e os outros motivos seguem como eram. Sem candidata, null.
  */
 export function tipologiaAssumida(d: DecisaoDoPadrao, candidatos: readonly CandidatoDeTipologia[], item: Pick<ItemDoLevantamento, 'largura_mm' | 'altura_mm'>): { tipologia: string; nome: string } | null {
-    if (!('motivo' in d) || (d.motivo !== 'SEM_NATURAL' && d.motivo !== 'LINHA')) return null
+    if (!('motivo' in d) || (d.motivo !== 'SEM_NATURAL' && d.motivo !== 'LINHA' && d.motivo !== 'SERIE')) return null
     const cs = [...new Set(d.candidatas)].map((t) => candidatos.find((c) => c.tipologia === t)).filter((c): c is CandidatoDeTipologia => c !== undefined)
     if (cs.length === 0) return null
     const [principal] = [...cs].sort((a, b) => Number(!cabeNosLimites(a, item)) - Number(!cabeNosLimites(b, item))
         || posicaoDaLinha(a.linha) - posicaoDaLinha(b.linha) || compararPelaLinhaMenor(a, b) || compararNaSecao(a, b))
-    // na LINHA assumida, o nome diz a linha (dono do produto: "se é Romana, ele vai trazer a informação que é Romana")
+    // na LINHA e na SÉRIE assumidas, o nome diz a linha (dono do produto: "se é Romana, ele vai trazer a informação que é Romana")
     const nome = nomesDasOpcoes([principal])[0]
-    if (d.motivo !== 'LINHA' || !principal.linha) return { tipologia: principal.tipologia, nome }
-    // a linha que a descrição já escreve no fim ("… - belíssima 40") sai, para não sair duas vezes
-    const linha = linhaNoNome(principal.linha)
-    const semALinha = nome.replace(/\s*[-–]\s*([^-–]+)$/, (fim, x: string) => (semAcento(x).trim() === semAcento(linha) ? '' : fim))
+    const linha = d.motivo === 'SEM_NATURAL' ? null : linhaDaAssumida(principal)
+    if (linha === null) return { tipologia: principal.tipologia, nome }
+    // a linha que a descrição já escreve no fim ("… - belíssima 40", "… - belissima") sai, para não sair duas vezes
+    const semALinha = nome.replace(/\s*[-–]\s*([^-–]+)$/, (fim, x: string) => (semAcento(linha).startsWith(semAcento(x).trim()) ? '' : fim))
     return { tipologia: principal.tipologia, nome: `${semALinha} — ${linha}` }
 }
 
@@ -1527,6 +1532,18 @@ export const compararPelaLinhaMenor = (a: Pick<CandidatoDeTipologia, 'caminho'>,
     const linha = (c: Pick<CandidatoDeTipologia, 'caminho'>) => numeroDaLinhaDoCaminho(c.caminho ?? null) ?? Number.POSITIVE_INFINITY
     const serie = (c: Pick<CandidatoDeTipologia, 'caminho'>) => (c.caminho ? numeroOuFim(serieDoCaminho(c.caminho)) : Number.POSITIVE_INFINITY)
     return ordemNumerica(linha(a), linha(b)) || ordemNumerica(serie(a), serie(b))
+}
+/**
+ * A linha e a série que a frase da assumida diz: pelo organograma, como o vendedor fala ("LINHA 25 (BELÍSSIMA) › 40" → "Belíssima 40"; "LINHA 30 › 100"
+ * → "Linha 30, série 100"; "LINHA 45 (EURODOOR) › ÚNICA" → "Eurodoor"); sem caminho, a linha da Detalhe sem o fornecedor; sem nenhuma, null.
+ */
+export function linhaDaAssumida(c: Pick<CandidatoDeTipologia, 'caminho' | 'linha'>): string | null {
+    if (c.caminho) {
+        const nome = linhaParaOVendedor(linhaDoCaminho(c.caminho))
+        const serie = serieDoCaminho(c.caminho)
+        return serie && /^\d+$/.test(serie.trim()) ? (/\d/.test(nome) ? `${nome}, série ${serie.trim()}` : `${nome} ${serie.trim()}`) : nome
+    }
+    return c.linha ? linhaNoNome(c.linha) : null
 }
 /** A linha como o vendedor a lê, sem o fornecedor: "VEZA | BELÍSSIMA 40" → "Belíssima 40"; "VEZA | LINHA 45 EURO DOOR" → "Linha 45 Euro Door". */
 export const linhaNoNome = (linha: string) =>

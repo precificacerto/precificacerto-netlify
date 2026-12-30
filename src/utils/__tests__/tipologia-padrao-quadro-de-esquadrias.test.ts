@@ -22,7 +22,7 @@
  */
 jest.mock('@/supabase/admin', () => ({ supabaseAdmin: { from: () => ({}) } }))
 import {
-    codigoDaFicha, compararPelaLinhaMenor, familiasDitas, fraseDaTipologiaAssumida, fraseDoPadraoQueFalta, modulosHorizontaisDaDescricao, padraoDaEsquadria, tipoDaBandeira, tipologiaAssumida, travessaDasCandidatas, type DecisaoDoPadrao,
+    codigoDaFicha, compararPelaLinhaMenor, familiasDitas, linhaDaAssumida, fraseDaTipologiaAssumida, fraseDoPadraoQueFalta, modulosHorizontaisDaDescricao, padraoDaEsquadria, tipoDaBandeira, tipologiaAssumida, travessaDasCandidatas, type DecisaoDoPadrao,
 } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { filtrarPeloAcumulado } from '@/lib/atendimentos-ia/tipologias-candidatas'
 import { itemVazio } from '@/lib/atendimentos-ia/levantamento-em-montagem'
@@ -240,6 +240,13 @@ describe('a série que nada separa é assumida: a menor que comporta a medida (B
     })
     it('"65" dito: a 65 (a série dita prevalece)', () => {
         expect(final(decideEm(1600, 900, 'BELÍSSIMA 65'), 1600, 900)?.tipologia).toBe('BL65-JC200')
+    })
+    it('a linha que a frase diz: pelo organograma, como o vendedor fala; sem caminho, a da Detalhe sem o fornecedor; sem nenhuma, nada', () => {
+        expect(linhaDaAssumida({ caminho: 'LINHA 25 (BELÍSSIMA) › 40', linha: 'VEZA | BELÍSSIMA 40' })).toBe('Belíssima 40')
+        expect(linhaDaAssumida({ caminho: 'LINHA 30 › 100', linha: 'VEZA | LINHA 30' })).toBe('Linha 30, série 100')
+        expect(linhaDaAssumida({ caminho: 'LINHA 45 (EURODOOR) › ÚNICA', linha: 'VEZA | LINHA 45 EURO DOOR' })).toBe('Eurodoor')
+        expect(linhaDaAssumida({ caminho: null, linha: 'VEZA | ROMANA 60' })).toBe('Romana 60')
+        expect(linhaDaAssumida({ caminho: null, linha: null })).toBeNull()
     })
     it('a medida que só cabe na 65 (altura 1.600, acima dos 1.490 da 40): a 65', () => {
         expect(final(decideEm(1600, 1600), 1600, 1600)?.tipologia).toBe('BL65-JC200')

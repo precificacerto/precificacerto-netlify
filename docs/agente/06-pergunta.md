@@ -12,6 +12,7 @@ O código decide o que falta; a IA só redige.
 - Perguntar uma vez só, numa lista curta; nunca um campo por mensagem.
 - Confirmar pouco: só contradição, alteração de levantamento existente ou duas tipologias que a pergunta nomeia em palavras de obra (o tamanho do lambri, simples ou dupla).
 - Tipologias que nada do que foi dito separa não viram pergunta: o código assume a principal e a resposta diz "P3: assumi “…”; se for outra, me diga." — com o código da ficha (30/12/2026).
+- A linha e a série também não se perguntam: a menor que comporta a medida é assumida e dita com a linha (Belíssima 40 antes de 65); a pergunta única da série saiu (dono do produto, 30/12/2026: "Assumir a 40").
 - Nunca perguntar padrão da empresa.
 - "Depois": não insistir; anotar "a definir: …" na observação do item.
 

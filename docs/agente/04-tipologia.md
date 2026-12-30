@@ -17,6 +17,7 @@ Dicionário e leitor do código primeiro; a IA escolhe só da lista; o código c
 - Fixo junto de outra abertura é a bandeira FIXA: nunca a de bandeira maxim-ar; sem módulos ditos, a de um módulo vence a de "N" módulos.
 - Duas ou mais que nada separa não travam: assumir a principal (a que comporta a medida, a linha mais baixa, menos qualificadores) e dizer qual (dono do produto, 30/12/2026: "Remova o bloqueio").
 - Só a linha separa: sem linha cadastrada, a MENOR linha do organograma (número da linha, depois da série: Belíssima 40, 58, 65, 80; Linha 30; Romana; 42; 45) é assumida e dita com a linha ("J1: assumi “… — Belíssima 40”"); a linha dita (65, Romana, Linha 45) prevalece (dono do produto, 30/12/2026: "O agente começa sempre da linha MENOR para a MAIOR").
+- Só a série separa (Belíssima 40 × 65): a menor série que comporta a medida é assumida e dita ("J1: assumi “… — Belíssima 40”"); a série dita prevalece. Substitui a pergunta única da série de 16/12 e 20/12/2026 (dono do produto, 30/12/2026: "Assumir a 40").
 
 ## Ordem
 1. Código informado? Usar.

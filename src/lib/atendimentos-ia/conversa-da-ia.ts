@@ -231,7 +231,7 @@ import type { VariaveisDaTipologia } from '@/lib/atendimentos-ia/escolhas-da-tip
 import { compararNome, formaComparavel, nomeDaMensagem, nomeDitoOuRetomado, nomeDoCliente, nomeSemPrefixo, normalizarNome } from '@/lib/atendimentos-ia/nome-do-levantamento'
 import { fraseDaCorForaDaLista, perguntasDaTipologia, type JaDito } from '@/lib/atendimentos-ia/pre-definicao'
 import { etapaDasSaidas } from '@/lib/atendimentos-ia/etapa-do-levantamento'
-import { atributosNoLog, falaDeSerie, seriesDasCandidatas, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, travessaDasCandidatas, persianaContrariada, tipologiaPrincipal, tipologiaAssumida, codigoDaFicha, fraseDaTipologiaAssumida, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
+import { atributosNoLog, falaDeSerie, FICA_ASSIM, itensDaPergunta, opcoesDoItem, serieDoCaminho, trocarSerie, trocarParaSeries, fraseDaEtapaUm, vidroDaMaioria, fraseDosLimitesDeTodos, seriesDaPergunta, seriesDaResposta, fraseDoForaDoLimite, fraseDoPedidoDeAutorizacao, origemDaTipologiaProposta, padraoDaEsquadria, travessaDasCandidatas, persianaContrariada, tipologiaPrincipal, tipologiaAssumida, codigoDaFicha, fraseDaTipologiaAssumida, type AtributoAssumido } from '@/lib/atendimentos-ia/tipologia-padrao'
 import { autorizacaoVale, gravarLimites, lerLimites, limitesDisponiveis, limiteVencido, pedidoEmAberto, type LimiteDoItem, type MudancaDoLimite } from '@/lib/atendimentos-ia/autorizacao-do-limite'
 import { FaltaDeConfiguracao, lerTextosDosAgentes, type TextosDosAgentes } from './catalogo-de-agentes'
 import { LIMITE_DA_FALA } from '@/utils/atendimentos-ia-contexto'
@@ -3460,13 +3460,10 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // como a entendida, e o limite se pergunta depois do "sim" (a etapa 2)
                 if (avisoTecnico !== null) rastro.semModelo = `${rastro.semModelo}${rastro.semModelo ? ' | ' : ''}e${item.ordem}:${avisoTecnico}`
                 const entendida = etapaUm && 'motivo' in padrao && padrao.motivo === 'LIMITES' ? (paraAutorizar as { tipologia: string } | null)?.tipologia ?? null : null
-                // A DÚVIDA DE "LINHA" QUE É SÓ DE SÉRIE (dono do produto, 20/12/2026, o item 3 do levantamento 43: "Falta de configuração — a linha de
-                // produto padrão [...] VEZA | BELÍSSIMA 40 e VEZA | BELÍSSIMA 65"): as candidatas estão na mesma linha do organograma e só a série as
-                // separa — entra na pergunta única da série, nunca como falta de configuração
-                const serieDaLinha = etapaUm && 'motivo' in padrao && padrao.motivo === 'LINHA' ? seriesDasCandidatas(padrao.candidatas, tabela.candidatos) : null
-                if (serieDaLinha !== null) duvidasDaSerie.push({ ordem: item.ordem, ...serieDaLinha })
-                else if (etapaUm && 'motivo' in padrao && padrao.motivo === 'SERIE') duvidasDaSerie.push({ ordem: item.ordem, linha: padrao.linha, series: padrao.series })
-                else if (entendida !== null) { item.tipologia = entendida; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${entendida}`) }
+                // A SÉRIE QUE NADA SEPARA NÃO SE PERGUNTA (dono do produto, 30/12/2026: "Assumir a 40"): a pergunta única da série (16/12 e 20/12/2026)
+                // saiu — a dúvida de série (SERIE, ou a LINHA cujas candidatas só a série separa) é assumida abaixo, pela menor série que comporta a
+                // medida, e dita ("J1: assumi …"). `duvidasDaSerie` fica vazia; a leitura da resposta à série de antes continua para a pergunta já feita
+                if (entendida !== null) { item.tipologia = entendida; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${entendida}`) }
                 else if ('tipologia' in padrao) {
                     item.tipologia = padrao.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${padrao.tipologia}`)
                     assumir(item.ordem, atributos)
@@ -3475,7 +3472,7 @@ export async function conduzirMensagem(c: Interlocutor): Promise<DesfechoDaIa> {
                 // 22/12/2026) continua sendo a pergunta de um item por vez: é o que já deu certo. Assume-se a que viraria a lista do catálogo
                 // a LINHA que nada separa (30/12/2026: "o agente começa sempre da linha MENOR para a MAIOR") é assumida também na etapa 1: a linha não se
                 // pergunta nem é falta de configuração — a menor do organograma, dita na resposta
-                else if ((('motivo' in padrao && padrao.motivo === 'LINHA') || !(etapaUm && opcoesDoItem(padrao, tabela.candidatos).length > 0))
+                else if ((('motivo' in padrao && (padrao.motivo === 'LINHA' || padrao.motivo === 'SERIE')) || !(etapaUm && opcoesDoItem(padrao, tabela.candidatos).length > 0))
                     && tipologiaAssumida(padrao, tabela.candidatos, item) !== null) {
                     const assumida = tipologiaAssumida(padrao, tabela.candidatos, item) as { tipologia: string; nome: string }
                     item.tipologia = assumida.tipologia; rastro.tipologiasPadrao += 1; tipologiasDoPadrao.push(`e${item.ordem}:${assumida.tipologia}:assumida`)
