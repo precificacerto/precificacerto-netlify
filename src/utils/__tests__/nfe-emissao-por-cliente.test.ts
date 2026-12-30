@@ -346,6 +346,8 @@ describe('Nova NF-e manual', () => {
         const it = (a.corpo.rascunho as { itens: Linha[] }).itens[0]
         expect([it.cProd, it.qCom, it.vProd]).toEqual(['JAN-1', 3, 750])
         expect((a.corpo.lista as Linha[]).map((p) => p.campo)).toEqual(expect.arrayContaining(['Item 1 · ICMS', 'tPag']))
+        // na manual, o imposto que falta se informa na nota (não há venda onde corrigir)
+        expect((a.corpo.lista as Linha[]).find((p) => p.campo === 'Item 1 · ICMS')).toEqual({ secao: 'Impostos', campo: 'Item 1 · ICMS', oQue: 'o CST 00 tributa o ICMS e a nota manual não tem o ICMS deste item', onde: 'esta tela (informe à mão, com motivo)' })
         const chave = String((a.corpo.rascunho as { faturamento: Linha[] }).faturamento[0].saleItemId)
         const b = await chamar(rotaRascunho, 'PUT', { escolhas: { ...(a.corpo.escolhas as Linha), formaPagamento: 'PIX', itens: { ...((a.corpo.escolhas as Linha).itens as Linha), [chave]: { quantidade: 3, tributos: { ICMS: { base: 750, aliquota: 17, motivo: 'venda balcão sem orçamento' } } } } } }, { id })
         expect(((b.corpo.rascunho as { itens: Linha[] }).itens[0].icms as Linha).vICMS).toBe(127.5)

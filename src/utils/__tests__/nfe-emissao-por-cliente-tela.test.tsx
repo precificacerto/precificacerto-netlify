@@ -7,6 +7,9 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { EmissaoPorCliente, ListaDeClientes, PainelDoClienteNaTela } from '@/page-parts/fiscal/emissao-por-cliente.component'
 import type { ClienteAFaturar, ItemNoPainel, PainelDoCliente } from '@/lib/nfe/nfe-servidor'
+import { TelaDeEmissao, type RascunhoAbertoNaTela } from '@/page-parts/fiscal/notas-de-saida.component'
+import { montarRascunho } from '@/utils/nfe/rascunho-da-nfe'
+import { dados, ESCOLHAS_COMPLETAS } from './fixtures/nfe-rascunho-ficticio'
 
 Object.defineProperty(window, 'matchMedia', {
     writable: true,
@@ -161,6 +164,24 @@ describe('a emissão inteira: lista → cliente → família → enviar → abri
         await esperar()
         expect((t.host.querySelector('[data-enviar-para-nota]') as HTMLButtonElement).disabled).toBe(true)
         expect((caixaDa(t.host, 'IA-7') as HTMLInputElement).disabled).toBe(true)
+        t.desmontar()
+    })
+})
+
+describe('a confecção da nota por cliente', () => {
+    it('o título diz o cliente e os pedidos; o histórico nomeia o envio de itens e o item acrescentado (não "alterou undefined")', async () => {
+        const r = montarRascunho({ ...dados(), origem: 'SELECAO' }, ESCOLHAS_COMPLETAS, '2026-12-30')
+        const aberto: RascunhoAbertoNaTela = {
+            id: 'n1', saleId: null, vendaCodigo: 'VD-SERG01', situacao: 'RASCUNHO', valorTotal: r.rascunho.total.vNF, destinatario: 'x', pendencias: r.pendencias.length, atualizadoEm: '2026-12-30',
+            notaSaidaId: null, notaSituacao: null, origem: 'SELECAO', clienteId: 'c', vendas: ['v1'], rascunho: r.rascunho, lista: r.pendencias, avisos: r.avisos, escolhas: {}, xml: { ok: false, motivo: 'p' },
+            historico: [{ em: '2026-12-30T12:00:00Z', por: 'u', porNome: 'Ana', tipo: 'ITENS_ENVIADOS', item: 'Item 1 — JANELA (VD-SERG01) × 2', motivo: null },
+                { em: '2026-12-30T12:01:00Z', por: 'u', porNome: 'Ana', tipo: 'ITEM_ACRESCENTADO', item: 'Porta interna', para: 3, motivo: null }],
+        }
+        const t = await montar(<TelaDeEmissao aberto={aberto} podeEditar aoMudar={() => {}} aoFechar={() => {}} />)
+        expect(t.host.querySelector('[data-titulo-da-nota]')?.textContent).toBe('NF-e de saída · Construtora Ficticia S.A. · pedidos VEN-0042')
+        expect(t.texto()).toContain('enviou itens dos pedidos para a nota: Item 1 — JANELA (VD-SERG01) × 2')
+        expect(t.texto()).toContain('acrescentou do cadastro: Porta interna × 3')
+        expect(t.texto()).not.toContain('undefined')
         t.desmontar()
     })
 })

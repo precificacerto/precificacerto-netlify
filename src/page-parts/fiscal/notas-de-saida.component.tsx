@@ -223,8 +223,8 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
                 <PendenciasDaSecao lista={aberto.lista} secao="Itens" />
                 <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>A nota leva o que for colocado aqui: todos os itens, ou só alguns (exclua os que não vão), com a quantidade de cada um (fração aceita, até 4 casas). O valor de cada item é o unitário efetivado na venda × a quantidade da nota; os impostos vêm da venda, proporcionais à quantidade. Tudo pode ser alterado à mão, com motivo; Salvar recalcula. O saldo é informativo.</Text>
                 {editavel && aberto.origem === 'MANUAL' && <ItemDoCadastro aoAcrescentar={(item) => mudar({ adicionarItem: item }, 'Item acrescentado à nota.')} ocupado={ocupado} />}
-                <Table size="small" rowKey="saleItemId" pagination={false} scroll={{ x: 1450 }} dataSource={r.faturamento ?? []} rowClassName={(l) => (l.excluido ? 'nfe-item-excluido' : '')} columns={[
-                    { title: 'Item', render: (_, l) => { const i = porItem.get(l.saleItemId); return <div>
+                <Table size="small" rowKey="saleItemId" pagination={false} scroll={{ x: 1650 }} dataSource={r.faturamento ?? []} rowClassName={(l) => (l.excluido ? 'nfe-item-excluido' : '')} columns={[
+                    { title: 'Item', width: 280, render: (_, l) => { const i = porItem.get(l.saleItemId); return <div>
                         <span data-item-excluido={l.excluido ? '' : undefined} style={l.excluido ? { textDecoration: 'line-through', color: 'var(--color-text-tertiary)' } : undefined}>{l.descricao}</span>
                         {i?.xPed && <div><Text type="secondary" style={{ fontSize: 11 }} data-pedido-do-item={i.xPed}>pedido {i.xPed}{i.nItemPed ? ` · item ${i.nItemPed}` : ''}</Text></div>}
                     </div> } },
@@ -333,7 +333,7 @@ export function TelaDeEmissao({ aberto, podeEditar, aoMudar, aoFechar, aoNovaDaV
             <Card size="small" title="10. Histórico da nota" style={{ marginBottom: 12 }}>
                 {(aberto.historico ?? []).length === 0 ? <Text type="secondary">Sem registros.</Text> :
                     <ul data-historico style={{ margin: 0, paddingLeft: 18 }}>{(aberto.historico ?? []).map((h, k) => <li key={k}>
-                        {dataHora(h.em)} · {h.porNome ?? h.por ?? '—'} · {h.tipo === 'CRIADA' ? 'criou a nota' : h.tipo === 'DESCARTADA' ? 'descartou a nota' : h.tipo === 'AJUSTE_DESFEITO'
+                        {dataHora(h.em)} · {h.porNome ?? h.por ?? '—'} · {h.tipo === 'CRIADA' ? 'criou a nota' : h.tipo === 'DESCARTADA' ? 'descartou a nota' : h.tipo === 'ITENS_ENVIADOS' ? `enviou itens dos pedidos para a nota: ${h.item ?? '—'}` : h.tipo === 'ITEM_ACRESCENTADO' ? `acrescentou do cadastro: ${h.item ?? '—'} × ${h.para ?? '—'}` : h.tipo === 'AJUSTE_DESFEITO'
                             ? `desfez o ajuste de ${h.campo} em ${h.item} (de ${h.de ?? '—'} para o valor da venda)`
                             : `alterou ${h.campo} em ${h.item}: de ${h.de ?? 'o valor da venda'} para ${h.para ?? '—'} — motivo: ${h.motivo ?? '—'}`}
                     </li>)}</ul>}

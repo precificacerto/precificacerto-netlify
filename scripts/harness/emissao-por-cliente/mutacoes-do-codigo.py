@@ -48,6 +48,8 @@ M = [
  ('R2 a nota por cliente cobra as parcelas', RA, RO+XS, "    if (parcelas.length === 0 && origem === 'VENDA') add(", "    if (parcelas.length === 0) add("),
  ('R3 o vNF + IBS/CBS vira pendência', RA, NR, "const fechaComIbsCbs = v.valorFinal !== null && ibsCbsPorFora > 0 &&", "const fechaComIbsCbs = false &&"),
  ('R4 sem o xPed', RA, UN+RO+XS, "...(it.pedido ? { xPed: (it.pedido.codigo ?? '').slice(0, 15) || null,", "...(false ? { xPed: (it.pedido.codigo ?? '').slice(0, 15) || null,"),
+ ('R5 a manual manda corrigir na venda (que não existe)', RA, RO, "const pendencias = origem === 'MANUAL' ? p.map(", "const pendencias = false ? p.map("),
+ ('T7 o histórico do envio como alteração', 'src/page-parts/fiscal/notas-de-saida.component.tsx', TE, "h.tipo === 'ITENS_ENVIADOS' ? `enviou itens dos pedidos para a nota: ${h.item ?? '—'}` : ", ""),
  ('X1 o XML sem o pedido', X, XS, "i.xPed ? tag('xPed', i.xPed) : '', i.xPed && i.nItemPed ? tag('nItemPed', i.nItemPed) : '',", "'', '',"),
  ('X2 o travessão no XML', X, XS, "s.replace(/[\\u2012-\\u2015]/g, '-')", "s"),
  ('V1 o envio sem o uuid do pedido', VA, RO, "        if (!ehUuid(o.saleId)) return { erro: `itens[${k}].saleId: o id do pedido (uuid)` }", ""),

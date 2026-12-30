@@ -571,7 +571,9 @@ export function montarRascunho(dados: DadosDoRascunho, escolhas: EscolhasDoRascu
         venda: { id: v.id, codigo: v.codigo, data: v.data },
         faturamento, parcial,
     }
-    return { rascunho, pendencias: p, avisos }
+    // a nota manual não tem venda: o que a "venda não gravou" se informa nesta tela, à mão (com motivo)
+    const pendencias = origem === 'MANUAL' ? p.map((x) => (x.onde === ONDE.venda ? { ...x, oQue: x.oQue.replace(/a venda não gravou/g, 'a nota manual não tem'), onde: `${ONDE.tela} (informe à mão, com motivo)` } : x)) : p
+    return { rascunho, pendencias, avisos }
 }
 
 /** A situação do rascunho: PRONTA só sem pendência (a migração tem a mesma regra numa CHECK). */
