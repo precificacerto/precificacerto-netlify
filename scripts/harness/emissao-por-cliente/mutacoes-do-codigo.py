@@ -53,7 +53,10 @@ M = [
  ('V1 o envio sem o uuid do pedido', VA, RO, "        if (!ehUuid(o.saleId)) return { erro: `itens[${k}].saleId: o id do pedido (uuid)` }", ""),
  ('V2 a forma de pagamento fora da lista aceita', VA, RO, "        if (typeof o.formaPagamento !== 'string' || !FORMAS_DE_PAGAMENTO.includes(o.formaPagamento)) return", "        if (typeof o.formaPagamento !== 'string') return"),
  ('T1 a família marca o item sem saldo', EC, TE, "if (sim) { if (!n[k] && i.saldo > 0) n[k] =", "if (sim) { if (!n[k]) n[k] ="),
- ('T2 enviar sem o Fiscal', EC, TE, "data-enviar-para-nota type=\"primary\" icon={<SendOutlined />} disabled={!podeEditar || !lista_.length}", "data-enviar-para-nota type=\"primary\" icon={<SendOutlined />} disabled={!lista_.length}"),
+ # T2 trocada: "enviar sem o Fiscal" (tirar o !podeEditar do botão) é EQUIVALENTE na tela — sem o Fiscal as caixas ficam travadas e nada se
+ # seleciona, e o botão já fica desligado pela lista vazia; a trava que conta é a do servidor (403, nfe-emissao-por-cliente.test.ts). A mutação
+ # passa a ser a da caixa da família, que é o que de fato abriria a seleção.
+ ('T2 a caixa da família habilitada sem o Fiscal', EC, TE, "<Checkbox data-marcar-familia={familia.codigo ?? familia.ordem} disabled={!podeEditar || !itens.length}", "<Checkbox data-marcar-familia={familia.codigo ?? familia.ordem} disabled={!itens.length}"),
  ('T3 o Emitir da venda não filtra o pedido', EC, TE, "            void abrirCliente(x.dado.clienteId, vendaInicial)", "            void abrirCliente(x.dado.clienteId)"),
  ('T4 a busca não filtra', EC, TE, "return b ? clientes.filter((c) => c.nome.toLowerCase().includes(b)) : clientes", "return clientes"),
  ('T5 sem a marca do calculado agora', EC, TE, "<Tag color=\"gold\" data-calculado-agora>calculado agora, não gravado</Tag>", "null"),

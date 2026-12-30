@@ -97,6 +97,7 @@ const rotaPainel = require('@/pages/api/fiscal/nfe/clientes/[id]/index').default
 const rotaEnviar = require('@/pages/api/fiscal/nfe/clientes/[id]/enviar').default as Rota
 const rotaManual = require('@/pages/api/fiscal/nfe/manual').default as Rota
 const rotaRascunho = require('@/pages/api/fiscal/nfe/rascunhos/[id]/index').default as Rota
+const rotaRascunhos = require('@/pages/api/fiscal/nfe/rascunhos/index').default as Rota
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 async function chamar(r0: Rota, method: string, body?: unknown, query: Linha = {}) {
@@ -282,6 +283,41 @@ describe('Enviar para a nota: as famílias se acumulam na nota em construção d
         const x = await chamar(rotaRascunho, 'PUT', { escolhas: { ...(r.corpo.escolhas as Linha), itens: { [String(pvc[0].chave)]: { quantidade: 5 } } } }, { id })
         expect((x.corpo.avisos as Linha[]).map((a) => a.campo)).toContain('Item 1 · quantidade')
         expect((x.corpo.lista as Linha[]).map((p) => p.campo)).not.toContain('Item 1 · quantidade')
+    })
+
+    it('a lista de clientes desconta o que já está em notas: depois de enviar o alumínio, o Sérgio tem menos a faturar', async () => {
+        const alu = await itensDa('IA-7')
+        const n = await chamar(rotaEnviar, 'POST', { itens: alu.map((i) => ({ saleId: V1, chave: i.chave })) }, { id: SERGIO })
+        const sergio = ((await chamar(rotaClientes, 'GET')).corpo.clientes as Linha[]).find((c) => c.clienteId === SERGIO)!
+        expect([sergio.emNotas, sergio.aFaturar]).toEqual([n.corpo.valorTotal, Math.round((16500 - Number(n.corpo.valorTotal)) * 100) / 100])
+        expect(Number(sergio.emNotas)).toBeGreaterThan(0)
+    })
+
+    it('a quantidade padrão é o saldo: com 1 das 4 janelas de PVC na nota da venda inteira, o envio sem quantidade leva 3', async () => {
+        const pvc = await itensDa('IA-8')
+        const venda = await chamar(rotaRascunhos, 'POST', { saleId: V1 })
+        const chaves = ((venda.corpo.rascunho as { faturamento: Linha[] }).faturamento).map((l) => String(l.saleItemId))
+        const itens = Object.fromEntries(chaves.map((k) => [k, k === pvc[0].chave ? { quantidade: 1 } : { excluido: true }]))
+        await chamar(rotaRascunho, 'PUT', { escolhas: { itens } }, { id: String(venda.corpo.id) })
+        const r = await chamar(rotaEnviar, 'POST', { itens: [{ saleId: V1, chave: pvc[0].chave }] }, { id: SERGIO })
+        expect((r.corpo.rascunho as { itens: Linha[] }).itens.map((i) => [i.cProd, i.qCom])).toEqual([['IA-8-1', 3]])
+    })
+
+    it('o serviço não vai à NF-e (vai à NFS-e): 422 nomeando o item, e nada é gravado', async () => {
+        estado.db.sale_items.push({ id: 'si-srv', sale_id: V2, product_id: null, service_id: 'srv-1', description: 'Instalação', quantity: 1, unit_price: 300, discount: 0, freight_allocated_value: 0, accessories_allocated_value: 0, tax_breakdown: null, products: null })
+        estado.escritas = []
+        const r = await chamar(rotaEnviar, 'POST', { itens: [{ saleId: V2, chave: 'si-srv' }] }, { id: SERGIO })
+        expect([r.status, r.corpo.error]).toEqual([422, '"Instalação" é serviço: não vai à NF-e (vai à NFS-e).'])
+        expect(estado.escritas).toEqual([])
+    })
+
+    it('a entrada é validada: o pedido sem uuid é 400, e a forma de pagamento fora da lista também', async () => {
+        const a = await chamar(rotaEnviar, 'POST', { itens: [{ saleId: 'VD-SERG01', chave: 'si-jan' }] }, { id: SERGIO })
+        expect([a.status, a.corpo.error]).toEqual([400, 'itens[0].saleId: o id do pedido (uuid)'])
+        const n = await chamar(rotaEnviar, 'POST', { itens: [{ saleId: V2, chave: 'si-jan' }] }, { id: SERGIO })
+        const b = await chamar(rotaRascunho, 'PUT', { escolhas: { formaPagamento: 'OURO' } }, { id: String(n.corpo.id) })
+        expect(b.status).toBe(400)
+        expect(String(b.corpo.error)).toMatch(/^formaPagamento: valor fora da lista/)
     })
 
     it('um pedido de outro cliente não entra na nota do Sérgio (422), e nada é gravado', async () => {

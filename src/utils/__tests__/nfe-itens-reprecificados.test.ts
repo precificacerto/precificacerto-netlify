@@ -70,6 +70,17 @@ describe('a venda com duas famílias (alumínio IA-7 e PVC IA-8) e desconto glob
     })
 })
 
+describe('o 2º degrau pesa o total de cada item (por dentro + por fora), não só o por dentro', () => {
+    it('um item sem por fora e outro com: a família de 1.500 (fator 0,5) vai 500 + 1.000, como a proporção do total gravado', () => {
+        const gravados: ItemDaPrecificacaoGravado[] = [
+            { ordem: 1, quantidade: 1, tipologia: 'A', largura_mm: null, altura_mm: null, valor_por_dentro: 1000, valor_por_fora: 0, porFora: null },
+            { ordem: 2, quantidade: 1, tipologia: 'B', largura_mm: null, altura_mm: null, valor_por_dentro: 1000, valor_por_fora: 1000, porFora: { ibs: 0, cbs: 0, is: 0, ipi: 1000 } },
+        ]
+        const r = reprecificarVenda({ saleId: 'v9', valorFinal: 1500, linhas: [linhaIa(7, 'si', 1500, 1000)], precificacoes: new Map([[7, gravados]]) })
+        expect(r.itens.map((i) => [i.valorTotalComPorFora, i.valorTotal, i.valorPorFora])).toEqual([[500, 500, 0], [1000, 500, 500]])
+    })
+})
+
 describe('o IPI não dobra', () => {
     const P7ipi = precificar(ALUMINIO, 9000, 9500, { ibs: 9, cbs: 81, ipi: 410 })
     it('a linha que gravou IPI por cima do preço (que já o contém): os itens levam o IPI da Precificação × fator, e o da linha não é somado de novo', () => {
